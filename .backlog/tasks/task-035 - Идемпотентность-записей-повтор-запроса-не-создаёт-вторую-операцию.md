@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T20:04:54Z'
+updated_date: '2026-12-01T20:19:58Z'
 labels:
   - tech-debt
   - api
@@ -111,4 +111,14 @@ C. Клиент сам генерирует id сущности, и он же с
 Решение владельца (2026-12-01, в вкладке task-035): вариант A (отдельная таблица idempotency_keys), заголовок Idempotency-Key, повтор возвращает первый ответ, другой body -> 422, TTL 30 дней с ленивой чисткой, покрываем все create-ручки. Координатору отправлен question msg_1b8e500530d9.
 
 Координатор (msg_661bb4fe5407) согласен с A; уточнения: отпечаток по методу+пути+каноническому JSON, ключ только в пределах user_id, незавершённый ключ -> 409 idempotency_key_in_progress (в pg недостижим: claim и запись в одной транзакции, параллельный повтор ждёт коммита и получает первый ответ).
+
+Ход работ (2026-12-01):
+- API: shared/idempotency (once.ts — purge → claim → replay/422/409 или run в той же транзакции → complete/release; http.ts — createOnce; pg и memory репозитории в Repos). Обёрнуты 11 create-ручек: balances, transfers, inflows, accounts, income-sources, expense-categories, expenses, budgets, goals, assets, valuations. Use cases не менялись: обёртка подаёт им uow, привязанный к своей транзакции.
+- Контракт: IdempotencyKeyHeaderSchema (uuid, optional) в packages/contracts; 422 описан в OpenAPI каждой create-ручки.
+- Миграция 20261201000026_idempotency_keys.sql: migration-reviewer — без блокеров; приняты revoke от anon/authenticated и check 2xx на response_status; supabase migration up применена, db lint — без ошибок.
+- Тесты API: test/idempotency.test.ts (20, memory), test/idempotency-fingerprint.test.ts (4), test/integration/pg-idempotency.test.ts (6, настоящий Postgres: потерянный ответ → одна строка в transfers/balance_entries/inflows; параллельный повтор ждёт коммита первого и получает реплей; отказ не оставляет ключа; чистка своих ключей старше 30 дней). Мутационные пробы: снятие user-scope, сохранение ключа на отказе, отключение purge, отключение сверки отпечатка, claim вне транзакции — каждая роняет свой тест.
+- Web: shared/api/idempotency.ts (intentKey: ключ живёт до исхода, сохраняется после сетевого сбоя, меняется после ответа сервера/парковки), ключ в vars трёх офлайн-мутаций и во всех create-композаблах, заголовок в 10 create-функциях API. Тесты: idempotency-key (7), create-idempotency (30), offline-mutations (+6: ретрай после потерянного ответа и реплей из IndexedDB идут с тем же ключом). Пробы: новый ключ на каждую попытку в mutation-defaults роняет 6 тестов; смена ключа после сетевого сбоя роняет 10.
+- Текст для 422 idempotency_key_reused (ru/en) через humanize-text, маппинг в error-messages.ts.
+- ux-patterns (forms/form-validation): одно сообщение в существующем слоте ошибки формы, без второго блока — принято; разметка не менялась, поэтому /impeccable не применялся.
+- ADR docs/adr/0007-idempotency-keys.md.
 <!-- SECTION:NOTES:END -->
