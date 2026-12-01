@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T19:27:38Z'
+updated_date: '2026-12-01T19:27:40Z'
 labels:
   - tech-debt
   - web
@@ -74,3 +74,27 @@ created: 2026-12-01T19:25:15Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Отказ загрузки формы поступления теперь показывается шитом, а не блоком внизу страницы.
+
+Что изменилось:
+- shared/layout/SheetFallback.vue — обычный нижний Sheet: крестик, Escape, тап мимо, свайп; слот под сегмент; загрузка — скелетон (role=status) после 200 мс; отказ — описание диалога с role=alert и кнопка «Обновить страницу».
+- shared/layout/lazy-component.ts — useLazyComponent (idle/loading/failed/ready + slow) и retryingImport: после отказа повтор идёт на адрес, названный браузером, с новым query t, потому что Chromium запоминает неудавшийся модуль и без этого в сеть не идёт.
+- OperationSheet грузит InflowSheet, когда open и выбран inflow; до прихода чанка рисует SheetFallback с тем же сегментом, так что расход и перевод доступны без перезагрузки. Аналог старого inflowWanted — open, при закрытии он сбрасывается в false.
+- Строки sheet.* в ru/en (через humanize-text).
+
+Проверка:
+- quick-actions.test.ts: 7 новых тестов (шит вместо врезки, закрытие крестиком и Escape со сбросом open, повтор загрузки, сегмент, медленный чанк, перезагрузка); все падают на исходном коде.
+- lazy-component.test.ts: 8 тестов; мутации «липкий отказ» и «без задержки» ловятся.
+- Живой Chromium (Playwright, vite :5175, income заблокирован, потом разблокирован): шит с alert, фокус на крестике, Escape закрывает и возвращает фокус на «+», повторное «+» — 1 запрос модуля и форма. Тёмная тема и загрузка проверены скриншотом.
+- После git merge main: turbo lint/typecheck/test по @magermoney/web — 86 файлов, 468 тестов; vite build проходит.
+- /impeccable audit 19/20, детектор пуст.
+
+Риски и последующая работа:
+- Safari не называет адрес в ошибке, поэтому там повтор — обычный import(); если Safari тоже запоминает отказ, поможет только «Обновить страницу».
+- P3: подложка обычного Sheet светлее, чем у QuickActionSheet.
+- Комментарий в задаче: TransferSheet на экране счёта грузится без запасного вида.
+<!-- SECTION:FINAL_SUMMARY:END -->
