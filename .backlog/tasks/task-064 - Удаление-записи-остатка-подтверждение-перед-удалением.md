@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T15:58:25Z'
+updated_date: '2026-12-01T16:02:58Z'
 labels:
   - frontend
   - ux
@@ -46,3 +46,18 @@ ordinal: 62000
 ux-patterns (Modal): review_code — 0 замечаний. Принято: role=alertdialog, фокус-ловушка, Escape, возврат фокуса, подпись через заголовок и описание (всё даёт reka-ui AlertDialog). Не принято «не вкладывать модалки»: бриф требует повторить ExpenseSheet, где AlertDialog открывается поверх QuickActionSheet так же.
 Тексты (humanize-text, ru/en): «Удалить запись?» / «Остаток счёта вернётся к предыдущей записи. Отменить удаление не получится.» / «Отмена»; действие называется как кнопка — «Удалить запись».
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-01T16:02:58Z
+
+---
+
+Вне скоупа, найдено при живой проверке (Playwright, 390×844, свой web на 5179): после «Отмена» в диалоге подтверждения шит остаётся открытым, но невидимым — opacity 0, translateY(24px), экран затемнён и заблокирован; выход только Escape или тап по затемнению. Ровно так же ведёт себя удаление расхода в ExpenseSheet, то есть дефект общий для связки QuickActionSheet + AlertDialog, не этой задачи.
+Причина (проверено по inline-стилю шита): reka-ui при открытии вложенной модалки ставит слою шита pointer-events: none, при закрытии — auto; перерисовка заново накладывает стартовый стиль motion-v (sheetUp.initial: opacity 0, translateY 24px), а анимация повторно не запускается. Стиль: до — «opacity: 1; transform: translateY(0px); pointer-events: auto», в диалоге — «opacity: 0; transform: translateY(24px); pointer-events: none», после отмены — «opacity: 0; transform: translateY(24px); pointer-events: auto».
+Чинить в packages/ui/src/components/quick-action/QuickActionSheet.vue (например, вход шита CSS-анимацией по data-state, как у AlertDialogContent, или Motion не через as-child на DialogContent) — отдельной задачей с тестом, потому что меняется общий компонент и ExpenseSheet. Компонентные тесты в jsdom этого не ловят.
+
+---
+<!-- COMMENTS:END -->
