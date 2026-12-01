@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T20:20:10Z'
+updated_date: '2026-12-01T20:21:24Z'
 labels:
   - tech-debt
   - api
@@ -121,6 +121,8 @@ C. Клиент сам генерирует id сущности, и он же с
 - Текст для 422 idempotency_key_reused (ru/en) через humanize-text, маппинг в error-messages.ts.
 - ux-patterns (forms/form-validation): одно сообщение в существующем слоте ошибки формы, без второго блока — принято; разметка не менялась, поэтому /impeccable не применялся.
 - ADR docs/adr/0007-idempotency-keys.md.
+
+money-invariants: блокеров нет. Should-fix 1 (регрессия этой задачи): под ключом addValuation идёт в транзакции once(), а pg-valuation-repository.insert ловил 23505 — пойманная ошибка обрывает транзакцию, вместо 409 valuation_exists был бы 500. Воспроизведено интеграционным тестом (500), исправлено на insert … on conflict (asset_id, valued_on) do nothing; тест зелёный. Should-fix 2 (createAccount неатомарен без ключа) — существовал до задачи, вынесен в комментарий. Нит про 409 в OpenAPI — уже есть в общем ERRORS. Итог: API unit 300/300, integration 80/80, web 538/538.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
