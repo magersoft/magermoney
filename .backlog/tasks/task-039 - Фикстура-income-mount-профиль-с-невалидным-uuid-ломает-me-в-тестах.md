@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:25:00Z'
-updated_date: '2026-12-01T16:04:14Z'
+updated_date: '2026-12-01T16:04:17Z'
 labels:
   - tech-debt
   - web
@@ -61,6 +61,15 @@ created: 2026-12-01T16:04:14Z
 ---
 
 Вне скоупа: та же дыра есть в тестах со своим локальным профилем id 'u' и валютой USD: apps/web/test/AccountsPage.test.ts, ExpensesSegment.test.ts, TransferSheet.test.ts (4 места). Их /me тоже не проходит ProfileDtoSchema, и тесты идут на запасной USD. Не чинил.
+
+---
+
+author: @claude
+created: 2026-12-01T16:04:17Z
+
+---
+
+Вне скоупа: тесты, которые монтируют шторку в document.body и размонтируют её последней строкой, при падении утверждения оставляют её в body, и следующий тест в файле падает каскадом на чужой разметке (видно на IncomeSourceFormPage). Можно размонтировать в afterEach. Не чинил.
 
 ---
 <!-- COMMENTS:END -->
