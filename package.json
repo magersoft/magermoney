@@ -18,10 +18,11 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "prepare": "husky",
-    "backlog": "npx backlog browser"
+    "backlog": "backlog browser"
   },
   "devDependencies": {
     "@vue/eslint-config-typescript": "^14.9.0",
+    "backlog.md": "^1.57.4",
     "eslint": "^9.36.0",
     "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-boundaries": "^7.2.0",
