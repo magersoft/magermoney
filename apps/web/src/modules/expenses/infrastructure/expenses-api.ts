@@ -7,6 +7,7 @@ import {
   type UpdateExpenseInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const expenseList = listOf(ExpenseDtoSchema);
 const categoryList = listOf(ExpenseCategoryDtoSchema);
@@ -17,9 +18,13 @@ export const expensesApi = (client: ApiClient) => ({
     parse(await client.fetch('/expenses', { method: 'GET' }), expenseList),
   categories: async (): Promise<ExpenseCategoryDto[]> =>
     parse(await client.fetch('/expense-categories', { method: 'GET' }), categoryList),
-  create: async (input: ExpenseInput): Promise<ExpenseDto> =>
+  create: async (input: ExpenseInput, idempotencyKey?: string): Promise<ExpenseDto> =>
     parse(
-      await client.fetch('/expenses', { method: 'POST', body: JSON.stringify(input) }),
+      await client.fetch('/expenses', {
+        method: 'POST',
+        headers: idempotencyHeaders(idempotencyKey),
+        body: JSON.stringify(input),
+      }),
       ExpenseDtoSchema,
     ),
   update: async (id: string, input: UpdateExpenseInput): Promise<ExpenseDto> =>

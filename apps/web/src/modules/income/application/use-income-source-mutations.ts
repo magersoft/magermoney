@@ -4,6 +4,7 @@ import type {
   IncomeSourceInput,
   UpdateIncomeSourceInput,
 } from '@magermoney/contracts';
+import { intentKey } from '@/shared/api/idempotency';
 import { useApi } from '@/shared/api/use-api';
 import { incomeSourcesApi } from '../infrastructure/income-sources-api';
 import { INCOME_SOURCES_KEY } from './use-income-sources';
@@ -17,12 +18,18 @@ export function useCreateIncomeSource() {
   const api = incomeSourcesApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: api.create,
+    mutationFn: ({ input, idempotencyKey }: { input: IncomeSourceInput; idempotencyKey: string }) =>
+      api.create(input, idempotencyKey),
     onSuccess: (dto) =>
       qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) => [...(list ?? []), dto]),
     onSettled: () => qc.invalidateQueries({ queryKey: INCOME_SOURCES_KEY }),
   });
-  return { create: (input: IncomeSourceInput) => m.mutateAsync(input), isPending: m.isPending };
+  const intent = intentKey();
+  return {
+    create: (input: IncomeSourceInput) =>
+      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    isPending: m.isPending,
+  };
 }
 
 export function useUpdateIncomeSource() {

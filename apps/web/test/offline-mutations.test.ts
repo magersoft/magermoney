@@ -14,9 +14,15 @@ import {
   UPDATE_ACCOUNT_KEY,
   registerAccountMutations,
 } from '../src/modules/accounts/index.js';
+import { CREATE_INFLOW_KEY, registerIncomeMutations } from '../src/modules/income/offline.js';
+import {
+  CREATE_TRANSFER_KEY,
+  registerTransferMutations,
+} from '../src/modules/transfers/offline.js';
 
 const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111';
 const OWNER = '99999999-9999-4999-8999-999999999999';
+const OTHER_ACCOUNT = '33333333-3333-4333-8333-333333333333';
 const entry = {
   id: '22222222-2222-4222-8222-222222222222',
   accountId: ACCOUNT_ID,
@@ -234,4 +240,126 @@ describe('mutations made offline', () => {
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(post?.[1]?.body as string)).toEqual({ amount: '99' });
   });
+});
+
+/**
+ * The three writes that are parked offline. Each is built from the defaults the
+ * composition root registers, exactly as a restored mutation is.
+ */
+const parkable = [
+  {
+    name: 'a balance',
+    key: RECORD_BALANCE_KEY,
+    register: registerAccountMutations,
+    vars: (idempotencyKey: string) => ({
+      ownerId: OWNER,
+      id: ACCOUNT_ID,
+      input: { amount: '99' },
+      idempotencyKey,
+    }),
+  },
+  {
+    name: 'a transfer',
+    key: CREATE_TRANSFER_KEY,
+    register: registerTransferMutations,
+    vars: (idempotencyKey: string) => ({
+      ownerId: OWNER,
+      input: { fromAccountId: ACCOUNT_ID, toAccountId: OTHER_ACCOUNT, amountSent: '5' },
+      idempotencyKey,
+    }),
+  },
+  {
+    name: 'an inflow',
+    key: CREATE_INFLOW_KEY,
+    register: registerIncomeMutations,
+    vars: (idempotencyKey: string) => ({
+      ownerId: OWNER,
+      input: { incomeSourceId: OTHER_ACCOUNT, amount: '5' },
+      idempotencyKey,
+    }),
+  },
+] as const;
+
+const KEY = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
+const keyOf = (init?: RequestInit) => new Headers(init?.headers).get('idempotency-key');
+
+describe('every attempt of one write carries one key', () => {
+  it.each(parkable)(
+    'retries $name whose answer was lost under the key it was first sent with',
+    async ({ key, register, vars }) => {
+      const client = newClient();
+      const keys: (string | null)[] = [];
+      register(
+        client,
+        {
+          fetch: async (_path, init) => {
+            if (init?.method !== 'POST') return json([]);
+            keys.push(keyOf(init));
+            // The first one reached the server; only its answer was lost.
+            if (keys.length === 1) throw new TypeError('Failed to fetch');
+            return json({}, 201);
+          },
+        },
+        () => OWNER,
+      );
+
+      await client
+        .getMutationCache()
+        .build(client, { ...client.getMutationDefaults(key), mutationKey: key })
+        .execute(vars(KEY) as never)
+        .catch(() => undefined);
+
+      expect(keys).toEqual([KEY, KEY]);
+    },
+    15000,
+  );
+
+  it.each(parkable)(
+    'replays $name parked in IndexedDB under the key its first attempt carried',
+    async ({ key, register, vars }) => {
+      const offline = newClient();
+      const parked: (string | null)[] = [];
+      const replayed: (string | null)[] = [];
+      register(
+        offline,
+        {
+          fetch: async (_path, init) => {
+            parked.push(keyOf(init));
+            throw new TypeError('Failed to fetch');
+          },
+        },
+        () => OWNER,
+      );
+      onlineManager.setOnline(false);
+      void offline
+        .getMutationCache()
+        .build(offline, { ...offline.getMutationDefaults(key), mutationKey: key })
+        .execute(vars(KEY) as never)
+        .catch(() => undefined);
+      await whenPaused(offline);
+      const persisted = JSON.parse(JSON.stringify(dehydrate(offline))) as DehydratedState;
+
+      onlineManager.setOnline(true);
+      const restored = newClient();
+      register(
+        restored,
+        {
+          fetch: async (_path, init) => {
+            if (init?.method === 'POST') replayed.push(keyOf(init));
+            return json({}, 201);
+          },
+        },
+        () => OWNER,
+      );
+      hydrate(restored, persisted);
+      await restored.resumePausedMutations();
+
+      // The parked tab, still mounted here, retries too once the shared online
+      // flag flips back; whatever it sent, it sent under the same key.
+      expect(parked.length).toBeGreaterThan(0);
+      expect(new Set(parked)).toEqual(new Set([KEY]));
+      expect(replayed).toEqual([KEY]);
+    },
+    15000,
+  );
 });

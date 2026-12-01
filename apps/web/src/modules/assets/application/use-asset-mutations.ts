@@ -5,6 +5,7 @@ import type {
   UpdateValuationInput,
   ValuationInput,
 } from '@magermoney/contracts';
+import { intentKey } from '@/shared/api/idempotency';
 import { useApi } from '@/shared/api/use-api';
 import { assetsApi } from '../infrastructure/assets-api';
 import { ASSETS_KEY, valuationsKey } from './use-assets';
@@ -13,10 +14,16 @@ export function useCreateAsset() {
   const api = assetsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: api.create,
+    mutationFn: ({ input, idempotencyKey }: { input: AssetInput; idempotencyKey: string }) =>
+      api.create(input, idempotencyKey),
     onSettled: () => qc.invalidateQueries({ queryKey: ASSETS_KEY }),
   });
-  return { create: (input: AssetInput) => m.mutateAsync(input), isPending: m.isPending };
+  const intent = intentKey();
+  return {
+    create: (input: AssetInput) =>
+      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    isPending: m.isPending,
+  };
 }
 
 export function useUpdateAsset() {
@@ -60,10 +67,16 @@ export function useAddValuation(assetId: string) {
   const api = assetsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: (input: ValuationInput) => api.addValuation(assetId, input),
+    mutationFn: ({ input, idempotencyKey }: { input: ValuationInput; idempotencyKey: string }) =>
+      api.addValuation(assetId, input, idempotencyKey),
     onSettled: invalidateBoth(qc, assetId),
   });
-  return { add: (input: ValuationInput) => m.mutateAsync(input), isPending: m.isPending };
+  const intent = intentKey();
+  return {
+    add: (input: ValuationInput) =>
+      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    isPending: m.isPending,
+  };
 }
 
 export function useUpdateValuation(assetId: string) {

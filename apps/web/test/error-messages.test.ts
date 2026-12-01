@@ -31,3 +31,12 @@ describe('errorKeyFor — income codes', () => {
     }
   });
 });
+
+describe('errorKeyFor — a save repeated with other values', () => {
+  it('says the first try went through, in both locales', () => {
+    const key = errorKeyFor(new ApiError(422, 'idempotency_key_reused', 'x'), 'fallback');
+    expect(key).toBe('errors.idempotencyKeyReused');
+    expect((ru.errors as Record<string, string>).idempotencyKeyReused).toBeTruthy();
+    expect((en.errors as Record<string, string>).idempotencyKeyReused).toBeTruthy();
+  });
+});

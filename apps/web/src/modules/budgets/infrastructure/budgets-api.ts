@@ -5,6 +5,7 @@ import {
   type UpdateBudgetInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const list = listOf(BudgetDtoSchema);
 const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
@@ -12,9 +13,13 @@ const noContent = { safeParse: () => ({ success: true as const, data: undefined 
 export const budgetsApi = (client: ApiClient) => ({
   list: async (): Promise<BudgetDto[]> =>
     parse(await client.fetch('/budgets', { method: 'GET' }), list),
-  create: async (input: BudgetInput): Promise<BudgetDto> =>
+  create: async (input: BudgetInput, idempotencyKey?: string): Promise<BudgetDto> =>
     parse(
-      await client.fetch('/budgets', { method: 'POST', body: JSON.stringify(input) }),
+      await client.fetch('/budgets', {
+        method: 'POST',
+        headers: idempotencyHeaders(idempotencyKey),
+        body: JSON.stringify(input),
+      }),
       BudgetDtoSchema,
     ),
   update: async (id: string, input: UpdateBudgetInput): Promise<BudgetDto> =>
