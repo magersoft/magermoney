@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T16:02:52Z'
+updated_date: '2026-12-01T16:06:39Z'
 labels:
   - tech-debt
   - web
@@ -49,4 +49,6 @@ Follow-up после финального ревью фазы 3. Главная 
 Находка: onlineManager в TanStack v5 при старте считает, что сеть есть (#online = true), а событие offline при загрузке не приходит. Поэтому настоящий холодный старт офлайн кончается не паузой, а ошибкой TypeError после повтора: Главная показывала «Не получилось загрузить главную», Счета — вечный скелетон (isError там не читался). Пауза (fetchStatus=paused) бывает, когда сеть пропала уже во время работы. Поэтому screenState отличает ошибку сети (запрос не дошёл до API, isNetworkFailure) от отказа сервера: первая — состояние offline, вторая — failed.
 Ещё: экран называет только свои списки (useCapitalSummary, useDashboard), но модель держится и на запросах под ними — списке валют и профиле. Если упал такой запрос, это failed/offline, а не missing; учитывается, только когда ничего больше не грузится и данных нет.
 Готово: screenState + 14 юнит-тестов, мутационная проверка (4 мутации, каждую ловит нужный тест). Экранные тесты на оба экрана красные: 13 штук.
+
+Остановлено по лимиту, НЕ закоммичено (всё в рабочем дереве task-037). Сделано: useScreenState в shared/query/screen-state.ts; shared/layout/ScreenNotice.vue; строки ru/en (dashboard.offline/missing, accounts.error/offline/missing); подключено к useDashboard + DashboardPage (22/22 зелёные) и AccountsPage. Осталось: 1) красный тест AccountsPage «says the total cannot be made when everything answered and the rates are unusable» — разобрать; 2) прогнать bun run lint / typecheck / test по apps/web; 3) /impeccable по затронутому UI, агент money-invariants; 4) коммиты через /git-commit; 5) финализация задачи и merge_ready координатору. ux-patterns (empty-states, skeleton): тон и вежливость у каждого исхода свои (alert для ошибки, status для офлайна и missing), сообщение на месте контента, состояния устроены одинаково, у каждого есть следующий шаг.
 <!-- SECTION:NOTES:END -->
