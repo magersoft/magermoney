@@ -1,11 +1,11 @@
 ---
 id: TASK-039
 title: 'Фикстура income-mount: профиль с невалидным uuid ломает /me в тестах'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:25:00Z'
-updated_date: '2026-12-01T16:06:20Z'
+updated_date: '2026-12-01T16:06:21Z'
 labels:
   - tech-debt
   - web
