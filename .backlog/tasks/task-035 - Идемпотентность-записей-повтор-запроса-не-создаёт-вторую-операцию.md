@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T20:21:24Z'
+updated_date: '2026-12-01T20:22:21Z'
 labels:
   - tech-debt
   - api
@@ -103,6 +103,8 @@ C. Клиент сам генерирует id сущности, и он же с
 5. Интеграционный pg-тест «потерянный ответ»: первый запрос коммитится, ответ выбрасывается, повтор с тем же ключом даёт тот же id и count(*) = 1 в transfers / balance_entries / inflows. Плюс параллельные дубли и чистка просроченных ключей.
 6. Web: ключ в vars и заголовке. Тест: первая попытка доходит до «сервера», но fetch бросает TypeError; ретрай идёт с тем же ключом. Припаркованная мутация после dehydrate → hydrate → resume шлёт тот же ключ. Текст для idempotency_key_reused — через humanize-text.
 7. money-invariants на диф. Затем lint, typecheck, test целиком (трогаю contracts/shared).
+
+Отклонения при реализации: (а) кривой ключ отсекает схема заголовка в роуте (zod uuid), это 400 VALIDATION, а не отдельный код idempotency_key_invalid; (б) по просьбе координатора добавлен 409 idempotency_key_in_progress для ключа без ответа, в Postgres он недостижим: повтор ждёт коммита первого; (в) money-invariants нашёл, что вставка оценки ловила 23505, а внутри транзакции ключа это давало 500, поэтому вставка переведена на on conflict do nothing (отдельный коммит).
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
