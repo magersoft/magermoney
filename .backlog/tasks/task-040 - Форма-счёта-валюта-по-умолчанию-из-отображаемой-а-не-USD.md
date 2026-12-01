@@ -1,9 +1,11 @@
 ---
 id: TASK-040
 title: 'Форма счёта: валюта по умолчанию из отображаемой, а не USD'
-status: To Do
-assignee: []
-created_date: '2026-09-19 13:25'
+status: In Progress
+assignee:
+  - '@claude'
+created_date: '2026-09-19T13:25:00Z'
+updated_date: '2026-12-01T15:52:46Z'
 labels:
   - tech-debt
   - web
