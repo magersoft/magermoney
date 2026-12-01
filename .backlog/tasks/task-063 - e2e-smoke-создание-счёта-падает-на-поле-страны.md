@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T15:54:50Z'
+updated_date: '2026-12-01T16:06:57Z'
 labels:
   - testing
   - frontend
@@ -39,3 +39,22 @@ Playwright smoke (`apps/web/e2e/smoke.spec.ts`) падает на строке 1
 5. Префикс e2e-пользователей сделать переопределяемым через E2E_EMAIL_PREFIX (по умолчанию e2e-), локально гонять с task063-e2e-, чтобы не трогать чужих пользователей общей БД.
 6. lint/typecheck/test по apps/web, два прогона smoke подряд зелёные, коммит через /git-commit, финализация задачи, merge_ready координатору.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Smoke переписан под актуальный UI (только apps/web/e2e/smoke.spec.ts, не закоммичено): страна — кнопка поля «Страна» → combobox «Страна или код» → option «Россия»; остаток проверяется на account-card («$10,00»/«$50,00»/«$1 050,00»); перевод, источник дохода и поступление — через QuickActionSheet (quick-action-amount/confirm), поступление — из «Добавить» → radio «Поступление»; доход — плитка dash-stat-income; ожидание сохранения источника — URL /plan/income/<uuid> (прежний /\/plan/ совпадал с формой и давал гонку). Префикс пользователей — E2E_EMAIL_PREFIX (локально task063-e2e-). Шаг «Обновить остаток» проходит; мутация $10,00→$11,00 ловится на строке 138. Прогоны: 1/1, 4/4, 10/10 (serial, с пробой), 9/10 serial — один таймаут «not stable» на radio «Поступление»; проба показала, что лист успокаивается <1 с во всех 10 прогонах, причина единичного сбоя не установлена. Не сделано: lint/typecheck/test, коммит, финализация.
+<!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-01T16:06:57Z
+
+---
+
+Вне скоупа: у кнопки поля страны (CountrySelect в packages/ui, ComboboxTrigger) доступное имя — дефолтный английский «Show popup» от reka-ui вместо «Страна …»; скринридер не узнаёт поле. Затрагивает форму счёта и фильтр счетов. Также createUser в smoke не проверяет error (под 8 параллельными воркерами падал TypeError вместо причины).
+
+---
+<!-- COMMENTS:END -->
