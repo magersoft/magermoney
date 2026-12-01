@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T15:53:16Z'
+updated_date: '2026-12-01T15:54:19Z'
 labels:
   - frontend
   - ux
@@ -28,3 +28,13 @@ ordinal: 62000
 - [ ] #3 Подтверждение удаляет запись и закрывает шит; ошибки API (entry_not_latest, entry_not_manual и прочие) показываются как сейчас
 - [ ] #4 Тесты RecordBalanceSheet обновлены: отмена не удаляет, подтверждение удаляет
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Тесты сначала (test/RecordBalanceSheet.test.ts): клик «Удалить запись» открывает AlertDialog и не шлёт DELETE; «Отмена» закрывает диалог без DELETE и оставляет шит открытым; подтверждение шлёт DELETE и закрывает шит; существующие тесты ошибок (500, entry_not_latest, entry_not_manual) переводятся на путь через подтверждение. Убедиться, что новые тесты падают по правильной причине (нет диалога).
+2. RecordBalanceSheet.vue: как в ExpenseSheet — ref confirmDelete, кнопка открывает диалог, AlertDialog (заголовок + объяснение, Cancel/Action) рядом с QuickActionSheet; Action вызывает del(); обработка ошибок не меняется. Кнопка удаления блокируется, пока запрос идёт (isPending из useDeleteBalance).
+3. Строки accounts.balance.deleteTitle / deleteBody / cancel в ru.json и en.json, текст через /humanize-text: остаток вернётся к предыдущей записи, удаление не отменить.
+4. ux-patterns MCP (confirmation dialog) + /impeccable аудит затронутого UI, живая проверка на своём порту 5179, если поднимется.
+5. lint, typecheck, test по apps/web; money-invariants не нужен (суммы/даты/запросы не трогаются — только UI-подтверждение), коммит через /git-commit.
+<!-- SECTION:PLAN:END -->
