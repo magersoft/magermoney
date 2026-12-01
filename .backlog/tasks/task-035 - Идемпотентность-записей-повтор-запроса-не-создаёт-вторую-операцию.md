@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T20:19:58Z'
+updated_date: '2026-12-01T20:20:10Z'
 labels:
   - tech-debt
   - api
@@ -122,3 +122,16 @@ C. Клиент сам генерирует id сущности, и он же с
 - ux-patterns (forms/form-validation): одно сообщение в существующем слоте ошибки формы, без второго блока — принято; разметка не менялась, поэтому /impeccable не применялся.
 - ADR docs/adr/0007-idempotency-keys.md.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-01T20:20:10Z
+
+---
+
+Вне скоупа TASK-035, не чинил. (1) apps/web/src/app/query.ts: buster = __APP_VERSION__, а persistQueryClientRestore при несовпадении buster вызывает removeClient (проверено в @tanstack/query-persist-client-core 5.102.8, persist.js:27-28). Вместе с кэшем удаляются и припаркованные офлайн-мутации, поэтому запись, сделанная офлайн перед обновлением PWA (registerSW immediate), молча теряется. Вариант решения: дегидрировать мутации отдельно от запросов или не бастить мутации; ключи идемпотентности из TASK-035 делают их повторную отправку безопасной. (2) apps/api/src/modules/accounts/infrastructure/pg-account-repository.ts:78-86: create пишет accounts и opening balance двумя запросами вне транзакции. С Idempotency-Key (его шлёт веб) оба запроса теперь идут в транзакции once(); без ключа (скрипты, e2e, старые клиенты) — по-прежнему неатомарно.
+
+---
+<!-- COMMENTS:END -->
