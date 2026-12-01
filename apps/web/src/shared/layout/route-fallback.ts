@@ -56,7 +56,7 @@ const ErrorView = defineComponent({
 });
 
 /** 200ms before the skeleton: a chunk already in the HTTP cache must not flash one. */
-const LOADING_DELAY_MS = 200;
+export const LOADING_DELAY_MS = 200;
 
 export function routeComponent(loader: AsyncComponentLoader): Component {
   return defineAsyncComponent({

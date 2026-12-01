@@ -1,13 +1,46 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import QuickActions from '../src/app/QuickActions.vue';
+import { pageReloader } from '../src/shared/layout/route-fallback.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
-/** The inflow form is the one lazy segment here; a deploy can take its chunk away mid-session. */
-vi.mock('@/modules/income', () => {
-  throw new Error('Failed to fetch dynamically imported module');
+/**
+ * The inflow form is the one lazy segment here; a deploy can take its chunk
+ * away mid-session. Every read of `InflowSheet` stands for one fetch of the
+ * chunk: `chunk.fail` says whether it fails the way a browser fails it, and
+ * `chunk.loads` counts the fetches, so a test can tell a retry from a cached
+ * failure. (A factory that throws would not do: vitest wraps the error in its
+ * own, which no longer reads as a missing chunk.) The form that arrives is a
+ * stand-in — what it does is InflowSheet.test's business, not this file's.
+ */
+const chunk = vi.hoisted(() => ({
+  fail: true,
+  loads: 0,
+  /** Set, the fetch hangs until the test calls it. */
+  hold: undefined as ((arrive: () => void) => void) | undefined,
+}));
+vi.mock('@/modules/income', async () => {
+  const { defineComponent, h } = await import('vue');
+  const InflowSheet = defineComponent({
+    props: { open: Boolean },
+    setup: (props) => () => (props.open ? h('div', { 'data-testid': 'inflow-form' }) : null),
+  });
+  return {
+    get InflowSheet() {
+      chunk.loads += 1;
+      if (chunk.fail) throw new TypeError('Failed to fetch dynamically imported module');
+      // A promise returned here is what the loader's `.then` waits on: a slow network.
+      if (chunk.hold) return new Promise((resolve) => chunk.hold?.(() => resolve(InflowSheet)));
+      return InflowSheet;
+    },
+  };
 });
 
+beforeEach(() => {
+  chunk.fail = true;
+  chunk.loads = 0;
+  chunk.hold = undefined;
+});
 afterEach(() => vi.restoreAllMocks());
 
 const body = () => new DOMWrapper(document.body);
@@ -95,19 +128,115 @@ describe('QuickActions', () => {
     home.wrapper.unmount();
   });
 
-  it('offers a reload instead of nothing when the inflow form chunk is gone', async () => {
-    // Vue warns about the rejected loader; that warning is the point of the test.
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { wrapper } = await mountAt(
-      QuickActions,
-      '/',
-      apiOf(() => undefined),
-      { props: { open: true } },
-    );
-    await flushPromises();
-    await body().get('[data-testid="segment-inflow"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[role="alert"]').text()).toContain('Обновить страницу');
-    wrapper.unmount();
+  describe('when the inflow form chunk is gone', () => {
+    /** The sheet is a v-model, so the test plays the parent that holds it. */
+    async function openOnInflow() {
+      // Nothing here may warn: a failed chunk is a state the sheet draws, not an error it throws.
+      const warn = vi.spyOn(console, 'warn');
+      const mounted = await mountAt(
+        QuickActions,
+        '/',
+        apiOf(() => undefined),
+        {
+          props: {
+            open: true,
+            'onUpdate:open': (open: boolean) => void mounted.wrapper.setProps({ open }),
+          },
+        },
+      );
+      await flushPromises();
+      await body().get('[data-testid="segment-inflow"]').trigger('click');
+      await flushPromises();
+      return { wrapper: mounted.wrapper as VueWrapper, warn };
+    }
+
+    /**
+     * It used to draw the reload block at the foot of the page, where the "+"
+     * lives, and nothing could take it away: no sheet to close, and the
+     * segment that leads back to an expense was inside the form that never came.
+     */
+    it('says so in a sheet, not at the foot of the page', async () => {
+      const { wrapper, warn } = await openOnInflow();
+      const sheet = body().get('[data-testid="sheet-fallback"]');
+      expect(sheet.attributes('role')).toBe('dialog');
+      expect(sheet.get('[role="alert"]').text()).toContain('Форма не загрузилась');
+      expect(sheet.find('[data-testid="route-reload"]').text()).toBe('Обновить страницу');
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+
+    it('closes like any sheet, and lets go of the open state', async () => {
+      const { wrapper } = await openOnInflow();
+      await body().get('[data-testid="sheet-fallback-close"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);
+      expect(body().find('[data-testid="sheet-fallback"]').exists()).toBe(false);
+      expect(body().find('[role="alert"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('closes on Escape too', async () => {
+      const { wrapper } = await openOnInflow();
+      await body().get('[data-testid="sheet-fallback"]').trigger('keydown', { key: 'Escape' });
+      await flushPromises();
+      expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);
+      expect(body().find('[data-testid="sheet-fallback"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('fetches the form again the next time the sheet opens', async () => {
+      const { wrapper } = await openOnInflow();
+      await body().get('[data-testid="sheet-fallback-close"]').trigger('click');
+      await flushPromises();
+      chunk.fail = false;
+      await wrapper.setProps({ open: true });
+      await flushPromises();
+      expect(chunk.loads).toBe(2);
+      expect(body().find('[data-testid="inflow-form"]').exists()).toBe(true);
+      expect(body().find('[data-testid="sheet-fallback"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    /** The segment stays: an expense can still be written down without a reload. */
+    it('keeps the way to the other kinds of operation', async () => {
+      const { wrapper } = await openOnInflow();
+      await body()
+        .get('[data-testid="sheet-fallback"] [data-testid="segment-expense"]')
+        .trigger('click');
+      await flushPromises();
+      expect(body().find('[data-testid="expense-form"]').exists()).toBe(true);
+      expect(body().find('[data-testid="sheet-fallback"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    /** The wait is the sheet's too: a slow chunk used to put a skeleton at the foot of the page. */
+    it('draws a slow fetch inside the sheet, after a moment, and then the form', async () => {
+      chunk.fail = false;
+      let arrive: () => void = () => undefined;
+      chunk.hold = (a) => (arrive = a);
+      const { wrapper } = await openOnInflow();
+      expect(body().find('[data-testid="sheet-fallback"]').exists()).toBe(false);
+      await new Promise((r) => setTimeout(r, 250));
+      await flushPromises();
+      const sheet = body().get('[data-testid="sheet-fallback"]');
+      expect(sheet.get('[role="status"]').text()).toBe('Загружаем форму');
+      expect(wrapper.find('[role="status"]').exists()).toBe(false);
+      arrive();
+      await flushPromises();
+      expect(body().find('[data-testid="inflow-form"]').exists()).toBe(true);
+      expect(body().find('[data-testid="sheet-fallback"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('reloads the page from the sheet, which is what brings the new chunk', async () => {
+      const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+      const { wrapper } = await openOnInflow();
+      await body()
+        .get('[data-testid="sheet-fallback"] [data-testid="route-reload"]')
+        .trigger('click');
+      expect(reload).toHaveBeenCalledTimes(1);
+      wrapper.unmount();
+    });
   });
 });

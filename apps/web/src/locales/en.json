@@ -873,6 +873,12 @@
     "failed": "This screen did not load. An update has most likely shipped.",
     "reload": "Reload"
   },
+  "sheet": {
+    "loading": "Loading the form",
+    "failed": "The form did not load",
+    "hint": "An update has most likely shipped. Reload, or pick another operation.",
+    "close": "Close"
+  },
   "country": {
     "AC": "Ascension Island",
     "AD": "Andorra",
