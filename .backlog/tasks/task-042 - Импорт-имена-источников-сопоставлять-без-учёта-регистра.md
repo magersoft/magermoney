@@ -1,11 +1,11 @@
 ---
 id: TASK-042
 title: 'Импорт: имена источников сопоставлять без учёта регистра'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:25:00Z'
-updated_date: '2026-12-01T16:02:20Z'
+updated_date: '2026-12-01T16:02:21Z'
 labels:
   - tech-debt
   - api
