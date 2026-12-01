@@ -1,11 +1,11 @@
 ---
 id: TASK-038
 title: 'Шит поступления: выход из ошибки загрузки чанка'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T19:27:40Z'
+updated_date: '2026-12-01T19:27:42Z'
 labels:
   - tech-debt
   - web
