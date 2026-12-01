@@ -32,7 +32,9 @@ async function seedRates(): Promise<void> {
   if (!res.ok) throw new Error(`Seeding rates failed: ${res.status} ${res.statusText}`);
 }
 
-const EMAIL_PREFIX = 'e2e-';
+// Overridable so a run against a database shared with other work can keep its
+// users (and the stale-user sweep below) inside a namespace of its own.
+const EMAIL_PREFIX = process.env.E2E_EMAIL_PREFIX ?? 'e2e-';
 const EMAIL_DOMAIN = '@magermoney.test';
 const STALE_AFTER_MS = 60 * 60 * 1000;
 
@@ -44,7 +46,7 @@ test('sign in, see home, switch currency', async ({ page }) => {
     process.env.E2E_SUPABASE_SERVICE_ROLE_KEY!,
   );
 
-  // Deletes any `e2e-*@magermoney.test` user older than an hour. Guards
+  // Deletes any `<EMAIL_PREFIX>*@magermoney.test` user older than an hour. Guards
   // against a run that crashed between `createUser` and its own cleanup —
   // against staging, this test runs on every PR, so a leaked user per crash
   // would otherwise grow `auth.users` without bound.
@@ -112,50 +114,74 @@ test('sign in, see home, switch currency', async ({ page }) => {
       await page.goto('/accounts/new');
       await page.getByTestId('form-name').fill(name);
       await page.getByTestId('form-bank').fill(name);
-      await page.getByTestId('form-country').fill('RU');
+      // The country is a combobox: tap the row that says «Страна», search, pick.
+      // The row is found by its visible words rather than its accessible name,
+      // which is currently reka-ui's default «Show popup».
+      const country = page.getByRole('button').filter({ hasText: 'Страна' });
+      await country.click();
+      await page.getByRole('combobox', { name: 'Страна или код' }).fill('Россия');
+      await page.getByRole('option', { name: 'Россия' }).click();
+      await expect(country).toContainText('Россия');
       await page.getByTestId('form-opening').fill(opening);
       await page.getByTestId('form-submit').click();
       await expect(page.getByTestId('account-name')).toHaveText(name);
     }
 
-    // Record a balance on Beta from its detail page.
+    // Record a balance on Beta from its detail page. The balance is the amount
+    // on the account's card, formatted the Russian way: «$10,00», and a group
+    // separator that Playwright's whitespace normalisation reads as a space.
+    const accountCard = page.getByTestId('account-card');
     await page.getByTestId('account-record').click();
     const balance = page.getByTestId('balance-form');
     await balance.locator('[data-slot="quick-action-amount"] input').fill('10');
     await balance.locator('[data-slot="quick-action-confirm"]').click();
-    await expect(page.getByTestId('account-balance')).toContainText('10');
+    await expect(accountCard).toContainText('$10,00');
 
     // Transfer 40 from Alfa to Beta; the total stays 110, Beta shows 50.
     await page.getByTestId('account-transfer').click();
-    const from = page.getByTestId('transfer-from');
-    await selectByText(from, 'Alfa');
-    await selectByText(page.getByTestId('transfer-to'), 'Beta');
-    await page.getByTestId('transfer-sent').fill('40');
-    await page.getByTestId('transfer-save').click();
-    await expect(page.getByTestId('account-balance')).toContainText('50');
+    const transfer = page.getByTestId('transfer-form');
+    await selectByText(transfer.getByTestId('transfer-from').locator('select'), 'Alfa');
+    await selectByText(transfer.getByTestId('transfer-to').locator('select'), 'Beta');
+    await transfer.locator('[data-slot="quick-action-amount"] input').fill('40');
+    await transfer.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(accountCard).toContainText('$50,00');
     await page.goto('/');
     await expect(page.getByTestId('capital-total')).toContainText('110');
 
     // Phase 3: an income source, then an inflow credited to Beta.
     await page.goto('/plan/income/new');
-    await page.getByTestId('source-name').fill('Job');
-    await page.getByTestId('source-gross').fill('3000');
-    await page.getByTestId('source-currency').selectOption('USD');
-    await page.getByTestId('source-submit').click();
-    await expect(page).toHaveURL(/\/plan/);
+    const source = page.getByTestId('source-form');
+    await source.getByRole('textbox', { name: 'Название', exact: true }).fill('Job');
+    await source.locator('[data-slot="quick-action-amount"] input').fill('3000');
+    const sourceCurrency = source.getByRole('button', { name: 'Валюта', exact: true });
+    await sourceCurrency.click();
+    await page.getByRole('combobox', { name: 'Название или код' }).fill('USD');
+    await page.getByRole('option', { name: 'Доллар США' }).click();
+    await expect(sourceCurrency).toContainText('USD');
+    await source.locator('[data-slot="quick-action-confirm"]').click();
+    // A saved source opens its own screen. `/plan` alone would already match the
+    // form's URL and let the next `goto` cut the save off.
+    await expect(page).toHaveURL(/\/plan\/income\/[0-9a-f-]{36}$/);
 
+    // An inflow is written from the «+» sheet, in its «Поступление» segment.
     await page.goto('/');
-    await page.getByTestId('dash-record-inflow').click();
-    await selectByText(page.getByTestId('inflow-source').locator('select'), 'Job');
-    await page.locator('[data-slot="quick-action-amount"] input').fill('1000');
-    await selectByText(page.getByTestId('inflow-account').locator('select'), 'Beta');
-    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await page
+      .getByRole('navigation', { name: 'Основная навигация' })
+      .getByRole('button', { name: 'Добавить' })
+      .click();
+    await page
+      .getByRole('radiogroup', { name: 'Что записываем' })
+      .getByRole('radio', { name: 'Поступление' })
+      .click();
+    const inflow = page.getByTestId('inflow-form');
+    await selectByText(inflow.getByTestId('inflow-source').locator('select'), 'Job');
+    await inflow.locator('[data-slot="quick-action-amount"] input').fill('1000');
+    await selectByText(inflow.getByTestId('inflow-account').locator('select'), 'Beta');
+    await inflow.locator('[data-slot="quick-action-confirm"]').click();
 
-    // The dashboard shows it against the plan, and total capital grew by the credit: 110 -> 1110.
-    await expect(page.locator('[data-testid^="dash-inflow-row-"]').first()).toContainText('1');
-    await expect(page.locator('[data-testid^="dash-inflow-row-"]').first()).toContainText('000');
-    await expect(page.getByTestId('capital-total')).toContainText('1');
-    await expect(page.getByTestId('capital-total')).toContainText('110');
+    // Home counts it as this month's income, and total capital grew by the credit: 110 -> 1110.
+    await expect(page.getByTestId('dash-stat-income')).toContainText('$1 000,00');
+    await expect(page.getByTestId('capital-total')).toContainText('$1 110,00');
 
     // And the Account's own balance grew: Beta held 50.
     // The accounts list groups by provider, and this account's bank is its own
@@ -165,7 +191,7 @@ test('sign in, see home, switch currency', async ({ page }) => {
     // Beta row's name and of no other row's.
     await page.goto('/accounts');
     await page.getByRole('link', { name: 'Beta' }).first().click();
-    await expect(page.getByTestId('account-balance')).toContainText('1050');
+    await expect(accountCard).toContainText('$1 050,00');
     await page.goto('/');
 
     // The display currency switch still converts everything.
