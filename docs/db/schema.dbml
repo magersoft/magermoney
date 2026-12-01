@@ -99,8 +99,8 @@ Table balance_entries [note: 'phase 2. Append-only journal. Current balance = la
 Table transfers [note: 'phase 2. Produces two balance_entries. Cross-currency: both amounts declared, rate and fee derived. checks: from <> to, both amounts > 0'] {
   id uuid [pk]
   user_id uuid [not null, ref: > profiles.id]
-  from_account_id uuid [not null, ref: > accounts.id]
-  to_account_id uuid [not null, ref: > accounts.id]
+  from_account_id uuid [not null, ref: > accounts.id, note: 'on delete no action, like the phase 3 keys: a direct delete of the account is refused (same as restrict, the key is not deferrable); a profile delete completes because transfers cascade from profiles directly']
+  to_account_id uuid [not null, ref: > accounts.id, note: 'on delete no action (see from_account_id)']
   amount_sent numeric [not null]
   amount_received numeric [not null]
   occurred_at timestamptz [not null]
