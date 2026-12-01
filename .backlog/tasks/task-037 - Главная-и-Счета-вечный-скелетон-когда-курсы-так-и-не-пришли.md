@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T15:55:42Z'
+updated_date: '2026-12-01T16:02:52Z'
 labels:
   - tech-debt
   - web
@@ -41,3 +41,12 @@ Follow-up после финального ревью фазы 3. Главная 
 6. Копирайт ru/en через humanize-text, разметка через frontend-design, сверка с ux-patterns, полировка impeccable.
 7. lint / typecheck / test по apps/web, money-invariants перед коммитом, коммиты через git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Координатор согласовал: общий помощник apps/web/src/shared/query/screen-state.ts заводит эта ветка (TASK-043 хватает isError из useAccountBalances).
+Находка: onlineManager в TanStack v5 при старте считает, что сеть есть (#online = true), а событие offline при загрузке не приходит. Поэтому настоящий холодный старт офлайн кончается не паузой, а ошибкой TypeError после повтора: Главная показывала «Не получилось загрузить главную», Счета — вечный скелетон (isError там не читался). Пауза (fetchStatus=paused) бывает, когда сеть пропала уже во время работы. Поэтому screenState отличает ошибку сети (запрос не дошёл до API, isNetworkFailure) от отказа сервера: первая — состояние offline, вторая — failed.
+Ещё: экран называет только свои списки (useCapitalSummary, useDashboard), но модель держится и на запросах под ними — списке валют и профиле. Если упал такой запрос, это failed/offline, а не missing; учитывается, только когда ничего больше не грузится и данных нет.
+Готово: screenState + 14 юнит-тестов, мутационная проверка (4 мутации, каждую ловит нужный тест). Экранные тесты на оба экрана красные: 13 штук.
+<!-- SECTION:NOTES:END -->
