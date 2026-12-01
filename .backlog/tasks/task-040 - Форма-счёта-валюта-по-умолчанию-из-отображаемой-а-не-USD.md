@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:25:00Z'
-updated_date: '2026-12-01T16:04:47Z'
+updated_date: '2026-12-01T16:04:48Z'
 labels:
   - tech-debt
   - web
@@ -54,6 +54,19 @@ ux-patterns (selection-input, Best Practices): «Provide a default or pre-select
 turbo lint+typecheck+test --filter=@magermoney/web --force: 4/4 задач, 83 файла, 443 теста. impeccable detect --changed: []. Живой браузер не гонял: нужен свой пользователь с онбордингом и подключёнными валютами, а поведение целиком клиентское и проверено в DOM на тех же zod-формах ответов. money-invariants не запускал: суммы, даты, user-запросы и многотабличные записи не затронуты. Новых строк интерфейса нет, humanize-text не нужен.
 Под нагрузкой (load avg 121) два старых теста этого файла с combobox однажды упали по таймауту и прошли в следующих трёх прогонах.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-01T16:04:48Z
+
+---
+
+Вне скоупа, не чинил: правило валюты по умолчанию (computed defaultCurrency + watch + флаг currencyPicked) теперь одинаково скопировано в три формы: ExpenseSheet, IncomeSourceSheet и AccountFormPage. Кандидат на общий composable в @/modules/rates (например useDefaultCurrency(currencies, picked)), чтобы четвёртая форма не разошлась с остальными. Отдельно: в полном прогоне тестов web есть Vue warn 'Invalid prop: type check failed for prop "action". Expected Object | Null, got Function' — не из AccountFormPage.test.ts (там 0 предупреждений), источник не искал.
+
+---
+<!-- COMMENTS:END -->
 
 ## Final Summary
 
