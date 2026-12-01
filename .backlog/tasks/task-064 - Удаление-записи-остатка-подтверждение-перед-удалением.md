@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T16:02:58Z'
+updated_date: '2026-12-01T16:05:18Z'
 labels:
   - frontend
   - ux
@@ -32,11 +32,11 @@ ordinal: 62000
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Тесты сначала (test/RecordBalanceSheet.test.ts): клик «Удалить запись» открывает AlertDialog и не шлёт DELETE; «Отмена» закрывает диалог без DELETE и оставляет шит открытым; подтверждение шлёт DELETE и закрывает шит; существующие тесты ошибок (500, entry_not_latest, entry_not_manual) переводятся на путь через подтверждение. Убедиться, что новые тесты падают по правильной причине (нет диалога).
-2. RecordBalanceSheet.vue: как в ExpenseSheet — ref confirmDelete, кнопка открывает диалог, AlertDialog (заголовок + объяснение, Cancel/Action) рядом с QuickActionSheet; Action вызывает del(); обработка ошибок не меняется. Кнопка удаления блокируется, пока запрос идёт (isPending из useDeleteBalance).
-3. Строки accounts.balance.deleteTitle / deleteBody / cancel в ru.json и en.json, текст через /humanize-text: остаток вернётся к предыдущей записи, удаление не отменить.
-4. ux-patterns MCP (confirmation dialog) + /impeccable аудит затронутого UI, живая проверка на своём порту 5179, если поднимется.
-5. lint, typecheck, test по apps/web; money-invariants не нужен (суммы/даты/запросы не трогаются — только UI-подтверждение), коммит через /git-commit.
+1. Тесты сначала (test/RecordBalanceSheet.test.ts): первый тап открывает AlertDialog и не шлёт DELETE; «Отмена» закрывает диалог без DELETE, шит не закрывается; подтверждение шлёт DELETE и закрывает шит; тесты ошибок API (500, entry_not_latest, entry_not_manual) идут через подтверждение. RED по правильной причине (диалога нет).
+2. RecordBalanceSheet.vue: как в ExpenseSheet — ref confirmDelete, кнопка открывает диалог, AlertDialog рядом с QuickActionSheet; AlertDialogAction вызывает del(); обработка ошибок не меняется. (Блокировку кнопки на время запроса не добавлял: без теста это лишний код, в ExpenseSheet её тоже нет.)
+3. Строки accounts.balance.deleteTitle / deleteBody / cancel в ru.json и en.json через /humanize-text.
+4. ux-patterns (Modal), /impeccable audit + detect, живая проверка Playwright на своём web :5179.
+5. lint, typecheck, test по @magermoney/web; money-invariants не нужен (суммы, даты, запросы и записи не менялись); коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -45,6 +45,10 @@ ordinal: 62000
 Тесты: 3 новых (диалог открывается без DELETE; отмена — диалог закрыт, DELETE нет, шит открыт; подтверждение — DELETE /balances/:id и закрытие шита), 3 теста ошибок API переведены на путь через подтверждение. RED: новые падали на отсутствии диалога. Мутации после GREEN: кнопка снова удаляет сразу → падают тесты 1 и 2; Action без @click=del → падает тест подтверждения. Попутно: упавший тест не доходит до unmount, и его шит ломает следующие тесты файла (каскад) — существующая особенность файла, не чинил.
 ux-patterns (Modal): review_code — 0 замечаний. Принято: role=alertdialog, фокус-ловушка, Escape, возврат фокуса, подпись через заголовок и описание (всё даёт reka-ui AlertDialog). Не принято «не вкладывать модалки»: бриф требует повторить ExpenseSheet, где AlertDialog открывается поверх QuickActionSheet так же.
 Тексты (humanize-text, ru/en): «Удалить запись?» / «Остаток счёта вернётся к предыдущей записи. Отменить удаление не получится.» / «Отмена»; действие называется как кнопка — «Удалить запись».
+
+Живая проверка (Playwright, Chromium 390×844, свой web :5179 → общий API :3000 через перехват с CORS-заголовками, тестовый пользователь task064-…@example.com удалён в конце): текст диалога «Удалить запись? | Остаток счёта вернётся к предыдущей записи. Отменить удаление не получится. | Отмена | Удалить запись»; при открытии фокус на «Отмена», внутри alertdialog; aria-labelledby/aria-describedby выставлены; после первого тапа DELETE: 0; Escape и «Отмена» — DELETE: 0; подтверждение — ровно один DELETE /balances/<id>, шит закрыт, строки записи нет, остаток по API вернулся к предыдущей записи (1000 из 1500). Скриншоты в светлой и тёмной теме — диалог читается.
+impeccable: detect --changed → []; audit — A11y 4 (role, подписи, фокус, Escape от reka), Performance 4, Theming 4 (токены дизайн-системы, тёмная тема ок), Responsive 4 (max-w-xs по центру, кнопки ≥44px), Integrity 4 (тот же AlertDialog, что в ExpenseSheet/AssetPage) — 20/20 для добавленного диалога. Найденный дефект общего шита (невидим после «Отмена») — в комментарии, вне скоупа.
+Гейты: bunx turbo run lint typecheck test --filter=@magermoney/web --force → Tasks 4 successful; Test Files 83 passed, Tests 440 passed. Коммит 5478cbf.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
