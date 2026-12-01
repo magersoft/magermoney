@@ -18,20 +18,31 @@
  * composes them through their public barrels, and no data module has to learn
  * about its siblings' screens.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { SegmentedControl } from '@magermoney/ui';
 import { ExpenseSheet } from '@/modules/expenses';
 import { TransferSheet } from '@/modules/transfers';
-import { routeComponent } from '@/shared/layout/route-fallback';
+import { retryingImport, useLazyComponent } from '@/shared/layout/lazy-component';
+import SheetFallback from '@/shared/layout/SheetFallback.vue';
 
 /**
  * Lazy, unlike its two neighbours: the income barrel is otherwise reached only
  * through routed screens, and a static import here would drag the whole module
- * into the entry chunk for a form most sessions never open. Wrapped like a
- * routed screen, so a chunk a deploy took away leaves a sentence and a Reload
- * button rather than an empty sheet.
+ * into the entry chunk for a form most sessions never open.
+ *
+ * Its fallback is a sheet, not the routed screens' block: that block stood at
+ * the foot of the page, ignored `open`, and took the segment with it, so a
+ * chunk a deploy took away left the "+" dead until a reload.
  */
-const InflowSheet = routeComponent(() => import('@/modules/income').then((m) => m.InflowSheet));
+/* Asked again after a failure, it asks under a fresh address: a browser keeps the failed one. */
+const loadIncome = retryingImport(() => import('@/modules/income'));
+const {
+  component: InflowSheet,
+  state: inflowState,
+  slow: inflowSlow,
+  load: loadInflow,
+} = useLazyComponent(() => loadIncome().then((m) => m.InflowSheet));
 
 const TYPES = ['transfer', 'expense', 'inflow'] as const;
 type OperationType = (typeof TYPES)[number];
@@ -47,6 +58,19 @@ const isType = (v: string): v is OperationType => (TYPES as readonly string[]).i
 function pick(value: string) {
   if (isType(value)) type.value = value;
 }
+
+/*
+ * Fetched when the inflow is asked for with the sheet open — never before, and
+ * again on every such ask after a failure: closing the fallback and opening the
+ * "+" once more is the retry.
+ */
+watch(
+  () => open.value && type.value === 'inflow',
+  (wanted) => {
+    if (wanted) loadInflow();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -68,12 +92,29 @@ function pick(value: string) {
     @done="open = false"
   />
 
-  <InflowSheet
-    v-else
+  <component
+    :is="InflowSheet"
+    v-else-if="InflowSheet"
     :open="open"
     :types="types"
     :type="type"
     @update:open="open = $event"
     @update:type="pick"
   />
+
+  <!-- Nothing for the first moment of a fetch: a chunk already cached must not flash a skeleton. -->
+  <SheetFallback
+    v-else-if="inflowState === 'failed' || inflowSlow"
+    :open="open"
+    :title="t('quick.types.inflow')"
+    :state="inflowState === 'failed' ? 'failed' : 'loading'"
+    @update:open="open = $event"
+  >
+    <SegmentedControl
+      :model-value="type"
+      :options="types"
+      :aria-label="t('quick.type')"
+      @update:model-value="pick"
+    />
+  </SheetFallback>
 </template>
