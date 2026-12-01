@@ -1,11 +1,11 @@
 ---
 id: TASK-063
 title: 'e2e smoke: создание счёта падает на поле страны'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T19:23:55Z'
+updated_date: '2026-12-01T19:23:58Z'
 labels:
   - testing
   - frontend
