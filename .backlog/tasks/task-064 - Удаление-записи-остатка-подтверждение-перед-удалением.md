@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T15:54:19Z'
+updated_date: '2026-12-01T15:58:25Z'
 labels:
   - frontend
   - ux
@@ -38,3 +38,11 @@ ordinal: 62000
 4. ux-patterns MCP (confirmation dialog) + /impeccable аудит затронутого UI, живая проверка на своём порту 5179, если поднимется.
 5. lint, typecheck, test по apps/web; money-invariants не нужен (суммы/даты/запросы не трогаются — только UI-подтверждение), коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Тесты: 3 новых (диалог открывается без DELETE; отмена — диалог закрыт, DELETE нет, шит открыт; подтверждение — DELETE /balances/:id и закрытие шита), 3 теста ошибок API переведены на путь через подтверждение. RED: новые падали на отсутствии диалога. Мутации после GREEN: кнопка снова удаляет сразу → падают тесты 1 и 2; Action без @click=del → падает тест подтверждения. Попутно: упавший тест не доходит до unmount, и его шит ломает следующие тесты файла (каскад) — существующая особенность файла, не чинил.
+ux-patterns (Modal): review_code — 0 замечаний. Принято: role=alertdialog, фокус-ловушка, Escape, возврат фокуса, подпись через заголовок и описание (всё даёт reka-ui AlertDialog). Не принято «не вкладывать модалки»: бриф требует повторить ExpenseSheet, где AlertDialog открывается поверх QuickActionSheet так же.
+Тексты (humanize-text, ru/en): «Удалить запись?» / «Остаток счёта вернётся к предыдущей записи. Отменить удаление не получится.» / «Отмена»; действие называется как кнопка — «Удалить запись».
+<!-- SECTION:NOTES:END -->
