@@ -1,7 +1,7 @@
 ---
 id: TASK-035
 title: 'Идемпотентность записей: повтор запроса не создаёт вторую операцию'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
