@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T16:41:00Z'
-updated_date: '2026-12-01T15:52:45Z'
+updated_date: '2026-12-01T15:54:31Z'
 labels:
   - web
   - ui
@@ -30,3 +30,13 @@ ordinal: 41000
 - [ ] #4 Плитки, кольцо и оборот не показывают нули поверх неизвестных данных
 - [ ] #5 Тест покрывает упавший запрос журнала; bun run test, lint, typecheck проходят
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Тесты сначала (apps/web/test): новый use-account-balances.test.ts — композабл отдаёт isError, когда запрос журнала упал и показать нечего, и не отдаёт при упавшем обновлении поверх уже загруженного журнала; AccountDetailPage.test.ts — упавший журнал (500): блок ошибки с кнопкой повтора, нет «Остатков ещё нет», нет «тихого месяца», нет плиток/кольца; повтор перечитывает журнал и показывает операции; упавший pull-to-refresh не стирает уже показанный журнал. Убедиться, что падают по правильной причине.
+2. useAccountBalances: добавить isError (= isLoadingError из TanStack: запрос упал и прежней копии нет) и refetch. useBalanceJournals (goals) не трогать.
+3. AccountDetailPage: при isError вместо секций «Обзор» и «Операции» один блок ошибки (заголовок, пояснение, «Попробовать снова» → refetch); карточка счёта и кнопки остаются — они из /accounts. Повтор возвращает запрос в pending, экран сам уходит в скелетоны.
+4. Тексты ru/en через humanize-text; сверка с ux-patterns (error state / retry); аудит /impeccable.
+5. bun run lint, typecheck, test по apps/web; агент money-invariants не нужен (нет сумм, дат и записей) — проверить по диффу.
+<!-- SECTION:PLAN:END -->
