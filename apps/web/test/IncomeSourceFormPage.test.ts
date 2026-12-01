@@ -78,7 +78,8 @@ describe('IncomeSourceFormPage', () => {
     expect(body).toMatchObject({
       name: 'Salary',
       grossAmount: '1000',
-      currency: 'USD',
+      /* Nobody picked one, so the profile's. */
+      currency: 'EUR',
       taxRate: '0.15',
       commissionRate: '0.1',
       payDays: [10, 25],
