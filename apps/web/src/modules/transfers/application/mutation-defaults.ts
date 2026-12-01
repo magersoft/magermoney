@@ -13,6 +13,12 @@ export interface CreateTransferVars {
   /** Who made the transfer; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   input: CreateTransferInput;
+  /**
+   * One per intent, made by the screen; the retries and the replay of a parked
+   * write send this same key, so a POST whose answer was lost writes once.
+   * Absent only on a write parked by a release that had no keys.
+   */
+  idempotencyKey?: string;
 }
 
 /** A transfer changes two balances and two journals, so everything account-shaped is refetched. */
@@ -35,9 +41,9 @@ export function registerTransferMutations(
   const api = transfersApi(client);
   queryClient.setMutationDefaults(CREATE_TRANSFER_KEY, {
     // The owner id decides whether the transfer may be sent; the body is the input alone.
-    mutationFn: ({ ownerId, input }: CreateTransferVars): Promise<TransferDto> => {
+    mutationFn: ({ ownerId, input, idempotencyKey }: CreateTransferVars): Promise<TransferDto> => {
       assertOwner(ownerId, signedInId());
-      return api.create(input);
+      return api.create(input, idempotencyKey);
     },
     onSettled: (): Promise<unknown> => invalidateAfterTransfer(queryClient),
   });

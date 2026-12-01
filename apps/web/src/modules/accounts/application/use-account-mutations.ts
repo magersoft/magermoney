@@ -1,6 +1,7 @@
 import { computed } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto, CreateAccountInput, UpdateAccountInput } from '@magermoney/contracts';
+import { intentKey } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { accountsApi } from '../infrastructure/accounts-api';
 import { ACCOUNTS_KEY } from './use-accounts';
@@ -17,12 +18,23 @@ export function useCreateAccount() {
   const api = accountsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: api.create,
+    mutationFn: ({
+      input,
+      idempotencyKey,
+    }: {
+      input: CreateAccountInput;
+      idempotencyKey: string;
+    }) => api.create(input, idempotencyKey),
     onSuccess: (dto) =>
       qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) => [...(list ?? []), dto]),
     onSettled: () => qc.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
   });
-  return { create: (input: CreateAccountInput) => m.mutateAsync(input), isPending: m.isPending };
+  const intent = intentKey();
+  return {
+    create: (input: CreateAccountInput) =>
+      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    isPending: m.isPending,
+  };
 }
 
 /**

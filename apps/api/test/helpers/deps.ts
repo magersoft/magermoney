@@ -11,6 +11,7 @@ import { MemoryProfileRepository } from '../../src/modules/profiles/infrastructu
 import { MemoryRateRepository } from '../../src/modules/rates/infrastructure/memory-rate-repository.js';
 import { MemoryUserCurrencyRepository } from '../../src/modules/currencies/infrastructure/memory-user-currency-repository.js';
 import { memoryUnitOfWork } from '../../src/shared/db/unit-of-work.js';
+import { MemoryIdempotencyRepository } from '../../src/shared/idempotency/memory-idempotency-repository.js';
 import { MemoryAccountRepository } from '../../src/modules/accounts/infrastructure/memory-account-repository.js';
 import { MemoryBalanceRepository } from '../../src/modules/accounts/infrastructure/memory-balance-repository.js';
 import { MemoryTransferRepository } from '../../src/modules/transfers/infrastructure/memory-transfer-repository.js';
@@ -63,6 +64,7 @@ export function memoryRepos(
     goals: new MemoryGoalRepository(),
     assets: new MemoryAssetRepository(valuations),
     valuations,
+    idempotency: new MemoryIdempotencyRepository(),
   };
 }
 

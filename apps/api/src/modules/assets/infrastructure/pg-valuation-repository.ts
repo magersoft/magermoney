@@ -30,20 +30,18 @@ export class PgValuationRepository implements ValuationRepository {
     return row ?? null;
   }
   async insert(userId: string, data: NewValuation) {
-    try {
-      const [row] = await this.sql<ValuationRow[]>`
-        insert into asset_valuations ${this.sql({
-          user_id: userId,
-          asset_id: data.assetId,
-          value: data.value,
-          valued_on: data.valuedOn,
-        })}
-        returning ${this.sql.unsafe(COLS)}`;
-      return row!;
-    } catch (e) {
-      if (isDuplicate(e)) return null;
-      throw e;
-    }
+    // `on conflict do nothing` rather than catching 23505: a create sent with an
+    // Idempotency-Key runs inside a transaction, which a caught error would abort.
+    const [row] = await this.sql<ValuationRow[]>`
+      insert into asset_valuations ${this.sql({
+        user_id: userId,
+        asset_id: data.assetId,
+        value: data.value,
+        valued_on: data.valuedOn,
+      })}
+      on conflict (asset_id, valued_on) do nothing
+      returning ${this.sql.unsafe(COLS)}`;
+    return row ?? null;
   }
   async update(userId: string, id: string, patch: ValuationPatch) {
     const d: Record<string, unknown> = {};

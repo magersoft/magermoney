@@ -9,6 +9,7 @@ import {
   type UpdateBalanceInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const accountList = listOf(AccountDtoSchema);
 const entryList = listOf(BalanceEntryDtoSchema);
@@ -19,9 +20,13 @@ const noContent = { safeParse: () => ({ success: true as const, data: undefined 
 export const accountsApi = (client: ApiClient) => ({
   list: async (): Promise<AccountDto[]> =>
     parse(await client.fetch('/accounts', { method: 'GET' }), accountList),
-  create: async (input: CreateAccountInput): Promise<AccountDto> =>
+  create: async (input: CreateAccountInput, idempotencyKey?: string): Promise<AccountDto> =>
     parse(
-      await client.fetch('/accounts', { method: 'POST', body: JSON.stringify(input) }),
+      await client.fetch('/accounts', {
+        method: 'POST',
+        headers: idempotencyHeaders(idempotencyKey),
+        body: JSON.stringify(input),
+      }),
       AccountDtoSchema,
     ),
   update: async (id: string, input: UpdateAccountInput): Promise<AccountDto> =>
@@ -42,10 +47,15 @@ export const accountsApi = (client: ApiClient) => ({
     const q = new URLSearchParams({ limit: String(BALANCES_PAGE), ...(before ? { before } : {}) });
     return parse(await client.fetch(`/accounts/${id}/balances?${q}`, { method: 'GET' }), entryList);
   },
-  recordBalance: async (id: string, input: RecordBalanceInput): Promise<BalanceEntryDto> =>
+  recordBalance: async (
+    id: string,
+    input: RecordBalanceInput,
+    idempotencyKey?: string,
+  ): Promise<BalanceEntryDto> =>
     parse(
       await client.fetch(`/accounts/${id}/balances`, {
         method: 'POST',
+        headers: idempotencyHeaders(idempotencyKey),
         body: JSON.stringify(input),
       }),
       BalanceEntryDtoSchema,

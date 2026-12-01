@@ -43,6 +43,12 @@ export interface RecordBalanceVars {
   ownerId: string | null;
   id: string;
   input: RecordBalanceInput;
+  /**
+   * One per intent, made by the screen; the retries and the replay of a parked
+   * write send this same key, so a POST whose answer was lost writes once.
+   * Absent only on a write parked by a release that had no keys.
+   */
+  idempotencyKey?: string;
 }
 export interface RecordBalanceContext {
   prev: AccountDto[] | undefined;
@@ -96,9 +102,14 @@ export function registerAccountMutations(
   queryClient.setMutationDefaults(RECORD_BALANCE_KEY, {
     // The owner id travels with the mutation, not in the request: it decides
     // whether the write may be sent at all, and the API knows the user from the token.
-    mutationFn: ({ ownerId, id, input }: RecordBalanceVars): Promise<BalanceEntryDto> => {
+    mutationFn: ({
+      ownerId,
+      id,
+      input,
+      idempotencyKey,
+    }: RecordBalanceVars): Promise<BalanceEntryDto> => {
       assertOwner(ownerId, signedInId());
-      return api.recordBalance(id, input);
+      return api.recordBalance(id, input, idempotencyKey);
     },
     // The new number is shown before the POST answers and taken back if it
     // fails. A backdated entry does not touch the shown balance: the server

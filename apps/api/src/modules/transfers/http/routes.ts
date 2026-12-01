@@ -1,6 +1,7 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   CreateTransferInputSchema,
+  IdempotencyKeyHeaderSchema,
   IdParamSchema,
   TransferDtoSchema,
   TransfersQuerySchema,
@@ -8,6 +9,7 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { createTransfer, type TransferDeps } from '../application/create-transfer.js';
 import { deleteTransfer } from '../application/delete-transfer.js';
@@ -45,14 +47,18 @@ export function transferRoutes(deps: AppDeps) {
       method: 'post',
       path: '/transfers',
       security: [{ bearer: [] }],
-      request: { body: { content: { 'application/json': { schema: CreateTransferInputSchema } } } },
-      responses: { 201: json(TransferDtoSchema, 'Created'), ...ERRORS },
+      request: {
+        headers: IdempotencyKeyHeaderSchema,
+        body: { content: { 'application/json': { schema: CreateTransferInputSchema } } },
+      },
+      responses: { 201: json(TransferDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createTransfer(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        createTransfer({ ...uc, ...tx })(c.var.userId, input),
+      );
+    },
   );
   r.openapi(
     createRoute({

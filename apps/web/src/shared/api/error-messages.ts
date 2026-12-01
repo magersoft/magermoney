@@ -37,6 +37,7 @@ const KEY_BY_CODE: Record<string, string> = {
   billing_month_requires_yearly: 'errors.billingMonthRequiresYearly',
   category_name_taken: 'errors.categoryNameTaken',
   category_has_expenses: 'errors.categoryHasExpenses',
+  idempotency_key_reused: 'errors.idempotencyKeyReused',
 };
 
 /** The i18n key for a failure, or `fallbackKey` when it is not one the UI has words for. */

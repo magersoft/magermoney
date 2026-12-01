@@ -2,6 +2,7 @@ import { computed } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { CreateTransferInput, TransferDto, UpdateTransferInput } from '@magermoney/contracts';
 import { settledOrParked } from '@/shared/api/offline-write';
+import { intentKey } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { transfersApi } from '../infrastructure/transfers-api';
 import {
@@ -28,10 +29,13 @@ export function useCreateTransfer() {
   const m = useMutation<TransferDto, Error, CreateTransferVars>({
     mutationKey: CREATE_TRANSFER_KEY,
   });
+  const intent = intentKey();
   return {
     /** Resolves `'parked'` when the transfer is waiting for a connection, so the sheet can close. */
     create: (input: CreateTransferInput) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), input }), m.isPaused),
+      intent.send((idempotencyKey) =>
+        settledOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
+      ),
     // A parked transfer is not pending on anything the person should wait for.
     isPending: computed(() => m.isPending.value && !m.isPaused.value),
   };

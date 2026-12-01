@@ -2,6 +2,7 @@ import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   AssetDtoSchema,
   AssetInputSchema,
+  IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateAssetInputSchema,
   UpdateValuationInputSchema,
@@ -10,6 +11,7 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
   createAsset,
@@ -58,14 +60,13 @@ export function assetRoutes(deps: AppDeps) {
       method: 'post',
       path: '/assets',
       security: [{ bearer: [] }],
-      request: { body: body(AssetInputSchema) },
-      responses: { 201: json(AssetDtoSchema, 'Created'), ...ERRORS },
+      request: { headers: IdempotencyKeyHeaderSchema, body: body(AssetInputSchema) },
+      responses: { 201: json(AssetDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createAsset(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) => createAsset({ ...uc, ...tx })(c.var.userId, input));
+    },
   );
   r.openapi(
     createRoute({
@@ -115,16 +116,20 @@ export function assetRoutes(deps: AppDeps) {
       method: 'post',
       path: '/assets/{assetId}/valuations',
       security: [{ bearer: [] }],
-      request: { params: AssetIdParamSchema, body: body(ValuationInputSchema) },
-      responses: { 201: json(ValuationDtoSchema, 'Recorded'), ...ERRORS },
+      request: {
+        params: AssetIdParamSchema,
+        headers: IdempotencyKeyHeaderSchema,
+        body: body(ValuationInputSchema),
+      },
+      responses: { 201: json(ValuationDtoSchema, 'Recorded'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (
-        await addValuation(vc)(c.var.userId, c.req.valid('param').assetId, c.req.valid('json'))
-      ).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { assetId } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        addValuation({ ...vc, ...tx })(c.var.userId, assetId, input),
+      );
+    },
   );
   r.openapi(
     createRoute({

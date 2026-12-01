@@ -5,6 +5,7 @@ import {
   type UpdateTransferInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const list = listOf(TransferDtoSchema);
 const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
@@ -14,9 +15,13 @@ export const transfersApi = (client: ApiClient) => ({
     const q = new URLSearchParams({ limit: '200', ...(accountId ? { accountId } : {}) });
     return parse(await client.fetch(`/transfers?${q}`, { method: 'GET' }), list);
   },
-  create: async (input: CreateTransferInput): Promise<TransferDto> =>
+  create: async (input: CreateTransferInput, idempotencyKey?: string): Promise<TransferDto> =>
     parse(
-      await client.fetch('/transfers', { method: 'POST', body: JSON.stringify(input) }),
+      await client.fetch('/transfers', {
+        method: 'POST',
+        headers: idempotencyHeaders(idempotencyKey),
+        body: JSON.stringify(input),
+      }),
       TransferDtoSchema,
     ),
   update: async (id: string, input: UpdateTransferInput): Promise<TransferDto> =>

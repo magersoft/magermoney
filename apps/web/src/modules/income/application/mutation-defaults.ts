@@ -26,6 +26,12 @@ export interface CreateInflowVars {
   /** Who made the write; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   input: CreateInflowInput;
+  /**
+   * One per intent, made by the screen; the retries and the replay of a parked
+   * write send this same key, so a POST whose answer was lost writes once.
+   * Absent only on a write parked by a release that had no keys.
+   */
+  idempotencyKey?: string;
 }
 export interface CreateInflowContext {
   prevAccounts: AccountDto[] | undefined;
@@ -60,9 +66,9 @@ export function registerIncomeMutations(
 ): void {
   const api = inflowsApi(client);
   queryClient.setMutationDefaults(CREATE_INFLOW_KEY, {
-    mutationFn: ({ ownerId, input }: CreateInflowVars): Promise<InflowDto> => {
+    mutationFn: ({ ownerId, input, idempotencyKey }: CreateInflowVars): Promise<InflowDto> => {
       assertOwner(ownerId, signedInId());
-      return api.create(input);
+      return api.create(input, idempotencyKey);
     },
     // The receipt appears in every list whose window and source it falls into,
     // and a credited Account grows by what reached it — the credited amount

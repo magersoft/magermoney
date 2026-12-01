@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { BudgetInput, UpdateBudgetInput } from '@magermoney/contracts';
+import { intentKey } from '@/shared/api/idempotency';
 import { useApi } from '@/shared/api/use-api';
 import { budgetsApi } from '../infrastructure/budgets-api';
 import { BUDGETS_KEY } from './use-budgets';
@@ -8,10 +9,16 @@ export function useCreateBudget() {
   const api = budgetsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: api.create,
+    mutationFn: ({ input, idempotencyKey }: { input: BudgetInput; idempotencyKey: string }) =>
+      api.create(input, idempotencyKey),
     onSettled: () => qc.invalidateQueries({ queryKey: BUDGETS_KEY }),
   });
-  return { create: (input: BudgetInput) => m.mutateAsync(input), isPending: m.isPending };
+  const intent = intentKey();
+  return {
+    create: (input: BudgetInput) =>
+      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    isPending: m.isPending,
+  };
 }
 
 export function useUpdateBudget() {

@@ -4,12 +4,14 @@ import {
   ExpenseCategoryInputSchema,
   ExpenseDtoSchema,
   ExpenseInputSchema,
+  IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateExpenseCategoryInputSchema,
   UpdateExpenseInputSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
   createCategory,
@@ -57,14 +59,13 @@ export function expenseRoutes(deps: AppDeps) {
       method: 'post',
       path: '/expense-categories',
       security: [{ bearer: [] }],
-      request: { body: body(ExpenseCategoryInputSchema) },
-      responses: { 201: json(ExpenseCategoryDtoSchema, 'Created'), ...ERRORS },
+      request: { headers: IdempotencyKeyHeaderSchema, body: body(ExpenseCategoryInputSchema) },
+      responses: { 201: json(ExpenseCategoryDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createCategory(deps.repos)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) => createCategory(tx.repos)(c.var.userId, input));
+    },
   );
   r.openapi(
     createRoute({
@@ -111,14 +112,15 @@ export function expenseRoutes(deps: AppDeps) {
       method: 'post',
       path: '/expenses',
       security: [{ bearer: [] }],
-      request: { body: body(ExpenseInputSchema) },
-      responses: { 201: json(ExpenseDtoSchema, 'Created'), ...ERRORS },
+      request: { headers: IdempotencyKeyHeaderSchema, body: body(ExpenseInputSchema) },
+      responses: { 201: json(ExpenseDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createExpense(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        createExpense({ ...uc, ...tx })(c.var.userId, input),
+      );
+    },
   );
   r.openapi(
     createRoute({

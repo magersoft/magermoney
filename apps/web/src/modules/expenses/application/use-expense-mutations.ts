@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { ExpenseInput, UpdateExpenseInput } from '@magermoney/contracts';
+import { intentKey } from '@/shared/api/idempotency';
 import { useApi } from '@/shared/api/use-api';
 import { expensesApi } from '../infrastructure/expenses-api';
 import { EXPENSE_CATEGORIES_KEY } from './use-expense-categories';
@@ -17,8 +18,17 @@ function useRefresh() {
 
 export function useCreateExpense() {
   const api = expensesApi(useApi());
-  const m = useMutation({ mutationFn: api.create, onSettled: useRefresh() });
-  return { create: (input: ExpenseInput) => m.mutateAsync(input), isPending: m.isPending };
+  const m = useMutation({
+    mutationFn: ({ input, idempotencyKey }: { input: ExpenseInput; idempotencyKey: string }) =>
+      api.create(input, idempotencyKey),
+    onSettled: useRefresh(),
+  });
+  const intent = intentKey();
+  return {
+    create: (input: ExpenseInput) =>
+      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    isPending: m.isPending,
+  };
 }
 
 export function useUpdateExpense() {

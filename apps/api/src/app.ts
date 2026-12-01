@@ -33,6 +33,7 @@ import type { UnitOfWork } from './shared/db/unit-of-work.js';
 import type { AccountRepository } from './modules/accounts/application/account-repository.js';
 import type { BalanceRepository } from './modules/accounts/application/balance-repository.js';
 import type { TransferRepository } from './modules/transfers/application/transfer-repository.js';
+import type { IdempotencyRepository } from './shared/idempotency/idempotency-repository.js';
 
 export interface Repos {
   /* Both of these are here because disconnecting a currency has to drop it from
@@ -50,6 +51,8 @@ export interface Repos {
   goals: GoalRepository;
   assets: AssetRepository;
   valuations: ValuationRepository;
+  /* The keys creates were sent with; written in the same transaction as the create itself. */
+  idempotency: IdempotencyRepository;
 }
 
 export type AppEnv = { Variables: { userId: string; requestId: string } };

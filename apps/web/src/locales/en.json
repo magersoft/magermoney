@@ -893,7 +893,8 @@
     "accountHasInflows": "Inflows were credited to this account. It can only be archived.",
     "billingMonthRequiresYearly": "Only a yearly expense has a billing month",
     "categoryNameTaken": "That category already exists",
-    "categoryHasExpenses": "The category still has expenses"
+    "categoryHasExpenses": "The category still has expenses",
+    "idempotencyKeyReused": "Your first try went through after all, with the earlier values. Find that entry and fix it there."
   },
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online."

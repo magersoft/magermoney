@@ -5,6 +5,7 @@ import {
   CreateAccountInputSchema,
   CursorQuerySchema,
   ErrorDtoSchema,
+  IdempotencyKeyHeaderSchema,
   IdParamSchema,
   RecordBalanceInputSchema,
   ReorderAccountsInputSchema,
@@ -15,6 +16,7 @@ import type { Context } from 'hono';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
 import { toHttpError, type AppError } from '../../../shared/errors/http.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { setAccountArchived } from '../application/archive-account.js';
 import { createAccount, type AccountDeps } from '../application/create-account.js';
 import { deleteAccount } from '../application/delete-account.js';
@@ -74,14 +76,18 @@ export function accountRoutes(deps: AppDeps) {
       method: 'post',
       path: '/accounts',
       security: [{ bearer: [] }],
-      request: { body: { content: { 'application/json': { schema: CreateAccountInputSchema } } } },
-      responses: { 201: json(AccountDtoSchema, 'Created'), ...ERRORS },
+      request: {
+        headers: IdempotencyKeyHeaderSchema,
+        body: { content: { 'application/json': { schema: CreateAccountInputSchema } } },
+      },
+      responses: { 201: json(AccountDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createAccount(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        createAccount({ ...uc, ...tx })(c.var.userId, input),
+      );
+    },
   );
 
   // Registered before `/accounts/:id` so "order" is never read as an id.
@@ -176,15 +182,18 @@ export function accountRoutes(deps: AppDeps) {
       security: [{ bearer: [] }],
       request: {
         params: IdParamSchema,
+        headers: IdempotencyKeyHeaderSchema,
         body: { content: { 'application/json': { schema: RecordBalanceInputSchema } } },
       },
-      responses: { 201: json(BalanceEntryDtoSchema, 'Recorded'), ...ERRORS },
+      responses: { 201: json(BalanceEntryDtoSchema, 'Recorded'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await recordBalance(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        recordBalance({ ...uc, ...tx })(c.var.userId, id, input),
+      );
+    },
   );
   r.openapi(
     createRoute({

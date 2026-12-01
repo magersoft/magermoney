@@ -5,6 +5,7 @@ import {
   type UpdateInflowInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const inflowList = listOf(InflowDtoSchema);
 const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
@@ -25,9 +26,13 @@ export const inflowsApi = (client: ApiClient) => ({
     if (params.sourceId) q.set('sourceId', params.sourceId);
     return parse(await client.fetch(`/inflows?${q}`, { method: 'GET' }), inflowList);
   },
-  create: async (input: CreateInflowInput): Promise<InflowDto> =>
+  create: async (input: CreateInflowInput, idempotencyKey?: string): Promise<InflowDto> =>
     parse(
-      await client.fetch('/inflows', { method: 'POST', body: JSON.stringify(input) }),
+      await client.fetch('/inflows', {
+        method: 'POST',
+        headers: idempotencyHeaders(idempotencyKey),
+        body: JSON.stringify(input),
+      }),
       InflowDtoSchema,
     ),
   update: async (id: string, input: UpdateInflowInput): Promise<InflowDto> =>
