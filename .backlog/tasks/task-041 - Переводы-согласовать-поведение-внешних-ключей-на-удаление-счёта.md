@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:25:00Z'
-updated_date: '2026-12-01T19:32:49Z'
+updated_date: '2026-12-01T19:34:42Z'
 labels:
   - tech-debt
   - db
@@ -50,4 +50,32 @@ Follow-up фазы 3. Внешние ключи transfers.from_account_id и tra
 - Когда каскад доходит до ссылающейся строки на уровень глубже (через промежуточную таблицу), restrict, no action и no action deferrable initially immediate падают одинаково (23503). Проходит только deferrable initially deferred. Неотложенный no action ничего не откладывает и срабатывает в тот же момент, что restrict.
 
 TDD: apps/api/test/integration/pg-transfers-fk.test.ts. RED по правильной причине: обе каталожные проверки получили 'r' вместо 'a' (transfers_from_account_id_fkey, transfers_to_account_id_fkey). Три поведенческие проверки (удаление пользователя целиком; отказ в прямом удалении счёта-отправителя и счёта-получателя, у каждой положительный контроль: после удаления перевода тот же delete проходит) зелёные и до миграции. Это регрессионные гарды, они не доказывают саму правку.
+
+Выбор: оба ключа transfers → accounts переведены на on delete no action (не deferrable), так же, как три ключа фазы 3. Миграция 20261201000025_transfers_accounts_fk_no_action.sql снимает и заново добавляет оба ключа одним ALTER TABLE под теми же именами. Индексы transfers_from_idx и transfers_to_idx уже были.
+Причина: единообразие. Каждый ключ между пользовательскими таблицами, ссылающийся на родителя, теперь читается одинаково. На поведение это не влияет: неотложенный no action срабатывает в тот же момент, что restrict (проверено пробами выше). Прямое удаление счёта, на который ссылается перевод, по-прежнему отклоняется (23503; до этого API отвечает 409 из deleteAccount). Удаление профиля проходит, потому что transfers каскадно удаляются от profiles напрямую. Вариант deferrable initially deferred, единственный, который пережил бы вложенный каскад, не выбран: он переносит отказ на COMMIT и меняет семантику. Вынесен в комментарий как отдельное решение.
+
+Проверки:
+- migration-reviewer: блокирующих замечаний нет. Он прогнал миграцию в BEGIN…ROLLBACK: confdeltype = 'a', ключи не deferrable и провалидированы, прямое удаление даёт 23503, delete from auth.users проходит. По его замечаниям уточнён комментарий миграции: где берётся блокировка счёта и какие блокировки берёт сама миграция.
+- money-invariants: нарушений нет.
+- bunx supabase migration up: миграция применена к локальной базе. bunx supabase db lint: No schema errors found.
+- Интеграционные тесты apps/api: 17 файлов, 73/73 (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY и DATABASE_URL переданы в командной строке). Новый файл: 5/5.
+- bunx turbo run lint typecheck test --force: 16/16 задач, 0 из кэша.
+- Коммит 8d0bbca. Pre-commit prettier переносит одну строку в тесте, после этого прогон повторён.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-01T19:34:42Z
+
+---
+
+Вне скоупа TASK-041, не чинил:
+1. Обоснование ключей фазы 3 неточное. docs/discovery/phase-3-execution-ledger.md:30 и заметки в docs/db/schema.dbml к inflows.income_source_id, inflows.account_id и expenses.category_id утверждают, что no action откладывает проверку до конца оператора, поэтому каскад профиля и проходит. На Postgres 17.12 неотложенный no action срабатывает в тот же момент, что restrict. Каскад профиля проходит с обоими, потому что каждая пользовательская таблица каскадно удаляется от profiles напрямую. С restrict на inflows.income_source_id удаление профиля на текущей схеме тоже проходит. Нужна правка только документации.
+2. Если удаление когда-нибудь дойдёт до перевода на уровень глубже, чем до счёта (через промежуточную таблицу или от другого корня, не от profiles), не поможет ни restrict, ни no action. Поможет только deferrable initially deferred, а это перенос отказа на COMMIT. Отдельное решение.
+3. Идея гарда: каталожный тест, что у каждой таблицы с внешним ключом на пользовательскую таблицу есть user_id → profiles on delete cascade. Именно это держит удаление профиля.
+4. Интеграционные тесты читают SUPABASE_SERVICE_ROLE_KEY и SUPABASE_ANON_KEY, которых нет в apps/api/.env.local. Без них три файла про RLS падают с «supabaseKey is required».
+
+---
+<!-- COMMENTS:END -->
