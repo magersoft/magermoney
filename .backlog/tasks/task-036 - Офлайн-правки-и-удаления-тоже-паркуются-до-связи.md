@@ -3,11 +3,13 @@ id: TASK-036
 title: 'Офлайн: правки и удаления тоже паркуются до связи'
 status: To Do
 assignee: []
-created_date: '2026-09-19 13:24'
+created_date: '2026-09-19T13:24:00Z'
+updated_date: '2026-12-01T15:49:15Z'
 labels:
   - tech-debt
   - web
-dependencies: []
+dependencies:
+  - TASK-035
 references:
   - docs/discovery/phase-3-execution-ledger.md
   - AGENTS.md
