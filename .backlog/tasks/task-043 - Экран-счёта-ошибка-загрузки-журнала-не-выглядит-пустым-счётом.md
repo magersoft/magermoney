@@ -1,9 +1,11 @@
 ---
 id: TASK-043
 title: 'Экран счёта: ошибка загрузки журнала не выглядит пустым счётом'
-status: To Do
-assignee: []
-created_date: '2026-09-19 16:41'
+status: In Progress
+assignee:
+  - '@claude'
+created_date: '2026-09-19T16:41:00Z'
+updated_date: '2026-12-01T15:52:45Z'
 labels:
   - web
   - ui
