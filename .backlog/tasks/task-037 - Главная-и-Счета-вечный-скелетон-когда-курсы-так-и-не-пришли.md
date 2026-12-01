@@ -1,9 +1,11 @@
 ---
 id: TASK-037
 title: 'Главная и Счета: вечный скелетон, когда курсы так и не пришли'
-status: To Do
-assignee: []
-created_date: '2026-09-19 13:24'
+status: In Progress
+assignee:
+  - '@claude'
+created_date: '2026-09-19T13:24:00Z'
+updated_date: '2026-12-01T15:55:42Z'
 labels:
   - tech-debt
   - web
@@ -27,3 +29,15 @@ Follow-up после финального ревью фазы 3. Главная 
 - [ ] #3 Офлайн первый холодный запуск показывает внятное состояние, а не бесконечную загрузку
 - [ ] #4 Тесты покрывают оба экрана в случае неприходящих курсов
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Причина: queries.networkMode=offlineFirst. Запрос без кэша офлайн делает одну попытку и уходит в паузу (status=pending, fetchStatus=paused): isLoading=false, isError=false, данных нет. Экран рисует скелетон на !model и ждёт вечно. То же бывает онлайн, если всё ответило, а модель не собирается (нет валюты в реестре, пустой реестр).
+2. shared/query/screen-state.ts: чистая screenState({ ready, failed, settled, online }) -> ready | loading | failed | offline | missing и композабл useQueriesSettled(): ничего не грузится (useIsFetching) и кэш не восстанавливается (client.isRestoring); плюс реактивный online из onlineManager. Решение «больше ничего не приедет» берём из состояния кэша запросов, а не из перечня ключей, поэтому чужие композаблы не трогаем. Владение помощником согласую с координатором.
+3. TDD: юнит-тесты screenState; затем падающие экранные тесты DashboardPage и AccountsPage — офлайн холодный старт без кэша, курсы так и не пришли при остальных данных, онлайн-всё ответило-модели нет, и самовосстановление при возвращении сети.
+4. DashboardPage: ветки failed (как было) / offline / missing — состояние с действием (обновить экран: курсы + все списки, как pull-to-refresh), скелетон только на loading.
+5. AccountsPage: те же ветки; там сейчас нет даже ошибки — добавить failed с повтором, offline и missing вместо скелетона стопки и итога.
+6. Копирайт ru/en через humanize-text, разметка через frontend-design, сверка с ux-patterns, полировка impeccable.
+7. lint / typecheck / test по apps/web, money-invariants перед коммитом, коммиты через git-commit.
+<!-- SECTION:PLAN:END -->
