@@ -7,6 +7,7 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { useScreenState, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
@@ -18,6 +19,8 @@ export function useDashboard(): {
    * than incomplete. The screen says so instead of showing a total. */
   isError: ComputedRef<boolean>;
   refetch: () => void;
+  /** What the screen can show: the numbers, a skeleton, or why neither is coming. */
+  state: ComputedRef<ScreenState>;
   rateDate: ComputedRef<string>;
 } {
   const today = todayIso();
@@ -35,21 +38,32 @@ export function useDashboard(): {
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
 
+  const model = computed(() =>
+    buildDashboard({
+      capital: capital.summary.value,
+      assets: assets.assets.value,
+      sources: sources.sources.value,
+      expenses: expenses.expenses.value,
+      budgets: budgets.budgets.value,
+      inflows: inflows.inflows.value,
+      table: rates.table.value,
+      registry: registry.value,
+      display: current.value,
+      today,
+    }),
+  );
+  const isError = computed(
+    () =>
+      capital.isError.value ||
+      assets.isError.value ||
+      sources.isError.value ||
+      expenses.isError.value ||
+      budgets.isError.value ||
+      inflows.isError.value,
+  );
+
   return {
-    model: computed(() =>
-      buildDashboard({
-        capital: capital.summary.value,
-        assets: assets.assets.value,
-        sources: sources.sources.value,
-        expenses: expenses.expenses.value,
-        budgets: budgets.budgets.value,
-        inflows: inflows.inflows.value,
-        table: rates.table.value,
-        registry: registry.value,
-        display: current.value,
-        today,
-      }),
-    ),
+    model,
     isLoading: computed(
       () =>
         capital.isLoading.value ||
@@ -59,15 +73,7 @@ export function useDashboard(): {
         budgets.isLoading.value ||
         inflows.isLoading.value,
     ),
-    isError: computed(
-      () =>
-        capital.isError.value ||
-        assets.isError.value ||
-        sources.isError.value ||
-        expenses.isError.value ||
-        budgets.isError.value ||
-        inflows.isError.value,
-    ),
+    isError,
     refetch: () => {
       capital.refetch();
       assets.refetch();
@@ -76,6 +82,7 @@ export function useDashboard(): {
       budgets.refetch();
       inflows.refetch();
     },
+    state: useScreenState({ ready: () => model.value !== undefined, failed: () => isError.value }),
     rateDate: capital.rateDate,
   };
 }

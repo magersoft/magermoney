@@ -65,6 +65,16 @@
       "title": "Could not load the home screen",
       "retry": "Try again"
     },
+    "offline": {
+      "title": "No connection",
+      "body": "Home needs the internet to load. Not everything is saved on this device yet.",
+      "retry": "Try again"
+    },
+    "missing": {
+      "title": "Cannot add up the totals",
+      "body": "Some exchange rates are missing, so amounts cannot be converted into one currency. Refresh the rates. If that does not help, check your currencies in Settings.",
+      "action": "Refresh rates"
+    },
     "assetsUnconvertible": "No rate today for these assets: {names}"
   },
   "plan": {
@@ -496,6 +506,20 @@
       "title": "No accounts yet",
       "body": "Add your first account: bank, currency, and current balance.",
       "cta": "Add an account"
+    },
+    "error": {
+      "title": "Could not load your accounts",
+      "retry": "Try again"
+    },
+    "offline": {
+      "title": "No connection",
+      "body": "Your accounts need the internet to load. Not everything is saved on this device yet.",
+      "retry": "Try again"
+    },
+    "missing": {
+      "title": "Cannot add up the total",
+      "body": "Some exchange rates are missing, so amounts cannot be converted into one currency. Refresh the rates. If that does not help, check your currencies in Settings.",
+      "action": "Refresh rates"
     },
     "add": "Add an account",
     "archived": {
