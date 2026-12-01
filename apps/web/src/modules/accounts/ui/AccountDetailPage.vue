@@ -147,7 +147,12 @@ const card = computed(() =>
       )
     : undefined,
 );
-const { entries, isLoading } = useAccountBalances(id);
+const {
+  entries,
+  isLoading,
+  isError: journalFailed,
+  refetch: reloadJournal,
+} = useAccountBalances(id);
 const { setArchived } = useArchiveAccount();
 const { remove } = useDeleteAccount();
 const { update, isPending: pinning } = useUpdateAccount();
@@ -399,7 +404,38 @@ async function del() {
         </Button>
       </div>
 
-      <section class="flex flex-col gap-3">
+      <!--
+      Everything from here to the details is read off the journal, so a journal
+      that did not arrive takes all of it away and says so once: no month to
+      pick, no tiles or ring reading zero, and no «no balances yet» over an
+      account that has them. The card above came with the account list and
+      stays. A retry puts the journal back to loading, so the skeletons take
+      this block's place by themselves.
+    -->
+      <section
+        v-if="journalFailed"
+        role="alert"
+        class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
+        data-testid="account-journal-error"
+      >
+        <p class="text-sm font-medium">
+          {{ t('accounts.detail.journalFailed') }}
+        </p>
+        <p class="text-muted-foreground text-sm">
+          {{ t('accounts.detail.journalFailedBody') }}
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          class="mt-1 min-h-11 rounded-xl px-4"
+          data-testid="account-journal-retry"
+          @click="reloadJournal"
+        >
+          {{ t('accounts.detail.journalRetry') }}
+        </Button>
+      </section>
+
+      <section v-if="!journalFailed" class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
             {{ t('accounts.detail.overview') }}
@@ -483,7 +519,7 @@ async function del() {
         </div>
       </section>
 
-      <section class="flex flex-col gap-3">
+      <section v-if="!journalFailed" class="flex flex-col gap-3">
         <h2 class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
           {{ t('accounts.detail.operations') }}
         </h2>

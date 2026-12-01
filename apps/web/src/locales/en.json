@@ -561,6 +561,9 @@
       "resetFilters": "Clear filters",
       "noHistory": "No balances yet",
       "noHistoryBody": "Write down what is on it now. Its operations show up here.",
+      "journalFailed": "Could not load operations",
+      "journalFailedBody": "Without them, the month cannot be added up.",
+      "journalRetry": "Try again",
       "recordedAt": "Date"
     },
     "origin": {
