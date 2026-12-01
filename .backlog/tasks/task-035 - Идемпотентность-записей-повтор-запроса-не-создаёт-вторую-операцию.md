@@ -1,9 +1,11 @@
 ---
 id: TASK-035
 title: 'Идемпотентность записей: повтор запроса не создаёт вторую операцию'
-status: To Do
-assignee: []
-created_date: '2026-09-19 13:24'
+status: In Progress
+assignee:
+  - '@claude'
+created_date: '2026-09-19T13:24:00Z'
+updated_date: '2026-12-01T19:39:40Z'
 labels:
   - tech-debt
   - api
