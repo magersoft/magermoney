@@ -1,6 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import { ImportError } from './accounts-mapper.js';
 import { cellOf, findBlock } from './block.js';
+import { nameKey } from './names.js';
 import { pickNative, SHEET_CURRENCIES, type NativeOptions } from './native-currency.js';
 import { parsePercent, parseRuNumber } from './numbers.js';
 
@@ -38,11 +39,11 @@ export function mapIncomeSources(
     const row = rows[i]!;
     const name = cellOf(block, row, 'Источник').replace(/\s+/g, ' ');
     if (name === '') break;
-    if (seen.has(name)) {
+    if (seen.has(nameKey(name))) {
       problems.push(`Row ${i + 1}: income source "${name}" is listed twice`);
       continue;
     }
-    seen.add(name);
+    seen.add(nameKey(name));
     const amounts = Object.fromEntries(
       SHEET_CURRENCIES.map((c) => [c, parseRuNumber(cellOf(block, row, c))]),
     );

@@ -59,6 +59,12 @@ describe('mapIncomeSources', () => {
     const r = mapIncomeSources(parseCsv(CSV), { ...opts(), known: new Set(['USD', 'EUR']) });
     expect(r._unsafeUnwrapErr().message).toMatch(/unknown currency RUB/);
   });
+  it('counts a name repeated in another case as listed twice', () => {
+    const otherCase = CSV.replace('Side Gig', 'ACME salary');
+    expect(mapIncomeSources(parseCsv(otherCase), opts())._unsafeUnwrapErr().message).toBe(
+      'Row 3: income source "ACME salary" is listed twice',
+    );
+  });
   it('fails on a duplicated name, a bad percent, a missing header or an empty table', () => {
     const twice = CSV.replace('Side Gig', 'Acme Salary');
     expect(mapIncomeSources(parseCsv(twice), opts())._unsafeUnwrapErr().message).toMatch(/twice/);
