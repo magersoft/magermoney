@@ -5,10 +5,19 @@ import { useApi } from '@/shared/api/use-api';
 import { accountsApi } from '../infrastructure/accounts-api';
 import { balancesKey } from './use-accounts';
 
-/** The account's journal, newest first. */
+/**
+ * The account's journal, newest first.
+ *
+ * `entries` is `[]` both when the journal is empty and when it never arrived,
+ * so `isError` is what tells the two apart. It is raised only while there is
+ * nothing to show: a refresh that fails over a journal already on screen
+ * leaves that journal a little old, not unknown, and the screen keeps it.
+ */
 export function useAccountBalances(id: MaybeRefOrGetter<string>): {
   entries: ComputedRef<BalanceEntryDto[]>;
   isLoading: ComputedRef<boolean>;
+  isError: ComputedRef<boolean>;
+  refetch: () => void;
 } {
   const api = accountsApi(useApi());
   const query = useQuery({
@@ -18,6 +27,8 @@ export function useAccountBalances(id: MaybeRefOrGetter<string>): {
   return {
     entries: computed(() => query.data.value ?? []),
     isLoading: computed(() => query.isLoading.value),
+    isError: computed(() => query.isLoadingError.value),
+    refetch: () => void query.refetch(),
   };
 }
 

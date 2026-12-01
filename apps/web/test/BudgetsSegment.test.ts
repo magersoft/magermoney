@@ -5,6 +5,8 @@ import BudgetsSegment from '../src/modules/budgets/ui/BudgetsSegment.vue';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 const EUR_TO_USD = [{ base: 'EUR', quote: 'USD', value: '1.2', date: '2026-09-17', source: 'api' }];
+/** Amounts group thousands with a no-break space. */
+const norm = (text: string) => text.replace(/\s/g, ' ');
 const budget = (id: string, over: object = {}) => ({
   id,
   name: id,
@@ -42,14 +44,13 @@ describe('BudgetsSegment', () => {
     ]);
     await flushPromises();
     expect(wrapper.findAll('[data-testid^="budget-row-"]')).toHaveLength(2);
-    const total = wrapper.get('[data-testid="budgets-total"]').text();
-    expect(total).toContain('1');
-    expect(total).toContain('300');
+    /* The profile counts in euros: 1 000 EUR + 100 USD at 1 EUR = 1.2 USD. */
+    expect(norm(wrapper.get('[data-testid="budgets-total"]').text())).toContain('€1 083,33');
     const row = wrapper.get(`[data-testid="budget-row-${A}"]`);
+    expect(norm(row.text())).toContain('€1 000,00');
+    expect(row.text()).not.toContain('EUR');
     /* Its own currency, because it is not the one the screen counts in. */
-    expect(row.text()).toContain('EUR');
-    expect(row.text()).toContain('1');
-    expect(row.text()).toContain('000');
+    expect(wrapper.get(`[data-testid="budget-row-${B}"]`).text()).toContain('USD');
     expect(row.attributes('href')).toBe(`/plan/budgets/${A}/edit`);
     /* The bar is there and empty: no Spend exists to fill it before phase 5. */
     expect(row.get('[data-slot="category-row-fill"]').attributes('style')).toContain('scaleX(0)');

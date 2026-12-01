@@ -63,7 +63,8 @@ describe('IncomeSegment', () => {
   it('states the net total and the day its rates come from', async () => {
     const { wrapper } = await mountSegment([sourceDto]);
     await flushPromises();
-    expect(wrapper.get('[data-testid="income-net"]').text()).toContain('765');
+    /* In the profile's euros: 765 USD at 1 EUR = 1.16 USD. */
+    expect(wrapper.get('[data-testid="income-net"]').text()).toContain('€659,48');
     expect(wrapper.get('[data-testid="income-rate-note"]').text()).toContain('Курсы на');
     wrapper.unmount();
   });

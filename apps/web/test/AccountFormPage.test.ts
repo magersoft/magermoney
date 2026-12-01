@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
@@ -8,30 +8,34 @@ import ru from '../src/locales/ru.json';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
 import AppShell from '../src/shared/layout/AppShell.vue';
+import {
+  resetDisplayCurrency,
+  useDisplayCurrency,
+} from '../src/modules/rates/application/use-display-currency.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 
-const currencies = [
-  {
-    code: 'USD',
-    kind: 'fiat',
-    scale: 2,
-    symbol: null,
-    nameRu: null,
-    nameEn: null,
-    icon: null,
-    rateSource: 'open-er-api',
-  },
-  {
-    code: 'EUR',
-    kind: 'fiat',
-    scale: 2,
-    symbol: null,
-    nameRu: null,
-    nameEn: null,
-    icon: null,
-    rateSource: 'open-er-api',
-  },
-];
+const currency = (code: string) => ({
+  code,
+  kind: 'fiat',
+  scale: 2,
+  symbol: null,
+  nameRu: null,
+  nameEn: null,
+  icon: null,
+  rateSource: 'open-er-api',
+});
+const currencies = ['USD', 'EUR'].map(currency);
+/** What `/me` answers with: the display currency comes from here. */
+const profileOf = (defaultCurrency: string, reportingCurrencies: string[]) => ({
+  id: '22222222-2222-4222-8222-222222222222',
+  displayName: null,
+  locale: 'ru',
+  defaultCurrency,
+  reportingCurrencies,
+  onboardingCompletedAt: null,
+  avatarEmoji: null,
+  avatarColor: null,
+});
 const created = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Карман',
@@ -60,9 +64,18 @@ const json = (body: unknown) =>
     headers: { 'content-type': 'application/json' },
   });
 
-async function mountForm(editing?: typeof created, inShell = false) {
+/**
+ * `profile` may be a promise the test settles itself, so it can decide which
+ * of the currency list and the profile arrives first.
+ */
+async function mountForm(
+  editing?: typeof created,
+  inShell = false,
+  api: { profile?: unknown; currencies?: unknown[] } = {},
+) {
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/me/currencies') return json(currencies);
+    if (path === '/me/currencies') return json(api.currencies ?? currencies);
+    if (path === '/me' && api.profile !== undefined) return json(await api.profile);
     if (path === '/accounts' && init?.method === 'POST') return json(created);
     if (path === '/accounts' && editing) return json([editing]);
     return json([]);
@@ -112,7 +125,14 @@ async function pickCountry(
   await flushPromises();
 }
 
+/** The value the currency row shows, which is what the form will send. */
+const currencyShown = (w: Awaited<ReturnType<typeof mountForm>>['w']) =>
+  w.get('[data-testid="form-currency"] [data-testid="currency-value"]').text();
+
 describe('AccountFormPage', () => {
+  // The display currency is one instance for the whole app; each mount gets its own.
+  beforeEach(() => resetDisplayCurrency());
+
   it('asks every question as a row rather than a bordered field', async () => {
     const { w } = await mountForm();
     await flushPromises();
@@ -248,5 +268,105 @@ describe('AccountFormPage', () => {
     await flushPromises();
 
     expect(w.get('[data-testid="country-value"]').text()).toBe(ru.country.PT);
+  });
+  /*
+   * A new account opens in the currency the screens already report in — the
+   * same rule the expense and income forms follow — not in whichever currency
+   * happens to be first in the list.
+   */
+  it('opens a new account in the currency the screens already report in', async () => {
+    const { w } = await mountForm(undefined, false, { profile: profileOf('EUR', ['EUR', 'USD']) });
+    await flushPromises();
+
+    expect(currencyShown(w)).toBe('EUR');
+    const opening = w.get('[data-testid="form-opening"]').element.closest('label')!;
+    expect(opening.textContent?.trim()).toBe(`${ru.accounts.form.openingBalance} · EUR`);
+  });
+
+  it('opens on the first connected currency when the report one is not connected', async () => {
+    const { w } = await mountForm(undefined, false, {
+      profile: profileOf('RUB', ['RUB']),
+      currencies: ['EUR', 'USD'].map(currency),
+    });
+    await flushPromises();
+
+    expect(currencyShown(w)).toBe('EUR');
+  });
+
+  /*
+   * The currency list and the profile arrive in either order, so the field
+   * keeps following them until someone claims it — and once the person has
+   * picked, nothing that arrives later moves it.
+   */
+  it('follows the display currency until the person picks one, and never after', async () => {
+    let answer!: (profile: unknown) => void;
+    const profile = new Promise((resolve) => (answer = resolve));
+    const { w } = await mountForm(undefined, false, {
+      profile,
+      currencies: ['USD', 'EUR', 'RUB'].map(currency),
+    });
+    await flushPromises();
+    expect(currencyShown(w)).toBe('USD');
+
+    answer(profileOf('EUR', ['EUR', 'RUB']));
+    await flushPromises();
+    expect(currencyShown(w)).toBe('EUR');
+
+    useDisplayCurrency().set('RUB');
+    await flushPromises();
+    expect(currencyShown(w)).toBe('RUB');
+
+    await pickCurrency(w.get('[data-testid="form-currency"]').element, 'USD');
+    expect(currencyShown(w)).toBe('USD');
+
+    useDisplayCurrency().set('EUR');
+    await flushPromises();
+    expect(currencyShown(w)).toBe('USD');
+  });
+
+  /*
+   * The account being edited owns its currency. The profile is held back until
+   * the account is on screen, so a default arriving late has its chance to
+   * overwrite it — and must not.
+   */
+  it('keeps the currency of the account being edited when the profile comes late', async () => {
+    let answer!: (profile: unknown) => void;
+    const profile = new Promise((resolve) => (answer = resolve));
+    const { w } = await mountForm({ ...created, currency: 'EUR' }, false, {
+      profile,
+      currencies: ['USD', 'EUR', 'RUB'].map(currency),
+    });
+    await flushPromises();
+    expect(currencyShown(w)).toBe('EUR');
+
+    answer(profileOf('RUB', ['RUB', 'USD']));
+    await flushPromises();
+    expect(currencyShown(w)).toBe('EUR');
+  });
+
+  /*
+   * With no currency list there is no currency to open on, and an empty one is
+   * not something to send: the API would only refuse it.
+   */
+  it('will not save before there is a currency to save the account in', async () => {
+    const { w, fetch } = await mountForm(undefined, true, { currencies: [] });
+    await flushPromises();
+
+    await w.get('[data-testid="form-name"]').setValue('Карман');
+    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await pickCountry(w, 'Росс', 'RU');
+    expect(w.get('[data-testid="account-form-action"]').attributes('disabled')).toBeDefined();
+
+    await w.get('[data-testid="account-form"]').trigger('submit');
+    await flushPromises();
+    expect(fetch.mock.calls.find(([, init]) => init?.method === 'POST')).toBeUndefined();
+  });
+
+  it('names the opening balance without a currency until there is one to name', async () => {
+    const { w } = await mountForm(undefined, false, { currencies: [] });
+    await flushPromises();
+
+    const label = w.get('[data-testid="form-opening"]').element.closest('label')!;
+    expect(label.textContent?.trim()).toBe(ru.accounts.form.openingBalance);
   });
 });

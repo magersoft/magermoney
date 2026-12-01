@@ -156,6 +156,31 @@ describe('planPhase3', () => {
     const missing = planPhase3({ ...base, inflowRows: parseCsv(INFLOWS) });
     expect(missing._unsafeUnwrapErr().message).toMatch(/"Acme Salary", "Refund"/);
   });
+  it('imports a source the two sheets spell in different case as one row', () => {
+    const plan = planPhase3({
+      ...base,
+      incomeRows: parseCsv(INCOME),
+      inflowRows: parseCsv(INFLOWS.replaceAll('Acme Salary', 'ACME SALARY')),
+    })._unsafeUnwrap();
+    expect(plan.sources.map((s) => [s.name, s.activeFrom, s.activeTo])).toEqual([
+      ['Acme Salary', '2025-01-25', null],
+      ['Side Gig', '2026-09-17', null],
+      ['Refund', '2025-01-12', '2025-01-12'],
+    ]);
+    expect(plan.inflows.map((i) => i.source)).toEqual(['Acme Salary', 'Acme Salary', 'Refund']);
+  });
+  it('resolves inflows against existing sources whatever their case', () => {
+    const plan = planPhase3({
+      ...base,
+      inflowRows: parseCsv(INFLOWS),
+      existingSources: new Map([
+        ['ACME SALARY', 'RUB'],
+        ['refund', 'RUB'],
+      ]),
+    })._unsafeUnwrap();
+    expect(plan.sources).toEqual([]);
+    expect(plan.inflows.map((i) => i.source)).toEqual(['ACME SALARY', 'ACME SALARY', 'refund']);
+  });
   it('splits expenses and budgets', () => {
     const plan = planPhase3({
       ...base,

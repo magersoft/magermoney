@@ -47,7 +47,7 @@ const { t, locale } = useI18n();
 const { toast } = useToast();
 const currencies = useCurrencies();
 /* The report currencies first: the ones this person already thinks in. */
-const { options: reportingCurrencies } = useDisplayCurrency();
+const { current: displayCurrency, options: reportingCurrencies } = useDisplayCurrency();
 const countries = useCountryOptions();
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = useAccount(() => editingId.value ?? '');
@@ -58,7 +58,7 @@ const form = reactive({
   name: '',
   bank: '',
   country: null as string | null,
-  currency: 'USD',
+  currency: '',
   kind: 'bank_account' as (typeof ACCOUNT_KINDS)[number],
   isSpending: false,
   cardType: 'debit' as (typeof CARD_TYPES)[number],
@@ -71,10 +71,13 @@ const form = reactive({
   /* Null is a colour too: the one the account's currency gives it. */
   colorway: null as AccountColorway | null,
 });
+/** The field is the person's, or the edited account's, from the first time either sets it. */
+const currencyPicked = ref(false);
 watch(
   existing,
   (a) => {
     if (!a) return;
+    currencyPicked.value = true;
     Object.assign(form, {
       name: a.name,
       bank: a.bank,
@@ -90,6 +93,27 @@ watch(
       note: a.note ?? '',
       colorway: a.colorway,
     });
+  },
+  { immediate: true },
+);
+
+/**
+ * A new account opens in the currency the screens already report in; if that
+ * one is not connected, the first of the list does. The currency list and the
+ * profile behind the display currency arrive in either order, so the default
+ * keeps following them until the field is claimed — by the account being
+ * edited or by the person — and never after. The expense and income forms
+ * follow the same rule.
+ */
+const defaultCurrency = computed(() => {
+  const codes = currencies.value.map((c) => c.code);
+  if (codes.length === 0) return '';
+  return codes.includes(displayCurrency.value) ? displayCurrency.value : codes[0]!;
+});
+watch(
+  defaultCurrency,
+  (code) => {
+    if (code !== '' && !currencyPicked.value) form.currency = code;
   },
   { immediate: true },
 );
@@ -188,7 +212,11 @@ function payload() {
  * country and what the Enter key reaches.
  */
 const complete = computed(
-  () => form.name.trim() !== '' && form.bank.trim() !== '' && Boolean(form.country),
+  () =>
+    form.name.trim() !== '' &&
+    form.bank.trim() !== '' &&
+    Boolean(form.country) &&
+    form.currency !== '',
 );
 
 const submitLabel = computed(() =>
@@ -219,6 +247,8 @@ async function submit() {
     countryMissing.value = true;
     return;
   }
+  /* Only before the currency list has arrived: there is nothing to send yet. */
+  if (form.currency === '') return;
   try {
     if (editingId.value) {
       const full = payload();
@@ -273,12 +303,16 @@ async function submit() {
         data-testid="form-country"
       />
       <AppCurrencySelect
-        v-model="form.currency"
+        :model-value="form.currency"
         :label="t('accounts.form.currency')"
         :hint="currencyLocked ? t('accounts.form.currencyLocked') : undefined"
         :frequent="reportingCurrencies"
         :disabled="currencyLocked"
         data-testid="form-currency"
+        @update:model-value="
+          form.currency = $event;
+          currencyPicked = true;
+        "
       />
       <FormFieldRow :label="t('accounts.form.kind')">
         <select v-model="form.kind" data-testid="form-kind" :class="CONTROL">
@@ -362,7 +396,11 @@ async function submit() {
 
       <FormFieldRow
         v-if="!editingId"
-        :label="`${t('accounts.form.openingBalance')} · ${form.currency}`"
+        :label="
+          form.currency
+            ? `${t('accounts.form.openingBalance')} · ${form.currency}`
+            : t('accounts.form.openingBalance')
+        "
       >
         <MoneyInput
           v-model="form.openingBalance"
