@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:25:00Z'
-updated_date: '2026-12-01T19:31:27Z'
+updated_date: '2026-12-01T19:32:49Z'
 labels:
   - tech-debt
   - db
@@ -41,3 +41,13 @@ Follow-up фазы 3. Внешние ключи transfers.from_account_id и tra
 5. migration-reviewer по миграции, money-invariants по диффу; bunx supabase migration up, bunx supabase db lint, интеграционные тесты, lint, typecheck, test.
 6. Записать выбор с причиной в заметки; то, что вне скоупа (ошибочное обоснование phase-3 в ledger и dbml, вариант deferrable), вынести комментарием.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Проверки на локальной базе (Postgres 17.12, только откатываемые транзакции и временные таблицы, общие данные не тронуты):
+- Удаление профиля со счетами и переводом проходит уже с restrict: у каждой пользовательской таблицы свой user_id → profiles on delete cascade, поэтому все строки пользователя удаляются на первом проходе каскада, а проверки внешних ключей запускаются на следующем. С restrict на inflows.income_source_id удаление профиля тоже проходит, то есть исходное падение из ledger фазы 3 на текущей схеме не воспроизводится.
+- Когда каскад доходит до ссылающейся строки на уровень глубже (через промежуточную таблицу), restrict, no action и no action deferrable initially immediate падают одинаково (23503). Проходит только deferrable initially deferred. Неотложенный no action ничего не откладывает и срабатывает в тот же момент, что restrict.
+
+TDD: apps/api/test/integration/pg-transfers-fk.test.ts. RED по правильной причине: обе каталожные проверки получили 'r' вместо 'a' (transfers_from_account_id_fkey, transfers_to_account_id_fkey). Три поведенческие проверки (удаление пользователя целиком; отказ в прямом удалении счёта-отправителя и счёта-получателя, у каждой положительный контроль: после удаления перевода тот же delete проходит) зелёные и до миграции. Это регрессионные гарды, они не доказывают саму правку.
+<!-- SECTION:NOTES:END -->
