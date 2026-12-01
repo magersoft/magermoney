@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:25:00Z'
-updated_date: '2026-12-01T15:54:18Z'
+updated_date: '2026-12-01T15:58:20Z'
 labels:
   - tech-debt
   - web
@@ -42,3 +42,11 @@ Follow-up финального ревью фазы 3. Формы расхода 
 3. Мутации после GREEN: убрать флаг ручного выбора, убрать флаг из watch правки, убрать откат на первую валюту — каждая должна краснить свой тест.
 4. lint/typecheck/test для @magermoney/web, /impeccable-аудит затронутого поля, коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+RED: 3 из 4 новых тестов упали с expected 'USD' to be 'EUR' (жёсткий USD); тест правки проходил сразу (фиксирует текущее поведение) и доказан мутацией. GREEN: AccountFormPage повторяет правило ExpenseSheet/IncomeSourceSheet: currency стартует с '', defaultCurrency = отображаемая, если подключена, иначе первая из /currencies; watch immediate пишет в поле, пока currencyPicked=false; флаг ставят загрузка редактируемого счёта и @update:model-value пикера. Бар и submit не сохраняют счёт с пустой валютой (тест на это добавлен отдельным RED: кнопка в баре не блокировалась).
+Мутации после GREEN, каждая краснит ровно свой тест: M1 ручной выбор не ставит флаг; M2 правка не ставит флаг; M3 нет отката на первую валюту; M4 нет защиты в submit.
+ux-patterns (selection-input, Best Practices): «Provide a default or pre-selected option when applicable» → поле открывается в отображаемой валюте; «Don't change the order or content of options unexpectedly» → после ручного выбора или загрузки счёта значение не трогаем. Разметку поля не менял: тот же AppCurrencySelect, только v-model разложен на :model-value + @update:model-value.
+<!-- SECTION:NOTES:END -->
