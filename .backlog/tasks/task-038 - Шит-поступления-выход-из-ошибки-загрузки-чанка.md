@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T19:25:14Z'
+updated_date: '2026-12-01T19:25:15Z'
 labels:
   - tech-debt
   - web
@@ -59,3 +59,16 @@ ux-patterns (Modal, Loading Indicator): крестик + Escape обязател
 /impeccable audit: 19/20, детектор пуст. P3, оставлено намеренно: подложка обычного Sheet (black/10 + blur) светлее подложки QuickActionSheet (ink/40). Подложку задаёт общий SheetOverlay для всех шитов.
 money-invariants не нужен: суммы, даты, пользовательские запросы и записи в несколько таблиц не затронуты.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-01T19:25:15Z
+
+---
+
+Вне скоупа: на экране счёта TransferSheet грузится голым defineAsyncComponent (apps/web/src/modules/accounts/ui/AccountDetailPage.vue:97) без запасного вида. Если чанк transfers пропал после деплоя, кнопка перевода молча ничего не открывает. Можно переиспользовать useLazyComponent + retryingImport + SheetFallback из этой задачи.
+
+---
+<!-- COMMENTS:END -->
