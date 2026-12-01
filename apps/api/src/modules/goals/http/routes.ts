@@ -2,11 +2,13 @@ import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   GoalDtoSchema,
   GoalInputSchema,
+  IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateGoalInputSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
   createGoal,
@@ -65,14 +67,13 @@ export function goalRoutes(deps: AppDeps) {
       method: 'post',
       path: '/goals',
       security: [{ bearer: [] }],
-      request: { body: body(GoalInputSchema) },
-      responses: { 201: json(GoalDtoSchema, 'Created'), ...ERRORS },
+      request: { headers: IdempotencyKeyHeaderSchema, body: body(GoalInputSchema) },
+      responses: { 201: json(GoalDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createGoal(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) => createGoal({ ...uc, ...tx })(c.var.userId, input));
+    },
   );
   r.openapi(
     createRoute({

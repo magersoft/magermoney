@@ -1,6 +1,7 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   CreateInflowInputSchema,
+  IdempotencyKeyHeaderSchema,
   IdParamSchema,
   InflowDtoSchema,
   InflowsQuerySchema,
@@ -8,6 +9,7 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { createInflow, type InflowDeps } from '../application/create-inflow.js';
 import { deleteInflow } from '../application/delete-inflow.js';
@@ -45,14 +47,18 @@ export function inflowRoutes(deps: AppDeps) {
       method: 'post',
       path: '/inflows',
       security: [{ bearer: [] }],
-      request: { body: { content: { 'application/json': { schema: CreateInflowInputSchema } } } },
-      responses: { 201: json(InflowDtoSchema, 'Created'), ...ERRORS },
+      request: {
+        headers: IdempotencyKeyHeaderSchema,
+        body: { content: { 'application/json': { schema: CreateInflowInputSchema } } },
+      },
+      responses: { 201: json(InflowDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createInflow(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        createInflow({ ...uc, ...tx })(c.var.userId, input),
+      );
+    },
   );
   r.openapi(
     createRoute({

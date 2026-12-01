@@ -12,12 +12,14 @@ export async function authed(
   path: string,
   body?: unknown,
   uid = UID,
+  extraHeaders: Record<string, string> = {},
 ): Promise<Response> {
   return app.request(path, {
     method,
     headers: {
       authorization: `Bearer ${await signTestToken(uid, SECRET)}`,
       'content-type': 'application/json',
+      ...extraHeaders,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });

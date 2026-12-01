@@ -2,11 +2,13 @@ import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   BudgetDtoSchema,
   BudgetInputSchema,
+  IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateBudgetInputSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
   createBudget,
@@ -45,14 +47,15 @@ export function budgetRoutes(deps: AppDeps) {
       method: 'post',
       path: '/budgets',
       security: [{ bearer: [] }],
-      request: { body: body(BudgetInputSchema) },
-      responses: { 201: json(BudgetDtoSchema, 'Created'), ...ERRORS },
+      request: { headers: IdempotencyKeyHeaderSchema, body: body(BudgetInputSchema) },
+      responses: { 201: json(BudgetDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createBudget(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        createBudget({ ...uc, ...tx })(c.var.userId, input),
+      );
+    },
   );
   r.openapi(
     createRoute({

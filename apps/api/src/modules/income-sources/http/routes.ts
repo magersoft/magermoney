@@ -3,10 +3,12 @@ import {
   IdParamSchema,
   IncomeSourceDtoSchema,
   IncomeSourceInputSchema,
+  IdempotencyKeyHeaderSchema,
   UpdateIncomeSourceInputSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { createIncomeSource, type IncomeSourceDeps } from '../application/create-income-source.js';
 import { deleteIncomeSource } from '../application/delete-income-source.js';
@@ -49,14 +51,18 @@ export function incomeSourceRoutes(deps: AppDeps) {
       method: 'post',
       path: '/income-sources',
       security: [{ bearer: [] }],
-      request: { body: { content: { 'application/json': { schema: IncomeSourceInputSchema } } } },
-      responses: { 201: json(IncomeSourceDtoSchema, 'Created'), ...ERRORS },
+      request: {
+        headers: IdempotencyKeyHeaderSchema,
+        body: { content: { 'application/json': { schema: IncomeSourceInputSchema } } },
+      },
+      responses: { 201: json(IncomeSourceDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
-    async (c) =>
-      (await createIncomeSource(uc)(c.var.userId, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 201),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) =>
+        createIncomeSource({ ...uc, ...tx })(c.var.userId, input),
+      );
+    },
   );
   r.openapi(
     createRoute({
