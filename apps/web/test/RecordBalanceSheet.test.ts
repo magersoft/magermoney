@@ -83,6 +83,16 @@ const body = () => new DOMWrapper(document.body);
 const amountInput = () => body().get('[data-slot="quick-action-amount"] input');
 const dateInput = () => body().get('[data-testid="balance-recorded-at"] input');
 const confirm = () => body().get('[data-slot="quick-action-confirm"]');
+const dialog = () => body().find('[data-slot="alert-dialog-content"]');
+const deletes = (fetch: Fetch) =>
+  vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE');
+/** "Удалить запись", then the dialog's own "Удалить": the one way an entry goes. */
+async function deleteConfirmed() {
+  await body().get('[data-testid="balance-delete"]').trigger('click');
+  await flushPromises();
+  await body().get('[data-testid="balance-delete-confirm"]').trigger('click');
+  await flushPromises();
+}
 
 function mountSheet(fetch: Fetch, props: { entry?: typeof entry } = { entry }) {
   return mount(RecordBalanceSheet, {
@@ -183,12 +193,62 @@ describe('RecordBalanceSheet', () => {
     w.unmount();
   });
 
+  /**
+   * A deleted entry does not come back, and the account's balance falls back to
+   * the entry before it: one stray tap changes capital. So the button only asks.
+   */
+  it('asks before deleting the entry and sends nothing on the first tap', async () => {
+    const fetch = api(() => new Response(null, { status: 204 }));
+    const w = mountSheet(fetch);
+    await flushPromises();
+    expect(dialog().exists()).toBe(false);
+
+    await body().get('[data-testid="balance-delete"]').trigger('click');
+    await flushPromises();
+
+    expect(dialog().exists()).toBe(true);
+    expect(dialog().attributes('role')).toBe('alertdialog');
+    expect(dialog().text()).toContain(ru.accounts.balance.deleteTitle);
+    expect(dialog().text()).toContain(ru.accounts.balance.deleteBody);
+    expect(deletes(fetch)).toEqual([]);
+    w.unmount();
+  });
+
+  it('keeps the entry and the sheet when the deletion is cancelled', async () => {
+    const fetch = api(() => new Response(null, { status: 204 }));
+    const w = mountSheet(fetch);
+    await flushPromises();
+    await body().get('[data-testid="balance-delete"]').trigger('click');
+    await flushPromises();
+    // The cancel is only proof of anything if the question was actually asked.
+    expect(dialog().exists()).toBe(true);
+
+    await body().get('[data-testid="balance-delete-cancel"]').trigger('click');
+    await flushPromises();
+
+    expect(dialog().exists()).toBe(false);
+    expect(deletes(fetch)).toEqual([]);
+    expect(w.emitted('update:open')).toBeFalsy();
+    expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('deletes the entry once confirmed and closes the sheet', async () => {
+    const fetch = api(() => new Response(null, { status: 204 }));
+    const w = mountSheet(fetch);
+    await flushPromises();
+    await deleteConfirmed();
+
+    expect(deletes(fetch).map(([path]) => path)).toEqual([`/balances/${entry.id}`]);
+    expect(w.emitted('update:open')?.at(-1)).toEqual([false]);
+    w.unmount();
+  });
+
   it('reports a plain failure when deleting the entry errors', async () => {
     toast.mockClear();
     const w = mountSheet(api(() => errorJson('INTERNAL_ERROR', 'Something went wrong', 500)));
     await flushPromises();
-    await body().get('[data-testid="balance-delete"]').trigger('click');
-    await flushPromises();
+    await deleteConfirmed();
 
     expect(toast).toHaveBeenCalledWith('Не удалось записать. Попробуйте ещё раз.');
     expect(w.emitted('update:open')).toBeFalsy();
@@ -199,8 +259,7 @@ describe('RecordBalanceSheet', () => {
     toast.mockClear();
     const w = mountSheet(api(() => errorJson('entry_not_latest', 'Not latest', 409)));
     await flushPromises();
-    await body().get('[data-testid="balance-delete"]').trigger('click');
-    await flushPromises();
+    await deleteConfirmed();
 
     expect(toast).toHaveBeenCalledWith(ru.errors.entryNotLatest);
     expect(w.emitted('update:open')).toBeFalsy();
@@ -234,8 +293,7 @@ describe('RecordBalanceSheet', () => {
       api(() => errorJson('entry_not_manual', 'Change the transfer instead', 409)),
     );
     await flushPromises();
-    await body().get('[data-testid="balance-delete"]').trigger('click');
-    await flushPromises();
+    await deleteConfirmed();
 
     expect(toast).toHaveBeenCalledWith(ru.errors.entryNotManual);
     expect(toast).not.toHaveBeenCalledWith(ru.errors.entryNotLatest);

@@ -15,11 +15,28 @@
  * sent, and a date earlier than the entry before it comes back from the server
  * (it alone knows the previous entry when one is being edited) and lands on
  * the same field.
+ *
+ * Deleting the entry asks first, the way deleting an expense does: the entry
+ * does not come back, and the account's balance falls back to the one before
+ * it, so a stray tap would quietly change capital.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BalanceEntryDto } from '@magermoney/contracts';
-import { Button, InputRow, QuickActionSheet, useToast } from '@magermoney/ui';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  InputRow,
+  QuickActionSheet,
+  useToast,
+} from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
@@ -121,6 +138,7 @@ const { record, isPending: recording } = useRecordBalance();
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
 const busy = computed(() => recording.value || editing.value);
+const confirmDelete = ref(false);
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 
@@ -238,10 +256,27 @@ async function del() {
         variant="ghost"
         class="text-destructive min-h-11"
         data-testid="balance-delete"
-        @click="del"
+        @click="confirmDelete = true"
       >
         {{ t('accounts.balance.delete') }}
       </Button>
     </div>
   </QuickActionSheet>
+
+  <AlertDialog v-model:open="confirmDelete">
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{{ t('accounts.balance.deleteTitle') }}</AlertDialogTitle>
+        <AlertDialogDescription>{{ t('accounts.balance.deleteBody') }}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel data-testid="balance-delete-cancel">
+          {{ t('accounts.balance.cancel') }}
+        </AlertDialogCancel>
+        <AlertDialogAction data-testid="balance-delete-confirm" @click="del">
+          {{ t('accounts.balance.delete') }}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 </template>
