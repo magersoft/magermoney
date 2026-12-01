@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T16:41:00Z'
-updated_date: '2026-12-01T15:54:31Z'
+updated_date: '2026-12-01T15:58:47Z'
 labels:
   - web
   - ui
@@ -40,3 +40,14 @@ ordinal: 41000
 4. Тексты ru/en через humanize-text; сверка с ux-patterns (error state / retry); аудит /impeccable.
 5. bun run lint, typecheck, test по apps/web; агент money-invariants не нужен (нет сумм, дат и записей) — проверить по диффу.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Ход работы:
+- useAccountBalances отдаёт isError = isLoadingError из TanStack (запрос упал и прежней копии нет) и refetch. Сырой isError не взят намеренно: упавший pull-to-refresh поверх загруженного журнала не должен стирать его ошибкой (журнал устарел, а не неизвестен); тосты об ошибке обновления курсов остаются как были.
+- AccountDetailPage: при isError вместо секций «Обзор» и «Операции» одна карточка role="alert" (заголовок, пояснение, «Попробовать снова» → refetch). Карточка счёта и кнопки остаются: они из /accounts. Повтор с пустым кэшем возвращает запрос в pending, экран сам уходит в скелетоны.
+- TDD: test/use-account-balances.test.ts (4 теста) и 3 новых теста в AccountDetailPage.test.ts. RED после заглушек поверхности — на своих утверждениях; после GREEN мутации: сырой query.isError → падает «keeps a journal…» (оба уровня); «пустой = ошибка» → падает «does not call an empty journal a failure»; экран без ветки ошибки → падают 2 теста ошибки; обзор не скрыт при ошибке → падает тест ошибки.
+- ux-patterns (get_pattern empty-states, loading-indicator; pattern_advisor ничего подходящего не нашёл): принял «локальная обратная связь рядом с тем, что сломалось» (блок на месте обзора и операций, не тост), «пустое, загрузка и ошибка — одна семья по геометрии» (та же карточка, что у «Остатков ещё нет» и тихого месяца), «у ошибки свой тон и следующий шаг» (role=alert, отдельный заголовок, кнопка повтора outline, чтобы не спорить с основной «Обновить остаток»).
+- Тексты через humanize-text (словари скилла английские, русский проверен вручную): ru «Не получилось загрузить операции» / «Без них не посчитать, сколько пришло и ушло за месяц.» / «Попробовать снова»; en «Could not load operations» / «Without them, the month cannot be added up.» / «Try again».
+<!-- SECTION:NOTES:END -->
