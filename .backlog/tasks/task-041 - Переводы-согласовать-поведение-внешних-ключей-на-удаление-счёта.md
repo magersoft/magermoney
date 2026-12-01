@@ -1,9 +1,11 @@
 ---
 id: TASK-041
 title: 'Переводы: согласовать поведение внешних ключей на удаление счёта'
-status: To Do
-assignee: []
-created_date: '2026-09-19 13:25'
+status: In Progress
+assignee:
+  - '@claude'
+created_date: '2026-09-19T13:25:00Z'
+updated_date: '2026-12-01T19:31:27Z'
 labels:
   - tech-debt
   - db
@@ -28,3 +30,14 @@ Follow-up фазы 3. Внешние ключи transfers.from_account_id и tra
 - [ ] #3 Удаление счёта, на который ссылается перевод, по-прежнему запрещено
 - [ ] #4 docs/db/schema.dbml обновлён в той же миграции; тесты покрывают оба сценария удаления
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Проверить на локальной базе (только откатываемые транзакции и временные таблицы), что сейчас происходит при удалении профиля со счетами и переводами и чем restrict отличается от no action при каскаде.
+2. RED: интеграционный тест apps/api/test/integration/pg-transfers-fk.test.ts. Каталожная проверка: transfers_from_account_id_fkey и transfers_to_account_id_fkey имеют confdeltype = 'a' (no action), как три ключа фазы 3; сейчас там 'r'. Поведенческие проверки: (а) удаление пользователя (auth.admin.deleteUser → profiles → cascade) со счетами, переводом и его balance entries удаляет всё; (б) прямой delete from accounts для счёта-отправителя и счёта-получателя отклоняется с 23503. Поведенческие проверки зелёные и до миграции, это регрессионные гарды, они в заметках так и помечены.
+3. GREEN: новая миграция supabase/migrations/20261201000025_transfers_accounts_fk_no_action.sql (drop и add обоих ключей on delete no action, в одной транзакции миграции). Индексы transfers_from_idx и transfers_to_idx уже есть.
+4. docs/db/schema.dbml: заметки к transfers.from_account_id и to_account_id с точной причиной.
+5. migration-reviewer по миграции, money-invariants по диффу; bunx supabase migration up, bunx supabase db lint, интеграционные тесты, lint, typecheck, test.
+6. Записать выбор с причиной в заметки; то, что вне скоупа (ошибочное обоснование phase-3 в ledger и dbml, вариант deferrable), вынести комментарием.
+<!-- SECTION:PLAN:END -->
