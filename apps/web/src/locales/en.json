@@ -585,6 +585,9 @@
       "resetFilters": "Clear filters",
       "noHistory": "No balances yet",
       "noHistoryBody": "Write down what is on it now. Its operations show up here.",
+      "journalFailed": "Could not load operations",
+      "journalFailedBody": "Without them, the month cannot be added up.",
+      "journalRetry": "Try again",
       "recordedAt": "Date"
     },
     "origin": {
@@ -642,6 +645,9 @@
       "note": "Note",
       "save": "Record",
       "delete": "Delete entry",
+      "deleteTitle": "Delete this entry?",
+      "deleteBody": "The account balance goes back to the entry before it. You can't undo this.",
+      "cancel": "Cancel",
       "failed": "That did not record. Try again.",
       "before": "Was",
       "unchanged": "No change",

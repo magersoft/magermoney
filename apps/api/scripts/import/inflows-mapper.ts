@@ -3,6 +3,7 @@ import { Decimal } from '@magermoney/domain';
 import { ImportError } from './accounts-mapper.js';
 import { cellOf, findBlock } from './block.js';
 import type { MappedIncomeSource } from './income-mapper.js';
+import { ByName, nameKey, sourceNameClash } from './names.js';
 import { isWhole, type NativeOptions } from './native-currency.js';
 import { parseRuDate, parseRuNumber } from './numbers.js';
 
@@ -10,7 +11,10 @@ const D = Decimal.clone({ precision: 40 });
 const SIG = 10;
 
 export interface MappedInflow {
-  /** Income source name, as in the "Откуда" column. */
+  /**
+   * The income source it is filed under, spelled as that source is: the
+   * sources sheet's or the database's spelling, else the first one in "Откуда".
+   */
   source: string;
   amount: string;
   currency: string;
@@ -37,7 +41,7 @@ export interface MappedInflows {
   inflows: MappedInflow[];
   /** Sources named only in "Откуда": gross 0, no pay days; the runner dates them by their span. */
   created: MappedIncomeSource[];
-  /** First and last inflow date per source name. */
+  /** First and last inflow date, by the name in `MappedInflow.source`. */
   spans: Map<string, InflowSpan>;
 }
 
@@ -103,20 +107,35 @@ export function mapInflows(
     });
   }
 
+  // One source however "Откуда" spells it; see nameKey.
   const bySource = new Map<string, RawInflow[]>();
-  for (const r of raw) bySource.set(r.source, [...(bySource.get(r.source) ?? []), r]);
+  for (const r of raw) {
+    const key = nameKey(r.source);
+    bySource.set(key, [...(bySource.get(key) ?? []), r]);
+  }
 
-  const currencyOfSource = new Map(opts.sources);
+  const existing = new ByName([...opts.sources].map(([name, currency]) => ({ name, currency })));
+  /** nameKey → the source its inflows are filed under. */
+  const fileUnder = new Map<string, { name: string; currency: string }>();
   const created: MappedIncomeSource[] = [];
   const missing: string[] = [];
-  for (const [name, list] of bySource) {
-    if (currencyOfSource.has(name)) continue;
+  for (const [key, list] of bySource) {
+    const name = list[0]!.source;
+    const matches = existing.all(name);
+    if (matches.length > 1) {
+      problems.push(sourceNameClash(matches.map((m) => m.name)));
+      continue;
+    }
+    if (matches.length === 1) {
+      fileUnder.set(key, matches[0]!);
+      continue;
+    }
     if (!opts.createMissing) {
       missing.push(name);
       continue;
     }
     const guess = guessCurrency(name, list, opts);
-    currencyOfSource.set(name, guess.currency);
+    fileUnder.set(key, { name, currency: guess.currency });
     created.push({
       name,
       currency: guess.currency,
@@ -135,8 +154,9 @@ export function mapInflows(
   const spans = new Map<string, InflowSpan>();
   const unreadable = new Set<string>();
   for (const r of raw) {
-    const currency = currencyOfSource.get(r.source);
-    if (currency === undefined) continue; // already reported as missing
+    const source = fileUnder.get(nameKey(r.source));
+    if (source === undefined) continue; // already reported as missing or shared
+    const { name, currency } = source;
     if (!opts.known.has(currency)) {
       problems.push(
         `Row ${r.line}: unknown currency ${currency}; add it to the currencies table first`,
@@ -145,10 +165,10 @@ export function mapInflows(
     }
     if (currency !== 'RUB' && currency !== 'USD') {
       // Once per source, not once per row: the fix is one flag.
-      if (!unreadable.has(r.source)) {
-        unreadable.add(r.source);
+      if (!unreadable.has(name)) {
+        unreadable.add(name);
         problems.push(
-          `Income source "${r.source}" is in ${currency}, but the inflows sheet only has RUB and USD amounts; pass --currency-of "${r.source}=RUB" or --currency-of "${r.source}=USD"`,
+          `Income source "${name}" is in ${currency}, but the inflows sheet only has RUB and USD amounts; pass --currency-of "${name}=RUB" or --currency-of "${name}=USD"`,
         );
       }
       continue;
@@ -167,14 +187,14 @@ export function mapInflows(
       realisedRateToUsd = new D(1).div(r.usdRub).toSignificantDigits(SIG).toFixed();
     }
     inflows.push({
-      source: r.source,
+      source: name,
       amount,
       currency,
       receivedOn: r.receivedOn,
       realisedRateToUsd,
     });
-    const span = spans.get(r.source);
-    spans.set(r.source, {
+    const span = spans.get(name);
+    spans.set(name, {
       first: span && span.first < r.receivedOn ? span.first : r.receivedOn,
       last: span && span.last > r.receivedOn ? span.last : r.receivedOn,
     });

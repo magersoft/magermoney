@@ -20,12 +20,17 @@ export const cur = (code: string) => ({
   icon: null,
   rateSource: 'open-er-api',
 });
+/**
+ * What `/me` answers. It has to pass the app's own parser, and its currency
+ * must not be USD: that is what the display currency falls back to without a
+ * profile, so a profile in USD would hide a `/me` that never resolved.
+ */
 export const profile = {
-  id: 'u',
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   displayName: null,
   locale: 'ru',
-  defaultCurrency: 'USD',
-  reportingCurrencies: ['USD', 'EUR'],
+  defaultCurrency: 'EUR',
+  reportingCurrencies: ['EUR', 'USD'],
   onboardingCompletedAt: null,
   avatarEmoji: null,
   avatarColor: null,

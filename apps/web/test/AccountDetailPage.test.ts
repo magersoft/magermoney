@@ -39,19 +39,34 @@ const entry = (id: string, amount: string, recordedAt: string, over: object = {}
   ...over,
 });
 
-const mountWith = (entries: ReturnType<typeof entry>[]) =>
-  mountAt(
+/** `journalAnswer` is told which read of the journal this is, the first being 1. */
+const mountAnswering = (journalAnswer: (read: number) => Response) => {
+  let reads = 0;
+  return mountAt(
     AccountDetailPage,
     `/accounts/${ACCOUNT_ID}`,
     apiOf((path) => {
       paths.push(path);
       if (path === '/accounts') return json([acc(ACCOUNT_ID, 'USD')]);
-      if (path.startsWith(`/accounts/${ACCOUNT_ID}/balances`)) return json(entries);
+      if (path.startsWith(`/accounts/${ACCOUNT_ID}/balances`)) return journalAnswer(++reads);
       if (path === '/rates/refresh')
         return json({ stored: 2, refreshed: true, refreshedAt: '2026-09-20T09:00:00.000Z' });
       return undefined;
     }),
   );
+};
+const mountWith = (entries: ReturnType<typeof entry>[]) => mountAnswering(() => json(entries));
+/* What the API answers when it cannot read the journal: a 401 on a stale token, a 500. */
+const failed = () => json({ code: 'internal', message: 'Something went wrong' }, 500);
+const journalReads = () =>
+  paths.filter((p) => p.startsWith(`/accounts/${ACCOUNT_ID}/balances`)).length;
+const pull = async (wrapper: Awaited<ReturnType<typeof mountWith>>['wrapper']) => {
+  const { PullToRefresh } = await import('@magermoney/ui');
+  await (
+    wrapper.findComponent(PullToRefresh).vm as unknown as { refresh: () => Promise<void> }
+  ).refresh();
+  await flushPromises();
+};
 
 /* A month with all three kinds of movement on it, newest first. */
 const journal = [
@@ -162,6 +177,67 @@ describe('AccountDetailPage', () => {
     blank.wrapper.unmount();
   });
 
+  /*
+   * A journal that never arrived is not an empty account: «no balances yet»
+   * and a ring of zeros over an account holding money would be a lie told
+   * with confidence. The card stays — it comes from the account list, which
+   * did arrive.
+   */
+  it('says the journal did not load instead of calling the account empty', async () => {
+    const { wrapper } = await mountAnswering(() => failed());
+    await flushPromises();
+
+    const error = wrapper.get('[data-testid="account-journal-error"]');
+    expect(error.attributes('role')).toBe('alert');
+    expect(error.text()).toContain('Не получилось загрузить операции');
+    expect(error.find('[data-testid="account-journal-retry"]').exists()).toBe(true);
+
+    expect(wrapper.find('[data-testid="account-card"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="account-no-history"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="account-empty-period"]').exists()).toBe(false);
+    /* Nothing that would read as a zero month over a journal nobody has seen. */
+    expect(wrapper.find('[data-testid="account-incoming"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="account-outgoing"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="account-donut"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('reads the journal again from the error and shows the month once it arrives', async () => {
+    paths.length = 0;
+    const { wrapper } = await mountAnswering((read) => (read === 1 ? failed() : json(journal)));
+    await flushPromises();
+    expect(wrapper.find('[data-testid="account-journal-error"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="account-journal-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(journalReads()).toBe(2);
+    expect(wrapper.find('[data-testid="account-journal-error"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(3);
+    expect(wrapper.get('[data-testid="account-incoming"]').text()).toContain('800');
+    wrapper.unmount();
+  });
+
+  /*
+   * A refresh that fails over a journal already on screen leaves the journal
+   * a little old, not unknown: it stays, and the error is kept for the case
+   * where there is nothing to show.
+   */
+  it('keeps the journal on screen when a pull fails to read it again', async () => {
+    paths.length = 0;
+    const { wrapper } = await mountAnswering((read) => (read === 1 ? json(journal) : failed()));
+    await flushPromises();
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(3);
+
+    await pull(wrapper);
+
+    /* The second read went out and failed; the screen still shows the first. */
+    expect(journalReads()).toBe(2);
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(3);
+    expect(wrapper.find('[data-testid="account-journal-error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('offers the edit on the latest entry only while a person wrote it', async () => {
     const { wrapper } = await mountWith([entry(LATEST, '100', day(5))]);
     await flushPromises();
@@ -254,11 +330,7 @@ describe('AccountDetailPage', () => {
     paths.length = 0;
     toast.mockClear();
 
-    const { PullToRefresh } = await import('@magermoney/ui');
-    await (
-      wrapper.findComponent(PullToRefresh).vm as unknown as { refresh: () => Promise<void> }
-    ).refresh();
-    await flushPromises();
+    await pull(wrapper);
 
     expect(paths).toContain('/rates/refresh');
     expect(paths).toContain('/accounts');

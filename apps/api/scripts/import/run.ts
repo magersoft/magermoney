@@ -9,6 +9,7 @@ import { mapRates } from './rates-mapper.js';
 import { mapIncomeSources, type MappedIncomeSource } from './income-mapper.js';
 import { mapInflows, type MappedInflow } from './inflows-mapper.js';
 import { mapExpenses, type MappedBudget, type MappedExpense } from './expenses-mapper.js';
+import { ByName, sourceNameClash } from './names.js';
 import { parseCurrencyOf } from './native-currency.js';
 
 export const IMPORT_KINDS = ['accounts', 'rates', 'income', 'expenses', 'inflows'] as const;
@@ -468,16 +469,23 @@ async function writePhase3(
         and not exists (select 1 from expenses e where e.category_id = c.id and e.user_id = c.user_id)`;
   }
 
-  const sourceIds = new Map<string, { id: string; currency: string }>();
+  const sources = new ByName<{ id: string; name: string; currency: string }>();
   if (kinds.has('income') || kinds.has('inflows'))
     for (const s of await t<{ id: string; name: string; currency: string }[]>`
       select id, name, currency from income_sources where user_id = ${userId}`)
-      sourceIds.set(s.name, { id: s.id, currency: s.currency });
+      sources.add(s);
+  // The database does not keep source names unique: two that differ only in
+  // case are the person's to merge, not the import's to choose between.
+  const sourceNamed = (name: string) => {
+    const found = sources.all(name);
+    if (found.length > 1) throw new ImportError(sourceNameClash(found.map((s) => s.name)));
+    return found[0];
+  };
 
   // With only `inflows` active the plan holds no sheet sources, just the ones
   // the inflows brought; with only `income` active it holds no inflow-only ones.
   for (const s of plan.sources) {
-    const kept = sourceIds.get(s.name);
+    const kept = sourceNamed(s.name);
     if (kept) {
       // A source that survived --force still has credited inflows: reuse it.
       if (kept.currency !== s.currency)
@@ -500,11 +508,11 @@ async function writePhase3(
         (${userId}, ${s.name}, ${s.grossAmount}, ${s.currency}, ${s.taxRate}, ${s.commissionRate},
          '{}'::int[], false, ${s.activeFrom}, ${s.activeTo})
       returning id`;
-    sourceIds.set(s.name, { id: row!.id, currency: s.currency });
+    sources.add({ id: row!.id, name: s.name, currency: s.currency });
   }
 
   for (const i of plan.inflows) {
-    const source = sourceIds.get(i.source);
+    const source = sourceNamed(i.source);
     if (!source) throw new ImportError(`No income source named "${i.source}"`);
     if (source.currency !== i.currency)
       throw new ImportError(
@@ -516,23 +524,24 @@ async function writePhase3(
               'Imported from spreadsheet')`;
   }
 
-  const categoryIds = new Map<string, string>();
+  // Category names are unique per user in the database, so a name finds at most one.
+  const categories = new ByName<{ id: string; name: string }>();
   if (kinds.has('expenses'))
     for (const c of await t<{ id: string; name: string }[]>`
       select id, name from expense_categories where user_id = ${userId}`)
-      categoryIds.set(c.name.toLowerCase(), c.id);
+      categories.add(c);
   for (const [index, name] of plan.categories.entries()) {
-    if (categoryIds.has(name.toLowerCase())) continue;
+    if (categories.all(name).length > 0) continue;
     const [row] = await t<{ id: string }[]>`
       insert into expense_categories (user_id, name, sort_order)
       values (${userId}, ${name}, ${index})
       returning id`;
-    categoryIds.set(name.toLowerCase(), row!.id);
+    categories.add({ id: row!.id, name });
   }
   for (const e of plan.expenses)
     await t`
       insert into expenses (user_id, category_id, name, amount, currency, period, is_essential, active_from)
-      values (${userId}, ${categoryIds.get(e.category.toLowerCase())!}, ${e.name}, ${e.amount}, ${e.currency},
+      values (${userId}, ${categories.all(e.category)[0]!.id}, ${e.name}, ${e.amount}, ${e.currency},
               ${e.period}, false, ${plan.importDay})`;
   for (const b of plan.budgets)
     await t`

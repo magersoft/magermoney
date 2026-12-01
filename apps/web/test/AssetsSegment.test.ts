@@ -6,6 +6,9 @@ import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 const ID_A = '44444444-4444-4444-8444-444444444444';
 const ID_B = '55555555-5555-4555-8555-555555555555';
 
+/** Amounts group thousands with a no-break space. */
+const norm = (text: string) => text.replace(/\s/g, ' ');
+
 const assetDto = (over: object = {}) => ({
   id: ID_A,
   name: 'BMW 530e',
@@ -40,7 +43,8 @@ describe('AssetsSegment', () => {
     await flushPromises();
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="assets-total"]').text()).toContain('30');
+    /* In the profile's euros: 30 000 USD at 1 EUR = 1.16 USD. */
+    expect(norm(wrapper.get('[data-testid="assets-total"]').text())).toContain('€25 862,07');
     expect(wrapper.get('[data-testid="assets-rate-note"]').text().length).toBeGreaterThan(0);
     wrapper.unmount();
   });

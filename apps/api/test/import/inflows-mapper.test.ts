@@ -93,6 +93,37 @@ describe('mapInflows', () => {
     expect(fallback.created[0]).toMatchObject({ currency: 'RUB', ambiguous: true });
     expect(fallback.inflows[0]).toMatchObject({ amount: '160000', realisedRateToUsd: '0.0125' });
   });
+  it('creates one source for a name the inflows spell in two cases, as first written', () => {
+    const twoCases = [
+      'Дата,Откуда,USD/RUB,RUB,USD',
+      '12.01.2025,Refund,"101,00 ₽","5 000,00 ₽","$49,50"',
+      '20.03.2025,REFUND,"90,00 ₽","1 800,00 ₽","$20,00"',
+    ].join('\n');
+    const { created, inflows, spans } = mapInflows(parseCsv(twoCases), opts())._unsafeUnwrap();
+    expect(created.map((s) => [s.name, s.currency])).toEqual([['Refund', 'RUB']]);
+    expect(inflows.map((i) => i.source)).toEqual(['Refund', 'Refund']);
+    expect(spans.get('Refund')).toEqual({ first: '2025-01-12', last: '2025-03-20' });
+  });
+  it('files nothing under a name two existing sources share, and names both', () => {
+    const r = mapInflows(
+      parseCsv(
+        [
+          'Дата,Откуда,USD/RUB,RUB,USD',
+          '25.01.2025,acme salary,"101,50 ₽","152 250,00 ₽","$1 514,93"',
+        ].join('\n'),
+      ),
+      opts({
+        sources: new Map([
+          ['Acme Salary', 'RUB'],
+          ['ACME SALARY', 'RUB'],
+        ]),
+        createMissing: false,
+      }),
+    );
+    expect(r._unsafeUnwrapErr().message).toBe(
+      'Income sources "Acme Salary", "ACME SALARY" differ only in case or spacing; rename or merge them in the app first',
+    );
+  });
   it('requires every source to exist when the sources sheet is not part of the run', () => {
     const r = mapInflows(parseCsv(CSV), opts({ createMissing: false }));
     expect(r._unsafeUnwrapErr().message).toMatch(/No income source named "Refund"/);
