@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T19:40:51Z'
+updated_date: '2026-12-01T20:04:35Z'
 labels:
   - tech-debt
   - api
@@ -104,3 +104,9 @@ C. Клиент сам генерирует id сущности, и он же с
 6. Web: ключ в vars и заголовке. Тест: первая попытка доходит до «сервера», но fetch бросает TypeError; ретрай идёт с тем же ключом. Припаркованная мутация после dehydrate → hydrate → resume шлёт тот же ключ. Текст для idempotency_key_reused — через humanize-text.
 7. money-invariants на диф. Затем lint, typecheck, test целиком (трогаю contracts/shared).
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Решение владельца (2026-12-01, в вкладке task-035): вариант A (отдельная таблица idempotency_keys), заголовок Idempotency-Key, повтор возвращает первый ответ, другой body -> 422, TTL 30 дней с ленивой чисткой, покрываем все create-ручки. Координатору отправлен question msg_1b8e500530d9.
+<!-- SECTION:NOTES:END -->
