@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T19:25:15Z'
+updated_date: '2026-12-01T19:27:36Z'
 labels:
   - tech-debt
   - web
@@ -41,6 +41,8 @@ ordinal: 36000
 4. OperationSheet: InflowSheet через useLazyComponent; загрузка, когда open и выбран inflow; пока чанка нет — SheetFallback с тем же сегментом, чтобы можно было уйти в расход или перевод.
 5. Локали ru/en: строки для формы, которая не загрузилась (через humanize-text).
 6. Вне скоупа — в комментарии: TransferSheet на экране счёта грузится голым defineAsyncComponent без запасного вида.
+
+7. Добавлено по итогам живой проверки: retryingImport — Chromium запоминает неудавшийся import() и при повторе не идёт в сеть, поэтому повтор запрашивает названный браузером адрес с новым query t.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
