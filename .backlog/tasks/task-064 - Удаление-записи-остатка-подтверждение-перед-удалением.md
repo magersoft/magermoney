@@ -1,11 +1,11 @@
 ---
 id: TASK-064
 title: 'Удаление записи остатка: подтверждение перед удалением'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T16:05:19Z'
+updated_date: '2026-12-01T16:05:27Z'
 labels:
   - frontend
   - ux
@@ -65,3 +65,15 @@ created: 2026-12-01T16:02:58Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+«Удалить запись» в шите «Изменить запись» больше не удаляет с первого тапа: открывается AlertDialog, как при удалении расхода, — «Удалить запись?» и объяснение, что остаток счёта вернётся к предыдущей записи и отменить удаление не получится. DELETE уходит только из кнопки диалога; ошибки API (entry_not_latest, entry_not_manual, прочие) по-прежнему показываются тостом.
+
+Изменения: RecordBalanceSheet.vue (диалог по образцу ExpenseSheet), строки accounts.balance.deleteTitle/deleteBody/cancel в ru/en (через /humanize-text), тесты RecordBalanceSheet: +3 (первый тап не удаляет, отмена не удаляет, подтверждение удаляет и закрывает), 3 теста ошибок переведены на путь через подтверждение; мутации «кнопка удаляет сразу» и «подтверждение не удаляет» ловятся.
+
+Проверка: lint/typecheck/test по @magermoney/web зелёные (83 файла, 440 тестов); живая проверка в Chromium 390×844 подтвердила все критерии, остаток по API откатился к предыдущей записи.
+
+Риск / follow-up (комментарий в задаче): после «Отмена» общий QuickActionSheet остаётся открытым, но невидимым (opacity 0) — то же самое уже происходит в ExpenseSheet. Причина в связке reka-ui + motion-v в packages/ui; чинить отдельной задачей.
+<!-- SECTION:FINAL_SUMMARY:END -->
