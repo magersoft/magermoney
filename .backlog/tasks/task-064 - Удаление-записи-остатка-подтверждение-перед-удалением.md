@@ -1,9 +1,11 @@
 ---
 id: TASK-064
 title: 'Удаление записи остатка: подтверждение перед удалением'
-status: To Do
-assignee: []
-created_date: '2026-09-24 11:24'
+status: In Progress
+assignee:
+  - '@claude'
+created_date: '2026-09-24T11:24:00Z'
+updated_date: '2026-12-01T15:53:16Z'
 labels:
   - frontend
   - ux
