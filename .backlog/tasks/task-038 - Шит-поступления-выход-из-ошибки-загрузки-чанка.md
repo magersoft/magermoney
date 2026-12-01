@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T15:56:44Z'
+updated_date: '2026-12-01T16:04:30Z'
 labels:
   - tech-debt
   - web
@@ -42,3 +42,12 @@ ordinal: 36000
 5. Локали ru/en: строки для формы, которая не загрузилась (через humanize-text).
 6. Вне скоупа — в комментарии: TransferSheet на экране счёта грузится голым defineAsyncComponent без запасного вида.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Сделано: shared/layout/lazy-component.ts (useLazyComponent: idle/loading/failed/ready + slow после 200 мс; после отказа повторный load() снова зовёт загрузчик; не-чанковые ошибки уходят в console.error, чтобы фраза про обновление не прятала баг) и shared/layout/SheetFallback.vue (обычный нижний Sheet: крестик, Escape, тап мимо, свайп; слот под сегмент; загрузка = скелетон с role=status, отказ = SheetDescription с role=alert и кнопка «Обновить страницу»). OperationSheet грузит InflowSheet через useLazyComponent, когда open && type=inflow, и до прихода чанка рисует SheetFallback с тем же сегментом. LOADING_DELAY_MS теперь экспортируется из route-fallback.
+Тесты: quick-actions.test.ts — 7 новых, все падают на HEAD и проходят сейчас; lazy-component.test.ts — 5, мутации («липкий» отказ, без задержки) ловятся.
+ux-patterns (Modal, Loading Indicator): крестик + Escape обязательны, фокус-трап и возврат фокуса — даёт reka; у диалога заголовок; закрытие тапом мимо допустимо, потому что терять нечего; загрузка — polite live region, ошибка — alert. Принято всё.
+Тексты прошли humanize-text: «…и форма откроется» заменено, потому что после перезагрузки шит сам не открывается; вторым выходом названа смена операции в сегменте.
+<!-- SECTION:NOTES:END -->
