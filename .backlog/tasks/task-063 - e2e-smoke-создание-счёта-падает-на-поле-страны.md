@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-24T11:24:00Z'
-updated_date: '2026-12-01T16:06:57Z'
+updated_date: '2026-12-01T19:23:55Z'
 labels:
   - testing
   - frontend
@@ -24,9 +24,9 @@ Playwright smoke (`apps/web/e2e/smoke.spec.ts`) падает на строке 1
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Smoke выбирает страну через комбобокс так же, как это делает человек (роль/опция, а не fill по testid обёртки)
-- [ ] #2 bunx playwright test в apps/web проходит целиком против локального Supabase
-- [ ] #3 Шаг «Обновить остаток» на странице счёта в smoke проходит на новом шите из TASK-062
+- [x] #1 Smoke выбирает страну через комбобокс так же, как это делает человек (роль/опция, а не fill по testid обёртки)
+- [x] #2 bunx playwright test в apps/web проходит целиком против локального Supabase
+- [x] #3 Шаг «Обновить остаток» на странице счёта в smoke проходит на новом шите из TASK-062
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -44,6 +44,8 @@ Playwright smoke (`apps/web/e2e/smoke.spec.ts`) падает на строке 1
 
 <!-- SECTION:NOTES:BEGIN -->
 Smoke переписан под актуальный UI (только apps/web/e2e/smoke.spec.ts, не закоммичено): страна — кнопка поля «Страна» → combobox «Страна или код» → option «Россия»; остаток проверяется на account-card («$10,00»/«$50,00»/«$1 050,00»); перевод, источник дохода и поступление — через QuickActionSheet (quick-action-amount/confirm), поступление — из «Добавить» → radio «Поступление»; доход — плитка dash-stat-income; ожидание сохранения источника — URL /plan/income/<uuid> (прежний /\/plan/ совпадал с формой и давал гонку). Префикс пользователей — E2E_EMAIL_PREFIX (локально task063-e2e-). Шаг «Обновить остаток» проходит; мутация $10,00→$11,00 ловится на строке 138. Прогоны: 1/1, 4/4, 10/10 (serial, с пробой), 9/10 serial — один таймаут «not stable» на radio «Поступление»; проба показала, что лист успокаивается <1 с во всех 10 прогонах, причина единичного сбоя не установлена. Не сделано: lint/typecheck/test, коммит, финализация.
+
+Дополнение (после паузы): сделано всё, что выше значилось как «не сделано». bunx turbo run lint typecheck test --filter=@magermoney/web: 4/4 successful, 83 файла / 437 тестов; eslint e2e и prettier по спеку чистые (lint-скрипт web e2e не покрывает, typecheck покрывает). Финальный прогон smoke на коммитнутом файле: 3/3 serial (--workers=1 --repeat-each=3). После прогонов пользователей task063-e2e-* в общей БД: 0 из 25. Коммит 7898421 (только apps/web/e2e/smoke.spec.ts). UI не менялся, поэтому ux-patterns MCP и UI-скиллы (frontend-design, impeccable, animate, humanize-text) не применялись; money-invariants не нужен — изменён только e2e-тест, без кода сумм, дат и запросов.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
@@ -58,3 +60,19 @@ created: 2026-12-01T16:06:57Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Smoke (apps/web/e2e/smoke.spec.ts) снова проходит целиком против локального Supabase.
+
+Что изменилось:
+- Страна выбирается как человеком: кнопка поля «Страна» → поиск в combobox «Страна или код» → option «Россия», с проверкой, что выбор виден в поле.
+- Остальные шаги переписаны под текущий UI: остаток проверяется на account-card в формате «$1 050,00»; перевод, источник дохода и поступление идут через QuickActionSheet; поступление — из «Добавить» → «Поступление»; доход месяца — плитка dash-stat-income.
+- Убрана гонка: шаг источника ждал /\/plan/, что совпадало с URL самой формы; теперь ждёт /plan/income/<uuid>.
+- E2E_EMAIL_PREFIX (по умолчанию e2e-) отделяет пользователей прогона в общей БД.
+
+Проверка: шаг «Обновить остаток» из TASK-062 проходит, подмена $10,00→$11,00 ловится; smoke 3/3 serial на финальном файле, ранее 10/10 и 9/10; lint/typecheck/test web зелёные.
+
+Риски и follow-up (в комментарии): единичный сбой 1/10 — radio «Поступление» «not stable» 30 с, проба показала, что лист успокаивается <1 с, причина не найдена; у кнопки поля страны доступное имя «Show popup» вместо «Страна» (a11y, packages/ui CountrySelect); createUser в smoke не проверяет error.
+<!-- SECTION:FINAL_SUMMARY:END -->
