@@ -1,11 +1,11 @@
 ---
 id: TASK-037
 title: 'Главная и Счета: вечный скелетон, когда курсы так и не пришли'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-01T19:33:53Z'
+updated_date: '2026-12-01T19:33:54Z'
 labels:
   - tech-debt
   - web
