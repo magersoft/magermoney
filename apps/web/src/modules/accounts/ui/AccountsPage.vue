@@ -26,6 +26,7 @@ import {
   Button,
   FilterChipRow,
   PullToRefresh,
+  RouteError,
   Skeleton,
   useToast,
   type AccountCardItem,
@@ -36,7 +37,9 @@ import { useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency, useRefreshRates } from '@/modules/rates';
 import { formatMoney } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
+import { useScreenState } from '@/shared/query/screen-state';
 import { useCapitalSummary } from '../application/use-capital-summary';
 import { useAccountCards } from '../application/use-account-cards';
 import { useFilteredAccounts } from '../application/use-filtered-accounts';
@@ -47,7 +50,12 @@ import AccountRow from './AccountRow.vue';
 
 const { t, locale } = useI18n();
 const router = useRouter();
-const { summary, rateDate } = useCapitalSummary();
+const { summary, rateDate, isError } = useCapitalSummary();
+/* The skeleton is only for a stack that is on its way; anything else says why it is not. */
+const state = useScreenState({
+  ready: () => summary.value !== undefined,
+  failed: () => isError.value,
+});
 const { current: baseCode } = useDisplayCurrency();
 const amountLocale = computed(() => locale.value as AmountLocale);
 /* A component handed through a prop, so it must not be made reactive on the way. */
@@ -164,6 +172,8 @@ const { refresh, isPending: refreshing } = useScreenRefresh(refreshRates);
 async function refreshAccounts() {
   if (!(await refresh())) toast(t('rates.refreshFailed'));
 }
+/* Another try reloads everything on screen, the currency list under the rates included. */
+const { refresh: retry } = useScreenRefresh();
 </script>
 
 <template>
@@ -177,7 +187,7 @@ async function refreshAccounts() {
         {{ t('accounts.title') }}
       </h1>
 
-      <header class="flex flex-col gap-1 pt-1">
+      <header v-if="state === 'ready' || state === 'loading'" class="flex flex-col gap-1 pt-1">
         <div class="flex items-start justify-between gap-3">
           <h2 class="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
             {{ t('accounts.total') }}
@@ -216,7 +226,11 @@ async function refreshAccounts() {
           </Button>
         </div>
 
-        <Skeleton v-if="!summary || !total" class="mt-1 h-10 w-48" />
+        <Skeleton
+          v-if="!summary || !total"
+          class="mt-1 h-10 w-48"
+          data-testid="accounts-total-loading"
+        />
         <AmountLockup
           v-else
           data-testid="capital-total"
@@ -263,7 +277,34 @@ async function refreshAccounts() {
       coming: the stack is the shape of this screen, and a page that jumps from
       nothing to a stack reads as two different screens.
     -->
-      <div v-if="!summary" class="flex flex-col gap-2" data-testid="accounts-loading">
+      <div v-if="state === 'failed'" data-testid="accounts-error">
+        <RouteError
+          :title="t('accounts.error.title')"
+          :action-label="t('accounts.error.retry')"
+          @retry="retry"
+        />
+      </div>
+
+      <div v-else-if="state === 'offline'" data-testid="accounts-offline">
+        <ScreenNotice
+          :title="t('accounts.offline.title')"
+          :body="t('accounts.offline.body')"
+          :action-label="t('accounts.offline.retry')"
+          @action="retry"
+        />
+      </div>
+
+      <div v-else-if="state === 'missing'" data-testid="accounts-missing">
+        <ScreenNotice
+          :title="t('accounts.missing.title')"
+          :body="t('accounts.missing.body')"
+          :action-label="t('accounts.missing.action')"
+          :pending="refreshing"
+          @action="refreshAccounts"
+        />
+      </div>
+
+      <div v-else-if="!summary" class="flex flex-col gap-2" data-testid="accounts-loading">
         <Skeleton v-for="i in 3" :key="i" class="h-25 w-full rounded-xl" />
       </div>
 
@@ -311,7 +352,7 @@ async function refreshAccounts() {
         :as="link"
       />
 
-      <div v-if="summary && summary.archived.length > 0">
+      <div v-if="state === 'ready' && summary && summary.archived.length > 0">
         <Button
           variant="ghost"
           size="sm"

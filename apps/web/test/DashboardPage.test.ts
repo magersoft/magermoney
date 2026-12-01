@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
+import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
@@ -152,20 +153,50 @@ const json = (body: unknown) =>
 
 /** The path the fake API is currently refusing; a test clears it to let the retry succeed. */
 let failing: string | undefined;
+/** Requests that never reach the API, the way `fetch` rejects with no connection. */
+let unreachable: (path: string) => boolean = () => false;
+/** Requests that are on their way and never come back in this test. */
+let inFlight: (path: string) => boolean = () => false;
+/** The connected currencies the fake API answers with; a test empties it to leave the rates unusable. */
+let connected: unknown[] = currencies;
+
+/**
+ * The app's own query defaults — `offlineFirst`, one retry — which is what
+ * makes a request with nothing cached pause offline instead of failing. Only
+ * the back-off is cut, so a test does not wait a real second for the pause.
+ */
+const appClient = () =>
+  new QueryClient({
+    defaultOptions: {
+      ...defaultQueryOptions,
+      queries: { ...defaultQueryOptions.queries, retryDelay: 0 },
+    },
+  });
+
+/** Lets a pause or a resumed retry play out: each one is a timer, not a promise. */
+async function settle() {
+  for (let i = 0; i < 10; i++) {
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
 
 function mountPage(
   data: { sources: unknown[]; inflows: unknown[]; expenses: unknown[]; accounts?: unknown[] },
   failsOn?: string,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
   resetDisplayCurrency();
   failing = failsOn;
   const fetch = vi.fn(async (path: string) => {
     paths.push(path);
+    if (unreachable(path)) throw new TypeError('Failed to fetch');
+    if (inFlight(path)) return new Promise<Response>(() => {});
     if (failing && path.startsWith(failing)) return new Response('boom', { status: 500 });
     if (path === '/rates/refresh')
       return json({ stored: 2, refreshed: true, refreshedAt: '2026-09-20T09:00:00.000Z' });
     if (path === '/me') return json(profile);
-    if (path === '/me/currencies') return json(currencies);
+    if (path === '/me/currencies') return json(connected);
     if (path.startsWith('/rates')) return json(rates);
     if (path === '/accounts') return json(data.accounts ?? [account]);
     if (path.startsWith('/income-sources')) return json(data.sources);
@@ -190,10 +221,7 @@ function mountPage(
     global: {
       plugins: [
         createPinia(),
-        [
-          VueQueryPlugin,
-          { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-        ],
+        [VueQueryPlugin, { queryClient }],
         createI18n({
           legacy: false,
           locale: 'ru',
@@ -213,7 +241,13 @@ describe('DashboardPage', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-09-17T09:00:00.000Z'));
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    onlineManager.setOnline(true);
+    unreachable = () => false;
+    inFlight = () => false;
+    connected = currencies;
+  });
 
   it('greets the person and hands them the currency switch', async () => {
     const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
@@ -461,5 +495,107 @@ describe('DashboardPage', () => {
     expect(paths.some((p) => p.startsWith('/income-sources'))).toBe(true);
     expect(paths.some((p) => p.startsWith('/inflows'))).toBe(true);
     expect(toast).not.toHaveBeenCalled();
+  });
+  /*
+   * The skeleton promises that the numbers are on their way. These are the
+   * cases where they are not — and the screen has to say which, because the
+   * way out is different: wait for the connection, or fetch the rates again.
+   */
+  describe('when the numbers are not coming', () => {
+    it('holds the skeleton while the rates are still on their way', async () => {
+      inFlight = (path) => path.startsWith('/rates');
+      const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
+      await settle();
+
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-offline"]').exists()).toBe(false);
+      expect(w.find('[data-testid="dash-missing"]').exists()).toBe(false);
+    });
+
+    it('says it is offline instead of loading for ever when nothing was saved on the device', async () => {
+      onlineManager.setOnline(false);
+      unreachable = () => true;
+      const w = mountPage({ sources: [], inflows: [], expenses: [] }, undefined, appClient());
+      await settle();
+
+      const offline = w.get('[data-testid="dash-offline"]');
+      expect(offline.text()).toContain(ru.dashboard.offline.title);
+      expect(offline.get('button').text()).toBe(ru.dashboard.offline.retry);
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(false);
+    });
+
+    /*
+     * A cold start offline: the query client starts out believing it is
+     * online — the browser fires no "offline" event on load — so the retry
+     * goes out as well and fails. Nothing reached the API, so it is still the
+     * connection the person has to hear about, not a broken home screen.
+     */
+    it('says it is offline on a cold start with no connection, not that home is broken', async () => {
+      unreachable = () => true;
+      const w = mountPage({ sources: [], inflows: [], expenses: [] }, undefined, appClient());
+      await settle();
+
+      expect(w.find('[data-testid="dash-offline"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-error"]').exists()).toBe(false);
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(false);
+    });
+
+    it('says it is offline when the rates never came, even though everything else did', async () => {
+      onlineManager.setOnline(false);
+      unreachable = (path) => path.startsWith('/rates');
+      const w = mountPage(
+        { sources: [sourceDto], inflows: [inflowDto], expenses: [] },
+        undefined,
+        appClient(),
+      );
+      await settle();
+
+      expect(w.find('[data-testid="dash-offline"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(false);
+      expect(w.find('[data-testid="capital-total"]').exists()).toBe(false);
+    });
+
+    it('fills in by itself once the connection comes back', async () => {
+      onlineManager.setOnline(false);
+      unreachable = () => true;
+      const w = mountPage(
+        { sources: [sourceDto], inflows: [inflowDto], expenses: [] },
+        undefined,
+        appClient(),
+      );
+      await settle();
+      expect(w.find('[data-testid="dash-offline"]').exists()).toBe(true);
+
+      unreachable = () => false;
+      onlineManager.setOnline(true);
+      await settle();
+
+      expect(w.find('[data-testid="dash-offline"]').exists()).toBe(false);
+      expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
+    });
+
+    /*
+     * Online, every list answered, and still no total: the rates cannot price
+     * the display currency. Waiting changes nothing here, so the screen offers
+     * the one thing that might — fetching the rates again.
+     */
+    it('says the totals cannot be made when everything answered and the rates are unusable', async () => {
+      connected = [];
+      const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
+      await settle();
+
+      const missing = w.get('[data-testid="dash-missing"]');
+      expect(missing.text()).toContain(ru.dashboard.missing.title);
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(false);
+
+      connected = currencies;
+      paths.length = 0;
+      await missing.get('button').trigger('click');
+      await settle();
+
+      expect(paths).toContain('/rates/refresh');
+      expect(w.find('[data-testid="dash-missing"]').exists()).toBe(false);
+      expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
+    });
   });
 });

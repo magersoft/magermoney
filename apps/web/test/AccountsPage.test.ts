@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import ru from '../src/locales/ru.json';
+import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
@@ -19,8 +20,9 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
 /** Every path the mounted page asked for, in order, across the whole mount. */
 const paths: string[] = [];
 
+/* A real uuid: with `'u'` the contract refused `/me`, and every test here ran with the profile failed. */
 const profile = {
-  id: 'u',
+  id: '99999999-9999-4999-8999-999999999999',
   displayName: null,
   locale: 'ru',
   defaultCurrency: 'USD',
@@ -100,12 +102,44 @@ const ARCHIVED_ID = '33333333-3333-4333-8333-333333333333';
 const RUB_ID = '44444444-4444-4444-8444-444444444444';
 const CARD_ID = '55555555-5555-4555-8555-555555555555';
 
+/** Requests that never reach the API, the way `fetch` rejects with no connection. */
+let unreachable: (path: string) => boolean = () => false;
+/** The path the fake API answers with a 500; a test clears it to let the retry succeed. */
+let failing: string | undefined;
+/** The connected currencies the fake API answers with; a test empties it to leave the rates unusable. */
+let connected: unknown[] = currencies;
+/** Replaces the default client: the app's own `offlineFirst` defaults, for the tests that go offline. */
+let client: QueryClient | undefined;
+
+/**
+ * The app's own query defaults — `offlineFirst`, one retry — which is what
+ * makes a request with nothing cached pause offline instead of failing. Only
+ * the back-off is cut, so a test does not wait a real second for the pause.
+ */
+const appClient = () =>
+  new QueryClient({
+    defaultOptions: {
+      ...defaultQueryOptions,
+      queries: { ...defaultQueryOptions.queries, retryDelay: 0 },
+    },
+  });
+
+/** Lets a pause or a resumed retry play out: each one is a timer, not a promise. */
+async function settle() {
+  for (let i = 0; i < 10; i++) {
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
 function mountPage(accounts: unknown[], inShell = false, refreshStatus = 200) {
   resetDisplayCurrency();
   const fetch = vi.fn(async (path: string) => {
     paths.push(path);
+    if (unreachable(path)) throw new TypeError('Failed to fetch');
+    if (failing && path.startsWith(failing)) return new Response('boom', { status: 500 });
     if (path === '/me') return json(profile);
-    if (path === '/me/currencies') return json(currencies);
+    if (path === '/me/currencies') return json(connected);
     if (path === '/rates/refresh')
       return refreshStatus === 200
         ? json({ stored: 2, refreshed: true, refreshedAt: '2026-09-20T09:00:00.000Z' })
@@ -132,7 +166,10 @@ function mountPage(accounts: unknown[], inShell = false, refreshStatus = 200) {
       plugins: [
         [
           VueQueryPlugin,
-          { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+          {
+            queryClient:
+              client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+          },
         ],
         createI18n({ legacy: false, locale: 'ru', messages: { ru } }),
         router,
@@ -147,6 +184,11 @@ describe('AccountsPage', () => {
   /* Sheets and lists render into portals, which jsdom keeps after an unmount. */
   afterEach(() => {
     document.body.innerHTML = '';
+    onlineManager.setOnline(true);
+    unreachable = () => false;
+    failing = undefined;
+    connected = currencies;
+    client = undefined;
   });
 
   /* The gesture has no keyboard, so the test drives what the gesture drives. */
@@ -395,6 +437,7 @@ describe('AccountsPage', () => {
     const w = mountPage([acc(USD_ID, {})]);
 
     expect(w.find('[data-testid="accounts-loading"]').exists()).toBe(true);
+    expect(w.find('[data-testid="accounts-total-loading"]').exists()).toBe(true);
     expect(w.find('[data-testid="accounts-filter-empty"]').exists()).toBe(false);
 
     await flushPromises();
@@ -450,5 +493,104 @@ describe('AccountsPage', () => {
     expect(paths.slice(before)).toContain('/accounts');
     expect(toast).toHaveBeenCalledWith(ru.rates.refreshFailed);
     expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+  });
+  /*
+   * The skeleton promises that the stack is on its way. These are the cases
+   * where it is not, and each says what will bring it back: the connection,
+   * another try, or fresh rates.
+   */
+  describe('when the accounts cannot be shown', () => {
+    it('says it is offline instead of loading for ever when nothing was saved on the device', async () => {
+      onlineManager.setOnline(false);
+      unreachable = () => true;
+      client = appClient();
+      const w = mountPage([acc(USD_ID, {})]);
+      await settle();
+
+      const offline = w.get('[data-testid="accounts-offline"]');
+      expect(offline.text()).toContain(ru.accounts.offline.title);
+      expect(offline.get('button').text()).toBe(ru.accounts.offline.retry);
+      expect(w.find('[data-testid="accounts-loading"]').exists()).toBe(false);
+    });
+
+    /*
+     * A cold start offline: the query client starts out believing it is
+     * online, so the retry goes out as well and fails rather than pausing.
+     */
+    it('says it is offline on a cold start with no connection', async () => {
+      unreachable = () => true;
+      client = appClient();
+      const w = mountPage([acc(USD_ID, {})]);
+      await settle();
+
+      expect(w.find('[data-testid="accounts-offline"]').exists()).toBe(true);
+      expect(w.find('[data-testid="accounts-error"]').exists()).toBe(false);
+      expect(w.find('[data-testid="accounts-loading"]').exists()).toBe(false);
+    });
+
+    it('says it is offline when the rates never came, even though the accounts did', async () => {
+      onlineManager.setOnline(false);
+      unreachable = (path) => path.startsWith('/rates');
+      client = appClient();
+      const w = mountPage([acc(USD_ID, {})]);
+      await settle();
+
+      expect(w.find('[data-testid="accounts-offline"]').exists()).toBe(true);
+      expect(w.find('[data-testid="accounts-loading"]').exists()).toBe(false);
+      // No figure is better than a placeholder for one: the total is not on its way.
+      expect(w.find('[data-testid="accounts-total-loading"]').exists()).toBe(false);
+    });
+
+    it('fills in by itself once the connection comes back', async () => {
+      onlineManager.setOnline(false);
+      unreachable = () => true;
+      client = appClient();
+      const w = mountPage([acc(USD_ID, {})]);
+      await settle();
+      expect(w.find('[data-testid="accounts-offline"]').exists()).toBe(true);
+
+      unreachable = () => false;
+      onlineManager.setOnline(true);
+      await settle();
+
+      expect(w.find('[data-testid="accounts-offline"]').exists()).toBe(false);
+      expect(w.findAll('[data-slot="account-card"]')).toHaveLength(1);
+    });
+
+    it('says the accounts did not load and offers another try', async () => {
+      failing = '/accounts';
+      const w = mountPage([acc(USD_ID, {})]);
+      await settle();
+
+      const error = w.get('[data-testid="accounts-error"]');
+      expect(error.text()).toContain(ru.accounts.error.title);
+      expect(w.find('[data-testid="accounts-loading"]').exists()).toBe(false);
+
+      failing = undefined;
+      await error.get('button').trigger('click');
+      await settle();
+
+      expect(w.find('[data-testid="accounts-error"]').exists()).toBe(false);
+      expect(w.findAll('[data-slot="account-card"]')).toHaveLength(1);
+    });
+
+    it('says the total cannot be made when everything answered and the rates are unusable', async () => {
+      connected = [];
+      const w = mountPage([acc(USD_ID, {})]);
+      await settle();
+
+      const missing = w.get('[data-testid="accounts-missing"]');
+      expect(missing.text()).toContain(ru.accounts.missing.title);
+      expect(w.find('[data-testid="accounts-loading"]').exists()).toBe(false);
+
+      connected = currencies;
+      paths.length = 0;
+      await missing.get('button').trigger('click');
+      await settle();
+
+      expect(paths).toContain('/rates/refresh');
+      expect(w.find('[data-testid="accounts-missing"]').exists()).toBe(false);
+      expect(w.findAll('[data-slot="account-card"]')).toHaveLength(1);
+    });
   });
 });

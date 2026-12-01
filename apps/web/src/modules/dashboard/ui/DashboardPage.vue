@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
 import { useDisplayCurrency, useRefreshRates } from '@/modules/rates';
+import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
 import AccountsStripBlock from './AccountsStripBlock.vue';
@@ -22,7 +23,7 @@ import TotalBalanceBlock from './TotalBalanceBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, isError, refetch, rateDate } = useDashboard();
+const { model, state, rateDate } = useDashboard();
 const { current } = useDisplayCurrency();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
@@ -38,6 +39,8 @@ const { refresh, isPending: refreshing } = useScreenRefresh(refreshRates);
 async function refreshHome() {
   if (!(await refresh())) toast(t('rates.refreshFailed'));
 }
+/* Another try reloads everything on screen, the lists under home's own included. */
+const { refresh: retry } = useScreenRefresh();
 </script>
 
 <template>
@@ -50,15 +53,34 @@ async function refreshHome() {
 
       <HomeHeader />
 
-      <div v-if="isError" data-testid="dash-error">
+      <div v-if="state === 'failed'" data-testid="dash-error">
         <RouteError
           :title="t('dashboard.error.title')"
           :action-label="t('dashboard.error.retry')"
-          @retry="refetch"
+          @retry="retry"
         />
       </div>
 
-      <div v-else-if="!model" class="flex flex-col gap-4">
+      <div v-else-if="state === 'offline'" data-testid="dash-offline">
+        <ScreenNotice
+          :title="t('dashboard.offline.title')"
+          :body="t('dashboard.offline.body')"
+          :action-label="t('dashboard.offline.retry')"
+          @action="retry"
+        />
+      </div>
+
+      <div v-else-if="state === 'missing'" data-testid="dash-missing">
+        <ScreenNotice
+          :title="t('dashboard.missing.title')"
+          :body="t('dashboard.missing.body')"
+          :action-label="t('dashboard.missing.action')"
+          :pending="refreshing"
+          @action="refreshHome"
+        />
+      </div>
+
+      <div v-else-if="!model" class="flex flex-col gap-4" data-testid="dash-loading">
         <Skeleton class="h-11 w-56" />
         <Skeleton class="h-5 w-40" />
         <Skeleton class="h-28 w-full" />
