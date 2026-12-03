@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:18:35Z'
-updated_date: '2026-12-03T20:26:09Z'
+updated_date: '2026-12-03T20:30:43Z'
 labels:
   - web
   - a11y
@@ -43,4 +43,6 @@ ordinal: 85000
 
 <!-- SECTION:NOTES:BEGIN -->
 ux-patterns: pattern_advisor вернул пустой список, search_patterns не нашёл паттерна «фокус при смене маршрута в SPA», glossary не знает «focus management». Ближайшее — navigation-menu (Best Practices/Anti-patterns): aria-current=page на активной вкладке (уже есть в AppHeader и BottomNav), видимый фокус на интерактивных элементах, не прятать навигацию. Принял: aria-current не трогаю; фокус ставлю на некликабельный h1 с tabindex=-1, поэтому кольцо на нём не рисую (это не контрол, и так сделала TASK-081). Остальное беру из общей практики SPA (фокус на заголовок нового экрана; на «назад» — туда, где человек был).
+
+Реализация: shared/layout/screen-focus.ts (useScreenFocus), вызов в app/App.vue, правило без кольца для заголовка в app/styles/index.css. Тест test/screen-focus.test.ts (9 случаев) монтирует AppShell + RouterView. RED: против заглушки все 9 упали на своих assertion (фокус на body, на старой ссылке или на вкладке). GREEN: 9/9. Мутации (по одной на правило: query как новый экран, params не учитываются, «назад» не распознан, нет ожидания позднего заголовка, не уступать чужому фокусу, нет запасного main, помнить ссылки из таб-бара, фокус на холодном старте, нет tabindex): каждую убивает ровно свой тест, 8 passed + 1 failed. Замечание: happy-dom доставляет MutationObserver через setTimeout, поэтому тесту позднего заголовка нужен лишний макротакт. Подключение в App.vue тестом не покрыто (App.vue в тестах не монтируется) — проверю живьём.
 <!-- SECTION:NOTES:END -->
