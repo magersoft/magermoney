@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T16:06:27Z'
-updated_date: '2026-12-03T14:51:13Z'
+updated_date: '2026-12-03T14:52:42Z'
 labels:
   - web
   - ui
@@ -51,6 +51,11 @@ ordinal: 64000
 Починка: DialogOverlay/DialogContent as-child снаружи, Motion внутри (как в гайде reka-ui по анимации, проверено через context7). v-if="props.open" перенесён на сами примитивы: без него шит снимает Presence из reka на макрозадачу позже, и фокус возвращается к триггеру не в том же тике (ломал существующий тест фокуса). Пресеты sheetUp/fade не менялись.
 Мутации: (1) старая обёртка из HEAD — регрессионный тест краснеет; (2) комментарий внутри as-child без v-if даёт предупреждение Vue «Runtime directive used on component with non-element root node» на пути закрытия: v-show из reka не доходит до панели. Это записано в комментарии шаблона.
 packages/ui: 362/362, eslint и vue-tsc чистые.
+
+Потребители: в apps/web/test/RecordBalanceSheet.test.ts тест «keeps the entry and the sheet when the deletion is cancelled» раньше проверял только, что шит есть в DOM (так баг и проскочил). Теперь он проверяет, что шит нарисован (opacity 1, translateY(0px)) и принимает касания (pointer-events auto). В apps/web/test/ExpenseFormPage.test.ts добавлен тот же сценарий для ExpenseSheet. На старом шите оба красные с opacity 0 / translateY(24px), на починенном зелёные. Остальные 6 падений RecordBalanceSheet на старом шите — каскад (упавший тест не размонтирует шит), по отдельности они зелёные.
+Живой Chromium (Playwright, свой API-wrapper на 3066 + vite на 5176, пользователь task066-…@example.com). Старый шит: при открытом вопросе и после «Отмена» computed opacity 0, matrix(…, 0, 24); покадрово шит пропадает за ~40 мс. Починенный: opacity 1 и matrix(1,0,0,1,0,0) на всём пути, в ленте кадров одно значение 1.00, elementFromPoint по центру кнопки попадает в шит, trial-click по полю суммы и по «Сохранить» проходит. То же в RecordBalanceSheet и ExpenseSheet. «+»: расход → перевод → поступление открываются видимыми; Escape закрывает и возвращает фокус на «+»; крестик закрывает; свайп вниз (CDP touch) закрывает. Прибытие не изменилось: старый и новый код дают 0→1 и 24→0 px монотонно, без перелёта, ~190 мс видимого движения.
+ux-patterns (Modal): паттерн требует крестик + Escape, ловушку фокуса и возврат фокуса, role=dialog с меткой. Принял как чек-лист: атрибуты панели на старом и новом коде совпадают (role=dialog, aria-labelledby, tabindex=-1, data-state, проброс $attrs); после «Отмена» фокус возвращается на «Удалить» внутри шита; Escape и возврат фокуса на «+» подтверждены вживую. check_accessibility и review_code по шаблону замечаний не дали (статические проверки, ничего не верифицируют).
+money-invariants не запускал: дифф не трогает суммы, даты, user-запросы и многотабличные записи.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
