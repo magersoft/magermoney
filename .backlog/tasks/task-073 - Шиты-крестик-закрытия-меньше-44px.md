@@ -1,9 +1,11 @@
 ---
 id: TASK-073
 title: 'Шиты: крестик закрытия меньше 44px'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T15:26:03Z'
+updated_date: '2026-12-03T15:27:02Z'
 labels:
   - ui
   - a11y
