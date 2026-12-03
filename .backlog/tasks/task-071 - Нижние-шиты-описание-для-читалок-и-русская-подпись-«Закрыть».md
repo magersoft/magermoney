@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:06:30Z'
-updated_date: '2026-12-03T15:23:33Z'
+updated_date: '2026-12-03T15:23:42Z'
 labels:
   - ui
   - a11y
@@ -68,3 +68,19 @@ created: 2026-12-03T15:21:11Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Шиты больше не указывают читалке на несуществующее описание, а крестик называется по-русски.
+
+Что изменилось:
+- packages/ui SheetContent: проп closeLabel (по умолчанию Close — пакет не знает про vue-i18n), им подписан sr-only текст крестика.
+- ManualRateSheet и PeriodSheet: явный отказ :aria-describedby="undefined" (описания у них нет), как уже сделано в MarkField, AvatarSheet и AccountsFilterSheet. SheetFallback при загрузке передаёт undefined вместо пустой строки; при ошибке reka по-прежнему связывает alert.
+- Все семь шитов apps/web с крестиком передают :close-label="t('sheet.close')"; ключ уже был в ru/en, новой копии нет.
+- Фикстура swipe-dismiss.test.ts тоже отказывается от описания, поэтому предупреждение reka ушло из stderr.
+
+Проверено: новые тесты packages/ui/test/sheet-content.test.ts, apps/web/test/sheet-a11y.test.ts и страж по исходникам apps/web/test/sheet-close-label.test.ts — каждый сначала падал по нужной причине. Полные lint, typecheck и test по монорепо зелёные; предупреждений Missing Description в выводе тестов ui и web — 0.
+
+Риски и продолжение: крестик SheetContent 28px, меньше 44px у остальных крестиков приложения — записано комментарием, не чинил. Страж close-label читает исходники: шит, собранный без шаблона (через h()), он не увидит.
+<!-- SECTION:FINAL_SUMMARY:END -->
