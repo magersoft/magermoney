@@ -370,7 +370,7 @@ async function del() {
               >
                 {{ t('accounts.detail.transfers') }}
               </DropdownMenuItem>
-              <DropdownMenuItem class="text-destructive" @select="confirmDelete = true">
+              <DropdownMenuItem variant="destructive" @select="confirmDelete = true">
                 {{ t('accounts.detail.delete') }}
               </DropdownMenuItem>
             </DropdownMenuContent>
