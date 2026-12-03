@@ -1,11 +1,11 @@
 ---
 id: TASK-036
 title: 'Офлайн: правки и удаления тоже паркуются до связи'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-03T15:10:10Z'
+updated_date: '2026-12-03T15:10:11Z'
 labels:
   - tech-debt
   - web
