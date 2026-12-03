@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T16:06:27Z'
-updated_date: '2026-12-03T14:46:12Z'
+updated_date: '2026-12-03T14:51:13Z'
 labels:
   - web
   - ui
@@ -52,3 +52,16 @@ ordinal: 64000
 Мутации: (1) старая обёртка из HEAD — регрессионный тест краснеет; (2) комментарий внутри as-child без v-if даёт предупреждение Vue «Runtime directive used on component with non-element root node» на пути закрытия: v-show из reka не доходит до панели. Это записано в комментарии шаблона.
 packages/ui: 362/362, eslint и vue-tsc чистые.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T14:51:13Z
+
+---
+
+Вне скоупа TASK-066, не чинил. При prefers-reduced-motion: reduce (Playwright reducedMotion: 'reduce', matchMedia в странице = true) шит «+» всё равно приезжает со сдвигом 24px: покадрово translateY 24→0 и opacity 0→1 за ~190 мс. Так и на HEAD, и с починкой, то есть это не регрессия. При этом в packages/ui/src/motion/presets.ts сказано, что MotionConfig reduced-motion="user" в App.vue убирает трансформацию и оставляет только затухание. Похоже, motion-v сокращает только позиционные шорткаты (x/y/scale), а пресеты пишут transform целой строкой, так что заявленная деградация не срабатывает ни для одного пресета (fadeUp, scaleIn, sheetUp, listStagger). Стоит завести отдельную задачу.
+
+---
+<!-- COMMENTS:END -->
