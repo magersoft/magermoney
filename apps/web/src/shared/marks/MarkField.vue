@@ -65,6 +65,7 @@ const labels = computed<MarkPickerLabels>(() => ({
       :aria-describedby="undefined"
       class="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 rounded-t-2xl"
       data-testid="mark-sheet"
+      :close-label="t('sheet.close')"
     >
       <div class="px-4 pt-4 pb-2">
         <SheetTitle class="text-base font-medium">

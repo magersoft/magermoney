@@ -20,6 +20,11 @@ interface SheetContentProps extends DialogContentProps {
   class?: HTMLAttributes['class'];
   side?: 'top' | 'right' | 'bottom' | 'left';
   showCloseButton?: boolean;
+  /**
+   * What a screen reader calls the cross. This package has no translations of
+   * its own, so the app hands over the word in the language it speaks.
+   */
+  closeLabel?: string;
 }
 
 defineOptions({
@@ -29,10 +34,11 @@ defineOptions({
 const props = withDefaults(defineProps<SheetContentProps>(), {
   side: 'right',
   showCloseButton: true,
+  closeLabel: 'Close',
 });
 const emits = defineEmits<DialogContentEmits>();
 
-const delegatedProps = reactiveOmit(props, 'class', 'side', 'showCloseButton');
+const delegatedProps = reactiveOmit(props, 'class', 'side', 'showCloseButton', 'closeLabel');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
@@ -74,7 +80,7 @@ const swipe = useSwipeDismiss(() => dialog.onOpenChange(false), {
       <DialogClose v-if="showCloseButton" data-slot="sheet-close" as-child>
         <Button variant="ghost" class="absolute top-3 right-3" size="icon-sm">
           <XIcon />
-          <span class="sr-only">Close</span>
+          <span class="sr-only">{{ closeLabel }}</span>
         </Button>
       </DialogClose>
     </DialogContent>

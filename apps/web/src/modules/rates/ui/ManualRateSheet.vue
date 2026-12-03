@@ -63,7 +63,13 @@ async function submit() {
 
 <template>
   <Sheet :open="open" @update:open="emit('update:open', $event)">
-    <SheetContent side="bottom" class="rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <!-- Nothing here describes the sheet beyond its title, so the dialog is told it has no description. -->
+    <SheetContent
+      side="bottom"
+      :aria-describedby="undefined"
+      :close-label="t('sheet.close')"
+      class="rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]"
+    >
       <SheetHeader>
         <SheetTitle>{{ t('rates.sheetTitle') }}</SheetTitle>
       </SheetHeader>

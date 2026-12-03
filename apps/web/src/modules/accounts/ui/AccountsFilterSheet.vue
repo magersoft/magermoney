@@ -141,6 +141,7 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
       :aria-describedby="undefined"
       class="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 rounded-t-2xl"
       data-testid="accounts-filter-sheet"
+      :close-label="t('sheet.close')"
       @close-auto-focus="
         (e: Event) => {
           e.preventDefault();
