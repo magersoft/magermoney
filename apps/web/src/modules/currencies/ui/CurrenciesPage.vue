@@ -120,6 +120,9 @@ async function remove(code: string) {
   }
 }
 
+/* One toast for a run of moves kept on the device, not one per arrow press. */
+const PARKED_TOAST = 'switch-parked';
+
 /**
  * Every change to the switch goes through here, so the disabled states above
  * and the request below cannot disagree: a move the rules refuse returns null,
@@ -128,7 +131,8 @@ async function remove(code: string) {
 async function applySwitch(next: SwitchList | null) {
   if (!next) return;
   try {
-    await update(next);
+    // Kept on the device until there is a connection: the list shows it already.
+    if ((await update(next)) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
   } catch (e) {
     toast(e instanceof ApiError ? e.message : t('currencies.switchFailed'));
   }

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createPinia, setActivePinia } from 'pinia';
 import { routerKey } from 'vue-router';
 import { createI18n } from 'vue-i18n';
+import { AVATAR_COLORS } from '@magermoney/domain';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
+import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
 import SettingsPage from '../src/modules/profile/ui/SettingsPage.vue';
@@ -16,6 +18,14 @@ const auth = vi.hoisted(() => ({ signOut: vi.fn(async () => ({ error: null })) }
 vi.mock('../src/modules/auth/infrastructure/supabase.js', () => ({
   supabase: () => ({ auth: { signOut: auth.signOut } }),
 }));
+
+const { toast } = vi.hoisted(() => ({
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}));
+vi.mock('@magermoney/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magermoney/ui')>();
+  return { ...actual, useToast: () => ({ toast }) };
+});
 
 const profile = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -148,13 +158,11 @@ describe('SettingsPage', () => {
 
     /** A write waiting for a connection, as the cache holds it. */
     const parked = (qc: QueryClient, ownerId: string) =>
-      qc
-        .getMutationCache()
-        .build(qc, { mutationKey: ['accounts', 'record-balance'] }, {
-          status: 'pending',
-          isPaused: true,
-          variables: { ownerId },
-        } as never);
+      qc.getMutationCache().build(qc, { mutationKey: ['accounts', 'record-balance'] }, {
+        status: 'pending',
+        isPaused: true,
+        variables: { ownerId },
+      } as never);
     const unsaved = (...owners: string[]) =>
       owners.map((ownerId, i) => ({ id: `w${i}`, variables: { ownerId } }));
 
@@ -190,13 +198,11 @@ describe('SettingsPage', () => {
     it('counts the writes that carry no owner: only the person signed in here can have made them', async () => {
       // A new expense, goal or budget made offline names nobody; sign-out deletes it all the same.
       const { w } = mountWith((qc) =>
-        qc
-          .getMutationCache()
-          .build(qc, { mutationFn: async () => undefined }, {
-            status: 'pending',
-            isPaused: true,
-            variables: { input: { name: 'Rent' } },
-          } as never),
+        qc.getMutationCache().build(qc, { mutationFn: async () => undefined }, {
+          status: 'pending',
+          isPaused: true,
+          variables: { input: { name: 'Rent' } },
+        } as never),
       );
       await flushPromises();
 
@@ -399,4 +405,154 @@ describe('SettingsPage', () => {
       expect(patches.at(-1)).toEqual({ avatarColor: 'pink' });
     });
   });
+});
+
+/*
+ * A profile change made with no connection is kept on the device and sent when
+ * the network is back (ADR 0012 registers it for the offline queue). The screen
+ * says so at once instead of waiting on a write that cannot answer for hours.
+ */
+describe('SettingsPage with no connection', () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    document.body.innerHTML = '';
+    toast.mockClear();
+    toast.error.mockClear();
+    auth.signOut.mockClear();
+  });
+
+  /**
+   * The screen on the app's own client, over a server that remembers and a
+   * network that can be cut: while it is down, every write finds nothing.
+   */
+  function mountOffline() {
+    const net = { down: false };
+    let stored = { ...profile, displayName: 'Vlad' as string | null };
+    const patches: unknown[] = [];
+    const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path !== '/me') return json([]);
+      if (init?.method === 'PATCH') {
+        if (net.down) throw new TypeError('Failed to fetch');
+        const body = JSON.parse(String(init.body));
+        patches.push(body);
+        stored = { ...stored, ...body };
+      }
+      return json(stored);
+    });
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useSessionStore().user = { id: profile.id, email: null };
+    const queryClient = new QueryClient({
+      defaultOptions: { ...defaultQueryOptions, queries: { retry: false } },
+    });
+    const w = mount(SettingsPage, {
+      attachTo: document.body,
+      global: {
+        plugins: [
+          pinia,
+          [VueQueryPlugin, { queryClient }],
+          createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { ru, en } }),
+        ],
+        provide: {
+          [API_KEY as unknown as string]: { fetch },
+          [OWNER_KEY as unknown as string]: () => profile.id,
+          [routerKey as unknown as string]: { push: vi.fn(async () => undefined) },
+        },
+        stubs: { RouterLink: RouterLinkStub },
+      },
+    });
+    return {
+      w,
+      queryClient,
+      patches,
+      goOffline: () => {
+        net.down = true;
+        onlineManager.setOnline(false);
+      },
+      goOnline: () => {
+        net.down = false;
+        onlineManager.setOnline(true);
+      },
+    };
+  }
+
+  /** Every toast raised with this message, with the options it was raised with. */
+  const said = (message: string) => toast.mock.calls.filter(([m]) => m === message);
+
+  it('says a new name is kept on the device, and sends it once the connection is back', async () => {
+    const { w, patches, goOffline, goOnline } = mountOffline();
+    await flushPromises();
+    goOffline();
+
+    await w.get('#display-name').setValue('Vladislav');
+    await w.get('#display-name').trigger('change');
+
+    await vi.waitFor(() => expect(said(en.offline.saved)).toHaveLength(1), { timeout: 3000 });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(patches).toEqual([]);
+
+    goOnline();
+    await vi.waitFor(() => expect(patches).toEqual([{ displayName: 'Vladislav' }]), {
+      timeout: 3000,
+    });
+    w.unmount();
+  }, 10000);
+
+  /*
+   * The arrow keys save on every step. Offline, every step is kept on the
+   * device, and one toast says so rather than a pile of the same sentence.
+   */
+  it('says once that a walk through the colours is kept, and sends every step in order', async () => {
+    const { w, patches, goOffline, goOnline } = mountOffline();
+    await flushPromises();
+    await w.get('[data-testid="settings-avatar"]').trigger('click');
+    await flushPromises();
+    goOffline();
+
+    const [first, second] = AVATAR_COLORS;
+    const color = (id: string) =>
+      document.querySelector<HTMLElement>(
+        `[data-testid="avatar-sheet"] [data-testid="avatar-color-${id}"]`,
+      )!;
+    color('none').focus();
+    color('none').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushPromises();
+    color(first).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+
+    await vi.waitFor(() => expect(said(en.offline.saved)).toHaveLength(2), { timeout: 3000 });
+    const [one, two] = said(en.offline.saved).map(([, options]) => options as { id?: unknown });
+    expect(one?.id).toBeDefined();
+    expect(two?.id).toBe(one?.id);
+    expect(toast.error).not.toHaveBeenCalled();
+
+    goOnline();
+    await vi.waitFor(
+      () => expect(patches).toEqual([{ avatarColor: first }, { avatarColor: second }]),
+      { timeout: 5000 },
+    );
+    w.unmount();
+  }, 15000);
+
+  /* Signing out deletes what never reached the server, so the question counts it (ADR 0011). */
+  it('counts a change kept on the device before signing out', async () => {
+    const { w, queryClient, goOffline } = mountOffline();
+    await flushPromises();
+    goOffline();
+
+    await w.get('#display-name').setValue('Vladislav');
+    await w.get('#display-name').trigger('change');
+    await vi.waitFor(
+      () => expect(queryClient.getMutationCache().getAll()[0]?.state.isPaused).toBe(true),
+      { timeout: 3000 },
+    );
+
+    await w.get('[data-testid="settings-sign-out"]').trigger('click');
+    await flushPromises();
+
+    expect(auth.signOut).not.toHaveBeenCalled();
+    const asked = document.querySelector('[role="alertdialog"]');
+    expect(asked).not.toBeNull();
+    expect(asked!.textContent).toContain('Sign out and delete 1 entry?');
+    w.unmount();
+  }, 10000);
 });

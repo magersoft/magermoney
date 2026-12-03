@@ -66,10 +66,18 @@ watch(
 
 usePageTitle(() => t('settings.title'));
 
+/*
+ * One toast for a run of changes kept on the device: the arrow keys in the
+ * avatar sheet save on every step, and each step would otherwise stack the
+ * same sentence again.
+ */
+const PARKED_TOAST = 'settings-parked';
+
 async function save(input: Parameters<typeof update>[0]): Promise<void> {
   saving.value = true;
   try {
-    await update(input);
+    // Kept on the device until there is a connection: the screen shows it already.
+    if ((await update(input)) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
   } catch (e) {
     toast.error(e instanceof ApiError ? e.message : t('settings.saveFailed'));
   } finally {

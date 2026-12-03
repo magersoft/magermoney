@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { ProfileDto, UpdateProfileInput } from '@magermoney/contracts';
+import { settledOrParked, type WriteOutcome } from '@/shared/api/offline-write';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { profileApi } from '../infrastructure/profile-api';
 import {
@@ -32,8 +33,13 @@ export function useProfile() {
   return {
     profile: query.data,
     isLoading: query.isLoading,
-    update: (input: UpdateProfileInput): Promise<void> =>
-      mutation.mutateAsync({ ownerId: ownerId(), input }).then(() => undefined),
+    /**
+     * Resolves `'parked'` when the change is waiting for a connection, so the
+     * screen can say it is kept on the device instead of waiting on a write
+     * that cannot answer until the network is back.
+     */
+    update: (input: UpdateProfileInput): Promise<WriteOutcome> =>
+      settledOrParked(mutation.mutateAsync({ ownerId: ownerId(), input }), mutation.isPaused),
     /** True while the write is parked offline, waiting for a connection. */
     isPaused: mutation.isPaused,
   };
