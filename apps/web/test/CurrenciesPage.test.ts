@@ -354,5 +354,81 @@ describe('CurrenciesPage, the display switch', () => {
       expect(w.find('[data-testid="currency-row-EUR"]').exists()).toBe(true);
       w.unmount();
     }, 10000);
+
+    /*
+     * The switch is the profile, and a profile change is kept on the device
+     * until the network is back (ADR 0012): the screen says so at once and
+     * already shows it, rather than waiting on a write that cannot answer.
+     */
+    function switchServer(reporting: string[]) {
+      const net = { down: false };
+      let stored = profile(reporting);
+      const patches: unknown[] = [];
+      const fetch = async (path: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          if (net.down) throw new TypeError('Failed to fetch');
+          const body = JSON.parse(String(init.body));
+          patches.push(body);
+          stored = { ...stored, ...body };
+          return json(stored);
+        }
+        if (path === '/me') return json(stored);
+        return json(path === '/currencies' ? CATALOGUE : CONNECTED);
+      };
+      return {
+        fetch,
+        patches,
+        goOffline: () => {
+          net.down = true;
+          onlineManager.setOnline(false);
+        },
+        goOnline: () => {
+          net.down = false;
+          onlineManager.setOnline(true);
+        },
+      };
+    }
+    const saved = en.offline.saved;
+    const said = (message: string) => toast.mock.calls.filter(([m]) => m === message);
+    const order = (w: ReturnType<typeof mountPage>) =>
+      [...w.element.querySelectorAll('[data-testid^="switch-row-"]')].map((el) =>
+        el.getAttribute('data-testid')?.replace('switch-row-', ''),
+      );
+
+    it('says a new order is kept on the device, and sends it once the connection is back', async () => {
+      const server = switchServer(['USD', 'EUR']);
+      const w = mountPage(server.fetch, CONNECTED, ['USD', 'EUR'], true);
+      await flushPromises();
+      server.goOffline();
+
+      await w.get('[data-testid="switch-drag-EUR"]').trigger('keydown', { key: 'ArrowUp' });
+
+      await vi.waitFor(() => expect(said(saved)).toHaveLength(1), { timeout: 3000 });
+      expect(order(w)).toEqual(['EUR', 'USD']);
+      expect(server.patches).toEqual([]);
+
+      server.goOnline();
+      await vi.waitFor(
+        () =>
+          expect(server.patches).toEqual([
+            { reportingCurrencies: ['EUR', 'USD'], defaultCurrency: 'USD' },
+          ]),
+        { timeout: 3000 },
+      );
+      w.unmount();
+    }, 10000);
+
+    it('says a new main currency is kept on the device', async () => {
+      const server = switchServer(['USD', 'EUR']);
+      const w = mountPage(server.fetch, CONNECTED, ['USD', 'EUR'], true);
+      await flushPromises();
+      server.goOffline();
+
+      await w.get('[data-testid="switch-main-EUR"]').trigger('change');
+
+      await vi.waitFor(() => expect(said(saved)).toHaveLength(1), { timeout: 3000 });
+      expect(w.find('[data-testid="main-note-EUR"]').exists()).toBe(true);
+      w.unmount();
+    }, 10000);
   });
 });
