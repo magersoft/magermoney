@@ -72,7 +72,14 @@ export function useSession(): Session {
       await clearClientCaches();
       announceSignOut();
     },
-    getAccessToken: async () =>
-      (await supabase().auth.getSession()).data.session?.access_token ?? null,
+    getAccessToken: async () => {
+      const { data, error } = await supabase().auth.getSession();
+      // Every tab reads the token from the store they share, so reading it is
+      // also how this one learns who is signed in on the device now. A session
+      // that failed to refresh is still there, offline most of all: the empty
+      // answer that comes with the error says nothing about who is.
+      if (!error) store.follow(data.session?.user ?? null);
+      return data.session?.access_token ?? null;
+    },
   };
 }

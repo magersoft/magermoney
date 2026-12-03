@@ -7,6 +7,7 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
+import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 
 const lapsed = vi.hoisted(() => ({ value: false }));
@@ -26,17 +27,17 @@ const { default: SignInPage } = await import('../src/modules/auth/ui/SignInPage.
 
 const OWNER = '99999999-9999-4999-8999-999999999999';
 
-/** The device's cache with nobody signed in: every write waits there for a session (ADR 0011). */
+/** The device's cache with nobody signed in: queue writes wait there for a session (ADR 0011). */
 const signedOutClient = () =>
   new QueryClient({
     mutationCache: new SessionMutationCache().holdWhileSignedOut(() => false),
   });
 
-/** A write the person made before the session ended, held on the device. */
+/** A queue write the person made before the session ended, held on the device. */
 const hold = (qc: QueryClient) =>
   void qc
     .getMutationCache()
-    .build(qc, { mutationFn: () => Promise.resolve() })
+    .build(qc, { ...PARKED_OFFLINE, mutationFn: () => Promise.resolve() })
     .execute({ ownerId: OWNER })
     .catch(() => undefined);
 

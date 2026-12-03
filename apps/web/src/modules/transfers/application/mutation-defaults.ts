@@ -6,7 +6,7 @@ import type {
   UpdateTransferInput,
 } from '@magermoney/contracts';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
-import type { ApiClient } from '@/shared/api/client';
+import { sendAs, type ApiClient } from '@/shared/api/client';
 import {
   assertOwner,
   ForeignWriteError,
@@ -71,14 +71,15 @@ export function registerTransferMutations(
   client: ApiClient,
   signedInId: () => string | null = () => null,
 ): void {
-  const api = transfersApi(client);
+  /** Each write goes only with a token issued to the account that made it. */
+  const apiAs = (ownerId: string | null) => transfersApi(sendAs(client, ownerId));
   queryClient.setMutationDefaults(CREATE_TRANSFER_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     // The owner id decides whether the transfer may be sent; the body is the input alone.
     mutationFn: ({ ownerId, input, idempotencyKey }: CreateTransferVars): Promise<TransferDto> => {
       assertOwner(ownerId, signedInId());
-      return api.create(input, idempotencyKey);
+      return apiAs(ownerId).create(input, idempotencyKey);
     },
     onSettled: (): Promise<unknown> => invalidateAfterTransfer(queryClient),
   });
@@ -132,7 +133,7 @@ export function registerTransferMutations(
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, id, input }: UpdateTransferVars): Promise<TransferDto> => {
       assertOwner(ownerId, signedInId());
-      return api.update(id, input);
+      return apiAs(ownerId).update(id, input);
     },
     onMutate: async ({ id, input }: UpdateTransferVars): Promise<TransfersSnapshot> => {
       const ctx = await snapshot();
@@ -149,7 +150,7 @@ export function registerTransferMutations(
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, id }: DeleteTransferVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
-      return goneIsDone(() => api.remove(id));
+      return goneIsDone(() => apiAs(ownerId).remove(id));
     },
     onMutate: async ({ id }: DeleteTransferVars): Promise<TransfersSnapshot> => {
       const ctx = await snapshot();

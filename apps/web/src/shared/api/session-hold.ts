@@ -19,7 +19,7 @@ const mayWait = (mutation: AnyMutation): boolean =>
  * on another device, or ran out while the phone sat in a drawer. The writes
  * parked before that are still the person's, and the only copy of them. Sent
  * with no session they would come back 401, or be refused as nobody's, and
- * be gone. So while nobody is signed in no write starts or goes on: the
+ * be gone. So while nobody is signed in no queue write starts or goes on: the
  * retryer pauses it instead, exactly as it does offline, and a paused write is
  * what the persister keeps in IndexedDB. Once someone signs in, the writes that
  * are theirs go out (`replayOfflineMutations`); whose they are is settled
@@ -45,7 +45,18 @@ export class SessionMutationCache extends MutationCache {
     return this;
   }
 
+  /**
+   * A write the cache no longer holds never runs again, so it never settles
+   * either. The cache drops a write while it may still be retrying: at sign-out,
+   * and when someone else signs in (`claimCache`). Run again, it would fail
+   * under the next person and its rollback would put the previous person's
+   * snapshot into their cache. Paused, it is simply let go.
+   */
   override canRun(mutation: AnyMutation): boolean {
-    return (this.#isSignedIn() || !mayWait(mutation)) && super.canRun(mutation);
+    return (
+      (this.#isSignedIn() || !mayWait(mutation)) &&
+      this.getAll().some((m) => m === mutation) &&
+      super.canRun(mutation)
+    );
   }
 }

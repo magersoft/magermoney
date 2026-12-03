@@ -174,8 +174,10 @@ export function refuseUnknownWrite(
 /**
  * A parked write outlives the session that made it — the tab can be closed,
  * signed out and signed in as somebody else before it ever goes out. The write
- * carries the id of the account that made it, and refuses to travel under
- * anyone else's token (or with no session at all).
+ * carries the id of the account that made it, and is dropped when the tab
+ * knows someone else is signed in (or nobody). What the tab knows can lag
+ * behind the device, so the token itself is checked against the owner where
+ * it is sent (`sendAs`, ADR 0014).
  */
 export function assertOwner(ownerId: string | null, signedIn: string | null): void {
   if (ownerId !== signedIn) throw new ForeignWriteError();

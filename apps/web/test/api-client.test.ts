@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  OwnerNotSignedInError,
+  createApiClient,
+  isSessionLost,
+  sendAs,
+} from '../src/shared/api/client.js';
+
+/**
+ * A write names the account that made it, and the token comes from the session
+ * store every tab on the device shares. The client puts the two together: a
+ * write leaves the device only with a token issued to its owner.
+ */
+
+const A = '99999999-9999-4999-8999-999999999999';
+const B = '88888888-8888-4888-8888-888888888888';
+
+const base64url = (value: string) =>
+  btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const jwt = (claims: object) =>
+  [base64url('{"alg":"HS256","typ":"JWT"}'), base64url(JSON.stringify(claims)), 'sig'].join('.');
+const tokenOf = (sub: string) => jwt({ sub, role: 'authenticated' });
+
+const network = vi.fn(async () => new Response('{}', { status: 200 }));
+const sentWith = () =>
+  network.mock.calls.map(([, init]: unknown[]) =>
+    new Headers((init as RequestInit).headers).get('authorization'),
+  );
+
+beforeEach(() => {
+  network.mockClear();
+  vi.stubGlobal('fetch', network);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('a request that names its owner', () => {
+  it('goes with the owner’s token', async () => {
+    const client = sendAs(
+      createApiClient('http://api.test', async () => tokenOf(A)),
+      A,
+    );
+    await client.fetch('/accounts/x/balances', { method: 'POST', body: '{}' });
+
+    expect(sentWith()).toEqual([`Bearer ${tokenOf(A)}`]);
+  });
+
+  it.each([
+    ['someone else’s', tokenOf(B)],
+    ['no', null],
+    ['a token that is not a JWT as its', 'not-a-jwt'],
+    ['a JWT with no subject as its', jwt({ role: 'anon' })],
+    ['a JWT whose payload is not JSON as its', `x.${base64url('nope')}.sig`],
+  ])('never leaves the device with %s token', async (_what, token) => {
+    const client = sendAs(
+      createApiClient('http://api.test', async () => token),
+      A,
+    );
+
+    await expect(client.fetch('/accounts/x/balances', { method: 'POST' })).rejects.toBeInstanceOf(
+      OwnerNotSignedInError,
+    );
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('never leaves the device when it names nobody', async () => {
+    const client = sendAs(
+      createApiClient('http://api.test', async () => tokenOf(A)),
+      null,
+    );
+
+    await expect(client.fetch('/me', { method: 'PATCH' })).rejects.toBeInstanceOf(
+      OwnerNotSignedInError,
+    );
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('waits for its owner as a write waits for a lost session', () => {
+    expect(isSessionLost(new OwnerNotSignedInError())).toBe(true);
+  });
+});
+
+describe('a request that names no owner', () => {
+  it('goes as the person the tab follows', async () => {
+    const client = createApiClient(
+      'http://api.test',
+      async () => tokenOf(A),
+      () => A,
+    );
+    await client.fetch('/expenses', { method: 'POST', body: '{}' });
+
+    expect(sentWith()).toEqual([`Bearer ${tokenOf(A)}`]);
+  });
+
+  it('never leaves the device with someone else’s token', async () => {
+    const client = createApiClient(
+      'http://api.test',
+      async () => tokenOf(B),
+      () => A,
+    );
+
+    await expect(client.fetch('/expenses', { method: 'POST' })).rejects.toBeInstanceOf(
+      OwnerNotSignedInError,
+    );
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('goes as the person the tab followed when it was made, even if reading the token moves the tab on', async () => {
+    let following = A;
+    const client = createApiClient(
+      'http://api.test',
+      async () => {
+        // What `getAccessToken` does when the device now holds B's session.
+        following = B;
+        return tokenOf(B);
+      },
+      () => following,
+    );
+
+    await expect(client.fetch('/expenses', { method: 'POST' })).rejects.toBeInstanceOf(
+      OwnerNotSignedInError,
+    );
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('goes with no token, as it always did, when the device has none to give', async () => {
+    // Offline with an expired token the refresh fails and there is no token:
+    // a request without one cannot go as anyone else, and its network failure
+    // is what tells the screen it is offline.
+    const client = createApiClient(
+      'http://api.test',
+      async () => null,
+      () => A,
+    );
+    await client.fetch('/accounts', { method: 'GET' });
+
+    expect(sentWith()).toEqual([null]);
+  });
+
+  it('goes with whatever token the device has while the tab follows nobody', async () => {
+    const client = createApiClient('http://api.test', async () => tokenOf(B));
+    await client.fetch('/accounts', { method: 'GET' });
+
+    expect(sentWith()).toEqual([`Bearer ${tokenOf(B)}`]);
+  });
+});
