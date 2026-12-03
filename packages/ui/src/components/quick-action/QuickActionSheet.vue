@@ -109,36 +109,47 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
   <DialogRoot :open="props.open" @update:open="emit('update:open', $event)">
     <DialogPortal>
       <!--
-        The motion wraps the primitive rather than the other way round: reka
-        hands its own directives to an `as-child` child, and a component root is
-        not an element it can put them on.
-      -->
-      <Motion
-        v-if="props.open"
-        as-child
-        :initial="fade.initial"
-        :animate="fade.animate"
-        :transition="fade.transition"
-      >
-        <DialogOverlay data-slot="quick-action-overlay" class="bg-ink/40 fixed inset-0 z-50" />
-      </Motion>
+        The primitive wraps the motion, the way reka's own animation guide does
+        it, and never the other way round. Reka re-renders its layer on its own
+        whenever another dialog opens or closes over this one (it moves
+        `pointer-events` between them), and Vue then writes the layer's whole
+        style back. With the motion outside, that style was still the one the
+        motion rendered at the first frame — opacity 0, 24px down — so the sheet
+        vanished under a «delete?» and stayed gone after «cancel». With the
+        motion inside, whatever reka sets arrives as the motion's own attrs, and
+        the motion renders it together with the values it has animated to.
 
-      <Motion
+        The motion is the primitive's only child, not even a comment beside it:
+        dev builds keep comments, reka's slot then renders a fragment, and its
+        own `v-show` no longer reaches the panel. Both parts exist only while
+        the sheet is open, so closing takes them down at once and hands the
+        focus back in the same tick, and every opening plays the arrival from
+        its first frame.
+      -->
+      <DialogOverlay v-if="props.open" as-child>
+        <Motion
+          data-slot="quick-action-overlay"
+          class="bg-ink/40 fixed inset-0 z-50"
+          :initial="fade.initial"
+          :animate="fade.animate"
+          :transition="fade.transition"
+        />
+      </DialogOverlay>
+
+      <!--
+        Capped in `dvh` rather than `vh`: the viewport unit that shrinks when
+        the on-screen keyboard comes up is the only one that keeps the sheet
+        inside what is left of the screen.
+      -->
+      <DialogContent
         v-if="props.open"
         as-child
-        :initial="sheetUp.initial"
-        :animate="sheetUp.animate"
-        :transition="sheetUp.transition"
+        v-bind="$attrs"
+        :aria-describedby="props.description ? undefined : ''"
+        v-on="swipe"
       >
-        <!--
-          Capped in `dvh` rather than `vh`: the viewport unit that shrinks when
-          the on-screen keyboard comes up is the only one that keeps the sheet
-          inside what is left of the screen.
-        -->
-        <DialogContent
-          v-bind="$attrs"
+        <Motion
           data-slot="quick-action-sheet"
-          :aria-describedby="props.description ? undefined : ''"
           :class="
             cn(
               'bg-surface-raised text-ink fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-lg',
@@ -146,7 +157,9 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               props.class,
             )
           "
-          v-on="swipe"
+          :initial="sheetUp.initial"
+          :animate="sheetUp.animate"
+          :transition="sheetUp.transition"
         >
           <div
             data-slot="sheet-grip"
@@ -257,8 +270,8 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               {{ props.confirmLabel }}
             </Button>
           </div>
-        </DialogContent>
-      </Motion>
+        </Motion>
+      </DialogContent>
     </DialogPortal>
   </DialogRoot>
 </template>

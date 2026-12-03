@@ -84,6 +84,10 @@ const amountInput = () => body().get('[data-slot="quick-action-amount"] input');
 const dateInput = () => body().get('[data-testid="balance-recorded-at"] input');
 const confirm = () => body().get('[data-slot="quick-action-confirm"]');
 const dialog = () => body().find('[data-slot="alert-dialog-content"]');
+const panel = () => body().get<HTMLElement>('[data-slot="quick-action-sheet"]').element;
+/** Where the sheet's arrival ends: fully opaque, at rest on the bottom edge. */
+const settled = { opacity: '1', transform: 'translateY(0px)' };
+const drawn = () => ({ opacity: panel().style.opacity, transform: panel().style.transform });
 const deletes = (fetch: Fetch) =>
   vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE');
 /** "Удалить запись", then the dialog's own "Удалить": the one way an entry goes. */
@@ -214,10 +218,16 @@ describe('RecordBalanceSheet', () => {
     w.unmount();
   });
 
+  /*
+   * Kept means visible and usable, not merely present in the document: the
+   * sheet once stayed mounted after «Отмена» but drawn at its first frame,
+   * transparent and 24px down, over a dimmed screen with nothing to tap.
+   */
   it('keeps the entry and the sheet when the deletion is cancelled', async () => {
     const fetch = api(() => new Response(null, { status: 204 }));
     const w = mountSheet(fetch);
     await flushPromises();
+    await vi.waitFor(() => expect(drawn()).toEqual(settled));
     await body().get('[data-testid="balance-delete"]').trigger('click');
     await flushPromises();
     // The cancel is only proof of anything if the question was actually asked.
@@ -229,7 +239,8 @@ describe('RecordBalanceSheet', () => {
     expect(dialog().exists()).toBe(false);
     expect(deletes(fetch)).toEqual([]);
     expect(w.emitted('update:open')).toBeFalsy();
-    expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(true);
+    await vi.waitFor(() => expect(panel().style.pointerEvents).toBe('auto'));
+    expect(drawn()).toEqual(settled);
     w.unmount();
   });
 

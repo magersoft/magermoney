@@ -246,4 +246,40 @@ describe('ExpenseFormPage', () => {
     expect(patches[0]).toEqual({ activeTo: new Date().toISOString().slice(0, 10) });
     w.unmount();
   });
+
+  /*
+   * «Удалить расход?» — «Отмена» has to give the sheet back as it was: drawn,
+   * at rest, and taking taps. It once stayed mounted but transparent and 24px
+   * down, over a dimmed screen that only Escape could get out of.
+   */
+  it('gives the sheet back, visible and usable, when the deletion is cancelled', async () => {
+    const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+      const b = base(path);
+      if (b) return b;
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      return json([dto]);
+    });
+    const { w } = await mountForm(`/plan/expenses/${ID}/edit`, fetch);
+    const panel = () => sheet().get<HTMLElement>('[data-slot="quick-action-sheet"]').element;
+    const drawn = () => ({ opacity: panel().style.opacity, transform: panel().style.transform });
+    const settled = { opacity: '1', transform: 'translateY(0px)' };
+    const question = () => sheet().find('[data-slot="alert-dialog-content"]');
+    await vi.waitFor(() => expect(drawn()).toEqual(settled));
+
+    await sheet().get('[data-testid="expense-delete"]').trigger('click');
+    await flushPromises();
+    // The cancel is only proof of anything if the question was actually asked.
+    expect(question().exists()).toBe(true);
+    const cancel = question()
+      .findAll('button')
+      .find((b) => b.text() === ru.expenses.form.cancel)!;
+    await cancel.trigger('click');
+    await flushPromises();
+
+    expect(question().exists()).toBe(false);
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    await vi.waitFor(() => expect(panel().style.pointerEvents).toBe('auto'));
+    expect(drawn()).toEqual(settled);
+    w.unmount();
+  });
 });
