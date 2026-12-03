@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file -- the stand-in sheet and its host are fixtures. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { defineComponent, h, nextTick, ref, toHandlers } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import QuickActionSheet from '../src/components/quick-action/QuickActionSheet.vue';
@@ -137,9 +137,14 @@ describe('useSwipeDismiss', () => {
 });
 
 describe('the sheets the app is built from', () => {
-  beforeEach(() => vi.useFakeTimers());
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
   afterEach(() => {
     vi.useRealTimers();
+    warn.mockRestore();
     /* jsdom keeps a portal's markup after its component unmounts. */
     document.body.innerHTML = '';
   });
@@ -162,7 +167,8 @@ describe('the sheets the app is built from', () => {
               SheetRoot,
               { open: open.value, 'onUpdate:open': (v: boolean) => (open.value = v) },
               () =>
-                h(SheetContent, { side }, () => [
+                /* No description, so the dialog is told it has none, as every such sheet in the app is. */
+                h(SheetContent, { side, 'aria-describedby': undefined }, () => [
                   h(SheetTitle, () => 'Период'),
                   h('p', { 'data-testid': 'inside' }, 'body'),
                 ]),
@@ -172,6 +178,8 @@ describe('the sheets the app is built from', () => {
       { attachTo: document.body },
     );
     await flushPromises();
+    /* A sheet built the way the app builds one is one reka has nothing to say about. */
+    expect(warn).not.toHaveBeenCalled();
     return w;
   };
 
