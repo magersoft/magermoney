@@ -301,7 +301,7 @@ const {
                 class="outline-ring rounded-sm outline-offset-4 transition-colors peer-focus-visible:outline-2"
                 :class="
                   c.code === switchList.defaultCurrency
-                    ? 'text-primary fill-current'
+                    ? 'text-accent-foreground fill-current'
                     : 'text-muted-foreground/60'
                 "
               />

@@ -4,6 +4,7 @@ import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query'
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { colourOf, contrast, formPlacements, paint, surfaces } from '@magermoney/ui/test/paint';
 import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -596,6 +597,37 @@ describe('DashboardPage', () => {
       expect(paths).toContain('/rates/refresh');
       expect(w.find('[data-testid="dash-missing"]').exists()).toBe(false);
       expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
+    });
+  });
+
+  /*
+   * A text link on Home has no fill under it. It stands on the canvas beside a
+   * heading or on the card of an empty block, so its colour is read straight
+   * off that surface. Each is measured as the screen paints it, through the
+   * design system's model, on every surface a link can land on: the brand
+   * fill in that role read 4.40:1 on the light canvas and 2.71:1 on a dark
+   * sheet.
+   */
+  describe('its text links', () => {
+    it.each(formPlacements)('read at AA, in %s, on the %s', async (theme, surface) => {
+      const w = mountPage({ sources: [], inflows: [], expenses: [] });
+      await flushPromises();
+      const links = [
+        w.get('[data-testid="dash-accounts-all"]'),
+        w.get('[data-testid="dash-payday-setup"]'),
+        w.get('[data-testid="dash-plan-empty"] a'),
+        w.get('[data-testid="dash-upcoming-empty"] a'),
+      ];
+      const under = surfaces(theme)[surface];
+
+      /* Soft, so a red run names every link that fails rather than the first. */
+      for (const link of links) {
+        const ink = colourOf(link.classes(), theme, '', 'text');
+        if (!ink) throw new Error(`"${link.text()}" sets no text colour`);
+        expect
+          .soft(contrast(paint([...under, ink]), paint(under)), link.text())
+          .toBeGreaterThanOrEqual(4.5);
+      }
     });
   });
 });

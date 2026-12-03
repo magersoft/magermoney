@@ -8,7 +8,11 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./styles": "./src/styles/index.css"
+    "./styles": "./src/styles/index.css",
+    "./test/paint": {
+      "types": "./test/support/paint.ts",
+      "default": "./test/support/paint.ts"
+    }
   },
   "scripts": {
     "icons:build": "bun run scripts/build-icon-subset.ts",

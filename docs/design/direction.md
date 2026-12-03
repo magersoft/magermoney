@@ -166,6 +166,15 @@ Beige `#ECE9EA`, Light Blue `#F6F8FC`, White.
 `--primary`. Под ссылкой нет заливки, она стоит прямо на поверхности, а заливка акцента в роли
 текста давала 4.40 на светлом полотне и 2.71 на тёмном шите.
 
+Это правило для любого текста и значка без подложки, не только для кнопки. Текстовые ссылки на
+главной и звезда главной валюты в «Валютах» тоже берут `text-accent-foreground`. Значку хватает
+3:1, но звезда в цвете заливки опускалась на тёмном шите до 2.71, а отдельного тона для значков
+нет. Заливку акцента в приложении можно брать только как заливку: фон кнопки, `accent-color` у
+чекбокса. `apps/web/test/brand-fill-as-ink.test.ts` не пускает в исходники приложения
+`text-primary`, `fill-primary` и `stroke-primary`. Ссылки и звезду меряют через ту же модель
+пикселя `test/DashboardPage.test.ts` и `test/CurrenciesPage.test.ts` в `apps/web`; модель
+пакет отдаёт как `@magermoney/ui/test/paint`.
+
 Все эти пары вместе с наложением слоёв проверяют `test/button-contrast.test.ts`,
 `test/field-contrast.test.ts`, `test/menu-item-contrast.test.ts` и
 `test/change-amount-contrast.test.ts`, а голые пары токенов — `test/tokens-contrast.test.ts`.
