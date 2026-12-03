@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:26:03Z'
-updated_date: '2026-12-03T15:29:43Z'
+updated_date: '2026-12-03T15:36:20Z'
 labels:
   - ui
   - a11y
@@ -38,3 +38,12 @@ ordinal: 71000
 4. Живой GREEN: те же замеры — крестик 44x44, заголовки не сдвинулись (координаты до/после совпадают), крестик не наезжает на заголовок; скриншоты.
 5. ux-patterns MCP (touch target / close button), /impeccable аудит, lint + typecheck + test, money-invariants не нужен (нет сумм/дат/запросов).
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+RED: sheet-content.test.ts — «gives its cross a 44px target» падал на expected [...] to include 'size-11' (была ghost-кнопка size-7); «wears the same cross as the quick-action sheet» и в apps/web sheet-a11y.test.ts «wears the same cross as every other sheet» падали на разнице классов (11 против 36 у ghost-кнопки; иконка без size-5). Мутация (hover:bg-surface-sunken -> hover:bg-muted в SheetContent) роняет оба «лицевых» теста — расхождение ловится.
+GREEN: SheetContent рисует крестик как QuickActionSheet/SheetFallback: button size-11 rounded-full, XIcon size-5 aria-hidden, muted -> ink, hover surface-sunken, outline-фокус; absolute top-3 right-2. DialogClose и sr-only имя оставлены. Импорт Button убран.
+Живой замер, Playwright 390x844 (innerWidth из страницы = 390), свой web :5178 + API :3073, пользователь task073-sheets@example.com. До: все семь шитов (MarkField, ManualRate, LinkAccount, AccountsFilter, Avatar, Period, Valuation) — крестик 28x28, иконка 16x16, top 13 / right 12. После: 44x44, иконка 20x20, top 13 / right 8, скругление и цвет как у QuickActionSheet (у него 44x44, 20x20, top 12 / right 8: лишний 1px у SheetContent — его border-t). Координаты и размеры текста заголовков до/после совпадают у всех семи. Между заголовком и крестиком больше 200px. Хит-тест центра и четырёх краёв круга попадает в крестик. Тап по краю (20px от центра, вне старых 28px) закрывает шит, фокус возвращается на триггер; с клавиатуры видно кольцо 2px solid, Enter закрывает.
+ux-patterns: pattern_advisor -> modal; get_pattern(modal, Accessibility) — Escape закрывает, Tab заперт внутри, Enter/Space активирует, фокус возвращается на триггер: всё это даёт reka, правка не трогает, возврат фокуса и Enter проверены вживую. check_accessibility и review_code по разметке крестика замечаний не дали. Взял из этого: имя крестика оставлено sr-only текстом (как было), иконка aria-hidden, type=button.
+<!-- SECTION:NOTES:END -->
