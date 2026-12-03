@@ -1,17 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { Result } from 'neverthrow';
+import { IDEMPOTENCY_TTL_DAYS } from '@magermoney/contracts';
 import { addDays, type Clock } from '@magermoney/domain';
 import type { Repos } from '../../app.js';
 import type { UnitOfWork } from '../db/unit-of-work.js';
 import type { StoredResponse } from './idempotency-repository.js';
-
-/**
- * How long a key answers repeats. Automatic retries land within seconds; a
- * write parked offline is replayed at most a week later, because a persisted
- * cache older than that is not restored (`PERSIST_MAX_AGE` in the web app).
- * Thirty days is that week with room to spare.
- */
-export const IDEMPOTENCY_TTL_DAYS = 30;
 
 /** The repositories and the unit of work a create runs with. Inside `once` both are bound to its transaction. */
 export interface WriteDeps {
