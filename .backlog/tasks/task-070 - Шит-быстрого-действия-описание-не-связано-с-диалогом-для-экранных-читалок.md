@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:17Z'
-updated_date: '2026-12-03T15:02:38Z'
+updated_date: '2026-12-03T15:04:03Z'
 labels:
   - ui
   - a11y
@@ -46,4 +46,7 @@ ordinal: 68000
 RED: два новых теста в packages/ui/test/quick-action.test.ts падали по нужной причине — с description aria-describedby=null; без description атрибут был (пустой). Первая версия тестов оставляла панель в документе при падении, и второй тест находил чужую панель — переписаны с try/finally и поиском по role=dialog.
 GREEN: v-bind="props.description ? $attrs : { 'aria-describedby': undefined, ...$attrs }" — с описанием ключа нет, без него undefined; aria-describedby экрана, если он его передаст, по-прежнему побеждает.
 Мутации после GREEN: (М1) ключ не передаётся никогда → краснеет тест без описания на console.warn (позитивный контроль: шпион ловит предупреждение reka); (М3) undefined всегда → краснеет тест с описанием; исходный код → краснеют оба. Восстановлено, 25/25.
+
+ux-patterns MCP: pattern_advisor свёл bottom sheet к паттерну Modal (confidence 0.2); его раздел Accessibility — только клавиатура и возврат фокуса, про aria-describedby ничего. check_accessibility (modal, AA) по отрендеренной разметке обоих случаев и review_code по шаблону — 0 замечаний, все критерии в notVerified. Принял: клавиатура и фокус уже дают reka и существующие тесты; связку описания доказывают новые тесты, а не MCP.
+/impeccable audit: detect --changed = [], 19/20; находки вне компонента — комментарием в задаче. Живой прогон приложения и экранной читалки не делал: изменение — один атрибут, результат в DOM закреплён тестами.
 <!-- SECTION:NOTES:END -->
