@@ -3,11 +3,11 @@ id: TASK-074
 title: >-
   Тесты веба: предупреждение Vue «Invalid prop action: Expected Object | Null,
   got Function»
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:41:36Z'
-updated_date: '2026-12-03T15:45:54Z'
+updated_date: '2026-12-03T15:46:12Z'
 labels:
   - web
   - testing
@@ -27,9 +27,9 @@ ordinal: 72000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Найден источник: тестовая обвязка или код приложения, вывод записан в задаче
-- [ ] #2 Полный прогон тестов apps/web проходит без этого предупреждения
-- [ ] #3 Если виноват код приложения — тест ловит передачу функции вместо PageAction
+- [x] #1 Найден источник: тестовая обвязка или код приложения, вывод записан в задаче
+- [x] #2 Полный прогон тестов apps/web проходит без этого предупреждения
+- [x] #3 Если виноват код приложения — тест ловит передачу функции вместо PageAction
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -68,3 +68,19 @@ created: 2026-12-03T15:45:54Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Источник — тестовая обвязка, не код приложения. Во вспомогательном компоненте Claiming в apps/web/test/AppHeader.test.ts проп-функция action был объявлен с default: () => () => null. У пропа с type: Function Vue берёт default как значение, а не как фабрику, поэтому экран из titling(...) клал в бар функцию () => null. Отсюда два предупреждения «Invalid prop action … got Function», оба в AppHeader.test.ts (стеки title="Home" и title="Alfa Bank"). В тестах AccountsPage, AccountDetailPage и DashboardPage их нет: туда их, видимо, приписали из-за перемешанного вывода.
+
+Изменения (коммит 471c237, только тест):
+- дефолт стал () => null, рядом комментарий о семантике default у Function-пропа;
+- тест «is drawn once the screen hands it something to hold» проверяет, что экран, отдавший бару только заголовок, оставляет угол действия пустым. До правки этот тест падал (AssertionError: expected true to be false), потому что шапку держал открытой мусорный action, и правило «заголовка достаточно» на деле не проверялось.
+
+Критерий №3 условный: код приложения не виноват, все 11 вызовов usePageAction возвращают PageAction или null. Кнопка в шапке живого приложения не задета, поэтому проверка в Playwright не проводилась.
+
+Проверка: vitest run --reporter=default по apps/web — 96 файлов, 618 тестов, «Invalid prop» 0 (было 2); turbo lint, typecheck и test по @magermoney/web зелёные.
+
+Вне скоупа (в комментарии): шум роутера про /goals в 6 тестовых файлах; «injection Symbol(router) not found» в SettingsPage.test.ts; агентский репортёр vitest 5 при CLAUDECODE=1 прячет консоль прошедших тестов.
+<!-- SECTION:FINAL_SUMMARY:END -->
