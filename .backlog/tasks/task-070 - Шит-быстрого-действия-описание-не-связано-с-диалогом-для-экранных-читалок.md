@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:17Z'
-updated_date: '2026-12-03T15:04:04Z'
+updated_date: '2026-12-03T15:05:27Z'
 labels:
   - ui
   - a11y
@@ -24,9 +24,9 @@ ordinal: 68000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 С переданным description у диалога есть aria-describedby, указывающий на текст описания
-- [ ] #2 Без description атрибута нет и reka-ui не предупреждает в консоли
-- [ ] #3 Тест проверяет оба случая
+- [x] #1 С переданным description у диалога есть aria-describedby, указывающий на текст описания
+- [x] #2 Без description атрибута нет и reka-ui не предупреждает в консоли
+- [x] #3 Тест проверяет оба случая
 <!-- AC:END -->
 
 ## Implementation Plan
