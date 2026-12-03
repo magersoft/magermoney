@@ -1,9 +1,11 @@
 ---
 id: TASK-081
 title: 'Сессия закончилась при открытом экране: приложение не уводит на вход'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T19:36:05Z'
+updated_date: '2026-12-03T19:37:39Z'
 labels:
   - web
   - auth
