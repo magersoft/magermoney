@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:17Z'
-updated_date: '2026-12-03T15:04:03Z'
+updated_date: '2026-12-03T15:04:04Z'
 labels:
   - ui
   - a11y
@@ -50,3 +50,20 @@ GREEN: v-bind="props.description ? $attrs : { 'aria-describedby': undefined, ...
 ux-patterns MCP: pattern_advisor свёл bottom sheet к паттерну Modal (confidence 0.2); его раздел Accessibility — только клавиатура и возврат фокуса, про aria-describedby ничего. check_accessibility (modal, AA) по отрендеренной разметке обоих случаев и review_code по шаблону — 0 замечаний, все критерии в notVerified. Принял: клавиатура и фокус уже дают reka и существующие тесты; связку описания доказывают новые тесты, а не MCP.
 /impeccable audit: detect --changed = [], 19/20; находки вне компонента — комментарием в задаче. Живой прогон приложения и экранной читалки не делал: изменение — один атрибут, результат в DOM закреплён тестами.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T15:04:03Z
+
+---
+
+Вне скоупа TASK-070, не чинил. Проверил остальные диалоги packages/ui и их вызовы в apps/web.
+1) ManualRateSheet.vue и PeriodSheet.vue (apps/web): SheetContent без SheetDescription и без отказа от описания — aria-describedby указывает на id reka, которого нет в документе, и reka пишет в консоль "Missing Description". Проверено пробой на reka-ui 2.10.4: если ключ не передан, получается ровно это. Лечится :aria-describedby="undefined", как в MarkField, AvatarSheet и AccountsFilterSheet.
+2) SheetContent.vue (packages/ui): у кнопки закрытия sr-only текст "Close" по-английски внутри русского интерфейса. Задевает все шиты, где showCloseButton не выключен.
+3) SheetFallback.vue (apps/web): во время загрузки сознательно передаёт aria-describedby="" — пустой атрибут вместо отсутствующего; тот же вид, что убран здесь из QuickActionSheet.
+AlertDialogContent чист: во всех 8 вызовах есть AlertDialogDescription.
+
+---
+<!-- COMMENTS:END -->
