@@ -1,0 +1,375 @@
+{
+  "$comment": "Writes parked offline, as a release stored them in IndexedDB, and the request each must become. A later release sends whatever an earlier one parked, so when a write's key, queue or variables change, add a sample of the new shape and keep the old ones passing; never edit or remove a sample. The inflow correction names its receipt by a pending id, resolved through the sampled pending-ids map. See test/parked-writes.test.ts.",
+  "queries": [
+    {
+      "dehydratedAt": 1796318164429,
+      "state": {
+        "data": {
+          "pending-3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f": "22222222-2222-4222-8222-222222222222"
+        },
+        "dataUpdateCount": 1,
+        "dataUpdatedAt": 1796318163420,
+        "error": null,
+        "errorUpdateCount": 0,
+        "errorUpdatedAt": 0,
+        "fetchFailureCount": 0,
+        "fetchFailureReason": null,
+        "fetchMeta": null,
+        "isInvalidated": false,
+        "status": "success",
+        "fetchStatus": "idle"
+      },
+      "queryKey": ["offline", "pending-ids"],
+      "queryHash": "[\"offline\",\"pending-ids\"]"
+    }
+  ],
+  "writes": [
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "POST",
+        "/accounts/11111111-1111-4111-8111-111111111111/balances",
+        {
+          "amount": "1520.40",
+          "recordedAt": "2026-12-01T09:30:00.000Z",
+          "note": "cash count"
+        },
+        "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f"
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "record-balance"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "11111111-1111-4111-8111-111111111111",
+            "input": {
+              "amount": "1520.40",
+              "recordedAt": "2026-12-01T09:30:00.000Z",
+              "note": "cash count"
+            },
+            "idempotencyKey": "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f"
+          },
+          "submittedAt": 1796318153339
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "PATCH",
+        "/balances/44444444-4444-4444-8444-444444444444",
+        {
+          "amount": "1500",
+          "note": null
+        },
+        null
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "edit-balance"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "accountId": "11111111-1111-4111-8111-111111111111",
+            "entryId": "44444444-4444-4444-8444-444444444444",
+            "input": {
+              "amount": "1500",
+              "note": null
+            }
+          },
+          "submittedAt": 1796318154349
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": ["DELETE", "/balances/44444444-4444-4444-8444-444444444444", null, null],
+      "mutation": {
+        "mutationKey": ["accounts", "delete-balance"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "accountId": "11111111-1111-4111-8111-111111111111",
+            "entryId": "44444444-4444-4444-8444-444444444444"
+          },
+          "submittedAt": 1796318155357
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "PATCH",
+        "/accounts/11111111-1111-4111-8111-111111111111",
+        {
+          "colorway": "teal"
+        },
+        null
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "11111111-1111-4111-8111-111111111111",
+            "input": {
+              "colorway": "teal"
+            }
+          },
+          "submittedAt": 1796318156368
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "POST",
+        "/transfers",
+        {
+          "fromAccountId": "11111111-1111-4111-8111-111111111111",
+          "toAccountId": "33333333-3333-4333-8333-333333333333",
+          "amountSent": "250",
+          "amountReceived": "230.5",
+          "occurredAt": "2026-12-01T10:00:00.000Z",
+          "note": null
+        },
+        "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      ],
+      "mutation": {
+        "mutationKey": ["transfers", "create"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "input": {
+              "fromAccountId": "11111111-1111-4111-8111-111111111111",
+              "toAccountId": "33333333-3333-4333-8333-333333333333",
+              "amountSent": "250",
+              "amountReceived": "230.5",
+              "occurredAt": "2026-12-01T10:00:00.000Z",
+              "note": null
+            },
+            "idempotencyKey": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+          },
+          "submittedAt": 1796318157378
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "PATCH",
+        "/transfers/55555555-5555-4555-8555-555555555555",
+        {
+          "amountSent": "260"
+        },
+        null
+      ],
+      "mutation": {
+        "mutationKey": ["transfers", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "55555555-5555-4555-8555-555555555555",
+            "input": {
+              "amountSent": "260"
+            }
+          },
+          "submittedAt": 1796318158380
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": ["DELETE", "/transfers/55555555-5555-4555-8555-555555555555", null, null],
+      "mutation": {
+        "mutationKey": ["transfers", "delete"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "55555555-5555-4555-8555-555555555555"
+          },
+          "submittedAt": 1796318159392
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "POST",
+        "/inflows",
+        {
+          "incomeSourceId": "66666666-6666-4666-8666-666666666666",
+          "amount": "3000",
+          "receivedOn": "2026-12-01",
+          "accountId": "11111111-1111-4111-8111-111111111111",
+          "creditedAmount": "2950"
+        },
+        "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+      ],
+      "mutation": {
+        "mutationKey": ["inflows", "create"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "input": {
+              "incomeSourceId": "66666666-6666-4666-8666-666666666666",
+              "amount": "3000",
+              "receivedOn": "2026-12-01",
+              "accountId": "11111111-1111-4111-8111-111111111111",
+              "creditedAmount": "2950"
+            },
+            "idempotencyKey": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+          },
+          "submittedAt": 1796318160399
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "PATCH",
+        "/inflows/22222222-2222-4222-8222-222222222222",
+        {
+          "amount": "3100"
+        },
+        null
+      ],
+      "mutation": {
+        "mutationKey": ["inflows", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "pending-3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f",
+            "input": {
+              "amount": "3100"
+            },
+            "accountIds": ["11111111-1111-4111-8111-111111111111"]
+          },
+          "submittedAt": 1796318161409
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": ["DELETE", "/inflows/22222222-2222-4222-8222-222222222222", null, null],
+      "mutation": {
+        "mutationKey": ["inflows", "delete"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "22222222-2222-4222-8222-222222222222",
+            "accountIds": ["11111111-1111-4111-8111-111111111111"]
+          },
+          "submittedAt": 1796318162412
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "main@f05368e, 2026-12-03",
+      "sends": [
+        "PATCH",
+        "/me",
+        {
+          "locale": "en"
+        },
+        null
+      ],
+      "mutation": {
+        "mutationKey": ["me", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "input": {
+              "locale": "en"
+            }
+          },
+          "submittedAt": 1796318163420
+        },
+        "scope": {
+          "id": "profile"
+        }
+      }
+    }
+  ]
+}
