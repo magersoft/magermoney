@@ -7,7 +7,7 @@
  * Visually it is the ledger's title page: paper, one rule, the wordmark set in
  * the amount lockup's own type, and the accent spent on exactly one control.
  */
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { Button, Input } from '@magermoney/ui';
@@ -27,6 +27,16 @@ const session = useSession();
  */
 const lapsed = session.lapsed;
 const parked = useParkedWrites();
+
+/*
+ * A lapse replaces the screen without the person asking, and the control that
+ * had focus went with it. Focus on the heading, so a screen reader says where
+ * they are now instead of nothing.
+ */
+const heading = useTemplateRef<HTMLHeadingElement>('heading');
+onMounted(() => {
+  if (lapsed.value) heading.value?.focus({ preventScroll: true });
+});
 
 /** Where the guard wanted to go. It rides along so the round trip ends there. */
 const redirect = computed(() => safeRedirect(route.query.redirect));
@@ -69,7 +79,11 @@ async function google(): Promise<void> {
     <p class="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
       {{ t('app.name') }}
     </p>
-    <h1 class="mt-3 text-[32px] font-semibold leading-[1.1] tracking-[-0.01em]">
+    <h1
+      ref="heading"
+      tabindex="-1"
+      class="mt-3 text-[32px] font-semibold leading-[1.1] tracking-[-0.01em] outline-none"
+    >
       {{ lapsed ? t('auth.signIn.lapsedTitle') : t('auth.signIn.title') }}
     </h1>
     <p class="mt-2 text-sm leading-relaxed text-muted-foreground">

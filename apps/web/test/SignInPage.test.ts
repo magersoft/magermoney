@@ -47,7 +47,11 @@ afterEach(() => {
   lapsed.value = false;
 });
 
-async function mountSignInPage(locale: 'en' | 'ru' = 'en', qc = signedOutClient()) {
+async function mountSignInPage(
+  locale: 'en' | 'ru' = 'en',
+  qc = signedOutClient(),
+  { attached = false } = {},
+) {
   const i18n = createI18n({
     legacy: false,
     locale,
@@ -62,10 +66,13 @@ async function mountSignInPage(locale: 'en' | 'ru' = 'en', qc = signedOutClient(
   router.push('/sign-in');
   await router.isReady();
 
+  // In the document, where focus is real.
+  const host = attached ? document.body.appendChild(document.createElement('div')) : undefined;
   const wrapper = mount(SignInPage, {
+    attachTo: host,
     global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: qc }]] },
   });
-  mounted.push(wrapper);
+  mounted.push({ unmount: () => (wrapper.unmount(), host?.remove()) });
   return wrapper;
 }
 
@@ -88,6 +95,21 @@ describe('sign-in after the session lapsed', () => {
     expect(wrapper.text()).toContain(
       'Сессия закончилась. После входа вернём вас туда, где вы были.',
     );
+  });
+
+  it('takes focus to the heading after a lapse, so the change of screen is heard', async () => {
+    // The control that had focus went with the screen the lapse replaced.
+    lapsed.value = true;
+    const wrapper = await mountSignInPage('ru', undefined, { attached: true });
+
+    expect(document.activeElement).toBe(wrapper.get('h1').element);
+  });
+
+  it('leaves focus where it is on the ordinary sign-in', async () => {
+    const wrapper = await mountSignInPage('ru', undefined, { attached: true });
+
+    expect(wrapper.get('h1').text()).toBe('Вход');
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('is the ordinary sign-in when nothing lapsed', async () => {
