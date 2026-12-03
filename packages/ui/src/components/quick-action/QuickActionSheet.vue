@@ -140,12 +140,17 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
         Capped in `dvh` rather than `vh`: the viewport unit that shrinks when
         the on-screen keyboard comes up is the only one that keeps the sheet
         inside what is left of the screen.
+
+        Reka points `aria-describedby` at its description itself and then lays
+        these attrs over it, so the key must be absent, not `undefined`, when
+        there is a description to name, or it wipes reka's id out. Without one,
+        `undefined` is reka's own way to drop the attribute: no empty value and
+        no id of a description that never renders.
       -->
       <DialogContent
         v-if="props.open"
         as-child
-        v-bind="$attrs"
-        :aria-describedby="props.description ? undefined : ''"
+        v-bind="props.description ? $attrs : { 'aria-describedby': undefined, ...$attrs }"
         v-on="swipe"
       >
         <Motion
