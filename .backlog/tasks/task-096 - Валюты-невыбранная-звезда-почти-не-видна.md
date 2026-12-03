@@ -1,9 +1,11 @@
 ---
 id: TASK-096
 title: 'Валюты: невыбранная звезда почти не видна'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T21:38:38Z'
+updated_date: '2026-12-03T21:39:42Z'
 labels:
   - web
   - a11y
