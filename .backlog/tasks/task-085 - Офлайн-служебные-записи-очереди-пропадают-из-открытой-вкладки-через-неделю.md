@@ -1,9 +1,11 @@
 ---
 id: TASK-085
 title: 'Офлайн: служебные записи очереди пропадают из открытой вкладки через неделю'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T20:07:06Z'
+updated_date: '2026-12-03T20:08:04Z'
 labels:
   - web
   - offline
