@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T16:06:27Z'
-updated_date: '2026-12-03T14:41:48Z'
+updated_date: '2026-12-03T14:46:12Z'
 labels:
   - web
   - ui
@@ -46,4 +46,9 @@ ordinal: 64000
 
 <!-- SECTION:NOTES:BEGIN -->
 Причина подтверждена (happy-dom, хост на скомпилированном шаблоне — как в приложении). Motion as-child оборачивает DialogContent и при первом рендере кладёт в vnode стиль из sheetUp.initial (opacity 0, translateY(24px)). Анимация потом пишет в element.style напрямую, без перерендера Vue. Когда открывается соседний AlertDialog, DismissableLayer шита пересчитывает свой pointer-events и перерисовывается сам; Vue патчит style целиком и снова ставит стартовые значения из устаревших attrs. Motion этого не видит (его onVnodeUpdated висит на vnode DialogContent, а обновился вложенный DismissableLayer) и не перерисовывается. Шит пропадает уже при открытии диалога, а не только после «Отмена»; после «Отмена» pointer-events возвращается в auto, а opacity остаётся 0. Подложка (fade) сейчас не страдает: её стиль reka не меняет, но схема та же. Пробник с render-функцией не воспроизводит баг: динамические слоты заставляют перерисоваться весь шит, и Motion отдаёт актуальные значения.
+
+Красный тест: packages/ui/test/quick-action.test.ts «is still there, and still takes taps, after a question over it is cancelled». На старом коде падает с opacity 0 / translateY(24px) и при открытом вопросе, и после «Отмена» (проверено отдельно, с отключённой промежуточной проверкой).
+Починка: DialogOverlay/DialogContent as-child снаружи, Motion внутри (как в гайде reka-ui по анимации, проверено через context7). v-if="props.open" перенесён на сами примитивы: без него шит снимает Presence из reka на макрозадачу позже, и фокус возвращается к триггеру не в том же тике (ломал существующий тест фокуса). Пресеты sheetUp/fade не менялись.
+Мутации: (1) старая обёртка из HEAD — регрессионный тест краснеет; (2) комментарий внутри as-child без v-if даёт предупреждение Vue «Runtime directive used on component with non-element root node» на пути закрытия: v-show из reka не доходит до панели. Это записано в комментарии шаблона.
+packages/ui: 362/362, eslint и vue-tsc чистые.
 <!-- SECTION:NOTES:END -->
