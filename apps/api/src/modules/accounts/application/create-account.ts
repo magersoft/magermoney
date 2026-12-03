@@ -8,7 +8,10 @@ import type { NewAccount } from './account-repository.js';
 import { notInFuture, toAccountDto } from './dto.js';
 
 export interface AccountDeps {
-  /** Balance writes and the account delete take the account lock inside one transaction, exactly like transfers. */
+  /**
+   * Balance writes and the account delete take the account lock inside one transaction, exactly like
+   * transfers; a create writes the account and its opening balance inside one.
+   */
   uow: UnitOfWork<Repos>;
   repos: Pick<Repos, 'accounts' | 'balances' | 'transfers' | 'goals'>;
   registry: CurrencyLookup;
@@ -48,10 +51,14 @@ export const createAccount =
       return err(
         new ValidationError('A balance cannot be dated in the future', 'recorded_in_future'),
       );
-    const row = await deps.repos.accounts.create(
-      userId,
-      toNewAccount(fields),
-      openingBalance ? { amount: openingBalance.amount, recordedAt } : undefined,
+    // The account and its opening balance are two inserts; one transaction holds both.
+    // Under an Idempotency-Key this unit of work is the key's own transaction.
+    const row = await deps.uow((repos) =>
+      repos.accounts.create(
+        userId,
+        toNewAccount(fields),
+        openingBalance ? { amount: openingBalance.amount, recordedAt } : undefined,
+      ),
     );
     return ok(toAccountDto(row));
   };
