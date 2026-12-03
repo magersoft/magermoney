@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:07:54Z'
-updated_date: '2026-12-03T21:03:30Z'
+updated_date: '2026-12-03T21:06:27Z'
 labels:
   - web
   - auth
@@ -74,6 +74,8 @@ ux-patterns (Notification): pattern_advisor пустой, get_pattern notificati
 
 Дополнение после проверки money-invariants: запись A, уже отправленная в момент смены, возвращала ответ после claimCache, и её onSuccess дописывал новую строку A в список B, а onError клал снимок A поверх кэша B. claimCache теперь снимает onSuccess, onError и onSettled у каждой записи, которую отпускает (cache-owner.ts). Тесты test/cache-owner.test.ts: два красных по нужной причине (в списке B появлялся счёт A; снимок A поверх B), затем зелёные; позитивный контроль: тот же человек, колбэки остаются. Пробы: без снятия onSuccess падает тест ответа, без onError падает тест отказа. onSettled во всём приложении только инвалидирует, его снятие тестом не прибито, оставлено как защита на будущее (записано в ADR 0017).
 Слияние main в task-086 (ad01a5e): конфликт в App.vue с TASK-087, useScreenFocus оставлен в App.vue (он нужен и голым экранам и должен переживать AccountApp). После слияния вживую: смена с экрана счёта ведёт фокус на заголовок главной B. Полный прогон репо после слияния: lint 5/5, typecheck 5/5, test 6/6 задач (web 119 файлов).
+
+Второе слияние main (5ce5c70): конфликт в App.vue с TASK-091, providePageBar и useDocumentTitle оставлены в App.vue над обоими раскладками. Полоса сама очищает своё при размонтировании экрана, так что заголовок и действие экрана A не переживают AccountApp A. Вживую: заголовок вкладки «Вклад task086-A — Magermoney» → после смены «Главная — Magermoney». Полный прогон: lint 5/5, typecheck 5/5, test 6/6 (web 120 файлов).
 <!-- SECTION:NOTES:END -->
 
 ## Comments
