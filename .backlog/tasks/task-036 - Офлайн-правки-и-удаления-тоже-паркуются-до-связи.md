@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-03T14:42:37Z'
+updated_date: '2026-12-03T14:53:11Z'
 labels:
   - tech-debt
   - web
@@ -65,4 +65,14 @@ Follow-up фазы 3 (перенесён из фазы 2). Сейчас офла
 Следующий шаг после паузы: проверить в node_modules/@tanstack/query-core (mutation.js, mutationCache.js, hydration.js) поведение scope/isPaused/порядок при hydrate; прочитать update/delete use cases inflows/transfers/balances в apps/api; записать план через --plan; задать владельцу вопрос A/B; потом TDD.
 
 Для TASK-067: временные id и scope живут в той же персистентной копии, что и припаркованные мутации; если buster начнёт сохранять мутации, нужно сохранять и карту id, а scope id держать стабильным между релизами.
+
+[2026-12-03] Сделано (TDD, тесты test/offline-queue.test.ts и test/journal-offline.test.ts, 31 зелёный):
+- shared/api/pending-ids.ts: pending-id строки ↔ настоящий id через кэш запросов ['offline','pending-ids'] (персистится, стирается при выходе); UnsentRowError для правки строки, чьё создание отказано.
+- shared/api/write-queue.ts: invalidateWhenDrained — refetch после записи в очереди ждёт, пока очередь опустеет, иначе refetch между двумя записями затирает оптимизм второй.
+- settledOrParked: parked = paused && офлайн; заодно исправлен скрытый дефект: при isPaused=true в момент вызова immediate-watch обращался к stop до инициализации (ReferenceError, промис не резолвился). С очередью этот путь стал реальным.
+- goneIsDone: 404 на DELETE = уже удалено (решение A).
+- JOURNAL_SCOPE в accounts/offline.ts; scope у record balance, create transfer, create inflow и шести новых правок/удалений; mutationFn с assertOwner и sentIdOf.
+- transfers/mutation-defaults.ts теперь импортирует ACCOUNTS_KEY из accounts/offline, а не из барреля (follow-up из ledger закрыт попутно, раз файл всё равно правился).
+Мутационные пробы: без scope у create transfer падает тест порядка; без sentIdOf — три теста pending-id; без goneIsDone — тест 404. Все файлы восстановлены по cmp.
+Дальше: оптимистичное состояние и откат для шести записей, id оптимистичной строки Inflow = pendingId(key), composables + листы.
 <!-- SECTION:NOTES:END -->
