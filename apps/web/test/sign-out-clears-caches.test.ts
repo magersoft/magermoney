@@ -13,6 +13,7 @@ const { persister, queryClient } = await import('../src/app/query.js');
 const { useSession } = await import('../src/modules/auth/application/use-session.js');
 const { resetDisplayCurrency } =
   await import('../src/modules/rates/application/use-display-currency.js');
+const { forgetPreviousAccount } = await import('../src/shared/cache/client-caches.js');
 
 describe('signing out on a shared device', () => {
   beforeEach(() => {
@@ -77,5 +78,35 @@ describe('signing out on a shared device', () => {
     localStorage.setItem('displayCurrency', 'RUB');
     resetDisplayCurrency();
     expect(localStorage.getItem('displayCurrency')).toBeNull();
+  });
+});
+
+/*
+ * A session that lapses clears nothing (ADR 0011). When someone else then signs
+ * in, the query cache is emptied of the previous account by `claimCache`; what
+ * lives outside it — the service worker's copy of every answer, the display
+ * currency — has to go too, or the next person's slow request is answered from
+ * the previous person's accounts.
+ */
+describe('another account taking the device without a sign-out', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    queryClient.clear();
+  });
+
+  it('drops the API cache and the display currency, and leaves the query cache to the claim', async () => {
+    queryClient.setQueryData(['offline', 'unsaved'], [{ id: 'w', variables: { ownerId: 'x' } }]);
+    localStorage.setItem('displayCurrency', 'RUB');
+    const removeClient = vi.spyOn(persister, 'removeClient').mockResolvedValue(undefined);
+    const del = vi.fn(async () => true);
+    vi.stubGlobal('caches', { delete: del });
+
+    await forgetPreviousAccount();
+
+    expect(del).toHaveBeenCalledWith('api');
+    expect(localStorage.getItem('displayCurrency')).toBeNull();
+    expect(queryClient.getQueryData(['offline', 'unsaved'])).toHaveLength(1);
+    expect(removeClient).not.toHaveBeenCalled();
   });
 });

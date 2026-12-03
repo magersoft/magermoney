@@ -76,8 +76,9 @@ Added during review, not by the owner:
 
 ## Consequences
 
-- A refused write stays until the person acts on it. Only sign-out and the
-  cache age limit (`PERSIST_MAX_AGE`) remove it otherwise.
+- A refused write stays until the person acts on it. Only sign-out, another
+  account signing in on the device (ADR 0011) and the cache age limit
+  (`PERSIST_MAX_AGE`) remove it otherwise.
 - The variables of a refused write become a stored format, like those of a
   parked write (ADR 0009). `describeUnsaved` reads them defensively. When it
   cannot read a field, the row shows the write by its kind alone.
