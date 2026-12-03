@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:36:02Z'
-updated_date: '2026-12-03T19:45:51Z'
+updated_date: '2026-12-03T19:47:54Z'
 labels:
   - ui
   - a11y
@@ -52,6 +52,9 @@ GREEN: pointer-coarse:min-h-11 в cn() AlertDialogAction и AlertDialogCancel (�
 ux-patterns: pattern_advisor → Modal; get_pattern(modal: Best Practices, Accessibility, Anti-Patterns) — кнопки в подвале, явные «подтвердить» и «отменить», ловушка фокуса, Escape, возврат фокуса. На стенде фокус при открытии встаёт на «Отмену» — безопасный выбор для удаления; раскладка подвала не менялась, поэтому принимать из паттерна было нечего. review_code по AlertDialogAction и использованию в GoalPage — 0 замечаний. check_accessibility по отрендеренной разметке — одно срабатывание «нет role=dialog»: ложное, у диалога role=alertdialog (APG для подтверждений, подвид dialog); остальная страница у reka закрыта aria-hidden, отдельного aria-modal в разметке нет — не трогал, вне задачи. Между кнопками на телефоне 8 px, обе 288×44.
 
 /impeccable audit (стенд с CSS приложения; телефон iPhone 13 и 1280×800; светлая и тёмная темы; default и destructive): 18/20. Касание: телефон 288×44 у обеих кнопок, проба elementFromPoint по центру и серединам краёв 5/5 (калибровка на заголовке 5/5); мышь 78×32 и 75×32, диалог 384×145 как до правки; переполнения нет. Детектор impeccable по изменённым файлам пуст, контрольный .vue с заведомой проблемой ловится. Находки цвета до задачи — в комментарии. Отчёт: .impeccable/audit/ (вне git). Временный стенд apps/web/task080-harness удалён, Vite на 5182 остановлен.
+
+Все использования в apps/web: 8 файлов, 9 диалогов, 18 кнопок AlertDialogAction/AlertDialogCancel (AccountDetailPage, RecordBalanceSheet, ExpenseSheet, IncomeSourcePage, BudgetFormPage ×2, GoalPage, AssetPage, SettingsPage). Ни одна не передаёт class или size, все берут компонент из @magermoney/ui как есть, поэтому правка доходит до каждой. Структура везде одна (Header + Footer: Cancel, Action default или destructive), стенд воспроизводил её в обоих вариантах.
+Проверки перед коммитом: bun run lint — exit 0 (5/5); bun run typecheck — exit 0 (5/5); bun run test — exit 0 (ui 415, web 748, api 300, domain 132, contracts 52). Коммит b90382a. money-invariants и migration-reviewer не нужны: нет сумм, дат, user-запросов, записей и миграций. /frontend-design, /animate, /humanize-text, /vue-ddd-architecture не применимы: нет новой разметки, движения, текста интерфейса и структурных правок в apps/web.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
