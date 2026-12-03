@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:45:04Z'
-updated_date: '2026-12-03T20:55:30Z'
+updated_date: '2026-12-03T20:59:38Z'
 labels:
   - web
   - a11y
@@ -46,3 +46,16 @@ ux-patterns: отдельного паттерна заголовка стран
 Фокус и вкладка не спорят: вкладку никто не объявляет (без live-region), имя называет фокус на h1 из TASK-087. Тест проверяет, что к focusin на h1 document.title уже новый.
 humanize-text: 68/70; тире в шаблоне оставлено как разделитель двух частей, имя экрана первым, чтобы узкая вкладка не обрезала то, что отличает экраны.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T20:59:38Z
+
+---
+
+Вне скоупа, не чинил: <html lang> стоит в index.html как ru и не меняется при смене языка. Живая проверка: после выбора English в настройках document.title стал 'Settings — Magermoney', а document.documentElement.lang остался 'ru'. Читалка будет произносить английский интерфейс русским голосом (WCAG 3.1.1 Language of Page). Чинится там же, где меняется locale: синхронизировать documentElement.lang с i18n.global.locale. Предлагаю отдельной задачей.
+
+---
+<!-- COMMENTS:END -->
