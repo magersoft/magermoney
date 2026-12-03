@@ -15,6 +15,7 @@ import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
 import { Toaster } from '@magermoney/ui';
 import AppShell from '@/shared/layout/AppShell.vue';
+import { useScreenFocus } from '@/shared/layout/screen-focus';
 import { useDisplayCurrency } from '@/modules/rates';
 import { ProfileAvatar } from '@/modules/profile';
 import { UnsavedNotice } from '@/modules/unsaved';
@@ -39,6 +40,13 @@ const { t } = useI18n();
  * quietly lose its list of currencies.
  */
 useDisplayCurrency();
+
+/*
+ * Focus follows the person to each new screen, the bare ones included: here,
+ * because this view outlives every screen and mounts after the first
+ * navigation has settled, so a cold start is left to the browser.
+ */
+useScreenFocus();
 
 const bare = computed(() => Boolean(route.meta.public));
 /**

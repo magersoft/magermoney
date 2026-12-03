@@ -7,3 +7,14 @@
 @import '@magermoney/ui/styles';
 
 @source '../..';
+
+/*
+ * A screen's heading takes focus from code when the screen changes
+ * (`shared/layout/screen-focus.ts`), so a screen reader names the screen. It is
+ * not a control and Tab never stops on it, so it draws no ring.
+ */
+@layer base {
+  main h1[tabindex='-1']:focus {
+    outline: none;
+  }
+}
