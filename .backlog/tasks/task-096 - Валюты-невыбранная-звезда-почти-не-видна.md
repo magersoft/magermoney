@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T21:38:38Z'
-updated_date: '2026-12-03T21:40:37Z'
+updated_date: '2026-12-03T21:41:40Z'
 labels:
   - web
   - a11y
@@ -37,3 +37,9 @@ ordinal: 94000
 4. Сверка с ux-patterns (radio/selection pattern, check_accessibility), аудит /impeccable затронутого места.
 5. lint, typecheck, test по apps/web; коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+RED: новый тест (formPlacements, модель пикселя @magermoney/ui/test/paint) упал на 5 из 6 мест: светлое полотно 2.267, светлые карточка/шит 2.326, тёмная карточка 2.925, тёмный шит 2.678 (тёмное полотно уже было выше 3). GREEN: text-muted-foreground без /60 — та же роль, что у незакреплённой звезды в AccountDetailPage.vue. Теперь 4.545 (светлое полотно) … 6.297 (тёмное полотно); выбранная звезда для сравнения 4.517 … 6.118. Тест-страж AC #2 (заливка у выбранной, контур fill="none" у невыбранной, radio checked только у главной) проходил и до правки; проверен мутантом: fill-current на невыбранной звезде роняет его на нужном утверждении, мутант откатан.
+<!-- SECTION:NOTES:END -->
