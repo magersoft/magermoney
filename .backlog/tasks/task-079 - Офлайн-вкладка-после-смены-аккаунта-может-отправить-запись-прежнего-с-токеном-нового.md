@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:35:59Z'
-updated_date: '2026-12-03T19:46:08Z'
+updated_date: '2026-12-03T19:47:57Z'
 labels:
   - web
   - offline
@@ -46,3 +46,9 @@ ordinal: 77000
 6. ADR 0014: запись едет только под токеном своего владельца, вкладка сверяет сессию при чтении токена.
 7. money-invariants, затем lint, typecheck и test по apps/web. Коммиты через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Координатор разрешил править modules/auth (вариант 1): только getAccessToken в application/use-session.ts и новый метод follow в infrastructure/session-store.ts, обработчики SIGNED_OUT и onSignOutElsewhere не трогать (зона TASK-081). Пустую сессию, которую getSession вернул с ошибкой обновления, вкладка не принимает, это закреплено тестом. Кто сдаёт вторым из TASK-079 и TASK-081, тот мержит main и разрешает конфликт.
+<!-- SECTION:NOTES:END -->
