@@ -60,10 +60,34 @@ export const PARKED_OFFLINE = {
 export type WriteOutcome = 'sent' | 'parked';
 
 /**
+ * The refusals the list of unsaved writes has taken (ADR 0010). A write in the
+ * list is told there and nowhere else. The form that made it closed long ago,
+ * so a promise of the form's that still waits for the write is not told
+ * either: it would show the refusal a second time, in a toast over whatever
+ * screen is open now.
+ */
+const listed = new WeakSet<object>();
+
+/** The list of unsaved writes tells this refusal; whoever else still waits for the write is not told. */
+export function markListed(error: unknown): void {
+  if (typeof error === 'object' && error !== null) listed.add(error);
+}
+
+const isListed = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && listed.has(error);
+
+/**
  * A mutation paused with no network never settles — its promise waits for the
  * connection, which can be hours. A form awaiting that promise would stay open
  * with its button spinning, so a parked write resolves here instead: the screen
  * closes and says the write is kept. A real failure still rejects.
+ *
+ * Except one the list of unsaved writes has taken (`markListed`): then the
+ * promise never settles. Nobody was waiting for that write any more. It was
+ * parked, or held while nobody was signed in, and the screen it came from is
+ * gone. A rejection would show the refusal again in a toast. Resolving would
+ * be worse: it runs what the form does after a save, such as going back to
+ * the account, on whatever screen the person has reached since.
  *
  * Paused is not the same as parked. A write queued behind another one in its
  * scope is paused too, with the connection up, and goes out the moment the one
@@ -101,6 +125,7 @@ export function settledOrParked(
       },
       (error: unknown) => {
         finish();
+        if (isListed(error)) return;
         // After a park this is a no-op, and it is also what keeps the eventual
         // rejection of a resumed mutation from going unhandled.
         reject(error instanceof Error ? error : new Error(String(error)));
