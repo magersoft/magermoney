@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:49:14Z'
-updated_date: '2026-12-03T20:15:59Z'
+updated_date: '2026-12-03T20:16:00Z'
 labels:
   - ui
   - a11y
@@ -111,6 +111,15 @@ created: 2026-12-03T20:15:59Z
 ---
 
 Вне скоупа: ratio() в packages/ui/test/tokens-contrast.test.ts округляет до десятых перед сравнением, поэтому 4,49 проходит как 4,5, хотя комментарий в файле обещает обратное. Новый button-contrast.test.ts не округляет; старый тест стоит выровнять отдельно.
+
+---
+
+author: @claude
+created: 2026-12-03T20:16:00Z
+
+---
+
+Попутно: призрачные красные кнопки (ghost с text-destructive на шите, например в ExpenseSheet и GoalPage) под указателем давали 4,35 и 4,25:1. Новый тон поднял их до 5,66 (светлая) и 6,01 (тёмная); их держит тест «the ghost button painted red».
 
 ---
 <!-- COMMENTS:END -->
