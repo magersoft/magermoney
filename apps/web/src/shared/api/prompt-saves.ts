@@ -1,0 +1,104 @@
+import type { PersistedClient, Persister, Promisable } from '@tanstack/query-persist-client-core';
+import { OFFLINE_KEY } from './pending-ids';
+
+/** A save that fails is the wrapped persister's to report; the one after it still goes. */
+const ignore = () => undefined;
+
+export interface PromptPersister extends Persister {
+  /** Writes the latest cache now, if a save is still waiting. */
+  flush(): Promise<void>;
+}
+
+/**
+ * What a save holds that nothing can fetch again: the writes parked on the
+ * device and what the offline queue keeps for itself under `OFFLINE_KEY` (the
+ * unsaved list, the pending ids, the owner). Compared as JSON; never logged,
+ * the variables hold amounts.
+ */
+const irreplaceable = ({ clientState }: PersistedClient): string =>
+  JSON.stringify([
+    clientState.mutations,
+    clientState.queries
+      .filter(({ queryKey }) => queryKey[0] === OFFLINE_KEY[0])
+      .map(({ queryKey, state }) => [queryKey, state.data]),
+  ]);
+
+/**
+ * Saves the cache to the device at most once per `interval`, except for what
+ * cannot be fetched again, which goes at once.
+ *
+ * A write parked offline, a pending id, an entry removed from the unsaved list
+ * are the only copy of what the person did. Waiting out a throttle window with
+ * them would lose them to a tab closed within it. Cached answers can be
+ * fetched again, so they keep waiting: writing the whole cache on every fetch
+ * would cost more than losing a second of them. Either way the save written is
+ * the latest one, and saves go out one at a time, in order, so an older one
+ * never lands on a newer one.
+ *
+ * The throttling is here rather than in the persister it wraps, which should
+ * write every save it is given (`throttleTime: 0`).
+ */
+export function savePromptly(persister: Persister, interval: number): PromptPersister {
+  /** The newest save not yet handed over. */
+  let waiting: PersistedClient | undefined;
+  /** What the newest save held that cannot be fetched again. */
+  let held = '';
+  let lastWrite = Number.NEGATIVE_INFINITY;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let writing: Promise<void> = Promise.resolve();
+
+  /** Runs after every save and removal already asked for; one that fails does not stop the ones after it. */
+  const queue = (step: () => Promisable<void>): Promise<void> => {
+    const done = writing.then(step);
+    writing = done.catch(() => undefined);
+    return done;
+  };
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const flush = (): Promise<void> => {
+    cancel();
+    if (waiting) lastWrite = Date.now();
+    return queue(() => {
+      const client = waiting;
+      waiting = undefined;
+      return client && persister.persistClient(client);
+    });
+  };
+
+  return {
+    persistClient(client) {
+      waiting = client;
+      const now = irreplaceable(client);
+      if (now !== held || Date.now() - lastWrite >= interval) {
+        held = now;
+        return flush();
+      }
+      timer ??= setTimeout(() => void flush().catch(ignore), lastWrite + interval - Date.now());
+    },
+    restoreClient: () => persister.restoreClient(),
+    removeClient() {
+      cancel();
+      waiting = undefined;
+      return queue(() => persister.removeClient());
+    },
+    flush,
+  };
+}
+
+/**
+ * Writes what is still waiting when the page goes to the background or away.
+ * On a phone that is the last moment the page is sure to run: after it, the
+ * system may close it without another event. Coming back to the foreground
+ * writes early what would have gone within the second anyway.
+ */
+export function flushWhenLeaving(persister: PromptPersister, page: Window = window): () => void {
+  const leave = () => void persister.flush().catch(ignore);
+  page.addEventListener('pagehide', leave);
+  page.document.addEventListener('visibilitychange', leave);
+  return () => {
+    page.removeEventListener('pagehide', leave);
+    page.document.removeEventListener('visibilitychange', leave);
+  };
+}

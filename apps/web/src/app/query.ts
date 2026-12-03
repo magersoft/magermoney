@@ -11,6 +11,7 @@ import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { isNetworkFailure, isSessionLost } from '@/shared/api/client';
 import { refuseUnknownWrite } from '@/shared/api/offline-write';
+import { flushWhenLeaving, savePromptly } from '@/shared/api/prompt-saves';
 import { SessionMutationCache } from '@/shared/api/session-hold';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
@@ -18,8 +19,13 @@ const WEEK_MS = 7 * 24 * 3_600_000;
 /** One offline failure pauses; the few retries after that are for a flaky connection, not for a busy server. */
 const MUTATION_RETRIES = 3;
 
-/** How long a cached answer may be restored after the tab was last closed. */
+/**
+ * How long a cached answer may be restored after the cache was last saved. The
+ * writes parked offline are not held to it (`acrossReleases`).
+ */
 export const PERSIST_MAX_AGE = WEEK_MS;
+/** Cached answers are saved at most this often; what cannot be fetched again goes at once (`savePromptly`). */
+const SAVE_INTERVAL = 1000;
 
 /**
  * `offlineFirst` is the point of the PWA: a cached answer is served without a
@@ -57,27 +63,41 @@ export const queryClient = new QueryClient({
 
 /**
  * The cache outlives the tab: IndexedDB, not memory, and not localStorage. It
- * outlives the release too, but only in part: an update drops the cached
- * answers and keeps the writes still parked offline (`acrossReleases`).
+ * outlives the release and a long absence too, but only in part: an update, or
+ * a week without a save, drops the cached answers and keeps the writes still
+ * parked offline (`acrossReleases`). A parked write and the queue's own
+ * bookkeeping are written the moment they change, and whatever is still
+ * waiting when the page is hidden (`savePromptly`, `flushWhenLeaving`).
  */
-export const persister = acrossReleases(
-  createAsyncStoragePersister({
-    storage: {
-      getItem: async (key) => (await get<string>(key)) ?? null,
-      setItem: (key, value) => set(key, value),
-      removeItem: (key) => del(key),
-    },
-  }),
-  __APP_VERSION__,
+export const persister = savePromptly(
+  acrossReleases(
+    createAsyncStoragePersister({
+      storage: {
+        getItem: async (key) => (await get<string>(key)) ?? null,
+        setItem: (key, value) => set(key, value),
+        removeItem: (key) => del(key),
+      },
+      throttleTime: 0,
+    }),
+    { release: __APP_VERSION__, maxAge: PERSIST_MAX_AGE },
+  ),
+  SAVE_INTERVAL,
 );
+flushWhenLeaving(persister);
 
 /**
  * The buster is the app version: a release whose queries changed shape must not
  * hydrate from the previous release's cache. The persister has already let the
- * parked writes through by then.
+ * parked writes through by then, and dropped the answers of a cache too old to
+ * trust; TanStack's own age limit would drop the writes with them, so it is off.
  */
 export function persistOptions(client: QueryClient): PersistQueryClientOptions {
-  return { queryClient: client, persister, maxAge: PERSIST_MAX_AGE, buster: __APP_VERSION__ };
+  return {
+    queryClient: client,
+    persister,
+    maxAge: Number.POSITIVE_INFINITY,
+    buster: __APP_VERSION__,
+  };
 }
 
 let cacheRestoredResolve!: () => void;

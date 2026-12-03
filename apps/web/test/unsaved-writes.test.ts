@@ -601,9 +601,8 @@ describe('the list of unsaved writes', () => {
     const next = newClient();
     await persistQueryClientRestore({
       queryClient: next,
-      persister: acrossReleases(indexedDb, 'this-release'),
+      persister: acrossReleases(indexedDb, { release: 'this-release', maxAge: PERSIST_MAX_AGE }),
       buster: 'this-release',
-      maxAge: PERSIST_MAX_AGE,
     });
 
     expect(unsavedWrites(next)).toEqual(unsavedWrites(qc));
