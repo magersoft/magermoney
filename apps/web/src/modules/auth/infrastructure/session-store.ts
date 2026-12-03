@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { SessionUser } from '../domain/session';
 import { clearClientCaches } from '@/shared/cache/client-caches';
+import { onSignOutElsewhere } from './sign-out-channel';
 import { supabase } from './supabase';
 
 /**
@@ -33,12 +34,18 @@ export const useSessionStore = defineStore('session', () => {
       try {
         const { data } = await supabase().auth.getSession();
         adopt(data.session?.user);
-        supabase().auth.onAuthStateChange((event, session) => {
+        /*
+         * `SIGNED_OUT` here clears nothing. The SDK sends it alike for the
+         * person signing out and for a session that lapsed — revoked on another
+         * device, or simply run out — and a lapse must leave the writes parked
+         * on the device for the person to come back to (ADR 0011). The person
+         * signing out is `signOut()`, which clears the device itself, and
+         * another tab's `signOut()`, which says so on its own channel.
+         */
+        supabase().auth.onAuthStateChange((_event, session) => {
           adopt(session?.user);
-          // Covers the sign-outs `signOut()` never sees: an expired session, or
-          // another tab signing out.
-          if (event === 'SIGNED_OUT') void clearClientCaches();
         });
+        onSignOutElsewhere(() => void clearClientCaches());
       } catch (error) {
         console.error('Could not restore the session; starting signed out', error);
         adopt(null);

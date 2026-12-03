@@ -88,6 +88,12 @@ export function ownerOf(variables: unknown): unknown {
     : undefined;
 }
 
+/** Whether a write may be kept on this device now: it is the signed-in person's, or, with nobody signed in, it names its owner. */
+const isTheirs = (variables: unknown, me: string | null): boolean => {
+  const owner = ownerOf(variables);
+  return me === null ? typeof owner === 'string' : owner === me;
+};
+
 /**
  * Starts keeping the writes nobody is waiting for when they fail. A form waits
  * for its own write and says itself what went wrong. Nobody waits for:
@@ -96,32 +102,42 @@ export function ownerOf(variables: unknown): unknown {
  *   kept on the device. Paused with no connection is parked, exactly as
  *   `settledOrParked` decides it — including a write that was waiting in the
  *   queue when the connection dropped;
- * - a write restored from IndexedDB: nobody on this start made it.
+ * - a write restored from IndexedDB: nobody on this start made it;
+ * - a write held while nobody was signed in (`SessionMutationCache`): the
+ *   sheet that made it is gone by the time someone signs in and sends it.
  *
  * Call it before the persisted cache is restored, or the restored writes go by
  * unseen.
  *
  * Only the signed-in person's own writes are kept. Anyone else's — refused as
  * `ForeignWriteError`, or refused before anything checked whose it was (a write
- * this release has no code for, a request that was on its way when its account
- * signed out) — carries someone else's amounts and names, and the person signed
- * in now can neither send it nor see it. Every failure is logged by its key and
- * code alone: the variables carry amounts.
+ * this release has no code for) — carries someone else's amounts and names, and
+ * the person signed in now can neither send it nor see it. With nobody signed
+ * in — the session lapsed while the write was on its way — it is still its
+ * owner's, and is kept for them: whoever signs in next claims the cache
+ * (`claimCache`), and it goes unless that is the owner. A write the cache no
+ * longer holds is not brought back: the person signed out, and everything went.
+ * Every failure is logged by its key and code alone: the variables carry amounts.
  */
 export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | null): () => void {
+  const isUnattended = (m: AnyMutation) =>
+    m.state.isPaused && (!onlineManager.isOnline() || signedIn() === null);
   const markParked = () => {
-    if (onlineManager.isOnline()) return;
-    for (const m of qc.getMutationCache().getAll()) if (m.state.isPaused) unattended.add(m);
+    for (const m of qc.getMutationCache().getAll()) if (isUnattended(m)) unattended.add(m);
   };
   const stopOnline = onlineManager.subscribe(markParked);
   const stopCache = qc.getMutationCache().subscribe((event) => {
     if (event.type === 'added' && event.mutation.state.isPaused) unattended.add(event.mutation);
     if (event.type !== 'updated') return;
     const { mutation, action } = event;
-    if (mutation.state.isPaused && !onlineManager.isOnline()) unattended.add(mutation);
+    if (isUnattended(mutation)) unattended.add(mutation);
     if (action.type !== 'error' || !unattended.has(mutation)) return;
     const mutationKey = mutation.options.mutationKey ?? [];
-    if (ownerOf(mutation.state.variables) !== signedIn()) {
+    if (!qc.getMutationCache().getAll().includes(mutation)) {
+      console.warn('A write made offline was not saved', mutationKey, 'signed out');
+      return;
+    }
+    if (!isTheirs(mutation.state.variables, signedIn())) {
       console.warn('A write made offline was not saved', mutationKey, 'foreign');
       return;
     }

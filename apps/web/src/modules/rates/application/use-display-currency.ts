@@ -1,6 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { useProfile } from '@/modules/profile';
-import { onClearClientCaches } from '@/shared/cache/client-caches';
+import { onAccountChange } from '@/shared/cache/client-caches';
 
 type Storage = { get(): string | null; set(v: string): void };
 
@@ -90,8 +90,9 @@ export function useDisplayCurrency(): DisplayCurrency {
 
 /**
  * The switch is per device, but it is still a fact about the account that was
- * signed in, so it goes with the rest of the caches. The singleton is dropped
- * too: the next sign-in rebuilds it against its own profile.
+ * signed in, so it goes with the rest of the caches — at sign-out, and when
+ * another account signs in after a session that lapsed. The singleton is
+ * dropped too: the next sign-in rebuilds it against its own profile.
  */
 export function resetDisplayCurrency(): void {
   instance = undefined;
@@ -103,4 +104,4 @@ export function resetDisplayCurrency(): void {
   }
 }
 
-onClearClientCaches(resetDisplayCurrency);
+onAccountChange(resetDisplayCurrency);
