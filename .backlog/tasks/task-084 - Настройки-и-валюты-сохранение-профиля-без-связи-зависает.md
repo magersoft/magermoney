@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:59:23Z'
-updated_date: '2026-12-03T20:01:47Z'
+updated_date: '2026-12-03T20:05:59Z'
 labels:
   - web
   - offline
@@ -39,3 +39,14 @@ ordinal: 82000
 4. SettingsPage.save и CurrenciesPage.applySwitch: при outcome === 'parked' тост offline.saved (существующая строка), ошибки как раньше.
 5. Сверка с ux-patterns по паттерну тоста/оптимистичного сохранения, /humanize-text для текста (берём существующие строки), /impeccable аудит затронутого UI, money-invariants, lint/typecheck/test по apps/web.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+RED: 4 новых теста (SettingsPage: имя, обход цветов аватара стрелками; CurrenciesPage: порядок валют с клавиатуры, главная валюта) падали без тоста offline.saved, причина правильная. Одна ошибка теста по пути: зашитая строка «you’re back online» не совпадала с локалью (там «you are»), заменил на en.offline.saved до GREEN.
+GREEN: useProfile().update возвращает WriteOutcome через settledOrParked(mutateAsync, isPaused), как useUpdateAccount в 3db0ded. SettingsPage.save и CurrenciesPage.applySwitch при 'parked' показывают существующий тост offline.saved. mutation-defaults.ts не трогал.
+ADR 0011: тест «counts a change kept on the device before signing out» зелёный и до правки: countUnsentWrites считает pending-мутации по ownerId, отложенная запись профиля несёт ownerId. Проба мутацией (исключить isPaused из счёта) роняет тест: выход происходит сразу без вопроса. Исходник восстановлен.
+Кнопки, которая крутится, на этих экранах нет: в SettingsPage ref saving выставляется, но шаблон его не читает; в CurrenciesPage isPending относится к добавлению и удалению валют, не к профилю. Видимый дефект был в другом: изменение не давало никакого отклика и промис висел до связи. Теперь saving сбрасывается и при отложенной записи.
+ux-patterns (notification, pattern_advisor пуст): «не складывать конкурирующие тосты в одном месте», «лёгкий отклик для короткого локального действия», «постоянные ошибки отдельно от временных». Принял: тост, а не баннер; id тоста на экран (settings-parked, switch-parked), чтобы серия шагов стрелками обновляла один тост, а не стопку (vue-sonner по id обновляет существующий, проверено по context7). Отказ сервера позже уже ловит UnsavedNotice (ADR 0010, ключ profile-update в describe-unsaved).
+Текст: новых строк нет, взял offline.saved, /humanize-text не понадобился.
+<!-- SECTION:NOTES:END -->
