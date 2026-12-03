@@ -1,11 +1,11 @@
 ---
 id: TASK-071
 title: 'Нижние шиты: описание для читалок и русская подпись «Закрыть»'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:06:30Z'
-updated_date: '2026-12-03T15:23:42Z'
+updated_date: '2026-12-03T15:23:43Z'
 labels:
   - ui
   - a11y
