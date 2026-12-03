@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:59:23Z'
-updated_date: '2026-12-03T20:08:59Z'
+updated_date: '2026-12-03T20:09:00Z'
 labels:
   - web
   - offline
@@ -49,6 +49,8 @@ ADR 0011: тест «counts a change kept on the device before signing out» з�
 Кнопки, которая крутится, на этих экранах нет: в SettingsPage ref saving выставляется, но шаблон его не читает; в CurrenciesPage isPending относится к добавлению и удалению валют, не к профилю. Видимый дефект был в другом: изменение не давало никакого отклика и промис висел до связи. Теперь saving сбрасывается и при отложенной записи.
 ux-patterns (notification, pattern_advisor пуст): «не складывать конкурирующие тосты в одном месте», «лёгкий отклик для короткого локального действия», «постоянные ошибки отдельно от временных». Принял: тост, а не баннер; id тоста на экран (settings-parked, switch-parked), чтобы серия шагов стрелками обновляла один тост, а не стопку (vue-sonner по id обновляет существующий, проверено по context7). Отказ сервера позже уже ловит UnsavedNotice (ADR 0010, ключ profile-update в describe-unsaved).
 Текст: новых строк нет, взял offline.saved, /humanize-text не понадобился.
+
+Проверка: bun turbo lint+typecheck --filter=@magermoney/web зелёные; test --filter=@magermoney/web: 108 файлов, 805 тестов зелёные; prettier --check по изменённым файлам чистый; lint:boundaries-check: 2 правила ок. money-invariants: нарушений нет (ownerId идёт с каждой записью и проверяется assertOwner перед отправкой, поздний отказ после parked попадает в UnsavedNotice через watchUnsavedWrites, счётчик выхода видит запись, логов с данными нет). /impeccable audit по изменению: 20/20, детектор пуст на изменённых файлах при положительном контроле (на заведомо плохом .vue нашёл 2 паттерна). Коммит ad610ba.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
