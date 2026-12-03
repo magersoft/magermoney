@@ -142,32 +142,41 @@ describe('a save from a screen', () => {
 });
 
 describe('a second tap on «Save» after the first was lost on the network', () => {
-  it.each(savers)('sends %s again under the same key', async (_name, use) => {
-    const keys: (string | null)[] = [];
-    const client: ApiClient = {
-      fetch: async (_path, init) => {
-        if (init?.method !== 'POST') return new Response('[]', { status: 200 });
-        keys.push(new Headers(init.headers).get('idempotency-key'));
-        // The first save may have landed; only its answer never came back.
-        if (keys.length === 1) throw new TypeError('Failed to fetch');
-        return new Response('{}', { status: 201, headers: { 'content-type': 'application/json' } });
-      },
-    };
-    const save = mountSaver(use, client);
-    const input = {
-      amount: '1',
-      incomeSourceId: ID,
-      fromAccountId: ID,
-      toAccountId: ID,
-      amountSent: '1',
-    } as never;
+  it.each(savers)(
+    'sends %s again under the same key',
+    async (_name, use) => {
+      const keys: (string | null)[] = [];
+      const client: ApiClient = {
+        fetch: async (_path, init) => {
+          if (init?.method !== 'POST') return new Response('[]', { status: 200 });
+          keys.push(new Headers(init.headers).get('idempotency-key'));
+          // The first save may have landed; only its answer never came back.
+          if (keys.length === 1) throw new TypeError('Failed to fetch');
+          return new Response('{}', {
+            status: 201,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      };
+      const save = mountSaver(use, client);
+      const input = {
+        amount: '1',
+        incomeSourceId: ID,
+        fromAccountId: ID,
+        toAccountId: ID,
+        amountSent: '1',
+      } as never;
 
-    await save(input).catch(() => undefined);
-    await save(input).catch(() => undefined);
-    await flushPromises();
+      await save(input).catch(() => undefined);
+      await save(input).catch(() => undefined);
+      await flushPromises();
 
-    expect(keys).toHaveLength(2);
-    expect(keys[0]).toMatch(UUID);
-    expect(keys[1]).toBe(keys[0]);
-  });
+      // The lost request goes out again under its own key: on the second tap, or, for
+      // a write registered for the offline queue (it retries a lost answer itself,
+      // `PARKED_OFFLINE`), before the first save has even returned.
+      expect(keys[0]).toMatch(UUID);
+      expect(keys[1]).toBe(keys[0]);
+    },
+    5000,
+  );
 });

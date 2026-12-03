@@ -40,3 +40,17 @@ describe('errorKeyFor — a save repeated with other values', () => {
     expect((en.errors as Record<string, string>).idempotencyKeyReused).toBeTruthy();
   });
 });
+
+describe('errorKeyFor — no connection', () => {
+  it('says nothing was saved, rather than the screen’s generic failure, in both locales', () => {
+    // What `fetch` rejects with when the request never left the device.
+    const key = errorKeyFor(new TypeError('Failed to fetch'), 'fallback');
+    expect(key).toBe('offline.notSaved');
+    expect((ru.offline as Record<string, string>).notSaved).toBeTruthy();
+    expect((en.offline as Record<string, string>).notSaved).toBeTruthy();
+  });
+
+  it('leaves any other failure that is not an answer to the screen', () => {
+    expect(errorKeyFor(new Error('boom'), 'fallback')).toBe('fallback');
+  });
+});

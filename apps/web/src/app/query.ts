@@ -9,16 +9,13 @@ import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
-import { isNetworkFailure, isSessionLost } from '@/shared/api/client';
-import { refuseUnknownWrite } from '@/shared/api/offline-write';
+import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { flushWhenLeaving, savePromptly } from '@/shared/api/prompt-saves';
 import { SessionMutationCache } from '@/shared/api/session-hold';
 import { setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
-/** One offline failure pauses; the few retries after that are for a flaky connection, not for a busy server. */
-const MUTATION_RETRIES = 3;
 
 /**
  * How long a cached answer may be restored after the cache was last saved. The
@@ -32,14 +29,17 @@ const SAVE_INTERVAL = 1000;
  * `offlineFirst` is the point of the PWA: a cached answer is served without a
  * network round trip, and a mutation made on a plane is not thrown away.
  *
- * A mutation is retried only when the request never reached the API, or the
- * API turned it away for want of a session (401) — a write the server never
- * looked at. While the browser is offline the retryer pauses it instead of
- * spending an attempt, so the write waits for the connection and goes out by
- * itself; while nobody is signed in it pauses the same way and waits for the
- * session (`SessionMutationCache`). An answer the server gave about the write
- * itself — 400, 409, 500 — is final and is never sent twice: a second
- * `recordBalance` would be a second entry in the journal.
+ * A mutation is retried only when the request never reached the API, and only
+ * while there is a connection. With none, a write fails at once: the form that
+ * made it is still open, says nothing was saved and keeps what was typed. Only
+ * the writes registered for the offline queue wait instead (`PARKED_OFFLINE`),
+ * for the connection and, after a 401, for a session (ADR 0011): theirs is the
+ * code a restored mutation can find. Any other paused write would be stored,
+ * restored after a restart with nothing to send it, and lost without a word
+ * (ADR 0012). An answer the server gave about the write itself — 400, 409,
+ * 500 — is final and is never sent twice: a second `recordBalance` would be a
+ * second entry in the journal. While nobody is signed in,
+ * `SessionMutationCache` holds every write that starts, registered or not.
  *
  * A write restored from IndexedDB takes its code from the defaults registered
  * under its key. One parked by an earlier release under a key this release no
@@ -49,9 +49,8 @@ const SAVE_INTERVAL = 1000;
 export const defaultQueryOptions: DefaultOptions = {
   queries: { staleTime: 60_000, gcTime: WEEK_MS, networkMode: 'offlineFirst', retry: 1 },
   mutations: {
-    networkMode: 'offlineFirst',
-    retry: (failureCount: number, error: Error) =>
-      (isNetworkFailure(error) || isSessionLost(error)) && failureCount < MUTATION_RETRIES,
+    networkMode: 'always',
+    retry: retryWhileOnline,
     mutationFn: refuseUnknownWrite,
   },
 };

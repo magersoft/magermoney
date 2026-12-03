@@ -88,6 +88,10 @@ export async function mountAt<C extends Component>(
   fetch: Fetch,
   options: ComponentMountingOptions<C> = {},
   inShell = false,
+  /** The app's own client, for a test that needs its policy (the offline one) rather than none. */
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  }),
 ) {
   const blank = { template: '<i />' };
   const router = createRouter({
@@ -119,14 +123,7 @@ export async function mountAt<C extends Component>(
     ...(inShell ? { slots: { default: () => h(component as Component) } } : {}),
     global: {
       plugins: [
-        [
-          VueQueryPlugin,
-          {
-            queryClient: new QueryClient({
-              defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-            }),
-          },
-        ],
+        [VueQueryPlugin, { queryClient }],
         createI18n({
           legacy: false,
           locale: 'ru',

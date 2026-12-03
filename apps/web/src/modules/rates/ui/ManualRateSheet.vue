@@ -14,6 +14,7 @@ import {
 } from '@magermoney/ui';
 import { AppCurrencySelect } from '@/modules/currencies';
 import type { MoneyLocale } from '@/shared/money/format';
+import { errorKeyFor } from '@/shared/api/error-messages';
 import { todayIso } from '../domain';
 import { useManualRate } from '../application/use-manual-rate';
 import { useRates } from '../application/use-rates';
@@ -55,8 +56,8 @@ async function submit() {
   try {
     await set({ base: base.value, date: date.value, value: value.value });
     emit('update:open', false);
-  } catch {
-    toast(t('rates.failed'));
+  } catch (e) {
+    toast(t(errorKeyFor(e, 'rates.failed')));
   }
 }
 </script>

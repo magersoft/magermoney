@@ -70,7 +70,8 @@ usePageAction(() => ({
 
 async function release(accountId: string) {
   try {
-    await update(accountId, { goalId: null });
+    const outcome = await update(accountId, { goalId: null });
+    if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
     toast.error(t(errorKeyFor(e, 'goals.error.title')));
   }

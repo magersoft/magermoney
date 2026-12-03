@@ -257,7 +257,9 @@ async function submit() {
       // field rather than round-tripping the rejection.
       const { currency, ...withoutCurrency } = full;
       void currency;
-      await update(editingId.value, currencyLocked.value ? withoutCurrency : full);
+      const outcome = await update(editingId.value, currencyLocked.value ? withoutCurrency : full);
+      // Kept on the device until there is a connection: the account shows it already.
+      if (outcome === 'parked') toast(t('offline.saved'));
       await router.replace(`/accounts/${editingId.value}`);
     } else {
       const created = await create({

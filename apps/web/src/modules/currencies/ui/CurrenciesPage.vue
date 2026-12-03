@@ -26,6 +26,7 @@ import { Button, CurrencyIcon, CurrencySelect, Skeleton, useToast } from '@mager
 import { useProfile } from '@/modules/profile';
 import { ApiError } from '@/shared/api/client';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { errorKeyFor } from '@/shared/api/error-messages';
 import {
   addToSwitch,
   makeMain,
@@ -105,8 +106,8 @@ async function onPick(code: string | string[]) {
   if (typeof code !== 'string' || !code) return;
   try {
     await connect(code);
-  } catch {
-    toast(t('currencies.addFailed'));
+  } catch (e) {
+    toast(t(errorKeyFor(e, 'currencies.addFailed')));
   }
 }
 
@@ -115,7 +116,7 @@ async function remove(code: string) {
     await disconnect(code);
   } catch (e) {
     /* The API already wrote the sentence: which accounts, which budgets. */
-    toast(e instanceof ApiError ? e.message : t('currencies.removeFailed'));
+    toast(e instanceof ApiError ? e.message : t(errorKeyFor(e, 'currencies.removeFailed')));
   }
 }
 
