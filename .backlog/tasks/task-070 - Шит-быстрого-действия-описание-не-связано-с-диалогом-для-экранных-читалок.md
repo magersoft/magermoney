@@ -1,11 +1,11 @@
 ---
 id: TASK-070
 title: 'Шит быстрого действия: описание не связано с диалогом для экранных читалок'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:17Z'
-updated_date: '2026-12-03T15:05:28Z'
+updated_date: '2026-12-03T15:05:29Z'
 labels:
   - ui
   - a11y
