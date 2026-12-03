@@ -63,7 +63,7 @@ async function submit() {
 
 <template>
   <Sheet :open="open" @update:open="(v) => emit('update:open', v)">
-    <SheetContent side="bottom" data-testid="valuation-sheet">
+    <SheetContent side="bottom" :close-label="t('sheet.close')" data-testid="valuation-sheet">
       <SheetHeader>
         <SheetTitle>{{ t('assets.revalue') }}</SheetTitle>
         <SheetDescription>{{ t('assets.revalueHint') }}</SheetDescription>

@@ -61,6 +61,7 @@ async function toggle(accountId: string, here: boolean) {
       side="bottom"
       class="max-h-[80dvh] overflow-y-auto"
       data-testid="link-account-sheet"
+      :close-label="t('sheet.close')"
     >
       <SheetHeader>
         <SheetTitle>{{ t('goals.link') }}</SheetTitle>

@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import type { Component } from 'vue';
+import { flushPromises } from '@vue/test-utils';
+import ManualRateSheet from '../src/modules/rates/ui/ManualRateSheet.vue';
+import PeriodSheet from '../src/modules/accounts/ui/PeriodSheet.vue';
+import SheetFallback from '../src/shared/layout/SheetFallback.vue';
+import { apiOf, mountAt } from './fixtures/income-mount.js';
+
+/*
+ * What a screen reader hears when one of these sheets opens: the dialog points
+ * at a description only when there is one on the screen, never at an empty
+ * string or at the id of one that never rendered, and the cross is named in
+ * the language the rest of the app speaks.
+ */
+let warn: MockInstance<typeof console.warn>;
+let wrapper: { unmount: () => void } | undefined;
+
+beforeEach(() => {
+  /* Reka warns about a dangling description from its own mount, so the spy goes in first. */
+  warn = vi.spyOn(console, 'warn');
+});
+afterEach(() => {
+  /* Here rather than on a test's last line, which a failed assertion never reaches. */
+  wrapper?.unmount();
+  wrapper = undefined;
+  vi.restoreAllMocks();
+  /* The portal's markup stays in the body after its component unmounts. */
+  document.body.innerHTML = '';
+});
+
+async function open(component: Component, props: Record<string, unknown>) {
+  ({ wrapper } = await mountAt(
+    component,
+    '/',
+    apiOf(() => undefined),
+    { props },
+  ));
+  await flushPromises();
+  return document.body.querySelector('[role="dialog"]')!;
+}
+
+const cross = () => document.body.querySelector('[data-slot="sheet-close"]')!;
+
+describe('the manual rate sheet', () => {
+  it('points at no description, since it has none, and reka does not warn', async () => {
+    const dialog = await open(ManualRateSheet, { open: true });
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('names its cross in Russian', async () => {
+    await open(ManualRateSheet, { open: true });
+    expect(cross().textContent?.trim()).toBe('Закрыть');
+  });
+});
+
+describe('the period sheet', () => {
+  const props = { open: true, month: '2026-09-11', latest: '2026-09-30' };
+
+  it('points at no description, since it has none, and reka does not warn', async () => {
+    const dialog = await open(PeriodSheet, props);
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('names its cross in Russian', async () => {
+    await open(PeriodSheet, props);
+    expect(cross().textContent?.trim()).toBe('Закрыть');
+  });
+});
+
+describe('the sheet standing in for one whose code has not arrived', () => {
+  /* While loading there is only a skeleton: nothing to describe, and an empty attribute is not "nothing". */
+  it('points at no description while the form is on its way', async () => {
+    const dialog = await open(SheetFallback, { open: true, title: 'Доход', state: 'loading' });
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('points at what went wrong once the form did not arrive', async () => {
+    const dialog = await open(SheetFallback, { open: true, title: 'Доход', state: 'failed' });
+    const describedBy = dialog.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy!)?.textContent).toContain('Форма не загрузилась');
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

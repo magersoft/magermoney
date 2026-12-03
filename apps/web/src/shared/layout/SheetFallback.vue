@@ -41,13 +41,14 @@ const { t } = useI18n();
     <!--
       The sheet's padding starts below the grip, which SheetContent draws
       8px down: the same distance the quick-action sheet keeps. While loading
-      there is nothing to describe, and the empty `aria-describedby` says so to
-      the dialog rather than pointing it at a description that is not there.
+      there is nothing to describe, and `aria-describedby` handed over as
+      undefined drops the attribute: not an empty one, and not reka's id for a
+      description that is not there. Once failed, reka points it at the alert.
     -->
     <SheetContent
       side="bottom"
       :show-close-button="false"
-      v-bind="props.state === 'failed' ? {} : { 'aria-describedby': '' }"
+      v-bind="props.state === 'failed' ? {} : { 'aria-describedby': undefined }"
       data-testid="sheet-fallback"
       class="bg-surface-raised text-ink mx-auto max-h-[92dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-t-2xl border-t-0 px-4 pt-0 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >

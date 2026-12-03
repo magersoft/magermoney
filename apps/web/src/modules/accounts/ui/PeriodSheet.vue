@@ -55,7 +55,13 @@ const nextYearDisabled = computed(() => year.value >= last.value.year);
 
 <template>
   <Sheet :open="props.open" @update:open="emit('update:open', $event)">
-    <SheetContent side="bottom" class="rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <!-- The title says it all, so the dialog is told it has no description. -->
+    <SheetContent
+      side="bottom"
+      :aria-describedby="undefined"
+      :close-label="t('sheet.close')"
+      class="rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]"
+    >
       <SheetHeader>
         <SheetTitle>{{ t('accounts.period.title') }}</SheetTitle>
       </SheetHeader>
