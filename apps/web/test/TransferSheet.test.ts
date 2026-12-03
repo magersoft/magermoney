@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import ru from '../src/locales/ru.json';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { toLocalInput } from '../src/shared/dates/format.js';
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
 
 /**
@@ -58,9 +59,10 @@ const cur = (code: string) => ({
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-function mountSheet(fetch: (path: string, init?: RequestInit) => Promise<Response>) {
+type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
+function mountSheet(fetch: Fetch, props: Record<string, unknown> = { fromAccountId: USD_ID }) {
   return mount(TransferSheet, {
-    props: { open: true, fromAccountId: USD_ID },
+    props: { open: true, ...props },
     global: {
       plugins: [
         [
@@ -299,5 +301,136 @@ describe('TransferSheet', () => {
     expect(toast).toHaveBeenCalledWith(ru.errors.transferBackdated);
     expect(toast).not.toHaveBeenCalledWith(ru.errors.transferNotLatest);
     w.unmount();
+  });
+
+  describe('opened with a transfer the server refused', () => {
+    /** Unmounted after each test, passed or failed: a sheet left open would answer the next test's queries. */
+    const mounted: { unmount(): void }[] = [];
+    afterEach(() => {
+      for (const w of mounted.splice(0)) w.unmount();
+    });
+    /** The accounts and currencies, and whatever a test answers to the POST. */
+    const world = (post: () => Response): Fetch =>
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === '/me/currencies') return json([cur('USD'), cur('EUR')]);
+        if (path.startsWith('/rates')) return json([]);
+        if (init?.method === 'POST') return post();
+        return json([acc(USD_ID, 'USD'), acc(USD2_ID, 'USD'), acc(EUR_ID, 'EUR')]);
+      });
+    const created = () =>
+      json(
+        {
+          id: TRANSFER_ID,
+          fromAccountId: USD_ID,
+          toAccountId: EUR_ID,
+          amountSent: '100',
+          amountReceived: '86',
+          occurredAt: '2026-09-11T05:00:00.000Z',
+          note: null,
+          realisedRate: '0.86',
+          fee: null,
+        },
+        201,
+      );
+    const posted = (fetch: Fetch) =>
+      JSON.parse(
+        vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')?.[1]
+          ?.body as string,
+      );
+    const body = () => new DOMWrapper(document.body);
+    const valueOf = (selector: string) =>
+      (body().get<HTMLInputElement>(selector).element as HTMLInputElement).value;
+
+    it('shows what it held and sends it as a new transfer', async () => {
+      // Seconds the date field cannot show: the instant goes back as it was made.
+      const occurredAt = '2026-09-11T05:00:30.250Z';
+      const fetch = world(created);
+      const w = mountSheet(fetch, {
+        draft: {
+          fromAccountId: USD_ID,
+          toAccountId: EUR_ID,
+          amountSent: '100',
+          amountReceived: '86',
+          occurredAt,
+          note: 'Обмен',
+        },
+      });
+      mounted.push(w);
+      await flushPromises();
+
+      expect(valueOf('[data-testid="transfer-from"] select')).toBe(USD_ID);
+      expect(valueOf('[data-testid="transfer-to"] select')).toBe(EUR_ID);
+      expect(valueOf('[data-slot="quick-action-amount"] input')).toBe('100');
+      expect(valueOf('[data-testid="transfer-received"]')).toBe('86');
+      expect(valueOf('[data-testid="transfer-occurred-at"] input')).toBe(toLocalInput(occurredAt));
+
+      await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+      await flushPromises();
+      expect(posted(fetch)).toEqual({
+        fromAccountId: USD_ID,
+        toAccountId: EUR_ID,
+        amountSent: '100',
+        amountReceived: '86',
+        occurredAt,
+        note: 'Обмен',
+      });
+      expect(w.emitted('saved')).toHaveLength(1);
+    });
+
+    it('shows the fee a same-currency transfer lost on the way, and sends what arrived', async () => {
+      const fetch = world(created);
+      const w = mountSheet(fetch, {
+        draft: {
+          fromAccountId: USD_ID,
+          toAccountId: USD2_ID,
+          amountSent: '100',
+          amountReceived: '98.5',
+        },
+      });
+      mounted.push(w);
+      await flushPromises();
+
+      expect(valueOf('[data-testid="transfer-fee"]')).toBe('1,5');
+      await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+      await flushPromises();
+      expect(posted(fetch)).toMatchObject({ amountSent: '100', amountReceived: '98.5' });
+    });
+
+    it('has no fee for a transfer between currencies, even once it is sent within one', async () => {
+      // What arrived in euros says nothing about a fee in dollars: a person who
+      // points it at a dollar account types the fee, if there is one.
+      const fetch = world(created);
+      const w = mountSheet(fetch, {
+        draft: {
+          fromAccountId: USD_ID,
+          toAccountId: EUR_ID,
+          amountSent: '100',
+          amountReceived: '86',
+        },
+      });
+      mounted.push(w);
+      await flushPromises();
+      await body().get('[data-testid="transfer-to"] select').setValue(USD2_ID);
+
+      expect(valueOf('[data-testid="transfer-fee"]')).toBe('');
+      await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+      await flushPromises();
+      expect(posted(fetch)).toMatchObject({ toAccountId: USD2_ID, amountSent: '100' });
+      expect(posted(fetch)).not.toHaveProperty('amountReceived');
+    });
+
+    it('does not say it saved when it is refused again', async () => {
+      const fetch = world(() => json({ code: 'NOT_FOUND', message: 'Account not found' }, 404));
+      const w = mountSheet(fetch, {
+        draft: { fromAccountId: USD_ID, toAccountId: USD2_ID, amountSent: '10' },
+      });
+      mounted.push(w);
+      await flushPromises();
+      await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+      await flushPromises();
+
+      expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true);
+      expect(w.emitted('saved')).toBeUndefined();
+    });
   });
 });

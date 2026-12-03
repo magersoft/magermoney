@@ -12,7 +12,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
-import type { InflowDto } from '@magermoney/contracts';
+import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
 import {
   Button,
@@ -45,10 +45,22 @@ const props = withDefaults(
     inflow?: InflowDto;
     types?: readonly SegmentedOption[];
     type?: string;
+    /**
+     * What an inflow the server refused held, to put right and send again as a
+     * new one (the list of unsaved writes). It says itself where the money went,
+     * so the source's usual account is not put in its place, and a date it
+     * carried is sent again unless the person changes it.
+     */
+    draft?: CreateInflowInput;
   }>(),
-  { sourceId: undefined, inflow: undefined, types: () => [], type: '' },
+  { sourceId: undefined, inflow: undefined, types: () => [], type: '', draft: undefined },
 );
-const emit = defineEmits<{ 'update:open': [open: boolean]; 'update:type': [type: string] }>();
+const emit = defineEmits<{
+  'update:open': [open: boolean];
+  'update:type': [type: string];
+  /** The inflow went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
+  saved: [];
+}>();
 
 const NEW_SOURCE = '__new__';
 const NO_ACCOUNT = '';
@@ -113,15 +125,28 @@ function pickDate(value: string) {
   dateTouched.value = true;
 }
 
+/** A draft read as the fields an inflow fills; what it left out is left empty, not defaulted. */
+function fromDraft(d: CreateInflowInput) {
+  return {
+    incomeSourceId: d.incomeSourceId,
+    amount: d.amount,
+    receivedOn: d.receivedOn,
+    accountId: d.accountId ?? null,
+    creditedAmount: d.creditedAmount ?? null,
+    realisedRateToUsd: d.realisedRateToUsd ?? null,
+    note: d.note ?? null,
+  };
+}
+
 function reset() {
   priming = true;
   void nextTick(() => (priming = false));
-  const i = props.inflow;
+  const i = props.inflow ?? (props.draft ? fromDraft(props.draft) : undefined);
   source.value = i?.incomeSourceId ?? props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
   newName.value = '';
   amount.value = i?.amount ?? '';
   receivedOn.value = i?.receivedOn ?? todayIso();
-  dateTouched.value = false;
+  dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i
     ? (i.accountId ?? NO_ACCOUNT)
     : (chosenSource.value?.defaultAccountId ?? NO_ACCOUNT);
@@ -157,8 +182,12 @@ const account = computed(() => accounts.value.find((a) => a.id === accountId.val
  * currency. Changing either would otherwise send a number typed for euros as
  * pounds, so the field is emptied and Save waits for it to be typed again.
  */
-watch([accountId, currencyCode], () => {
+watch([accountId, currencyCode], ([account, code], [accountBefore, codeBefore]) => {
   if (priming) return;
+  // The draft's source only became known — the list arrived after the sheet
+  // opened — its currency did not change: nothing typed was for another one.
+  const draftSource = !props.inflow && source.value === props.draft?.incomeSourceId;
+  if (draftSource && account === accountBefore && codeBefore === '' && code !== '') return;
   credited.value = '';
 });
 
@@ -255,6 +284,7 @@ async function submit() {
           note: noteValue,
         })) === 'parked';
     }
+    emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {

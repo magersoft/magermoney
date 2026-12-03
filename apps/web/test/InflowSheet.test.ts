@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
@@ -258,5 +258,107 @@ describe('InflowSheet', () => {
     expect(patched).toMatchObject({ accountId: null });
     expect(patched).not.toHaveProperty('creditedAmount');
     wrapper.unmount();
+  });
+
+  describe('opened with an inflow the server refused', () => {
+    /** Unmounted after each test, passed or failed: a sheet left open would answer the next test's queries. */
+    const mounted: { unmount(): void }[] = [];
+    afterEach(() => {
+      for (const w of mounted.splice(0)) w.unmount();
+    });
+    const draft = {
+      incomeSourceId: SOURCE_ID,
+      amount: '116',
+      receivedOn: '2026-09-01',
+      accountId: EUR_ACC,
+      creditedAmount: '98',
+      note: 'Аванс',
+    };
+    const value = (el: { element: Element }) => (el.element as HTMLInputElement).value;
+
+    it('shows what it held and sends it as a new inflow', async () => {
+      const calls: [string, RequestInit | undefined][] = [];
+      const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
+        props: { open: true, draft },
+      });
+      mounted.push(wrapper);
+      await flushPromises();
+
+      expect(value(row('inflow-source'))).toBe(SOURCE_ID);
+      expect(value(amount())).toBe('116');
+      expect(value(row('inflow-date', 'input'))).toBe('2026-09-01');
+      expect(value(row('inflow-account'))).toBe(EUR_ACC);
+      expect(value(body().get('[data-testid="inflow-credited"]'))).toBe('98');
+
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toEqual([draft]);
+      expect(wrapper.emitted('saved')).toHaveLength(1);
+    });
+
+    it("keeps it off the source's usual account when it was not credited", async () => {
+      // The list of unsaved writes has the sources by the time it opens the
+      // sheet; the source's usual account is known, and still not the answer.
+      const calls: [string, RequestInit | undefined][] = [];
+      const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
+        props: { open: false, draft: { incomeSourceId: SOURCE_ID, amount: '500' } },
+      });
+      mounted.push(wrapper);
+      await flushPromises();
+      await wrapper.setProps({ open: true });
+      await flushPromises();
+
+      expect(value(row('inflow-account'))).toBe('');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toEqual([
+        { incomeSourceId: SOURCE_ID, amount: '500', note: null },
+      ]);
+    });
+
+    it('forgets the credited amount once the person picks another source', async () => {
+      // The draft's source is gone, which may be why it was refused. The person
+      // picks another; its usual account is the same one, its currency is not.
+      const GONE_SOURCE = '88888888-8888-4888-8888-888888888888';
+      const calls: [string, RequestInit | undefined][] = [];
+      const { wrapper } = await mountAt(
+        InflowSheet,
+        '/',
+        api(calls, [{ ...sourceDto, defaultAccountId: EUR_ACC }]),
+        { props: { open: false, draft: { ...draft, incomeSourceId: GONE_SOURCE } } },
+      );
+      mounted.push(wrapper);
+      await flushPromises();
+      await wrapper.setProps({ open: true });
+      await flushPromises();
+      expect(value(body().get('[data-testid="inflow-credited"]'))).toBe('98');
+
+      await row('inflow-source').setValue(SOURCE_ID);
+      await flushPromises();
+      expect(value(row('inflow-account'))).toBe(EUR_ACC);
+      expect(value(body().get('[data-testid="inflow-credited"]'))).toBe('');
+    });
+
+    it('does not say it saved when it is refused again', async () => {
+      const calls: [string, RequestInit | undefined][] = [];
+      const refusing = apiOf((path, init) => {
+        calls.push([path, init]);
+        if (path === '/inflows' && init?.method === 'POST')
+          return json({ code: 'NOT_FOUND', message: 'Account not found' }, 404);
+        if (path === '/income-sources') return json([sourceDto]);
+        if (path === '/accounts') return json([acc(USD_ACC, 'USD'), acc(EUR_ACC, 'EUR')]);
+        return undefined;
+      });
+      const { wrapper } = await mountAt(InflowSheet, '/', refusing, {
+        props: { open: true, draft },
+      });
+      mounted.push(wrapper);
+      await flushPromises();
+      await confirm().trigger('click');
+      await flushPromises();
+
+      expect(postBodies(calls, '/inflows')).toHaveLength(1);
+      expect(wrapper.emitted('saved')).toBeUndefined();
+    });
   });
 });

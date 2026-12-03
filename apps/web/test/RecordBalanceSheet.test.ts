@@ -5,6 +5,7 @@ import { createI18n } from 'vue-i18n';
 import ru from '../src/locales/ru.json';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { toLocalInput } from '../src/shared/dates/format.js';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
 
 /**
@@ -98,7 +99,12 @@ async function deleteConfirmed() {
   await flushPromises();
 }
 
-function mountSheet(fetch: Fetch, props: { entry?: typeof entry } = { entry }) {
+interface Draft {
+  amount: string;
+  recordedAt?: string;
+  note?: string | null;
+}
+function mountSheet(fetch: Fetch, props: { entry?: typeof entry; draft?: Draft } = { entry }) {
   return mount(RecordBalanceSheet, {
     props: { accountId: acc.id, open: true, ...props },
     global: {
@@ -345,4 +351,48 @@ describe('RecordBalanceSheet', () => {
     onlineManager.setOnline(true);
     w.unmount();
   }, 15000);
+
+  it('opens with what a write the server refused held, and sends it as a new one', async () => {
+    // "Put it right" from the list of unsaved writes: the person sees what they
+    // typed on the metro, changes what was wrong and saves.
+    const fetch = api(() => created('120'));
+    // Seconds the date field cannot show: the instant goes back as it was made,
+    // or a write that landed later in the same minute would count as the newer one.
+    const recordedAt = '2026-09-11T05:00:30.250Z';
+    const w = mountSheet(fetch, { draft: { amount: '120', recordedAt, note: 'В метро' } });
+    await flushPromises();
+
+    expect((amountInput().element as HTMLInputElement).value).toBe('120');
+    expect((dateInput().element as HTMLInputElement).value).toBe(toLocalInput(recordedAt));
+    expect(
+      (body().get('[data-testid="balance-note"] input').element as HTMLInputElement).value,
+    ).toBe('В метро');
+    expect(body().get('[data-slot="quick-action-sheet"]').text()).toContain(
+      ru.accounts.balance.title,
+    );
+
+    await confirm().trigger('click');
+    await flushPromises();
+    const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+      amount: '120',
+      recordedAt,
+      note: 'В метро',
+    });
+    expect(w.emitted('saved')).toHaveLength(1);
+    w.unmount();
+  });
+
+  it('does not say it saved when the write is refused', async () => {
+    toast.mockClear();
+    const fetch = api(() => errorJson('NOT_FOUND', 'Account not found', 404));
+    const w = mountSheet(fetch, { draft: { amount: '120' } });
+    await flushPromises();
+    await confirm().trigger('click');
+    await flushPromises();
+
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true);
+    expect(w.emitted('saved')).toBeUndefined();
+    w.unmount();
+  });
 });
