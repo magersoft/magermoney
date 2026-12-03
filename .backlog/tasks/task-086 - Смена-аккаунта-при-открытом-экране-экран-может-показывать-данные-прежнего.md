@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:07:54Z'
-updated_date: '2026-12-03T20:26:14Z'
+updated_date: '2026-12-03T20:29:40Z'
 labels:
   - web
   - auth
@@ -59,4 +59,6 @@ ordinal: 84000
 Почему: claimCache делает removeQueries. Наблюдатели TanStack уже смонтированного экрана держат свой удалённый Query и его последний результат; кэш их больше не знает, поэтому ни фокус, ни invalidate/refetchQueries до них не доходят. followSession реагирует только на lapsed (кто-то → никто) и на вход при открытом sign-in, а A→B без «никого» не трогает ни маршрут, ни дерево компонентов.
 Что ещё держит данные A вне экрана (App.vue, вне RouterView): ProfileAvatar (запрос профиля A), CurrencySwitch/useDisplayCurrency (синглтон сбрасывается в forgetPreviousAccount, но экземпляр в App.vue уже создан), QuickActions/OperationSheet (полузаполненная операция живёт между экранами, quickOpen в App.vue), UnsavedNotice (список фильтруется claimCache через setQueryData, этот обновится).
 Модульное состояние, проверено grep: theme (на устройство, не аккаунта), display currency instance (onAccountChange), supabase client, sign-out channel. Черновиков форм в localStorage/sessionStorage нет.
+
+Владелец 2026-12-03 выбрал вариант 1 (увести на главную B и пересоздать всё дерево приложения под B) и короткий тост с объяснением. Решение записываю в ADR 0017.
 <!-- SECTION:NOTES:END -->
