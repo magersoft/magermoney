@@ -1,9 +1,16 @@
 import { nextTick } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import FieldRow from '../src/components/field-row/FieldRow.vue';
 import QuickAmountGrid from '../src/components/quick-action/QuickAmountGrid.vue';
 import QuickActionSheet from '../src/components/quick-action/QuickActionSheet.vue';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '../src/components/ui/alert-dialog';
 import { sheetUp } from '../src/motion/presets';
 import * as ui from '../src/index';
 
@@ -286,6 +293,69 @@ describe('the sheet’s motion', () => {
     expect(sheetUp.initial.transform).toContain('translateY');
     expect(sheetUp.animate.transform).toBe('translateY(0px)');
     expect(sheetUp.exit.transition.duration).toBeLessThan(sheetUp.transition.duration);
+  });
+
+  /*
+   * A screen asks «are you sure?» over its own sheet — deleting a balance entry,
+   * deleting an expense — and the answer is often «no». The sheet has to be
+   * there when the question goes away: drawn where it settled, and taking taps.
+   *
+   * The host is a compiled template on purpose, the way every screen that does
+   * this is written. Its slots are stable, so raising the question re-renders
+   * only the sheet's own layer inside reka, which is exactly the re-render that
+   * used to put the sheet back at its starting frame (opacity 0, 24px down)
+   * with nothing to animate it in again. A render-function host would re-render
+   * the whole sheet and hide that.
+   */
+  it('is still there, and still takes taps, after a question over it is cancelled', async () => {
+    const host = {
+      components: {
+        QuickActionSheet,
+        AlertDialog,
+        AlertDialogCancel,
+        AlertDialogContent,
+        AlertDialogDescription,
+        AlertDialogTitle,
+      },
+      data: () => ({ asking: false }),
+      template: `
+        <QuickActionSheet
+          :open="true"
+          title="Остаток"
+          amount="0"
+          code="RUB"
+          amount-label="Сумма"
+          confirm-label="Сохранить"
+          close-label="Закрыть"
+        >
+          <button data-test="delete" type="button" @click="asking = true">Удалить</button>
+        </QuickActionSheet>
+        <AlertDialog v-model:open="asking">
+          <AlertDialogContent>
+            <AlertDialogTitle>Удалить запись?</AlertDialogTitle>
+            <AlertDialogDescription>Её не вернуть.</AlertDialogDescription>
+            <AlertDialogCancel data-test="cancel">Отмена</AlertDialogCancel>
+          </AlertDialogContent>
+        </AlertDialog>`,
+    };
+    const w = mount(host, { attachTo: document.body });
+    await nextTick();
+    const sheet = () =>
+      document.body.querySelector<HTMLElement>('[data-slot="quick-action-sheet"]')!;
+    const drawn = () => ({ opacity: sheet().style.opacity, transform: sheet().style.transform });
+    const settled = { opacity: '1', transform: 'translateY(0px)' };
+
+    await vi.waitFor(() => expect(drawn()).toEqual(settled));
+
+    sheet().querySelector<HTMLButtonElement>('[data-test="delete"]')!.click();
+    await vi.waitFor(() => expect(sheet().style.pointerEvents).toBe('none'));
+    // Under the question it is dimmed by the question's own backdrop, not gone.
+    expect(drawn()).toEqual(settled);
+
+    document.body.querySelector<HTMLButtonElement>('[data-test="cancel"]')!.click();
+    await vi.waitFor(() => expect(sheet().style.pointerEvents).toBe('auto'));
+    expect(drawn()).toEqual(settled);
+    w.unmount();
   });
 });
 
