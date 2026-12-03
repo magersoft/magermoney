@@ -1,0 +1,78 @@
+<script setup lang="ts">
+/**
+ * The app as one signed-in account sees it: the shell, the screen, the person
+ * in the corner, the "+" and the notice about writes the server refused.
+ *
+ * `App.vue` builds one per account and keys it on whose it is, so when someone
+ * else's session turns up under an open screen, all of this goes and is built
+ * again for them (ADR 0017). Anything held here or below — a query's last
+ * answer, a half-typed sheet, `quickOpen` — belongs to the account it was built
+ * for and never reaches the next one.
+ */
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
+import AppShell from '@/shared/layout/AppShell.vue';
+import { useDisplayCurrency } from '@/modules/rates';
+import { ProfileAvatar } from '@/modules/profile';
+import { UnsavedNotice } from '@/modules/unsaved';
+import QuickActions from '@/app/QuickActions.vue';
+
+const route = useRoute();
+const { t } = useI18n();
+
+/*
+ * The display currency is one object for the whole app, and it reads the profile
+ * through a query owned by whoever asks for it first. Asking here makes that
+ * the account's own root, which outlives every screen — a screen that unmounts
+ * would otherwise take the profile's subscription with it, and the switch would
+ * quietly lose its list of currencies. It goes with this root, so the next
+ * account's root reads the next account's profile.
+ */
+useDisplayCurrency();
+
+/**
+ * The person sits in the bar's left corner on the screens with no way back —
+ * the reference's home header, moved to where that corner is otherwise empty.
+ * Phone only: a wide window fills that corner with the wordmark and shows the
+ * settings tab in the bar anyway, so the shortcut would be a third way to the
+ * same screen. And not on the settings screen itself, at any width: a face
+ * that leads to the screen you are already reading is a button that does
+ * nothing.
+ */
+const showAvatar = computed(() => route.name !== 'settings');
+/**
+ * The quick actions are mounted once, here, and opened from two places: the
+ * "+" in the phone's navigation pill and the floating button on a wide window.
+ * One instance means one set of sheets — and the half-typed inflow in them
+ * survives a walk between screens.
+ */
+const quickOpen = ref(false);
+</script>
+
+<template>
+  <AppShell @quick="quickOpen = true">
+    <template #lead>
+      <RouterLink
+        v-if="showAvatar"
+        to="/settings"
+        :aria-label="t('nav.settings')"
+        data-testid="nav-avatar"
+        class="-ms-1 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring md:hidden"
+      >
+        <ProfileAvatar class="size-9 text-sm" />
+      </RouterLink>
+    </template>
+    <template #fab>
+      <QuickActions v-model:open="quickOpen" />
+    </template>
+    <!--
+      Writes made offline that the server refused: said above every screen,
+      because the sheet that made them closed long ago.
+    -->
+    <template #notice>
+      <UnsavedNotice />
+    </template>
+    <RouterView />
+  </AppShell>
+</template>

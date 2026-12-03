@@ -1,6 +1,17 @@
-import { watch } from 'vue';
+import { nextTick, readonly, ref, watch, type InjectionKey, type Ref } from 'vue';
 import type { Router } from 'vue-router';
+import { useToast } from '@magermoney/ui';
 import { safeRedirect, type Session } from '@/modules/auth';
+import { i18n } from './i18n';
+
+/**
+ * Whose app the signed-in screen is built for: the account it shows, or `null`
+ * while it is being replaced by someone else's. `App.vue` keys the app on it,
+ * so a new account gets a new app: nothing a component holds — a query's last
+ * answer, a draft, an open sheet — carries over from the previous one.
+ */
+export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
+  Symbol('mm:shown-account');
 
 /**
  * Keeps the open screen in step with the session. The guard decides only when
@@ -14,6 +25,15 @@ import { safeRedirect, type Session } from '@/modules/auth';
  *   sign-in (ADR 0011), and the sign-in screen says so.
  * - Someone signed in while sign-in is open, as happens when the e-mailed link
  *   opens in another tab: this one goes back where it was headed too.
+ * - Someone else's session turned up where this tab's person was, with nobody
+ *   signed in between: a phone woke a tab it had frozen while one person
+ *   signed out and another in, or the tab read the other person's token on its
+ *   next request (ADR 0014). The cache is theirs already (`claimCache`), but
+ *   the screen still holds what it was showing, a form half typed, a sheet
+ *   left open. So the whole app goes, and is built again for the new person on
+ *   their home (ADR 0017). The screen changed without anyone touching it, so
+ *   a toast says whose account is here now: the new person learns why, and the
+ *   previous one, back at the tab, that it is no longer theirs.
  *
  * Not on the person's own sign-out: the screen that did it goes to sign-in
  * itself, with nothing to come back to. Not off a public screen either: sign-in
@@ -22,8 +42,14 @@ import { safeRedirect, type Session } from '@/modules/auth';
  *
  * Each target differs from where the person is, so no write here is a no-op
  * that would still cancel a navigation in progress.
+ *
+ * Returns whose app the screen is built for (`SHOWN_ACCOUNT_KEY`).
  */
-export function followSession(router: Router, session: Session): void {
+export function followSession(router: Router, session: Session): Readonly<Ref<string | null>> {
+  const shown = ref<string | null>(session.user.value?.id ?? null);
+  const { toast } = useToast();
+  const { t } = i18n.global;
+
   watch(session.lapsed, (lapsed) => {
     const here = router.currentRoute.value;
     if (!lapsed || here.meta.public) return;
@@ -35,4 +61,29 @@ export function followSession(router: Router, session: Session): void {
     if (!now || before || here.name !== 'sign-in') return;
     void router.replace(safeRedirect(here.query.redirect) ?? '/');
   });
+
+  watch(
+    () => session.user.value?.id ?? null,
+    async (now, before) => {
+      // Nobody now: the rules above take the screen away, or the screen takes itself.
+      if (now === null) return;
+      if (before === null || router.currentRoute.value.meta.public) {
+        shown.value = now;
+        return;
+      }
+      // The previous person's app goes first, and its route guards with it: a
+      // form's "leave without saving?" would otherwise ask the new person about
+      // the previous one's draft.
+      shown.value = null;
+      await nextTick();
+      if (router.currentRoute.value.path !== '/') await router.replace('/');
+      // Someone else again in the meantime: their own turn builds their app.
+      if (session.user.value?.id !== now) return;
+      shown.value = now;
+      const email = session.user.value.email;
+      toast(email ? t('auth.switched', { email }) : t('auth.switchedNoEmail'));
+    },
+  );
+
+  return readonly(shown);
 }

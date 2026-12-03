@@ -139,3 +139,73 @@ describe('signing in on a device a lapsed session left its cache on', () => {
     expect(qc.getQueryData(CACHE_OWNER_KEY)).toBe(A);
   });
 });
+
+/**
+ * A write the previous person made a moment before someone else signed in has
+ * already left: the request went out under their token, and its answer comes
+ * back whatever happens to the tab. The cache lets the write go (`claimCache`),
+ * but what its screen meant to do with the answer — add the new row, put the
+ * list back as it was before a refused edit — is in the write's own options,
+ * and would land in the next person's cache.
+ */
+describe('a write of the previous person still on its way when someone else signs in', () => {
+  const theirList = [{ id: ACCOUNT_ID, name: 'Alfa', balance: '100' }];
+  const nextList = [{ id: 'b-account', name: 'Борис', balance: '5' }];
+
+  /** What a screen's `useMutation` builds: the answer goes into the list, a refusal puts the list back. */
+  function sent(qc: QueryClient) {
+    let settle!: { answer: (dto: unknown) => void; refuse: (error: Error) => void };
+    const answer = new Promise((resolve, reject) => {
+      settle = { answer: resolve, refuse: reject };
+    });
+    const before = qc.getQueryData(ACCOUNTS_KEY);
+    const write = qc.getMutationCache().build(qc, {
+      mutationFn: () => answer,
+      onSuccess: (dto) => qc.setQueryData<unknown[]>(ACCOUNTS_KEY, (list = []) => [...list, dto]),
+      onError: () => qc.setQueryData(ACCOUNTS_KEY, before),
+    });
+    const done = write.execute({}).catch(() => undefined);
+    return { ...settle, done };
+  }
+
+  it('does not add its answer to the next person’s list', async () => {
+    const qc = leftBy(A, api(), () => B);
+    qc.setQueryData(ACCOUNTS_KEY, theirList);
+    const write = sent(qc);
+
+    claimCache(qc, B);
+    qc.setQueryData(ACCOUNTS_KEY, nextList);
+    write.answer({ id: 'a-new', name: 'Alfa 2', balance: '0' });
+    await write.done;
+
+    expect(qc.getQueryData(ACCOUNTS_KEY)).toEqual(nextList);
+  });
+
+  it('does not put the previous person’s list back when the server refuses it', async () => {
+    const qc = leftBy(A, api(), () => B);
+    qc.setQueryData(ACCOUNTS_KEY, theirList);
+    const write = sent(qc);
+
+    claimCache(qc, B);
+    qc.setQueryData(ACCOUNTS_KEY, nextList);
+    write.refuse(new Error('refused'));
+    await write.done;
+
+    expect(qc.getQueryData(ACCOUNTS_KEY)).toEqual(nextList);
+  });
+
+  it('still does what its screen meant when the same person signs back in', async () => {
+    const qc = leftBy(A, api(), () => A);
+    qc.setQueryData(ACCOUNTS_KEY, theirList);
+    const write = sent(qc);
+
+    claimCache(qc, A);
+    write.answer({ id: 'a-new', name: 'Alfa 2', balance: '0' });
+    await write.done;
+
+    expect(qc.getQueryData(ACCOUNTS_KEY)).toEqual([
+      ...theirList,
+      { id: 'a-new', name: 'Alfa 2', balance: '0' },
+    ]);
+  });
+});
