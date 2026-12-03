@@ -1,9 +1,11 @@
 ---
 id: TASK-087
 title: 'Навигация: фокус не переходит на новый экран при смене маршрута'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T20:18:35Z'
+updated_date: '2026-12-03T20:20:38Z'
 labels:
   - web
   - a11y
