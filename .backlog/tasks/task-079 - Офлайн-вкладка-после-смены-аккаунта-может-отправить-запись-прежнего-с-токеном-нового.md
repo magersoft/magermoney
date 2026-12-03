@@ -3,9 +3,11 @@ id: TASK-079
 title: >-
   Офлайн: вкладка после смены аккаунта может отправить запись прежнего с токеном
   нового
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T19:35:59Z'
+updated_date: '2026-12-03T19:37:25Z'
 labels:
   - web
   - offline
