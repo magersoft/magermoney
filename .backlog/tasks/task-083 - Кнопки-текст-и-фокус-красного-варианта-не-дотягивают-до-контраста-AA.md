@@ -1,9 +1,11 @@
 ---
 id: TASK-083
 title: 'Кнопки: текст и фокус красного варианта не дотягивают до контраста AA'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T19:49:14Z'
+updated_date: '2026-12-03T19:50:20Z'
 labels:
   - ui
   - a11y
