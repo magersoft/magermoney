@@ -1,7 +1,7 @@
 ---
 id: TASK-069
 title: 'Движение: пресеты не уважают prefers-reduced-motion'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:11Z'
