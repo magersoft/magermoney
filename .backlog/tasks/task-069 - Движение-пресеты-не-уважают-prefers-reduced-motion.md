@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:11Z'
-updated_date: '2026-12-03T15:12:44Z'
+updated_date: '2026-12-03T15:13:03Z'
 labels:
   - ui
   - a11y
@@ -77,5 +77,5 @@ created: 2026-12-03T15:11:59Z
 
 Проверка: packages/ui/test/motion-presets.test.ts, 24 теста. До правки 10 падали на translateY(8px)/translateY(24px)/scale(0.96), в том числе DOM-тест с настоящим шитом внутри MotionConfig. Контроль без reduce проходит, 7 мутаций по одной на цель пойманы. bun run lint и bun run typecheck зелёные по 5 пакетам. bun run test: contracts 52, api 300, domain 132, ui 386, web 539; ui и web прогнаны без кэша. Живая проверка в Playwright (emulateMedia reduce, web на 5177): шит сдвинулся на 0px за 74 кадра при fade 0→1, сегмент «Плана» тоже 0px. Без reduce шит едет на 24px, «План» на 8px. На исходных пресетах при reduce было 24px и 8px.
 
-Риски и follow-up: пресет, сохранённый в переменную при setup, а не прочитанный в рендере, не узнает о смене настройки посреди сессии (сейчас таких мест нет, предупреждение в шапке presets.ts). В комментарий вынесено расхождение: CSS при reduce мгновенный (direction.md), пресеты motion-v сохраняют короткий fade.
+Риски и follow-up: пресет, сохранённый в переменную при setup, а не прочитанный в рендере, не узнает о смене настройки посреди сессии (сейчас таких мест нет; предупреждение в комментарии к followingPreference в presets.ts, коммит e246313). В комментарий вынесено расхождение: CSS при reduce мгновенный (direction.md), пресеты motion-v сохраняют короткий fade.
 <!-- SECTION:FINAL_SUMMARY:END -->
