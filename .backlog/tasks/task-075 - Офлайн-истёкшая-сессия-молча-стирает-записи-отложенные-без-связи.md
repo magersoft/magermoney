@@ -1,9 +1,11 @@
 ---
 id: TASK-075
 title: 'Офлайн: истёкшая сессия молча стирает записи, отложенные без связи'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T18:48:00Z'
+updated_date: '2026-12-03T18:49:20Z'
 labels:
   - web
   - offline
