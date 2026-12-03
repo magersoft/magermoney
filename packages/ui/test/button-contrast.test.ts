@@ -118,6 +118,24 @@ describe('the primary button', () => {
 });
 
 /*
+ * The link button has no fill, so its label is read straight off the surface it
+ * stands on — the canvas of the sign-in screen, a card, a sheet. Text on a bare
+ * surface is what the text roles are for; the brand fill that `text-primary`
+ * paints is the colour `tokens-contrast.test.ts` keeps out of them, and as a
+ * label it read 4.40:1 on the light canvas and 2.71:1 on a dark sheet.
+ */
+describe('the link button', () => {
+  const classes = classesOf('link');
+
+  it.each(formPlacements)('sets its label at AA, in %s, on the %s', (theme, surface) => {
+    const layer = colourOf(classes, theme, '', 'text');
+    if (!layer) throw new Error('the link variant sets no text colour');
+    const label = eightBit(srgb(layer[0]));
+    expect(contrast(label, paint(surfaces(theme)[surface]))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+/*
  * Every variant's keyboard focus. WCAG 1.4.11 asks 3:1 of the indicator against
  * both its neighbours: what is inside it and the surface outside it. Inside is
  * the button's own fill when the ring sits flush against the button, and the

@@ -32,7 +32,12 @@ export const buttonVariants = cva(
          */
         destructive:
           'bg-destructive/10 hover:bg-destructive/14 text-destructive focus-visible:outline-destructive',
-        link: 'text-primary underline-offset-4 hover:underline',
+        /*
+         * A label with no fill under it is text on the surface, so it takes
+         * the accent's text tone. `text-primary` is the brand fill, which read
+         * 4.40:1 on the light canvas and 2.71:1 on a dark sheet.
+         */
+        link: 'text-accent-foreground underline-offset-4 hover:underline',
       },
       size: {
         default:

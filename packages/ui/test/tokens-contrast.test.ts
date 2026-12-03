@@ -12,6 +12,7 @@ import {
   ACCOUNT_COLORWAY_FILLS,
   type CardFill,
 } from '../src/components/account-card/palette';
+import { contrast as pixelContrast, eightBit, srgb } from './support/paint';
 
 /**
  * The palette is data, not code, so the guard reads the stylesheet itself: a
@@ -52,23 +53,31 @@ const linearRgb = ([l, c, hDeg]: Oklch): [number, number, number] => {
   ];
 };
 
-const luminance = (colour: Oklch) => {
-  const clamp = (channel: number) => Math.min(1, Math.max(0, channel));
-  const [r, g, b] = linearRgb(colour);
-  return 0.2126 * clamp(r) + 0.7152 * clamp(g) + 0.0722 * clamp(b);
-};
-
-const contrast = (a: Oklch, b: Oklch) => {
-  const lighter = Math.max(luminance(a), luminance(b));
-  const darker = Math.min(luminance(a), luminance(b));
-  return (lighter + 0.05) / (darker + 0.05);
-};
+/**
+ * Two colours compared as the screen holds them: gamma-encoded sRGB cut to 8
+ * bits a channel, the pixel that is actually read, through the same model the
+ * button and field checks use (`support/paint.ts`).
+ */
+const contrast = (a: Oklch, b: Oklch) => pixelContrast(eightBit(srgb(a)), eightBit(srgb(b)));
 
 /**
  * The ratio as WCAG compares it: unrounded. 4.49 is not 4.5 — rounding to a
- * tenth first would call it 4.5 and pass a pair that fails.
+ * tenth first would call it 4.5 and pass a pair that fails. The colours are
+ * rounded, to the 8 bits the screen has, because that is what is read.
  */
 const ratio = (fg: string, bg: string) => contrast(token(fg), token(bg));
+
+describe('the measure', () => {
+  /*
+   * The screen holds a colour as three 8-bit channels, and that pixel is what
+   * is read. White on the brand blue at L 0.574 computed to 4.51:1 and painted
+   * #3972e1, which reads 4.499:1 — a pair the theory passes and the screen
+   * fails. A check that measured the theory would pass it too.
+   */
+  it('reads a colour as the 8-bit pixel the screen paints', () => {
+    expect(contrast([1, 0, 0], [0.574, 0.18, 262])).toBeLessThan(4.5);
+  });
+});
 
 describe('palette contrast', () => {
   /*
@@ -181,7 +190,10 @@ describe('the card palette', () => {
   const bloom = scalar('mm-gloss-bloom');
   const shade = scalar('mm-gloss-shade');
 
-  /** The fill with each sheen layer painted over it, in gamma-encoded sRGB. */
+  /**
+   * The fill with each sheen layer painted over it, in gamma-encoded sRGB, and
+   * the result cut to the 8-bit pixel the screen shows.
+   */
   const through = (
     fill: CardFill,
     layers: readonly (readonly [value: number, alpha: number])[],
@@ -191,7 +203,11 @@ describe('the card palette', () => {
     );
     for (const [value, alpha] of layers)
       channels = channels.map((ch) => ch * (1 - alpha) + value * alpha);
-    const [r, g, b] = channels.map(decode) as [number, number, number];
+    const [r, g, b] = eightBit(channels as [number, number, number]).map(decode) as [
+      number,
+      number,
+      number,
+    ];
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
 
