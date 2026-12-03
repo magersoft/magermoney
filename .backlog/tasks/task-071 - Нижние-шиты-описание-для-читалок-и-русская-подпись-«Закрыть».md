@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:06:30Z'
-updated_date: '2026-12-03T15:17:37Z'
+updated_date: '2026-12-03T15:19:56Z'
 labels:
   - ui
   - a11y
@@ -38,3 +38,14 @@ ordinal: 69000
 4. Все SheetContent в apps/web с крестиком (ещё MarkField, LinkAccountSheet, AvatarSheet, AccountsFilterSheet, ValuationSheet) получают :close-label="t('sheet.close')" — ключ уже есть в обеих локалях, новой копии нет. Тест-страж по исходникам: каждый SheetContent в apps/web/src либо передаёт close-label, либо прячет крестик.
 5. ux-patterns по паттерну модального нижнего шита, /impeccable аудит затронутого, lint/typecheck/test по ui и web, коммиты через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TDD-цикл пройден по каждому срезу, RED по правильной причине:
+- packages/ui/test/sheet-content.test.ts: подпись по умолчанию Close, подпись из closeLabel (RED: Close вместо Закрыть), явный отказ aria-describedby=undefined снимает атрибут без предупреждения, SheetDescription связывается; позитивный контроль — без описания и без отказа reka предупреждает, значит спай слышит.
+- swipe-dismiss.test.ts: спай console.warn в блоке шитов (RED: warn вызван 1 раз в двух тестах), фикстура SheetContent получила явный отказ; stderr чистый.
+- apps/web/test/sheet-a11y.test.ts: ManualRateSheet, PeriodSheet, SheetFallback(loading) — нет aria-describedby, reka молчит, крестик «Закрыть» (RED: 5 из 6); SheetFallback(failed) указывает на alert с текстом ошибки (регресс-страж, был зелёным).
+- apps/web/test/sheet-close-label.test.ts: страж по исходникам — каждый SheetContent в apps/web/src либо передаёт :close-label="t('sheet.close')", либо прячет крестик (RED ровно на MarkField, AccountsFilterSheet, ValuationSheet, LinkAccountSheet, AvatarSheet). Парсер тега проверен на AccountsFilterSheet, где атрибут стоит после обработчика со стрелкой.
+- Новой копии нет: ключ sheet.close уже есть в ru/en.
+<!-- SECTION:NOTES:END -->
