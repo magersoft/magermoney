@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:36:02Z'
-updated_date: '2026-12-03T19:45:31Z'
+updated_date: '2026-12-03T19:45:51Z'
 labels:
   - ui
   - a11y
@@ -50,6 +50,8 @@ GREEN: pointer-coarse:min-h-11 в cn() AlertDialogAction и AlertDialogCancel (�
 Мутации по одной цели: убрать класс у Action → 5 красных только у Action; у Cancel → 5 только у Cancel; безусловный min-h-11 у Action → 10 красных (страж мыши срабатывает); безусловный h-11 у Cancel → 5 красных. Файлы восстановлены байт в байт (cmp).
 
 ux-patterns: pattern_advisor → Modal; get_pattern(modal: Best Practices, Accessibility, Anti-Patterns) — кнопки в подвале, явные «подтвердить» и «отменить», ловушка фокуса, Escape, возврат фокуса. На стенде фокус при открытии встаёт на «Отмену» — безопасный выбор для удаления; раскладка подвала не менялась, поэтому принимать из паттерна было нечего. review_code по AlertDialogAction и использованию в GoalPage — 0 замечаний. check_accessibility по отрендеренной разметке — одно срабатывание «нет role=dialog»: ложное, у диалога role=alertdialog (APG для подтверждений, подвид dialog); остальная страница у reka закрыта aria-hidden, отдельного aria-modal в разметке нет — не трогал, вне задачи. Между кнопками на телефоне 8 px, обе 288×44.
+
+/impeccable audit (стенд с CSS приложения; телефон iPhone 13 и 1280×800; светлая и тёмная темы; default и destructive): 18/20. Касание: телефон 288×44 у обеих кнопок, проба elementFromPoint по центру и серединам краёв 5/5 (калибровка на заголовке 5/5); мышь 78×32 и 75×32, диалог 384×145 как до правки; переполнения нет. Детектор impeccable по изменённым файлам пуст, контрольный .vue с заведомой проблемой ловится. Находки цвета до задачи — в комментарии. Отчёт: .impeccable/audit/ (вне git). Временный стенд apps/web/task080-harness удалён, Vite на 5182 остановлен.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
