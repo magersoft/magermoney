@@ -1,9 +1,11 @@
 ---
 id: TASK-069
 title: 'Движение: пресеты не уважают prefers-reduced-motion'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T14:58:11Z'
+updated_date: '2026-12-03T15:03:55Z'
 labels:
   - ui
   - a11y
