@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:45:04Z'
-updated_date: '2026-12-03T20:59:38Z'
+updated_date: '2026-12-03T21:00:31Z'
 labels:
   - web
   - a11y
@@ -56,6 +56,15 @@ created: 2026-12-03T20:59:38Z
 ---
 
 Вне скоупа, не чинил: <html lang> стоит в index.html как ru и не меняется при смене языка. Живая проверка: после выбора English в настройках document.title стал 'Settings — Magermoney', а document.documentElement.lang остался 'ru'. Читалка будет произносить английский интерфейс русским голосом (WCAG 3.1.1 Language of Page). Чинится там же, где меняется locale: синхронизировать documentElement.lang с i18n.global.locale. Предлагаю отдельной задачей.
+
+---
+
+author: @claude
+created: 2026-12-03T21:00:31Z
+
+---
+
+Вне скоупа, не трогал (modules/auth — зона TASK-086): impeccable detect по живой /sign-in выдал две находки. 1) Плейсхолдер you@example.com: контраст 4.2:1 при нужных 4.5:1 (#9a9ea8 на #383a43), помечено как advisory. 2) Словесный знак Magermoney мелким моноширинным текстом стоит отдельной строкой над h1 «Вход» (антипаттерн kicker-above-heading). Обе находки старше этой задачи, мои правки разметку входа не меняли.
 
 ---
 <!-- COMMENTS:END -->
