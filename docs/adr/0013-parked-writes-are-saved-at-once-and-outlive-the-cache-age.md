@@ -76,6 +76,11 @@ answer lost, and a repeat would write a second row.
   another account signing in (ADR 0011), the person's own choice in the list,
   or the server's answer. The age limit no longer removes them. This supersedes
   the age-limit clauses in the consequences of ADR 0010 and 0011.
+- Nor does TanStack's collector, in a tab left open past `gcTime`: everything
+  under `['offline']` is registered with `gcTime: Infinity` on `queryClient`
+  before the restore (`app/query.ts`, TASK-085). Nothing subscribes to the
+  pending ids or the owner, so a week's `gcTime` would otherwise drop them from
+  memory, and the next save from the device.
 - An edit queued behind an expired create names its row by a pending id that
   the create never resolved; when it is sent it fails as `unsent_row` and joins
   the list too (ADR 0008, 0010).

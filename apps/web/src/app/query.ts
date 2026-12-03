@@ -10,6 +10,7 @@ import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
+import { OFFLINE_KEY } from '@/shared/api/pending-ids';
 import { flushWhenLeaving, savePromptly } from '@/shared/api/prompt-saves';
 import { SessionMutationCache } from '@/shared/api/session-hold';
 import { setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
@@ -61,6 +62,14 @@ export const queryClient = new QueryClient({
   defaultOptions: defaultQueryOptions,
   mutationCache: new SessionMutationCache(),
 });
+/**
+ * What the offline queue keeps for itself cannot be fetched again, and nothing
+ * subscribes to most of it: TanStack would collect it from a tab left open past
+ * `gcTime`, and the next save would take it off the device. Only sign-out and
+ * `claimCache` remove it (ADR 0011). Registered before the restore, which takes
+ * its `gcTime` from here.
+ */
+queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
 
 /**
  * The cache outlives the tab: IndexedDB, not memory, and not localStorage. It
