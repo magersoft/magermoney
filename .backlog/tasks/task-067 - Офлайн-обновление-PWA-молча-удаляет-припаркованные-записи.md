@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T20:23:54Z'
-updated_date: '2026-12-03T17:18:49Z'
+updated_date: '2026-12-03T17:22:33Z'
 labels:
   - web
   - offline
@@ -61,6 +61,10 @@ ordinal: 65000
 Шаг 3 готов (решение владельца): UnreplayableWriteError + refuseUnknownWrite в shared/api/offline-write.ts, дефолтный mutationFn в app/query.ts. Тест: запись под ключом, который релиз больше не регистрирует, падает этой ошибкой один раз, очередь journal за ней продолжает работу, в лог уходит только ключ. Красный до исправления: 'No mutationFn found'. Мутации «отказ выглядит как сетевой сбой» и «в лог уходят variables» тест ловит.
 Шаг 2 готов: test/fixtures/parked-writes.json (11 образцов, снятых с текущего кода, + карта pending-id) и test/parked-writes.test.ts (23 теста: полнота ключей в обе стороны, scope, запрос каждой записи). Регистрация вынесена в app/offline-writes.ts (registerOfflineWrites), main.ts вызывает её. Мутации «ключ переименован», «очередь переименована», «потерян Idempotency-Key», «pending-id не разрешается» тест ловит.
 UI не затронут, поэтому ux-patterns, frontend-design, impeccable, animate и humanize-text здесь неприменимы.
+
+Проверка перед закрытием (HEAD 60aee24, чистое дерево): bunx turbo run lint typecheck test --filter=@magermoney/web --force → 4 successful, 0 cached; eslint src test и vue-tsc --noEmit без ошибок; Test Files 96 passed, Tests 628 passed. prettier --check по изменённым файлам чистый. money-invariants: нарушений нет (assertOwner на всех 11 ключах, sign-out чистит IndexedDB через обёртку, в лог уходит только ключ, фикстуры синтетические). Его замечание отфильтровать перенесённые мутации по isPaused не принял: dehydrate и так сохраняет только припаркованные, а обёртка переносит ровно то, что записал прошлый релиз.
+Живой проверки в браузере не было. Тест идёт через настоящий персистер (createAsyncStoragePersister + acrossReleases + persistQueryClientRestore, тот же путь, что у clientPersister в VueQueryPlugin), только idb-keyval заменён на Map.
+AC#1: release-carry-over.test.ts «keeps the parked writes and the pending ids, sends them in order, and drops the rest» — две записи, припаркованные под чужой версией, после восстановления уходят по порядку: POST с тем же Idempotency-Key, PATCH на настоящий id. AC#2: тот же тест — ACCOUNTS_KEY после смены версии undefined; контрольный тест — в пределах одной версии кэш возвращается целиком; мутация «оставлять все запросы» ловится. AC#3: этот файл, красный до исправления.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
