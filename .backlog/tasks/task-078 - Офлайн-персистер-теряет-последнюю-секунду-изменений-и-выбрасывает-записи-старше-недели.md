@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T18:48:09Z'
-updated_date: '2026-12-03T19:48:10Z'
+updated_date: '2026-12-03T20:01:31Z'
 labels:
   - web
   - offline
@@ -69,3 +69,16 @@ ordinal: 76000
 
 Решение владельца, 2026-12-03: create с ключом, сделанный больше срока жизни ключа назад, не отправляется автоматически. Он перекладывается в список несохранённых (ADR 0010) с причиной expired, и человек сам выбирает «Повторить», «Исправить» или «Убрать» (вариант B плана).
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T20:01:31Z
+
+---
+
+За рамками задачи (не чинил): запросы под ['offline'] без подписчиков (pending-ids, owner, а unsaved — пока не смонтирован UnsavedNotice) удаляются сборщиком TanStack через gcTime = неделя после создания или гидрации. setQueryData сборку не переносит: Query.scheduleGc вызывается в конструкторе и после fetch, а optionalRemove смотрит только на подписчиков. Если вкладка открыта дольше недели, следующее сохранение уносит их и из IndexedDB. После этого claimCache видит кэш «без владельца», а правка за create теряет pending id. Вероятное исправление: qc.setQueryDefaults(OFFLINE_KEY, { gcTime: Infinity }) в app/query.ts и тест с фейковыми таймерами.
+
+---
+<!-- COMMENTS:END -->
