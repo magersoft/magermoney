@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-03T14:39:34Z'
+updated_date: '2026-12-03T14:42:37Z'
 labels:
   - tech-debt
   - web
@@ -44,6 +44,8 @@ Follow-up фазы 3 (перенесён из фазы 2). Сейчас офла
 7. Composables правки и удаления переходят на mutationKey + settledOrParked и возвращают WriteOutcome. InflowSheet, TransferSheet и RecordBalanceSheet закрываются и показывают тост для припаркованной правки или удаления. Новый текст для удаления пропускаю через humanize-text.
 8. TDD: офлайн-тесты (пауза → dehydrate → hydrate → replay) для шести новых записей; оптимизм и откат; создание + правка его оптимистичной строки уходят по порядку, PATCH идёт на настоящий id; settledOrParked в очереди онлайн; тесты листов на припаркованную правку/удаление.
 9. ADR 0008 с решением; money-invariants перед коммитом; lint/typecheck/test.
+
+6 (решено владельцем 2026-12-03): вариант A — API не трогаем. Повтор PATCH безвреден (проверено по use cases update в api), 404 на DELETE клиент считает «уже удалено». Записать в ADR 0008.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
