@@ -1,9 +1,11 @@
 ---
 id: TASK-091
 title: 'Навигация: у всех экранов один заголовок вкладки «Magermoney»'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T20:45:04Z'
+updated_date: '2026-12-03T20:46:57Z'
 labels:
   - web
   - a11y
