@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/vue-query';
 import type { ProfileDto, UpdateProfileInput } from '@magermoney/contracts';
-import type { ApiClient } from '@/shared/api/client';
+import { sendAs, type ApiClient } from '@/shared/api/client';
 import { assertOwner } from '@/shared/api/offline-write';
 import { profileApi } from '../infrastructure/profile-api';
 
@@ -32,7 +32,8 @@ export function registerProfileMutations(
   client: ApiClient,
   signedInId: () => string | null = () => null,
 ): void {
-  const api = profileApi(client);
+  /** Each write goes only with a token issued to the account that made it. */
+  const apiAs = (ownerId: string | null) => profileApi(sendAs(client, ownerId));
   queryClient.setMutationDefaults(UPDATE_PROFILE_KEY, {
     /*
      * One write at a time. Picking an avatar with the arrow keys saves on every
@@ -42,7 +43,7 @@ export function registerProfileMutations(
     scope: { id: 'profile' },
     mutationFn: ({ ownerId, input }: UpdateProfileVars): Promise<ProfileDto> => {
       assertOwner(ownerId, signedInId());
-      return api.update(input);
+      return apiAs(ownerId).update(input);
     },
     onMutate: async ({ input }: UpdateProfileVars) => {
       await queryClient.cancelQueries({ queryKey: PROFILE_KEY });

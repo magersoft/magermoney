@@ -20,10 +20,10 @@ const app = createApp(App).use(createPinia()).use(i18n);
 
 const session = useSession();
 
-const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken);
-
 /** Who every request goes as; a write parked offline records it and refuses to travel under anyone else's token. */
 const ownerId = () => session.user.value?.id ?? null;
+
+const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken, ownerId);
 
 app.provide(API_KEY, api);
 app.provide(OWNER_KEY, ownerId);

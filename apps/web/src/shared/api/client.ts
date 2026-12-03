@@ -8,14 +8,92 @@ import { ErrorDtoSchema } from '@magermoney/contracts';
 
 export type GetToken = () => Promise<string | null>;
 
-export interface ApiClient {
-  fetch(path: string, init?: RequestInit): Promise<Response>;
+export interface ApiRequestInit extends RequestInit {
+  /**
+   * Whose token the request must go with. A write names the account that made
+   * it, and the token comes from the session store every tab on the device
+   * shares: another tab may have signed someone else in since this one last
+   * heard. Set, the request leaves the device only with a token issued to that
+   * account. Left out, the request goes as the person the tab followed when it
+   * was made (see `createApiClient`).
+   */
+  owner?: string | null;
 }
 
-export function createApiClient(base: string, getToken: GetToken): ApiClient {
+export interface ApiClient {
+  fetch(path: string, init?: ApiRequestInit): Promise<Response>;
+}
+
+/**
+ * A request that found no token of its owner's on the device: someone else is
+ * signed in there now, or nobody is. It never left the device. Retried as a
+ * lost session is (`isSessionLost`), so a write waits for its owner; if
+ * someone else's sign-in reaches the tab first, it is removed (ADR 0011).
+ */
+export class OwnerNotSignedInError extends Error {
+  constructor() {
+    super('The account that made this write is not signed in on this device');
+    this.name = 'OwnerNotSignedInError';
+  }
+}
+
+/**
+ * Who a token was issued to: the `sub` claim of the JWT. Read, never trusted
+ * (the API checks the signature) and never logged. `null` for anything that is
+ * not a JWT with a subject.
+ */
+function subjectOf(token: string | null): string | null {
+  const payload = token?.split('.')[1];
+  if (!payload) return null;
+  try {
+    const bytes = Uint8Array.from(atob(payload.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
+      c.charCodeAt(0),
+    );
+    const claims: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return typeof claims === 'object' &&
+      claims !== null &&
+      'sub' in claims &&
+      typeof claims.sub === 'string'
+      ? claims.sub
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The client as one account's write uses it: each request goes only with a
+ * token issued to `owner`, and fails with `OwnerNotSignedInError` before it
+ * leaves the device otherwise. `null` names nobody, and nothing goes.
+ */
+export function sendAs(client: ApiClient, owner: string | null): ApiClient {
+  return { fetch: (path, init = {}) => client.fetch(path, { ...init, owner }) };
+}
+
+/**
+ * `signedIn` is who the tab follows. A request that names no owner — a read, or
+ * a screen's own write — goes as that person, as the tab saw it when the
+ * request was made: reading the token can move the tab to whoever the device
+ * holds now, and what was made for the previous person must not go as the
+ * next. With no token at all it goes as it always did: it cannot carry anyone
+ * else's account, and offline its network failure is what tells the screen so.
+ * Made while the tab followed nobody, it goes with whatever token there is.
+ */
+export function createApiClient(
+  base: string,
+  getToken: GetToken,
+  signedIn: () => string | null = () => null,
+): ApiClient {
   return {
-    async fetch(path: string, init: RequestInit = {}): Promise<Response> {
+    async fetch(path: string, { owner, ...init }: ApiRequestInit = {}): Promise<Response> {
+      const following = owner === undefined ? signedIn() : null;
       const token = await getToken();
+      // The token checked is the token sent: nothing is awaited in between.
+      const refused =
+        owner !== undefined
+          ? owner === null || subjectOf(token) !== owner
+          : following !== null && token !== null && subjectOf(token) !== following;
+      if (refused) throw new OwnerNotSignedInError();
       const headers = new Headers(init.headers);
       if (token) headers.set('authorization', `Bearer ${token}`);
       if (init.body && !headers.has('content-type'))
@@ -53,12 +131,16 @@ export function isNetworkFailure(error: unknown): boolean {
 }
 
 /**
- * True when the API turned the request away because it carried no valid
- * session. Its authentication runs before anything else, so the request was
- * never looked at: sending it again once there is a session writes it once.
+ * True when the request went without its owner's session: the API turned it
+ * away for want of a valid one (its authentication runs before anything else,
+ * so the request was never looked at), or the client never sent it because
+ * the token on the device was not its owner's. Either way nothing was written,
+ * and sending it again once the owner is signed in writes it once.
  */
 export function isSessionLost(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 401;
+  return (
+    (error instanceof ApiError && error.status === 401) || error instanceof OwnerNotSignedInError
+  );
 }
 
 /** What `parse` needs from a schema, so this file does not depend on a zod version. */

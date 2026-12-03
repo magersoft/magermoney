@@ -8,7 +8,7 @@ import type {
 } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
-import type { ApiClient } from '@/shared/api/client';
+import { sendAs, type ApiClient } from '@/shared/api/client';
 import { assertOwner, ForeignWriteError, goneIsDone } from '@/shared/api/offline-write';
 import { pendingId, rememberSentId, sentIdOf, UnsentRowError } from '@/shared/api/pending-ids';
 import { inflowsApi } from '../infrastructure/inflows-api';
@@ -105,7 +105,8 @@ export function registerIncomeMutations(
   client: ApiClient,
   signedInId: () => string | null = () => null,
 ): void {
-  const api = inflowsApi(client);
+  /** Each write goes only with a token issued to the account that made it. */
+  const apiAs = (ownerId: string | null) => inflowsApi(sendAs(client, ownerId));
 
   /** Every inflow list and the accounts, as they were before a write patched them. */
   const snapshot = async (): Promise<CreateInflowContext> => {
@@ -174,7 +175,7 @@ export function registerIncomeMutations(
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, input, idempotencyKey }: CreateInflowVars): Promise<InflowDto> => {
       assertOwner(ownerId, signedInId());
-      return api.create(input, idempotencyKey);
+      return apiAs(ownerId).create(input, idempotencyKey);
     },
     // An edit queued behind this create names the receipt by its pending id; from now on that id means this row.
     onSuccess: (dto: InflowDto, { idempotencyKey }: CreateInflowVars): void => {
@@ -218,7 +219,7 @@ export function registerIncomeMutations(
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, id, input }: UpdateInflowVars): Promise<InflowDto> => {
       assertOwner(ownerId, signedInId());
-      return api.update(sentIdOf(queryClient, id), input);
+      return apiAs(ownerId).update(sentIdOf(queryClient, id), input);
     },
     onMutate: async ({ id, input }: UpdateInflowVars): Promise<CreateInflowContext> => {
       const ctx = await snapshot();
@@ -236,7 +237,7 @@ export function registerIncomeMutations(
     mutationFn: ({ ownerId, id }: DeleteInflowVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
       const sent = sentIdOf(queryClient, id);
-      return goneIsDone(() => api.remove(sent));
+      return goneIsDone(() => apiAs(ownerId).remove(sent));
     },
     onMutate: async ({ id }: DeleteInflowVars): Promise<CreateInflowContext> => {
       const ctx = await snapshot();
