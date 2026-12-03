@@ -8,7 +8,9 @@ import { del, get, set } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
+import { acrossReleases } from '@/shared/api/across-releases';
 import { isNetworkFailure } from '@/shared/api/client';
+import { refuseUnknownWrite } from '@/shared/api/offline-write';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -27,6 +29,11 @@ export const PERSIST_MAX_AGE = WEEK_MS;
  * the write waits for the connection and goes out by itself. An answer the
  * server gave — 400, 409, 500 — is final and is never sent twice: a second
  * `recordBalance` would be a second entry in the journal.
+ *
+ * A write restored from IndexedDB takes its code from the defaults registered
+ * under its key. One parked by an earlier release under a key this release no
+ * longer registers has none, and is refused rather than guessed at
+ * (`refuseUnknownWrite`); `parked-writes.json` is what keeps that from shipping.
  */
 export const defaultQueryOptions: DefaultOptions = {
   queries: { staleTime: 60_000, gcTime: WEEK_MS, networkMode: 'offlineFirst', retry: 1 },
@@ -34,23 +41,32 @@ export const defaultQueryOptions: DefaultOptions = {
     networkMode: 'offlineFirst',
     retry: (failureCount: number, error: Error) =>
       isNetworkFailure(error) && failureCount < MUTATION_RETRIES,
+    mutationFn: refuseUnknownWrite,
   },
 };
 
 export const queryClient = new QueryClient({ defaultOptions: defaultQueryOptions });
 
-/** The cache outlives the tab: IndexedDB, not memory, and not localStorage. */
-export const persister = createAsyncStoragePersister({
-  storage: {
-    getItem: async (key) => (await get<string>(key)) ?? null,
-    setItem: (key, value) => set(key, value),
-    removeItem: (key) => del(key),
-  },
-});
+/**
+ * The cache outlives the tab: IndexedDB, not memory, and not localStorage. It
+ * outlives the release too, but only in part: an update drops the cached
+ * answers and keeps the writes still parked offline (`acrossReleases`).
+ */
+export const persister = acrossReleases(
+  createAsyncStoragePersister({
+    storage: {
+      getItem: async (key) => (await get<string>(key)) ?? null,
+      setItem: (key, value) => set(key, value),
+      removeItem: (key) => del(key),
+    },
+  }),
+  __APP_VERSION__,
+);
 
 /**
  * The buster is the app version: a release whose queries changed shape must not
- * hydrate from the previous release's cache.
+ * hydrate from the previous release's cache. The persister has already let the
+ * parked writes through by then.
  */
 export function persistOptions(client: QueryClient): PersistQueryClientOptions {
   return { queryClient: client, persister, maxAge: PERSIST_MAX_AGE, buster: __APP_VERSION__ };

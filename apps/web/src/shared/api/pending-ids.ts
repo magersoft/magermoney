@@ -1,6 +1,14 @@
 import type { QueryClient } from '@tanstack/vue-query';
 
 /**
+ * What the offline queue keeps for itself in the query cache. Unlike a cached
+ * answer it is fetched from nowhere and cannot be fetched again, so it crosses
+ * an app update together with the parked writes (`across-releases.ts`). Stored
+ * in IndexedDB: it must never change.
+ */
+export const OFFLINE_KEY = ['offline'] as const;
+
+/**
  * A row created offline is on screen before the server has seen it, under an
  * id the device made up. A person can open it and fix a typo, or delete it, and
  * that edit is parked behind the create in the same queue. By the time it goes
@@ -12,7 +20,7 @@ import type { QueryClient } from '@tanstack/vue-query';
  * a create that went out just before the tab was closed still finds its row on
  * the next start. Sign-out clears it with everything else.
  */
-export const PENDING_IDS_KEY = ['offline', 'pending-ids'] as const;
+export const PENDING_IDS_KEY = [...OFFLINE_KEY, 'pending-ids'] as const;
 
 type SentIds = Readonly<Record<string, string>>;
 
