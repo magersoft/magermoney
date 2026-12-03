@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:07:06Z'
-updated_date: '2026-12-03T20:09:18Z'
+updated_date: '2026-12-03T20:12:14Z'
 labels:
   - web
   - offline
@@ -39,3 +39,15 @@ ordinal: 83000
 4. ADR 0011 в том же тесте: claimCache другим пользователем убирает pending ids и чужие unsaved и меняет owner; queryClient.clear() (выход) убирает всё под ['offline'].
 5. Строка в ADR 0013 (Consequences). lint/typecheck/test по apps/web, money-invariants, коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Сверка с документацией: Context7 /tanstack/query (v5) — setQueryData создаёт запрос с дефолтным gcTime; gcTime: Infinity отключает сборку. Исходник query-core 5.102.8: Query берёт options из client.defaultQueryOptions (defaultOptions.queries + getQueryDefaults(queryKey) по префиксу ключа) и в конструкторе вызывает scheduleGc; isValidTimeout(Infinity) = false, таймер не ставится. hydrate восстанавливает запрос через тот же queryCache.build, так что дефолты действуют и на записи, пришедшие из IndexedDB. updateGcTime берёт Math.max, поэтому регистрация стоит сразу после new QueryClient, до восстановления.
+
+RED (test/offline-state-lifetime.test.ts, синглтон queryClient, фейковые таймеры, вкладка открыта gcTime + 1 мс): 7 из 9 тестов красные. На каждом из трёх ключей (pending ids, owner, unsaved), как через setQueryData, так и через dehydrate/hydrate, тест падает на своём утверждении «expected undefined to deeply equal …». Позитивный контроль (ответ [accounts, list] без подписчиков собран) проходит в каждом. Ещё один красный тест: «тот же человек входит снова», claimCache вернул true вместо false, потому что без owner кэш считается ничьим. Два зелёных: выход и вход другого очищают.
+GREEN: queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Infinity }) в app/query.ts. 9/9.
+
+ux-patterns: задача не трогает UI (только настройка кэша), паттерн не применим; /frontend-design, /impeccable, /animate, /humanize-text не нужны по той же причине.
+Точно так же проверка не применима к фоновому stderr в AssetsSegment/SavingsPage при полном прогоне: «Failed to fetch dynamically imported module». Без правки и без нового теста он тоже есть (112 файлов, 856 тестов, все зелёные), так что к задаче он не относится.
+<!-- SECTION:NOTES:END -->
