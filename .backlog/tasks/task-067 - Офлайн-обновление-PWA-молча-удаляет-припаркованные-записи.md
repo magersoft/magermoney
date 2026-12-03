@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T20:23:54Z'
-updated_date: '2026-12-03T17:12:57Z'
+updated_date: '2026-12-03T17:18:09Z'
 labels:
   - web
   - offline
@@ -57,4 +57,8 @@ ordinal: 65000
 
 <!-- SECTION:NOTES:BEGIN -->
 Шаг 1 готов (TDD): test/release-carry-over.test.ts. Прошлая версия паркует записи и сохраняет кэш через настоящий персистер (idb-keyval подменён Map, контроль: в хранилище лежит кэш с чужой версией и нужным числом записей). Красный до исправления: карта pending-id пропадала. Исправление: shared/api/across-releases.ts (обёртка персистера) + OFFLINE_KEY в pending-ids.ts + подключение в app/query.ts. Второй красный: отклонённая сервером перенесённая запись откатывала экран к снимку прошлой версии; исправлено обнулением context. Мутационная проверка: «фильтровать и в той же версии» ловит контрольный тест, «оставлять все запросы» ловят два теста.
+
+Шаг 3 готов (решение владельца): UnreplayableWriteError + refuseUnknownWrite в shared/api/offline-write.ts, дефолтный mutationFn в app/query.ts. Тест: запись под ключом, который релиз больше не регистрирует, падает этой ошибкой один раз, очередь journal за ней продолжает работу, в лог уходит только ключ. Красный до исправления: 'No mutationFn found'. Мутации «отказ выглядит как сетевой сбой» и «в лог уходят variables» тест ловит.
+Шаг 2 готов: test/fixtures/parked-writes.json (11 образцов, снятых с текущего кода, + карта pending-id) и test/parked-writes.test.ts (23 теста: полнота ключей в обе стороны, scope, запрос каждой записи). Регистрация вынесена в app/offline-writes.ts (registerOfflineWrites), main.ts вызывает её. Мутации «ключ переименован», «очередь переименована», «потерян Idempotency-Key», «pending-id не разрешается» тест ловит.
+UI не затронут, поэтому ux-patterns, frontend-design, impeccable, animate и humanize-text здесь неприменимы.
 <!-- SECTION:NOTES:END -->
