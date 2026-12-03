@@ -244,7 +244,11 @@
   --muted-foreground: var(--mm-muted);
   --accent: color-mix(in oklab, var(--mm-accent) 10%, transparent);
   --accent-foreground: var(--mm-accent);
-  --destructive: var(--mm-negative);
+  /*
+   * Deleting and erring take their own red, set to clear AA on its own tint;
+   * a balance or a change below zero stays `negative`.
+   */
+  --destructive: var(--mm-destructive);
   --border: var(--mm-line);
   /* Form-control boundaries need 3:1 (WCAG 1.4.11); the row hairline does not. */
   --input: var(--mm-line-strong);
