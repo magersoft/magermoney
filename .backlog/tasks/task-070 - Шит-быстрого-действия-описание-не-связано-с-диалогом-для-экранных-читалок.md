@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:17Z'
-updated_date: '2026-12-03T15:00:20Z'
+updated_date: '2026-12-03T15:02:38Z'
 labels:
   - ui
   - a11y
@@ -38,3 +38,12 @@ ordinal: 68000
 4. Проверить остальные диалоги packages/ui (SheetContent, AlertDialogContent) и их вызовы; найденное — комментарием в задачу, не чинить.
 5. ux-patterns MCP по паттерну модального bottom sheet; /impeccable аудит затронутого; lint, typecheck, test по packages/ui и apps/web; коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Причина подтверждена пробой на чистом reka-ui 2.10.4 (DialogContent + Motion as-child): ключа нет → aria-describedby=reka-dialog-description-*, висит и reka пишет "Missing Description"; '' → пустой aria-describedby=""; undefined → атрибута нет, предупреждения нет. DialogContentImpl делает mergeProps({aria-describedby: descriptionId}, $attrs), поэтому ключ со значением undefined затирает id.
+RED: два новых теста в packages/ui/test/quick-action.test.ts падали по нужной причине — с description aria-describedby=null; без description атрибут был (пустой). Первая версия тестов оставляла панель в документе при падении, и второй тест находил чужую панель — переписаны с try/finally и поиском по role=dialog.
+GREEN: v-bind="props.description ? $attrs : { 'aria-describedby': undefined, ...$attrs }" — с описанием ключа нет, без него undefined; aria-describedby экрана, если он его передаст, по-прежнему побеждает.
+Мутации после GREEN: (М1) ключ не передаётся никогда → краснеет тест без описания на console.warn (позитивный контроль: шпион ловит предупреждение reka); (М3) undefined всегда → краснеет тест с описанием; исходный код → краснеют оба. Восстановлено, 25/25.
+<!-- SECTION:NOTES:END -->
