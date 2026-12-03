@@ -3,9 +3,11 @@ id: TASK-078
 title: >-
   Офлайн: персистер теряет последнюю секунду изменений и выбрасывает записи
   старше недели
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T18:48:09Z'
+updated_date: '2026-12-03T19:37:18Z'
 labels:
   - web
   - offline
