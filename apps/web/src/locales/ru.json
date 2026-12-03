@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "Magermoney"
+    "name": "Magermoney",
+    "tabTitle": "{screen} — {app}"
   },
   "nav": {
     "home": "Главная",
@@ -224,6 +225,7 @@
   },
   "income": {
     "title": "Доходы",
+    "detailTitle": "Источник дохода",
     "add": "Добавить источник",
     "primary": "Основной",
     "irregular": "Нерегулярный",
@@ -460,6 +462,7 @@
   },
   "accounts": {
     "title": "Счета",
+    "detailTitle": "Счёт",
     "total": "Всего денег",
     "rateDate": "Курсы на {date}",
     "unconvertible": "Без курса: {codes}. Эти счета не вошли в сумму.",
