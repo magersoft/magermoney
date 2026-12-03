@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T21:24:10Z'
-updated_date: '2026-12-03T21:29:36Z'
+updated_date: '2026-12-03T21:30:49Z'
 labels:
   - web
   - a11y
@@ -54,4 +54,8 @@ ordinal: 93000
 - Звезда главной валюты: красная только на тёмном шите, 2.707 < 3. На тёмной карточке 3.169, на тёмном полотне 3.607, это проходит 3:1; в описании задачи карточка названа ошибочно. Сама строка списка стоит на полотне (bg-background).
 - Сторож brand-fill-as-ink.test.ts нашёл ровно пять мест: CurrenciesPage, AccountsStripBlock, MonthPlanDonut, TotalBalanceBlock, UpcomingBlock. Контроль регулярки: hover:text-primary/80, [&_svg]:fill-primary, stroke-primary! ловятся; bg-primary, text-primary-foreground, accent-primary, ring-primary нет.
 - packages/ui экспортирует test/support/paint.ts как @magermoney/ui/test/paint, чтобы apps/web не тянул прибор относительным путём через границу пакетов.
+
+Исправление: text-primary -> text-accent-foreground в UpcomingBlock, AccountsStripBlock, TotalBalanceBlock, MonthPlanDonut и у звезды главной валюты в CurrenciesPage. Заливку не трогал: accent-primary у двух чекбоксов в CurrenciesPage — это accent-color, то есть заливка отмеченного чекбокса. Три тестовых файла зелёные (58 тестов). direction.md: правило кнопки-ссылки распространено на любой текст и значок без подложки.
+
+ux-patterns: pattern_advisor вернул пустой список. get_pattern link: нужно 4,5:1 для текста ссылки (это и закрываем), фокус-контур не убирать (у ссылок focus-visible:outline-2 outline-ring, на месте), касание не меньше 44px (pointer-coarse:min-h-11, на месте). Не принял: отдельные цвета для visited/hover/active и подчёркивание в покое. Это отдельные ссылки, а не ссылки внутри абзаца, поэтому 1.4.1 не требует подчёркивания, а лишние тона расходятся с правилом direction.md «один синий акцент». check_accessibility и review_code по ссылке и звезде-радио ничего не нашли. Контроль: на заведомо плохом фрагменте (img без alt, a без href, div с onclick, radio без подписи) check_accessibility выдал четыре находки, значит пустой ответ что-то значит для структуры. Но 1.4.3 он не проверяет вообще (notVerified в обоих прогонах), так что контраст держат только тесты пикселя.
 <!-- SECTION:NOTES:END -->
