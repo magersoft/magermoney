@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T16:06:27Z'
-updated_date: '2026-12-03T14:41:47Z'
+updated_date: '2026-12-03T14:41:48Z'
 labels:
   - web
   - ui
@@ -41,3 +41,9 @@ ordinal: 64000
 5. Проверить потребителей: RecordBalanceSheet и ExpenseSheet (тесты apps/web + живой Chromium в Playwright на порту 5176), плюс что «+», перевод и поступление открываются и закрываются как раньше.
 6. /impeccable по затронутому UI, ux-patterns по паттерну bottom sheet/модалки, money-invariants не нужен (нет сумм/дат/запросов), lint/typecheck/test, коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Причина подтверждена (happy-dom, хост на скомпилированном шаблоне — как в приложении). Motion as-child оборачивает DialogContent и при первом рендере кладёт в vnode стиль из sheetUp.initial (opacity 0, translateY(24px)). Анимация потом пишет в element.style напрямую, без перерендера Vue. Когда открывается соседний AlertDialog, DismissableLayer шита пересчитывает свой pointer-events и перерисовывается сам; Vue патчит style целиком и снова ставит стартовые значения из устаревших attrs. Motion этого не видит (его onVnodeUpdated висит на vnode DialogContent, а обновился вложенный DismissableLayer) и не перерисовывается. Шит пропадает уже при открытии диалога, а не только после «Отмена»; после «Отмена» pointer-events возвращается в auto, а opacity остаётся 0. Подложка (fade) сейчас не страдает: её стиль reka не меняет, но схема та же. Пробник с render-функцией не воспроизводит баг: динамические слоты заставляют перерисоваться весь шит, и Motion отдаёт актуальные значения.
+<!-- SECTION:NOTES:END -->
