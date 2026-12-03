@@ -1,0 +1,290 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
+import { h } from 'vue';
+import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import ru from '../src/locales/ru.json';
+import { ruPlural } from '../src/app/i18n.js';
+import { registerOfflineWrites } from '../src/app/offline-writes.js';
+import { defaultQueryOptions } from '../src/app/query.js';
+import AppShell from '../src/shared/layout/AppShell.vue';
+import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
+import { UNSAVED_KEY, unsavedWrites, type UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
+import { formatMoney } from '../src/shared/money/format.js';
+import { UnsavedNotice } from '../src/modules/unsaved/index.js';
+import { acc, apiOf, json, type Fetch } from './fixtures/income-mount.js';
+
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('@magermoney/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magermoney/ui')>();
+  return { ...actual, useToast: () => ({ toast }) };
+});
+
+const OWNER = '99999999-9999-4999-8999-999999999999';
+const RUB_ACC = '11111111-1111-4111-8111-111111111111';
+const TRANSFER = '55555555-5555-4555-8555-555555555555';
+const KEY = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
+const MADE_AT = Date.parse('2026-09-01T09:31:00.000Z');
+
+const balanceInput = { amount: '1520.40', recordedAt: '2026-09-01T09:30:00.000Z', note: null };
+const balance: UnsavedWrite = {
+  id: 'w-balance',
+  mutationKey: ['accounts', 'record-balance'],
+  variables: { ownerId: OWNER, id: RUB_ACC, input: balanceInput, idempotencyKey: KEY },
+  status: 409,
+  code: 'recorded_before_previous',
+  madeAt: MADE_AT,
+  refusedAt: MADE_AT + 60_000,
+};
+const transferRemoval: UnsavedWrite = {
+  id: 'w-removal',
+  mutationKey: ['transfers', 'delete'],
+  variables: { ownerId: OWNER, id: TRANSFER },
+  status: 409,
+  code: 'transfer_not_latest',
+  madeAt: MADE_AT,
+  refusedAt: MADE_AT + 60_000,
+};
+const fromAnOldRelease: UnsavedWrite = {
+  id: 'w-old',
+  mutationKey: ['accounts', 'retired-write'],
+  variables: { ownerId: OWNER, input: { amount: '777' } },
+  status: null,
+  code: 'unreplayable',
+  madeAt: MADE_AT,
+  refusedAt: MADE_AT + 60_000,
+};
+
+const entryDto = {
+  id: '44444444-4444-4444-8444-444444444444',
+  accountId: RUB_ACC,
+  amount: '1520.40',
+  recordedAt: balanceInput.recordedAt,
+  origin: 'manual',
+  transferId: null,
+  inflowId: null,
+  note: null,
+};
+/** The account list, and whatever a test answers to the balance it sends. */
+const server = (balanceAnswer: () => Response = () => json(entryDto, 201)) =>
+  vi.fn(
+    apiOf((path, init) => {
+      if (path === `/accounts/${RUB_ACC}/balances` && init?.method === 'POST')
+        return balanceAnswer();
+      if (path === '/accounts') return json([acc(RUB_ACC, 'RUB')]);
+      return undefined;
+    }),
+  );
+const balancePosts = (fetch: Fetch) =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(
+      ([path, init]) => path === `/accounts/${RUB_ACC}/balances` && init?.method === 'POST',
+    )
+    .map(([, init]) => ({
+      key: new Headers(init?.headers).get('idempotency-key'),
+      body: JSON.parse(init?.body as string),
+    }));
+
+const mounted: { unmount(): void }[] = [];
+afterEach(() => {
+  for (const w of mounted.splice(0)) w.unmount();
+  onlineManager.setOnline(true);
+  toast.mockClear();
+});
+
+/** The shell as the composition root fills it: the notice above whatever screen is open. */
+async function openApp(
+  writes: UnsavedWrite[],
+  fetch: Fetch = server(),
+  signedIn: string | null = OWNER,
+) {
+  const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+  registerOfflineWrites(qc, { fetch }, () => signedIn);
+  qc.setQueryData(UNSAVED_KEY, writes);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { template: '<i />' } }],
+  });
+  await router.push('/');
+  await router.isReady();
+  const wrapper = mount(AppShell, {
+    slots: {
+      notice: () => h(UnsavedNotice),
+      default: () => h('p', { 'data-testid': 'screen' }, 'screen'),
+    },
+    global: {
+      plugins: [
+        [VueQueryPlugin, { queryClient: qc }],
+        createI18n({
+          legacy: false,
+          locale: 'ru',
+          pluralRules: { ru: ruPlural },
+          messages: { ru },
+        }),
+        router,
+      ],
+      provide: {
+        [API_KEY as unknown as string]: { fetch },
+        [OWNER_KEY as unknown as string]: () => signedIn,
+      },
+    },
+    attachTo: document.body,
+  });
+  mounted.push(wrapper);
+  await flushPromises();
+  return { qc, wrapper };
+}
+
+const body = () => new DOMWrapper(document.body);
+const plaque = () => body().find('[data-testid="unsaved-notice"]');
+const sheet = () => body().find('[data-testid="unsaved-sheet"]');
+const row = (id: string) => body().get(`[data-testid="unsaved-row-${id}"]`);
+const action = (id: string, name: 'retry' | 'fix' | 'dismiss') =>
+  body().find(`[data-testid="unsaved-${name}-${id}"]`);
+async function openList() {
+  await plaque().trigger('click');
+  await flushPromises();
+}
+async function until(done: () => boolean, what: string) {
+  for (let i = 0; i < 200 && !done(); i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    await flushPromises();
+  }
+  if (!done()) throw new Error(`Never happened: ${what}`);
+}
+
+describe('the notice of writes that were not saved', () => {
+  it('says nothing while every write was saved', async () => {
+    await openApp([]);
+    expect(plaque().exists()).toBe(false);
+    // The region is there before anything is in it, so what appears is announced.
+    expect(body().get('[data-testid="unsaved-status"]').attributes('role')).toBe('status');
+  });
+
+  it('shows nothing of a list another account left on this device', async () => {
+    // The list crosses a restart in IndexedDB; a sign-out that never ran would
+    // leave it for whoever signs in next, amounts and account names included.
+    await openApp([balance, transferRemoval], server(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    expect(plaque().exists()).toBe(false);
+  });
+
+  it('shows nothing before anyone is signed in', async () => {
+    await openApp([balance], server(), null);
+    expect(plaque().exists()).toBe(false);
+  });
+
+  it('counts them above the screen, on every screen', async () => {
+    await openApp([balance, transferRemoval, fromAnOldRelease]);
+    expect(plaque().text()).toContain('Не сохранились 3 записи');
+    const main = body().get('main');
+    const [first] = main.element.children;
+    expect(first?.contains(plaque().element)).toBe(true);
+    expect(main.find('[data-testid="screen"]').exists()).toBe(true);
+  });
+
+  it('lists each: what it was, what it was about, how much, when and why', async () => {
+    await openApp([balance, transferRemoval, fromAnOldRelease]);
+    await openList();
+
+    expect(sheet().exists()).toBe(true);
+    const made = row('w-balance');
+    expect(made.text()).toContain(ru.unsaved.kind.balanceRecord);
+    expect(made.text()).toContain('Acc RUB');
+    expect(made.text()).toContain(formatMoney('1520.40', 'RUB', 'ru'));
+    expect(made.text()).toContain(ru.errors.recordedBeforePrevious);
+    expect(action('w-balance', 'fix').exists()).toBe(true);
+    expect(action('w-balance', 'retry').exists()).toBe(true);
+
+    const removal = row('w-removal');
+    expect(removal.text()).toContain(ru.unsaved.kind.transferDelete);
+    expect(removal.text()).toContain(ru.errors.transferNotLatest);
+    expect(action('w-removal', 'fix').exists()).toBe(false);
+    expect(action('w-removal', 'retry').exists()).toBe(true);
+
+    const old = row('w-old');
+    expect(old.text()).toContain(ru.unsaved.kind.unknown);
+    expect(old.text()).toContain(ru.unsaved.reason.unreplayable);
+    expect(old.text()).not.toContain('777');
+    expect(action('w-old', 'fix').exists()).toBe(false);
+    expect(action('w-old', 'retry').exists()).toBe(false);
+    expect(action('w-old', 'dismiss').exists()).toBe(true);
+  });
+
+  it('lets a write go, keeps focus in the list, and closes once nothing is left', async () => {
+    const { qc } = await openApp([balance, fromAnOldRelease]);
+    await openList();
+
+    // Pressed from the keyboard: the button goes with its card, focus must not go with it.
+    const button = action('w-balance', 'dismiss');
+    (button.element as HTMLElement).focus();
+    await button.trigger('click');
+    await flushPromises();
+    expect(unsavedWrites(qc).map((w) => w.id)).toEqual(['w-old']);
+    expect(document.activeElement).toBe(row('w-old').element);
+    expect(plaque().text()).toContain('Не сохранилась 1 запись');
+
+    await action('w-old', 'dismiss').trigger('click');
+    await until(() => !sheet().exists(), 'the list closed');
+    expect(plaque().exists()).toBe(false);
+  });
+
+  it('sends a write again under its own key, and drops it once saved', async () => {
+    const fetch = server();
+    const { qc } = await openApp([balance], fetch);
+    await openList();
+
+    await action('w-balance', 'retry').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the balance was saved');
+
+    expect(balancePosts(fetch)).toEqual([{ key: KEY, body: balanceInput }]);
+    expect(plaque().exists()).toBe(false);
+  });
+
+  it('keeps a write the server refuses again, with the new reason, and says so', async () => {
+    const fetch = server(() =>
+      json({ code: 'recorded_in_future', message: 'Recorded in the future' }, 409),
+    );
+    const { qc } = await openApp([balance], fetch);
+    await openList();
+
+    await action('w-balance', 'retry').trigger('click');
+    await until(() => unsavedWrites(qc)[0]?.code === 'recorded_in_future', 'the refusal');
+
+    expect(row('w-balance').text()).toContain(ru.errors.recordedInFuture);
+    expect(body().get('[data-testid="unsaved-announce"]').text()).toContain(
+      ru.errors.recordedInFuture,
+    );
+    expect(action('w-balance', 'retry').attributes('disabled')).toBeUndefined();
+  });
+
+  it('puts a balance right in its own form, as a new write, and lets the refused one go', async () => {
+    const fetch = server();
+    const { qc } = await openApp([balance], fetch);
+    await openList();
+
+    await action('w-balance', 'fix').trigger('click');
+    await until(
+      () => body().find('[data-slot="quick-action-sheet"]').exists() && !sheet().exists(),
+      'the balance form took the list’s place',
+    );
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the refused balance was let go');
+
+    const [sent] = balancePosts(fetch);
+    expect(sent?.body).toEqual(balanceInput);
+    expect(sent?.key).not.toBe(KEY);
+  });
+
+  it('keeps the refused write when the form is closed without saving', async () => {
+    const { qc } = await openApp([balance]);
+    await openList();
+    await action('w-balance', 'fix').trigger('click');
+    await until(() => body().find('[data-slot="quick-action-sheet"]').exists(), 'the form');
+
+    await body().get('[data-slot="quick-action-sheet"]').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(unsavedWrites(qc).map((w) => w.id)).toEqual(['w-balance']);
+  });
+});

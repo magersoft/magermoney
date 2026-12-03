@@ -43,5 +43,10 @@ const KEY_BY_CODE: Record<string, string> = {
 /** The i18n key for a failure, or `fallbackKey` when it is not one the UI has words for. */
 export function errorKeyFor(e: unknown, fallbackKey: string): string {
   if (!(e instanceof ApiError)) return fallbackKey;
-  return KEY_BY_CODE[e.code] ?? fallbackKey;
+  return errorKeyForCode(e.code, fallbackKey);
+}
+
+/** The same, for a failure kept by its code alone (a write refused while nobody was watching). */
+export function errorKeyForCode(code: string, fallbackKey: string): string {
+  return KEY_BY_CODE[code] ?? fallbackKey;
 }

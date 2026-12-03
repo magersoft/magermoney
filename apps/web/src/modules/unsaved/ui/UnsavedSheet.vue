@@ -1,0 +1,178 @@
+<script setup lang="ts">
+/**
+ * The writes that were not saved, one card each: what it was and what it was
+ * about, how much, when it was made, and why the server would not take it.
+ * Then what the person can do — the same three buttons in the same order on
+ * every card, none of them louder than the others: which one is right depends
+ * on the write, and the list does not guess.
+ *
+ * When a card goes, focus moves to the card that takes its place, so a
+ * keyboard does not fall out of the sheet; the last one closes it.
+ */
+import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import {
+  Button,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  useToast,
+} from '@magermoney/ui';
+import { useCurrencies } from '@/modules/currencies';
+import { formatDateTime, type DateLocale } from '@/shared/dates/format';
+import { formatMoney } from '@/shared/money/format';
+import type { UnsavedRow } from '../application/describe-unsaved';
+import { useUnsavedRows, useUnsavedWrites } from '../application/use-unsaved-writes';
+import { goneKey, KIND_KEYS } from './labels';
+
+defineProps<{ open: boolean }>();
+const emit = defineEmits<{ 'update:open': [open: boolean]; fix: [row: UnsavedRow] }>();
+
+const { t, locale } = useI18n();
+const uiLocale = computed(() => locale.value as DateLocale);
+const { toast } = useToast();
+const currencies = useCurrencies();
+const { writes, retry, dismiss } = useUnsavedWrites();
+const rows = useUnsavedRows(writes);
+
+const sending = ref<string[]>([]);
+/** Said once, politely, after a write sent again was refused again; the card itself already shows why. */
+const announcement = ref('');
+const cards = ref<HTMLElement[]>([]);
+
+const money = ({ value, currency }: { value: string; currency: string }) => {
+  const known = currencies.value.find((c) => c.code === currency);
+  return formatMoney(value, currency, uiLocale.value, {
+    kind: known?.kind,
+    scale: known?.scale,
+    symbol: known?.symbol,
+  });
+};
+const madeAt = (at: number) => new Date(at).toISOString();
+const titleId = (row: UnsavedRow) => `unsaved-${row.id}-what`;
+
+watch(
+  () => rows.value.length,
+  (count) => {
+    if (count === 0) emit('update:open', false);
+  },
+);
+
+/** Focus goes to the card now in the gone card's place, or the one before it at the end. */
+async function refocus(index: number) {
+  await nextTick();
+  const next = cards.value[Math.min(index, cards.value.length - 1)];
+  next?.focus();
+}
+
+async function sendAgain(row: UnsavedRow, index: number) {
+  sending.value = [...sending.value, row.id];
+  announcement.value = '';
+  try {
+    if ((await retry(row.id)) === 'parked') toast(t('offline.saved'));
+    await refocus(index);
+  } catch {
+    const now = rows.value.find((r) => r.id === row.id);
+    announcement.value = t('unsaved.refusedAgain', { reason: now ? t(now.reasonKey) : '' });
+  } finally {
+    sending.value = sending.value.filter((id) => id !== row.id);
+  }
+}
+
+async function letGo(row: UnsavedRow, index: number) {
+  dismiss(row.id);
+  await refocus(index);
+}
+</script>
+
+<template>
+  <Sheet :open="open" @update:open="(v) => emit('update:open', v)">
+    <SheetContent
+      side="bottom"
+      class="max-h-[85dvh] overflow-y-auto"
+      data-testid="unsaved-sheet"
+      :close-label="t('sheet.close')"
+    >
+      <SheetHeader>
+        <SheetTitle>{{ t('unsaved.title') }}</SheetTitle>
+        <SheetDescription>{{ t('unsaved.description') }}</SheetDescription>
+      </SheetHeader>
+
+      <ul class="flex list-none flex-col gap-3 p-0 px-4 pb-4">
+        <li
+          v-for="(row, index) in rows"
+          :key="row.id"
+          ref="cards"
+          tabindex="-1"
+          :aria-labelledby="titleId(row)"
+          :data-testid="`unsaved-row-${row.id}`"
+          class="bg-surface-sunken focus-visible:outline-ring rounded-xl p-4 outline-offset-2 focus-visible:outline-2"
+        >
+          <div class="flex items-baseline justify-between gap-3">
+            <p :id="titleId(row)" class="min-w-0 text-sm font-semibold">
+              {{ t(KIND_KEYS[row.kind]) }}
+              <span v-if="row.subject" class="text-muted-foreground font-normal">
+                · {{ row.subject }}</span
+              >
+            </p>
+            <p v-if="row.amount" class="shrink-0 font-mono text-[15px] tabular-nums">
+              {{ money(row.amount) }}
+            </p>
+          </div>
+          <p class="text-muted-foreground mt-0.5 font-mono text-xs tracking-[0.04em]">
+            <time :datetime="madeAt(row.madeAt)">{{
+              formatDateTime(madeAt(row.madeAt), uiLocale)
+            }}</time>
+          </p>
+          <p v-if="row.subjectGone" class="text-warning mt-3 text-sm font-medium">
+            {{ t(goneKey(row.kind)) }}
+          </p>
+          <p class="mt-1 text-sm" :class="{ 'mt-3': !row.subjectGone }">
+            {{ t(row.reasonKey) }}
+          </p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <Button
+              v-if="row.fix"
+              type="button"
+              variant="secondary"
+              class="min-h-9 px-3 pointer-coarse:min-h-11"
+              :aria-describedby="titleId(row)"
+              :data-testid="`unsaved-fix-${row.id}`"
+              @click="emit('fix', row)"
+            >
+              {{ t('unsaved.action.fix') }}
+            </Button>
+            <Button
+              v-if="row.canRetry"
+              type="button"
+              variant="secondary"
+              class="min-h-9 px-3 pointer-coarse:min-h-11"
+              :disabled="sending.includes(row.id)"
+              :aria-busy="sending.includes(row.id)"
+              :aria-describedby="titleId(row)"
+              :data-testid="`unsaved-retry-${row.id}`"
+              @click="sendAgain(row, index)"
+            >
+              {{ t('unsaved.action.retry') }}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              class="min-h-9 px-3 pointer-coarse:min-h-11"
+              :aria-describedby="titleId(row)"
+              :data-testid="`unsaved-dismiss-${row.id}`"
+              @click="letGo(row, index)"
+            >
+              {{ t('unsaved.action.dismiss') }}
+            </Button>
+          </div>
+        </li>
+      </ul>
+      <p class="sr-only" aria-live="polite" data-testid="unsaved-announce">
+        {{ announcement }}
+      </p>
+    </SheetContent>
+  </Sheet>
+</template>

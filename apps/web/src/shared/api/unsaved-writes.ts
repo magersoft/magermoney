@@ -77,8 +77,12 @@ function reasonOf(error: unknown): { status: number | null; code: string } {
   return { status: null, code: 'unknown' };
 }
 
-/** Whose a write is, as the write itself records it; `undefined` when it does not say. */
-function ownerOf(variables: unknown): unknown {
+/**
+ * Whose a write is, as the write itself records it; `undefined` when it does
+ * not say. The list is read by the same test: it crosses restarts in IndexedDB,
+ * and only the person who made a write may see it.
+ */
+export function ownerOf(variables: unknown): unknown {
   return typeof variables === 'object' && variables !== null && 'ownerId' in variables
     ? variables.ownerId
     : undefined;
