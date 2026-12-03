@@ -1,9 +1,11 @@
 ---
 id: TASK-067
 title: 'Офлайн: обновление PWA молча удаляет припаркованные записи'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-01T20:23:54Z'
+updated_date: '2026-12-03T15:18:01Z'
 labels:
   - web
   - offline
