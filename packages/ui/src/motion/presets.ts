@@ -7,10 +7,14 @@
  * full string: motion's `x`/`y`/`scale` shorthands are not hardware accelerated
  * and drop frames while the app is fetching rates.
  *
- * Reduced motion: wrap the app in `<MotionConfig reduced-motion="user">` once
- * (in `apps/web`) and motion-v drops the transform half of every preset while
- * keeping the fade, which is the behaviour we want — gentler, not absent. For
- * motion driven outside motion-v, use `withMotionPreference()` below.
+ * Reduced motion is answered here, by each preset, and not by
+ * `<MotionConfig reduced-motion="user">`. motion-v's setting stops only the
+ * shorthands (`x`, `y`, `scale`, `top`…) and lets a `transform` string animate
+ * in full, so with it alone the quick-action sheet still rose 24px for someone
+ * who had asked it not to. When the person asks for reduced motion, a preset
+ * keeps its fade and holds its transform at rest in every state, leaving
+ * included — gentler, not absent. For motion driven outside motion-v, use
+ * `withMotionPreference()` below.
  */
 
 /** Matches `--ease-out-quart` in tokens.css. Everything entering uses it. */
@@ -21,27 +25,69 @@ const STAGGER_CAP = 8;
 const STAGGER_STEP = 0.04;
 
 /**
+ * Asked each time, not once at load: someone who turns the setting on after
+ * opening the app gets still elements from the next one drawn.
+ */
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * A preset that follows the person's motion setting. `build(reduce)` describes
+ * both versions and both are built once; the object handed out reads each field
+ * from the one that applies at the moment it is read. Templates read a preset
+ * while rendering (`v-bind="fadeUp"`, `sheetUp.initial`), so every element gets
+ * the version in force when it is drawn and no screen has to ask. Read it where
+ * you render: a copy taken once in `setup` keeps the version of that moment.
+ */
+function followingPreference<P extends object>(build: (reduce: boolean) => P): P {
+  const full = build(false);
+  const reduced = build(true);
+  const preset = {} as P;
+  for (const key of Object.keys(full) as (keyof P)[]) {
+    Object.defineProperty(preset, key, {
+      enumerable: true,
+      get: () => (prefersReducedMotion() ? reduced : full)[key],
+    });
+  }
+  return preset;
+}
+
+/**
  * Content arriving in place: a card, a section, a screen's body.
  * Rises 8px — far enough to register as arriving, short enough not to be watched.
  */
-export const fadeUp = {
-  initial: { opacity: 0, transform: 'translateY(8px)' },
-  animate: { opacity: 1, transform: 'translateY(0px)' },
-  exit: { opacity: 0, transition: { duration: 0.15, ease: 'linear' } },
-  transition: { duration: 0.24, ease: EASE_OUT_QUART },
-} as const;
+const fadeUpFor = (reduce: boolean) =>
+  ({
+    initial: { opacity: 0, transform: reduce ? 'translateY(0px)' : 'translateY(8px)' },
+    animate: { opacity: 1, transform: 'translateY(0px)' },
+    exit: { opacity: 0, transition: { duration: 0.15, ease: 'linear' } },
+    transition: { duration: 0.24, ease: EASE_OUT_QUART },
+  }) as const;
+export const fadeUp = followingPreference(fadeUpFor);
 
 /**
  * Something appearing over the page: a popover, a sheet, a toast.
  * Starts at 0.96 rather than 0 — nothing in the real world appears from nothing.
  * Anchored elements should also set `transform-origin` at their trigger.
  */
-export const scaleIn = {
-  initial: { opacity: 0, transform: 'scale(0.96)' },
-  animate: { opacity: 1, transform: 'scale(1)' },
-  exit: { opacity: 0, transform: 'scale(0.98)', transition: { duration: 0.15, ease: 'linear' } },
-  transition: { duration: 0.18, ease: EASE_OUT_QUART },
-} as const;
+export const scaleIn = followingPreference(
+  (reduce) =>
+    ({
+      initial: { opacity: 0, transform: reduce ? 'scale(1)' : 'scale(0.96)' },
+      animate: { opacity: 1, transform: 'scale(1)' },
+      exit: {
+        opacity: 0,
+        transform: reduce ? 'scale(1)' : 'scale(0.98)',
+        transition: { duration: 0.15, ease: 'linear' },
+      },
+      transition: { duration: 0.18, ease: EASE_OUT_QUART },
+    }) as const,
+);
 
 /**
  * A sheet coming up from the bottom edge. It travels further than `fadeUp`'s
@@ -50,22 +96,26 @@ export const scaleIn = {
  * must never hold anyone up. Only `transform` and `opacity`, so the panel never
  * relayouts the form inside it while it moves.
  */
-export const sheetUp = {
-  initial: { opacity: 0, transform: 'translateY(24px)' },
-  animate: { opacity: 1, transform: 'translateY(0px)' },
-  exit: {
-    opacity: 0,
-    transform: 'translateY(24px)',
-    transition: { duration: 0.15, ease: 'linear' },
-  },
-  transition: { duration: 0.24, ease: EASE_OUT_QUART },
-} as const;
+export const sheetUp = followingPreference(
+  (reduce) =>
+    ({
+      initial: { opacity: 0, transform: reduce ? 'translateY(0px)' : 'translateY(24px)' },
+      animate: { opacity: 1, transform: 'translateY(0px)' },
+      exit: {
+        opacity: 0,
+        transform: reduce ? 'translateY(0px)' : 'translateY(24px)',
+        transition: { duration: 0.15, ease: 'linear' },
+      },
+      transition: { duration: 0.24, ease: EASE_OUT_QUART },
+    }) as const,
+);
 
 /**
  * Something appearing in place inside something that is already moving: a field
  * a form grows, a line that answers what was just typed. Opacity only — a
  * second movement inside a sliding sheet reads as the form jumping — at the
- * same 150ms linear the other presets fade with.
+ * same 150ms linear the other presets fade with. Nothing in it moves, so it has
+ * nothing to give up under reduced motion.
  */
 export const fade = {
   initial: { opacity: 0 },
@@ -79,29 +129,29 @@ export const fade = {
  * The delay stops growing after `STAGGER_CAP` rows, so a 40-account list does
  * not end with a row arriving two seconds late.
  */
-export const listStagger = (i: number) => ({
-  ...fadeUp,
-  transition: {
-    ...fadeUp.transition,
-    delay: Math.min(i, STAGGER_CAP) * STAGGER_STEP,
-  },
-});
+export const listStagger = (i: number) => {
+  const row = fadeUpFor(prefersReducedMotion());
+  return {
+    ...row,
+    transition: {
+      ...row.transition,
+      delay: Math.min(i, STAGGER_CAP) * STAGGER_STEP,
+    },
+  };
+};
 
 /** The shape every preset satisfies; `listStagger` returns one of these. */
 export type MotionPreset =
   typeof fadeUp | typeof scaleIn | typeof fade | typeof sheetUp | ReturnType<typeof listStagger>;
 
 /**
- * Strips the movement out of a preset when the user asked for reduced motion,
- * keeping the fade. For code that cannot rely on `<MotionConfig>` — a WAAPI
- * call, a canvas, a bespoke transition.
+ * Swaps a preset for one short fade when the user asked for reduced motion.
+ * The presets already hold still on their own; this is for motion outside
+ * motion-v — a WAAPI call, a canvas, a bespoke transition — that wants the
+ * plainest version rather than the preset's own timing.
  */
 export function withMotionPreference<T extends MotionPreset>(preset: T): T | typeof reducedFade {
-  const reduce =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return reduce ? reducedFade : preset;
+  return prefersReducedMotion() ? reducedFade : preset;
 }
 
 const reducedFade = {

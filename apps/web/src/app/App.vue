@@ -5,7 +5,9 @@
  * redirect, so sign-in and the auth callback get the page and nothing else.
  *
  * `MotionConfig` is here because `reduced-motion="user"` has to be set once for
- * the whole tree: motion-v then keeps the fades and drops the movement.
+ * the whole tree. It stills only motion-v's shorthands (`x`, `y`, `scale`) and
+ * layout animation; the presets in `@magermoney/ui` animate a `transform`
+ * string it lets through, so they answer the setting themselves.
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
