@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T21:13:24Z'
-updated_date: '2026-12-03T21:17:08Z'
+updated_date: '2026-12-03T21:21:32Z'
 labels:
   - web
 dependencies: []
@@ -42,3 +42,13 @@ ordinal: 92000
 5. Поправить SettingsPage.test (часть «из профиля» переезжает в тест холодного старта) и document-lang.test (index.html совпадает со стартом, когда ничего не запомнено).
 6. lint, typecheck, test по apps/web; money-invariants не нужен (сумм, дат, user-запросов нет) — проверю по диффу; impeccable — короткий аудит затронутого поведения; живая проверка на :5183.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Слайс 1 (AC #1, #4): test/interface-language.test.ts — App.vue как в main.ts, кэш с профилем A (locale en) гидрируется до монтирования, сети нет; RED «Счета» вместо «Accounts» в первом кадре. GREEN: useProfileLanguage() (modules/profile/application) — watch профиля с immediate, вызов в AccountApp. Мутант «применять в onMounted» ловится первым кадром (русский), мутант flush:'post' эквивалентен — первый вызов immediate-watch синхронный при любом flush.
+SettingsPage больше не пишет язык из профиля (один источник); его тест переписан на переключатель + PATCH {locale}.
+Слайс 2 (AC #3): смена аккаунта A(en)→B(ru) даёт русский. Мутант «один раз на вкладку» ловится (при запуске теста отдельно; в общем прогоне флаг модуля взводит предыдущий тест).
+Слайс 3 (решение владельца): app/i18n.ts стартует с языка из localStorage['locale'] (только ru/en, иначе ru; отказ хранилища не роняет старт), единственный watchEffect, ведущий <html lang>, ещё и запоминает язык. test/remembered-language.test.ts: 4 теста, мутанты «без проверки языка», «без try на чтение», «без try на запись» пойманы (шпион на Storage.prototype в happy-dom не перехватывал — заменён на vi.stubGlobal).
+AC #2: профиль ещё не известен и связи нет — первый кадр на языке загрузки; мутант «next ?? ru» ловится.
+<!-- SECTION:NOTES:END -->
