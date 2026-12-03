@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:26:03Z'
-updated_date: '2026-12-03T15:36:20Z'
+updated_date: '2026-12-03T15:37:33Z'
 labels:
   - ui
   - a11y
@@ -47,3 +47,19 @@ GREEN: SheetContent рисует крестик как QuickActionSheet/SheetFal
 Живой замер, Playwright 390x844 (innerWidth из страницы = 390), свой web :5178 + API :3073, пользователь task073-sheets@example.com. До: все семь шитов (MarkField, ManualRate, LinkAccount, AccountsFilter, Avatar, Period, Valuation) — крестик 28x28, иконка 16x16, top 13 / right 12. После: 44x44, иконка 20x20, top 13 / right 8, скругление и цвет как у QuickActionSheet (у него 44x44, 20x20, top 12 / right 8: лишний 1px у SheetContent — его border-t). Координаты и размеры текста заголовков до/после совпадают у всех семи. Между заголовком и крестиком больше 200px. Хит-тест центра и четырёх краёв круга попадает в крестик. Тап по краю (20px от центра, вне старых 28px) закрывает шит, фокус возвращается на триггер; с клавиатуры видно кольцо 2px solid, Enter закрывает.
 ux-patterns: pattern_advisor -> modal; get_pattern(modal, Accessibility) — Escape закрывает, Tab заперт внутри, Enter/Space активирует, фокус возвращается на триггер: всё это даёт reka, правка не трогает, возврат фокуса и Enter проверены вживую. check_accessibility и review_code по разметке крестика замечаний не дали. Взял из этого: имя крестика оставлено sr-only текстом (как было), иконка aria-hidden, type=button.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T15:37:33Z
+
+---
+
+Вне критериев TASK-073, не чинил:
+1) В четырёх шитах на SheetHeader (ManualRateSheet, LinkAccountSheet, PeriodSheet, ValuationSheet) строка заголовка ниже центра крестика: центр заголовка 48px от верха панели, центр крестика 35px (до правки было 27px, так что разрыв уменьшился с 21 до 13px). Причина — свой p-4 у SheetHeader поверх gap-4 панели; у QuickActionSheet, AvatarSheet, AccountsFilterSheet и MarkField заголовок на 31–32px. Чинить нужно в шапках этих шитов, а заголовки по условию задачи двигать было нельзя.
+2) Крестик SheetContent на 1px ниже, чем у QuickActionSheet (13 против 12px): у нижней панели SheetContent есть border-t. На глаз не видно.
+3) Порядок Tab отличается: в QuickActionSheet крестик стоит в шапке и идёт первым, в шитах на SheetContent он последний в DOM. Так было и раньше.
+
+---
+<!-- COMMENTS:END -->
