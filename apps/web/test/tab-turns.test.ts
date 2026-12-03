@@ -3,8 +3,10 @@ import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-quer
 import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import {
+  DELETE_BALANCE_KEY,
   EDIT_BALANCE_KEY,
   RECORD_BALANCE_KEY,
+  type DeleteBalanceVars,
   type EditBalanceVars,
 } from '../src/modules/accounts/offline.js';
 import {
@@ -403,6 +405,28 @@ describe('tabs open on one device send each parked write once, in the order it w
     expect(sent.map(({ method, path, body }) => [method, path, body])).toEqual([
       ['PATCH', `/balances/${ENTRY_ID}`, { amount: '150' }],
       ['PATCH', `/balances/${ENTRY_ID}`, { amount: '160' }],
+    ]);
+  });
+
+  it('sends a correction and a deletion of one entry from two tabs in the order they were made', async () => {
+    const b = await openTab('b');
+    const a = await openTab('a');
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    const deletion: DeleteBalanceVars = {
+      ownerId: OWNER,
+      accountId: ACCOUNT_ID,
+      entryId: ENTRY_ID,
+    };
+    void write(b.qc, DELETE_BALANCE_KEY, deletion);
+    await settle();
+
+    await goOnline();
+
+    expect(sent.map(({ tab, method, path }) => [tab, method, path])).toEqual([
+      ['a', 'PATCH', `/balances/${ENTRY_ID}`],
+      ['b', 'DELETE', `/balances/${ENTRY_ID}`],
     ]);
   });
 
