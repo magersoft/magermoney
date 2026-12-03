@@ -1,0 +1,514 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-query';
+import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
+import { registerOfflineWrites } from '../src/app/offline-writes.js';
+import { ACCOUNTS_KEY, RECORD_BALANCE_KEY } from '../src/modules/accounts/offline.js';
+import { CACHE_OWNER_KEY, claimCache } from '../src/shared/api/cache-owner.js';
+import type { ApiClient } from '../src/shared/api/client.js';
+import { SessionMutationCache } from '../src/shared/api/session-hold.js';
+import { PENDING_IDS_KEY, rememberSentId } from '../src/shared/api/pending-ids.js';
+import {
+  dismissUnsaved,
+  UNSAVED_KEY,
+  unsavedWrites,
+  type UnsavedWrite,
+} from '../src/shared/api/unsaved-writes.js';
+
+/**
+ * IndexedDB as every tab on the device sees it: one store, one string per key.
+ * Each call is a transaction, and they run one at a time, as IndexedDB runs
+ * the readwrite transactions on one store whichever tab opened them. `update`
+ * reads and writes in one transaction; `get` followed by `set` is two, and
+ * another tab's can run in between.
+ */
+const idb = vi.hoisted(() => {
+  const data = new Map<string, string>();
+  let queue: Promise<unknown> = Promise.resolve();
+  const transaction = <T>(step: () => T): Promise<T> => {
+    const done = queue.then(step);
+    queue = done.catch(() => undefined);
+    return done;
+  };
+  /** Holds every transaction asked for from now on until the returned function is called: IndexedDB is busy. */
+  const busy = (): (() => void) => {
+    let free!: () => void;
+    const freed = new Promise<void>((resolve) => {
+      free = resolve;
+    });
+    queue = queue.then(() => freed);
+    return free;
+  };
+  return { data, transaction, busy };
+});
+vi.mock('idb-keyval', () => ({
+  get: (key: string) => idb.transaction(() => idb.data.get(key)),
+  set: (key: string, value: string) =>
+    idb.transaction(() => {
+      idb.data.set(key, value);
+    }),
+  update: (key: string, updater: (stored: string | undefined) => string) =>
+    idb.transaction(() => {
+      idb.data.set(key, updater(idb.data.get(key)));
+    }),
+  del: (key: string) =>
+    idb.transaction(() => {
+      idb.data.delete(key);
+    }),
+}));
+
+const { createPersister, defaultQueryOptions, persistOptions } =
+  await import('../src/app/query.js');
+
+/** Where the cache is kept; devices already have it there. */
+const STORAGE_KEY = 'REACT_QUERY_OFFLINE_CACHE';
+const SECOND = 1000;
+
+const OWNER = '99999999-9999-4999-8999-999999999999';
+const SOMEONE_ELSE = '88888888-8888-4888-8888-888888888888';
+const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111';
+const ENTRY_ID = '44444444-4444-4444-8444-444444444444';
+
+const balance = (amount: string, idempotencyKey: string, ownerId = OWNER) => ({
+  ownerId,
+  id: ACCOUNT_ID,
+  input: { amount, recordedAt: '2026-12-01T09:30:00.000Z' },
+  idempotencyKey,
+});
+const balanceInA = balance('120', '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f');
+const balanceInB = balance('130', '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d');
+const account = { id: ACCOUNT_ID, name: 'Alfa', balance: '100', currency: 'RUB' };
+const entryDto = {
+  id: ENTRY_ID,
+  accountId: ACCOUNT_ID,
+  amount: '120',
+  recordedAt: '2026-12-01T09:30:00.000Z',
+  origin: 'manual',
+  transferId: null,
+  inflowId: null,
+  note: null,
+};
+const refused = (id: string, refusedAt: number, ownerId = OWNER): UnsavedWrite => ({
+  id,
+  mutationKey: RECORD_BALANCE_KEY,
+  variables: balance('140', `${id}-key`, ownerId),
+  status: 404,
+  code: 'NOT_FOUND',
+  madeAt: 1,
+  refusedAt,
+});
+
+/** The device's connection, shared by its tabs: none, until a test brings it back. */
+const network = { online: false };
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const api: ApiClient = {
+  fetch: async (_path, init) => {
+    if (!network.online) throw new TypeError('Failed to fetch');
+    return init?.method === 'POST' ? json(entryDto, 201) : json([]);
+  },
+};
+
+interface Tab {
+  qc: QueryClient;
+  /** The tab is closed: what it held in memory is gone, and it saves nothing more. */
+  close(): void;
+}
+const open: Tab[] = [];
+
+/**
+ * A tab of the app: its own client, its own persister over the one IndexedDB,
+ * restored and claimed for whoever it follows as the app does it. Its writes
+ * pause as soon as they find no network, or nobody signed in.
+ */
+async function openTab(owner: string | null = OWNER): Promise<Tab> {
+  const qc = new QueryClient({
+    defaultOptions: {
+      ...defaultQueryOptions,
+      mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },
+    },
+    mutationCache: new SessionMutationCache().holdWhileSignedOut(() => owner !== null),
+  });
+  qc.mount();
+  registerOfflineWrites(qc, api, () => owner);
+  const [stop, restored] = persistQueryClient(persistOptions(qc, createPersister()));
+  await restored;
+  if (owner !== null) claimCache(qc, owner);
+  await settle();
+  const tab: Tab = {
+    qc,
+    close() {
+      stop();
+      qc.unmount();
+      qc.clear();
+      open.splice(open.indexOf(tab), 1);
+    },
+  };
+  open.push(tab);
+  return tab;
+}
+
+/** Lets what is due now happen — promises, zero timeouts — without moving the clock. */
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await vi.advanceTimersByTimeAsync(0);
+};
+
+const write = (qc: QueryClient, key: MutationKey, vars: unknown) =>
+  qc
+    .getMutationCache()
+    .build(qc, { mutationKey: key })
+    .execute(vars)
+    .catch(() => undefined);
+
+const parkedIn = (qc: QueryClient) =>
+  qc
+    .getMutationCache()
+    .getAll()
+    .map((m) => m.state.variables);
+
+/** What IndexedDB holds right now, read back the way the persister would. */
+const stored = (): PersistedClient | undefined => {
+  const raw = idb.data.get(STORAGE_KEY);
+  return raw === undefined ? undefined : (JSON.parse(raw) as PersistedClient);
+};
+const storedWrites = () => stored()?.clientState.mutations.map((m) => m.state.variables) ?? [];
+const storedQuery = (key: readonly unknown[]) =>
+  stored()?.clientState.queries.find(
+    ({ queryKey }) => JSON.stringify(queryKey) === JSON.stringify(key),
+  )?.state.data;
+
+let now = Date.UTC(2026, 11, 3, 9);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  now += 3_600_000;
+  vi.setSystemTime(now);
+  idb.data.clear();
+  network.online = false;
+  onlineManager.setOnline(false);
+});
+
+afterEach(async () => {
+  for (const tab of [...open]) tab.close();
+  network.online = true;
+  onlineManager.setOnline(true);
+  await vi.advanceTimersByTimeAsync(10 * SECOND);
+  vi.useRealTimers();
+});
+
+describe('two tabs open on one device', () => {
+  it('keeps a write parked in one tab when the other tab saves its cache', async () => {
+    const a = await openTab();
+    const b = await openTab();
+
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    expect(storedWrites()).toEqual([balanceInA]);
+
+    // An answer arrives in the other tab, and it saves its cache a second later.
+    b.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(storedQuery(ACCOUNTS_KEY)).toEqual([account]);
+
+    a.close();
+    const next = await openTab();
+    expect(parkedIn(next.qc)).toEqual([balanceInA]);
+  });
+
+  it('keeps the writes parked in both tabs, in the order they were made', async () => {
+    const a = await openTab();
+    const b = await openTab();
+
+    void write(b.qc, RECORD_BALANCE_KEY, balanceInB);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+
+    a.close();
+    b.close();
+    const next = await openTab();
+    expect(parkedIn(next.qc)).toEqual([balanceInB, balanceInA]);
+  });
+
+  it('keeps the writes of two tabs that save at the same moment', async () => {
+    const a = await openTab();
+    const b = await openTab();
+
+    // Both have just saved, so a save with nothing new in it waits out the second.
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    for (const tab of [a, b]) tab.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await settle();
+    // Both saves are asked for before either has read what is stored.
+    const free = idb.busy();
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    void write(b.qc, RECORD_BALANCE_KEY, balanceInB);
+    const parked = (qc: QueryClient) => qc.getMutationCache().getAll()[0]?.state.isPaused;
+    for (let i = 0; i < 50 && !(parked(a.qc) && parked(b.qc)); i++) await settle();
+    expect([parked(a.qc), parked(b.qc)]).toEqual([true, true]);
+    await settle();
+    free();
+    await settle();
+
+    expect(storedWrites()).toHaveLength(2);
+    expect(storedWrites()).toEqual(expect.arrayContaining([balanceInA, balanceInB]));
+  });
+
+  it('keeps the unsaved list and the pending ids of one tab when the other saves', async () => {
+    const a = await openTab();
+    const b = await openTab();
+    const inA = refused('wa', 2);
+    const inB = refused('wb', 1);
+
+    a.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [inA]);
+    rememberSentId(a.qc, 'pending-x', 'sent-x');
+    await settle();
+    b.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [inB]);
+    await settle();
+    // The tab whose entry is newer saves last.
+    a.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await vi.advanceTimersByTimeAsync(SECOND);
+
+    a.close();
+    b.close();
+    const next = await openTab();
+    // Oldest refusal first, as the list keeps them.
+    expect(unsavedWrites(next.qc)).toEqual([inB, inA]);
+    expect(next.qc.getQueryData(PENDING_IDS_KEY)).toEqual({ 'pending-x': 'sent-x' });
+  });
+
+  it('lets a write go once its tab has sent it, though the other tab kept it stored', async () => {
+    const a = await openTab();
+    const b = await openTab();
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    b.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(storedWrites()).toEqual([balanceInA]);
+
+    network.online = true;
+    onlineManager.setOnline(true);
+    await settle();
+    expect(parkedIn(a.qc)).toEqual([balanceInA]);
+    expect(a.qc.getMutationCache().getAll()[0]?.state.status).toBe('success');
+
+    expect(storedWrites()).toEqual([]);
+  });
+
+  it('lets a write go once a tab that restored it has sent it', async () => {
+    const b = await openTab();
+    const before = await openTab();
+    void write(before.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    before.close();
+    const a = await openTab();
+    expect(parkedIn(a.qc)).toEqual([balanceInA]);
+    const inB = refused('wb', 1);
+    b.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [inB]);
+    await settle();
+
+    network.online = true;
+    onlineManager.setOnline(true);
+    await settle();
+    expect(a.qc.getMutationCache().getAll()[0]?.state.status).toBe('success');
+
+    expect(storedWrites()).toEqual([]);
+    expect(storedQuery(UNSAVED_KEY)).toEqual([inB]);
+  });
+
+  it('lets an unsaved write go once its tab removed it, though the other tab kept it stored', async () => {
+    const a = await openTab();
+    const b = await openTab();
+    const inA = refused('wa', 2);
+    a.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [inA]);
+    await settle();
+    b.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(storedQuery(UNSAVED_KEY)).toEqual([inA]);
+
+    dismissUnsaved(a.qc, inA.id);
+    await settle();
+
+    expect(storedQuery(UNSAVED_KEY)).toEqual([]);
+  });
+
+  it("does not keep another person's writes, unsaved list or pending ids", async () => {
+    const a = await openTab();
+    const b = await openTab();
+    const theirs = await openTab(SOMEONE_ELSE);
+    void write(
+      theirs.qc,
+      RECORD_BALANCE_KEY,
+      balance('500', 'c0ffee00-0000-4000-8000-000000000001', SOMEONE_ELSE),
+    );
+    theirs.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [refused('wx', 1, SOMEONE_ELSE)]);
+    rememberSentId(theirs.qc, 'pending-y', 'sent-y');
+    await settle();
+
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    const inB = refused('wb', 2);
+    b.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [inB]);
+    await settle();
+
+    for (const tab of [theirs, a, b]) tab.close();
+    const next = await openTab();
+    expect(parkedIn(next.qc)).toEqual([balanceInA]);
+    expect(unsavedWrites(next.qc)).toEqual([inB]);
+    expect(next.qc.getQueryData(PENDING_IDS_KEY)).toBeUndefined();
+    expect(next.qc.getQueryData(CACHE_OWNER_KEY)).toBe(OWNER);
+  });
+
+  it("adds to the stored person's cache from a tab that follows nobody, and drops nothing", async () => {
+    const signedOut = await openTab(null);
+    const a = await openTab();
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    // The person's write, held there while nobody is signed in in that tab.
+    expect(signedOut.qc.getQueryData(CACHE_OWNER_KEY)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(10);
+    void write(signedOut.qc, RECORD_BALANCE_KEY, balanceInB);
+    // And one of someone else's, whose session ended there.
+    void write(
+      signedOut.qc,
+      RECORD_BALANCE_KEY,
+      balance('500', 'c0ffee00-0000-4000-8000-000000000002', SOMEONE_ELSE),
+    );
+    await settle();
+    expect(
+      signedOut.qc
+        .getMutationCache()
+        .getAll()
+        .map((m) => m.state.isPaused),
+    ).toEqual([true, true]);
+
+    expect(storedWrites()).toEqual([balanceInA, balanceInB]);
+    expect(storedQuery(CACHE_OWNER_KEY)).toBe(OWNER);
+
+    // The same goes for the unsaved writes it keeps for their owners.
+    const mine = refused('wm', 1);
+    signedOut.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [mine, refused('wx', 2, SOMEONE_ELSE)]);
+    await settle();
+    expect(storedQuery(UNSAVED_KEY)).toEqual([mine]);
+  });
+
+  it('keeps everything when neither the tab nor the stored cache says whose it is', async () => {
+    const a = await openTab(null);
+    const b = await openTab(null);
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    expect(storedWrites()).toEqual([balanceInA]);
+
+    b.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await settle();
+    expect(storedQuery(ACCOUNTS_KEY)).toEqual([account]);
+
+    expect(storedWrites()).toEqual([balanceInA]);
+  });
+
+  it("does not hand another person's pending ids to whoever signs in next", async () => {
+    const signedOut = await openTab(null);
+    const theirs = await openTab(SOMEONE_ELSE);
+    void write(
+      theirs.qc,
+      RECORD_BALANCE_KEY,
+      balance('500', 'c0ffee00-0000-4000-8000-000000000001', SOMEONE_ELSE),
+    );
+    rememberSentId(theirs.qc, 'pending-y', 'sent-y');
+    await settle();
+    // The tab that follows nobody saves; then the person signs in in a new one.
+    signedOut.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(storedQuery(ACCOUNTS_KEY)).toBeDefined();
+    theirs.close();
+    signedOut.close();
+    const next = await openTab();
+    expect(parkedIn(next.qc)).toEqual([]);
+    expect(next.qc.getQueryData(PENDING_IDS_KEY)).toBeUndefined();
+  });
+
+  it.each([
+    ['has no state', { mutationKey: RECORD_BALANCE_KEY }],
+    ['is null', null],
+  ])('restores the writes it can read when one stored write %s', async (_what, unreadable) => {
+    const before = await openTab();
+    void write(before.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    before.close();
+    const cache = stored()!;
+    cache.clientState.mutations.push(unreadable as never);
+    idb.data.set(STORAGE_KEY, JSON.stringify(cache));
+
+    const a = await openTab();
+
+    expect(parkedIn(a.qc)).toEqual([balanceInA]);
+  });
+
+  it('restores what it can read when one stored query is not one', async () => {
+    const before = await openTab();
+    void write(before.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    before.close();
+    const cache = stored()!;
+    cache.clientState.queries.push(null as never);
+    idb.data.set(STORAGE_KEY, JSON.stringify(cache));
+
+    const a = await openTab();
+
+    expect(parkedIn(a.qc)).toEqual([balanceInA]);
+    expect(a.qc.getQueryData(CACHE_OWNER_KEY)).toBe(OWNER);
+  });
+
+  it("keeps the other tab's writes it can read when one stored write has no state", async () => {
+    const a = await openTab();
+    const b = await openTab();
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    const cache = stored()!;
+    cache.clientState.mutations.push({ mutationKey: RECORD_BALANCE_KEY } as never);
+    idb.data.set(STORAGE_KEY, JSON.stringify(cache));
+
+    b.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(storedQuery(ACCOUNTS_KEY)).toEqual([account]);
+
+    expect(storedWrites()).toEqual([balanceInA]);
+  });
+
+  it('saves its writes after opening on a stored value it cannot read', async () => {
+    const buster = persistOptions(new QueryClient()).buster;
+    idb.data.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        timestamp: Date.now(),
+        buster,
+        clientState: { mutations: {}, queries: [] },
+      }),
+    );
+    const a = await openTab();
+
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+
+    expect(storedWrites()).toEqual([balanceInA]);
+  });
+
+  it.each([
+    ['is not JSON', 'not json'],
+    ['is not a cache', '{}'],
+    [
+      'holds a cache of another shape',
+      JSON.stringify({ clientState: { mutations: {}, queries: [] } }),
+    ],
+    [
+      'holds writes of another shape',
+      JSON.stringify({ clientState: { mutations: [null], queries: [] } }),
+    ],
+  ])('replaces a stored value that %s with its own cache', async (_what, value) => {
+    const a = await openTab();
+    idb.data.set(STORAGE_KEY, value);
+
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+
+    expect(storedWrites()).toEqual([balanceInA]);
+  });
+});

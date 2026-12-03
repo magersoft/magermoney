@@ -3,15 +3,15 @@ import {
   persistQueryClient,
   type PersistQueryClientOptions,
 } from '@tanstack/query-persist-client-core';
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import { del, get, set } from 'idb-keyval';
+import { del, get, update } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
+import { sharedWithOtherTabs } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
-import { flushWhenLeaving, savePromptly } from '@/shared/api/prompt-saves';
+import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/api/prompt-saves';
 import { SessionMutationCache } from '@/shared/api/session-hold';
 import { setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
@@ -78,21 +78,26 @@ queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
  * parked offline (`acrossReleases`). A parked write and the queue's own
  * bookkeeping are written the moment they change, and whatever is still
  * waiting when the page is hidden (`savePromptly`, `flushWhenLeaving`).
+ *
+ * One per tab. The tabs open on the device share one copy, and each save keeps
+ * what only the others had parked in it (`sharedWithOtherTabs`).
  */
-export const persister = savePromptly(
-  acrossReleases(
-    createAsyncStoragePersister({
-      storage: {
-        getItem: async (key) => (await get<string>(key)) ?? null,
-        setItem: (key, value) => set(key, value),
-        removeItem: (key) => del(key),
-      },
-      throttleTime: 0,
-    }),
-    { release: __APP_VERSION__, maxAge: PERSIST_MAX_AGE },
-  ),
-  SAVE_INTERVAL,
-);
+export function createPersister(): PromptPersister {
+  return savePromptly(
+    acrossReleases(
+      sharedWithOtherTabs({
+        get: (key) => get<string>(key),
+        update: (key, updater) => update<string>(key, updater),
+        del: (key) => del(key),
+      }),
+      { release: __APP_VERSION__, maxAge: PERSIST_MAX_AGE },
+    ),
+    SAVE_INTERVAL,
+  );
+}
+
+/** This tab's. */
+export const persister = createPersister();
 flushWhenLeaving(persister);
 
 /**
@@ -101,10 +106,13 @@ flushWhenLeaving(persister);
  * parked writes through by then, and dropped the answers of a cache too old to
  * trust; TanStack's own age limit would drop the writes with them, so it is off.
  */
-export function persistOptions(client: QueryClient): PersistQueryClientOptions {
+export function persistOptions(
+  client: QueryClient,
+  tab: PromptPersister = persister,
+): PersistQueryClientOptions {
   return {
     queryClient: client,
-    persister,
+    persister: tab,
     maxAge: Number.POSITIVE_INFINITY,
     buster: __APP_VERSION__,
   };

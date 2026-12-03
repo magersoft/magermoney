@@ -20,6 +20,7 @@ import { computed, inject } from 'vue';
 import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
 import { Toaster } from '@magermoney/ui';
+import { useScreenFocus } from '@/shared/layout/screen-focus';
 import { useTheme } from '@/app/theme';
 import AccountApp from '@/app/AccountApp.vue';
 import { SHOWN_ACCOUNT_KEY } from '@/app/follow-session';
@@ -35,6 +36,13 @@ const route = useRoute();
 
 const shown = inject(SHOWN_ACCOUNT_KEY, null);
 if (!shown) throw new Error('No shown account provided. Did startRouting run?');
+
+/*
+ * Focus follows the person to each new screen, the bare ones included: here,
+ * because this view outlives every screen and mounts after the first
+ * navigation has settled, so a cold start is left to the browser.
+ */
+useScreenFocus();
 
 const bare = computed(() => Boolean(route.meta.public));
 </script>
