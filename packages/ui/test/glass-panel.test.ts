@@ -78,8 +78,8 @@ const srgb = (colour: Oklch) =>
 const relativeLuminance = ([r, g, b]: [number, number, number]) =>
   0.2126 * decode(r) + 0.7152 * decode(g) + 0.0722 * decode(b);
 
-const ratio = (a: number, b: number) =>
-  Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 10) / 10;
+/** The WCAG ratio, unrounded: 4.49 is not 4.5. */
+const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /** The panel's fill painted at its own alpha over whatever lies beneath it. */
 const composite = (fill: string, backdrop: [number, number, number]) => {

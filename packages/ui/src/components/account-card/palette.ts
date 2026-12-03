@@ -78,8 +78,11 @@ const NO_DEEP_VERSION = { from: 40, to: 110 };
  * `test/tokens-contrast.test.ts` accepts, and that test, not this constant, is
  * what actually holds the line. Lowering the sheen lets this come down; raising
  * the sheen without raising this turns the test red, which is the point.
+ *
+ * 5.75 exact is the line the old 5.8 drew on a ratio rounded to a tenth, so
+ * the wheel did not move when the rounding went.
  */
-const BARE_TARGET = 5.8;
+const BARE_TARGET = 5.75;
 
 /** OKLCH → linear sRGB (Ottosson). Unclamped: out-of-gamut must stay visible. */
 function linearRgb({ l, c, h }: { l: number; c: number; h: number }): [number, number, number] {
@@ -118,12 +121,15 @@ const INK_LUMINANCE: Record<CardInk, number> = {
   dark: luminance({ l: 0.254, c: 0.026, h: 284 }),
 };
 
-/** Contrast of an ink against a background luminance, rounded the way WCAG compares. */
+/**
+ * Contrast of an ink against a background luminance, unrounded. WCAG compares
+ * the ratio itself — 4.49 is not 4.5 — so nothing here rounds it first.
+ */
 export function contrastOn(ink: CardInk, backgroundLuminance: number): number {
   const a = INK_LUMINANCE[ink];
   const lighter = Math.max(a, backgroundLuminance);
   const darker = Math.min(a, backgroundLuminance);
-  return Math.round(((lighter + 0.05) / (darker + 0.05)) * 10) / 10;
+  return (lighter + 0.05) / (darker + 0.05);
 }
 
 /** The most chroma sRGB can hold at this lightness and hue. */
@@ -195,7 +201,7 @@ export const ACCOUNT_COLORWAY_FILLS = {
   orange: { l: 0.72, c: 0.19, h: 50, ink: 'dark' }, //   #fe7802
   amber: { l: 0.84, c: 0.172, h: 85, ink: 'dark' }, //   #fdc001
   green: { l: 0.5, c: 0.157, h: 145, ink: 'light' }, //  #01791e
-  teal: { l: 0.51, c: 0.086, h: 200, ink: 'light' }, //  #037579
+  teal: { l: 0.506, c: 0.086, h: 200, ink: 'light' }, // #007378
   blue: { l: 0.52, c: 0.171, h: 255, ink: 'light' }, //  #0067c8
   violet: { l: 0.55, c: 0.293, h: 300, ink: 'light' }, //#9202fd
   pink: { l: 0.58, c: 0.242, h: 350, ink: 'light' }, //  #d7008e
