@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:07:06Z'
-updated_date: '2026-12-03T20:13:27Z'
+updated_date: '2026-12-03T20:13:30Z'
 labels:
   - web
   - offline
@@ -50,6 +50,8 @@ GREEN: queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Infinity }) в app/qu
 
 ux-patterns: задача не трогает UI (только настройка кэша), паттерн не применим; /frontend-design, /impeccable, /animate, /humanize-text не нужны по той же причине.
 Точно так же проверка не применима к фоновому stderr в AssetsSegment/SavingsPage при полном прогоне: «Failed to fetch dynamically imported module». Без правки и без нового теста он тоже есть (112 файлов, 856 тестов, все зелёные), так что к задаче он не относится.
+
+Проверено: test/offline-state-lifetime.test.ts 9/9. Без строки setQueryDefaults 7 красных; агент money-invariants независимо повторил эту мутацию и получил те же 7. bunx turbo run lint typecheck test --filter=@magermoney/web: 4/4 задачи, 113 файлов, 865 тестов. money-invariants: нарушений нет, все пути удаления (claimCache, sign-out) работают напрямую и от gcTime не зависят; в логах сумм, email и токенов нет. Коммит 048e5e1.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
@@ -64,3 +66,17 @@ created: 2026-12-03T20:12:15Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Служебные записи офлайн-очереди (pending ids, владелец кэша, список несохранённых) больше не пропадают из вкладки, открытой дольше gcTime.
+
+- Причина: у запросов под ['offline'] нет подписчиков, поэтому TanStack удалял их через gcTime (неделя) после создания или гидрации. Следующее сохранение уносило их из IndexedDB, после чего claimCache считал кэш ничьим, а правка, стоящая за create, теряла pending id.
+- Исправление: в app/query.ts сразу после new QueryClient добавлена строка queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Infinity }). По исходнику query-core 5.102.8 дефолты по префиксу ключа попадают в конструктор Query и при setQueryData, и при hydrate; Infinity не ставит таймер сборки. Регистрация стоит до восстановления, потому что updateGcTime берёт максимум.
+- Явный выход (queryClient.clear) и claimCache другим пользователем по-прежнему их убирают (ADR 0011): удаляют напрямую, без сборщика.
+- ADR 0013, Consequences: одна строка.
+- Тест: test/offline-state-lifetime.test.ts, синглтон queryClient, фейковые таймеры, gcTime + 1 мс; три ключа × (записаны во вкладке | восстановлены с устройства) плюс позитивный контроль на обычном ответе и ADR 0011 после долгой вкладки. На старом коде 7 из 9 красные.
+- Проверено: lint, typecheck, test apps/web зелёные (865 тестов), money-invariants без нарушений.
+- Риски: держать эти три записи в памяти без ограничения дёшево, они небольшие. Шум stderr в AssetsSegment/SavingsPage был и до правки, вынесен в комментарий.
+<!-- SECTION:FINAL_SUMMARY:END -->
