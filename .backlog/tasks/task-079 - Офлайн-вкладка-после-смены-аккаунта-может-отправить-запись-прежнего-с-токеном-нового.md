@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:35:59Z'
-updated_date: '2026-12-03T19:47:57Z'
+updated_date: '2026-12-03T19:54:16Z'
 labels:
   - web
   - offline
@@ -51,4 +51,13 @@ ordinal: 77000
 
 <!-- SECTION:NOTES:BEGIN -->
 Координатор разрешил править modules/auth (вариант 1): только getAccessToken в application/use-session.ts и новый метод follow в infrastructure/session-store.ts, обработчики SIGNED_OUT и onSignOutElsewhere не трогать (зона TASK-081). Пустую сессию, которую getSession вернул с ошибкой обновления, вкладка не принимает, это закреплено тестом. Кто сдаёт вторым из TASK-079 и TASK-081, тот мержит main и разрешает конфликт.
+
+Ход работы.
+- RED: test/frozen-tab.test.ts. Вкладка помнит A, на устройстве сессия B, событие SDK вкладке не доставлено, повторы идут подряд. До исправления запись A ушла с токеном B (запрос с as=B). При пустой сессии на устройстве та же запись трижды ушла без токена (401) и упала, хотя должна была ждать.
+- client.ts: sendAs(client, ownerId) и проверка sub из JWT сразу после getToken; при несовпадении OwnerNotSignedInError до fetch. isSessionLost считает её потерей сессии. 11 зарегистрированных записей в mutation-defaults (accounts, transfers, income, profile) идут через sendAs.
+- auth: getAccessToken передаёт прочитанную сессию в store.follow. Пустую сессию, которая пришла с ошибкой обновления, вкладка не принимает (тест).
+- session-hold: canRun не пускает запись, которую кэш уже убрал. Второй RED это подтвердил: без проверки убранная claimCache запись A повторялась, падала с ForeignWriteError, и её onError возвращал счета A в кэш B.
+- Проверка мутациями. Транспорт без проверки sub: красные 7 тестов. follow без условия на error: красный тест обновления. mutation-defaults из main без sendAs: красные все 11 ключей из fixtures/parked-writes.json (по одному тесту на ключ, плюс положительный контроль: с токеном владельца каждая запись уходит под ним).
+- ADR 0014. Комментарий assertOwner исправлен: он обещал «не ехать под чужим токеном», а на деле сравнивал с пользователем вкладки.
+- UI не менялся. Тексты интерфейса и locales не менялись, так что ux-patterns, /impeccable, /frontend-design и /humanize-text здесь не нужны.
 <!-- SECTION:NOTES:END -->
