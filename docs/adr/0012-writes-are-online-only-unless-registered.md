@@ -20,8 +20,9 @@ Decided by the owner on 2026-12-03:
 
 - **Online-only by default.** The client's mutation defaults are
   `networkMode: 'always'` with `retryWhileOnline`: a lost request is retried
-  while there is a connection, and with none the write fails at once. It is
-  never paused, so it is never stored on the device.
+  while there is a connection, and with none the write fails at once. A 401
+  fails it at once too: only queue writes wait for a session (ADR 0011). It
+  is never paused, so it is never stored on the device.
 - **Parking is opt-in.** Each registration in the offline queue spreads
   `PARKED_OFFLINE` (`offlineFirst` and `retryLostRequest`,
   `shared/api/offline-write.ts`). A write joins the queue only together with a
@@ -63,3 +64,7 @@ Decided by the owner on 2026-12-03:
   the same values again. A delete sent again may come back 404.
 - `isNetworkFailure` matches any `TypeError`, so a client bug that throws one
   also reads as "no connection".
+- `SessionMutationCache` (ADR 0011) still holds any write that starts while
+  nobody is signed in, registered or not. A screen that saves in that moment
+  parks a write with no code to restore it by; the screen itself is the
+  subject of the session-end work.

@@ -52,6 +52,15 @@ export function isNetworkFailure(error: unknown): boolean {
   return error instanceof TypeError;
 }
 
+/**
+ * True when the API turned the request away because it carried no valid
+ * session. Its authentication runs before anything else, so the request was
+ * never looked at: sending it again once there is a session writes it once.
+ */
+export function isSessionLost(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 /** What `parse` needs from a schema, so this file does not depend on a zod version. */
 export interface ResponseSchema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: Error };

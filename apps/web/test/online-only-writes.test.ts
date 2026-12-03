@@ -93,6 +93,24 @@ describe('a write with no offline registration', () => {
     expect(dehydrate(client).mutations).toEqual([]);
   }, 5000);
 
+  it('fails at once when the API turns it away for want of a session, instead of waiting for one', async () => {
+    // Waiting is a pause, and a paused write is stored: restored after a
+    // restart it has nothing to send it with. Queue writes wait (ADR 0011).
+    const client = newClient();
+    let attempts = 0;
+    const mutation = client.getMutationCache().build(client, {
+      mutationFn: async () => {
+        attempts += 1;
+        throw new ApiError(401, 'UNAUTHORIZED', 'Sign in required');
+      },
+    });
+    const settled = mutation.execute(undefined);
+
+    expect(await within(settled, 1500)).toBe('rejected');
+    expect(attempts).toBe(1);
+    expect(dehydrate(client).mutations).toEqual([]);
+  }, 5000);
+
   it('never retries an answer the server gave', async () => {
     const client = newClient();
     let attempts = 0;

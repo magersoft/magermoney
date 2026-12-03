@@ -5,8 +5,9 @@ import { registerSW } from 'virtual:pwa-register';
 import App from '@/app/App.vue';
 import { i18n } from '@/app/i18n';
 import { registerOfflineWrites } from '@/app/offline-writes';
-import { cacheRestored, clientPersister, queryClient, replayOfflineMutations } from '@/app/query';
+import { cacheRestored, clientPersister, queryClient } from '@/app/query';
 import { router } from '@/app/router';
+import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
 import { useSession } from '@/modules/auth';
 import { createApiClient } from '@/shared/api/client';
@@ -29,22 +30,22 @@ app.provide(OWNER_KEY, ownerId);
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
 app.use(VueQueryPlugin, { queryClient, clientPersister });
+/**
+ * The writes wait while nobody is signed in, and the cache is claimed for
+ * whoever signs in — kept if it was theirs, emptied of a previous account's
+ * otherwise — before their parked writes go out (ADR 0011).
+ */
+const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored);
 
 /**
  * The guard goes on before the router is installed — installing it is what
  * starts the first navigation — and the guard reads the stored session itself,
  * so a signed-in person is never bounced to sign-in on a cold start and an
  * anonymous one reaches sign-in instead of a home screen whose queries have
- * nothing to travel with. Mounting waits for the destination to settle.
+ * nothing to travel with. Mounting waits for the destination to settle, and
+ * for the restored cache to be claimed: a screen mounted before that could
+ * show the answers a lapsed session of another account left behind.
  */
-void startRouting(app, router, session).finally(() => {
+void Promise.all([startRouting(app, router, session), cacheClaimed]).finally(() => {
   app.mount('#app');
-  // Only now are both halves true: the persisted cache is back (paused
-  // mutations included) and the session is known, so a write made offline can
-  // go out with a token behind it.
-  void cacheRestored
-    .then(() => replayOfflineMutations(queryClient))
-    .catch((error: unknown) => {
-      console.error('Could not replay the writes made offline', error);
-    });
 });

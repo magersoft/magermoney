@@ -708,6 +708,12 @@
       "hint": "Today's rates, and your own rate for any date."
     },
     "signOut": "Sign out",
+    "signOutConfirm": {
+      "title": "Sign out and delete {n} entry? | Sign out and delete {n} entries?",
+      "body": "It's saved only on this device and hasn't reached the server yet. Once you sign out, it's gone. | They're saved only on this device and haven't reached the server yet. Once you sign out, they're gone.",
+      "stay": "Stay",
+      "confirm": "Sign out and delete"
+    },
     "saveFailed": "That did not save. Try again."
   },
   "auth": {

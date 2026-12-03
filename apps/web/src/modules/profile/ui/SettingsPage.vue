@@ -13,6 +13,14 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Input,
   Select,
@@ -30,6 +38,7 @@ import { THEMES, useTheme, type Theme } from '@/shared/theme';
 import { ApiError } from '@/shared/api/client';
 import { LOCALES, type Locale } from '../domain/profile';
 import { useProfile } from '../application/use-profile';
+import { useSignOut } from '../application/use-sign-out';
 import AvatarSheet from './AvatarSheet.vue';
 import ProfileAvatar from './ProfileAvatar.vue';
 
@@ -79,9 +88,30 @@ function saveLocale(next: Locale): void {
   if (next !== profile.value?.locale) void save({ locale: next });
 }
 
+/*
+ * Signing out clears the device. Writes that never reached the server go with
+ * it, so when there are any the person is asked first, with the way back as
+ * the default; when there are none, nothing stands in the way.
+ */
+const signing = useSignOut();
+const unsent = ref(0);
+const confirmSignOut = ref(false);
+const signingOut = ref(false);
+
+function askToSignOut(): void {
+  unsent.value = signing.unsent();
+  if (unsent.value > 0) confirmSignOut.value = true;
+  else void signOut();
+}
+
 async function signOut(): Promise<void> {
-  await session.signOut();
-  await router.push({ name: 'sign-in' });
+  signingOut.value = true;
+  try {
+    await signing.signOut();
+    await router.push({ name: 'sign-in' });
+  } finally {
+    signingOut.value = false;
+  }
 }
 </script>
 
@@ -262,10 +292,43 @@ async function signOut(): Promise<void> {
         </div>
 
         <div class="border-t border-border pt-6 md:pt-5">
-          <Button variant="outline" type="button" class="h-11" @click="signOut">
+          <Button
+            variant="outline"
+            type="button"
+            class="h-11"
+            :disabled="signingOut"
+            data-testid="settings-sign-out"
+            @click="askToSignOut"
+          >
             {{ t('settings.signOut') }}
           </Button>
         </div>
+
+        <AlertDialog v-model:open="confirmSignOut">
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {{ t('settings.signOutConfirm.title', { n: unsent }, unsent) }}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {{ t('settings.signOutConfirm.body', unsent) }}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel data-testid="settings-sign-out-cancel">
+                {{ t('settings.signOutConfirm.stay') }}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                :disabled="signingOut"
+                data-testid="settings-sign-out-confirm"
+                @click="signOut"
+              >
+                {{ t('settings.signOutConfirm.confirm') }}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </template>
   </section>

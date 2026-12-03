@@ -119,7 +119,7 @@ _Avoid_: Expenses (those are the planned recurring obligations)
 
 **Unsaved write**:
 A write the person made without a connection that the server refused when it was finally sent. The account might have been deleted meanwhile, or a newer balance might have arrived from another device. The device keeps it until the person retries it, puts it right in its own form (creates only), or removes it. A card above every screen counts these writes. Only the person who made a write sees it (ADR 0010).
-_Avoid_: Failed write, error, conflict. A write that is merely waiting for a connection is parked, not unsaved.
+_Avoid_: Failed write, error, conflict. A write that is merely waiting for a connection, or for its owner to sign in again after the session lapsed (ADR 0011), is parked, not unsaved.
 
 ### Views (not stored)
 

@@ -10,6 +10,7 @@ import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
+import { SessionMutationCache } from '@/shared/api/session-hold';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -24,10 +25,14 @@ export const PERSIST_MAX_AGE = WEEK_MS;
  * A mutation is retried only when the request never reached the API, and only
  * while there is a connection. With none, a write fails at once: the form that
  * made it is still open, says nothing was saved and keeps what was typed. Only
- * the writes registered for the offline queue wait for the connection instead
- * (`PARKED_OFFLINE`): theirs is the code a restored mutation can find. Any other
- * paused write would be stored, restored after a restart with nothing to send
- * it, and lost without a word (TASK-076).
+ * the writes registered for the offline queue wait instead (`PARKED_OFFLINE`),
+ * for the connection and, after a 401, for a session (ADR 0011): theirs is the
+ * code a restored mutation can find. Any other paused write would be stored,
+ * restored after a restart with nothing to send it, and lost without a word
+ * (ADR 0012). An answer the server gave about the write itself — 400, 409,
+ * 500 — is final and is never sent twice: a second `recordBalance` would be a
+ * second entry in the journal. While nobody is signed in,
+ * `SessionMutationCache` holds every write that starts, registered or not.
  *
  * A write restored from IndexedDB takes its code from the defaults registered
  * under its key. One parked by an earlier release under a key this release no
@@ -43,7 +48,11 @@ export const defaultQueryOptions: DefaultOptions = {
   },
 };
 
-export const queryClient = new QueryClient({ defaultOptions: defaultQueryOptions });
+/** Its writes wait for a session as they wait for a connection, once `bindCacheToSession` says where the session is. */
+export const queryClient = new QueryClient({
+  defaultOptions: defaultQueryOptions,
+  mutationCache: new SessionMutationCache(),
+});
 
 /**
  * The cache outlives the tab: IndexedDB, not memory, and not localStorage. It
@@ -92,8 +101,9 @@ export function clientPersister(client: QueryClient): [() => void, Promise<void>
 
 /**
  * Sends the writes that were made offline. A mutation restored from IndexedDB
- * is paused until something resumes it, and it must not be resumed before the
- * session is known: it would go out without a token and come back 401.
+ * is paused until something resumes it. `bindCacheToSession` calls this once
+ * the cache is back and claimed for someone signed in; resumed with nobody
+ * signed in, a write would only pause again.
  */
 export async function replayOfflineMutations(client: QueryClient): Promise<void> {
   await client.resumePausedMutations();
@@ -113,7 +123,9 @@ export async function replayOfflineMutations(client: QueryClient): Promise<void>
  * Mutations still waiting for a connection go with them (`clear` empties the
  * mutation cache too, and `sign-out-clears-caches` holds it to that): they were
  * made by the account that is leaving, and replaying them under the next
- * person's token would write their money into someone else's journal.
+ * person's token would write their money into someone else's journal. Only the
+ * person signing out runs this: a session that lapsed leaves them for their
+ * owner, and `claimCache` removes them if someone else signs in (ADR 0011).
  */
 onClearClientCaches(async () => {
   queryClient.clear();

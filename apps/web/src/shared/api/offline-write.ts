@@ -8,27 +8,31 @@ import {
   type Ref,
 } from 'vue';
 import { onlineManager, type MutationFunctionContext } from '@tanstack/vue-query';
-import { ApiError, isNetworkFailure } from './client';
+import { ApiError, isNetworkFailure, isSessionLost } from './client';
 
 /** One offline failure pauses; the few retries after that are for a flaky connection, not for a busy server. */
 const MUTATION_RETRIES = 3;
 
 /**
- * A write is sent again only when the request never reached the API. An answer
- * the server gave — 400, 409, 500 — is final and is never sent twice: a second
- * `recordBalance` would be a second entry in the journal.
+ * A write in the offline queue is sent again only when the API never looked at
+ * it: the request never reached it, or it was turned away for want of a
+ * session (401), and the write waits for one (ADR 0011). An answer the server
+ * gave about the write itself — 400, 409, 500 — is final and is never sent
+ * twice: a second `recordBalance` would be a second entry in the journal.
  */
 export function retryLostRequest(failureCount: number, error: unknown): boolean {
-  return isNetworkFailure(error) && failureCount < MUTATION_RETRIES;
+  return (isNetworkFailure(error) || isSessionLost(error)) && failureCount < MUTATION_RETRIES;
 }
 
 /**
- * The same, but only while there is a connection to send it on. With none, the
- * write fails there and then rather than waiting for one — what every write
- * not registered for the offline queue does (see `PARKED_OFFLINE`).
+ * Any other write is sent again only for a request that never arrived, and only
+ * while there is a connection to send it on. With none, or with no session, it
+ * fails there and then rather than waiting: waiting is a pause, a paused write
+ * is stored, and after a restart it has nothing to send it (ADR 0012, and see
+ * `PARKED_OFFLINE`).
  */
 export function retryWhileOnline(failureCount: number, error: unknown): boolean {
-  return retryLostRequest(failureCount, error) && onlineManager.isOnline();
+  return isNetworkFailure(error) && failureCount < MUTATION_RETRIES && onlineManager.isOnline();
 }
 
 /**
