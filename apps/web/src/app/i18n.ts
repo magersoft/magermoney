@@ -1,3 +1,4 @@
+import { watchEffect } from 'vue';
 import { createI18n } from 'vue-i18n';
 import en from '@/locales/en.json';
 import ru from '@/locales/ru.json';
@@ -23,4 +24,18 @@ export const i18n = createI18n({
   fallbackLocale: 'en',
   pluralRules: { ru: ruPlural },
   messages: { ru, en },
+});
+
+/**
+ * The page names its language in `<html lang>`, and a screen reader picks its
+ * voice by it: English read in a Russian voice is noise (WCAG 3.1.1).
+ *
+ * Bound here, to the one instance the app installs, so it is right before the
+ * first screen renders and moves in the same flush as the text whenever the
+ * language changes. Whoever changes the language writes the locale and nothing
+ * else; this is the only writer of `lang`. `index.html` carries the starting
+ * locale for the moment before this script runs, so the attribute never flips.
+ */
+watchEffect(() => {
+  document.documentElement.lang = i18n.global.locale.value;
 });

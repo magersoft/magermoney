@@ -5,12 +5,14 @@ import { createPinia, setActivePinia } from 'pinia';
 import { routerKey } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import { AVATAR_COLORS } from '@magermoney/domain';
+import { Select } from '@magermoney/ui';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
 import SettingsPage from '../src/modules/profile/ui/SettingsPage.vue';
+import { i18n as appI18n } from '../src/app/i18n.js';
 import { applyTheme, useTheme } from '../src/shared/theme';
 import { useSessionStore } from '../src/modules/auth';
 
@@ -276,7 +278,15 @@ describe('SettingsPage', () => {
       return { fetch, patches };
     }
 
-    function mountProfile(fetch: (path: string, init?: RequestInit) => Promise<Response>) {
+    function mountProfile(
+      fetch: (path: string, init?: RequestInit) => Promise<Response>,
+      i18n = createI18n({
+        legacy: false,
+        locale: 'en',
+        fallbackLocale: 'en',
+        messages: { ru, en },
+      }),
+    ) {
       const pinia = createPinia();
       setActivePinia(pinia);
       useSessionStore().user = { id: profile.id, email: 'vlad@example.com' };
@@ -293,7 +303,7 @@ describe('SettingsPage', () => {
                 }),
               },
             ],
-            createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { ru, en } }),
+            i18n,
           ],
           provide: { [API_KEY as unknown as string]: { fetch } },
           stubs: { RouterLink: RouterLinkStub },
@@ -311,6 +321,29 @@ describe('SettingsPage', () => {
 
     afterEach(() => {
       document.body.innerHTML = '';
+    });
+
+    /*
+     * A screen reader picks its voice by the page's `lang`, so the language the
+     * person reads has to reach it. Mounted with the app's own i18n, because the
+     * page's `lang` follows that instance and no other.
+     */
+    it('puts the language it applies into the page’s lang, from the profile and from the switch', async () => {
+      const w = mountProfile(server().fetch, appI18n);
+      await flushPromises();
+      // The stored profile reads English: the screen moves the interface there.
+      expect(appI18n.global.locale.value).toBe('en');
+      expect(document.documentElement.lang).toBe('en');
+
+      const language = w
+        .findAllComponents(Select)
+        .find((s) => s.find('[aria-labelledby="language-label"]').exists());
+      if (!language) throw new Error('no language switch on the screen');
+      language.vm.$emit('update:modelValue', 'ru');
+      await flushPromises();
+
+      expect(appI18n.global.locale.value).toBe('ru');
+      expect(document.documentElement.lang).toBe('ru');
     });
 
     it('comes first, with the disc, the name and the e-mail of the session', async () => {
