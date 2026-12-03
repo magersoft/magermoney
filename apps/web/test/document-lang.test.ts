@@ -38,9 +38,11 @@ describe('the page language', () => {
   /*
    * Before the script runs, the page has only what index.html says. If that
    * differed from the starting locale, a screen reader on a slow connection
-   * would hear the first words in one voice and the rest in another.
+   * would hear the first words in one voice and the rest in another. A device
+   * that remembers another language moves `lang` as this module loads, while
+   * the page is still empty (`remembered-language.test.ts`).
    */
-  it('starts where index.html already stands, so it never flips on load', () => {
+  it('starts where index.html already stands when the device remembers nothing', () => {
     expect(/<html lang="([^"]+)">/.exec(page)?.[1]).toBe(starting);
   });
 });
