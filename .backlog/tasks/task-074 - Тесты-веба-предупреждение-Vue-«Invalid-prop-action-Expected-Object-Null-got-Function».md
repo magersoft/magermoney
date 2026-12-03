@@ -3,9 +3,11 @@ id: TASK-074
 title: >-
   Тесты веба: предупреждение Vue «Invalid prop action: Expected Object | Null,
   got Function»
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T15:41:36Z'
+updated_date: '2026-12-03T15:42:23Z'
 labels:
   - web
   - testing
