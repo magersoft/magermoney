@@ -25,10 +25,11 @@ const delegatedProps = reactiveOmit(props, 'class', 'variant', 'size');
 </script>
 
 <template>
+  <!-- 44px under a finger, as the dialog's other button; see AlertDialogAction. -->
   <AlertDialogCancel
     data-slot="alert-dialog-cancel"
     v-bind="delegatedProps"
-    :class="cn('', buttonVariants({ variant, size }), props.class)"
+    :class="cn('pointer-coarse:min-h-11', buttonVariants({ variant, size }), props.class)"
   >
     <slot />
   </AlertDialogCancel>
