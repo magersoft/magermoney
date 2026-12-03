@@ -88,6 +88,16 @@ describe('an unsaved write, as the list tells it', () => {
     expect(describeUnsaved(lost, lookups)).toMatchObject({ canRetry: true, fix: null });
   });
 
+  it('offers both sending again and the form for a write that waited too long: the person checks the journal first', () => {
+    // The server has forgotten its key, so neither way is protected from a
+    // second row; the copy says so, and the person decides.
+    const stale = { ...recordBalance(ALFA), status: null, code: 'expired' };
+    expect(describeUnsaved(stale, lookups)).toMatchObject({
+      canRetry: true,
+      fix: { form: 'balance', accountId: ALFA },
+    });
+  });
+
   it('opens the form only with what the form takes, and not with what fails its contract', () => {
     const extra = unsaved(['accounts', 'record-balance'], {
       ownerId: OWNER,
@@ -257,6 +267,7 @@ describe('an unsaved write, as the list tells it', () => {
     ['NOT_FOUND', 404, 'unsaved.reason.notFound'],
     ['unsent_row', null, 'unsaved.reason.unsentRow'],
     ['network', null, 'unsaved.reason.network'],
+    ['expired', null, 'unsaved.reason.expired'],
     ['VALIDATION', 400, 'unsaved.reason.refused'],
     ['unknown', null, 'unsaved.reason.refused'],
   ])('words the reason %s in the screen’s own words', (code, status, reasonKey) => {

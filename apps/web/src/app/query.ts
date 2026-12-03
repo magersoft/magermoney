@@ -13,6 +13,7 @@ import { isNetworkFailure, isSessionLost } from '@/shared/api/client';
 import { refuseUnknownWrite } from '@/shared/api/offline-write';
 import { flushWhenLeaving, savePromptly } from '@/shared/api/prompt-saves';
 import { SessionMutationCache } from '@/shared/api/session-hold';
+import { setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -124,9 +125,12 @@ export function clientPersister(client: QueryClient): [() => void, Promise<void>
  * Sends the writes that were made offline. A mutation restored from IndexedDB
  * is paused until something resumes it. `bindCacheToSession` calls this once
  * the cache is back and claimed for someone signed in; resumed with nobody
- * signed in, a write would only pause again.
+ * signed in, a write would only pause again. A create parked for longer than
+ * the server remembers its key is not sent but kept for the person to decide
+ * on (`setAsideExpiredWrites`).
  */
 export async function replayOfflineMutations(client: QueryClient): Promise<void> {
+  setAsideExpiredWrites(client);
   await client.resumePausedMutations();
   await Promise.all([
     client.invalidateQueries({ queryKey: ACCOUNTS_KEY }),

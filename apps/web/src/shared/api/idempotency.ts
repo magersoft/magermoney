@@ -4,8 +4,17 @@
  * so a POST whose answer was lost on a flaky connection can be sent again.
  */
 
-import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
+import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENCY_TTL_DAYS } from '@magermoney/contracts';
 import { isNetworkFailure } from './client';
+
+const DAY_MS = 24 * 3_600_000;
+
+/**
+ * How long after a write was made the device still counts on the server
+ * remembering its key: a day short of the API's own limit, for a device clock
+ * that runs ahead of the server's.
+ */
+export const KEY_LIFETIME = (IDEMPOTENCY_TTL_DAYS - 1) * DAY_MS;
 
 /** A fresh key: one per intent, never per attempt. */
 export const newIdempotencyKey = (): string => crypto.randomUUID();

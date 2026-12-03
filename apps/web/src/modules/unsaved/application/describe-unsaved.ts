@@ -110,6 +110,7 @@ const REASONS: Record<string, string> = {
   unreplayable: 'unsaved.reason.unreplayable',
   unsent_row: 'unsaved.reason.unsentRow',
   network: 'unsaved.reason.network',
+  expired: 'unsaved.reason.expired',
 };
 
 const sameKey = (a: MutationKey, b: MutationKey) =>
