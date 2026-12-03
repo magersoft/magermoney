@@ -1,9 +1,11 @@
 ---
 id: TASK-084
 title: 'Настройки и валюты: сохранение профиля без связи зависает'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T19:59:23Z'
+updated_date: '2026-12-03T20:00:09Z'
 labels:
   - web
   - offline
