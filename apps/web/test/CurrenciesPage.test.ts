@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import type { CurrencyDto, ProfileDto } from '@magermoney/contracts';
+import { colourOf, contrast, formPlacements, paint, surfaces } from '@magermoney/ui/test/paint';
 import { defaultQueryOptions } from '../src/app/query.js';
 import CurrenciesPage from '../src/modules/currencies/ui/CurrenciesPage.vue';
 import en from '../src/locales/en.json';
@@ -291,6 +292,33 @@ describe('CurrenciesPage, the display switch', () => {
     expect(w.find('[data-testid="main-note-EUR"]').exists()).toBe(false);
     w.unmount();
   });
+
+  /*
+   * The filled star is the only thing that shows which radio is on, so as a
+   * graphic it owes 3:1 to whatever the row stands on (WCAG 1.4.11). It has no
+   * fill under it; measured as the screen paints it, the brand fill in that
+   * role read 3.17:1 on a dark card and 2.71:1 on a dark sheet.
+   */
+  it.each(formPlacements)(
+    'draws the star of the main currency at 3:1, in %s, on the %s',
+    async (theme, surface) => {
+      const w = mountPage(async () => json([]), CONNECTED, ['USD', 'EUR']);
+      try {
+        await flushPromises();
+        const radio = w.get<HTMLInputElement>('[data-testid="switch-main-USD"]');
+        expect(radio.element.checked).toBe(true);
+        const star = radio.element.parentElement?.querySelector('svg');
+        if (!star) throw new Error('the main currency has no star beside its radio');
+
+        const ink = colourOf([...star.classList], theme, '', 'text');
+        if (!ink) throw new Error('the star sets no colour');
+        const under = surfaces(theme)[surface];
+        expect(contrast(paint([...under, ink]), paint(under))).toBeGreaterThanOrEqual(3);
+      } finally {
+        w.unmount();
+      }
+    },
+  );
 
   it('moves the main currency without reordering the switch', async () => {
     const calls: { path: string; body: unknown }[] = [];

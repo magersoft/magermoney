@@ -112,7 +112,7 @@ const assetNames = computed(() => assets.unconvertible.map((a) => a.name).join('
       v-else
       :to="{ name: 'plan', query: { tab: 'income' } }"
       data-testid="dash-payday-setup"
-      class="mt-2 inline-flex items-center text-sm text-primary underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+      class="mt-2 inline-flex items-center text-sm text-accent-foreground underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
     >
       {{ t('dashboard.payday.setup') }}
     </RouterLink>

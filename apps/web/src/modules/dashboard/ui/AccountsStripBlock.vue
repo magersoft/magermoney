@@ -55,7 +55,7 @@ const accounts = computed<AccountCardItem[]>(() =>
         v-if="all.length > 0"
         :to="{ name: 'accounts' }"
         data-testid="dash-accounts-all"
-        class="inline-flex items-center text-sm text-primary underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+        class="inline-flex items-center text-sm text-accent-foreground underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
       >
         {{ t('dashboard.accounts.all') }}
       </RouterLink>
