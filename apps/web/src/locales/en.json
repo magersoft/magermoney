@@ -940,6 +940,7 @@
       "unreplayable": "This version of the app can't send it. Enter it again.",
       "unsentRow": "It corrects an entry that wasn't saved either.",
       "network": "The server didn't answer. Retry when your connection is better.",
+      "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
       "refused": "The server refused it."
     },
     "action": {

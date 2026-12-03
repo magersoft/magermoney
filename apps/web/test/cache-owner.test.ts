@@ -37,7 +37,7 @@ const unsavedOf = (ownerId: string): UnsavedWrite => ({
   refusedAt: 2,
 });
 
-/** A write parked offline, as it comes back from IndexedDB. */
+/** A write parked offline shortly before the session lapsed, as it comes back from IndexedDB. */
 const parked = (mutationKey: MutationKey, variables: unknown) => ({
   mutationKey,
   state: {
@@ -49,7 +49,7 @@ const parked = (mutationKey: MutationKey, variables: unknown) => ({
     isPaused: true,
     status: 'pending' as const,
     variables,
-    submittedAt: 1,
+    submittedAt: Date.now(),
   },
 });
 

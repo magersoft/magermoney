@@ -6,6 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure } from './client';
+import { KEY_LIFETIME } from './idempotency';
 import { settledOrParked, UnreplayableWriteError, type WriteOutcome } from './offline-write';
 import { OFFLINE_KEY, UnsentRowError } from './pending-ids';
 
@@ -182,6 +183,52 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     stopOnline();
   };
 }
+
+/**
+ * Takes out of the queue every create parked for longer than the server
+ * remembers its Idempotency-Key, and keeps it in the unsaved list instead
+ * (decided by the owner on 2026-12-03, ADR 0013).
+ *
+ * The first attempt of such a write may have reached the journal with only its
+ * answer lost. While the key lives, a repeat gets that first answer back
+ * (ADR 0007); once it is gone, a repeat writes a second row, and nothing would
+ * tell the person. So it is not sent. The list shows it, and the person, who
+ * can check the journal, sends it again, puts it right or lets it go.
+ *
+ * Only a write that carries a key is held to it: a correction or a deletion
+ * sets a state, and sending it twice writes the same thing (ADR 0008). Its age
+ * is counted from when the person made it, which a write restored from
+ * IndexedDB keeps. Call it before the parked writes are resumed, once the cache
+ * is claimed for whoever is signed in: the writes left then are theirs. Logged
+ * by key and code alone.
+ */
+export function setAsideExpiredWrites(qc: QueryClient): void {
+  const now = Date.now();
+  const cache = qc.getMutationCache();
+  for (const m of cache.getAll()) {
+    const { isPaused, submittedAt, variables } = m.state;
+    if (!isPaused || !hasKey(variables) || now - submittedAt <= KEY_LIFETIME) continue;
+    const mutationKey = m.options.mutationKey ?? [];
+    console.warn('A write made offline was not saved', mutationKey, 'expired');
+    // Listed before it leaves the queue: a save between the two would hold it twice, never nowhere.
+    keep(qc, {
+      id: crypto.randomUUID(),
+      mutationKey,
+      variables,
+      status: null,
+      code: 'expired',
+      madeAt: submittedAt,
+      refusedAt: now,
+    });
+    cache.remove(m);
+  }
+}
+
+const hasKey = (variables: unknown): boolean =>
+  typeof variables === 'object' &&
+  variables !== null &&
+  'idempotencyKey' in variables &&
+  typeof variables.idempotencyKey === 'string';
 
 /** The writes that never got saved, oldest first. */
 export function unsavedWrites(qc: QueryClient): UnsavedWrite[] {

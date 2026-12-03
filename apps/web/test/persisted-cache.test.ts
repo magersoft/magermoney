@@ -1,0 +1,293 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, dehydrate, onlineManager, type MutationKey } from '@tanstack/vue-query';
+import {
+  persistQueryClient,
+  persistQueryClientRestore,
+  type PersistedClient,
+} from '@tanstack/query-persist-client-core';
+import { registerOfflineWrites } from '../src/app/offline-writes.js';
+import { ACCOUNTS_KEY, RECORD_BALANCE_KEY } from '../src/modules/accounts/offline.js';
+import { CACHE_OWNER_KEY } from '../src/shared/api/cache-owner.js';
+import type { ApiClient } from '../src/shared/api/client.js';
+import { PENDING_IDS_KEY, rememberSentId } from '../src/shared/api/pending-ids.js';
+import {
+  dismissUnsaved,
+  UNSAVED_KEY,
+  unsavedWrites,
+  type UnsavedWrite,
+} from '../src/shared/api/unsaved-writes.js';
+
+/**
+ * IndexedDB, as the persister sees it through `idb-keyval`: one string per key.
+ * The persister the app uses writes into it.
+ */
+const idb = vi.hoisted(() => new Map<string, string>());
+/** When each save reached it. */
+const savedAt = vi.hoisted(() => [] as number[]);
+vi.mock('idb-keyval', () => ({
+  get: async (key: string) => idb.get(key),
+  set: async (key: string, value: string) => {
+    idb.set(key, value);
+    savedAt.push(Date.now());
+  },
+  del: async (key: string) => {
+    idb.delete(key);
+  },
+}));
+
+const { defaultQueryOptions, PERSIST_MAX_AGE, persistOptions, persister } =
+  await import('../src/app/query.js');
+
+/** Where `createAsyncStoragePersister` keeps the cache; devices already have it there. */
+const STORAGE_KEY = 'REACT_QUERY_OFFLINE_CACHE';
+const SECOND = 1000;
+const DAY = 24 * 3_600_000;
+
+const OWNER = '99999999-9999-4999-8999-999999999999';
+const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111';
+const KEY = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
+const balanceVars = {
+  ownerId: OWNER,
+  id: ACCOUNT_ID,
+  input: { amount: '120', recordedAt: '2026-12-01T09:30:00.000Z' },
+  idempotencyKey: KEY,
+};
+const account = { id: ACCOUNT_ID, name: 'Alfa', balance: '100', currency: 'RUB' };
+const refused: UnsavedWrite = {
+  id: 'w1',
+  mutationKey: RECORD_BALANCE_KEY,
+  variables: balanceVars,
+  status: 404,
+  code: 'NOT_FOUND',
+  madeAt: 1,
+  refusedAt: 2,
+};
+
+/** What IndexedDB holds right now, read back the way the persister would. */
+const stored = (): PersistedClient | undefined => {
+  const raw = idb.get(STORAGE_KEY);
+  return raw === undefined ? undefined : (JSON.parse(raw) as PersistedClient);
+};
+const storedQuery = (key: readonly unknown[]) =>
+  stored()?.clientState.queries.find(
+    ({ queryKey }) => JSON.stringify(queryKey) === JSON.stringify(key),
+  )?.state.data;
+
+/** No connection: `fetch` rejects before anything reaches the API. */
+const offline: ApiClient = {
+  fetch: async () => {
+    throw new TypeError('Failed to fetch');
+  },
+};
+
+const clients: QueryClient[] = [];
+const stops: (() => void)[] = [];
+/**
+ * The app's client, mounted and persisted as `VueQueryPlugin` does it. Its
+ * writes pause as soon as they find no network: the retryer's back-off is the
+ * one wait these tests do not want to sit through.
+ */
+async function persistedClient(): Promise<QueryClient> {
+  const qc = new QueryClient({
+    defaultOptions: {
+      ...defaultQueryOptions,
+      mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },
+    },
+  });
+  qc.mount();
+  clients.push(qc);
+  registerOfflineWrites(qc, offline, () => OWNER);
+  const [stop, restored] = persistQueryClient(persistOptions(qc));
+  stops.push(stop);
+  await restored;
+  return qc;
+}
+
+/** Lets what is due now happen — promises, zero timeouts — without moving the clock. */
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0);
+};
+
+/**
+ * Puts `data` under `key` and lets it reach IndexedDB, stopping at the moment a
+ * save carrying it is written. The next save is then inside the second the
+ * persister waits between saves: whatever a test changes next would wait it out.
+ */
+async function savedJustNow(qc: QueryClient, key: readonly unknown[], data: unknown) {
+  qc.setQueryData(key, data);
+  await settle();
+  const written = () =>
+    JSON.stringify(storedQuery(key)) === JSON.stringify(data) && savedAt.at(-1) === Date.now();
+  for (let i = 0; i < 20 && !written(); i++) await vi.advanceTimersByTimeAsync(100);
+  expect(storedQuery(key)).toEqual(data);
+  expect(savedAt.at(-1)).toBe(Date.now());
+}
+
+const write = (qc: QueryClient, key: MutationKey, vars: unknown) =>
+  qc
+    .getMutationCache()
+    .build(qc, { mutationKey: key })
+    .execute(vars)
+    .catch(() => undefined);
+
+let now = Date.UTC(2026, 11, 3, 9);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  // A fresh hour for every test: the persister is the app's one instance, and
+  // its last save must be well behind each test's first.
+  now += 3_600_000;
+  vi.setSystemTime(now);
+  idb.clear();
+  savedAt.length = 0;
+});
+
+afterEach(async () => {
+  for (const stop of stops.splice(0)) stop();
+  for (const qc of clients.splice(0)) qc.unmount();
+  onlineManager.setOnline(true);
+  await vi.advanceTimersByTimeAsync(10 * SECOND);
+  vi.useRealTimers();
+});
+
+describe('the cache on its way to IndexedDB', () => {
+  it('stores a write parked offline at once, even within a second of the last save', async () => {
+    const qc = await persistedClient();
+    await savedJustNow(qc, ACCOUNTS_KEY, [account]);
+
+    onlineManager.setOnline(false);
+    void write(qc, RECORD_BALANCE_KEY, balanceVars);
+    await settle();
+    expect(qc.getMutationCache().getAll()[0]?.state.isPaused).toBe(true);
+
+    // The tab may be closed now.
+    expect(stored()?.clientState.mutations.map((m) => m.state.variables)).toEqual([balanceVars]);
+  });
+
+  it('stores a write removed from the unsaved list at once', async () => {
+    const qc = await persistedClient();
+    await savedJustNow(qc, UNSAVED_KEY, [refused]);
+
+    dismissUnsaved(qc, refused.id);
+    await settle();
+
+    // A reload now must not bring the row back.
+    expect(unsavedWrites(qc)).toEqual([]);
+    expect(storedQuery(UNSAVED_KEY)).toEqual([]);
+  });
+
+  it('stores a cached answer at most once a second, the latest one', async () => {
+    // Answers can be fetched again; writing the whole cache on every fetch
+    // would cost more than losing a second of them.
+    const qc = await persistedClient();
+    await savedJustNow(qc, ACCOUNTS_KEY, [account]);
+    const renamed = { ...account, name: 'Alfa Bank' };
+    const renamedAgain = { ...account, name: 'Alfa-Bank' };
+
+    await vi.advanceTimersByTimeAsync(100);
+    qc.setQueryData(ACCOUNTS_KEY, [renamed]);
+    qc.setQueryData(ACCOUNTS_KEY, [renamedAgain]);
+    await settle();
+    expect(storedQuery(ACCOUNTS_KEY)).toEqual([account]);
+
+    await vi.advanceTimersByTimeAsync(SECOND - 100);
+    expect(storedQuery(ACCOUNTS_KEY)).toEqual([renamedAgain]);
+  });
+
+  it.each([
+    ['the page is hidden', () => hide()],
+    ['the page is left', () => window.dispatchEvent(new Event('pagehide'))],
+  ])('stores what was still waiting when %s', async (_when, leave) => {
+    const qc = await persistedClient();
+    await savedJustNow(qc, ACCOUNTS_KEY, [account]);
+    const renamed = { ...account, name: 'Alfa Bank' };
+    qc.setQueryData(ACCOUNTS_KEY, [renamed]);
+    await settle();
+    expect(storedQuery(ACCOUNTS_KEY)).toEqual([account]);
+
+    leave();
+    await settle();
+
+    expect(storedQuery(ACCOUNTS_KEY)).toEqual([renamed]);
+  });
+
+  it('does not bring the cache back with a save that was waiting when it was removed', async () => {
+    const qc = await persistedClient();
+    await savedJustNow(qc, ACCOUNTS_KEY, [account]);
+    qc.setQueryData(ACCOUNTS_KEY, [{ ...account, name: 'Alfa Bank' }]);
+    await settle();
+
+    await persister.removeClient();
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+
+    expect(stored()).toBeUndefined();
+  });
+});
+
+/** The page goes to the background: the last moment a phone reliably gives it. */
+function hide() {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  document.dispatchEvent(new Event('visibilitychange'));
+  Reflect.deleteProperty(document, 'visibilityState');
+}
+
+describe('a cache restored after the app was left alone', () => {
+  /**
+   * What the previous start left in IndexedDB: answers, a write parked
+   * offline with the snapshot its optimistic patch took, a refused write
+   * kept in the unsaved list, the pending ids and the owner.
+   */
+  async function leaveCache(age: number): Promise<void> {
+    const previous = await persistedClient();
+    previous.setQueryData(ACCOUNTS_KEY, [account]);
+    previous.setQueryData(UNSAVED_KEY, [refused]);
+    previous.setQueryData(CACHE_OWNER_KEY, OWNER);
+    rememberSentId(previous, 'pending-x', 'sent-x');
+    onlineManager.setOnline(false);
+    void write(previous, RECORD_BALANCE_KEY, balanceVars);
+    await settle();
+    expect(previous.getMutationCache().getAll()[0]?.state).toMatchObject({
+      isPaused: true,
+      context: expect.anything(),
+    });
+    idb.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        timestamp: Date.now() - age,
+        buster: persistOptions(previous).buster ?? '',
+        clientState: dehydrate(previous),
+      } satisfies PersistedClient),
+    );
+    onlineManager.setOnline(true);
+  }
+
+  const restore = async () => {
+    const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+    clients.push(qc);
+    await persistQueryClientRestore(persistOptions(qc));
+    return qc;
+  };
+
+  it('comes back whole within a week', async () => {
+    await leaveCache(PERSIST_MAX_AGE - DAY);
+
+    const qc = await restore();
+
+    expect(qc.getQueryData(ACCOUNTS_KEY)).toEqual([account]);
+    expect(qc.getMutationCache().getAll()).toHaveLength(1);
+  });
+
+  it('loses its answers after a week, and keeps the writes and what the queue keeps for itself', async () => {
+    await leaveCache(PERSIST_MAX_AGE + DAY);
+
+    const qc = await restore();
+
+    expect(qc.getQueryData(ACCOUNTS_KEY)).toBeUndefined();
+    const writes = qc.getMutationCache().getAll();
+    expect(writes.map((m) => m.state.variables)).toEqual([balanceVars]);
+    // Its snapshot is a copy of the answers that are gone; a refusal would roll the screen back onto them.
+    expect(writes[0]?.state.context).toBeUndefined();
+    expect(unsavedWrites(qc)).toEqual([refused]);
+    expect(qc.getQueryData(PENDING_IDS_KEY)).toEqual({ 'pending-x': 'sent-x' });
+    expect(qc.getQueryData(CACHE_OWNER_KEY)).toBe(OWNER);
+  });
+});
