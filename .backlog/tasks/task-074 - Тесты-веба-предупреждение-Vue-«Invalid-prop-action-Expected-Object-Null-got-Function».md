@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:41:36Z'
-updated_date: '2026-12-03T15:44:33Z'
+updated_date: '2026-12-03T15:45:54Z'
 labels:
   - web
   - testing
@@ -52,3 +52,19 @@ ordinal: 72000
 - Почему в прогоне агента предупреждений не видно: vitest 5 при CLAUDECODE=1 включает агентский репортёр и глушит консоль прошедших тестов. Видно только с --reporter=default.
 - UI, разметку и суммы задача не трогает, поэтому ux-patterns, /impeccable, /frontend-design и money-invariants не нужны.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T15:45:54Z
+
+---
+
+Вне скоупа, не чинил:
+1. «[VUE_ROUTER_R0004] No match found for location with path "/goals"» шумит в тестах, которые монтируют шапку или нижнюю навигацию на своём роутере без маршрута /goals, а NAV его содержит: AppHeader (52), shell (18), bottom-nav (12), PlanPage (10), AccountFormPage (4), AccountsPage (2).
+2. «[Vue warn]: injection "Symbol(router)" not found» — 7 раз в test/SettingsPage.test.ts: экран монтируется без роутера.
+3. Для агентов: vitest 5 при CLAUDECODE=1 включает агентский репортёр и глушит консоль прошедших тестов. «bunx vitest run 2>&1 | grep "Invalid prop"» в сессии агента ничего не находит; предупреждения видны только с --reporter=default.
+
+---
+<!-- COMMENTS:END -->
