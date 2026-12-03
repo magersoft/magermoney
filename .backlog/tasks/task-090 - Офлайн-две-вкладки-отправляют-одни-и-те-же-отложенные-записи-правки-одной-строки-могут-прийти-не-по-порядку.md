@@ -3,9 +3,11 @@ id: TASK-090
 title: >-
   Офлайн: две вкладки отправляют одни и те же отложенные записи, правки одной
   строки могут прийти не по порядку
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T20:43:20Z'
+updated_date: '2026-12-03T20:46:51Z'
 labels:
   - web
   - offline
