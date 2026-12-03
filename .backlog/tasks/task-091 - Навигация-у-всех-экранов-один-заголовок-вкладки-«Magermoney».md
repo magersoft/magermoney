@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:45:04Z'
-updated_date: '2026-12-03T20:51:52Z'
+updated_date: '2026-12-03T20:55:30Z'
 labels:
   - web
   - a11y
@@ -37,3 +37,12 @@ ordinal: 89000
 3. Без live-region: вкладку читалка не объявляет, объявляет фокус на h1 (TASK-087); имена совпадают с h1 и пунктами навигации.
 4. lint/typecheck/test по web, impeccable-аудит, коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Реализовано: shared/layout/document-title.ts (useDocumentTitle, один писатель в корне): имя из бара ?? t(route.meta.title) ?? имя приложения, формат app.tabTitle «{screen} — {app}», следует за locale. providePageBar отдаёт бар, открытый выше: App.vue открывает его над обоими макетами, AppShell рендерит его же (без корня, как в тестах экранов, открывает свой). meta.title у всех 26 маршрутов с экраном; новые ключи accounts.detailTitle, income.detailTitle, app.tabTitle. RED: 9 падений с expected '' + router-тест с 26 безымянными маршрутами; GREEN: web 119 файлов / 939 тестов.
+ux-patterns: отдельного паттерна заголовка страницы нет (pattern_advisor пуст, поиск дал breadcrumb/navigation-menu). Из navigation-menu взял правило: подпись навигации совпадает с заголовком страницы назначения, у одного места одно имя. Поэтому вкладка берёт то же имя, что бар, h1 и пункт меню (Главная, Счета, План, Цели, Настройки).
+Фокус и вкладка не спорят: вкладку никто не объявляет (без live-region), имя называет фокус на h1 из TASK-087. Тест проверяет, что к focusin на h1 document.title уже новый.
+humanize-text: 68/70; тире в шаблоне оставлено как разделитель двух частей, имя экрана первым, чтобы узкая вкладка не обрезала то, что отличает экраны.
+<!-- SECTION:NOTES:END -->
