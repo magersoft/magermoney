@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:07:54Z'
-updated_date: '2026-12-03T20:29:40Z'
+updated_date: '2026-12-03T20:33:26Z'
 labels:
   - web
   - auth
@@ -50,6 +50,12 @@ ordinal: 84000
 6. ADR 0017: смена аккаунта при открытом экране. Ссылки на ADR 0011, 0014, 0015.
 7. /impeccable на тронутый UI, ux-patterns по паттерну уведомления о смене сессии, money-invariants перед коммитом, lint/typecheck/test.
 Не трогаю: router afterEach и shared/layout (TASK-087), shared/api/unsaved-writes.ts (TASK-088), packages/ui (TASK-089), shared/api/prompt-saves.ts и app/query.ts (TASK-082).
+
+Уточнение после согласования (устройство решения):
+- followSession возвращает shownAccount: чей аккаунт собран на экране; null, пока экран меняют. Кто-то → кто-то другой на непубличном экране: shownAccount = null (дерево A уходит в ближайшую отрисовку, вместе с глобальным beforeEach формы бюджета, который иначе спросил бы B «уйти?» про черновик A), затем replace на главную, если мы не на ней, затем shownAccount = B и тост. Вход (никто → кто-то) и тот же человек (новый объект с тем же id) ничего не трогают. Окончание сессии (кто-то → никто) shownAccount не меняет: экран уводит прежнее правило.
+- startRouting отдаёт shownAccount приложению через provide.
+- Ветка «вошёл» из App.vue переезжает в app/AccountApp.vue (шапка, аватар, «+», уведомление о несохранённых, quickOpen), App.vue рендерит её с :key = shownAccount. Пересоздание снимает наблюдателей TanStack, локальное состояние, шторки и формы разом.
+- Переключатель валюты: подписку на профиль держит AccountApp (корень дерева аккаунта), а не App.vue. В rates useDisplayCurrency отпускает экземпляр, когда умирает его владелец (onScopeDispose), без очистки выбора в storage. Иначе после смены аккаунта подписку держал бы первый попавшийся экран (сейчас это HomeHeader), и она умирала бы с ним; а после потери сессии и входа того же человека AccountApp получил бы экземпляр с мёртвым запросом.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
