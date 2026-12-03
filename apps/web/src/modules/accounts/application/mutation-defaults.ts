@@ -4,10 +4,13 @@ import type {
   BalanceEntryDto,
   RecordBalanceInput,
   UpdateAccountInput,
+  UpdateBalanceInput,
 } from '@magermoney/contracts';
 import type { ApiClient } from '@/shared/api/client';
-import { assertOwner } from '@/shared/api/offline-write';
+import { assertOwner, ForeignWriteError, goneIsDone } from '@/shared/api/offline-write';
+import { invalidateWhenDrained } from '@/shared/api/write-queue';
 import { accountsApi } from '../infrastructure/accounts-api';
+import { editedJournal, standingOf } from './optimistic-balances';
 import { ACCOUNTS_KEY, balancesKey } from './use-accounts';
 
 /**
@@ -19,6 +22,38 @@ import { ACCOUNTS_KEY, balancesKey } from './use-accounts';
  * composable alone.
  */
 export const RECORD_BALANCE_KEY = ['accounts', 'record-balance'] as const;
+
+/**
+ * The queue every write to an Account's journal goes through, whichever module
+ * makes it: a balance recorded, edited or deleted, a Transfer and an Inflow
+ * created, edited or deleted. Each of them adds, changes or removes a Balance
+ * entry, and which entry is the newest decides what may change next — so they
+ * reach the server one at a time, in the order they were made, both live and
+ * when a whole queue parked offline is replayed. A write in the queue waits for
+ * the one ahead of it; an edit of a row created offline cannot overtake its create.
+ *
+ * The id is persisted with every parked write: it must never change.
+ */
+export const JOURNAL_SCOPE = { id: 'journal' } as const;
+
+/** Correcting the newest entry survives a closed tab like recording one does. */
+export const EDIT_BALANCE_KEY = ['accounts', 'edit-balance'] as const;
+/** And so does taking it back. */
+export const DELETE_BALANCE_KEY = ['accounts', 'delete-balance'] as const;
+
+export interface EditBalanceVars {
+  /** Who made the write; checked against the session before it is sent, never part of the body. */
+  ownerId: string | null;
+  accountId: string;
+  entryId: string;
+  input: UpdateBalanceInput;
+}
+export interface DeleteBalanceVars {
+  /** Who made the write; checked against the session before it is sent, never part of the body. */
+  ownerId: string | null;
+  accountId: string;
+  entryId: string;
+}
 
 /**
  * Editing an account has to survive a closed tab for the same reason: most of
@@ -52,6 +87,10 @@ export interface RecordBalanceVars {
 }
 export interface RecordBalanceContext {
   prev: AccountDto[] | undefined;
+}
+export interface JournalSnapshot {
+  accounts: AccountDto[] | undefined;
+  journal: BalanceEntryDto[] | undefined;
 }
 
 /**
@@ -99,7 +138,103 @@ export function registerAccountMutations(
     onSettled: (): Promise<unknown> => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
   });
 
+  /** Everything a write to this account's journal changes, refetched once the queue has drained. */
+  const settleJournal = (accountId: string): Promise<unknown> =>
+    invalidateWhenDrained(queryClient, JOURNAL_SCOPE.id, [ACCOUNTS_KEY, balancesKey(accountId)]);
+
+  /** The account list and this account's journal, as they were before a write patched them. */
+  const snapshotJournal = async (accountId: string): Promise<JournalSnapshot> => {
+    await queryClient.cancelQueries({ queryKey: ACCOUNTS_KEY });
+    return {
+      accounts: queryClient.getQueryData<AccountDto[]>(ACCOUNTS_KEY),
+      journal: queryClient.getQueryData<BalanceEntryDto[]>(balancesKey(accountId)),
+    };
+  };
+  /*
+   * A refused write puts both back. Not one that belongs to another account:
+   * its snapshot is the previous person's money, and the refetch in
+   * `onSettled` undoes the patch instead.
+   */
+  const restoreJournal = (
+    e: unknown,
+    accountId: string,
+    ctx: JournalSnapshot | undefined,
+  ): void => {
+    if (!ctx || e instanceof ForeignWriteError) return;
+    if (ctx.accounts) queryClient.setQueryData(ACCOUNTS_KEY, ctx.accounts);
+    if (ctx.journal) queryClient.setQueryData(balancesKey(accountId), ctx.journal);
+  };
+
+  queryClient.setMutationDefaults(EDIT_BALANCE_KEY, {
+    scope: JOURNAL_SCOPE,
+    mutationFn: ({ ownerId, entryId, input }: EditBalanceVars): Promise<BalanceEntryDto> => {
+      assertOwner(ownerId, signedInId());
+      return api.editBalance(entryId, input);
+    },
+    /*
+     * The corrected number shows in the journal and, since only the newest
+     * entry can be corrected, on the account too. With the journal not cached
+     * the account is patched anyway: the server refuses an older entry, and the
+     * rollback takes the patch back.
+     */
+    onMutate: async ({ accountId, entryId, input }: EditBalanceVars): Promise<JournalSnapshot> => {
+      const prev = await snapshotJournal(accountId);
+      if (prev.journal)
+        queryClient.setQueryData(
+          balancesKey(accountId),
+          editedJournal(prev.journal, entryId, input),
+        );
+      if (!prev.journal || prev.journal[0]?.id === entryId)
+        queryClient.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
+          (list ?? []).map((a) =>
+            a.id === accountId
+              ? {
+                  ...a,
+                  balance: input.amount ?? a.balance,
+                  balanceRecordedAt: input.recordedAt ?? a.balanceRecordedAt,
+                }
+              : a,
+          ),
+        );
+      return prev;
+    },
+    onError: (e: unknown, { accountId }: EditBalanceVars, ctx: JournalSnapshot | undefined) =>
+      restoreJournal(e, accountId, ctx),
+    onSettled: (_d: unknown, _e: unknown, { accountId }: EditBalanceVars): Promise<unknown> =>
+      settleJournal(accountId),
+  });
+
+  queryClient.setMutationDefaults(DELETE_BALANCE_KEY, {
+    scope: JOURNAL_SCOPE,
+    mutationFn: ({ ownerId, entryId }: DeleteBalanceVars): Promise<void> => {
+      assertOwner(ownerId, signedInId());
+      return goneIsDone(() => api.deleteBalance(entryId));
+    },
+    /*
+     * The entry leaves the journal, and the account falls back to the entry
+     * before it — or to no balance at all. Without the journal in the cache
+     * there is no knowing what came before, so the account waits for the refetch.
+     */
+    onMutate: async ({ accountId, entryId }: DeleteBalanceVars): Promise<JournalSnapshot> => {
+      const prev = await snapshotJournal(accountId);
+      if (prev.journal) {
+        const rest = prev.journal.filter((e) => e.id !== entryId);
+        queryClient.setQueryData(balancesKey(accountId), rest);
+        if (prev.journal[0]?.id === entryId)
+          queryClient.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
+            (list ?? []).map((a) => (a.id === accountId ? standingOf(a, rest[0]) : a)),
+          );
+      }
+      return prev;
+    },
+    onError: (e: unknown, { accountId }: DeleteBalanceVars, ctx: JournalSnapshot | undefined) =>
+      restoreJournal(e, accountId, ctx),
+    onSettled: (_d: unknown, _e: unknown, { accountId }: DeleteBalanceVars): Promise<unknown> =>
+      settleJournal(accountId),
+  });
+
   queryClient.setMutationDefaults(RECORD_BALANCE_KEY, {
+    scope: JOURNAL_SCOPE,
     // The owner id travels with the mutation, not in the request: it decides
     // whether the write may be sent at all, and the API knows the user from the token.
     mutationFn: ({
@@ -138,10 +273,6 @@ export function registerAccountMutations(
       _data: BalanceEntryDto | undefined,
       _e: unknown,
       { id }: RecordBalanceVars,
-    ): Promise<unknown> =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
-        queryClient.invalidateQueries({ queryKey: balancesKey(id) }),
-      ]),
+    ): Promise<unknown> => settleJournal(id),
   });
 }

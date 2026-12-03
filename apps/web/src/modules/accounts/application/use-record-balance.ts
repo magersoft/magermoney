@@ -1,18 +1,19 @@
-import { computed } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type {
   BalanceEntryDto,
   RecordBalanceInput,
   UpdateBalanceInput,
 } from '@magermoney/contracts';
-import { settledOrParked } from '@/shared/api/offline-write';
+import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
 import { intentKey } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
-import { accountsApi } from '../infrastructure/accounts-api';
-import { ACCOUNTS_KEY, balancesKey } from './use-accounts';
 import {
+  DELETE_BALANCE_KEY,
+  EDIT_BALANCE_KEY,
   RECORD_BALANCE_KEY,
   registerAccountMutations,
+  type DeleteBalanceVars,
+  type EditBalanceVars,
   type RecordBalanceVars,
 } from './mutation-defaults';
 
@@ -39,49 +40,42 @@ export function useRecordBalance() {
           m.isPaused,
         ),
       ),
-    // A parked write is not pending on anything the person should wait for.
-    isPending: computed(() => m.isPending.value && !m.isPaused.value),
+    // A parked write is not pending on anything the person should wait for; a queued one is.
+    isPending: pendingUnlessParked(m),
   };
 }
 
+/**
+ * Correcting the newest entry. Like recording one, it is parked when there is
+ * no connection and sent by itself later, and it waits its turn in the
+ * journal's queue behind any write made before it.
+ */
 export function useEditBalance() {
-  const api = accountsApi(useApi());
   const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: ({
-      entryId,
-      input,
-    }: {
-      entryId: string;
-      accountId: string;
-      input: UpdateBalanceInput;
-    }) => api.editBalance(entryId, input),
-    onSettled: (_d, _e, { accountId }) =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
-        qc.invalidateQueries({ queryKey: balancesKey(accountId) }),
-      ]),
+  const ownerId = useOwnerId();
+  registerAccountMutations(qc, useApi(), ownerId);
+  const m = useMutation<BalanceEntryDto, Error, EditBalanceVars>({
+    mutationKey: EDIT_BALANCE_KEY,
   });
   return {
+    /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
     edit: (accountId: string, entryId: string, input: UpdateBalanceInput) =>
-      m.mutateAsync({ accountId, entryId, input }),
-    isPending: m.isPending,
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId, input }), m.isPaused),
+    // A parked write is not pending on anything the person should wait for; a queued one is.
+    isPending: pendingUnlessParked(m),
   };
 }
 
+/** Taking the newest entry back, parked and queued the same way. */
 export function useDeleteBalance() {
-  const api = accountsApi(useApi());
   const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: ({ entryId }: { entryId: string; accountId: string }) => api.deleteBalance(entryId),
-    onSettled: (_d, _e, { accountId }) =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
-        qc.invalidateQueries({ queryKey: balancesKey(accountId) }),
-      ]),
-  });
+  const ownerId = useOwnerId();
+  registerAccountMutations(qc, useApi(), ownerId);
+  const m = useMutation<void, Error, DeleteBalanceVars>({ mutationKey: DELETE_BALANCE_KEY });
   return {
-    remove: (accountId: string, entryId: string) => m.mutateAsync({ accountId, entryId }),
-    isPending: m.isPending,
+    /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
+    remove: (accountId: string, entryId: string) =>
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId }), m.isPaused),
+    isPending: pendingUnlessParked(m),
   };
 }

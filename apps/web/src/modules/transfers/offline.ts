@@ -4,4 +4,12 @@
  * no screen behind them (see `modules/accounts/offline.ts`).
  */
 export { TRANSFERS_KEY } from './application/use-transfers';
-export { registerTransferMutations, CREATE_TRANSFER_KEY } from './application/mutation-defaults';
+export {
+  CREATE_TRANSFER_KEY,
+  DELETE_TRANSFER_KEY,
+  registerTransferMutations,
+  UPDATE_TRANSFER_KEY,
+  type CreateTransferVars,
+  type DeleteTransferVars,
+  type UpdateTransferVars,
+} from './application/mutation-defaults';

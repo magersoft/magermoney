@@ -153,7 +153,7 @@ async function submit() {
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
     let parked = false;
-    if (props.entry) await edit(props.accountId, props.entry.id, input);
+    if (props.entry) parked = (await edit(props.accountId, props.entry.id, input)) === 'parked';
     else parked = (await record(props.accountId, input)) === 'parked';
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
@@ -166,8 +166,9 @@ async function submit() {
 async function del() {
   if (!props.entry) return;
   try {
-    await remove(props.accountId, props.entry.id);
+    const outcome = await remove(props.accountId, props.entry.id);
     emit('update:open', false);
+    if (outcome === 'parked') toast(t('offline.deleted'));
   } catch (e) {
     toast(t(errorKeyFor(e, 'accounts.balance.failed')));
   }

@@ -191,10 +191,10 @@ async function submit() {
     note: note.value.trim() || null,
   };
   try {
-    // A transfer made with no network is parked on the device rather than lost,
+    // A transfer made or corrected with no network is parked on the device rather than lost,
     // so the sheet closes and says so instead of waiting for a connection.
     let parked = false;
-    if (props.transfer) await update(props.transfer.id, input);
+    if (props.transfer) parked = (await update(props.transfer.id, input)) === 'parked';
     else
       parked =
         (await create({ fromAccountId: from.value, toAccountId: to.value, ...input })) === 'parked';
@@ -207,8 +207,9 @@ async function submit() {
 async function del() {
   if (!props.transfer) return;
   try {
-    await remove(props.transfer.id);
+    const outcome = await remove(props.transfer.id);
     emit('update:open', false);
+    if (outcome === 'parked') toast(t('offline.deleted'));
   } catch (e) {
     toast(messageFor(e));
   }

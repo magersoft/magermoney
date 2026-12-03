@@ -1,0 +1,152 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
+import { defaultQueryOptions } from '../src/app/query.js';
+import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
+import type { WriteOutcome } from '../src/shared/api/offline-write.js';
+import {
+  useDeleteBalance,
+  useEditBalance,
+} from '../src/modules/accounts/application/use-record-balance.js';
+import {
+  useDeleteInflow,
+  useUpdateInflow,
+} from '../src/modules/income/application/use-inflow-mutations.js';
+import {
+  useDeleteTransfer,
+  useUpdateTransfer,
+} from '../src/modules/transfers/application/use-transfer-mutations.js';
+import { INFLOW_ID, inflowDto } from './fixtures/income.js';
+
+const OWNER = '99999999-9999-4999-8999-999999999999';
+const A = '11111111-1111-4111-8111-111111111111';
+const ENTRY_ID = '44444444-4444-4444-8444-444444444444';
+const TRANSFER_ID = '55555555-5555-4555-8555-555555555555';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** Each sheet's edit and delete, called the way the sheet calls it. */
+const writes = [
+  {
+    name: 'correcting a balance',
+    use: useEditBalance,
+    send: (w: ReturnType<typeof useEditBalance>) => w.edit(A, ENTRY_ID, { amount: '130' }),
+    answer: () =>
+      json({
+        id: ENTRY_ID,
+        accountId: A,
+        amount: '130',
+        recordedAt: '2026-09-11T00:00:00.000Z',
+        origin: 'manual',
+        transferId: null,
+        inflowId: null,
+        note: null,
+      }),
+  },
+  {
+    name: 'deleting a balance',
+    use: useDeleteBalance,
+    send: (w: ReturnType<typeof useDeleteBalance>) => w.remove(A, ENTRY_ID),
+    answer: () => new Response(null, { status: 204 }),
+  },
+  {
+    name: 'correcting an inflow',
+    use: useUpdateInflow,
+    send: (w: ReturnType<typeof useUpdateInflow>) => w.update(INFLOW_ID, { amount: '450' }, []),
+    answer: () => json({ ...inflowDto, amount: '450' }),
+  },
+  {
+    name: 'deleting an inflow',
+    use: useDeleteInflow,
+    send: (w: ReturnType<typeof useDeleteInflow>) => w.remove(INFLOW_ID, []),
+    answer: () => new Response(null, { status: 204 }),
+  },
+  {
+    name: 'correcting a transfer',
+    use: useUpdateTransfer,
+    send: (w: ReturnType<typeof useUpdateTransfer>) => w.update(TRANSFER_ID, { note: 'rent' }),
+    answer: () =>
+      json({
+        id: TRANSFER_ID,
+        fromAccountId: A,
+        toAccountId: '33333333-3333-4333-8333-333333333333',
+        amountSent: '7',
+        amountReceived: '7',
+        occurredAt: '2026-09-11T00:00:00.000Z',
+        note: 'rent',
+        realisedRate: null,
+        fee: '0',
+      }),
+  },
+  {
+    name: 'deleting a transfer',
+    use: useDeleteTransfer,
+    send: (w: ReturnType<typeof useDeleteTransfer>) => w.remove(TRANSFER_ID),
+    answer: () => new Response(null, { status: 204 }),
+  },
+] as const;
+
+function mountWrite<W>(
+  use: () => W,
+  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+) {
+  let write!: W;
+  const Probe = defineComponent({
+    setup() {
+      write = use();
+      return () => h('div');
+    },
+  });
+  const queryClient = new QueryClient({ defaultOptions: defaultQueryOptions });
+  mount(Probe, {
+    global: {
+      plugins: [[VueQueryPlugin, { queryClient }]],
+      provide: {
+        [API_KEY as unknown as string]: { fetch },
+        [OWNER_KEY as unknown as string]: () => OWNER,
+      },
+    },
+  });
+  return { write: () => write, queryClient };
+}
+
+afterEach(() => {
+  onlineManager.setOnline(true);
+});
+
+describe('an edit or a delete from a sheet', () => {
+  it.each(writes)(
+    '$name with no connection resolves as parked, so the sheet can close',
+    async ({ use, send }) => {
+      const { write, queryClient } = mountWrite(use as () => never, async (_path, init) => {
+        if (init?.method === 'GET') return json([]);
+        throw new TypeError('Failed to fetch');
+      });
+      onlineManager.setOnline(false);
+
+      const outcome = await (send as (w: never) => Promise<WriteOutcome>)(write());
+
+      expect(outcome).toBe('parked');
+      // Parked, not dropped: the write is still waiting in the cache, with its owner on it.
+      const [parked] = queryClient.getMutationCache().getAll();
+      expect(parked?.state.isPaused).toBe(true);
+      expect(parked?.state.variables).toMatchObject({ ownerId: OWNER });
+    },
+    15000,
+  );
+
+  it.each(writes)('$name with a connection resolves as sent', async ({ use, send, answer }) => {
+    const fetch = vi.fn(async (_path: string, init?: RequestInit) =>
+      init?.method === 'GET' ? json([]) : answer(),
+    );
+    const { write } = mountWrite(use as () => never, fetch);
+
+    const outcome = await (send as (w: never) => Promise<WriteOutcome>)(write());
+    await flushPromises();
+
+    expect(outcome).toBe('sent');
+    expect(fetch.mock.calls.filter(([, init]) => init?.method !== 'GET')).toHaveLength(1);
+  });
+});

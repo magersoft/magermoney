@@ -225,21 +225,24 @@ async function submit() {
       : {};
     const rate = usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value };
     const noteValue = note.value.trim() || null;
+    // A write made with no network is parked on the device rather than lost, so
+    // the sheet closes and says so instead of waiting for a connection.
     let parked = false;
     if (props.inflow) {
       const before = props.inflow.accountId;
-      await update(
-        props.inflow.id,
-        {
-          amount: amount.value,
-          ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
-          // `null` removes the credit; an unchanged account is sent again so a new amount re-applies to it.
-          ...(account.value ? credit : { accountId: null }),
-          realisedRateToUsd: usdRate.value === '' ? null : usdRate.value,
-          note: noteValue,
-        },
-        [before, account.value?.id].filter((x): x is string => Boolean(x)),
-      );
+      parked =
+        (await update(
+          props.inflow.id,
+          {
+            amount: amount.value,
+            ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
+            // `null` removes the credit; an unchanged account is sent again so a new amount re-applies to it.
+            ...(account.value ? credit : { accountId: null }),
+            realisedRateToUsd: usdRate.value === '' ? null : usdRate.value,
+            note: noteValue,
+          },
+          [before, account.value?.id].filter((x): x is string => Boolean(x)),
+        )) === 'parked';
     } else {
       const incomeSourceId = await resolveSourceId();
       parked =
@@ -262,8 +265,12 @@ async function submit() {
 async function del() {
   if (!props.inflow) return;
   try {
-    await remove(props.inflow.id, props.inflow.accountId ? [props.inflow.accountId] : []);
+    const outcome = await remove(
+      props.inflow.id,
+      props.inflow.accountId ? [props.inflow.accountId] : [],
+    );
     emit('update:open', false);
+    if (outcome === 'parked') toast(t('offline.deleted'));
   } catch (e) {
     toast(t(errorKeyFor(e, 'inflows.failed')));
   }

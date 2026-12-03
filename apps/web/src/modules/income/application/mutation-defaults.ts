@@ -4,14 +4,17 @@ import type {
   CreateInflowInput,
   IncomeSourceDto,
   InflowDto,
+  UpdateInflowInput,
 } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
-import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
+import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
 import type { ApiClient } from '@/shared/api/client';
-import { assertOwner, ForeignWriteError } from '@/shared/api/offline-write';
+import { assertOwner, ForeignWriteError, goneIsDone } from '@/shared/api/offline-write';
+import { pendingId, rememberSentId, sentIdOf, UnsentRowError } from '@/shared/api/pending-ids';
 import { inflowsApi } from '../infrastructure/inflows-api';
 import { INCOME_SOURCES_KEY } from './use-income-sources';
 import { invalidateAfterInflow } from './invalidate';
+import { editedInflow, inflowShifts } from './optimistic-inflow';
 import { INFLOWS_KEY, matchesInflowParams, type InflowParams } from './use-inflows';
 
 /**
@@ -33,6 +36,30 @@ export interface CreateInflowVars {
    */
   idempotencyKey?: string;
 }
+/**
+ * Fixing a typo in that receipt, or taking it back, happens on the same metro
+ * ride, so both survive a closed tab as well — and both may name a receipt
+ * that is itself still parked (see `shared/api/pending-ids.ts`).
+ */
+export const UPDATE_INFLOW_KEY = ['inflows', 'update'] as const;
+export const DELETE_INFLOW_KEY = ['inflows', 'delete'] as const;
+
+export interface UpdateInflowVars {
+  /** Who made the write; checked against the session before it is sent, never part of the body. */
+  ownerId: string | null;
+  id: string;
+  input: UpdateInflowInput;
+  /** The Accounts whose balance the edit touches: the one it was credited to and the one it moves to. */
+  accountIds: string[];
+}
+export interface DeleteInflowVars {
+  /** Who made the write; checked against the session before it is sent, never part of the body. */
+  ownerId: string | null;
+  id: string;
+  /** The Account it was credited to, if any. */
+  accountIds: string[];
+}
+
 export interface CreateInflowContext {
   prevAccounts: AccountDto[] | undefined;
   prevInflows: [QueryKey, InflowDto[] | undefined][];
@@ -40,13 +67,27 @@ export interface CreateInflowContext {
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
-/** The row the lists show until the server answers. Never parsed against the contract: it lives only in the cache. */
-function optimisticInflow(queryClient: QueryClient, input: CreateInflowInput): InflowDto {
+/** The filter a cached inflow list was fetched with, or `null` for anything under the key that is not a list. */
+const listParams = (key: QueryKey): InflowParams | null => {
+  const params = key[1];
+  return params && typeof params === 'object' ? (params as InflowParams) : null;
+};
+
+/**
+ * The row the lists show until the server answers. Never parsed against the
+ * contract: it lives only in the cache. Its id is the create's pending id, so a
+ * correction queued behind the create can name it (`shared/api/pending-ids.ts`).
+ */
+function optimisticInflow(
+  queryClient: QueryClient,
+  input: CreateInflowInput,
+  idempotencyKey: string | undefined,
+): InflowDto {
   const source = queryClient
     .getQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY)
     ?.find((s) => s.id === input.incomeSourceId);
   return {
-    id: `optimistic-${Date.now()}`,
+    id: idempotencyKey ? pendingId(idempotencyKey) : `optimistic-${Date.now()}`,
     incomeSourceId: input.incomeSourceId,
     amount: input.amount,
     currency: input.currency ?? source?.currency ?? '',
@@ -65,27 +106,90 @@ export function registerIncomeMutations(
   signedInId: () => string | null = () => null,
 ): void {
   const api = inflowsApi(client);
+
+  /** Every inflow list and the accounts, as they were before a write patched them. */
+  const snapshot = async (): Promise<CreateInflowContext> => {
+    await Promise.all([
+      queryClient.cancelQueries({ queryKey: INFLOWS_KEY }),
+      queryClient.cancelQueries({ queryKey: ACCOUNTS_KEY }),
+    ]);
+    return {
+      prevAccounts: queryClient.getQueryData<AccountDto[]>(ACCOUNTS_KEY),
+      // `['inflows', 'create']` and its siblings are mutation keys, not lists: only object params describe a list.
+      prevInflows: queryClient
+        .getQueriesData<InflowDto[]>({ queryKey: INFLOWS_KEY })
+        .filter(([key]) => listParams(key) !== null),
+    };
+  };
+  /*
+   * A refused write puts the snapshot back. Two refusals are left to the
+   * refetch in `onSettled` instead: a write that belongs to another account
+   * (its snapshot is the previous person's money), and an edit of a receipt
+   * whose create never reached the server (its snapshot still holds the row the
+   * refused create had put there).
+   */
+  const restore = (e: unknown, ctx: CreateInflowContext | undefined): void => {
+    if (!ctx || e instanceof ForeignWriteError || e instanceof UnsentRowError) return;
+    if (ctx.prevAccounts) queryClient.setQueryData(ACCOUNTS_KEY, ctx.prevAccounts);
+    for (const [key, list] of ctx.prevInflows) queryClient.setQueryData(key, list);
+  };
+  /**
+   * Puts the receipt where it now belongs: replaced in the lists it still
+   * matches, taken out of those it left, added to those it moved into — a new
+   * date can move it to another month — and the credited balances moved by
+   * what changed. `after` is `null` for a deleted receipt.
+   */
+  const patchReceipt = (
+    ctx: CreateInflowContext,
+    id: string,
+    edit: (row: InflowDto) => InflowDto | null,
+  ) => {
+    const before = ctx.prevInflows.flatMap(([, list]) => list ?? []).find((r) => r.id === id);
+    if (!before) return;
+    const after = edit(before);
+    for (const [key, list] of ctx.prevInflows) {
+      const params = listParams(key);
+      if (!params) continue;
+      const rows = list ?? [];
+      const had = rows.some((r) => r.id === id);
+      const belongs = after !== null && matchesInflowParams(after, params);
+      if (had && belongs)
+        queryClient.setQueryData(
+          key,
+          rows.map((r) => (r.id === id ? after : r)),
+        );
+      else if (had)
+        queryClient.setQueryData(
+          key,
+          rows.filter((r) => r.id !== id),
+        );
+      else if (belongs) queryClient.setQueryData(key, [after, ...rows]);
+    }
+    const shifts = inflowShifts(before, after);
+    if (shifts.length > 0)
+      queryClient.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) => shiftBalances(list, shifts));
+  };
+
   queryClient.setMutationDefaults(CREATE_INFLOW_KEY, {
+    scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, input, idempotencyKey }: CreateInflowVars): Promise<InflowDto> => {
       assertOwner(ownerId, signedInId());
       return api.create(input, idempotencyKey);
+    },
+    // An edit queued behind this create names the receipt by its pending id; from now on that id means this row.
+    onSuccess: (dto: InflowDto, { idempotencyKey }: CreateInflowVars): void => {
+      if (idempotencyKey) rememberSentId(queryClient, pendingId(idempotencyKey), dto.id);
     },
     // The receipt appears in every list whose window and source it falls into,
     // and a credited Account grows by what reached it — the credited amount
     // when currencies differ, the inflow amount otherwise. No float: the sum is
     // a Decimal and goes back into the cache as the string it came as.
-    onMutate: async ({ input }: CreateInflowVars): Promise<CreateInflowContext> => {
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: INFLOWS_KEY }),
-        queryClient.cancelQueries({ queryKey: ACCOUNTS_KEY }),
-      ]);
-      const prevAccounts = queryClient.getQueryData<AccountDto[]>(ACCOUNTS_KEY);
-      const prevInflows = queryClient.getQueriesData<InflowDto[]>({ queryKey: INFLOWS_KEY });
-      const row = optimisticInflow(queryClient, input);
+    onMutate: async ({ input, idempotencyKey }: CreateInflowVars): Promise<CreateInflowContext> => {
+      const { prevAccounts, prevInflows } = await snapshot();
+      const row = optimisticInflow(queryClient, input, idempotencyKey);
       for (const [key, list] of prevInflows) {
-        const params = key[1] as InflowParams | undefined;
-        // `['inflows', 'create']` is this mutation's own key, not a list.
-        if (!params || typeof params !== 'object' || !matchesInflowParams(row, params)) continue;
+        const params = listParams(key);
+        if (!params || !matchesInflowParams(row, params)) continue;
         queryClient.setQueryData<InflowDto[]>(key, [row, ...(list ?? [])]);
       }
       if (input.accountId) {
@@ -100,20 +204,48 @@ export function registerIncomeMutations(
       }
       return { prevAccounts, prevInflows };
     },
-    onError: (e: unknown, _vars: CreateInflowVars, ctx: CreateInflowContext | undefined): void => {
-      // A write refused because it belongs to another account carries that
-      // account's snapshot. Restoring it would paint the previous person's
-      // money into this person's cache; the refetch in `onSettled` undoes the
-      // optimistic patch instead.
-      if (!ctx || e instanceof ForeignWriteError) return;
-      if (ctx.prevAccounts) queryClient.setQueryData(ACCOUNTS_KEY, ctx.prevAccounts);
-      for (const [key, list] of ctx.prevInflows) queryClient.setQueryData(key, list);
-    },
+    onError: (e: unknown, _vars: CreateInflowVars, ctx: CreateInflowContext | undefined) =>
+      restore(e, ctx),
     onSettled: (
       _d: InflowDto | undefined,
       _e: unknown,
       { input }: CreateInflowVars,
     ): Promise<unknown> =>
       invalidateAfterInflow(queryClient, input.accountId ? [input.accountId] : []),
+  });
+
+  queryClient.setMutationDefaults(UPDATE_INFLOW_KEY, {
+    scope: JOURNAL_SCOPE,
+    mutationFn: ({ ownerId, id, input }: UpdateInflowVars): Promise<InflowDto> => {
+      assertOwner(ownerId, signedInId());
+      return api.update(sentIdOf(queryClient, id), input);
+    },
+    onMutate: async ({ id, input }: UpdateInflowVars): Promise<CreateInflowContext> => {
+      const ctx = await snapshot();
+      patchReceipt(ctx, id, (row) => editedInflow(row, input));
+      return ctx;
+    },
+    onError: (e: unknown, _vars: UpdateInflowVars, ctx: CreateInflowContext | undefined) =>
+      restore(e, ctx),
+    onSettled: (_d: unknown, _e: unknown, { accountIds }: UpdateInflowVars): Promise<unknown> =>
+      invalidateAfterInflow(queryClient, accountIds),
+  });
+
+  queryClient.setMutationDefaults(DELETE_INFLOW_KEY, {
+    scope: JOURNAL_SCOPE,
+    mutationFn: ({ ownerId, id }: DeleteInflowVars): Promise<void> => {
+      assertOwner(ownerId, signedInId());
+      const sent = sentIdOf(queryClient, id);
+      return goneIsDone(() => api.remove(sent));
+    },
+    onMutate: async ({ id }: DeleteInflowVars): Promise<CreateInflowContext> => {
+      const ctx = await snapshot();
+      patchReceipt(ctx, id, () => null);
+      return ctx;
+    },
+    onError: (e: unknown, _vars: DeleteInflowVars, ctx: CreateInflowContext | undefined) =>
+      restore(e, ctx),
+    onSettled: (_d: unknown, _e: unknown, { accountIds }: DeleteInflowVars): Promise<unknown> =>
+      invalidateAfterInflow(queryClient, accountIds),
   });
 }
