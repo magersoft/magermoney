@@ -88,6 +88,30 @@ export function ownerOf(variables: unknown): unknown {
     : undefined;
 }
 
+/**
+ * How many of the person's writes exist only on this device: still on their
+ * way — parked for a connection or a session, queued, retrying — or refused
+ * and kept in the unsaved list. Signing out clears the device, and these go
+ * with it, so the person is asked first. Someone else's are not counted: they
+ * were never this person's to lose. A write that names no owner (the screens
+ * whose writes are not replayed after a restart) is counted: once the cache is
+ * claimed (`claimCache`), only the person signed in here can have made it.
+ */
+export function countUnsentWrites(qc: QueryClient, ownerId: string): number {
+  const isMine = (variables: unknown) => {
+    const owner = ownerOf(variables);
+    return owner === ownerId || owner === undefined;
+  };
+  const sending = qc
+    .getMutationCache()
+    .getAll()
+    .filter((m) => m.state.status === 'pending' && isMine(m.state.variables));
+  const refused = (qc.getQueryData<UnsavedWrite[]>(UNSAVED_KEY) ?? []).filter(
+    (w) => ownerOf(w.variables) === ownerId,
+  );
+  return sending.length + refused.length;
+}
+
 /** Whether a write may be kept on this device now: it is the signed-in person's, or, with nobody signed in, it names its owner. */
 const isTheirs = (variables: unknown, me: string | null): boolean => {
   const owner = ownerOf(variables);

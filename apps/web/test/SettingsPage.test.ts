@@ -2,13 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createPinia, setActivePinia } from 'pinia';
+import { routerKey } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
-import { API_KEY } from '../src/shared/api/use-api.js';
+import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
+import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
 import SettingsPage from '../src/modules/profile/ui/SettingsPage.vue';
 import { applyTheme, useTheme } from '../src/shared/theme';
 import { useSessionStore } from '../src/modules/auth';
+
+const auth = vi.hoisted(() => ({ signOut: vi.fn(async () => ({ error: null })) }));
+vi.mock('../src/modules/auth/infrastructure/supabase.js', () => ({
+  supabase: () => ({ auth: { signOut: auth.signOut } }),
+}));
 
 const profile = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -101,6 +108,146 @@ describe('SettingsPage', () => {
       .findAllComponents(RouterLinkStub)
       .find((l) => l.props('to') === '/settings/rates');
     expect(link?.text()).toContain('Exchange rates');
+  });
+
+  /*
+   * Signing out clears the device, and with it every write that never reached
+   * the server: the ones still waiting for a connection and the ones the server
+   * refused. The person is asked first, and only when there are any.
+   */
+  describe('signing out', () => {
+    const OTHER = '22222222-2222-4222-8222-222222222222';
+
+    function mountWith(onDevice: (qc: QueryClient) => void) {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      useSessionStore().user = { id: profile.id, email: null };
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      onDevice(qc);
+      const push = vi.fn(async () => undefined);
+      const w = mount(SettingsPage, {
+        attachTo: document.body,
+        global: {
+          plugins: [
+            pinia,
+            [VueQueryPlugin, { queryClient: qc }],
+            createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { ru, en } }),
+          ],
+          provide: {
+            [API_KEY as unknown as string]: {
+              fetch: async (path: string) => json(path === '/me' ? profile : []),
+            },
+            [OWNER_KEY as unknown as string]: () => profile.id,
+            [routerKey as unknown as string]: { push },
+          },
+          stubs: { RouterLink: RouterLinkStub },
+        },
+      });
+      return { w, push };
+    }
+
+    /** A write waiting for a connection, as the cache holds it. */
+    const parked = (qc: QueryClient, ownerId: string) =>
+      qc
+        .getMutationCache()
+        .build(qc, { mutationKey: ['accounts', 'record-balance'] }, {
+          status: 'pending',
+          isPaused: true,
+          variables: { ownerId },
+        } as never);
+    const unsaved = (...owners: string[]) =>
+      owners.map((ownerId, i) => ({ id: `w${i}`, variables: { ownerId } }));
+
+    const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+    const button = (root: ParentNode, name: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === name,
+      );
+
+    afterEach(() => {
+      document.body.innerHTML = '';
+      auth.signOut.mockClear();
+    });
+
+    it('asks first, counting the person’s writes that never reached the server', async () => {
+      const { w, push } = mountWith((qc) => {
+        parked(qc, profile.id);
+        parked(qc, OTHER);
+        qc.setQueryData(UNSAVED_KEY, unsaved(profile.id, OTHER));
+      });
+      await flushPromises();
+
+      await w.get('[data-testid="settings-sign-out"]').trigger('click');
+      await flushPromises();
+
+      expect(dialog()?.textContent).toContain('Sign out and delete 2 entries?');
+      expect(auth.signOut).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      /* The way back is where the focus lands. */
+      expect(document.activeElement?.textContent?.trim()).toBe('Stay');
+    });
+
+    it('counts the writes that carry no owner: only the person signed in here can have made them', async () => {
+      // A new expense, goal or budget made offline names nobody; sign-out deletes it all the same.
+      const { w } = mountWith((qc) =>
+        qc
+          .getMutationCache()
+          .build(qc, { mutationFn: async () => undefined }, {
+            status: 'pending',
+            isPaused: true,
+            variables: { input: { name: 'Rent' } },
+          } as never),
+      );
+      await flushPromises();
+
+      await w.get('[data-testid="settings-sign-out"]').trigger('click');
+      await flushPromises();
+
+      expect(dialog()?.textContent).toContain('Sign out and delete 1 entry?');
+      expect(auth.signOut).not.toHaveBeenCalled();
+    });
+
+    it('stays signed in when the person changes their mind', async () => {
+      const { w } = mountWith((qc) => parked(qc, profile.id));
+      await flushPromises();
+      await w.get('[data-testid="settings-sign-out"]').trigger('click');
+      await flushPromises();
+
+      button(dialog()!, 'Stay')!.click();
+      await flushPromises();
+
+      expect(dialog()).toBeNull();
+      expect(auth.signOut).not.toHaveBeenCalled();
+    });
+
+    it('signs out once the person confirms', async () => {
+      const { w, push } = mountWith((qc) => parked(qc, profile.id));
+      await flushPromises();
+      await w.get('[data-testid="settings-sign-out"]').trigger('click');
+      await flushPromises();
+      expect(dialog()?.textContent).toContain('Sign out and delete 1 entry?');
+
+      button(dialog()!, 'Sign out and delete')!.click();
+      await flushPromises();
+
+      expect(auth.signOut).toHaveBeenCalledOnce();
+      expect(push).toHaveBeenCalledWith({ name: 'sign-in' });
+    });
+
+    it('signs out straight away when everything has reached the server', async () => {
+      const { w, push } = mountWith((qc) => {
+        parked(qc, OTHER);
+        qc.setQueryData(UNSAVED_KEY, unsaved(OTHER));
+      });
+      await flushPromises();
+
+      await w.get('[data-testid="settings-sign-out"]').trigger('click');
+      await flushPromises();
+
+      expect(dialog()).toBeNull();
+      expect(auth.signOut).toHaveBeenCalledOnce();
+      expect(push).toHaveBeenCalledWith({ name: 'sign-in' });
+    });
   });
 
   describe('the profile', () => {
