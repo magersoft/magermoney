@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:59:23Z'
-updated_date: '2026-12-03T20:08:58Z'
+updated_date: '2026-12-03T20:08:59Z'
 labels:
   - web
   - offline
@@ -50,3 +50,19 @@ ADR 0011: тест «counts a change kept on the device before signing out» з�
 ux-patterns (notification, pattern_advisor пуст): «не складывать конкурирующие тосты в одном месте», «лёгкий отклик для короткого локального действия», «постоянные ошибки отдельно от временных». Принял: тост, а не баннер; id тоста на экран (settings-parked, switch-parked), чтобы серия шагов стрелками обновляла один тост, а не стопку (vue-sonner по id обновляет существующий, проверено по context7). Отказ сервера позже уже ловит UnsavedNotice (ADR 0010, ключ profile-update в describe-unsaved).
 Текст: новых строк нет, взял offline.saved, /humanize-text не понадобился.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T20:08:59Z
+
+---
+
+Вне критериев, не чинил:
+1. SettingsPage: ref saving выставляется в save(), но шаблон его не читает. Состояния «сохраняется» у записей профиля нет ни на одном экране; либо убрать ref, либо показать его.
+2. Без связи тост offline.saved появляется примерно через секунду после действия: до паузы мутация отрабатывает первую задержку повтора (retryDelay по умолчанию), и только потом settledOrParked видит паузу. Так у всех отложенных записей (счета, остатки, переводы), это общее поведение settledOrParked и PARKED_OFFLINE, а не профиля.
+3. Живую проверку в браузере не делал: API на :3000 не был запущен. Поведение проверено компонентными тестами на клиенте с defaultQueryOptions приложения.
+
+---
+<!-- COMMENTS:END -->
