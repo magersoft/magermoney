@@ -1,9 +1,11 @@
 ---
 id: TASK-082
 title: 'Офлайн: две открытые вкладки затирают друг другу сохранённый кэш'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T19:36:07Z'
+updated_date: '2026-12-03T20:12:42Z'
 labels:
   - web
   - offline
