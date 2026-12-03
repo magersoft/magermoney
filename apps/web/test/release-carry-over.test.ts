@@ -5,7 +5,7 @@ import {
   persistQueryClientSave,
 } from '@tanstack/query-persist-client-core';
 import type { ApiClient } from '../src/shared/api/client.js';
-import { UnreplayableWriteError } from '../src/shared/api/offline-write.js';
+import { PARKED_OFFLINE, UnreplayableWriteError } from '../src/shared/api/offline-write.js';
 import { PENDING_IDS_KEY, pendingId, rememberSentId } from '../src/shared/api/pending-ids.js';
 import {
   ACCOUNTS_KEY,
@@ -243,6 +243,7 @@ describe('an app update while writes are parked', () => {
       ],
       (qc) =>
         qc.setMutationDefaults(RETIRED_KEY, {
+          ...PARKED_OFFLINE,
           scope: JOURNAL_SCOPE,
           mutationFn: () => Promise.reject(new TypeError('Failed to fetch')),
         }),

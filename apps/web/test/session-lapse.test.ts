@@ -11,6 +11,7 @@ import {
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions, replayOfflineMutations } from '../src/app/query.js';
 import { ApiError, type ApiClient } from '../src/shared/api/client.js';
+import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import { unsavedWrites } from '../src/shared/api/unsaved-writes.js';
 import { RECORD_BALANCE_KEY } from '../src/modules/accounts/offline.js';
@@ -263,9 +264,10 @@ describe('a write refused around the end of a session', () => {
   }, 15000);
 
   it('is not kept when it names no owner, since nobody could ever be shown it', async () => {
-    // A screen's own write, with no owner recorded, parked and then refused
-    // after the session ended. The list is read by owner: kept, it would sit
-    // in IndexedDB unseen for good.
+    // A write with no owner recorded, parked and then refused after the
+    // session ended. The list is read by owner: kept, it would sit in
+    // IndexedDB unseen for good. Only queue writes park (ADR 0012), so this
+    // one is built as one.
     const answer = Promise.withResolvers<Response>();
     const qc = appClient(server().api);
     onlineManager.setOnline(false);
@@ -276,7 +278,7 @@ describe('a write refused around the end of a session', () => {
     });
     void qc
       .getMutationCache()
-      .build(qc, { mutationKey: ['profile', 'whatever'], mutationFn: send })
+      .build(qc, { ...PARKED_OFFLINE, mutationKey: ['profile', 'whatever'], mutationFn: send })
       .execute({ id: ACCOUNT_ID })
       .catch(() => undefined);
     await paused(qc, 1);

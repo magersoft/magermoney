@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/vue-query';
 import type { ProfileDto, UpdateProfileInput } from '@magermoney/contracts';
 import { sendAs, type ApiClient } from '@/shared/api/client';
-import { assertOwner } from '@/shared/api/offline-write';
+import { assertOwner, PARKED_OFFLINE } from '@/shared/api/offline-write';
 import { profileApi } from '../infrastructure/profile-api';
 
 /** The profile cache. One row, so the key has nothing to vary by. */
@@ -35,6 +35,7 @@ export function registerProfileMutations(
   /** Each write goes only with a token issued to the account that made it. */
   const apiAs = (ownerId: string | null) => profileApi(sendAs(client, ownerId));
   queryClient.setMutationDefaults(UPDATE_PROFILE_KEY, {
+    ...PARKED_OFFLINE,
     /*
      * One write at a time. Picking an avatar with the arrow keys saves on every
      * step, and two PATCHes in flight can reach the server in either order —

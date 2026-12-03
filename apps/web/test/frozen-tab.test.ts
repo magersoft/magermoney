@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, type EffectScope } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { QueryClient, hydrate, onlineManager, type DehydratedState } from '@tanstack/vue-query';
+import {
+  QueryClient,
+  focusManager,
+  hydrate,
+  onlineManager,
+  type DehydratedState,
+} from '@tanstack/vue-query';
 import samples from './fixtures/parked-writes.json';
 
 /**
@@ -93,8 +99,13 @@ const entryDto = {
 
 /** Every request that reached the API, and whose token it carried (`null`: none). */
 let requests: { path: string; as: string | null }[];
+/** The next request is lost on the way, as on a flaky connection. */
+let dropNext = false;
 const api = vi.fn(async (url: string, init: RequestInit = {}) => {
-  if (!onlineManager.isOnline()) throw new TypeError('Failed to fetch');
+  if (!onlineManager.isOnline() || dropNext) {
+    dropNext = false;
+    throw new TypeError('Failed to fetch');
+  }
   const bearer = new Headers(init.headers).get('authorization')?.replace(/^Bearer /, '');
   const as = bearer === undefined ? null : (tokenOwner.get(bearer) ?? 'forged');
   requests.push({ path: new URL(url).pathname, as });
@@ -178,6 +189,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   onlineManager.setOnline(true);
+  focusManager.setFocused(undefined);
+  dropNext = false;
   for (const scope of scopes.splice(0)) scope.stop();
   for (const client of clients.splice(0)) client.unmount();
 });
@@ -225,9 +238,12 @@ describe('a tab that slept while another tab changed who is signed in', { timeou
 
   it('sends none of A’s screen writes under B’s token either', async () => {
     // A write a screen makes with its own `mutationFn` names no owner: it goes
-    // as whoever the tab followed when it was made.
+    // as whoever the tab followed when it was made. Such a write fails at once
+    // with no connection (ADR 0012), but one whose request was dropped is
+    // retried, and in a tab gone to the background the retry waits for focus.
     const { qc, client } = await openTabAsA();
-    onlineManager.setOnline(false);
+    focusManager.setFocused(false);
+    dropNext = true;
     void qc
       .getMutationCache()
       .build(qc, {
@@ -236,10 +252,16 @@ describe('a tab that slept while another tab changed who is signed in', { timeou
       })
       .execute({ amount: '35' })
       .catch(() => undefined);
-    await until(() => qc.getMutationCache().getAll()[0]?.state.isPaused === true, 'parked');
+    await until(
+      () => qc.getMutationCache().getAll()[0]?.state.isPaused === true,
+      'the retry waits for focus',
+    );
 
     device.session = sessionOf(B);
-    await wakeUp();
+    const reads = getSession.mock.calls.length;
+    focusManager.setFocused(true);
+    await until(() => getSession.mock.calls.length > reads, 'the tab read the session');
+    await ticks();
 
     expect(requests).toEqual([]);
     expect(qc.getMutationCache().getAll()).toEqual([]);

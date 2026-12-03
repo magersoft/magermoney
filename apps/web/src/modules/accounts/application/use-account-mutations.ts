@@ -1,7 +1,7 @@
-import { computed } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto, CreateAccountInput, UpdateAccountInput } from '@magermoney/contracts';
 import { intentKey } from '@/shared/api/idempotency';
+import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { accountsApi } from '../infrastructure/accounts-api';
 import { ACCOUNTS_KEY } from './use-accounts';
@@ -50,10 +50,11 @@ export function useUpdateAccount() {
   registerAccountMutations(qc, useApi(), ownerId);
   const m = useMutation<AccountDto, Error, UpdateAccountVars>({ mutationKey: UPDATE_ACCOUNT_KEY });
   return {
+    /** Resolves `'parked'` when the edit is waiting for a connection, so the screen can say so and move on. */
     update: (id: string, input: UpdateAccountInput) =>
-      m.mutateAsync({ ownerId: ownerId(), id, input }),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m.isPaused),
     /* A parked edit is not pending on anything the person should wait for. */
-    isPending: computed(() => m.isPending.value && !m.isPaused.value),
+    isPending: pendingUnlessParked(m),
   };
 }
 

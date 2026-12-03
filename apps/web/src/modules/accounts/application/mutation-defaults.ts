@@ -7,7 +7,12 @@ import type {
   UpdateBalanceInput,
 } from '@magermoney/contracts';
 import { sendAs, type ApiClient } from '@/shared/api/client';
-import { assertOwner, ForeignWriteError, goneIsDone } from '@/shared/api/offline-write';
+import {
+  assertOwner,
+  ForeignWriteError,
+  goneIsDone,
+  PARKED_OFFLINE,
+} from '@/shared/api/offline-write';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
 import { accountsApi } from '../infrastructure/accounts-api';
 import { editedJournal, standingOf } from './optimistic-balances';
@@ -109,6 +114,7 @@ export function registerAccountMutations(
   const apiAs = (ownerId: string | null) => accountsApi(sendAs(client, ownerId));
 
   queryClient.setMutationDefaults(UPDATE_ACCOUNT_KEY, {
+    ...PARKED_OFFLINE,
     mutationFn: ({ ownerId, id, input }: UpdateAccountVars): Promise<AccountDto> => {
       assertOwner(ownerId, signedInId());
       return apiAs(ownerId).update(id, input);
@@ -167,6 +173,7 @@ export function registerAccountMutations(
   };
 
   queryClient.setMutationDefaults(EDIT_BALANCE_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, entryId, input }: EditBalanceVars): Promise<BalanceEntryDto> => {
       assertOwner(ownerId, signedInId());
@@ -206,6 +213,7 @@ export function registerAccountMutations(
   });
 
   queryClient.setMutationDefaults(DELETE_BALANCE_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, entryId }: DeleteBalanceVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
@@ -235,6 +243,7 @@ export function registerAccountMutations(
   });
 
   queryClient.setMutationDefaults(RECORD_BALANCE_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     // The owner id travels with the mutation, not in the request: it decides
     // whether the write may be sent at all, and the API knows the user from the token.

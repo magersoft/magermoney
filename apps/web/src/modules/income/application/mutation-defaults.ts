@@ -9,7 +9,12 @@ import type {
 import { Decimal } from '@magermoney/domain';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
 import { sendAs, type ApiClient } from '@/shared/api/client';
-import { assertOwner, ForeignWriteError, goneIsDone } from '@/shared/api/offline-write';
+import {
+  assertOwner,
+  ForeignWriteError,
+  goneIsDone,
+  PARKED_OFFLINE,
+} from '@/shared/api/offline-write';
 import { pendingId, rememberSentId, sentIdOf, UnsentRowError } from '@/shared/api/pending-ids';
 import { inflowsApi } from '../infrastructure/inflows-api';
 import { INCOME_SOURCES_KEY } from './use-income-sources';
@@ -172,6 +177,7 @@ export function registerIncomeMutations(
   };
 
   queryClient.setMutationDefaults(CREATE_INFLOW_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, input, idempotencyKey }: CreateInflowVars): Promise<InflowDto> => {
       assertOwner(ownerId, signedInId());
@@ -216,6 +222,7 @@ export function registerIncomeMutations(
   });
 
   queryClient.setMutationDefaults(UPDATE_INFLOW_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, id, input }: UpdateInflowVars): Promise<InflowDto> => {
       assertOwner(ownerId, signedInId());
@@ -233,6 +240,7 @@ export function registerIncomeMutations(
   });
 
   queryClient.setMutationDefaults(DELETE_INFLOW_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, id }: DeleteInflowVars): Promise<void> => {
       assertOwner(ownerId, signedInId());

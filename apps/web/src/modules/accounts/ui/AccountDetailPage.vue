@@ -270,7 +270,8 @@ function openRecord(entry?: BalanceEntryDto) {
 async function togglePin() {
   if (!account.value) return;
   try {
-    await update(account.value.id, { isPinned: !account.value.isPinned });
+    const outcome = await update(account.value.id, { isPinned: !account.value.isPinned });
+    if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
     toast(t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
