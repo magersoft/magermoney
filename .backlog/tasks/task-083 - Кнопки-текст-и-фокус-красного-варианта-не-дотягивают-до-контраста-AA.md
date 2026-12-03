@@ -104,4 +104,13 @@ created: 2026-12-03T20:15:59Z
 Вне скоупа: в AccountDetailPage пункт меню удаления сделан как DropdownMenuItem class=text-destructive, а не variant=destructive. Под фокусом базовый focus:text-accent-foreground перекрашивает его из красного в цвет акцента, и пункт перестаёт выглядеть опасным. Правка в apps/web, поэтому не трогал.
 
 ---
+
+author: @claude
+created: 2026-12-03T20:15:59Z
+
+---
+
+Вне скоупа: ratio() в packages/ui/test/tokens-contrast.test.ts округляет до десятых перед сравнением, поэтому 4,49 проходит как 4,5, хотя комментарий в файле обещает обратное. Новый button-contrast.test.ts не округляет; старый тест стоит выровнять отдельно.
+
+---
 <!-- COMMENTS:END -->
