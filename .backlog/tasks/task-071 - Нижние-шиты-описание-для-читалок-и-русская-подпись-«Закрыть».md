@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:06:30Z'
-updated_date: '2026-12-03T15:21:11Z'
+updated_date: '2026-12-03T15:23:33Z'
 labels:
   - ui
   - a11y
@@ -48,6 +48,12 @@ TDD-цикл пройден по каждому срезу, RED по прави�
 - apps/web/test/sheet-a11y.test.ts: ManualRateSheet, PeriodSheet, SheetFallback(loading) — нет aria-describedby, reka молчит, крестик «Закрыть» (RED: 5 из 6); SheetFallback(failed) указывает на alert с текстом ошибки (регресс-страж, был зелёным).
 - apps/web/test/sheet-close-label.test.ts: страж по исходникам — каждый SheetContent в apps/web/src либо передаёт :close-label="t('sheet.close')", либо прячет крестик (RED ровно на MarkField, AccountsFilterSheet, ValuationSheet, LinkAccountSheet, AvatarSheet). Парсер тега проверен на AccountsFilterSheet, где атрибут стоит после обработчика со стрелкой.
 - Новой копии нет: ключ sheet.close уже есть в ru/en.
+
+ux-patterns (Modal: pattern_advisor, get_pattern Accessibility/Best Practices/Localization/Testing, check_accessibility на отрендеренной разметке PeriodSheet и SheetFallback): принял — подписи крестика и ARIA-строки переводятся вместе с интерфейсом (Localization), диалог подписан через aria-labelledby на заголовок, описание связывается только если оно есть на экране. check_accessibility проблем не нашёл (эвристика, WCAG не подтверждает). Не принял совет ставить aria-modal=true: reka закрывает фон через hideOthers (aria-hidden на остальном), это вне задачи.
+/impeccable audit: детектор по 9 затронутым файлам — []; оценка 18/20, единственная находка P2 — крестик SheetContent 28px (вынесено комментарием, не чинил). Визуально ничего не менялось (sr-only текст и атрибуты), поэтому живой браузер не поднимал: атрибуты и подписи проверены тестами в DOM.
+money-invariants не запускал: дифф не трогает суммы, даты, user-запросы и многотабличные записи (только атрибуты разметки и подпись).
+Проверки: bun run lint — 5/5 successful; bun run typecheck — 5/5 successful; bun run test — 6/6 successful (api 300, contracts 52, domain 132, ui 393, web 617). Прогон test --force по ui и web: 0 вхождений «Missing `Description`» в выводе. Страж close-label проверен мутантом (парсер без учёта кавычек — контрольный тест падает).
+Коммиты: 178770e fix(ui), 1602513 fix(web).
 <!-- SECTION:NOTES:END -->
 
 ## Comments
