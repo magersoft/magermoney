@@ -77,6 +77,12 @@ describe('an unsaved write, as the list tells it', () => {
     });
   });
 
+  it('gives no general reason when the server could not find what the list already says is gone', () => {
+    expect(describeUnsaved(recordBalance(GONE), lookups).reasonKey).toBeNull();
+    const notLatest = { ...recordBalance(GONE), status: 409, code: 'entry_not_latest' };
+    expect(describeUnsaved(notLatest, lookups).reasonKey).toBe('errors.entryNotLatest');
+  });
+
   it('offers no form for a write whose answer was lost: sending it again under its own key cannot make two', () => {
     const lost = { ...recordBalance(ALFA), status: null, code: 'network' };
     expect(describeUnsaved(lost, lookups)).toMatchObject({ canRetry: true, fix: null });

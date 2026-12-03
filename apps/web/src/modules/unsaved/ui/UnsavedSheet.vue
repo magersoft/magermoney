@@ -4,7 +4,9 @@
  * about, how much, when it was made, and why the server would not take it.
  * Then what the person can do — the same three buttons in the same order on
  * every card, none of them louder than the others: which one is right depends
- * on the write, and the list does not guess.
+ * on the write, and the list does not guess. Outlined, not `secondary`: that
+ * fill is the sunken surface the card itself is drawn in, and the buttons
+ * would read as plain text.
  *
  * When a card goes, focus moves to the card that takes its place, so a
  * keyboard does not fall out of the sheet; the last one closes it.
@@ -75,7 +77,8 @@ async function sendAgain(row: UnsavedRow, index: number) {
     await refocus(index);
   } catch {
     const now = rows.value.find((r) => r.id === row.id);
-    announcement.value = t('unsaved.refusedAgain', { reason: now ? t(now.reasonKey) : '' });
+    const reasonKey = now && (now.reasonKey ?? goneKey(now.kind));
+    announcement.value = t('unsaved.refusedAgain', { reason: reasonKey ? t(reasonKey) : '' });
   } finally {
     sending.value = sending.value.filter((id) => id !== row.id);
   }
@@ -129,14 +132,14 @@ async function letGo(row: UnsavedRow, index: number) {
           <p v-if="row.subjectGone" class="text-warning mt-3 text-sm font-medium">
             {{ t(goneKey(row.kind)) }}
           </p>
-          <p class="mt-1 text-sm" :class="{ 'mt-3': !row.subjectGone }">
+          <p v-if="row.reasonKey" class="mt-1 text-sm" :class="{ 'mt-3': !row.subjectGone }">
             {{ t(row.reasonKey) }}
           </p>
           <div class="mt-3 flex flex-wrap gap-2">
             <Button
               v-if="row.fix"
               type="button"
-              variant="secondary"
+              variant="outline"
               class="min-h-9 px-3 pointer-coarse:min-h-11"
               :aria-describedby="titleId(row)"
               :data-testid="`unsaved-fix-${row.id}`"
@@ -147,7 +150,7 @@ async function letGo(row: UnsavedRow, index: number) {
             <Button
               v-if="row.canRetry"
               type="button"
-              variant="secondary"
+              variant="outline"
               class="min-h-9 px-3 pointer-coarse:min-h-11"
               :disabled="sending.includes(row.id)"
               :aria-busy="sending.includes(row.id)"

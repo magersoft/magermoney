@@ -242,6 +242,39 @@ describe('the notice of writes that were not saved', () => {
     expect(plaque().exists()).toBe(false);
   });
 
+  it('says once that a balance’s account is gone, and says it again when it is refused again', async () => {
+    const GONE = '77777777-7777-4777-8777-777777777777';
+    const onGone = {
+      ...balance,
+      variables: { ownerId: OWNER, id: GONE, input: balanceInput, idempotencyKey: KEY },
+      status: 404,
+      code: 'NOT_FOUND',
+    };
+    const fetch = vi.fn(
+      apiOf((path, init) => {
+        if (path === `/accounts/${GONE}/balances` && init?.method === 'POST')
+          return json({ code: 'NOT_FOUND', message: 'Not found' }, 404);
+        if (path === '/accounts') return json([acc(RUB_ACC, 'RUB')]);
+        return undefined;
+      }),
+    );
+    const { qc } = await openApp([onGone], fetch);
+    await openList();
+
+    expect(row('w-balance').text()).toContain(ru.unsaved.gone.account);
+    expect(row('w-balance').text()).not.toContain(ru.unsaved.reason.notFound);
+
+    await action('w-balance', 'retry').trigger('click');
+    await until(() => unsavedWrites(qc)[0]?.refusedAt !== onGone.refusedAt, 'the refusal');
+    await until(
+      () => body().get('[data-testid="unsaved-announce"]').text() !== '',
+      'the announcement',
+    );
+    expect(body().get('[data-testid="unsaved-announce"]').text()).toContain(
+      ru.unsaved.gone.account,
+    );
+  });
+
   it('keeps a write the server refuses again, with the new reason, and says so', async () => {
     const fetch = server(() =>
       json({ code: 'recorded_in_future', message: 'Recorded in the future' }, 409),

@@ -64,8 +64,11 @@ export interface UnsavedRow {
   /** Only with a currency to show it in; a bare number would not say whose money it was. */
   amount: { value: string; currency: string } | null;
   madeAt: number;
-  /** The i18n key that says why. */
-  reasonKey: string;
+  /**
+   * The i18n key that says why; `null` when the server could not find what
+   * `subjectGone` already says is gone, so the card does not say it twice.
+   */
+  reasonKey: string | null;
   canRetry: boolean;
   /**
    * Only creates: a correction or a deletion is about a row the person no
@@ -143,6 +146,11 @@ function draftOf<T>(
 }
 
 export function describeUnsaved(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
+  const row = describeWrite(write, lookups);
+  return row.subjectGone && write.code === 'NOT_FOUND' ? { ...row, reasonKey: null } : row;
+}
+
+function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
   const kind = kindOf(write.mutationKey);
   const vars = write.variables;
   const input = field(vars, 'input');
