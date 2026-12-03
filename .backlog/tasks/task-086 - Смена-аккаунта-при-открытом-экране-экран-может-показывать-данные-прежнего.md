@@ -1,9 +1,11 @@
 ---
 id: TASK-086
 title: 'Смена аккаунта при открытом экране: экран может показывать данные прежнего'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T20:07:54Z'
+updated_date: '2026-12-03T20:20:39Z'
 labels:
   - web
   - auth
