@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T18:48:03Z'
-updated_date: '2026-12-03T19:50:15Z'
+updated_date: '2026-12-03T19:50:33Z'
 labels:
   - web
   - offline
@@ -72,4 +72,6 @@ C. В очередь всё, включая создание: нужны pending
 Тесты: online-only-writes.test (политика), offline-refused-writes.test (25 записей по экранам: без связи отказ сразу, errorKeyFor даёт offline.notSaved, dehydrate пуст, после перезапуска не отправляется ничего), parked-writes.test (каждый образец без связи паркуется). Защита проверена мутацией: без PARKED_OFFLINE в регистрации профиля тест падает. Экранные тесты: AccountFormPage, LinkAccountSheet/GoalPage, RatesPage (снятие, лист ручного курса, pull-to-refresh), CurrenciesPage.
 Тексты (/humanize-text): ru «Нет связи, поэтому ничего не сохранено. Попробуйте снова, когда она появится.», en «No connection, so nothing was saved. Try again when you're back online.» Оценка около 90%; в ru вместо пары связь/интернет оставлено одно слово.
 /impeccable audit: разметка не менялась, только тосты в script. Детектор --changed пуст, но для правок без разметки это не доказательство. A11y 3/4: тосты sonner объявляются через live region; у каждого экрана сохранён прежний вид тоста (toast или toast.error). Форма остаётся открытой с данными, поэтому автоскрытие тоста ничего не теряет. Мелочь: несколько быстрых нажатий звезды или привязки без связи дают по тосту на каждое, sonner их складывает. Perf, theming, responsive не затронуты.
+
+money-invariants по диффу: нарушений нет; у всех 11 регистраций есть PARKED_OFFLINE и ownerId, незарегистрированные записи не паркуются, ApiError не повторяется, логов с суммами нет. Два замечания низкой важности описаны в ADR 0012 (последствия): «не сохранено» при обрыве посреди запроса может быть неточным, но повтор безопасен; isNetworkFailure ловит любой TypeError (правило старое).
 <!-- SECTION:NOTES:END -->
