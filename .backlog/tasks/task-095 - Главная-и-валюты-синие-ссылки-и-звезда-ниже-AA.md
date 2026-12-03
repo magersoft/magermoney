@@ -1,9 +1,11 @@
 ---
 id: TASK-095
 title: 'Главная и валюты: синие ссылки и звезда ниже AA'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T21:24:10Z'
+updated_date: '2026-12-03T21:25:01Z'
 labels:
   - web
   - a11y
