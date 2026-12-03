@@ -1,4 +1,14 @@
-import { watch, type Ref } from 'vue';
+import {
+  computed,
+  getCurrentScope,
+  onScopeDispose,
+  ref,
+  watch,
+  type ComputedRef,
+  type Ref,
+} from 'vue';
+import { onlineManager } from '@tanstack/vue-query';
+import { ApiError } from './client';
 
 /**
  * What became of a write: it reached the API, or it is parked on the device
@@ -11,35 +21,73 @@ export type WriteOutcome = 'sent' | 'parked';
  * connection, which can be hours. A form awaiting that promise would stay open
  * with its button spinning, so a parked write resolves here instead: the screen
  * closes and says the write is kept. A real failure still rejects.
+ *
+ * Paused is not the same as parked. A write queued behind another one in its
+ * scope is paused too, with the connection up, and goes out the moment the one
+ * ahead answers; the form waits for it. Only a paused write with no connection
+ * to send it on is parked — including one that was waiting in the queue when
+ * the connection dropped, which is why the network is watched as well.
  */
 export function settledOrParked(
   settled: Promise<unknown>,
   isPaused: Ref<boolean>,
 ): Promise<WriteOutcome> {
   return new Promise<WriteOutcome>((resolve, reject) => {
-    const stop = watch(
-      isPaused,
-      (paused) => {
-        if (paused) {
-          stop();
-          resolve('parked');
-        }
-      },
-      { immediate: true },
-    );
+    const online = ref(onlineManager.isOnline());
+    const unsubscribe = onlineManager.subscribe((isOnline) => {
+      online.value = isOnline;
+    });
+    const parked = computed(() => isPaused.value && !online.value);
+    const park = () => {
+      finish();
+      resolve('parked');
+    };
+    // Not `immediate`: a callback run during `watch` itself could not stop it yet.
+    const stop = watch(parked, (isParked) => {
+      if (isParked) park();
+    });
+    function finish() {
+      stop();
+      unsubscribe();
+    }
+    if (parked.value) park();
     settled.then(
       () => {
-        stop();
+        finish();
         resolve('sent');
       },
       (error: unknown) => {
-        stop();
+        finish();
         // After a park this is a no-op, and it is also what keeps the eventual
         // rejection of a resumed mutation from going unhandled.
         reject(error instanceof Error ? error : new Error(String(error)));
       },
     );
   });
+}
+
+/** The connection as TanStack sees it, as a ref that follows it for as long as the caller's scope lives. */
+function useOnline(): Ref<boolean> {
+  const online = ref(onlineManager.isOnline());
+  const unsubscribe = onlineManager.subscribe((isOnline) => {
+    online.value = isOnline;
+  });
+  if (getCurrentScope()) onScopeDispose(unsubscribe);
+  return online;
+}
+
+/**
+ * Whether the person should wait for a write — what a form's busy button
+ * shows. A parked write is not waited on: the sheet has closed and said so. A
+ * write queued behind another one with the connection up is: it goes out in a
+ * moment, and a second tap meanwhile would send it twice. Call it in `setup`.
+ */
+export function pendingUnlessParked(m: {
+  isPending: Ref<boolean>;
+  isPaused: Ref<boolean>;
+}): ComputedRef<boolean> {
+  const online = useOnline();
+  return computed(() => m.isPending.value && !(m.isPaused.value && !online.value));
 }
 
 /**
@@ -61,4 +109,21 @@ export class ForeignWriteError extends Error {
  */
 export function assertOwner(ownerId: string | null, signedIn: string | null): void {
   if (ownerId !== signedIn) throw new ForeignWriteError();
+}
+
+/**
+ * A DELETE answered 404 found nothing to delete — and nothing needs deleting.
+ * That is the answer a repeat gets when the first attempt went through and only
+ * its answer was lost, and the answer to a row deleted from another device
+ * meanwhile: either way the row is gone, which is what the person asked for.
+ * Deletes carry no Idempotency-Key (ADR 0008), so this is how a repeat stays
+ * harmless. Any other refusal is still a failure.
+ */
+export async function goneIsDone(send: () => Promise<void>): Promise<void> {
+  try {
+    await send();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return;
+    throw error;
+  }
 }
