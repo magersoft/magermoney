@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:36:02Z'
-updated_date: '2026-12-03T19:39:38Z'
+updated_date: '2026-12-03T19:42:34Z'
 labels:
   - ui
   - a11y
@@ -40,3 +40,12 @@ ordinal: 78000
 5. Живая проверка в своём Playwright на порту 5182: высота кнопок 44 px при pointer: coarse и 32 px при мыши на широком экране.
 6. ux-patterns (pattern_advisor/get_pattern/check_accessibility/review_code) по диалогу подтверждения, /impeccable аудит, lint/typecheck/test, /git-commit, финализация.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Причина: правило касаний в styles/index.css (@media pointer: coarse, min-height 2.75rem) ловит только [data-slot=button]; AlertDialogAction/Cancel рисуют buttonVariants под своими data-slot, поэтому оставались h-8.
+RED: packages/ui/test/alert-dialog.test.ts — 10 тестов «44 px под пальцем» (Action и Cancel × размеры unset/xs/sm/default/lg) красные из-за отсутствия pointer-coarse:min-h-11; 10 тестов «под мышью высота прежняя» зелёные как страж критерия #2. RED в браузере: стенд с CSS приложения (Vite :5182, Playwright, iPhone 13, pointer: coarse) — обе кнопки 32 px.
+GREEN: pointer-coarse:min-h-11 в cn() AlertDialogAction и AlertDialogCancel (тот же приём, что SegmentedControl/CurrencySwitch: utility-слой, мышь не задевает). Тест 20/20; в браузере телефон 288×44 у обеих кнопок, широкий экран 1280×800 без касания — кнопки 32 px, диалог 384×145, как до правки.
+Мутации по одной цели: убрать класс у Action → 5 красных только у Action; у Cancel → 5 только у Cancel; безусловный min-h-11 у Action → 10 красных (страж мыши срабатывает); безусловный h-11 у Cancel → 5 красных. Файлы восстановлены байт в байт (cmp).
+<!-- SECTION:NOTES:END -->
