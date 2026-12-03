@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-03T15:08:38Z'
+updated_date: '2026-12-03T15:08:39Z'
 labels:
   - tech-debt
   - web
@@ -105,6 +105,15 @@ created: 2026-12-03T15:08:38Z
 ---
 
 Вне скоупа: припаркованная запись, которую сервер отклонил при replay (после перезапуска), откатывается молча — человек не узнаёт, что его правка/создание не прошли. Так было и у созданий фазы 3. ux-patterns (Notification) советует для отказа отдельный, не исчезающий сразу сигнал. Предлагаю follow-up.
+
+---
+
+author: @claude
+created: 2026-12-03T15:08:39Z
+
+---
+
+Вне скоупа (pre-existing, нашёл money-invariants): assertOwner(null, null) пропускает запись, сделанную без сессии; API ответит 401, данных не раскрывает. И onError у RECORD_BALANCE_KEY и UPDATE_ACCOUNT_KEY восстанавливает снимок даже при ForeignWriteError (в отличие от create inflow и новых записей) — снимок может быть чужим. Не трогал.
 
 ---
 <!-- COMMENTS:END -->
