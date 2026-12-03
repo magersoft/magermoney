@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { PullToRefresh } from '@magermoney/ui';
 import type { CurrencyDto, ProfileDto, RateDto } from '@magermoney/contracts';
+import { defaultQueryOptions } from '../src/app/query.js';
 import RatesPage from '../src/modules/rates/ui/RatesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -40,9 +41,15 @@ const rates: RateDto[] = [
   { base: 'EUR', quote: 'USD', value: '1.16', date: '2026-09-11', source: 'manual' },
 ];
 
-function mountRatesPage(fetch: (path: string, init?: RequestInit) => Promise<Response>) {
+function mountRatesPage(
+  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  /** The app's own policy, for what happens with no connection. */
+  offline = false,
+) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: offline
+      ? { ...defaultQueryOptions, queries: { retry: false } }
+      : { queries: { retry: false }, mutations: { retry: false } },
   });
   queryClient.setQueryData(['me'], profile);
   queryClient.setQueryData(['currencies', 'connected'], [currency('USD'), currency('EUR')]);
@@ -157,5 +164,70 @@ describe('RatesPage', () => {
     expect(toast).toHaveBeenCalledWith('Could not fetch the rates. Try again in a moment.');
     expect(w.find('[data-testid="rate-row-EUR"]').exists()).toBe(true);
     w.unmount();
+  });
+
+  describe('with no connection', () => {
+    afterEach(() => onlineManager.setOnline(true));
+
+    /* Every write fails before it leaves; the table is what the device already had. */
+    const offlineFetch = async (path: string, init?: RequestInit) => {
+      if (init?.method !== undefined && init.method !== 'GET')
+        throw new TypeError('Failed to fetch');
+      return path.startsWith('/rates')
+        ? new Response(JSON.stringify(rates), { status: 200 })
+        : new Response(null, { status: 500 });
+    };
+    const notSaved = "No connection, so nothing was saved. Try again when you're back online.";
+
+    it('says a manual rate was not removed', async () => {
+      toast.mockClear();
+      const w = mountRatesPage(offlineFetch, true);
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      await w
+        .get('[data-testid="rate-row-EUR"] button[aria-label="Remove manual rate"]')
+        .trigger('click');
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      w.unmount();
+    }, 10000);
+
+    it('says a manual rate was not saved, and keeps the sheet open on it', async () => {
+      toast.mockClear();
+      const w = mountRatesPage(offlineFetch, true);
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      await w.get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR"]').trigger('click');
+      await flushPromises();
+      const body = new DOMWrapper(document.body);
+      const field = body.find('input[data-testid="manual-value"]').exists()
+        ? body.get('input[data-testid="manual-value"]')
+        : body.get('[data-testid="manual-value"] input');
+      await field.setValue('1.2');
+      await body.get('form').trigger('submit');
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      expect(body.find('[data-testid="manual-save"]').exists()).toBe(true);
+      w.unmount();
+    }, 10000);
+
+    /* A refresh is no write of the person's: it ends at once and says the rates did not come. */
+    it('ends a pull at once, and says the rates could not be fetched', async () => {
+      toast.mockClear();
+      const w = mountRatesPage(offlineFetch, true);
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      void pull(w);
+
+      await vi.waitFor(
+        () =>
+          expect(toast).toHaveBeenCalledWith('Could not fetch the rates. Try again in a moment.'),
+        { timeout: 1500 },
+      );
+      w.unmount();
+    }, 10000);
   });
 });

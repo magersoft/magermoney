@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import type { CurrencyDto, ProfileDto } from '@magermoney/contracts';
+import { defaultQueryOptions } from '../src/app/query.js';
 import CurrenciesPage from '../src/modules/currencies/ui/CurrenciesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -54,9 +55,13 @@ function mountPage(
   fetch: (path: string, init?: RequestInit) => Promise<Response>,
   connected = CONNECTED,
   reporting = ['USD'],
+  /** The app's own policy, for what happens with no connection. */
+  offline = false,
 ) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: offline
+      ? { ...defaultQueryOptions, queries: { retry: false } }
+      : { queries: { retry: false }, mutations: { retry: false } },
   });
   queryClient.setQueryData(['currencies', 'connected'], connected);
   queryClient.setQueryData(['me'], profile(reporting));
@@ -313,5 +318,41 @@ describe('CurrenciesPage, the display switch', () => {
       defaultCurrency: 'EUR',
     });
     w.unmount();
+  });
+
+  describe('with no connection', () => {
+    afterEach(() => onlineManager.setOnline(true));
+
+    const offlineFetch = async (path: string, init?: RequestInit) => {
+      if (init?.method !== undefined && init.method !== 'GET')
+        throw new TypeError('Failed to fetch');
+      return json(path === '/currencies' ? CATALOGUE : CONNECTED);
+    };
+    const notSaved = "No connection, so nothing was saved. Try again when you're back online.";
+
+    it('says a currency was not added', async () => {
+      const w = mountPage(offlineFetch, CONNECTED, ['USD'], true);
+      await flushPromises();
+      onlineManager.setOnline(false);
+      await openPicker(w);
+
+      document.querySelector<HTMLElement>('[data-testid="currency-option-COP"]')!.click();
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      expect(w.find('[data-testid="currency-row-COP"]').exists()).toBe(false);
+      w.unmount();
+    }, 10000);
+
+    it('says a currency was not removed', async () => {
+      const w = mountPage(offlineFetch, CONNECTED, ['USD'], true);
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      await w.get('[data-testid="currency-remove-EUR"]').trigger('click');
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      expect(w.find('[data-testid="currency-row-EUR"]').exists()).toBe(true);
+      w.unmount();
+    }, 10000);
   });
 });

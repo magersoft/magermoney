@@ -1,7 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
+import { QueryClient, onlineManager } from '@tanstack/vue-query';
+import ru from '../src/locales/ru.json';
+import { defaultQueryOptions } from '../src/app/query.js';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+
+const { toast } = vi.hoisted(() => {
+  const fn = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
+  return { toast: fn };
+});
+vi.mock('@magermoney/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magermoney/ui')>();
+  return { ...actual, useToast: () => ({ toast }) };
+});
 
 const GOAL_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_GOAL = '99999999-9999-4999-8999-999999999999';
@@ -92,5 +104,60 @@ describe('linking accounts from the goal screen', () => {
     expect(patched[0]!.path).toBe(`/accounts/${ACC_A}`);
     expect(patched[0]!.body).toEqual({ goalId: null });
     wrapper.unmount();
+  });
+
+  describe('with no connection', () => {
+    afterEach(() => onlineManager.setOnline(true));
+
+    /** The goal screen on the app's own client, with every write finding no network. */
+    const mountOffline = (accounts: object[]) => {
+      const fetch = apiOf((p, init) => {
+        if (init?.method === 'PATCH') throw new TypeError('Failed to fetch');
+        if (p === '/goals') return json([goalDto(GOAL_ID, 'Машина')]);
+        if (p === '/accounts') return json(accounts);
+        return undefined;
+      });
+      const client = new QueryClient({
+        defaultOptions: { ...defaultQueryOptions, queries: { retry: false } },
+      });
+      return mountAt(GoalPage, `/goals/${GOAL_ID}`, fetch, {}, true, client);
+    };
+
+    /* Linking an account is an account edit: kept on the device, and the sheet says so. */
+    it('says a link is kept on the device', async () => {
+      const { wrapper } = await mountOffline([
+        acc(ACC_A, 'USD', { goalId: null, name: 'Свободный' }),
+      ]);
+      await flushPromises();
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      await wrapper.get('[data-testid="goal-link-open"]').trigger('click');
+      await flushPromises();
+      document.querySelector<HTMLElement>(`[data-testid="link-account-${ACC_A}"]`)!.click();
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(ru.offline.saved), {
+        timeout: 3000,
+      });
+      expect(toast.error).not.toHaveBeenCalled();
+      wrapper.unmount();
+    }, 10000);
+
+    it('says a release is kept on the device', async () => {
+      toast.mockClear();
+      const { wrapper } = await mountOffline([
+        acc(ACC_A, 'USD', { goalId: GOAL_ID, name: 'Привязанный' }),
+      ]);
+      await flushPromises();
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      await wrapper.get(`[data-testid="goal-release-${ACC_A}"]`).trigger('click');
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(ru.offline.saved), {
+        timeout: 3000,
+      });
+      wrapper.unmount();
+    }, 10000);
   });
 });
