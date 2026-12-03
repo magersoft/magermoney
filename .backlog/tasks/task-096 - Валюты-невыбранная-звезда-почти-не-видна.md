@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T21:38:38Z'
-updated_date: '2026-12-03T21:39:42Z'
+updated_date: '2026-12-03T21:40:37Z'
 labels:
   - web
   - a11y
@@ -27,3 +27,13 @@ ordinal: 94000
 - [ ] #2 Выбранная и невыбранная звезда по-прежнему ясно различаются не только цветом
 - [ ] #3 Тест фиксирует контраст невыбранной звезды
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Падающий тест в apps/web/test/CurrenciesPage.test.ts: невыбранная звезда (EUR при главной USD) меряется через @magermoney/ui/test/paint на formPlacements (обе темы × полотно, карточка, шит) и должна дать >= 3:1. Сейчас text-muted-foreground/60 даёт ~2.27 — тест должен упасть на этом числе.
+2. Тест-страж для AC #2: у выбранной звезды fill-current (залитая), у невыбранной нет (контур), радио checked только у главной; подпись «main currency» уже проверяет соседний тест.
+3. Правка: невыбранной звезде text-muted-foreground без /60 — существующая роль для значков без подложки, так же нарисована незакреплённая звезда в AccountDetailPage.vue. Новых цветов нет.
+4. Сверка с ux-patterns (radio/selection pattern, check_accessibility), аудит /impeccable затронутого места.
+5. lint, typecheck, test по apps/web; коммит через /git-commit.
+<!-- SECTION:PLAN:END -->
