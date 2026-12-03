@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:49:14Z'
-updated_date: '2026-12-03T20:15:58Z'
+updated_date: '2026-12-03T20:15:59Z'
 labels:
   - ui
   - a11y
@@ -93,6 +93,15 @@ created: 2026-12-03T20:15:58Z
 ---
 
 Вне скоупа: Badge variant=destructive и DropdownMenuItem variant=destructive в приложении не используются; с новым тоном в тёмной теме на шите они держат 4,32:1 (было 3,40). Если их начнут применять, нужна та же тонкая заливка, что у кнопки (10 %, а не 20 %).
+
+---
+
+author: @claude
+created: 2026-12-03T20:15:59Z
+
+---
+
+Вне скоупа: в AccountDetailPage пункт меню удаления сделан как DropdownMenuItem class=text-destructive, а не variant=destructive. Под фокусом базовый focus:text-accent-foreground перекрашивает его из красного в цвет акцента, и пункт перестаёт выглядеть опасным. Правка в apps/web, поэтому не трогал.
 
 ---
 <!-- COMMENTS:END -->
