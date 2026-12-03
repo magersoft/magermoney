@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:07:54Z'
-updated_date: '2026-12-03T20:33:26Z'
+updated_date: '2026-12-03T20:45:01Z'
 labels:
   - web
   - auth
@@ -67,4 +67,6 @@ ordinal: 84000
 Модульное состояние, проверено grep: theme (на устройство, не аккаунта), display currency instance (onAccountChange), supabase client, sign-out channel. Черновиков форм в localStorage/sessionStorage нет.
 
 Владелец 2026-12-03 выбрал вариант 1 (увести на главную B и пересоздать всё дерево приложения под B) и короткий тост с объяснением. Решение записываю в ADR 0017.
+
+ux-patterns (Notification): pattern_advisor пустой, get_pattern notification. Принял: лестница важности, событие информационное, человеку ничего не нужно делать, поэтому лёгкий тост, а не баннер или диалог. Объявление через live region: vue-sonner ставит aria-live=polite, этого достаточно, assertive не нужен. Текст короткий, две фразы, укладывается в время показа тоста. Не принял: постоянный баннер (для критичных ошибок, здесь ничего не сломано). Фокус после пересоздания дерева уходит на body, если вкладка уже была на главной и перехода не было; переход на главную отдаёт фокус логике TASK-087 (router afterEach). Это вынесено в комментарий.
 <!-- SECTION:NOTES:END -->
