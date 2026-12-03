@@ -95,7 +95,14 @@
    */
   --mm-light-accent-fill: oklch(0.565 0.18 262);
   --mm-light-accent-fg: oklch(1 0 0);
-  --mm-light-positive: oklch(0.54 0.104 171);
+  /*
+   * The green that is text. At 0.54 it computed to 4.51:1 on the canvas and
+   * painted #088266, which reads 4.494:1 — under the line, like the old brand
+   * blue. 0.53 paints #007f64 at 4.68:1, a tenth clear of the line as the
+   * primary button's label is. More chroma is not on offer: at this lightness
+   * the hue already sits on the edge of sRGB.
+   */
+  --mm-light-positive: oklch(0.53 0.104 171);
   --mm-light-positive-fill: oklch(0.799 0.156 171);
   --mm-light-positive-fg: oklch(0.254 0.026 284);
   --mm-light-negative: oklch(0.576 0.19 25);
@@ -194,7 +201,8 @@
   --mm-dark-accent: oklch(0.694 0.16 262);
   --mm-dark-accent-fill: oklch(0.565 0.18 262);
   --mm-dark-accent-fg: oklch(1 0 0);
-  --mm-dark-positive: oklch(0.676 0.116 171);
+  /* 0.68 keeps the same tenth to spare on a sheet: 4.64:1 where 0.676 read 4.58. */
+  --mm-dark-positive: oklch(0.68 0.116 171);
   /*
    * The two badge fills are the same colour in both themes — a brand pastel
    * does not have a dark counterpart — so their foreground is dark in both, and
