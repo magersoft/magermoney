@@ -72,6 +72,9 @@ Added during the work, not by the owner, within the rules of ADR 0011:
 
 ## Consequences
 
+- A screen's own write refused this way is not retried: like any write
+  that is not in the offline queue, it fails there and then and its form
+  says so (ADR 0012).
 - A stale tab's read fails with `OwnerNotSignedInError` instead of going
   out under the new person's token. By then reading the token has moved the
   tab to that person and `claimCache` has emptied the cache, and whatever is
