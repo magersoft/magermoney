@@ -1,9 +1,11 @@
 ---
 id: TASK-080
 title: 'Диалоги подтверждения: кнопки ниже 44 px на телефоне'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T19:36:02Z'
+updated_date: '2026-12-03T19:39:19Z'
 labels:
   - ui
   - a11y
