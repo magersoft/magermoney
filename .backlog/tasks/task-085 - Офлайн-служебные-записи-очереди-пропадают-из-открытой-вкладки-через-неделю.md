@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T20:07:06Z'
-updated_date: '2026-12-03T20:12:14Z'
+updated_date: '2026-12-03T20:12:15Z'
 labels:
   - web
   - offline
@@ -51,3 +51,16 @@ GREEN: queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Infinity }) в app/qu
 ux-patterns: задача не трогает UI (только настройка кэша), паттерн не применим; /frontend-design, /impeccable, /animate, /humanize-text не нужны по той же причине.
 Точно так же проверка не применима к фоновому stderr в AssetsSegment/SavingsPage при полном прогоне: «Failed to fetch dynamically imported module». Без правки и без нового теста он тоже есть (112 файлов, 856 тестов, все зелёные), так что к задаче он не относится.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T20:12:15Z
+
+---
+
+За рамками задачи, не чинил: при полном прогоне vitest в apps/web (turbo или bunx vitest run) в stderr тестов AssetsSegment и SavingsPage («shows an error rather than an empty list…») появляется «Error: Failed to fetch dynamically imported module». Оно есть и на main без правок TASK-085. В отдельном прогоне этих двух файлов его нет, похоже на гонку динамического импорта асинхронного компонента под нагрузкой. Тесты зелёные; это шум, но он может спрятать настоящее предупреждение.
+
+---
+<!-- COMMENTS:END -->
