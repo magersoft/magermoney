@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T21:24:10Z'
-updated_date: '2026-12-03T21:27:32Z'
+updated_date: '2026-12-03T21:29:36Z'
 labels:
   - web
   - a11y
@@ -45,3 +45,13 @@ ordinal: 93000
 5. ux-patterns по ссылкам и звезде-переключателю; /impeccable по затронутым экранам; живая проверка пикселя в Playwright на своём vite :5182 с подменённым API.
 6. lint, typecheck, test целиком (трогаю packages/ui); коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Красный этап (до правки), замер через @magermoney/ui/test/paint (8-битный пиксель):
+- Ссылки главной (все четыре, expect.soft): 4.403 на светлом полотне; в тёмной теме 3.607 на полотне, 3.169 на карточке, 2.707 на шите. Светлые карточка и шит уже проходили.
+- Звезда главной валюты: красная только на тёмном шите, 2.707 < 3. На тёмной карточке 3.169, на тёмном полотне 3.607, это проходит 3:1; в описании задачи карточка названа ошибочно. Сама строка списка стоит на полотне (bg-background).
+- Сторож brand-fill-as-ink.test.ts нашёл ровно пять мест: CurrenciesPage, AccountsStripBlock, MonthPlanDonut, TotalBalanceBlock, UpcomingBlock. Контроль регулярки: hover:text-primary/80, [&_svg]:fill-primary, stroke-primary! ловятся; bg-primary, text-primary-foreground, accent-primary, ring-primary нет.
+- packages/ui экспортирует test/support/paint.ts как @magermoney/ui/test/paint, чтобы apps/web не тянул прибор относительным путём через границу пакетов.
+<!-- SECTION:NOTES:END -->
