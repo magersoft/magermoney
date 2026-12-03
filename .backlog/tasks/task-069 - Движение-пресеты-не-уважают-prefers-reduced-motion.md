@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:11Z'
-updated_date: '2026-12-03T15:12:43Z'
+updated_date: '2026-12-03T15:12:44Z'
 labels:
   - ui
   - a11y
@@ -69,3 +69,13 @@ created: 2026-12-03T15:11:59Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Пресеты движения из packages/ui/src/motion теперь сами выполняют prefers-reduced-motion. Причина бага: MotionConfig reduced-motion="user" (motion-dom) отключает анимацию только у позиционных ключей (x, y, scale, top…), а пресеты анимируют transform строкой ради WAAPI-ускорения, и такую анимацию он пропускал. Каждый пресет теперь описан функцией от reduce. Обе версии строятся один раз, поля отдаются getters по живому matchMedia в момент чтения. Под reduce transform стоит в положении покоя во всех состояниях, включая exit; fade и тайминги прежние. Экраны и QuickActionSheet.vue не менялись. Комментарии в presets.ts и у MotionConfig в App.vue исправлены.
+
+Проверка: packages/ui/test/motion-presets.test.ts, 24 теста. До правки 10 падали на translateY(8px)/translateY(24px)/scale(0.96), в том числе DOM-тест с настоящим шитом внутри MotionConfig. Контроль без reduce проходит, 7 мутаций по одной на цель пойманы. bun run lint и bun run typecheck зелёные по 5 пакетам. bun run test: contracts 52, api 300, domain 132, ui 386, web 539; ui и web прогнаны без кэша. Живая проверка в Playwright (emulateMedia reduce, web на 5177): шит сдвинулся на 0px за 74 кадра при fade 0→1, сегмент «Плана» тоже 0px. Без reduce шит едет на 24px, «План» на 8px. На исходных пресетах при reduce было 24px и 8px.
+
+Риски и follow-up: пресет, сохранённый в переменную при setup, а не прочитанный в рендере, не узнает о смене настройки посреди сессии (сейчас таких мест нет, предупреждение в шапке presets.ts). В комментарий вынесено расхождение: CSS при reduce мгновенный (direction.md), пресеты motion-v сохраняют короткий fade.
+<!-- SECTION:FINAL_SUMMARY:END -->
