@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:06:30Z'
-updated_date: '2026-12-03T15:19:56Z'
+updated_date: '2026-12-03T15:21:11Z'
 labels:
   - ui
   - a11y
@@ -49,3 +49,16 @@ TDD-цикл пройден по каждому срезу, RED по прави�
 - apps/web/test/sheet-close-label.test.ts: страж по исходникам — каждый SheetContent в apps/web/src либо передаёт :close-label="t('sheet.close')", либо прячет крестик (RED ровно на MarkField, AccountsFilterSheet, ValuationSheet, LinkAccountSheet, AvatarSheet). Парсер тега проверен на AccountsFilterSheet, где атрибут стоит после обработчика со стрелкой.
 - Новой копии нет: ключ sheet.close уже есть в ru/en.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T15:21:11Z
+
+---
+
+Вне скоупа (не чинил): крестик в packages/ui SheetContent.vue — DialogClose с Button size="icon-sm", это 28px. Выше минимума WCAG 2.5.8 (24px), но ниже 44px, которые держат крестики QuickActionSheet и SheetFallback. Касается всех шитов, где крестик рисует SheetContent: ManualRateSheet, PeriodSheet, MarkField, AccountsFilterSheet, ValuationSheet, LinkAccountSheet, AvatarSheet. Нашёл при аудите /impeccable.
+
+---
+<!-- COMMENTS:END -->
