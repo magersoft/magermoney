@@ -20,6 +20,8 @@ import { computed, inject } from 'vue';
 import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
 import { Toaster } from '@magermoney/ui';
+import { useDocumentTitle } from '@/shared/layout/document-title';
+import { providePageBar } from '@/shared/layout/page-bar';
 import { useScreenFocus } from '@/shared/layout/screen-focus';
 import { useTheme } from '@/app/theme';
 import AccountApp from '@/app/AccountApp.vue';
@@ -43,6 +45,14 @@ if (!shown) throw new Error('No shown account provided. Did startRouting run?');
  * navigation has settled, so a cold start is left to the browser.
  */
 useScreenFocus();
+
+/*
+ * The bar's places are opened here, above both layouts, so the tab's title can
+ * follow the name the screen gives the bar — sign-in too, which has no bar. The
+ * shell renders these same places instead of opening its own.
+ */
+const bar = providePageBar();
+useDocumentTitle(() => bar.title.value);
 
 const bare = computed(() => Boolean(route.meta.public));
 </script>

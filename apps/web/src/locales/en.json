@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "Magermoney"
+    "name": "Magermoney",
+    "tabTitle": "{screen} — {app}"
   },
   "nav": {
     "home": "Home",
@@ -224,6 +225,7 @@
   },
   "income": {
     "title": "Income",
+    "detailTitle": "Income source",
     "add": "Add a source",
     "primary": "Primary",
     "irregular": "Irregular",
@@ -460,6 +462,7 @@
   },
   "accounts": {
     "title": "Accounts",
+    "detailTitle": "Account",
     "total": "Total money",
     "rateDate": "Rates for {date}",
     "unconvertible": "No rate: {codes}. These accounts are left out of the total.",

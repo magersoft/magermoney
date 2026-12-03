@@ -8,127 +8,155 @@ import { isChunkLoadError, pageReloader } from '@/shared/layout/route-fallback';
  *
  * A static segment (`/accounts/new`) is declared before the `:id` that would
  * otherwise match it.
+ *
+ * Every screen carries `meta.title`, the message key of its name, for the tab
+ * when the screen gives the bar nothing more precise: the home screen, the
+ * sheets a link opens, sign-in, a screen whose name is still loading.
  */
 export const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'home',
     component: () => import('@/modules/dashboard').then((m) => m.DashboardPage),
+    meta: { title: 'dashboard.title' },
   },
   {
     path: '/accounts',
     name: 'accounts',
     component: () => import('@/modules/accounts').then((m) => m.AccountsPage),
+    meta: { title: 'accounts.title' },
   },
   {
     path: '/accounts/new',
     name: 'account-new',
     component: () => import('@/modules/accounts').then((m) => m.AccountFormPage),
+    meta: { title: 'accounts.form.createTitle' },
   },
   {
     path: '/accounts/:id',
     name: 'account',
     component: () => import('@/modules/accounts').then((m) => m.AccountDetailPage),
+    meta: { title: 'accounts.detailTitle' },
   },
   {
     path: '/accounts/:id/edit',
     name: 'account-edit',
     component: () => import('@/modules/accounts').then((m) => m.AccountFormPage),
+    meta: { title: 'accounts.form.editTitle' },
   },
   {
     path: '/transfers',
     name: 'transfers',
     component: () => import('@/modules/transfers').then((m) => m.TransfersPage),
+    meta: { title: 'transfers.title' },
   },
   {
     path: '/plan',
     name: 'plan',
     component: () => import('@/modules/plan').then((m) => m.PlanPage),
+    meta: { title: 'plan.title' },
   },
   {
     path: '/plan/income/new',
     name: 'income-source-new',
     component: () => import('@/modules/income').then((m) => m.IncomeSourceFormPage),
+    meta: { title: 'income.form.createTitle' },
   },
   {
     path: '/plan/income/:id',
     name: 'income-source',
     component: () => import('@/modules/income').then((m) => m.IncomeSourcePage),
+    meta: { title: 'income.detailTitle' },
   },
   {
     path: '/plan/income/:id/edit',
     name: 'income-source-edit',
     component: () => import('@/modules/income').then((m) => m.IncomeSourceFormPage),
+    meta: { title: 'income.form.editTitle' },
   },
   {
     path: '/plan/expenses/new',
     name: 'expense-new',
     component: () => import('@/modules/expenses').then((m) => m.ExpenseFormPage),
+    meta: { title: 'expenses.form.createTitle' },
   },
   {
     path: '/plan/expenses/:id/edit',
     name: 'expense-edit',
     component: () => import('@/modules/expenses').then((m) => m.ExpenseFormPage),
+    meta: { title: 'expenses.form.editTitle' },
   },
   {
     path: '/plan/budgets/new',
     name: 'budget-new',
     component: () => import('@/modules/budgets').then((m) => m.BudgetFormPage),
+    meta: { title: 'budgets.form.createTitle' },
   },
   {
     path: '/plan/budgets/:id/edit',
     name: 'budget-edit',
     component: () => import('@/modules/budgets').then((m) => m.BudgetFormPage),
+    meta: { title: 'budgets.form.editTitle' },
   },
   {
     path: '/goals',
     name: 'savings',
     component: () => import('@/modules/savings').then((m) => m.SavingsPage),
+    meta: { title: 'savings.title' },
   },
   {
     path: '/goals/new',
     name: 'goal-new',
     component: () => import('@/modules/goals').then((m) => m.GoalFormPage),
+    meta: { title: 'goals.form.newTitle' },
   },
   {
     path: '/goals/:id',
     name: 'goal',
     component: () => import('@/modules/goals').then((m) => m.GoalPage),
+    meta: { title: 'goals.title' },
   },
   {
     path: '/goals/:id/edit',
     name: 'goal-edit',
     component: () => import('@/modules/goals').then((m) => m.GoalFormPage),
+    meta: { title: 'goals.form.editTitle' },
   },
   {
     path: '/assets/new',
     name: 'asset-new',
     component: () => import('@/modules/assets').then((m) => m.AssetFormPage),
+    meta: { title: 'assets.form.newTitle' },
   },
   {
     path: '/assets/:id',
     name: 'asset',
     component: () => import('@/modules/assets').then((m) => m.AssetPage),
+    meta: { title: 'assets.title' },
   },
   {
     path: '/assets/:id/edit',
     name: 'asset-edit',
     component: () => import('@/modules/assets').then((m) => m.AssetFormPage),
+    meta: { title: 'assets.form.editTitle' },
   },
   {
     path: '/settings',
     name: 'settings',
     component: () => import('@/modules/profile').then((m) => m.SettingsPage),
+    meta: { title: 'settings.title' },
   },
   {
     path: '/settings/currencies',
     name: 'currencies',
     component: () => import('@/modules/currencies').then((m) => m.CurrenciesPage),
+    meta: { title: 'currencies.title' },
   },
   {
     path: '/settings/rates',
     name: 'rates',
     component: () => import('@/modules/rates').then((m) => m.RatesPage),
+    meta: { title: 'rates.title' },
   },
   // Rates had a tab of its own in phase 2; bookmarks and the installed PWA's history still point here.
   { path: '/rates', redirect: '/settings/rates' },
@@ -136,13 +164,13 @@ export const routes: RouteRecordRaw[] = [
     path: '/sign-in',
     name: 'sign-in',
     component: () => import('@/modules/auth').then((m) => m.SignInPage),
-    meta: { public: true },
+    meta: { public: true, title: 'auth.signIn.title' },
   },
   {
     path: '/auth/callback',
     name: 'auth-callback',
     component: () => import('@/modules/auth').then((m) => m.AuthCallbackPage),
-    meta: { public: true },
+    meta: { public: true, title: 'auth.signIn.title' },
   },
 ];
 

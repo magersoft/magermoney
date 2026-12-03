@@ -3,8 +3,17 @@ import { cva } from 'class-variance-authority';
 
 export { default as Button } from './Button.vue';
 
+/*
+ * Keyboard focus is a 2px outline standing 2px off the button. The gap is
+ * transparent, so the outline is read against the surface on both its sides
+ * and never against the button's own fill: one ring colour then clears 3:1 on
+ * the blue button and the grey one alike, where a ring flush against the blue
+ * button in the same blue read 1.03:1. `outline-none` sets the style to none,
+ * so `focus-visible:outline-solid` has to come with the width or nothing is
+ * drawn. `test/button-contrast.test.ts` composites every variant.
+ */
 export const buttonVariants = cva(
-  'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-lg border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-3 aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*=size-])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/30 aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*=size-])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -18,12 +27,11 @@ export const buttonVariants = cva(
         /*
          * One tint in both themes, thin enough for the label to clear AA on it
          * at rest and under the pointer, on every surface a button stands on.
-         * The focus ring is the label's own red at full strength: it clears 3:1
-         * to the tint inside and the surface outside for the same reason the
-         * label does. `test/button-contrast.test.ts` composites all of it.
+         * The focus outline is the label's own red at full strength, standing
+         * off the button like every other variant's.
          */
         destructive:
-          'bg-destructive/10 hover:bg-destructive/14 text-destructive focus-visible:border-destructive focus-visible:ring-2 focus-visible:ring-destructive',
+          'bg-destructive/10 hover:bg-destructive/14 text-destructive focus-visible:outline-destructive',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
