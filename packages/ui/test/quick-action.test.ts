@@ -276,6 +276,47 @@ describe('QuickActionSheet', () => {
     w.unmount();
   });
 
+  /*
+   * What a sighted person reads under the title — whose balance this is — has
+   * to reach a screen reader too, and it does only through `aria-describedby`
+   * on the dialog itself. Reka writes that attribute and then lays whatever it
+   * is given on top, so a key handed over as `undefined` wipes it out.
+   */
+  it('names its description to a screen reader when it has one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const w = await mountSheet({ description: 'Т-Банк, карта' });
+    try {
+      const dialog = document.body.querySelector('[role="dialog"]')!;
+      const describedBy = dialog.getAttribute('aria-describedby');
+      expect(describedBy).toBeTruthy();
+      expect(document.getElementById(describedBy!)?.textContent?.trim()).toBe('Т-Банк, карта');
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      /* A sheet left behind would be the one the next test finds. */
+      w.unmount();
+      warn.mockRestore();
+    }
+  });
+
+  /*
+   * With nothing to describe the dialog points at nothing: no attribute at all,
+   * not an empty one and not reka's own id for a description that never
+   * renders — and reka, which warns about that last one, stays quiet.
+   */
+  it('points at no description when it has none, and reka does not warn', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const w = await mountSheet();
+    try {
+      expect(warn).not.toHaveBeenCalled();
+      const dialog = document.body.querySelector('[role="dialog"]')!;
+      expect(dialog.getAttribute('data-slot')).toBe('quick-action-sheet');
+      expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    } finally {
+      w.unmount();
+      warn.mockRestore();
+    }
+  });
+
   it('is nothing in the document until it is opened', async () => {
     const w = await mountSheet({ open: false });
     expect(panel()).toBeNull();
