@@ -320,6 +320,60 @@ describe('CurrenciesPage, the display switch', () => {
     },
   );
 
+  /*
+   * The outline star is the only thing on a row that says the row can become
+   * the main currency, so it owes the same 3:1 as the filled one. At 60 % of
+   * the muted tone it read 2.27:1 on the light canvas.
+   */
+  it.each(formPlacements)(
+    'draws the star of a currency that is not the main one at 3:1, in %s, on the %s',
+    async (theme, surface) => {
+      const w = mountPage(async () => json([]), CONNECTED, ['USD', 'EUR']);
+      try {
+        await flushPromises();
+        const radio = w.get<HTMLInputElement>('[data-testid="switch-main-EUR"]');
+        expect(radio.element.checked).toBe(false);
+        const star = radio.element.parentElement?.querySelector('svg');
+        if (!star) throw new Error('a currency that is not the main one has no star');
+
+        const ink = colourOf([...star.classList], theme, '', 'text');
+        if (!ink) throw new Error('the star sets no colour');
+        const under = surfaces(theme)[surface];
+        expect(contrast(paint([...under, ink]), paint(under))).toBeGreaterThanOrEqual(3);
+      } finally {
+        w.unmount();
+      }
+    },
+  );
+
+  /*
+   * Colour is not what tells the two stars apart (WCAG 1.4.1): the main
+   * currency's star is filled, every other one is an outline, and the radio
+   * under each says which one is on.
+   */
+  it('tells the main star from the others by its fill, not by colour alone', async () => {
+    const w = mountPage(async () => json([]), CONNECTED, ['USD', 'EUR']);
+    try {
+      await flushPromises();
+      const starOf = (code: string) => {
+        const radio = w.get<HTMLInputElement>(`[data-testid="switch-main-${code}"]`);
+        const star = radio.element.parentElement?.querySelector('svg');
+        if (!star) throw new Error(`${code} has no star beside its radio`);
+        return { checked: radio.element.checked, star };
+      };
+      const main = starOf('USD');
+      const other = starOf('EUR');
+
+      expect(main.checked).toBe(true);
+      expect(main.star.classList).toContain('fill-current');
+      expect(other.checked).toBe(false);
+      expect([...other.star.classList].filter((c) => c.startsWith('fill-'))).toEqual([]);
+      expect(other.star.getAttribute('fill')).toBe('none');
+    } finally {
+      w.unmount();
+    }
+  });
+
   it('moves the main currency without reordering the switch', async () => {
     const calls: { path: string; body: unknown }[] = [];
     const w = mountPage(patched(calls, ['USD', 'EUR']), CONNECTED, ['USD', 'EUR']);
