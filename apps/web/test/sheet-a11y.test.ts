@@ -41,6 +41,10 @@ async function open(component: Component, props: Record<string, unknown>) {
 
 const cross = () => document.body.querySelector('[data-slot="sheet-close"]')!;
 
+/* Where a cross stands is its sheet's business; the rest of it is its face. */
+const PLACEMENT = /^(-?m[trblxy]?-\S+|absolute|shrink-0|(top|right|bottom|left|inset)-\S+)$/;
+const face = (el: Element) => [...el.classList].filter((c) => !PLACEMENT.test(c)).sort();
+
 describe('the manual rate sheet', () => {
   it('points at no description, since it has none, and reka does not warn', async () => {
     const dialog = await open(ManualRateSheet, { open: true });
@@ -83,5 +87,21 @@ describe('the sheet standing in for one whose code has not arrived', () => {
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(describedBy!)?.textContent).toContain('Форма не загрузилась');
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  /*
+   * It stands where the "+" was about to open a sheet, and it closes like one:
+   * the same 44px cross as every other sheet of the app, not a look-alike.
+   */
+  it('wears the same cross as every other sheet', async () => {
+    await open(PeriodSheet, { open: true, month: '2026-09-11', latest: '2026-09-30' });
+    const other = { button: face(cross()), glyph: face(cross().querySelector('svg')!) };
+    wrapper!.unmount();
+    document.body.innerHTML = '';
+
+    await open(SheetFallback, { open: true, title: 'Доход', state: 'loading' });
+    const own = document.body.querySelector('[data-testid="sheet-fallback-close"]')!;
+
+    expect({ button: face(own), glyph: face(own.querySelector('svg')!) }).toEqual(other);
   });
 });
