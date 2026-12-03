@@ -45,6 +45,13 @@ Added during the work, not by the owner:
   `useDisplayCurrency` lets the switch go when its owner goes. The next app
   reads the profile again. Before, after a switch the first screen to ask
   owned it and took the profile's subscription with it when it closed.
+- **A write already on its way loses its callbacks.** `claimCache` drops A's
+  writes, but one that was already sent comes back anyway, and what its screen
+  meant to do with the answer sits in the write's own options: add the new
+  row, or put the list back as it was before a refused edit. The claim clears
+  those along with the write (`onSuccess`, `onError`, `onSettled`), so neither
+  lands in B's cache. `onSettled` only invalidates today; it goes too, so that
+  a settle step that writes cannot reach B later.
 - Not on a public screen: the auth callback that made B's session takes B
   where the link said. Not for the same person with a fresh token.
 
@@ -68,6 +75,8 @@ Added during the work, not by the owner:
 - Whatever is half-typed on the screen when the account changes is lost. It
   was A's, and B must not be able to save it.
 - For a moment between the two apps nothing is shown.
+- A write A sent just before the switch may still be saved, in A's account,
+  under A's token. Nothing on screen tells either of them.
 - A session that lapses and comes back as someone else still goes through
   sign-in, and the redirect there takes B to the screen A was on (ADR 0015).
   B sees B's data there, or "not found" for one of A's ids.

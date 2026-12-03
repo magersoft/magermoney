@@ -18,7 +18,8 @@ export const CACHE_OWNER_KEY = [...OFFLINE_KEY, 'owner'] as const;
  * the person it belonged to (ADR 0011). Whoever signs in next is either that
  * person, and nothing changes, or someone else, and then nothing of the
  * previous person's may reach their screen or travel under their token: the
- * cached answers, the writes, the unsaved list and the pending ids all go.
+ * cached answers, the writes, the unsaved list and the pending ids all go. A
+ * write already sent goes too, and so does what it would do with its answer.
  *
  * A cache that does not say whose it is was written before owners were kept.
  * Its answers go — they may be anyone's, and are fetched again — but a write
@@ -38,7 +39,20 @@ export function claimCache(qc: QueryClient, userId: string): boolean {
   qc.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== OFFLINE_KEY[0] });
   const mutations = qc.getMutationCache();
   for (const m of mutations.getAll())
-    if (ownerOf(m.state.variables) !== userId) mutations.remove(m);
+    if (ownerOf(m.state.variables) !== userId) {
+      /*
+       * A write already on its way comes back whatever the cache does: its
+       * answer, or the refusal it would roll back on, is the previous person's,
+       * and so is what its screen meant to do with it (ADR 0017).
+       */
+      m.setOptions({
+        ...m.options,
+        onSuccess: undefined,
+        onError: undefined,
+        onSettled: undefined,
+      });
+      mutations.remove(m);
+    }
   if (qc.getQueryData(UNSAVED_KEY) !== undefined)
     qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, (list = []) =>
       list.filter((w) => ownerOf(w.variables) === userId),
