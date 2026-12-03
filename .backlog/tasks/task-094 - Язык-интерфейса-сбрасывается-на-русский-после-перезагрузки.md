@@ -1,11 +1,11 @@
 ---
 id: TASK-094
 title: Язык интерфейса сбрасывается на русский после перезагрузки
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T21:13:24Z'
-updated_date: '2026-12-03T21:28:52Z'
+updated_date: '2026-12-03T21:28:53Z'
 labels:
   - web
 dependencies: []
