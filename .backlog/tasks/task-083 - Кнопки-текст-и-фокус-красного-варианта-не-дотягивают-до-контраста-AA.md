@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:49:14Z'
-updated_date: '2026-12-03T19:59:22Z'
+updated_date: '2026-12-03T20:07:27Z'
 labels:
   - ui
   - a11y
@@ -31,6 +31,18 @@ ordinal: 81000
 - [ ] #3 Основной вариант кнопки проходит 4,5:1 с запасом, а не на пороге
 - [ ] #4 Тест или скрипт фиксирует контраст этих пар цветов
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Решение владельца (2026-12-03, в этой вкладке): вариант A для красной кнопки и accent-fill 0.565 для основной. Снимки трёх вариантов и замеры — в заметках.
+1. TDD: новый packages/ui/test/button-contrast.test.ts. Он читает tokens.css, index.css, AlertDialogFooter.vue и классы cn(buttonVariants(...)), то есть ровно то, что рисует кнопка. Слои композируются в гамма-sRGB с 8-битным квантованием, как в пикселе Chromium, и сравниваются без округления. Проверки: текст destructive не ниже 4,5 в покое и при наведении на полотне, карточке, шите и подвале диалога в обеих темах; кольцо и рамка фокуса не ниже 3 к заливке и к поверхности; белый на accent-fill не ниже 4,6 (запас); тот же красный как текст ошибки — не ниже 4,5 на всех поверхностях; призрачная кнопка с text-destructive — не ниже 4,5 при наведении. Сначала убедиться, что тест красный из-за текущих значений (3,97 / 3,21 и т. д.), а не из-за парсинга.
+2. Токены: --mm-light-destructive oklch(0.515 0.19 25), --mm-dark-destructive oklch(0.80 0.114 25) и проводка в обе тёмные ветки; в index.css --destructive: var(--mm-destructive). accent-fill 0.574 → 0.565 в обеих темах. --mm-negative не трогать.
+3. buttonVariants destructive: bg-destructive/10 и hover:bg-destructive/14 в обеих темах (без dark-оверрайдов), сплошное focus-visible:ring-2 ring-destructive и border-destructive.
+4. Проверить остальных потребителей --destructive (тексты ошибок, aria-invalid у полей, Badge и DropdownMenuItem destructive): старый и новый контраст, ничего не стало хуже.
+5. Обновить docs/design/direction.md: таблицы токенов, роль destructive, новое значение accent-fill.
+6. Живая проверка на стенде :5182 пикселем Chromium, ux-patterns, /impeccable audit, lint, typecheck и test, /git-commit, финализация.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
