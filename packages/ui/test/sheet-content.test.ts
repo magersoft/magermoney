@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { defineComponent, h, type VNode } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../src/components/ui/sheet';
+import QuickActionSheet from '../src/components/quick-action/QuickActionSheet.vue';
 
 /*
  * The sheet every screen of the app opens is this one, so what a screen reader
@@ -38,6 +39,14 @@ async function mountSheet(content: Record<string, unknown>, children: () => VNod
 
 const close = () => document.body.querySelector('[data-slot="sheet-close"]')!;
 
+/*
+ * Where a cross stands is its sheet's business: the quick-action sheet lays it
+ * out in its header, this one pins it to the panel's corner. Everything else
+ * about it is its face, and that is what has to match.
+ */
+const PLACEMENT = /^(-?m[trblxy]?-\S+|absolute|shrink-0|(top|right|bottom|left|inset)-\S+)$/;
+const face = (el: Element) => [...el.classList].filter((c) => !PLACEMENT.test(c)).sort();
+
 describe('SheetContent', () => {
   it('names its cross in English when nobody says otherwise', async () => {
     await mountSheet({ 'aria-describedby': undefined }, () => [h(SheetTitle, () => 'Period')]);
@@ -50,6 +59,46 @@ describe('SheetContent', () => {
       h(SheetTitle, () => 'Период'),
     ]);
     expect(close().textContent?.trim()).toBe('Закрыть');
+  });
+
+  /*
+   * The cross is the one way out that is always on screen, and it sits in a
+   * corner a thumb reaches at an angle: 44px is the least a touch gets
+   * (docs/design/direction.md), however small the glyph drawn inside it.
+   */
+  it('gives its cross a 44px target', async () => {
+    await mountSheet({ 'aria-describedby': undefined }, () => [h(SheetTitle, () => 'Период')]);
+    expect(close().tagName).toBe('BUTTON');
+    expect(close().classList).toContain('size-11');
+  });
+
+  /*
+   * Seven sheets of the app close through this cross and five through the
+   * quick-action sheet's. A person moving from one to the other meets one
+   * cross: the same size, glyph, colour, hover and focus ring.
+   */
+  it('wears the same cross as the quick-action sheet', async () => {
+    await mountSheet({ 'aria-describedby': undefined }, () => [h(SheetTitle, () => 'Период')]);
+    const ours = { button: face(close()), glyph: face(close().querySelector('svg')!) };
+    w!.unmount();
+    document.body.innerHTML = '';
+
+    w = mount(QuickActionSheet, {
+      props: {
+        open: true,
+        title: 'Новая операция',
+        amount: '',
+        amountLabel: 'Сумма',
+        code: 'RUB',
+        confirmLabel: 'Добавить',
+        closeLabel: 'Закрыть',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const theirs = document.body.querySelector('[data-slot="quick-action-close"]')!;
+
+    expect(ours).toEqual({ button: face(theirs), glyph: face(theirs.querySelector('svg')!) });
   });
 
   /*

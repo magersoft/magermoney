@@ -13,7 +13,6 @@ import {
 } from 'reka-ui';
 import { cn } from '../../../lib/utils';
 import { useSwipeDismiss } from '../../swipe-dismiss/use-swipe-dismiss';
-import { Button } from '../button';
 import SheetOverlay from './SheetOverlay.vue';
 
 interface SheetContentProps extends DialogContentProps {
@@ -77,11 +76,19 @@ const swipe = useSwipeDismiss(() => dialog.onOpenChange(false), {
       />
       <slot />
 
+      <!--
+        The quick-action sheet's cross, pinned where its header puts it: 44px
+        to touch, a 20px glyph, 12px down and 8px in from the panel's corner.
+        Whichever sheet opens, the way out looks and answers the same.
+      -->
       <DialogClose v-if="showCloseButton" data-slot="sheet-close" as-child>
-        <Button variant="ghost" class="absolute top-3 right-3" size="icon-sm">
-          <XIcon />
+        <button
+          type="button"
+          class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring absolute top-3 right-2 grid size-11 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
+        >
+          <XIcon aria-hidden="true" class="size-5" />
           <span class="sr-only">{{ closeLabel }}</span>
-        </Button>
+        </button>
       </DialogClose>
     </DialogContent>
   </DialogPortal>
