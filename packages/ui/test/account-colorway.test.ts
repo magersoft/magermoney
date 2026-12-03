@@ -59,6 +59,17 @@ describe('cardFill', () => {
     }
   });
 
+  /*
+   * WCAG compares the ratio itself: 4.49 is under 4.5. A helper that rounds to
+   * a tenth first calls it 4.5 and lets it through, and every check built on it
+   * passes a fill that fails.
+   */
+  it('reports contrast unrounded, so 4.49 is not 4.5', () => {
+    const background = 1.05 / 4.49 - 0.05;
+    expect(contrastOn('light', background)).toBeCloseTo(4.49, 10);
+    expect(contrastOn('light', background)).toBeLessThan(4.5);
+  });
+
   /* Deep colours take white; the ones that have no rich dark version take ink. */
   it('gives yellows dark ink and deep colours white', () => {
     expect(ACCOUNT_COLORWAY_FILLS.amber.ink).toBe('dark');

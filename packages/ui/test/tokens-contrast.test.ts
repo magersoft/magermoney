@@ -64,8 +64,11 @@ const contrast = (a: Oklch, b: Oklch) => {
   return (lighter + 0.05) / (darker + 0.05);
 };
 
-/** WCAG rounds to one decimal before comparing, so 4.49 is not 4.5. */
-const ratio = (fg: string, bg: string) => Math.round(contrast(token(fg), token(bg)) * 10) / 10;
+/**
+ * The ratio as WCAG compares it: unrounded. 4.49 is not 4.5 — rounding to a
+ * tenth first would call it 4.5 and pass a pair that fails.
+ */
+const ratio = (fg: string, bg: string) => contrast(token(fg), token(bg));
 
 describe('palette contrast', () => {
   /*
@@ -278,7 +281,7 @@ describe('the donut segment palette', () => {
         Array.from({ length: 360 }, (_, hue) => ({
           hue,
           surface,
-          ratio: Math.round(contrast(token(surface), [lightness, chroma, hue]) * 10) / 10,
+          ratio: contrast(token(surface), [lightness, chroma, hue]),
         })),
       )
       .reduce((a, b) => (b.ratio < a.ratio ? b : a));
