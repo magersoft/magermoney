@@ -40,7 +40,8 @@ const SAVE_INTERVAL = 1000;
  * (ADR 0012). An answer the server gave about the write itself — 400, 409,
  * 500 — is final and is never sent twice: a second `recordBalance` would be a
  * second entry in the journal. While nobody is signed in,
- * `SessionMutationCache` holds every write that starts, registered or not.
+ * `SessionMutationCache` holds the queue's writes that start, and no others
+ * (ADR 0015).
  *
  * A write restored from IndexedDB takes its code from the defaults registered
  * under its key. One parked by an earlier release under a key this release no

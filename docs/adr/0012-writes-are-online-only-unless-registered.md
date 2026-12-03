@@ -64,7 +64,6 @@ Decided by the owner on 2026-12-03:
   the same values again. A delete sent again may come back 404.
 - `isNetworkFailure` matches any `TypeError`, so a client bug that throws one
   also reads as "no connection".
-- `SessionMutationCache` (ADR 0011) still holds any write that starts while
-  nobody is signed in, registered or not. A screen that saves in that moment
-  parks a write with no code to restore it by; the screen itself is the
-  subject of the session-end work.
+- `SessionMutationCache` (ADR 0011) held any write that started while nobody
+  was signed in, registered or not. Since ADR 0015 it holds only queue writes,
+  and the screen goes to sign-in.

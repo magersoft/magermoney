@@ -1,6 +1,7 @@
 import type { App } from 'vue';
 import type { Router } from 'vue-router';
 import { authGuard, type Session } from '@/modules/auth';
+import { followSession } from './follow-session';
 
 /**
  * Puts the guard on the router and then installs it, in that order and nowhere
@@ -15,9 +16,14 @@ import { authGuard, type Session } from '@/modules/auth';
  *
  * Resolves once the destination is settled, so nothing is mounted over a route
  * that is about to be replaced by sign-in.
+ *
+ * From then on the route follows the session while a screen stays open
+ * (`followSession`): a lapse takes the person to sign-in, and a sign-in on
+ * another tab brings them back.
  */
 export function startRouting(app: App, router: Router, session: Session): Promise<void> {
   router.beforeEach(authGuard(session));
   app.use(router);
+  followSession(router, session);
   return router.isReady();
 }

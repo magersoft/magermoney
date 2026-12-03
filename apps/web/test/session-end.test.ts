@@ -110,3 +110,75 @@ describe('the end of a session', () => {
     otherTab.close();
   });
 });
+
+/**
+ * The app has to say why the person is looking at the sign-in screen, and the
+ * SDK will not tell it (`auth-sign-out-events.test.ts`). A session that ended
+ * without the person signing out here is a lapse; that is all `lapsed` says.
+ */
+describe('telling a lapse from a sign-out', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia());
+    auth.session = signedInAs(OWNER);
+    vi.spyOn(persister, 'removeClient').mockResolvedValue(undefined);
+    await useSessionStore().init();
+  });
+
+  afterEach(() => {
+    queryClient.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('marks a session that ended without the person signing out as lapsed', () => {
+    expect(useSessionStore().lapsed).toBe(false);
+
+    auth.listener?.('SIGNED_OUT', null);
+
+    expect(useSessionStore().user).toBeNull();
+    expect(useSessionStore().lapsed).toBe(true);
+  });
+
+  it('does not call it a lapse when the person signs out here', async () => {
+    await useSession().signOut();
+
+    expect(useSessionStore().user).toBeNull();
+    expect(useSessionStore().lapsed).toBe(false);
+  });
+
+  it('calls it a lapse however the person went missing, not only on the SDK event', () => {
+    // Reading the token can find the session gone before the SDK says so.
+    useSessionStore().user = null;
+
+    expect(useSessionStore().lapsed).toBe(true);
+  });
+
+  it('is no longer lapsed once someone signs in', () => {
+    auth.listener?.('SIGNED_OUT', null);
+    expect(useSessionStore().lapsed).toBe(true);
+
+    auth.listener?.('SIGNED_IN', signedInAs(OWNER));
+
+    expect(useSessionStore().lapsed).toBe(false);
+  });
+
+  it('takes back the lapse when another tab says the person signed out there', async () => {
+    // That tab's SDK is heard first, as an end nobody here asked for.
+    auth.listener?.('SIGNED_OUT', null);
+    expect(useSessionStore().lapsed).toBe(true);
+
+    const otherTab = new BroadcastChannel(SIGN_OUT_CHANNEL);
+    otherTab.postMessage('signed-out');
+    otherTab.close();
+
+    await vi.waitFor(() => expect(useSessionStore().lapsed).toBe(false));
+  });
+
+  it('calls the next end a lapse again after the person signed out and back in', async () => {
+    await useSession().signOut();
+    auth.listener?.('SIGNED_IN', signedInAs(OWNER));
+
+    auth.listener?.('SIGNED_OUT', null);
+
+    expect(useSessionStore().lapsed).toBe(true);
+  });
+});

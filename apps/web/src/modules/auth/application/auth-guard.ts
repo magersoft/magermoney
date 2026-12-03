@@ -1,5 +1,6 @@
 import type { Ref } from 'vue';
 import type { NavigationGuardReturn, RouteLocationNormalized } from 'vue-router';
+import { safeRedirect } from '../domain/redirect';
 
 /**
  * A guard that takes `to` and `from` and nothing else: no `next`, so it cannot
@@ -27,7 +28,8 @@ export const authGuard =
   async (to: RouteLocationNormalized) => {
     await s.whenReady();
     const isPublic = Boolean(to.meta.public);
-    if (s.user.value && to.name === 'sign-in') return { path: '/' };
+    // Back where they were headed (a whole address, so its query survives), or home.
+    if (s.user.value && to.name === 'sign-in') return safeRedirect(to.query.redirect) ?? '/';
     if (!s.user.value && !isPublic) return { name: 'sign-in', query: { redirect: to.fullPath } };
     return true;
   };

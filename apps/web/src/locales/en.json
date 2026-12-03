@@ -720,6 +720,8 @@
     "signIn": {
       "title": "Sign in",
       "subtitle": "No password. We email you a link, or use Google.",
+      "lapsedTitle": "Sign in again",
+      "lapsedSubtitle": "Your session ended. Once you're back in, we'll take you to where you were.",
       "google": "Continue with Google",
       "or": "or",
       "emailLabel": "Email",
@@ -728,7 +730,9 @@
       "sending": "Sending",
       "sentTitle": "Check your inbox",
       "sentBody": "We sent a link to {email}. It works for an hour.",
-      "useAnother": "Use a different address"
+      "useAnother": "Use a different address",
+      "parked": "{n} entry is waiting on this device. | {n} entries are waiting on this device.",
+      "parkedHint": "Sign in to the same account and we'll send it. | Sign in to the same account and we'll send them."
     },
     "callback": {
       "working": "Signing you in",
