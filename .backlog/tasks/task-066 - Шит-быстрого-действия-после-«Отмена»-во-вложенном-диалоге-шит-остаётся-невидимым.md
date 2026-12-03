@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T16:06:27Z'
-updated_date: '2026-12-03T14:55:01Z'
+updated_date: '2026-12-03T14:55:02Z'
 labels:
   - web
   - ui
@@ -56,6 +56,8 @@ packages/ui: 362/362, eslint и vue-tsc чистые.
 Живой Chromium (Playwright, свой API-wrapper на 3066 + vite на 5176, пользователь task066-…@example.com). Старый шит: при открытом вопросе и после «Отмена» computed opacity 0, matrix(…, 0, 24); покадрово шит пропадает за ~40 мс. Починенный: opacity 1 и matrix(1,0,0,1,0,0) на всём пути, в ленте кадров одно значение 1.00, elementFromPoint по центру кнопки попадает в шит, trial-click по полю суммы и по «Сохранить» проходит. То же в RecordBalanceSheet и ExpenseSheet. «+»: расход → перевод → поступление открываются видимыми; Escape закрывает и возвращает фокус на «+»; крестик закрывает; свайп вниз (CDP touch) закрывает. Прибытие не изменилось: старый и новый код дают 0→1 и 24→0 px монотонно, без перелёта, ~190 мс видимого движения.
 ux-patterns (Modal): паттерн требует крестик + Escape, ловушку фокуса и возврат фокуса, role=dialog с меткой. Принял как чек-лист: атрибуты панели на старом и новом коде совпадают (role=dialog, aria-labelledby, tabindex=-1, data-state, проброс $attrs); после «Отмена» фокус возвращается на «Удалить» внутри шита; Escape и возврат фокуса на «+» подтверждены вживую. check_accessibility и review_code по шаблону замечаний не дали (статические проверки, ничего не верифицируют).
 money-invariants не запускал: дифф не трогает суммы, даты, user-запросы и многотабличные записи.
+
+Коммит adfdd91 fix(ui): keep the quick-action sheet drawn under a nested confirmation. Полная проверка перед коммитом: bun run lint 5/5, bun run typecheck 5/5, bun run test 6/6 (contracts 52, api 300, domain 132, ui 362, web 539). После lint-staged (prettier переформатировал одну строку теста) затронутые тесты перепрогнаны: 23 + 20 зелёные. Аудит /impeccable: 19/20, детектор без замечаний, обе находки P2 существовали до починки и записаны комментариями.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
