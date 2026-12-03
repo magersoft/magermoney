@@ -69,4 +69,13 @@ created: 2026-12-03T14:51:13Z
 Вне скоупа TASK-066, не чинил. При prefers-reduced-motion: reduce (Playwright reducedMotion: 'reduce', matchMedia в странице = true) шит «+» всё равно приезжает со сдвигом 24px: покадрово translateY 24→0 и opacity 0→1 за ~190 мс. Так и на HEAD, и с починкой, то есть это не регрессия. При этом в packages/ui/src/motion/presets.ts сказано, что MotionConfig reduced-motion="user" в App.vue убирает трансформацию и оставляет только затухание. Похоже, motion-v сокращает только позиционные шорткаты (x/y/scale), а пресеты пишут transform целой строкой, так что заявленная деградация не срабатывает ни для одного пресета (fadeUp, scaleIn, sheetUp, listStagger). Стоит завести отдельную задачу.
 
 ---
+
+author: @claude
+created: 2026-12-03T14:52:42Z
+
+---
+
+Вне скоупа, не чинил. У QuickActionSheet пропадает aria-describedby, даже когда передан description: :aria-describedby="props.description ? undefined : ''" при наличии описания отдаёт undefined, и mergeProps затирает им descriptionId от reka. На HEAD так же (атрибуты панели на старом и новом коде сравнены, совпадают). Из-за этого DialogDescription (например, имя счёта в RecordBalanceSheet) не связан с диалогом, и скринридер не зачитывает его при открытии. Похоже, нужно не передавать атрибут вовсе, когда описание есть.
+
+---
 <!-- COMMENTS:END -->
