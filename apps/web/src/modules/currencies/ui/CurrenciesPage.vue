@@ -302,7 +302,7 @@ const {
                 :class="
                   c.code === switchList.defaultCurrency
                     ? 'text-accent-foreground fill-current'
-                    : 'text-muted-foreground/60'
+                    : 'text-muted-foreground'
                 "
               />
             </label>
