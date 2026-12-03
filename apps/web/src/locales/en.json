@@ -739,7 +739,9 @@
       "failedTitle": "That link did not work",
       "failedBody": "A link lasts an hour and works once. Ask for a new one.",
       "retry": "Back to sign in"
-    }
+    },
+    "switched": "Now signed in as {email}. We closed the previous account's screen.",
+    "switchedNoEmail": "Now signed in to another account. We closed the previous account's screen."
   },
   "action": {
     "back": "Back",
