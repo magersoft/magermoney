@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { onlineManager } from '@tanstack/vue-query';
+import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 
 const signOut = vi.fn(async () => ({ error: null }));
 vi.mock('@supabase/supabase-js', () => ({
@@ -57,6 +58,8 @@ describe('signing out on a shared device', () => {
     void queryClient
       .getMutationCache()
       .build(queryClient, {
+        // A write in the offline queue: only those wait for the connection.
+        ...PARKED_OFFLINE,
         mutationFn: async () => {
           throw new TypeError('Failed to fetch');
         },

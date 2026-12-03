@@ -6,7 +6,7 @@
  * message of the screen that asked.
  */
 
-import { ApiError } from './client';
+import { ApiError, isNetworkFailure } from './client';
 
 /** Codes from `apps/api/src/shared/errors` and `packages/domain`, in the order the spec lists them. */
 const KEY_BY_CODE: Record<string, string> = {
@@ -40,8 +40,14 @@ const KEY_BY_CODE: Record<string, string> = {
   idempotency_key_reused: 'errors.idempotencyKeyReused',
 };
 
-/** The i18n key for a failure, or `fallbackKey` when it is not one the UI has words for. */
+/**
+ * The i18n key for a failure, or `fallbackKey` when it is not one the UI has
+ * words for. A request that never left the device saved nothing, and says so:
+ * a write with no place in the offline queue fails that way at once with no
+ * connection, while its form is still open on what was typed.
+ */
 export function errorKeyFor(e: unknown, fallbackKey: string): string {
+  if (isNetworkFailure(e)) return 'offline.notSaved';
   if (!(e instanceof ApiError)) return fallbackKey;
   return errorKeyForCode(e.code, fallbackKey);
 }

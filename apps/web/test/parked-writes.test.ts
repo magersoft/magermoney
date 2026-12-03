@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   QueryClient,
+  dehydrate,
   hashKey,
   hydrate,
   onlineManager,
@@ -98,6 +99,39 @@ describe('writes parked by an earlier release', () => {
           new Headers(init?.headers).get('idempotency-key'),
         ]);
       expect(sent).toEqual([sends]);
+    },
+  );
+
+  /*
+   * A write with no registration fails at once with no connection (TASK-076):
+   * only what is registered here is kept on the device. Each registration has
+   * to say so itself, or its write would be refused offline like any other.
+   */
+  it.each(writes)(
+    'park $mutation.mutationKey with no connection, rather than refuse it',
+    async ({ mutation }) => {
+      const client = new QueryClient({
+        // The retryer pauses only after its back-off; none is needed to see it pause.
+        defaultOptions: {
+          ...defaultQueryOptions,
+          mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },
+        },
+      });
+      client.mount();
+      clients.push(client);
+      registerOfflineWrites(client, offlineFetch, () => OWNER);
+      hydrate(client, { queries, mutations: [] });
+      onlineManager.setOnline(false);
+
+      const key = mutation.mutationKey ?? [];
+      const write = client
+        .getMutationCache()
+        .build(client, { ...client.getMutationDefaults(key), mutationKey: key });
+      void write.execute(mutation.state.variables).catch(() => undefined);
+      await vi.waitFor(() => expect(write.state.isPaused).toBe(true));
+
+      expect(write.state.status).toBe('pending');
+      expect(dehydrate(client).mutations).toHaveLength(1);
     },
   );
 });

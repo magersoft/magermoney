@@ -8,6 +8,7 @@ import {
 } from '@tanstack/vue-query';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { ApiError } from '../src/shared/api/client.js';
+import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 import {
   ACCOUNTS_KEY,
   RECORD_BALANCE_KEY,
@@ -67,13 +68,15 @@ afterEach(() => {
 });
 
 describe('mutations made offline', () => {
-  it('pauses a network failure and finishes it on reconnect, without the person doing anything', async () => {
+  it('pauses a network failure of a write registered for the queue, and finishes it on reconnect', async () => {
+    // Only a registered write waits for the connection; any other fails at once (online-only-writes.test.ts).
     const client = newClient();
     onlineManager.setOnline(false);
     let attempts = 0;
     const settled = client
       .getMutationCache()
       .build(client, {
+        ...PARKED_OFFLINE,
         mutationFn: async () => {
           attempts += 1;
           // What `fetch` itself rejects with when there is no network.

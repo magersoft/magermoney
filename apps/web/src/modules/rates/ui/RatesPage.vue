@@ -7,6 +7,7 @@ import { toCurrency, useCurrencies } from '@/modules/currencies';
 import { Money } from '@magermoney/domain';
 import { formatMoney, type MoneyLocale } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { errorKeyFor } from '@/shared/api/error-messages';
 import { useDisplayCurrency } from '../application/use-display-currency';
 import { useRates } from '../application/use-rates';
 import { useManualRate } from '../application/use-manual-rate';
@@ -83,8 +84,8 @@ function edit(code: string) {
 async function removeManual(code: string) {
   try {
     await remove(code, manualDate(code) ?? date.value);
-  } catch {
-    toast(t('rates.failed'));
+  } catch (e) {
+    toast(t(errorKeyFor(e, 'rates.failed')));
   }
 }
 </script>

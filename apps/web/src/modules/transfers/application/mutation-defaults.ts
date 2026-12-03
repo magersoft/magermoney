@@ -7,7 +7,12 @@ import type {
 } from '@magermoney/contracts';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
 import type { ApiClient } from '@/shared/api/client';
-import { assertOwner, ForeignWriteError, goneIsDone } from '@/shared/api/offline-write';
+import {
+  assertOwner,
+  ForeignWriteError,
+  goneIsDone,
+  PARKED_OFFLINE,
+} from '@/shared/api/offline-write';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
 import { transfersApi } from '../infrastructure/transfers-api';
 import { editedTransfer, transferShifts } from './optimistic-transfer';
@@ -68,6 +73,7 @@ export function registerTransferMutations(
 ): void {
   const api = transfersApi(client);
   queryClient.setMutationDefaults(CREATE_TRANSFER_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     // The owner id decides whether the transfer may be sent; the body is the input alone.
     mutationFn: ({ ownerId, input, idempotencyKey }: CreateTransferVars): Promise<TransferDto> => {
@@ -122,6 +128,7 @@ export function registerTransferMutations(
   };
 
   queryClient.setMutationDefaults(UPDATE_TRANSFER_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, id, input }: UpdateTransferVars): Promise<TransferDto> => {
       assertOwner(ownerId, signedInId());
@@ -138,6 +145,7 @@ export function registerTransferMutations(
   });
 
   queryClient.setMutationDefaults(DELETE_TRANSFER_KEY, {
+    ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, id }: DeleteTransferVars): Promise<void> => {
       assertOwner(ownerId, signedInId());

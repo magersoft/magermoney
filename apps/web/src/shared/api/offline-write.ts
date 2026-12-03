@@ -8,7 +8,46 @@ import {
   type Ref,
 } from 'vue';
 import { onlineManager, type MutationFunctionContext } from '@tanstack/vue-query';
-import { ApiError } from './client';
+import { ApiError, isNetworkFailure } from './client';
+
+/** One offline failure pauses; the few retries after that are for a flaky connection, not for a busy server. */
+const MUTATION_RETRIES = 3;
+
+/**
+ * A write is sent again only when the request never reached the API. An answer
+ * the server gave — 400, 409, 500 — is final and is never sent twice: a second
+ * `recordBalance` would be a second entry in the journal.
+ */
+export function retryLostRequest(failureCount: number, error: unknown): boolean {
+  return isNetworkFailure(error) && failureCount < MUTATION_RETRIES;
+}
+
+/**
+ * The same, but only while there is a connection to send it on. With none, the
+ * write fails there and then rather than waiting for one — what every write
+ * not registered for the offline queue does (see `PARKED_OFFLINE`).
+ */
+export function retryWhileOnline(failureCount: number, error: unknown): boolean {
+  return retryLostRequest(failureCount, error) && onlineManager.isOnline();
+}
+
+/**
+ * What a write registered for the offline queue adds to its defaults. With no
+ * connection it is paused instead of failing, so it is stored in IndexedDB with
+ * the cache and goes out by itself once the network is back — after a restart
+ * too, because a restored mutation finds its code under its key.
+ *
+ * Every other write — one that has its code only in the screen that made it —
+ * is refused offline by the client's defaults, so its form can say nothing was
+ * saved (TASK-076). Paused, it would have been stored, restored after a restart
+ * with nothing to send it, and lost without a word. A write joins the queue
+ * only together with a registration, a sample in `parked-writes.json`, and the
+ * `ownerId` the list of unsaved writes keeps it by.
+ */
+export const PARKED_OFFLINE = {
+  networkMode: 'offlineFirst',
+  retry: retryLostRequest,
+} as const;
 
 /**
  * What became of a write: it reached the API, or it is parked on the device
