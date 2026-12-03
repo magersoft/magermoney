@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T20:23:54Z'
-updated_date: '2026-12-03T17:18:09Z'
+updated_date: '2026-12-03T17:18:48Z'
 labels:
   - web
   - offline
@@ -62,3 +62,16 @@ ordinal: 65000
 Шаг 2 готов: test/fixtures/parked-writes.json (11 образцов, снятых с текущего кода, + карта pending-id) и test/parked-writes.test.ts (23 теста: полнота ключей в обе стороны, scope, запрос каждой записи). Регистрация вынесена в app/offline-writes.ts (registerOfflineWrites), main.ts вызывает её. Мутации «ключ переименован», «очередь переименована», «потерян Idempotency-Key», «pending-id не разрешается» тест ловит.
 UI не затронут, поэтому ux-patterns, frontend-design, impeccable, animate и humanize-text здесь неприменимы.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T17:18:48Z
+
+---
+
+Вне AC, не чинил. 1) __APP_VERSION__ берётся из apps/web/package.json, там 0.0.0, и ни CI, ни деплой его не меняют. Значит buster в проде постоянный: между релизами сейчас не сбрасываются ни данные запросов, ни записи. Старые по форме ответы и снимки context прошлой версии попадают в код новой. Механизм TASK-067 сработает, как только версия начнёт меняться. Что брать за версию (ручной bump или commit SHA сборки) — отдельное решение: при SHA кэш ответов сбрасывается на каждом деплое.
+
+---
+<!-- COMMENTS:END -->
