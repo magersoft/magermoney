@@ -15,10 +15,14 @@ const page = (text: string) => ({ template: `<p>${text}</p>` });
  * end. Defined once, outside the slot function: a component built inside one
  * is a different component on every render, which unmounts and remounts the
  * screen for as long as the shell is willing to re-render.
+ *
+ * A `Function` prop takes its `default` as the value itself, not as a factory
+ * the way an object prop does: `() => () => null` would hand the bar a
+ * function where it expects an action or nothing.
  */
 const Claiming = defineComponent({
   props: {
-    action: { type: Function as PropType<() => PageAction | null>, default: () => () => null },
+    action: { type: Function as PropType<() => PageAction | null>, default: () => null },
     title: { type: String, default: null },
   },
   setup(props) {
@@ -179,7 +183,9 @@ describe('the top bar', () => {
     });
     expect(withAction.shell.get('header').classes()).not.toContain('hidden');
 
+    /* The title alone is enough: nothing else may be in the bar to hold it open. */
     const withTitle = await mountShell('/', { default: titling('Home') });
+    expect(withTitle.shell.find('[data-testid="page-action"]').exists()).toBe(false);
     expect(withTitle.shell.get('header').classes()).not.toContain('hidden');
 
     const inner = await mountShell('/accounts/new');
