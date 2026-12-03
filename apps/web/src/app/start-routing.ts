@@ -1,7 +1,7 @@
 import type { App } from 'vue';
 import type { Router } from 'vue-router';
 import { authGuard, type Session } from '@/modules/auth';
-import { followSession } from './follow-session';
+import { followSession, SHOWN_ACCOUNT_KEY } from './follow-session';
 
 /**
  * Puts the guard on the router and then installs it, in that order and nowhere
@@ -24,6 +24,6 @@ import { followSession } from './follow-session';
 export function startRouting(app: App, router: Router, session: Session): Promise<void> {
   router.beforeEach(authGuard(session));
   app.use(router);
-  followSession(router, session);
+  app.provide(SHOWN_ACCOUNT_KEY, followSession(router, session));
   return router.isReady();
 }

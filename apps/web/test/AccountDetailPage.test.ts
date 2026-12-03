@@ -289,6 +289,26 @@ describe('AccountDetailPage', () => {
   });
 
   /*
+   * Deleting is the one line of the ⋯ menu that destroys something, and the
+   * red that says so has to survive the highlight. The menu highlights by
+   * focus, under the pointer as well as from the keyboard, and an item's own
+   * focus colour outranks a red class laid on it; the item's destructive
+   * variant is what keeps the red (`packages/ui/test/menu-item-contrast.test.ts`).
+   */
+  it('marks the delete in its menu as destructive, so it stays red when highlighted', async () => {
+    const { wrapper } = await mountWith(journal);
+    await flushPromises();
+
+    await wrapper.get('[data-testid="account-menu"]').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+
+    const items = [...document.querySelectorAll('[data-slot="dropdown-menu-item"]')];
+    const remove = items.find((item) => item.textContent?.trim() === 'Удалить');
+    expect(remove?.getAttribute('data-variant')).toBe('destructive');
+    wrapper.unmount();
+  });
+
+  /*
    * The star is the whole way an account gets onto Home, so it has to be both
    * the switch and the readout: one tap patches the account, and the button
    * says which way it now stands.

@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { createApp, h, ref } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp, h, inject, ref, watch, type Ref } from 'vue';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { flushPromises } from '@vue/test-utils';
 import type { Session } from '../src/modules/auth/application/use-session.js';
-import { startRouting } from '../src/app/start-routing.js';
+
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('@magermoney/ui', async (actual) => ({
+  ...(await actual<typeof import('@magermoney/ui')>()),
+  useToast: () => ({ toast }),
+}));
+beforeEach(() => toast.mockClear());
+
+const { startRouting } = await import('../src/app/start-routing.js');
+const { SHOWN_ACCOUNT_KEY } = await import('../src/app/follow-session.js');
 
 /**
  * The router follows the session while a screen is open, not only when the
@@ -21,6 +30,8 @@ interface FakeSession {
   /** The person signing out themselves: nobody is signed in, and no lapse. */
   signOut(): void;
   signIn(id?: string): void;
+  /** Someone else's session found where this tab's person was, with nobody in between. */
+  switchTo(id: string): void;
 }
 
 function fakeSession(id: string | null): FakeSession {
@@ -45,7 +56,38 @@ function fakeSession(id: string | null): FakeSession {
       user.value = { id: who, email: null };
       lapsed.value = false;
     },
+    switchTo: (who) => {
+      user.value = { id: who, email: `${who}@example.com` };
+    },
   };
+}
+
+interface Routed {
+  router: Router;
+  /** Whose app the screen is built for, as the app reads it. */
+  shown: Ref<string | null>;
+  /** Every value `shown` took, in order, from the moment routing started. */
+  shownHistory: (string | null)[];
+}
+
+async function routedWith(at: string, s: FakeSession): Promise<Routed> {
+  const history = createMemoryHistory();
+  history.replace(at);
+  const router = createRouter({
+    history,
+    routes: [
+      { path: '/', name: 'home', component: blank },
+      { path: '/accounts', name: 'accounts', component: blank },
+      { path: '/sign-in', name: 'sign-in', component: blank, meta: { public: true } },
+      { path: '/auth/callback', name: 'auth-callback', component: blank, meta: { public: true } },
+    ],
+  });
+  const app = createApp(root);
+  await startRouting(app, router, s.session);
+  const shown = app.runWithContext(() => inject(SHOWN_ACCOUNT_KEY))!;
+  const shownHistory = [shown.value];
+  watch(shown, (v) => void shownHistory.push(v), { flush: 'sync' });
+  return { router, shown, shownHistory };
 }
 
 async function routedAt(at: string, s: FakeSession): Promise<Router> {
@@ -138,5 +180,81 @@ describe('when someone signs in while sign-in is open', () => {
     await flushPromises();
 
     expect(where(router).name).toBe('auth-callback');
+  });
+});
+
+describe('when someone else signs in while a screen is open', () => {
+  it('takes the new person home and builds the app for them', async () => {
+    const s = fakeSession('a');
+    const { router, shown, shownHistory } = await routedWith('/accounts?view=all', s);
+    expect(shown.value).toBe('a');
+
+    s.switchTo('b');
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe('/');
+    expect(shown.value).toBe('b');
+    // The previous person's app went first: nothing is built for b on a's screen.
+    expect(shownHistory).toEqual(['a', null, 'b']);
+    // The screen changed under the person, so it says whose it is now.
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(
+      'Теперь здесь аккаунт b@example.com. Экран прежнего аккаунта закрыли.',
+    );
+  });
+
+  it('builds the app again in place when the person is already home', async () => {
+    const s = fakeSession('a');
+    const { router, shown, shownHistory } = await routedWith('/', s);
+
+    s.switchTo('b');
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe('/');
+    expect(shown.value).toBe('b');
+    expect(shownHistory).toEqual(['a', null, 'b']);
+  });
+
+  it('leaves the app alone when it is the same person with a fresh session', async () => {
+    const s = fakeSession('a');
+    const { router, shownHistory } = await routedWith('/accounts', s);
+
+    s.switchTo('a');
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe('/accounts');
+    expect(shownHistory).toEqual(['a']);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('leaves a public screen to its own leaving', async () => {
+    // The callback that made b's session takes b where the link said.
+    const s = fakeSession('a');
+    const { router, shown } = await routedWith('/auth/callback?redirect=%2Faccounts', s);
+
+    s.switchTo('b');
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe('auth-callback');
+    expect(shown.value).toBe('b');
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('keeps the app of the person whose session lapsed until they are taken to sign-in', async () => {
+    const s = fakeSession('a');
+    const { router, shown } = await routedWith('/accounts', s);
+
+    s.lapse();
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe('sign-in');
+    expect(shown.value).toBe('a');
+
+    // Someone else signs in from there: their app is built on the screen sign-in leads to.
+    s.signIn('b');
+    await flushPromises();
+    expect(shown.value).toBe('b');
+    // Signing in is what the person did; nothing changed under them.
+    expect(toast).not.toHaveBeenCalled();
   });
 });

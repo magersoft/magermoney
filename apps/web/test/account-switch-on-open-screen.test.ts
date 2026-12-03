@@ -1,0 +1,398 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp, defineComponent, h, ref, type App } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
+import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
+import { flushPromises } from '@vue/test-utils';
+
+/**
+ * TASK-086, ADR 0017: a tab learns that someone else is signed in on the
+ * device without ever seeing nobody signed in. A frozen tab wakes to the SDK
+ * saying SIGNED_IN for B, or reads B's token on its next request (ADR 0014).
+ * The cache is claimed for B at once (ADR 0011), but a screen already open
+ * kept A's answers in its observers, A's half-typed form, A's open sheet and
+ * A's face in the corner. The whole app is built again for B on B's home.
+ *
+ * Everything the app wires is real — `App.vue`, the session store, the routing,
+ * the cache bound to the session, the API client and the registered writes.
+ * Only the auth SDK and the API are stand-ins.
+ */
+
+interface DeviceSession {
+  access_token: string;
+  user: { id: string; email: string };
+}
+
+/** The session store every tab on the device shares, and this tab's SDK listener. */
+const device = vi.hoisted(() => ({
+  session: null as DeviceSession | null,
+  listener: undefined as ((event: string, session: unknown) => void) | undefined,
+}));
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    auth: {
+      signOut: async () => ({ error: null }),
+      getSession: async () => ({ data: { session: device.session }, error: null }),
+      onAuthStateChange: (listener: (event: string, session: unknown) => void) => {
+        device.listener = listener;
+        return { data: { subscription: { unsubscribe: () => undefined } } };
+      },
+    },
+  }),
+}));
+
+const { default: AppRoot } = await import('../src/app/App.vue');
+const { i18n } = await import('../src/app/i18n.js');
+const { defaultQueryOptions } = await import('../src/app/query.js');
+const { registerOfflineWrites } = await import('../src/app/offline-writes.js');
+const { bindCacheToSession } = await import('../src/app/session-cache.js');
+const { startRouting } = await import('../src/app/start-routing.js');
+const { useSession } = await import('../src/modules/auth/index.js');
+const { useAccounts, useRecordBalance } = await import('../src/modules/accounts/index.js');
+const { createApiClient } = await import('../src/shared/api/client.js');
+const { SessionMutationCache } = await import('../src/shared/api/session-hold.js');
+const { unsavedWrites } = await import('../src/shared/api/unsaved-writes.js');
+const { API_KEY, OWNER_KEY } = await import('../src/shared/api/use-api.js');
+
+const A = '99999999-9999-4999-8999-999999999999';
+const B = '88888888-8888-4888-8888-888888888888';
+const A_ACCOUNT = '11111111-1111-4111-8111-111111111111';
+const B_ACCOUNT = '22222222-2222-4222-8222-222222222222';
+
+const base64url = (value: unknown) =>
+  btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** Whose each token is, as the API would find out by checking its signature. */
+const tokenOwner = new Map<string, string>();
+let issued = 0;
+/** A token shaped as Supabase issues them: a JWT whose subject is the user. */
+function sessionOf(userId: string): DeviceSession {
+  issued += 1;
+  const token = [
+    base64url({ alg: 'HS256', typ: 'JWT' }),
+    base64url({ sub: userId, role: 'authenticated', exp: 4102444800, n: issued }),
+    'signature',
+  ].join('.');
+  tokenOwner.set(token, userId);
+  const email = userId === A ? 'anna@example.com' : 'boris@example.com';
+  return { access_token: token, user: { id: userId, email } };
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const profileOf = (id: string) => ({
+  id,
+  displayName: id === A ? 'Анна' : 'Борис',
+  locale: 'ru',
+  defaultCurrency: 'USD',
+  reportingCurrencies: ['USD', 'EUR'],
+  onboardingCompletedAt: '2026-01-01T00:00:00.000Z',
+  avatarEmoji: null,
+  avatarColor: null,
+});
+const accountOf = (owner: string) => ({
+  id: owner === A ? A_ACCOUNT : B_ACCOUNT,
+  name: owner === A ? 'Вклад Анны' : 'Карта Бориса',
+  bank: 'Bank',
+  country: 'RU',
+  currency: 'USD',
+  kind: 'cash',
+  cardType: null,
+  isSpending: false,
+  isPinned: false,
+  cardLast4: null,
+  cardNetwork: null,
+  cardTier: null,
+  cardExpires: null,
+  colorway: null,
+  note: null,
+  sortOrder: 0,
+  archivedAt: null,
+  goalId: null,
+  balance: '100',
+  balanceRecordedAt: null,
+});
+const entryOf = (accountId: string) => ({
+  id: '44444444-4444-4444-8444-444444444444',
+  accountId,
+  amount: '250',
+  recordedAt: '2026-09-11T00:00:00.000Z',
+  origin: 'manual',
+  transferId: null,
+  inflowId: null,
+  note: null,
+});
+
+/** Every request that reached the API, and whose token it carried. */
+let requests: { method: string; path: string; as: string | null }[];
+/** The API, answering each request as the account its token names. */
+const server = vi.fn(async (url: string, init: RequestInit = {}) => {
+  if (!onlineManager.isOnline()) throw new TypeError('Failed to fetch');
+  const bearer = new Headers(init.headers).get('authorization')?.replace(/^Bearer /, '');
+  const as = bearer === undefined ? null : (tokenOwner.get(bearer) ?? 'forged');
+  const method = init.method ?? 'GET';
+  const path = new URL(url).pathname;
+  requests.push({ method, path, as });
+  if (as === null || as === 'forged')
+    return json({ code: 'UNAUTHORIZED', message: 'Sign in required' }, 401);
+  if (path === '/me') return json(profileOf(as));
+  if (path === '/accounts') return json([accountOf(as)]);
+  if (method === 'POST' && path.endsWith('/balances'))
+    return json(entryOf(path.split('/')[2]!), 201);
+  return json([]);
+});
+
+/**
+ * A screen with everything a screen can hold of its person: answers from the
+ * cache, a form whose draft the person typed, a sheet they opened, and a write
+ * that waits on the device for a connection.
+ */
+const AccountsScreen = defineComponent({
+  setup() {
+    const { accounts } = useAccounts();
+    const { record } = useRecordBalance();
+    const draft = ref('');
+    const sheetOpen = ref(false);
+    return () =>
+      h('div', [
+        h(
+          'ul',
+          { 'data-testid': 'list' },
+          accounts.value.map((a) => h('li', `${a.name} · ${a.balance ?? ''}`)),
+        ),
+        h('input', {
+          'data-testid': 'draft',
+          value: draft.value,
+          onInput: (e: Event) => (draft.value = (e.target as HTMLInputElement).value),
+        }),
+        h('button', { 'data-testid': 'open', onClick: () => (sheetOpen.value = true) }, 'open'),
+        h(
+          'button',
+          {
+            'data-testid': 'record',
+            onClick: () => void record(accounts.value[0]!.id, { amount: '250' }),
+          },
+          'record',
+        ),
+        sheetOpen.value
+          ? h('section', { 'data-testid': 'sheet' }, `Лист: ${accounts.value[0]?.name}`)
+          : null,
+      ]);
+  },
+});
+
+let app: App | undefined;
+let host: HTMLElement | undefined;
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', server);
+  onlineManager.setOnline(true);
+  requests = [];
+  device.session = sessionOf(A);
+  device.listener = undefined;
+});
+
+afterEach(() => {
+  app?.unmount();
+  host?.remove();
+  document.body.innerHTML = '';
+  app = undefined;
+  onlineManager.setOnline(true);
+  vi.unstubAllGlobals();
+});
+
+interface Tab {
+  router: Router;
+  qc: QueryClient;
+}
+
+/**
+ * The app as `main.ts` composes it, opened on the accounts screen while A is
+ * signed in. `slowToSignIn` holds any way to sign-in until it settles, as a
+ * sign-in screen whose code is still on its way would.
+ */
+async function openAsA(slowToSignIn?: Promise<void>): Promise<Tab> {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const session = useSession();
+  const ownerId = () => session.user.value?.id ?? null;
+  const api = createApiClient('http://api.test', session.getAccessToken, ownerId);
+  const qc = new QueryClient({
+    defaultOptions: {
+      ...defaultQueryOptions,
+      mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },
+    },
+    mutationCache: new SessionMutationCache(),
+  });
+  registerOfflineWrites(qc, api, ownerId);
+
+  const history = createMemoryHistory();
+  history.replace('/accounts');
+  const router = createRouter({
+    history,
+    routes: [
+      { path: '/', name: 'home', component: AccountsScreen },
+      { path: '/accounts', name: 'accounts', component: AccountsScreen },
+      { path: '/settings', name: 'settings', component: AccountsScreen },
+      // Linked from the shell's navigation.
+      { path: '/plan', name: 'plan', component: AccountsScreen },
+      { path: '/goals', name: 'goals', component: AccountsScreen },
+      {
+        path: '/sign-in',
+        name: 'sign-in',
+        component: { render: () => h('p', 'sign-in') },
+        meta: { public: true },
+      },
+    ],
+  });
+  if (slowToSignIn)
+    router.beforeEach(async (to) => void (to.name === 'sign-in' && (await slowToSignIn)));
+  app = createApp(AppRoot);
+  app.use(pinia).use(i18n).use(VueQueryPlugin, { queryClient: qc });
+  app.provide(API_KEY, api);
+  app.provide(OWNER_KEY, ownerId);
+  await Promise.all([
+    startRouting(app, router, session),
+    bindCacheToSession(qc, ownerId, Promise.resolve()),
+  ]);
+  host = document.createElement('div');
+  document.body.append(host);
+  app.mount(host);
+  await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Вклад Анны · 100'));
+  await vi.waitFor(() => expect(text('[data-slot="profile-avatar"]')).toBe('А'));
+  return { router, qc };
+}
+
+const $ = (selector: string) => document.body.querySelector<HTMLElement>(selector);
+const text = (selector: string) => $(selector)?.textContent?.trim() ?? null;
+const draft = () => ($('[data-testid="draft"]') as HTMLInputElement | null)?.value ?? null;
+/** What the toast says after the switch, word for word. */
+const SWITCHED_TO_B = 'Теперь здесь аккаунт boris@example.com. Экран прежнего аккаунта закрыли.';
+
+/** A as the person left the screen: a draft typed, the sheet open. */
+async function leaveScreenHalfDone() {
+  const input = $('[data-testid="draft"]') as HTMLInputElement;
+  input.value = 'черновик Анны';
+  input.dispatchEvent(new Event('input'));
+  $('[data-testid="open"]')?.click();
+  await flushPromises();
+  expect(text('[data-testid="sheet"]')).toBe('Лист: Вклад Анны');
+}
+
+/** Nothing of A anywhere in the page: not the answers, not the draft, not the face. */
+function expectNothingOfA() {
+  const page = document.body.textContent ?? '';
+  expect(page).not.toContain('Анн');
+  expect(page).not.toContain('anna@');
+  expect(text('[data-slot="profile-avatar"]')).not.toBe('А');
+}
+
+describe('someone else signs in on the device while a screen is open', () => {
+  it('builds the app again for them on their home, when the SDK says so', async () => {
+    const { router } = await openAsA();
+    await leaveScreenHalfDone();
+    const before = requests.length;
+
+    // The tab wakes; the SDK reads B's session from the shared store.
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+
+    await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Карта Бориса · 100'));
+    expect(router.currentRoute.value.name).toBe('home');
+    await vi.waitFor(() => expect(text('[data-slot="profile-avatar"]')).toBe('Б'));
+    expect(draft()).toBe('');
+    expect($('[data-testid="sheet"]')).toBeNull();
+    expectNothingOfA();
+    // The screen changed by itself, so it says why.
+    await vi.waitFor(() => expect(document.body.textContent).toContain(SWITCHED_TO_B));
+    // Whatever went out since went as B.
+    expect(requests.slice(before).every((r) => r.as === B)).toBe(true);
+  });
+
+  it('does the same when the tab finds B’s token on its next request', async () => {
+    const { router, qc } = await openAsA();
+    await leaveScreenHalfDone();
+
+    // The tab heard nothing; it reads B's token when it next asks.
+    device.session = sessionOf(B);
+    void qc.invalidateQueries();
+
+    await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Карта Бориса · 100'));
+    expect(router.currentRoute.value.name).toBe('home');
+    await vi.waitFor(() => expect(text('[data-slot="profile-avatar"]')).toBe('Б'));
+    expect(draft()).toBe('');
+    expect($('[data-testid="sheet"]')).toBeNull();
+    expectNothingOfA();
+    await vi.waitFor(() => expect(document.body.textContent).toContain(SWITCHED_TO_B));
+  });
+
+  it('leaves the screen alone when it is the same person with a fresh token', async () => {
+    // The positive control: the same events, for A, change nothing on screen.
+    const { router, qc } = await openAsA();
+    await leaveScreenHalfDone();
+    const before = requests.length;
+
+    device.session = sessionOf(A);
+    device.listener?.('TOKEN_REFRESHED', device.session);
+    void qc.invalidateQueries();
+    // The screen asked again, with the fresh token, and nothing took it away.
+    await vi.waitFor(() =>
+      expect(requests.slice(before)).toContainEqual({ method: 'GET', path: '/accounts', as: A }),
+    );
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe('accounts');
+    expect(draft()).toBe('черновик Анны');
+    expect(text('[data-testid="sheet"]')).toBe('Лист: Вклад Анны');
+    expect(text('[data-testid="list"]')).toBe('Вклад Анны · 100');
+    expect(document.body.textContent).not.toContain('Теперь здесь');
+  });
+});
+
+describe('a session that lapses and comes back as someone else', () => {
+  it('never leaves the next person in the previous person’s app', async () => {
+    let arrive!: () => void;
+    const { router } = await openAsA(new Promise<void>((r) => (arrive = r)));
+    await leaveScreenHalfDone();
+
+    // A's session lapses; the tab sets off for sign-in, and is slow to get there.
+    device.session = null;
+    device.listener?.('SIGNED_OUT', null);
+    await flushPromises();
+    // B signs in on another tab before it does.
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+    await flushPromises();
+
+    // Still on A's screen, but no longer in A's app.
+    expect(router.currentRoute.value.name).toBe('accounts');
+    expect(draft()).toBe('');
+    expect($('[data-testid="sheet"]')).toBeNull();
+    await vi.waitFor(() => expect(text('[data-slot="profile-avatar"]')).toBe('Б'));
+    expectNothingOfA();
+    arrive();
+  });
+});
+
+describe('a write A left waiting on the device', () => {
+  it('is neither sent under B nor shown to B', async () => {
+    const { qc } = await openAsA();
+    onlineManager.setOnline(false);
+    $('[data-testid="record"]')?.click();
+    // Parked, and the screen already shows it: the balance A typed.
+    await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Вклад Анны · 250'));
+    expect(qc.getMutationCache().getAll()).toHaveLength(1);
+
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+    onlineManager.setOnline(true);
+
+    await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Карта Бориса · 100'));
+    await flushPromises();
+    expect(requests.filter((r) => r.method === 'POST')).toEqual([]);
+    expect(qc.getMutationCache().getAll()).toEqual([]);
+    expect(unsavedWrites(qc)).toEqual([]);
+    expect(document.body.textContent).not.toContain('250');
+    expectNothingOfA();
+  });
+});

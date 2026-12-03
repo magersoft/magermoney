@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import en from '../src/locales/en.json';
+import ru from '../src/locales/ru.json';
 import { pageReloader } from '../src/shared/layout/route-fallback.js';
 import { installChunkReload, routes } from '../src/app/router.js';
 
@@ -34,6 +37,18 @@ describe('routes', () => {
     const index = (name: string) => routes.findIndex((r) => r.name === name);
     expect(index('account-new')).toBeLessThan(index('account'));
     expect(index('income-source-new')).toBeLessThan(index('income-source'));
+  });
+  it('names every screen for its tab, in both languages', () => {
+    const { te } = createI18n({ legacy: false, locale: 'ru', messages: { ru, en } }).global;
+    const unnamed = routes
+      .filter((r) => 'component' in r)
+      .filter((r) => {
+        const key = r.meta?.title;
+        return typeof key !== 'string' || !te(key, 'ru') || !te(key, 'en');
+      })
+      .map((r) => r.name);
+
+    expect(unnamed).toEqual([]);
   });
   it('leaves only sign-in and the auth callback public', () => {
     expect(routes.filter((r) => r.meta?.public).map((r) => r.name)).toEqual([

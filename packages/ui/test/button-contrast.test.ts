@@ -1,11 +1,28 @@
 // @vitest-environment node
 // Reads the stylesheets and the variant classes rather than mounting anything;
 // see tokens-contrast.test.ts.
-import { readFileSync } from 'node:fs';
-import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buttonVariants } from '../src/components/ui/button';
 import { cn } from '../src/lib/utils';
+import {
+  alphaOf,
+  colour,
+  contrast,
+  eightBit,
+  formPlacements,
+  mutedInk,
+  paint,
+  placements,
+  colourOf,
+  required,
+  srgb,
+  surfaces,
+  themes,
+  token,
+  tint,
+  type Layer,
+  type Theme,
+} from './support/paint';
 
 /**
  * A button's label is not read against a token. It is read against the pixel
@@ -19,144 +36,14 @@ import { cn } from '../src/lib/utils';
  * So this file composites what the button actually draws. It takes the classes
  * from `cn(buttonVariants(...))` — the string `Button` and `AlertDialogAction`
  * render — and the values from `tokens.css`, `index.css` and the dialog footer,
- * so a change to any of them is measured here rather than duplicated into it.
- *
- * Two rules make the numbers the browser's rather than the theory's. Layers are
- * blended in gamma-encoded sRGB, which is what Chromium does, and the result is
- * cut to 8 bits, which is what the screen holds: the blue under the primary
- * button computes to 4.513:1 and paints #3972e1, which reads 4.499:1. And no
- * ratio is rounded before it is compared — 4.499 is not 4.5. Against the
- * Chromium pixel this model lands within 0.07, on the low side where the
- * margin is thinnest.
+ * through the model in `support/paint.ts`.
  */
-const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const tokens = read('../src/styles/tokens.css');
-const entry = read('../src/styles/index.css');
-const footer = read('../src/components/ui/alert-dialog/AlertDialogFooter.vue');
 
-type Theme = 'light' | 'dark';
-type Oklch = readonly [l: number, c: number, h: number];
-type Rgb = readonly [r: number, g: number, b: number];
-
-const token = (name: string): Oklch => {
-  const match = tokens.match(
-    new RegExp(`--${name}:\\s*oklch\\(([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\)`),
-  );
-  if (!match) throw new Error(`--${name} is not declared as a literal oklch() in tokens.css`);
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-};
-
-/** A shadcn variable (`--destructive`) to the palette role it points at (`negative`). */
-const role = (variable: string): string => {
-  const match = entry.match(new RegExp(`--${variable}:\\s*var\\(--mm-([\\w-]+)\\)`));
-  const name = match?.[1];
-  if (!name) throw new Error(`--${variable} does not point at an --mm-* role in index.css`);
-  return name;
-};
-
-const colour = (theme: Theme, variable: string) => token(`mm-${theme}-${role(variable)}`);
-
-/** oklch -> linear-light sRGB (Ottosson's matrices). */
-const linearRgb = ([l, c, hDeg]: Oklch): Rgb => {
-  const h = (hDeg * Math.PI) / 180;
-  const a = c * Math.cos(h);
-  const b = c * Math.sin(h);
-  const long = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const medium = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const short = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
-    -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
-    -0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short,
-  ];
-};
-const encode = (u: number) => (u <= 0.0031308 ? 12.92 * u : 1.055 * u ** (1 / 2.4) - 0.055);
-const decode = (s: number) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
-const srgb = (c: Oklch): Rgb =>
-  linearRgb(c).map((ch) => encode(Math.min(1, Math.max(0, ch)))) as unknown as Rgb;
-const eightBit = (rgb: Rgb): Rgb => rgb.map((v) => Math.round(v * 255) / 255) as unknown as Rgb;
-
-/** A layer is a colour at an alpha; a stack is painted bottom-up. */
-type Layer = readonly [colour: Oklch, alpha: number];
-const paint = (stack: readonly Layer[]): Rgb =>
-  eightBit(
-    stack.reduce<Rgb>(
-      (under, [c, alpha]) =>
-        srgb(c).map((ch, i) => ch * alpha + (under[i] ?? 0) * (1 - alpha)) as unknown as Rgb,
-      [0, 0, 0],
-    ),
-  );
-
-const luminance = ([r, g, b]: Rgb) => 0.2126 * decode(r) + 0.7152 * decode(g) + 0.0722 * decode(b);
-const contrast = (a: Rgb, b: Rgb) => {
-  const [la, lb] = [luminance(a), luminance(b)];
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-};
+type Variant = 'default' | 'outline' | 'secondary' | 'ghost' | 'link' | 'destructive';
+const variants: Variant[] = ['default', 'outline', 'secondary', 'ghost', 'link', 'destructive'];
 
 /** The classes a variant renders, after `cn` has resolved the base against it. */
-const classesOf = (variant: 'default' | 'destructive' | 'ghost') =>
-  cn(buttonVariants({ variant })).split(/\s+/);
-
-/**
- * The alpha a utility paints in a theme and a state: `bg-destructive/10` is
- * 0.1, a bare `ring-destructive` is 1, and a `dark:` copy overrides the plain
- * one in the dark theme, as it does in the cascade. `undefined` when the
- * variant has no such utility at all.
- */
-const alphaOf = (classes: readonly string[], theme: Theme, state: string, utility: string) => {
-  const find = (prefix: string) => {
-    const pattern = new RegExp(`^${prefix}${state}${utility}(?:/(\\d+))?$`);
-    const hit = classes.map((c) => c.match(pattern)).find(Boolean);
-    return hit ? (hit[1] === undefined ? 1 : Number(hit[1]) / 100) : undefined;
-  };
-  return (theme === 'dark' ? find('dark:') : undefined) ?? find('');
-};
-const required = (alpha: number | undefined, what: string) => {
-  if (alpha === undefined) throw new Error(`the variant paints no ${what}`);
-  return alpha;
-};
-
-/** `--muted` is ink mixed into transparency; its percentage is the alpha. */
-const mutedInk = (() => {
-  const match = entry.match(
-    /--muted:\s*color-mix\(in oklab, var\(--mm-ink\) (\d+)%, transparent\)/,
-  );
-  if (!match) throw new Error('--muted is no longer ink mixed into transparency in index.css');
-  return Number(match[1]) / 100;
-})();
-const footerShare = (() => {
-  const match = footer.match(/\bbg-muted\/(\d+)\b/);
-  if (!match) throw new Error('AlertDialogFooter no longer paints bg-muted/<alpha>');
-  return Number(match[1]) / 100;
-})();
-
-/**
- * Everything a button is placed on in the app: the page canvas (the delete
- * buttons at the foot of a goal and an asset), a card, a sheet or popover, and
- * the footer of a confirmation dialog — a popover with `bg-muted/50` over it,
- * which in the dark theme is lighter than any surface the palette declares.
- */
-const surfaceNames = ['canvas', 'card', 'sheet', 'dialog footer'] as const;
-type Surface = (typeof surfaceNames)[number];
-const surfaces = (theme: Theme): Record<Surface, readonly Layer[]> => {
-  const raised = token(`mm-${theme}-surface-raised`);
-  return {
-    canvas: [[token(`mm-${theme}-bg`), 1]],
-    card: [[token(`mm-${theme}-surface`), 1]],
-    sheet: [[raised, 1]],
-    'dialog footer': [
-      [raised, 1],
-      [token(`mm-${theme}-ink`), mutedInk * footerShare],
-    ],
-  };
-};
-
-const themes: Theme[] = ['light', 'dark'];
-const placements = themes.flatMap((theme) =>
-  surfaceNames.map((surface) => [theme, surface] as const),
-);
-/* Forms and sheets: everywhere but the dialog footer, which holds only its two buttons. */
-const formPlacements = placements.filter(([, surface]) => surface !== 'dialog footer');
+const classesOf = (variant: Variant) => cn(buttonVariants({ variant })).split(/\s+/);
 
 describe('the destructive button', () => {
   const classes = classesOf('destructive');
@@ -182,27 +69,6 @@ describe('the destructive button', () => {
     const under = surfaces(theme)[surface];
     expect(contrast(label(theme), fill(theme, under, 'hover:'))).toBeGreaterThanOrEqual(4.5);
   });
-
-  /*
-   * The focus indicator is the border and the ring outside it, one band from
-   * the button's fill to the surface. WCAG 1.4.11 asks 3:1 of it against both
-   * of its neighbours: the fill on the inside, the surface on the outside.
-   */
-  it.each(placements)(
-    'shows its focus ring at 3:1 to the fill and to the surface, in %s, on the %s',
-    (theme, surface) => {
-      const under = surfaces(theme)[surface];
-      const red = colour(theme, 'destructive');
-      const inside = fill(theme, under, '');
-      const outside = paint(under);
-      for (const utility of ['ring-destructive', 'border-destructive']) {
-        const alpha = required(alphaOf(classes, theme, 'focus-visible:', utility), utility);
-        const band = paint([...under, [red, alpha]]);
-        expect(contrast(band, inside), `${utility} against the fill`).toBeGreaterThanOrEqual(3);
-        expect(contrast(band, outside), `${utility} against the surface`).toBeGreaterThanOrEqual(3);
-      }
-    },
-  );
 });
 
 /*
@@ -249,4 +115,73 @@ describe('the primary button', () => {
     const bg = paint([[colour(theme, 'primary'), 1]]);
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.6);
   });
+});
+
+/*
+ * Every variant's keyboard focus. WCAG 1.4.11 asks 3:1 of the indicator against
+ * both its neighbours: what is inside it and the surface outside it. Inside is
+ * the button's own fill when the ring sits flush against the button, and the
+ * surface again when an outline stands off it across a gap — the gap is
+ * transparent, which is what lets one ring colour work on a blue button and a
+ * grey one alike. A flush ring in the brand blue around the brand-blue button
+ * is the case that cannot work: 1.03:1.
+ */
+describe('the focus ring of every variant', () => {
+  const width = (classes: readonly string[], family: string) => {
+    if (classes.includes(`focus-visible:${family}`)) return 1;
+    const hit = classes
+      .map((c) => c.match(new RegExp(`^focus-visible:${family}-(\\d+)$`)))
+      .find(Boolean);
+    return hit ? Number(hit[1]) : 0;
+  };
+
+  /** What the variant lays under its label, over whatever the button stands on. */
+  const fillOf = (classes: readonly string[], theme: Theme, under: readonly Layer[]) => {
+    const fill = colourOf(classes, theme, '', 'bg');
+    return fill ? [...under, fill] : under;
+  };
+
+  /*
+   * What the browser draws on :focus-visible. An outline needs a style as well
+   * as a width: `outline-none` on the button sets the style to none, and in
+   * Tailwind 4 `focus-visible:outline-2` only sets the width — without
+   * `focus-visible:outline-solid` beside it nothing is drawn. An outline with
+   * no colour of its own takes the base layer's `outline-ring/50`.
+   */
+  const indicatorOf = (classes: readonly string[], theme: Theme) => {
+    const styled =
+      !classes.includes('outline-none') ||
+      classes.some((c) => /^focus-visible:outline-(solid|dashed|dotted|double)$/.test(c));
+    const outline = width(classes, 'outline');
+    if (styled && outline > 0) {
+      const gap = classes.map((c) => c.match(/^focus-visible:outline-offset-(\d+)$/)).find(Boolean);
+      const layer =
+        colourOf(classes, theme, 'focus-visible:', 'outline') ?? tint(theme, 'ring', 0.5);
+      if (!layer) throw new Error('--color-ring is not a colour in index.css');
+      return { layer, width: outline, gap: gap ? Number(gap[1]) : 0 };
+    }
+    const ring = width(classes, 'ring');
+    const layer = colourOf(classes, theme, 'focus-visible:', 'ring');
+    return ring > 0 && layer ? { layer, width: ring, gap: 0 } : undefined;
+  };
+
+  const cases = variants.flatMap((variant) =>
+    placements.map(([theme, surface]) => [variant, theme, surface] as const),
+  );
+
+  it.each(cases)(
+    '%s: the ring clears 3:1 to what is inside it and to the surface, in %s, on the %s',
+    (variant, theme, surface) => {
+      const classes = classesOf(variant);
+      const ring = indicatorOf(classes, theme);
+      if (!ring) throw new Error(`the ${variant} variant draws nothing on :focus-visible`);
+      expect(ring.width, 'ring width in px').toBeGreaterThanOrEqual(2);
+      const under = surfaces(theme)[surface];
+      const band = paint([...under, ring.layer]);
+      const outside = paint(under);
+      const inside = ring.gap > 0 ? outside : paint(fillOf(classes, theme, under));
+      expect(contrast(band, inside), 'against what is inside the ring').toBeGreaterThanOrEqual(3);
+      expect(contrast(band, outside), 'against the surface').toBeGreaterThanOrEqual(3);
+    },
+  );
 });

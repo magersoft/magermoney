@@ -54,10 +54,18 @@ export type PageBar = {
 const KEY: InjectionKey<PageBar> = Symbol('mm:page-bar');
 
 /**
- * Opens the bar's places. Called once, by the shell that renders it; the refs
+ * Opens the bar's places, or hands back the ones already open above. The refs
  * it returns are what the bar reads.
+ *
+ * The composition root opens them above both layouts, because the tab's title
+ * follows the screen's name, sign-in included, and sign-in is drawn without the
+ * shell. The shell then renders the root's places rather than opening a second
+ * set the root cannot see. A shell mounted on its own, as in every test of a
+ * screen, opens its own.
  */
 export function providePageBar(): PageBar {
+  const open = inject(KEY, null);
+  if (open) return open;
   const bar: PageBar = { title: shallowRef(null), action: shallowRef(null) };
   provide(KEY, bar);
   return bar;
@@ -76,7 +84,7 @@ function claim<T>(
   pick: (bar: PageBar) => ShallowRef<T | null>,
   source: MaybeRefOrGetter<T | null>,
 ) {
-  /* Screens also render outside the shell — the sign-in page, and every test that mounts one alone. */
+  /* Screens also render with no bar open at all: every test that mounts one alone. */
   const bar = inject(KEY, null);
   if (!bar) return;
 
@@ -91,7 +99,7 @@ function claim<T>(
   });
 }
 
-/** The screen's name, shown in the bar on a phone. */
+/** The screen's name, shown in the bar on a phone and in the tab's title everywhere. */
 export function usePageTitle(source: MaybeRefOrGetter<string | null>): void {
   claim((bar) => bar.title, source);
 }

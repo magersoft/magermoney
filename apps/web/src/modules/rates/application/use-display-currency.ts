@@ -1,4 +1,4 @@
-import { computed, ref, watch, type Ref } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import { useProfile } from '@/modules/profile';
 import { onAccountChange } from '@/shared/cache/client-caches';
 
@@ -82,10 +82,22 @@ let instance: DisplayCurrency | undefined;
 /**
  * One switch for the whole app: the header's control and every amount on screen
  * read the same ref, so flipping it changes everything at once.
+ *
+ * It reads the profile through a query that belongs to whoever asked first —
+ * the account's own root in the app, so it outlives every screen. When that
+ * root goes (the session ended, someone else signed in) the query stops with
+ * it, so the switch goes too, and the next root reads the profile afresh. The
+ * choice stays remembered on the device until the account changes.
  */
 export function useDisplayCurrency(): DisplayCurrency {
-  instance ??= createDisplayCurrency(useProfile().profile, localStorageBacked);
-  return instance;
+  if (instance) return instance;
+  const created = createDisplayCurrency(useProfile().profile, localStorageBacked);
+  instance = created;
+  if (getCurrentScope())
+    onScopeDispose(() => {
+      if (instance === created) instance = undefined;
+    });
+  return created;
 }
 
 /**
