@@ -339,3 +339,87 @@ describe('a write refused around the end of a session', () => {
     ]);
   }, 15000);
 });
+
+/**
+ * Only a write registered for the offline queue may wait for a session: its
+ * code is under its key, so a restart can send it (ADR 0012). Any other write
+ * held for a session would be paused, stored, and restored after a restart
+ * with nothing to send it. It goes out instead and fails as a 401, the way it
+ * fails with no connection, while its screen goes to sign-in (ADR 0015).
+ */
+describe('a write while nobody is signed in', () => {
+  /** How a promise stands after `ms`: settled one way or the other, or still waiting. */
+  const within = (promise: Promise<unknown>, ms: number) =>
+    Promise.race([
+      promise.then(
+        () => 'resolved' as const,
+        () => 'rejected' as const,
+      ),
+      new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), ms)),
+    ]);
+  /** A screen's own write: its code is in the screen, nothing is registered under its key. */
+  const screenWrite = (qc: QueryClient, api: ApiClient, onAttempt: () => void = () => undefined) =>
+    qc.getMutationCache().build(qc, {
+      mutationKey: ['goals', 'create'],
+      mutationFn: async () => {
+        onAttempt();
+        const res = await api.fetch('/goals', { method: 'POST', body: '{}' });
+        if (res.status === 401) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in required');
+        return res.json() as Promise<unknown>;
+      },
+    });
+
+  it('holds a queue write for the session, sending nothing', async () => {
+    const { api, sent } = server();
+    const qc = appClient(api);
+    me.value = null;
+
+    void write(qc, RECORD_BALANCE_KEY, balance);
+    await paused(qc, 1);
+
+    expect(sent).toEqual([]);
+    expect(dehydrate(qc).mutations).toHaveLength(1);
+  });
+
+  it('does not hold a screen’s own write: it goes out and fails at once, stored nowhere', async () => {
+    const { api, sent } = server();
+    const qc = appClient(api);
+    me.value = null;
+
+    const mutation = screenWrite(qc, api);
+    const settled = mutation.execute(undefined);
+
+    // Longer than the retryer's first back-off, after which a held write would have paused.
+    expect(await within(settled, 1500)).toBe('rejected');
+    await expect(settled).rejects.toMatchObject({ status: 401 });
+    expect(sent).toHaveLength(1);
+    expect(mutation.state.isPaused).toBe(false);
+    expect(dehydrate(qc).mutations).toEqual([]);
+  }, 5000);
+
+  it('does not hold a screen’s own write retried after the session ended either', async () => {
+    // The first request is lost on the way; by the retry the session is gone.
+    const { api, sent } = server();
+    const qc = appClient(api);
+    let attempts = 0;
+    const lossy: ApiClient = {
+      fetch: async (path, init) => {
+        if (attempts === 1) {
+          me.value = null;
+          throw new TypeError('Failed to fetch');
+        }
+        return api.fetch(path, init);
+      },
+    };
+
+    const mutation = screenWrite(qc, lossy, () => (attempts += 1));
+    const settled = mutation.execute(undefined);
+
+    expect(await within(settled, 2500)).toBe('rejected');
+    await expect(settled).rejects.toMatchObject({ status: 401 });
+    expect(attempts).toBe(2);
+    expect(sent).toHaveLength(1);
+    expect(mutation.state.isPaused).toBe(false);
+    expect(dehydrate(qc).mutations).toEqual([]);
+  }, 5000);
+});

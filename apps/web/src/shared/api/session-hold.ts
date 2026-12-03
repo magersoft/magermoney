@@ -1,4 +1,16 @@
 import { MutationCache, type Mutation } from '@tanstack/vue-query';
+import { PARKED_OFFLINE } from './offline-write';
+
+type AnyMutation = Mutation<unknown, unknown, unknown, unknown>;
+
+/**
+ * Whether a write may wait on the device: only one registered for the offline
+ * queue, whose code a restored mutation finds under its key (ADR 0012).
+ * `PARKED_OFFLINE` is what a registration spreads into its defaults, and its
+ * network mode is the one that lets a write pause.
+ */
+const mayWait = (mutation: AnyMutation): boolean =>
+  mutation.options.networkMode === PARKED_OFFLINE.networkMode;
 
 /**
  * A write waits for a session the way it waits for a connection.
@@ -17,6 +29,12 @@ import { MutationCache, type Mutation } from '@tanstack/vue-query';
  * before it continues after a retry or a pause — the same hook its scopes
  * (the journal queue) answer through — so holding there covers a write
  * started, retried and resumed alike. `session-lapse.test.ts` pins that.
+ *
+ * Only the writes in the offline queue are held. Any other write has its code
+ * only in the screen that made it: held, it would be paused, stored, and come
+ * back after a restart with nothing to send it (ADR 0012). It goes out instead
+ * and fails as a 401, the way it fails with no connection, and its screen has
+ * gone to sign-in by then (ADR 0015).
  */
 export class SessionMutationCache extends MutationCache {
   #isSignedIn: () => boolean = () => true;
@@ -27,7 +45,7 @@ export class SessionMutationCache extends MutationCache {
     return this;
   }
 
-  override canRun(mutation: Mutation<unknown, unknown, unknown, unknown>): boolean {
-    return this.#isSignedIn() && super.canRun(mutation);
+  override canRun(mutation: AnyMutation): boolean {
+    return (this.#isSignedIn() || !mayWait(mutation)) && super.canRun(mutation);
   }
 }
