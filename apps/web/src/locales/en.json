@@ -900,6 +900,44 @@
     "saved": "Saved on this device. It will be sent when you are back online.",
     "deleted": "Deleted on this device. It will be sent when you are back online."
   },
+  "unsaved": {
+    "notice": "{n} entry not saved | {n} entries not saved",
+    "noticeHint": "Retry, fix or remove",
+    "title": "Not saved",
+    "description": "You made these offline, and the server refused them later.",
+    "kind": {
+      "balanceRecord": "New balance",
+      "balanceEdit": "Balance correction",
+      "balanceDelete": "Balance deletion",
+      "accountUpdate": "Account change",
+      "transferCreate": "Transfer",
+      "transferUpdate": "Transfer correction",
+      "transferDelete": "Transfer deletion",
+      "inflowCreate": "Inflow",
+      "inflowUpdate": "Inflow correction",
+      "inflowDelete": "Inflow deletion",
+      "profileUpdate": "Profile settings",
+      "unknown": "From an older app version"
+    },
+    "gone": {
+      "account": "Account deleted",
+      "accounts": "One of the accounts is gone",
+      "source": "Source deleted"
+    },
+    "reason": {
+      "notFound": "Its account, source or entry was deleted.",
+      "unreplayable": "This version of the app can't send it. Enter it again.",
+      "unsentRow": "It corrects an entry that wasn't saved either.",
+      "network": "The server didn't answer. Retry when your connection is better.",
+      "refused": "The server refused it."
+    },
+    "action": {
+      "retry": "Retry",
+      "fix": "Fix",
+      "dismiss": "Remove"
+    },
+    "refusedAgain": "Refused again. {reason}"
+  },
   "route": {
     "loading": "Loading the screen",
     "failed": "This screen did not load. An update has most likely shipped.",

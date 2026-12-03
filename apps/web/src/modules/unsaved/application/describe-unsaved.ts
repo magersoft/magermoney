@@ -1,0 +1,216 @@
+/**
+ * What the list of unsaved writes says about one: what kind of write it was,
+ * what it was about, how much, when it was made, why it was not saved, and what
+ * the person can do with it. Pure: the screen hands in the accounts and
+ * sources it has.
+ *
+ * The variables come out of IndexedDB, possibly from an earlier release, so
+ * they are read field by field rather than trusted to a type: a write missing
+ * a field is told by its kind alone, never thrown on.
+ */
+import type { MutationKey } from '@tanstack/vue-query';
+import {
+  CreateInflowInputSchema,
+  CreateTransferInputSchema,
+  RecordBalanceInputSchema,
+  type CreateInflowInput,
+  type CreateTransferInput,
+  type RecordBalanceInput,
+} from '@magermoney/contracts';
+import {
+  DELETE_BALANCE_KEY,
+  EDIT_BALANCE_KEY,
+  RECORD_BALANCE_KEY,
+  UPDATE_ACCOUNT_KEY,
+} from '@/modules/accounts/offline';
+import { CREATE_INFLOW_KEY, DELETE_INFLOW_KEY, UPDATE_INFLOW_KEY } from '@/modules/income/offline';
+import { UPDATE_PROFILE_KEY } from '@/modules/profile/offline';
+import {
+  CREATE_TRANSFER_KEY,
+  DELETE_TRANSFER_KEY,
+  UPDATE_TRANSFER_KEY,
+} from '@/modules/transfers/offline';
+import { errorKeyForCode } from '@/shared/api/error-messages';
+import type { UnsavedWrite } from '@/shared/api/unsaved-writes';
+
+export type UnsavedKind =
+  | 'balance-record'
+  | 'balance-edit'
+  | 'balance-delete'
+  | 'account-update'
+  | 'transfer-create'
+  | 'transfer-update'
+  | 'transfer-delete'
+  | 'inflow-create'
+  | 'inflow-update'
+  | 'inflow-delete'
+  | 'profile-update'
+  /** A write this release has no code for: it can only be let go. */
+  | 'unknown';
+
+/** The form a refused create is put right in, and what it opens with. */
+export type UnsavedFix =
+  | { form: 'balance'; accountId: string; draft: RecordBalanceInput }
+  | { form: 'transfer'; draft: CreateTransferInput }
+  | { form: 'inflow'; draft: CreateInflowInput };
+
+export interface UnsavedRow {
+  id: string;
+  kind: UnsavedKind;
+  /** What it was about, by the names the person gave: an account, two accounts, a source. */
+  subject: string | null;
+  /** What it was about is no longer there: the reason it was refused, more often than not. */
+  subjectGone: boolean;
+  /** Only with a currency to show it in; a bare number would not say whose money it was. */
+  amount: { value: string; currency: string } | null;
+  madeAt: number;
+  /**
+   * The i18n key that says why; `null` when the server could not find what
+   * `subjectGone` already says is gone, so the card does not say it twice.
+   */
+  reasonKey: string | null;
+  canRetry: boolean;
+  /**
+   * Only creates: a correction or a deletion is about a row the person no
+   * longer sees as it was. And not when the answer was lost on the way: the
+   * write may be in the journal already, and only sending it again under its
+   * own key cannot make it twice.
+   */
+  fix: UnsavedFix | null;
+}
+
+interface Named {
+  id: string;
+  name: string;
+  currency: string;
+}
+/** What the screen has; `undefined` while a list has not arrived, so nothing is called gone too early. */
+export interface UnsavedLookups {
+  accounts: readonly Named[] | undefined;
+  sources: readonly Named[] | undefined;
+}
+
+const KINDS: [MutationKey, UnsavedKind][] = [
+  [RECORD_BALANCE_KEY, 'balance-record'],
+  [EDIT_BALANCE_KEY, 'balance-edit'],
+  [DELETE_BALANCE_KEY, 'balance-delete'],
+  [UPDATE_ACCOUNT_KEY, 'account-update'],
+  [CREATE_TRANSFER_KEY, 'transfer-create'],
+  [UPDATE_TRANSFER_KEY, 'transfer-update'],
+  [DELETE_TRANSFER_KEY, 'transfer-delete'],
+  [CREATE_INFLOW_KEY, 'inflow-create'],
+  [UPDATE_INFLOW_KEY, 'inflow-update'],
+  [DELETE_INFLOW_KEY, 'inflow-delete'],
+  [UPDATE_PROFILE_KEY, 'profile-update'],
+];
+
+/** The client's own codes, for failures that are not one of the API's answers. */
+const REASONS: Record<string, string> = {
+  NOT_FOUND: 'unsaved.reason.notFound',
+  unreplayable: 'unsaved.reason.unreplayable',
+  unsent_row: 'unsaved.reason.unsentRow',
+  network: 'unsaved.reason.network',
+};
+
+const sameKey = (a: MutationKey, b: MutationKey) =>
+  a.length === b.length && a.every((part, i) => part === b[i]);
+const kindOf = (key: MutationKey): UnsavedKind =>
+  KINDS.find(([known]) => sameKey(known, key))?.[1] ?? 'unknown';
+
+const field = (from: unknown, name: string): unknown =>
+  typeof from === 'object' && from !== null ? (from as Record<string, unknown>)[name] : undefined;
+const text = (from: unknown, name: string): string | undefined => {
+  const value = field(from, name);
+  return typeof value === 'string' ? value : undefined;
+};
+
+/** The named things a write is about, by id, or why they cannot be named. */
+function named(list: readonly Named[] | undefined, ids: (string | undefined)[]) {
+  const found = ids.map((id) => list?.find((x) => x.id === id));
+  if (list === undefined || ids.some((id) => id === undefined))
+    return { found, subject: null, subjectGone: false };
+  if (found.some((x) => x === undefined)) return { found, subject: null, subjectGone: true };
+  return { found, subject: found.map((x) => x?.name).join(' → '), subjectGone: false };
+}
+
+const amountIn = (value: string | undefined, currency: string | undefined) =>
+  value !== undefined && currency !== undefined ? { value, currency } : null;
+
+/** What a form opens with: the stored input as its contract reads it, nothing else, or nothing. */
+function draftOf<T>(
+  schema: { safeParse: (v: unknown) => { success: boolean; data?: T } },
+  input: unknown,
+) {
+  const parsed = schema.safeParse(input);
+  return parsed.success ? (parsed.data as T) : undefined;
+}
+
+export function describeUnsaved(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
+  const row = describeWrite(write, lookups);
+  return row.subjectGone && write.code === 'NOT_FOUND' ? { ...row, reasonKey: null } : row;
+}
+
+function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
+  const kind = kindOf(write.mutationKey);
+  const vars = write.variables;
+  const input = field(vars, 'input');
+  const fixable = write.code !== 'network';
+  const row: UnsavedRow = {
+    id: write.id,
+    kind,
+    subject: null,
+    subjectGone: false,
+    amount: null,
+    madeAt: write.madeAt,
+    reasonKey: REASONS[write.code] ?? errorKeyForCode(write.code, 'unsaved.reason.refused'),
+    canRetry: kind !== 'unknown',
+    fix: null,
+  };
+
+  switch (kind) {
+    case 'balance-record':
+    case 'balance-edit':
+    case 'balance-delete':
+    case 'account-update': {
+      const accountId = text(
+        vars,
+        kind === 'balance-record' || kind === 'account-update' ? 'id' : 'accountId',
+      );
+      const { found, subject, subjectGone } = named(lookups.accounts, [accountId]);
+      const account = found[0];
+      const amount =
+        kind === 'balance-delete' || kind === 'account-update' ? undefined : text(input, 'amount');
+      const draft =
+        kind === 'balance-record' && account && fixable
+          ? draftOf<RecordBalanceInput>(RecordBalanceInputSchema, input)
+          : undefined;
+      const fix =
+        account && draft ? { form: 'balance' as const, accountId: account.id, draft } : null;
+      return { ...row, subject, subjectGone, amount: amountIn(amount, account?.currency), fix };
+    }
+    case 'transfer-create': {
+      const from = text(input, 'fromAccountId');
+      const to = text(input, 'toAccountId');
+      const sent = text(input, 'amountSent');
+      const { found, subject, subjectGone } = named(lookups.accounts, [from, to]);
+      const draft = fixable
+        ? draftOf<CreateTransferInput>(CreateTransferInputSchema, input)
+        : undefined;
+      const fix = draft ? { form: 'transfer' as const, draft } : null;
+      return { ...row, subject, subjectGone, amount: amountIn(sent, found[0]?.currency), fix };
+    }
+    case 'inflow-create': {
+      const sourceId = text(input, 'incomeSourceId');
+      const amount = text(input, 'amount');
+      const { found, subject, subjectGone } = named(lookups.sources, [sourceId]);
+      const draft = fixable
+        ? draftOf<CreateInflowInput>(CreateInflowInputSchema, input)
+        : undefined;
+      const fix = draft ? { form: 'inflow' as const, draft } : null;
+      const currency = text(input, 'currency') ?? found[0]?.currency;
+      return { ...row, subject, subjectGone, amount: amountIn(amount, currency), fix };
+    }
+    default:
+      return row;
+  }
+}

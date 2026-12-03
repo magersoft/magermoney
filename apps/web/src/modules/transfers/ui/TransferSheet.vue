@@ -13,7 +13,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { TransferDto } from '@magermoney/contracts';
+import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
 import { Money, deriveTransfer } from '@magermoney/domain';
 import {
   Button,
@@ -30,7 +30,7 @@ import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { fromLocalInput, toLocalInput, type DateLocale } from '@/shared/dates/format';
+import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import {
   useCreateTransfer,
   useDeleteTransfer,
@@ -44,10 +44,21 @@ const props = withDefaults(
     transfer?: TransferDto;
     types?: readonly SegmentedOption[];
     type?: string;
+    /**
+     * What a transfer the server refused held, to put right and send again as
+     * a new one (the list of unsaved writes). A date it carried was one the
+     * person set, so it is sent again unless they change it.
+     */
+    draft?: CreateTransferInput;
   }>(),
-  { fromAccountId: undefined, transfer: undefined, types: () => [], type: '' },
+  { fromAccountId: undefined, transfer: undefined, types: () => [], type: '', draft: undefined },
 );
-const emit = defineEmits<{ 'update:open': [open: boolean]; 'update:type': [type: string] }>();
+const emit = defineEmits<{
+  'update:open': [open: boolean];
+  'update:type': [type: string];
+  /** The transfer went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
+  saved: [];
+}>();
 
 const { t, locale } = useI18n();
 /**
@@ -82,22 +93,53 @@ const showErrors = ref(false);
  * actually touched the field; otherwise the server stamps the real time.
  */
 const dateTouched = ref(false);
+/** The draft's own instant, which the minute-precision field cannot hold. */
+const draftAt = ref<string>();
+/**
+ * A draft carries what was sent and what arrived; a same-currency transfer is
+ * typed as what was sent and the fee, so the fee is their difference. Only
+ * when both accounts are kept in one currency: across currencies the
+ * difference is no fee at all, and a person who then points the transfer at an
+ * account in the sending currency would send it as one.
+ */
+function lostOnTheWay(draft: CreateTransferInput): string {
+  const currencyOf = (id: string) => accounts.value.find((a) => a.id === id)?.currency;
+  const code = currencyOf(draft.fromAccountId);
+  if (draft.amountReceived === undefined || !code || code !== currencyOf(draft.toAccountId))
+    return '';
+  const unit = { code, kind: 'fiat', scale: 0 } as const;
+  return Money.of(draft.amountSent, unit)
+    .subtract(Money.of(draft.amountReceived, unit))
+    .map((m) => (m.isZero() ? '' : m.toString()))
+    .unwrapOr('');
+}
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    from.value = props.transfer?.fromAccountId ?? props.fromAccountId ?? '';
-    to.value = props.transfer?.toAccountId ?? '';
-    sent.value = props.transfer?.amountSent ?? '';
-    received.value = props.transfer?.amountReceived ?? '';
-    fee.value = props.transfer?.fee ?? '';
-    occurredAt.value = toLocalInput(props.transfer?.occurredAt ?? new Date().toISOString());
-    note.value = props.transfer?.note ?? '';
-    dateTouched.value = false;
+    const draft = props.transfer ? undefined : props.draft;
+    from.value = props.transfer?.fromAccountId ?? draft?.fromAccountId ?? props.fromAccountId ?? '';
+    to.value = props.transfer?.toAccountId ?? draft?.toAccountId ?? '';
+    sent.value = props.transfer?.amountSent ?? draft?.amountSent ?? '';
+    received.value = props.transfer?.amountReceived ?? draft?.amountReceived ?? '';
+    fee.value = props.transfer?.fee ?? (draft ? lostOnTheWay(draft) : '');
+    occurredAt.value = toLocalInput(
+      props.transfer?.occurredAt ?? draft?.occurredAt ?? new Date().toISOString(),
+    );
+    note.value = props.transfer?.note ?? draft?.note ?? '';
+    dateTouched.value = draft?.occurredAt !== undefined;
+    draftAt.value = draft?.occurredAt;
     showErrors.value = false;
   },
   { immediate: true },
 );
+/** The accounts can arrive after the sheet opened with a draft: only then is its fee known. */
+watch(accounts, () => {
+  const draft = props.draft;
+  if (!props.open || props.transfer || !draft || fee.value !== '') return;
+  if (from.value === draft.fromAccountId && to.value === draft.toAccountId)
+    fee.value = lostOnTheWay(draft);
+});
 
 const active = computed(() => accounts.value.filter((a) => a.archivedAt === null));
 const fromAcc = computed(() => accounts.value.find((a) => a.id === from.value));
@@ -187,7 +229,9 @@ async function submit() {
   }
   const input = {
     ...amounts(),
-    ...(dateTouched.value ? { occurredAt: fromLocalInput(occurredAt.value) } : {}),
+    ...(dateTouched.value
+      ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
+      : {}),
     note: note.value.trim() || null,
   };
   try {
@@ -198,6 +242,7 @@ async function submit() {
     else
       parked =
         (await create({ fromAccountId: from.value, toAccountId: to.value, ...input })) === 'parked';
+    emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {

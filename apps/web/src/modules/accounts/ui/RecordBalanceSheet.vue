@@ -22,7 +22,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { BalanceEntryDto } from '@magermoney/contracts';
+import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,7 +40,7 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { fromLocalInput, toLocalInput, type DateLocale } from '@/shared/dates/format';
+import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import { formatMoney } from '@/shared/money/format';
 import { balanceChange } from '../application/balance-change';
 import { useAccount } from '../application/use-accounts';
@@ -50,8 +50,22 @@ import {
   useRecordBalance,
 } from '../application/use-record-balance';
 
-const props = defineProps<{ accountId: string; open: boolean; entry?: BalanceEntryDto }>();
-const emit = defineEmits<{ 'update:open': [open: boolean] }>();
+const props = defineProps<{
+  accountId: string;
+  open: boolean;
+  entry?: BalanceEntryDto;
+  /**
+   * What a balance the server refused held, to put right and send again as a
+   * new one (the list of unsaved writes). A date it carried was one the person
+   * set, so it is sent again unless they change it.
+   */
+  draft?: RecordBalanceInput;
+}>();
+const emit = defineEmits<{
+  'update:open': [open: boolean];
+  /** The balance went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
+  saved: [];
+}>();
 
 const { t, locale } = useI18n();
 const { toast } = useToast();
@@ -82,16 +96,22 @@ const note = ref('');
  * the real, full-precision time.
  */
 const dateTouched = ref(false);
+/** The draft's own instant, which the minute-precision field cannot hold. */
+const draftAt = ref<string>();
 /** What the server said about the date, until the date is changed. */
 const serverDateError = ref<string | undefined>();
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    amount.value = props.entry?.amount ?? '';
-    recordedAt.value = toLocalInput(props.entry?.recordedAt ?? new Date().toISOString());
-    note.value = props.entry?.note ?? '';
-    dateTouched.value = false;
+    const draft = props.entry ? undefined : props.draft;
+    amount.value = props.entry?.amount ?? draft?.amount ?? '';
+    recordedAt.value = toLocalInput(
+      props.entry?.recordedAt ?? draft?.recordedAt ?? new Date().toISOString(),
+    );
+    note.value = props.entry?.note ?? draft?.note ?? '';
+    dateTouched.value = draft?.recordedAt !== undefined;
+    draftAt.value = draft?.recordedAt;
     serverDateError.value = undefined;
   },
   { immediate: true },
@@ -146,7 +166,9 @@ async function submit() {
   if (amount.value === '' || dateError.value) return;
   const input = {
     amount: amount.value,
-    ...(dateTouched.value ? { recordedAt: fromLocalInput(recordedAt.value) } : {}),
+    ...(dateTouched.value
+      ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
+      : {}),
     note: note.value.trim() || null,
   };
   try {
@@ -155,6 +177,7 @@ async function submit() {
     let parked = false;
     if (props.entry) parked = (await edit(props.accountId, props.entry.id, input)) === 'parked';
     else parked = (await record(props.accountId, input)) === 'parked';
+    emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {

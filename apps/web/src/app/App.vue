@@ -17,6 +17,7 @@ import { Toaster } from '@magermoney/ui';
 import AppShell from '@/shared/layout/AppShell.vue';
 import { useDisplayCurrency } from '@/modules/rates';
 import { ProfileAvatar } from '@/modules/profile';
+import { UnsavedNotice } from '@/modules/unsaved';
 import { useTheme } from '@/app/theme';
 import QuickActions from '@/app/QuickActions.vue';
 
@@ -81,6 +82,13 @@ const quickOpen = ref(false);
       </template>
       <template #fab>
         <QuickActions v-model:open="quickOpen" />
+      </template>
+      <!--
+        Writes made offline that the server refused: said above every screen,
+        because the sheet that made them closed long ago.
+      -->
+      <template #notice>
+        <UnsavedNotice />
       </template>
       <RouterView />
     </AppShell>

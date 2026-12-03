@@ -47,6 +47,14 @@ export const toLocalInput = (iso: string): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 export const fromLocalInput = (local: string): string => new Date(local).toISOString();
+/**
+ * The instant a field that opened on `exact` stands for. It shows minutes only,
+ * so while it still shows `exact`'s minute it means `exact`, seconds and all:
+ * sending the minute instead would date a write earlier than it was made, and
+ * one made later in that minute would count as the newer.
+ */
+export const fromLocalInputKeeping = (local: string, exact: string | undefined): string =>
+  exact !== undefined && toLocalInput(exact) === local ? exact : fromLocalInput(local);
 /** A calendar date (`YYYY-MM-DD`), as opposed to an instant: formatted at local noon so no zone can move it to the day before. */
 export const formatDay = (isoDate: string, locale: DateLocale): string =>
   new Intl.DateTimeFormat(intl(locale), dateOptions(locale)).format(

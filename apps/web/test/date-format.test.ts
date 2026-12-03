@@ -6,6 +6,8 @@ import {
   formatDayAndMonth,
   formatMonth,
   formatTime,
+  fromLocalInputKeeping,
+  toLocalInput,
 } from '../src/shared/dates/format.js';
 
 describe('date formatting', () => {
@@ -34,5 +36,23 @@ describe('date formatting', () => {
     const noon = new Date(2026, 8, 10, 14, 32).toISOString();
     expect(formatTime(noon, 'ru')).toBe('14:32');
     expect(formatTime(noon, 'en')).toMatch(/2:32/);
+  });
+});
+
+describe('a datetime-local field that opened on an exact instant', () => {
+  const exact = '2026-09-11T05:00:30.250Z';
+
+  it('still means that instant, seconds and all, while it shows its minute', () => {
+    expect(fromLocalInputKeeping(toLocalInput(exact), exact)).toBe(exact);
+  });
+
+  it('means the minute it shows once the person moved it', () => {
+    const moved = '2026-09-11T10:15';
+    expect(fromLocalInputKeeping(moved, exact)).toBe(new Date(moved).toISOString());
+  });
+
+  it('means the minute it shows when it opened on nothing exact', () => {
+    const local = toLocalInput(exact);
+    expect(fromLocalInputKeeping(local, undefined)).toBe(new Date(local).toISOString());
   });
 });

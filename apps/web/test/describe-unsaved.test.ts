@@ -1,0 +1,279 @@
+import { describe, expect, it } from 'vitest';
+import type { UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
+import {
+  describeUnsaved,
+  type UnsavedLookups,
+} from '../src/modules/unsaved/application/describe-unsaved.js';
+
+const OWNER = '99999999-9999-4999-8999-999999999999';
+const ALFA = '11111111-1111-4111-8111-111111111111';
+const WISE = '33333333-3333-4333-8333-333333333333';
+const GONE = '77777777-7777-4777-8777-777777777777';
+const SALARY = '66666666-6666-4666-8666-666666666666';
+const ENTRY = '44444444-4444-4444-8444-444444444444';
+const TRANSFER = '55555555-5555-4555-8555-555555555555';
+const KEY = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
+
+const lookups: UnsavedLookups = {
+  accounts: [
+    { id: ALFA, name: 'Альфа', currency: 'RUB' },
+    { id: WISE, name: 'Wise', currency: 'EUR' },
+  ],
+  sources: [{ id: SALARY, name: 'Зарплата', currency: 'USD' }],
+};
+
+/** A write as the watch keeps it; the variables are the samples in `parked-writes.json`. */
+const unsaved = (
+  mutationKey: string[],
+  variables: unknown,
+  reason: Pick<UnsavedWrite, 'status' | 'code'> = { status: 404, code: 'NOT_FOUND' },
+): UnsavedWrite => ({
+  id: 'w1',
+  mutationKey,
+  variables,
+  ...reason,
+  madeAt: 1_796_318_153_339,
+  refusedAt: 1_796_318_160_000,
+});
+
+const balanceInput = { amount: '1520.40', recordedAt: '2026-12-01T09:30:00.000Z', note: null };
+const recordBalance = (account: string) =>
+  unsaved(['accounts', 'record-balance'], {
+    ownerId: OWNER,
+    id: account,
+    input: balanceInput,
+    idempotencyKey: KEY,
+  });
+const transferInput = (to: string) => ({
+  fromAccountId: ALFA,
+  toAccountId: to,
+  amountSent: '250',
+  amountReceived: '2.5',
+});
+const inflowInput = { incomeSourceId: SALARY, amount: '3000', receivedOn: '2026-12-01' };
+
+describe('an unsaved write, as the list tells it', () => {
+  it('names a balance by its account, in that account’s currency, and offers its form', () => {
+    expect(describeUnsaved(recordBalance(ALFA), lookups)).toEqual({
+      id: 'w1',
+      kind: 'balance-record',
+      subject: 'Альфа',
+      subjectGone: false,
+      amount: { value: '1520.40', currency: 'RUB' },
+      madeAt: 1_796_318_153_339,
+      reasonKey: 'unsaved.reason.notFound',
+      canRetry: true,
+      fix: { form: 'balance', accountId: ALFA, draft: balanceInput },
+    });
+  });
+
+  it('says a balance’s account is gone, and has no form to put it in', () => {
+    expect(describeUnsaved(recordBalance(GONE), lookups)).toMatchObject({
+      subject: null,
+      subjectGone: true,
+      amount: null,
+      canRetry: true,
+      fix: null,
+    });
+  });
+
+  it('gives no general reason when the server could not find what the list already says is gone', () => {
+    expect(describeUnsaved(recordBalance(GONE), lookups).reasonKey).toBeNull();
+    const notLatest = { ...recordBalance(GONE), status: 409, code: 'entry_not_latest' };
+    expect(describeUnsaved(notLatest, lookups).reasonKey).toBe('errors.entryNotLatest');
+  });
+
+  it('offers no form for a write whose answer was lost: sending it again under its own key cannot make two', () => {
+    const lost = { ...recordBalance(ALFA), status: null, code: 'network' };
+    expect(describeUnsaved(lost, lookups)).toMatchObject({ canRetry: true, fix: null });
+  });
+
+  it('opens the form only with what the form takes, and not with what fails its contract', () => {
+    const extra = unsaved(['accounts', 'record-balance'], {
+      ownerId: OWNER,
+      id: ALFA,
+      input: { ...balanceInput, ownerId: OWNER, idempotencyKey: KEY },
+      idempotencyKey: KEY,
+    });
+    const broken = unsaved(['transfers', 'create'], {
+      ownerId: OWNER,
+      input: { ...transferInput(WISE), amountSent: 'двести' },
+      idempotencyKey: KEY,
+    });
+
+    expect(describeUnsaved(extra, lookups).fix).toEqual({
+      form: 'balance',
+      accountId: ALFA,
+      draft: balanceInput,
+    });
+    expect(describeUnsaved(broken, lookups).fix).toBeNull();
+  });
+
+  it('does not call an account gone before the accounts have arrived', () => {
+    expect(
+      describeUnsaved(recordBalance(ALFA), { accounts: undefined, sources: undefined }),
+    ).toMatchObject({ subject: null, subjectGone: false, amount: null, fix: null });
+  });
+
+  it('offers no form for a correction or a deletion: only sending it again', () => {
+    const edit = unsaved(['accounts', 'edit-balance'], {
+      ownerId: OWNER,
+      accountId: ALFA,
+      entryId: ENTRY,
+      input: { amount: '1500', note: null },
+    });
+    const removal = unsaved(['accounts', 'delete-balance'], {
+      ownerId: OWNER,
+      accountId: ALFA,
+      entryId: ENTRY,
+    });
+
+    expect(describeUnsaved(edit, lookups)).toMatchObject({
+      kind: 'balance-edit',
+      subject: 'Альфа',
+      amount: { value: '1500', currency: 'RUB' },
+      canRetry: true,
+      fix: null,
+    });
+    expect(describeUnsaved(removal, lookups)).toMatchObject({
+      kind: 'balance-delete',
+      subject: 'Альфа',
+      amount: null,
+      fix: null,
+    });
+  });
+
+  it('names a transfer by both accounts, in what was sent', () => {
+    const write = unsaved(['transfers', 'create'], {
+      ownerId: OWNER,
+      input: transferInput(WISE),
+      idempotencyKey: KEY,
+    });
+    expect(describeUnsaved(write, lookups)).toMatchObject({
+      kind: 'transfer-create',
+      subject: 'Альфа → Wise',
+      subjectGone: false,
+      amount: { value: '250', currency: 'RUB' },
+      fix: { form: 'transfer', draft: transferInput(WISE) },
+    });
+  });
+
+  it('still offers a transfer’s form when one of its accounts is gone: another can be picked there', () => {
+    const write = unsaved(['transfers', 'create'], {
+      ownerId: OWNER,
+      input: transferInput(GONE),
+      idempotencyKey: KEY,
+    });
+    expect(describeUnsaved(write, lookups)).toMatchObject({
+      subject: null,
+      subjectGone: true,
+      amount: { value: '250', currency: 'RUB' },
+      fix: { form: 'transfer', draft: transferInput(GONE) },
+    });
+  });
+
+  it('names an inflow by its source, in the source’s currency', () => {
+    const write = unsaved(['inflows', 'create'], {
+      ownerId: OWNER,
+      input: inflowInput,
+      idempotencyKey: KEY,
+    });
+    expect(describeUnsaved(write, lookups)).toMatchObject({
+      kind: 'inflow-create',
+      subject: 'Зарплата',
+      amount: { value: '3000', currency: 'USD' },
+      fix: { form: 'inflow', draft: inflowInput },
+    });
+  });
+
+  it('shows an inflow in the currency it was typed in when it names one', () => {
+    const write = unsaved(['inflows', 'create'], {
+      ownerId: OWNER,
+      input: { ...inflowInput, currency: 'EUR' },
+      idempotencyKey: KEY,
+    });
+    expect(describeUnsaved(write, lookups).amount).toEqual({ value: '3000', currency: 'EUR' });
+  });
+
+  it.each([
+    [
+      ['transfers', 'update'],
+      { ownerId: OWNER, id: TRANSFER, input: { amountSent: '260' } },
+      'transfer-update',
+    ],
+    [['transfers', 'delete'], { ownerId: OWNER, id: TRANSFER }, 'transfer-delete'],
+    [
+      ['inflows', 'update'],
+      { ownerId: OWNER, id: ENTRY, input: { amount: '3100' }, accountIds: [] },
+      'inflow-update',
+    ],
+    [['inflows', 'delete'], { ownerId: OWNER, id: ENTRY, accountIds: [] }, 'inflow-delete'],
+    [
+      ['accounts', 'update'],
+      { ownerId: OWNER, id: ALFA, input: { colorway: 'teal' } },
+      'account-update',
+    ],
+    [['me', 'update'], { ownerId: OWNER, input: { locale: 'en' } }, 'profile-update'],
+  ])('tells %j by its kind, with no amount it cannot put a currency to', (key, variables, kind) => {
+    expect(describeUnsaved(unsaved(key, variables), lookups)).toMatchObject({
+      kind,
+      amount: null,
+      canRetry: true,
+      fix: null,
+    });
+  });
+
+  it('names an account change by the account', () => {
+    const write = unsaved(['accounts', 'update'], {
+      ownerId: OWNER,
+      id: ALFA,
+      input: { colorway: 'teal' },
+    });
+    expect(describeUnsaved(write, lookups)).toMatchObject({ subject: 'Альфа' });
+  });
+
+  it('can only let go of a write this release cannot send', () => {
+    const write = unsaved(
+      ['accounts', 'retired-write'],
+      { ownerId: OWNER, input: { amount: '777' } },
+      { status: null, code: 'unreplayable' },
+    );
+    expect(describeUnsaved(write, lookups)).toEqual({
+      id: 'w1',
+      kind: 'unknown',
+      subject: null,
+      subjectGone: false,
+      amount: null,
+      madeAt: 1_796_318_153_339,
+      reasonKey: 'unsaved.reason.unreplayable',
+      canRetry: false,
+      fix: null,
+    });
+  });
+
+  it.each([
+    ['entry_not_latest', 409, 'errors.entryNotLatest'],
+    ['INSUFFICIENT_FUNDS', 409, 'errors.insufficientFunds'],
+    ['NOT_FOUND', 404, 'unsaved.reason.notFound'],
+    ['unsent_row', null, 'unsaved.reason.unsentRow'],
+    ['network', null, 'unsaved.reason.network'],
+    ['VALIDATION', 400, 'unsaved.reason.refused'],
+    ['unknown', null, 'unsaved.reason.refused'],
+  ])('words the reason %s in the screen’s own words', (code, status, reasonKey) => {
+    expect(describeUnsaved({ ...recordBalance(ALFA), code, status }, lookups).reasonKey).toBe(
+      reasonKey,
+    );
+  });
+
+  it('does not trust what an earlier release stored: a write missing its fields is told by its kind alone', () => {
+    const write = unsaved(['accounts', 'record-balance'], { ownerId: OWNER });
+    expect(describeUnsaved(write, lookups)).toMatchObject({
+      kind: 'balance-record',
+      subject: null,
+      subjectGone: false,
+      amount: null,
+      canRetry: true,
+      fix: null,
+    });
+  });
+});

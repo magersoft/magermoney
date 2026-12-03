@@ -11,6 +11,9 @@
  * the top bar is a hairline-separated surface, labels sit at 11–13px, and the
  * accent marks exactly one thing: where you are.
  *
+ * Above every screen sits the `notice` slot: what the composition root has
+ * to tell whichever screen is open, such as writes the server refused.
+ *
  * The bar's title and its right-hand corner belong to whichever screen is
  * open. The shell opens both here, once, above the `RouterView` — a screen
  * claims them with `usePageTitle` / `usePageAction` and gives them back on the
@@ -53,6 +56,7 @@ const bar = providePageBar();
       tabindex="-1"
       class="mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:px-6 md:pb-12"
     >
+      <slot name="notice" />
       <slot />
     </main>
 

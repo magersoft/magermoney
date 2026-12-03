@@ -1,0 +1,93 @@
+<script setup lang="ts">
+/**
+ * Writes made with no connection that the server refused once it came back.
+ * Their sheets closed long ago saying the write was kept on the device, so this
+ * is the one place that says otherwise: a card above whatever screen is open,
+ * for as long as any is left, and the list behind it. No toast as well — a
+ * refusal that fades out by itself is a write lost a second time.
+ *
+ * A refused create is put right in its own form, opened with what it held; the
+ * list closes first, so two sheets never stack. Once the form's write is sent
+ * or parked, the refused one is let go.
+ */
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ChevronRightIcon, CloudAlertIcon } from '@lucide/vue';
+import { RecordBalanceSheet } from '@/modules/accounts';
+import { InflowSheet } from '@/modules/income';
+import { TransferSheet } from '@/modules/transfers';
+import type { UnsavedFix, UnsavedRow } from '../application/describe-unsaved';
+import { useUnsavedWrites } from '../application/use-unsaved-writes';
+import UnsavedSheet from './UnsavedSheet.vue';
+
+const { t } = useI18n();
+const { writes, dismiss } = useUnsavedWrites();
+const count = computed(() => writes.value.length);
+
+const listOpen = ref(false);
+/** Mounted once it was first opened: the list asks for accounts and sources, the notice does not. */
+const listMounted = ref(false);
+function openList() {
+  listMounted.value = true;
+  listOpen.value = true;
+}
+
+const fixing = ref<{ id: string; fix: UnsavedFix }>();
+const formOpen = ref(false);
+function putRight(row: UnsavedRow) {
+  if (!row.fix) return;
+  listOpen.value = false;
+  fixing.value = { id: row.id, fix: row.fix };
+  formOpen.value = true;
+}
+function fixed() {
+  if (fixing.value) dismiss(fixing.value.id);
+}
+</script>
+
+<template>
+  <div role="status" data-testid="unsaved-status">
+    <button
+      v-if="count > 0"
+      type="button"
+      aria-haspopup="dialog"
+      :aria-expanded="listOpen"
+      data-testid="unsaved-notice"
+      class="bg-surface shadow-card focus-visible:outline-ring mb-4 flex min-h-14 w-full items-center gap-3 rounded-xl px-4 py-3 text-left outline-offset-2 focus-visible:outline-2"
+      @click="openList"
+    >
+      <span class="bg-warning/15 text-warning grid size-9 shrink-0 place-items-center rounded-full">
+        <CloudAlertIcon class="size-5" aria-hidden="true" />
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-semibold">{{
+          t('unsaved.notice', { n: count }, count)
+        }}</span>
+        <span class="text-muted-foreground block text-xs">{{ t('unsaved.noticeHint') }}</span>
+      </span>
+      <ChevronRightIcon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+    </button>
+  </div>
+
+  <UnsavedSheet v-if="listMounted" v-model:open="listOpen" @fix="putRight" />
+
+  <RecordBalanceSheet
+    v-if="fixing?.fix.form === 'balance'"
+    v-model:open="formOpen"
+    :account-id="fixing.fix.accountId"
+    :draft="fixing.fix.draft"
+    @saved="fixed"
+  />
+  <TransferSheet
+    v-else-if="fixing?.fix.form === 'transfer'"
+    v-model:open="formOpen"
+    :draft="fixing.fix.draft"
+    @saved="fixed"
+  />
+  <InflowSheet
+    v-else-if="fixing?.fix.form === 'inflow'"
+    v-model:open="formOpen"
+    :draft="fixing.fix.draft"
+    @saved="fixed"
+  />
+</template>
