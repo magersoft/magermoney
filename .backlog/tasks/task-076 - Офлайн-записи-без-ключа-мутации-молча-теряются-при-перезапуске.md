@@ -1,9 +1,11 @@
 ---
 id: TASK-076
 title: 'Офлайн: записи без ключа мутации молча теряются при перезапуске'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-03T18:48:03Z'
+updated_date: '2026-12-03T18:51:56Z'
 labels:
   - web
   - offline
