@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:41:36Z'
-updated_date: '2026-12-03T15:44:32Z'
+updated_date: '2026-12-03T15:44:33Z'
 labels:
   - web
   - testing
@@ -40,3 +40,15 @@ ordinal: 72000
 3. Проверка: полный прогон apps/web с --reporter=default без «Invalid prop»; lint, typecheck, test по apps/web.
 4. Всё, что найдено вне критериев, уходит комментариями в задачу и координатору.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Источник — тестовая обвязка, не код приложения.
+- Полный прогон apps/web (vitest 5, --reporter=default) даёт ровно 2 предупреждения «Invalid prop … action … got Function», оба в test/AppHeader.test.ts: «is drawn once the screen hands it something to hold» (стек <AppHeader action=fn title="Home">) и «shows the screen its name, and only at phone width» (<AppHeader action=fn title="Alfa Bank">). В AccountsPage, AccountDetailPage и DashboardPage их нет; AccountsPage.test.ts монтирует AppShell, и он чистый.
+- Причина: у вспомогательного компонента Claiming проп action объявлен как { type: Function, default: () => () => null }. Для пропа с type: Function Vue не вызывает default как фабрику и берёт его как значение, поэтому props.action() у titling(...) возвращает () => null, и usePageAction кладёт в бар функцию.
+- Код приложения: все 11 вызовов usePageAction (Rates, Currencies, Savings, Goal, Plan, IncomeSource, Accounts, AccountDetail, AccountForm, Asset) возвращают объект PageAction или null. DashboardPage usePageAction не вызывает. Кнопка в шапке в живом приложении не задета, поэтому проверка в Playwright не нужна (бриф требует её только при вине кода приложения).
+- Побочный эффект бага: в тесте «is drawn once…» шапка с одним заголовком считалась нарисованной из-за мусорного action, то есть правило «заголовка достаточно» по сути не проверялось.
+- Почему в прогоне агента предупреждений не видно: vitest 5 при CLAUDECODE=1 включает агентский репортёр и глушит консоль прошедших тестов. Видно только с --reporter=default.
+- UI, разметку и суммы задача не трогает, поэтому ux-patterns, /impeccable, /frontend-design и money-invariants не нужны.
+<!-- SECTION:NOTES:END -->
