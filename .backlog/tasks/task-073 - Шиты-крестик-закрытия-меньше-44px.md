@@ -1,11 +1,11 @@
 ---
 id: TASK-073
 title: 'Шиты: крестик закрытия меньше 44px'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:26:03Z'
-updated_date: '2026-12-03T15:39:42Z'
+updated_date: '2026-12-03T15:39:43Z'
 labels:
   - ui
   - a11y
@@ -63,3 +63,15 @@ created: 2026-12-03T15:37:33Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Крестик SheetContent (packages/ui) был ghost-кнопкой 28×28 с иконкой 16px, меньше минимума 44px из docs/design/direction.md. Теперь это тот же крестик, что у QuickActionSheet и SheetFallback: круглая цель 44×44, иконка 20px, те же цвета, hover и кольцо фокуса, 12px от верха и 8px от правого края панели. DialogClose и имя для скринридера (sr-only, closeLabel) не менялись.
+
+Тесты: packages/ui/test/sheet-content.test.ts — «gives its cross a 44px target» и «wears the same cross as the quick-action sheet»; apps/web/test/sheet-a11y.test.ts — «wears the same cross as every other sheet» (SheetFallback против шита на SheetContent). До правки все три падали по нужной причине. Мутация hover-цвета роняет оба теста на «лицо» крестика.
+
+Живая проверка: Playwright, 390×844 (ширину сообщила сама страница), все семь шитов с :close-label. До правки крестик 28×28, после 44×44, иконка 20×20. Положение и размер заголовков до и после совпадают. Тап по краю 44px-зоны закрывает шит, фокус возвращается на триггер; кольцо фокуса с клавиатуры видно, Enter закрывает. Контраст иконки 4.83:1 в светлой теме и 4.73:1 в тёмной. lint, typecheck и test по монорепо зелёные (ui 395, web 618 тестов).
+
+Не чинил, записал в комментарии: в четырёх шитах на SheetHeader строка заголовка на 13px ниже центра крестика (раньше было 21px); у SheetContent крестик на 1px ниже из-за border-t; порядок Tab отличается от QuickActionSheet.
+<!-- SECTION:FINAL_SUMMARY:END -->
