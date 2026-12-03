@@ -7,7 +7,7 @@ import {
   type ComputedRef,
   type Ref,
 } from 'vue';
-import { onlineManager } from '@tanstack/vue-query';
+import { onlineManager, type MutationFunctionContext } from '@tanstack/vue-query';
 import { ApiError } from './client';
 
 /**
@@ -99,6 +99,33 @@ export class ForeignWriteError extends Error {
     super('This write was made by another account');
     this.name = 'ForeignWriteError';
   }
+}
+
+/**
+ * A write parked by an earlier release that this release has no code for: its
+ * key is no longer registered, so there is nothing that knows what to send.
+ * Not a network failure, so the retry policy drops it rather than sending it,
+ * and the queue behind it goes on. It fails as a write the server refused does.
+ */
+export class UnreplayableWriteError extends Error {
+  constructor() {
+    super('This release cannot send a write parked by an earlier one');
+    this.name = 'UnreplayableWriteError';
+  }
+}
+
+/**
+ * What a mutation does when nothing registered says what it does: the client's
+ * default, which every registration and every screen's own `mutationFn`
+ * overrides. Only a write restored from IndexedDB ever reaches it. Logged by its
+ * key alone — the variables carry amounts.
+ */
+export function refuseUnknownWrite(
+  _variables: unknown,
+  { mutationKey }: MutationFunctionContext,
+): Promise<never> {
+  console.error('A write parked offline has no code to send it in this release', mutationKey);
+  return Promise.reject(new UnreplayableWriteError());
 }
 
 /**

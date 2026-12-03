@@ -1,0 +1,28 @@
+import type { QueryClient } from '@tanstack/vue-query';
+import { registerAccountMutations } from '@/modules/accounts/offline';
+import { registerIncomeMutations } from '@/modules/income/offline';
+import { registerProfileMutations } from '@/modules/profile/offline';
+import { registerTransferMutations } from '@/modules/transfers/offline';
+import type { ApiClient } from '@/shared/api/client';
+
+/**
+ * A write that paused offline is restored from IndexedDB without any screen
+ * behind it, so the client has to know what those mutations do before it is
+ * asked to replay them. The modules say it; only the root, which owns the API
+ * client, can wire it.
+ *
+ * Every key registered here can be parked, and a write parked under it may be
+ * sent by a later release: `test/fixtures/parked-writes.json` holds a sample of
+ * each, and a key, its queue or its variables change only if those samples are
+ * still sent as they were meant.
+ */
+export function registerOfflineWrites(
+  queryClient: QueryClient,
+  api: ApiClient,
+  ownerId: () => string | null,
+): void {
+  registerAccountMutations(queryClient, api, ownerId);
+  registerTransferMutations(queryClient, api, ownerId);
+  registerIncomeMutations(queryClient, api, ownerId);
+  registerProfileMutations(queryClient, api, ownerId);
+}

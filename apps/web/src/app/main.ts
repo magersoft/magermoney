@@ -4,14 +4,11 @@ import { VueQueryPlugin } from '@tanstack/vue-query';
 import { registerSW } from 'virtual:pwa-register';
 import App from '@/app/App.vue';
 import { i18n } from '@/app/i18n';
+import { registerOfflineWrites } from '@/app/offline-writes';
 import { cacheRestored, clientPersister, queryClient, replayOfflineMutations } from '@/app/query';
 import { router } from '@/app/router';
 import { startRouting } from '@/app/start-routing';
-import { registerAccountMutations } from '@/modules/accounts/offline';
 import { useSession } from '@/modules/auth';
-import { registerIncomeMutations } from '@/modules/income/offline';
-import { registerProfileMutations } from '@/modules/profile/offline';
-import { registerTransferMutations } from '@/modules/transfers/offline';
 import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/index.css';
@@ -29,16 +26,8 @@ const ownerId = () => session.user.value?.id ?? null;
 
 app.provide(API_KEY, api);
 app.provide(OWNER_KEY, ownerId);
-/**
- * A write that paused offline is restored from IndexedDB without any screen
- * behind it, so the client has to know what those mutations do before it is
- * asked to replay them. The modules say it; only the root, which owns the API
- * client, can wire it.
- */
-registerAccountMutations(queryClient, api, ownerId);
-registerTransferMutations(queryClient, api, ownerId);
-registerIncomeMutations(queryClient, api, ownerId);
-registerProfileMutations(queryClient, api, ownerId);
+// Before the plugin restores the cache: a restored write takes its code from these.
+registerOfflineWrites(queryClient, api, ownerId);
 app.use(VueQueryPlugin, { queryClient, clientPersister });
 
 /**
