@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:59:23Z'
-updated_date: '2026-12-03T20:00:09Z'
+updated_date: '2026-12-03T20:01:47Z'
 labels:
   - web
   - offline
@@ -29,3 +29,13 @@ ordinal: 82000
 - [ ] #2 Когда связь вернётся, отложенное изменение профиля уходит на сервер само
 - [ ] #3 Тесты воспроизводят сохранение без связи на обоих экранах
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. RED: в SettingsPage.test без связи (клиент с defaultQueryOptions, onlineManager offline, PATCH падает сетью) смена имени, языка и аватара показывает тост offline.saved и не тост об ошибке; затем связь возвращается и PATCH уходит сам; счётчик выхода (ADR 0011) видит отложенное изменение («удалить 1 запись»).
+2. RED: в CurrenciesPage.test без связи перестановка валют с клавиатуры и смена главной валюты показывают offline.saved; при возврате связи PATCH уходит.
+3. GREEN: useProfile().update оборачивает mutateAsync в settledOrParked(…, isPaused) и возвращает WriteOutcome, как useUpdateAccount (3db0ded). mutation-defaults.ts не трогаю (его меняет TASK-079).
+4. SettingsPage.save и CurrenciesPage.applySwitch: при outcome === 'parked' тост offline.saved (существующая строка), ошибки как раньше.
+5. Сверка с ux-patterns по паттерну тоста/оптимистичного сохранения, /humanize-text для текста (берём существующие строки), /impeccable аудит затронутого UI, money-invariants, lint/typecheck/test по apps/web.
+<!-- SECTION:PLAN:END -->
