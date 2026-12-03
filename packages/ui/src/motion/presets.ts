@@ -41,7 +41,8 @@ function prefersReducedMotion(): boolean {
  * both versions and both are built once; the object handed out reads each field
  * from the one that applies at the moment it is read. Templates read a preset
  * while rendering (`v-bind="fadeUp"`, `sheetUp.initial`), so every element gets
- * the version in force when it is drawn and no screen has to ask.
+ * the version in force when it is drawn and no screen has to ask. Read it where
+ * you render: a copy taken once in `setup` keeps the version of that moment.
  */
 function followingPreference<P extends object>(build: (reduce: boolean) => P): P {
   const full = build(false);
