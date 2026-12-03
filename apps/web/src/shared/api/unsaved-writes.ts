@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import {
   onlineManager,
   type Mutation,
@@ -7,7 +7,12 @@ import {
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure } from './client';
 import { KEY_LIFETIME } from './idempotency';
-import { settledOrParked, UnreplayableWriteError, type WriteOutcome } from './offline-write';
+import {
+  markListed,
+  settledOrParked,
+  UnreplayableWriteError,
+  type WriteOutcome,
+} from './offline-write';
 import { OFFLINE_KEY, UnsentRowError } from './pending-ids';
 
 /**
@@ -129,7 +134,11 @@ const isTheirs = (variables: unknown, me: string | null): boolean => {
  *   queue when the connection dropped;
  * - a write restored from IndexedDB: nobody on this start made it;
  * - a write held while nobody was signed in (`SessionMutationCache`): the
- *   sheet that made it is gone by the time someone signs in and sends it.
+ *   sheet that made it is gone by the time someone signs in and sends it —
+ *   including a write that was waiting in the queue when the session ended.
+ *
+ * Such a refusal is told by the list alone: a form's promise that still waits
+ * for the write is not told (`markListed`).
  *
  * Call it before the persisted cache is restored, or the restored writes go by
  * unseen.
@@ -151,6 +160,8 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     for (const m of qc.getMutationCache().getAll()) if (isUnattended(m)) unattended.add(m);
   };
   const stopOnline = onlineManager.subscribe(markParked);
+  // A write waiting in the queue gets no event of its own when the session ends.
+  const stopSession = watch(signedIn, markParked, { flush: 'sync' });
   const stopCache = qc.getMutationCache().subscribe((event) => {
     if (event.type === 'added' && event.mutation.state.isPaused) unattended.add(event.mutation);
     if (event.type !== 'updated') return;
@@ -168,6 +179,9 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     }
     const reason = reasonOf(action.error);
     console.warn('A write made offline was not saved', mutationKey, reason.code);
+    // Told here alone, not by a form that still waits for it. A write sent
+    // again from the list is the list's own, and its refusal goes back to it.
+    if (!retried.has(mutation)) markListed(action.error);
     keep(qc, {
       id: crypto.randomUUID(),
       madeAt: mutation.state.submittedAt,
@@ -181,6 +195,7 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
   return () => {
     stopCache();
     stopOnline();
+    stopSession();
   };
 }
 
