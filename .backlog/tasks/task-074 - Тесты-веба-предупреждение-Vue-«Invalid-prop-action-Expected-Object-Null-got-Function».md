@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:41:36Z'
-updated_date: '2026-12-03T15:42:23Z'
+updated_date: '2026-12-03T15:44:32Z'
 labels:
   - web
   - testing
@@ -31,3 +31,12 @@ ordinal: 72000
 - [ ] #2 Полный прогон тестов apps/web проходит без этого предупреждения
 - [ ] #3 Если виноват код приложения — тест ловит передачу функции вместо PageAction
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Red: в test/AppHeader.test.ts тест «is drawn once the screen hands it something to hold» проверяет, что экран, отдавший только заголовок, оставляет правый угол пустым (нет page-action). Сейчас он падает: дефолт пропа Claiming.action отдаёт AppHeader функцию, и кнопка рисуется.
+2. Green: дефолт пропа Claiming.action меняется на () => null. У пропа с type: Function Vue берёт default как значение, а не как фабрику.
+3. Проверка: полный прогон apps/web с --reporter=default без «Invalid prop»; lint, typecheck, test по apps/web.
+4. Всё, что найдено вне критериев, уходит комментариями в задачу и координатору.
+<!-- SECTION:PLAN:END -->
