@@ -56,3 +56,16 @@ ux-patterns MCP: отдельного паттерна про reduced motion н�
 
 /impeccable audit (по задаче): детектор [] на изменённых файлах, 12/12 по затронутым измерениям, одна P3 вынесена в комментарий.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T15:11:59Z
+
+---
+
+За рамками задачи: при reduced motion в приложении два разных ответа на одну настройку. CSS-движение (index.css, catch-all 0.01ms; docs/design/direction.md: «prefers-reduced-motion обнуляет все токены длительности… мгновенно») становится мгновенным, а пресеты motion-v по своей шапке и по withMotionPreference сохраняют короткий fade (150–240ms). Оба варианта допустимы по WCAG 2.3.3 и проходят критерий этой задачи, но direction.md обещает мгновенно. Стоит выбрать одно и записать в direction.md. Не чинил.
+
+---
+<!-- COMMENTS:END -->
