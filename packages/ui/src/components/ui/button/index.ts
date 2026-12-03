@@ -15,8 +15,15 @@ export const buttonVariants = cva(
           'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
           'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /*
+         * One tint in both themes, thin enough for the label to clear AA on it
+         * at rest and under the pointer, on every surface a button stands on.
+         * The focus ring is the label's own red at full strength: it clears 3:1
+         * to the tint inside and the surface outside for the same reason the
+         * label does. `test/button-contrast.test.ts` composites all of it.
+         */
         destructive:
-          'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
+          'bg-destructive/10 hover:bg-destructive/14 text-destructive focus-visible:border-destructive focus-visible:ring-2 focus-visible:ring-destructive',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
