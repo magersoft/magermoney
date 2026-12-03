@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T18:48:00Z'
-updated_date: '2026-12-03T18:49:20Z'
+updated_date: '2026-12-03T18:59:45Z'
 labels:
   - web
   - offline
@@ -32,3 +32,13 @@ ordinal: 73000
 - [ ] #3 Если после истечения сессии входит другой аккаунт, чужие отложенные записи ему не показываются и не отправляются
 - [ ] #4 Тест воспроизводит истечение сессии при отложенной записи
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Факты (auth-js 2.116, исходник GoTrueClient.ts + test/auth-sign-out-events.test.ts на настоящем AuthClient):
+- Явный signOut(), signOut() без связи (сессия всё равно удаляется локально, ошибка возвращается), отказ сервера обновить токен при истёкшем access token (refresh_token_not_found), невалидная сессия в хранилище, getUser с session_missing — всё идёт через _removeSession() и даёт одно и то же: SIGNED_OUT с session = null, без причины. Другие вкладки получают тот же SIGNED_OUT через BroadcastChannel. По событию явный выход от истечения не отличить; знает только наш код (useSession().signOut()).
+- Сбой сети при обновлении токена сессию не трогает и события не даёт.
+- При холодном старте с протухшей сессией SIGNED_OUT случается внутри init, до подписки стора: наш обработчик его не видит, кэш восстанавливается с записями прежнего владельца.
+Вторая находка: даже без clearClientCaches записи теряются. Связь вернулась → resumePausedMutations → первая запись берёт токен → refresh отклонён → SIGNED_OUT → запрос без токена → 401 (не сетевая, не повторяется) → наблюдатель видит owner ≠ null и выбрасывает как чужую; остальные из очереди падают ForeignWriteError (assertOwner(A, null)) и тоже выбрасываются.
+<!-- SECTION:NOTES:END -->
