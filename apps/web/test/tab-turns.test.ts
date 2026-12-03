@@ -1,0 +1,582 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-query';
+import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
+import { registerOfflineWrites } from '../src/app/offline-writes.js';
+import {
+  EDIT_BALANCE_KEY,
+  RECORD_BALANCE_KEY,
+  type EditBalanceVars,
+} from '../src/modules/accounts/offline.js';
+import {
+  CREATE_INFLOW_KEY,
+  UPDATE_INFLOW_KEY,
+  type CreateInflowVars,
+  type UpdateInflowVars,
+} from '../src/modules/income/offline.js';
+import { pendingId } from '../src/shared/api/pending-ids.js';
+import { claimCache } from '../src/shared/api/cache-owner.js';
+import type { ApiClient } from '../src/shared/api/client.js';
+import { SessionMutationCache } from '../src/shared/api/session-hold.js';
+import { ThisTab, type DeviceLocks, type TabSignals } from '../src/shared/api/tabs.js';
+
+/**
+ * IndexedDB as every tab on the device sees it: one store, one string per key,
+ * one transaction at a time whichever tab opened it (as in two-tabs.test.ts).
+ */
+const idb = vi.hoisted(() => {
+  const data = new Map<string, string>();
+  let queue: Promise<unknown> = Promise.resolve();
+  const transaction = <T>(step: () => T): Promise<T> => {
+    const done = queue.then(step);
+    queue = done.catch(() => undefined);
+    return done;
+  };
+  return { data, transaction };
+});
+vi.mock('idb-keyval', () => ({
+  get: (key: string) => idb.transaction(() => idb.data.get(key)),
+  set: (key: string, value: string) =>
+    idb.transaction(() => {
+      idb.data.set(key, value);
+    }),
+  update: (key: string, updater: (stored: string | undefined) => string | undefined) =>
+    idb.transaction(() => {
+      idb.data.set(key, updater(idb.data.get(key)) as string);
+    }),
+  del: (key: string) =>
+    idb.transaction(() => {
+      idb.data.delete(key);
+    }),
+}));
+
+const {
+  createPersister,
+  defaultQueryOptions,
+  persistOptions,
+  replayOfflineMutations,
+  sendInTurns,
+} = await import('../src/app/query.js');
+
+const STORAGE_KEY = 'REACT_QUERY_OFFLINE_CACHE';
+
+/**
+ * The Web Locks of one origin, as every tab sees them: an exclusive lock per
+ * name, requests granted in the order they were made, and everything a tab
+ * held or asked for let go when it closes.
+ */
+function originLocks() {
+  interface Waiting {
+    name: string;
+    tab: string;
+    grant: () => void;
+  }
+  const held = new Map<string, string>();
+  let waiting: Waiting[] = [];
+  const pump = () => {
+    for (const w of [...waiting]) {
+      if (held.has(w.name)) continue;
+      waiting = waiting.filter((x) => x !== w);
+      held.set(w.name, w.tab);
+      w.grant();
+    }
+  };
+  return {
+    forTab(tab: string): DeviceLocks {
+      return {
+        request: (name, options, callback) =>
+          new Promise((resolve, reject) => {
+            const run = () => {
+              Promise.resolve()
+                .then(() => callback({ name, mode: 'exclusive' } as Lock))
+                .then(resolve, reject)
+                .finally(() => {
+                  if (held.get(name) === tab) held.delete(name);
+                  pump();
+                });
+            };
+            if (!held.has(name)) {
+              held.set(name, tab);
+              run();
+            } else if (options.ifAvailable) {
+              Promise.resolve()
+                .then(() => callback(null))
+                .then(resolve, reject);
+            } else waiting.push({ name, tab, grant: run });
+          }),
+        query: () =>
+          Promise.resolve({
+            held: [...held.keys()].map((name) => ({ name, mode: 'exclusive' as const })),
+            pending: waiting.map(({ name }) => ({ name, mode: 'exclusive' as const })),
+          }),
+      };
+    },
+    /** The tab is gone: the browser lets go of what it held and forgets what it asked for. */
+    close(tab: string) {
+      for (const [name, holder] of [...held]) if (holder === tab) held.delete(name);
+      waiting = waiting.filter((w) => w.tab !== tab);
+      pump();
+    },
+    holds: (name: string) => held.has(name),
+  };
+}
+let locks = originLocks();
+
+/**
+ * What the tabs tell each other, delivered to every other tab, never back to
+ * the sender — except to a tab that does not hear it: one the browser froze
+ * in the background, or one that was busy with something else.
+ */
+function originChannel() {
+  const listeners = new Map<string, () => void>();
+  const deaf = new Set<string>();
+  return {
+    forTab: (tab: string): TabSignals => ({
+      post: () => {
+        for (const [other, listener] of listeners)
+          if (other !== tab && !deaf.has(other)) queueMicrotask(listener);
+      },
+      listen: (listener) => {
+        listeners.set(tab, listener);
+        return () => listeners.delete(tab);
+      },
+    }),
+    missesWord: (tab: string) => deaf.add(tab),
+  };
+}
+let channel = originChannel();
+
+const OWNER = '99999999-9999-4999-8999-999999999999';
+const SOMEONE_ELSE = '88888888-8888-4888-8888-888888888888';
+const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111';
+const ENTRY_ID = '44444444-4444-4444-8444-444444444444';
+
+const INFLOW_ID = '55555555-5555-4555-8555-555555555555';
+const SOURCE_ID = '66666666-6666-4666-8666-666666666666';
+const RECEIPT_KEY = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
+const inflow = (amount: string) => ({
+  id: INFLOW_ID,
+  incomeSourceId: SOURCE_ID,
+  amount,
+  currency: 'USD',
+  receivedOn: '2026-12-01',
+  realisedRateToUsd: null,
+  accountId: null,
+  creditedAmount: null,
+  realisedRate: null,
+  note: null,
+});
+const receipt = (amount: string): CreateInflowVars => ({
+  ownerId: OWNER,
+  input: { incomeSourceId: SOURCE_ID, amount, currency: 'USD', receivedOn: '2026-12-01' },
+  idempotencyKey: RECEIPT_KEY,
+});
+/** A correction to the receipt above, made before the server had seen it: it names the row by its pending id. */
+const receiptCorrection = (amount: string): UpdateInflowVars => ({
+  ownerId: OWNER,
+  id: pendingId(RECEIPT_KEY),
+  input: { amount },
+  accountIds: [],
+});
+
+const entry = (amount: string) => ({
+  id: ENTRY_ID,
+  accountId: ACCOUNT_ID,
+  amount,
+  recordedAt: '2026-12-01T09:30:00.000Z',
+  origin: 'manual',
+  transferId: null,
+  inflowId: null,
+  note: null,
+});
+const balance = (amount: string, idempotencyKey: string, ownerId = OWNER) => ({
+  ownerId,
+  id: ACCOUNT_ID,
+  input: { amount, recordedAt: '2026-12-01T09:30:00.000Z' },
+  idempotencyKey,
+});
+const correction = (amount: string, ownerId = OWNER): EditBalanceVars => ({
+  ownerId,
+  accountId: ACCOUNT_ID,
+  entryId: ENTRY_ID,
+  input: { amount },
+});
+
+/** What reached the server, in order, and from which tab. Reads are left out. */
+interface Sent {
+  tab: string;
+  method: string;
+  path: string;
+  body: unknown;
+}
+let sent: Sent[] = [];
+const network = { online: false };
+/** Until it is let go, the server takes the requests that arrive and answers none of them. */
+let answering: Promise<void> = Promise.resolve();
+const holdAnswers = (): (() => void) => {
+  let free!: () => void;
+  answering = new Promise<void>((resolve) => {
+    free = resolve;
+  });
+  return free;
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** The API as one tab reaches it. */
+const apiFor = (tab: string): ApiClient => ({
+  fetch: async (path, init) => {
+    if (!network.online) throw new TypeError('Failed to fetch');
+    const method = init?.method ?? 'GET';
+    if (method === 'GET') return json([]);
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    sent.push({ tab, method, path, body });
+    await answering;
+    if (method === 'DELETE') return new Response(null, { status: 204 });
+    const amount = (body as { amount?: string } | undefined)?.amount ?? '0';
+    const row = path.startsWith('/inflows') ? inflow(amount) : entry(amount);
+    return json(row, method === 'POST' ? 201 : 200);
+  },
+});
+
+interface Tab {
+  name: string;
+  qc: QueryClient;
+  /** How many writes the tab restored from the device as it opened. */
+  restored: number;
+  /** The person switches to another tab, or back to this one. */
+  hide(): void;
+  show(): void;
+  /** The tab is closed: what it held in memory is gone, and it does nothing more. */
+  close(): void;
+}
+const open: Tab[] = [];
+
+/**
+ * A tab of the app, wired as `main.ts` wires it: its own client, its persister
+ * over the one IndexedDB, its place among the tabs (Web Locks), restored,
+ * claimed and replayed for whoever it follows.
+ */
+async function openTab(name: string, owner: string | null = OWNER): Promise<Tab> {
+  let shown = true;
+  const watchers = new Set<() => void>();
+  const tab = new ThisTab(
+    locks.forTab(name),
+    {
+      isShown: () => shown,
+      subscribe: (listener) => {
+        watchers.add(listener);
+        return () => watchers.delete(listener);
+      },
+    },
+    channel.forTab(name),
+  );
+  const qc = new QueryClient({
+    defaultOptions: {
+      ...defaultQueryOptions,
+      mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },
+    },
+    mutationCache: new SessionMutationCache().holdWhileSignedOut(() => owner !== null),
+  });
+  qc.mount();
+  registerOfflineWrites(qc, apiFor(name), () => owner);
+  const persister = createPersister(tab);
+  const stopTurns = sendInTurns(qc, persister, tab, () => owner);
+  const [stop, restoring] = persistQueryClient(persistOptions(qc, persister));
+  await restoring;
+  const restored = qc.getMutationCache().getAll().length;
+  if (owner !== null) {
+    claimCache(qc, owner);
+    await replayOfflineMutations(qc);
+  }
+  await settle();
+  const handle: Tab = {
+    name,
+    qc,
+    restored,
+    hide() {
+      shown = false;
+      for (const w of watchers) w();
+    },
+    show() {
+      shown = true;
+      for (const w of watchers) w();
+    },
+    close() {
+      stopTurns();
+      stop();
+      tab.close();
+      locks.close(name);
+      qc.unmount();
+      qc.clear();
+      open.splice(open.indexOf(handle), 1);
+    },
+  };
+  open.push(handle);
+  return handle;
+}
+
+/** Lets what is due now happen — promises, zero timeouts — without moving the clock. */
+const settle = async () => {
+  for (let i = 0; i < 30; i++) await vi.advanceTimersByTimeAsync(0);
+};
+
+const write = (qc: QueryClient, key: MutationKey, vars: unknown) =>
+  qc
+    .getMutationCache()
+    .build(qc, { mutationKey: key })
+    .execute(vars)
+    .catch(() => undefined);
+
+const parkedIn = (qc: QueryClient) =>
+  qc
+    .getMutationCache()
+    .getAll()
+    .filter((m) => m.state.status === 'pending')
+    .map((m) => m.state.variables);
+
+const stored = (): PersistedClient | undefined => {
+  const raw = idb.data.get(STORAGE_KEY);
+  return raw === undefined ? undefined : (JSON.parse(raw) as PersistedClient);
+};
+const storedWrites = () => stored()?.clientState.mutations.map((m) => m.state.variables) ?? [];
+
+const goOnline = async () => {
+  network.online = true;
+  onlineManager.setOnline(true);
+  await settle();
+};
+
+let now = Date.UTC(2026, 11, 3, 9);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  now += 3_600_000;
+  vi.setSystemTime(now);
+  idb.data.clear();
+  locks = originLocks();
+  channel = originChannel();
+  sent = [];
+  answering = Promise.resolve();
+  network.online = false;
+  onlineManager.setOnline(false);
+});
+
+afterEach(async () => {
+  for (const tab of [...open]) tab.close();
+  network.online = true;
+  onlineManager.setOnline(true);
+  await vi.advanceTimersByTimeAsync(30_000);
+  vi.useRealTimers();
+});
+
+describe('tabs open on one device send each parked write once, in the order it was made', () => {
+  it('leaves the writes of a tab that is still open to it, and sends each once', async () => {
+    const a = await openTab('a');
+    void write(a.qc, RECORD_BALANCE_KEY, balance('120', '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f'));
+    await settle();
+
+    const b = await openTab('b');
+    expect(parkedIn(b.qc)).toEqual([]);
+
+    await goOnline();
+    expect(sent).toEqual([
+      {
+        tab: 'a',
+        method: 'POST',
+        path: `/accounts/${ACCOUNT_ID}/balances`,
+        body: expect.anything(),
+      },
+    ]);
+  });
+
+  it('sends the corrections two tabs made to one entry in the order they were made', async () => {
+    // B opens first, so on its own it would be the first to hear the network come back.
+    const b = await openTab('b');
+    const a = await openTab('a');
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    void write(b.qc, EDIT_BALANCE_KEY, correction('160'));
+    await settle();
+
+    await goOnline();
+
+    expect(sent.map(({ method, path, body }) => [method, path, body])).toEqual([
+      ['PATCH', `/balances/${ENTRY_ID}`, { amount: '150' }],
+      ['PATCH', `/balances/${ENTRY_ID}`, { amount: '160' }],
+    ]);
+  });
+
+  it('sends the older correction a tab in the background parked before the newer one of the tab in view', async () => {
+    const a = await openTab('a');
+    const b = await openTab('b');
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    a.hide();
+    void write(b.qc, EDIT_BALANCE_KEY, correction('160'));
+    await settle();
+
+    await goOnline();
+
+    expect(sent).toEqual([
+      { tab: 'b', method: 'PATCH', path: `/balances/${ENTRY_ID}`, body: { amount: '150' } },
+      { tab: 'b', method: 'PATCH', path: `/balances/${ENTRY_ID}`, body: { amount: '160' } },
+    ]);
+  });
+
+  it('does not let the tab in the background bring back a write the tab in view sent for it', async () => {
+    const a = await openTab('a');
+    await openTab('b');
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    a.hide();
+    // Nothing tells A that B took its write: when A looks again, B has sent it.
+    channel.missesWord('a');
+    await goOnline();
+    expect(sent.map(({ tab }) => tab)).toEqual(['b']);
+
+    // The tab in the background saves again, and is then looked at again.
+    a.qc.setQueryData(['accounts'], []);
+    await vi.advanceTimersByTimeAsync(1000);
+    a.show();
+    await settle();
+
+    expect(storedWrites()).toEqual([]);
+    expect(parkedIn(a.qc)).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('sends the correction of a receipt another tab created by the id the server gave the receipt', async () => {
+    const a = await openTab('a');
+    await openTab('b');
+    void write(a.qc, CREATE_INFLOW_KEY, receipt('900'));
+    await settle();
+    void write(a.qc, UPDATE_INFLOW_KEY, receiptCorrection('950'));
+    await settle();
+    // Back online, A sends the receipt, and the person switches to B before the server answers.
+    const answer = holdAnswers();
+    await goOnline();
+    a.hide();
+    answer();
+    await settle();
+
+    expect(sent.map(({ tab, method, path, body }) => [tab, method, path, body])).toEqual([
+      ['a', 'POST', '/inflows', expect.objectContaining({ amount: '900' })],
+      ['b', 'PATCH', `/inflows/${INFLOW_ID}`, { amount: '950' }],
+    ]);
+  });
+
+  it('sends a write parked in a tab that was closed from a tab still open, without a restart', async () => {
+    await openTab('b');
+    const a = await openTab('a');
+    void write(a.qc, RECORD_BALANCE_KEY, balance('120', '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f'));
+    await settle();
+    a.close();
+
+    await goOnline();
+
+    expect(sent).toEqual([
+      {
+        tab: 'b',
+        method: 'POST',
+        path: `/accounts/${ACCOUNT_ID}/balances`,
+        body: expect.anything(),
+      },
+    ]);
+    expect(storedWrites()).toEqual([]);
+  });
+
+  it("sends a closed tab's older correction before the newer one of the tab still open", async () => {
+    const b = await openTab('b');
+    const a = await openTab('a');
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    void write(b.qc, EDIT_BALANCE_KEY, correction('160'));
+    await settle();
+    a.close();
+
+    await goOnline();
+
+    expect(sent.map(({ tab, body }) => [tab, body])).toEqual([
+      ['b', { amount: '150' }],
+      ['b', { amount: '160' }],
+    ]);
+  });
+
+  it('gives the writes of a closed tab to only one of two tabs that open at once', async () => {
+    const before = await openTab('before');
+    void write(
+      before.qc,
+      RECORD_BALANCE_KEY,
+      balance('120', '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f'),
+    );
+    await settle();
+    before.close();
+
+    const [b, c] = await Promise.all([openTab('b'), openTab('c')]);
+    expect(b.restored + c.restored).toBe(1);
+    expect([...parkedIn(b.qc), ...parkedIn(c.qc)]).toHaveLength(1);
+
+    await goOnline();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("does not take a closed tab's write of another person, nor drop its own for it", async () => {
+    const b = await openTab('b');
+    // Another person's write brought into B's memory would put their amounts in front of this one.
+    const owners: unknown[] = [];
+    b.qc.getMutationCache().subscribe((event) => {
+      if (event.type === 'added')
+        owners.push((event.mutation.state.variables as { ownerId?: unknown } | undefined)?.ownerId);
+    });
+    void write(b.qc, RECORD_BALANCE_KEY, balance('120', '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f'));
+    await settle();
+    // Someone else signs in in another tab; their tab stores their own writes alone.
+    const theirs = await openTab('theirs', SOMEONE_ELSE);
+    void write(
+      theirs.qc,
+      RECORD_BALANCE_KEY,
+      balance('500', 'c0ffee00-0000-4000-8000-000000000001', SOMEONE_ELSE),
+    );
+    await settle();
+    theirs.close();
+
+    await goOnline();
+
+    expect(sent.map(({ tab, body }) => [tab, body])).toEqual([
+      ['b', expect.objectContaining({ amount: '120' })],
+    ]);
+    expect(owners).not.toContain(SOMEONE_ELSE);
+  });
+
+  it('leaves to a tab in the background a write its open form still waits for', async () => {
+    const a = await openTab('a');
+    const b = await openTab('b');
+    await goOnline();
+    // A correction in A goes out and the answer is slow; the next one waits behind it, its form open.
+    const answer = holdAnswers();
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    void write(a.qc, EDIT_BALANCE_KEY, correction('155'));
+    await settle();
+    // The person switches to B and saves there too.
+    a.hide();
+    await vi.advanceTimersByTimeAsync(10);
+    void write(b.qc, EDIT_BALANCE_KEY, correction('160'));
+    await settle();
+    answer();
+    await settle();
+
+    expect(sent.map(({ tab, body }) => [tab, body])).toEqual([['a', { amount: '150' }]]);
+
+    a.show();
+    await settle();
+
+    expect(sent.map(({ tab, body }) => [tab, body])).toEqual([
+      ['a', { amount: '150' }],
+      ['a', { amount: '155' }],
+      ['b', { amount: '160' }],
+    ]);
+  });
+});

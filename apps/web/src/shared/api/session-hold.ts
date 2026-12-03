@@ -1,4 +1,4 @@
-import { MutationCache, type Mutation } from '@tanstack/vue-query';
+import { MutationCache, type Mutation, type NetworkMode } from '@tanstack/vue-query';
 import { PARKED_OFFLINE } from './offline-write';
 
 type AnyMutation = Mutation<unknown, unknown, unknown, unknown>;
@@ -9,8 +9,11 @@ type AnyMutation = Mutation<unknown, unknown, unknown, unknown>;
  * `PARKED_OFFLINE` is what a registration spreads into its defaults, and its
  * network mode is the one that lets a write pause.
  */
-const mayWait = (mutation: AnyMutation): boolean =>
+export const mayWait = (mutation: { options: { networkMode?: NetworkMode } }): boolean =>
   mutation.options.networkMode === PARKED_OFFLINE.networkMode;
+
+/** Whether a queue write may go now, as the tabs on the device take turns (ADR 0018). */
+export type TurnGate = (mutation: AnyMutation) => boolean;
 
 /**
  * A write waits for a session the way it waits for a connection.
@@ -38,10 +41,23 @@ const mayWait = (mutation: AnyMutation): boolean =>
  */
 export class SessionMutationCache extends MutationCache {
   #isSignedIn: () => boolean = () => true;
+  #turn: TurnGate | undefined;
 
   /** Wired by the composition root once it knows where the session lives; until then nothing is held. */
   holdWhileSignedOut(isSignedIn: () => boolean): this {
     this.#isSignedIn = isSignedIn;
+    return this;
+  }
+
+  /**
+   * Hands the order of the queue writes to the tabs' turns (`takeTurns`): a
+   * queue write goes only when the turn says so. The turn orders each queue
+   * by when its writes were made, the writes this tab took from others among
+   * them, which the cache would put behind its own (it orders a scope by when
+   * a write joined it). Without it the cache orders them, as before.
+   */
+  inTurns(gate: TurnGate): this {
+    this.#turn = gate;
     return this;
   }
 
@@ -53,10 +69,9 @@ export class SessionMutationCache extends MutationCache {
    * snapshot into their cache. Paused, it is simply let go.
    */
   override canRun(mutation: AnyMutation): boolean {
-    return (
-      (this.#isSignedIn() || !mayWait(mutation)) &&
-      this.getAll().some((m) => m === mutation) &&
-      super.canRun(mutation)
-    );
+    if (!this.getAll().some((m) => m === mutation)) return false;
+    if (!mayWait(mutation)) return super.canRun(mutation);
+    if (!this.#isSignedIn()) return false;
+    return this.#turn ? this.#turn(mutation) : super.canRun(mutation);
   }
 }

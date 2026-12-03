@@ -54,6 +54,13 @@ type AnyMutation = Mutation<unknown, Error, unknown, unknown>;
  * drops out of it by itself.
  */
 const unattended = new WeakSet<AnyMutation>();
+
+/**
+ * Whether a form still waits for this write: it is not one parked, restored or
+ * held while nobody was signed in (`watchUnsavedWrites`). Another tab may send
+ * a write nobody waits for; one a form waits for stays with its tab (ADR 0018).
+ */
+export const isWaitedFor = (m: AnyMutation): boolean => !unattended.has(m);
 /** A write sent again from the list: which entry it is, and when the person first made it. */
 const retried = new WeakMap<AnyMutation, Pick<UnsavedWrite, 'id' | 'madeAt'>>();
 

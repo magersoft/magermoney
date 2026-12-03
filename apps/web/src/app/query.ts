@@ -1,6 +1,7 @@
 import { QueryClient, type DefaultOptions } from '@tanstack/vue-query';
 import {
   persistQueryClient,
+  persistQueryClientSave,
   type PersistQueryClientOptions,
 } from '@tanstack/query-persist-client-core';
 import { del, get, update } from 'idb-keyval';
@@ -8,11 +9,13 @@ import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
-import { sharedWithOtherTabs } from '@/shared/api/other-tabs';
+import { sharedWithOtherTabs, type SharedCache } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
 import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/api/prompt-saves';
 import { SessionMutationCache } from '@/shared/api/session-hold';
+import { takeTurns, type QueueTurns } from '@/shared/api/queue-turns';
+import { thisTabInBrowser, type ThisTab } from '@/shared/api/tabs';
 import { setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
@@ -80,24 +83,65 @@ queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
  * waiting when the page is hidden (`savePromptly`, `flushWhenLeaving`).
  *
  * One per tab. The tabs open on the device share one copy, and each save keeps
- * what only the others had parked in it (`sharedWithOtherTabs`).
+ * what only the others had parked in it (`sharedWithOtherTabs`). With Web
+ * Locks (`tab`) each write in it says which tab holds it, and only that tab
+ * sends it (ADR 0018).
  */
-export function createPersister(): PromptPersister {
-  return savePromptly(
-    acrossReleases(
-      sharedWithOtherTabs({
-        get: (key) => get<string>(key),
-        update: (key, updater) => update<string>(key, updater),
-        del: (key) => del(key),
-      }),
-      { release: __APP_VERSION__, maxAge: PERSIST_MAX_AGE },
+export function createPersister(tab?: ThisTab): PromptPersister & { shared: SharedCache } {
+  const shared = sharedWithOtherTabs(
+    {
+      get: (key) => get<string>(key),
+      update: (key, updater) => update<string | undefined>(key, updater),
+      del: (key) => del(key),
+    },
+    tab,
+  );
+  return Object.assign(
+    savePromptly(
+      acrossReleases(shared.persister, { release: __APP_VERSION__, maxAge: PERSIST_MAX_AGE }),
+      SAVE_INTERVAL,
     ),
-    SAVE_INTERVAL,
+    { shared },
   );
 }
 
+/** The turns each client takes, for `replayOfflineMutations` to start once the cache is claimed. */
+const turnsOf = new WeakMap<QueryClient, QueueTurns>();
+
+/**
+ * The tabs open on the device take turns at sending the queue's writes, so
+ * that each goes out once and the writes of a queue go in the order they were
+ * made (`takeTurns`, ADR 0018). Without Web Locks there is no tab to take
+ * turns as, and each tab sends what it holds, as before (ADR 0016). Returns
+ * what stops it.
+ */
+export function sendInTurns(
+  client: QueryClient,
+  tabPersister: PromptPersister & { shared: SharedCache },
+  tab: ThisTab | undefined,
+  signedIn: () => string | null,
+): () => void {
+  if (!tab) return () => undefined;
+  const turns = takeTurns(client, {
+    shared: tabPersister.shared,
+    tab,
+    signedIn,
+    save: async () => {
+      await persistQueryClientSave(persistOptions(client, tabPersister));
+      await tabPersister.flush();
+    },
+  });
+  turnsOf.set(client, turns);
+  return () => {
+    turns.stop();
+    turnsOf.delete(client);
+  };
+}
+
+/** This tab among the others open on the device, where the browser has Web Locks. */
+export const thisTab = thisTabInBrowser();
 /** This tab's. */
-export const persister = createPersister();
+export const persister = createPersister(thisTab);
 flushWhenLeaving(persister);
 
 /**
@@ -144,11 +188,14 @@ export function clientPersister(client: QueryClient): [() => void, Promise<void>
  * the cache is back and claimed for someone signed in; resumed with nobody
  * signed in, a write would only pause again. A create parked for longer than
  * the server remembers its key is not sent but kept for the person to decide
- * on (`setAsideExpiredWrites`).
+ * on (`setAsideExpiredWrites`). Where the tabs take turns (`sendInTurns`), the
+ * turns send them, and the writes of the tabs closed meanwhile with them.
  */
 export async function replayOfflineMutations(client: QueryClient): Promise<void> {
   setAsideExpiredWrites(client);
-  await client.resumePausedMutations();
+  const turns = turnsOf.get(client);
+  if (turns) turns.start();
+  else await client.resumePausedMutations();
   await Promise.all([
     client.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
     client.invalidateQueries({ queryKey: TRANSFERS_KEY }),

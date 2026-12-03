@@ -5,7 +5,14 @@ import { registerSW } from 'virtual:pwa-register';
 import App from '@/app/App.vue';
 import { i18n } from '@/app/i18n';
 import { registerOfflineWrites } from '@/app/offline-writes';
-import { cacheRestored, clientPersister, queryClient } from '@/app/query';
+import {
+  cacheRestored,
+  clientPersister,
+  persister,
+  queryClient,
+  sendInTurns,
+  thisTab,
+} from '@/app/query';
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
@@ -29,6 +36,8 @@ app.provide(API_KEY, api);
 app.provide(OWNER_KEY, ownerId);
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
+// The tabs on the device take turns at the queue; the first turn waits for the claim.
+sendInTurns(queryClient, persister, thisTab, ownerId);
 app.use(VueQueryPlugin, { queryClient, clientPersister });
 /**
  * The writes wait while nobody is signed in, and the cache is claimed for

@@ -1,7 +1,8 @@
-import type { DehydratedState } from '@tanstack/vue-query';
+import type { DehydratedState, Mutation } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
 import { CACHE_OWNER_KEY } from './cache-owner';
 import { PENDING_IDS_KEY } from './pending-ids';
+import type { TabsAround, TabSignals } from './tabs';
 import { ownerOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
 
 /** Where the cache is kept on the device. `createAsyncStoragePersister` put it there first: it must never change. */
@@ -14,12 +15,26 @@ const CACHE_STORAGE_KEY = 'REACT_QUERY_OFFLINE_CACHE';
  */
 export interface DeviceStore {
   get(key: string): Promise<string | undefined>;
-  update(key: string, updater: (stored: string | undefined) => string): Promise<void>;
+  update(key: string, updater: (stored: string | undefined) => string | undefined): Promise<void>;
   del(key: string): Promise<void>;
 }
 
-type DehydratedWrite = DehydratedState['mutations'][number];
+export type DehydratedWrite = DehydratedState['mutations'][number];
+type AnyMutation = Mutation<unknown, Error, unknown, unknown>;
+/** What tells one write from another, stored or in memory. */
+type WriteParts = Pick<DehydratedWrite, 'mutationKey' | 'scope'> & {
+  state: Pick<DehydratedWrite['state'], 'submittedAt' | 'variables'>;
+};
 type DehydratedQuery = DehydratedState['queries'][number];
+
+/**
+ * A write as the device stores it. With Web Locks (ADR 0018) it also says
+ * which tab holds it — the only tab that may send it — and whether a form in
+ * that tab still waits for it. A write stored before that, or by a tab
+ * without Web Locks, names no tab, and any tab may take it. Stored on the
+ * device: the field names must never change.
+ */
+export type StoredWrite = DehydratedWrite & { holder?: string; waitedFor?: true };
 
 /**
  * What tells one write from another across tabs. TanStack does not store a
@@ -27,8 +42,20 @@ type DehydratedQuery = DehydratedState['queries'][number];
  * made and what it sends. Not its snapshot (`context`), which a carried write
  * loses (`acrossReleases`). Never logged: the variables hold amounts.
  */
-const writeId = ({ mutationKey, scope, state }: DehydratedWrite): string =>
+export const writeId = ({ mutationKey, scope, state }: WriteParts): string =>
   JSON.stringify([mutationKey, scope?.id, state.submittedAt, state.variables]);
+
+/** The same, for a write in a tab's memory: what it is stored as. */
+export const writeIdOf = ({ options, state }: Pick<AnyMutation, 'options' | 'state'>): string =>
+  writeId({ mutationKey: options.mutationKey, scope: options.scope, state });
+
+/** A stored write as TanStack restores it: without what only the device's tabs read. */
+const asRestored = (write: StoredWrite): DehydratedWrite => {
+  const restored = { ...write };
+  delete restored.holder;
+  delete restored.waitedFor;
+  return restored;
+};
 
 const sameKey = (a: readonly unknown[], b: readonly unknown[]): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -62,6 +89,55 @@ const hold = (held: Held, client: PersistedClient): void => {
   for (const write of client.clientState.mutations) held.writes.add(writeId(write));
   for (const write of unsavedOf(client)) held.unsaved.add(write.id);
 };
+
+/**
+ * What a tab with Web Locks adds to a save (ADR 0018): its name on its
+ * writes, and what another tab has taken from it.
+ */
+export interface TabMark {
+  me: string;
+  /** Whose writes this tab keeps (`claimCache`): only a store of theirs says what another tab took. */
+  owner: unknown;
+  /** The writes this tab stored under its name and has not let go of. */
+  mine: ReadonlySet<string>;
+  /** Writes another tab took from this one: they never go back into the store from here. */
+  lost: ReadonlySet<string>;
+  /** Whether a form in this tab still waits for the write. */
+  waitedFor(write: DehydratedWrite): boolean;
+}
+
+/**
+ * Whether another tab has taken this tab's write: the store gives it to
+ * another tab, or no longer has it although this tab stored it — the tab that
+ * took it has sent it since. Only a readable store says so.
+ */
+const isTaken = (
+  id: string,
+  stored: ReadonlyMap<string, StoredWrite>,
+  storedOwner: unknown,
+  { me, owner, mine, lost }: TabMark,
+): boolean => {
+  if (lost.has(id)) return true;
+  const write = stored.get(id);
+  if (write) return write.holder !== undefined && write.holder !== me;
+  // A tab claimed for someone else stores only their writes: an absence there says nothing.
+  return storedOwner === owner && mine.has(id);
+};
+
+/**
+ * Which of `ours` another tab has taken, by the stored cache: the tab lets
+ * them go, without sending them.
+ */
+export function takenFrom(
+  ours: readonly string[],
+  stored: PersistedClient | undefined,
+  mark: TabMark,
+): Set<string> {
+  if (!stored) return new Set();
+  const byId = new Map(stored.clientState.mutations.map((w) => [writeId(w), w as StoredWrite]));
+  const storedOwner = ownerOfCache(stored);
+  return new Set(ours.filter((id) => isTaken(id, byId, storedOwner, mark)));
+}
 
 /** A query of the cache being written with other data, or the other cache's when it has none. */
 const withData = (
@@ -101,19 +177,34 @@ export function withOtherTabs(
   ours: PersistedClient,
   stored: PersistedClient | undefined,
   held: Held,
+  mark?: TabMark,
 ): PersistedClient {
-  if (!stored) return ours;
+  const taken = mark
+    ? takenFrom(ours.clientState.mutations.map(writeId), stored, mark)
+    : new Set<string>();
+  const stamp = (write: DehydratedWrite): StoredWrite =>
+    mark
+      ? { ...write, holder: mark.me, ...(mark.waitedFor(write) ? { waitedFor: true } : {}) }
+      : write;
+  const ourWrites = ours.clientState.mutations
+    .filter((write) => !taken.has(writeId(write)))
+    .map(stamp);
+  if (!stored) return { ...ours, clientState: { ...ours.clientState, mutations: ourWrites } };
   const owner = ownerOfCache(ours);
   const storedOwner = ownerOfCache(stored);
   const adopting = owner === undefined && storedOwner !== undefined;
   const person = adopting ? storedOwner : owner;
   const isTheirs = (variables: unknown) => person === undefined || ownerOf(variables) === person;
   const main = adopting ? stored : ours;
+  /** A write this tab had and let go of stays gone, unless another tab holds it now. */
+  const letGo = (write: StoredWrite) =>
+    held.writes.has(writeId(write)) &&
+    (!mark || write.holder === undefined || write.holder === mark.me);
 
   const writes = [
-    ...ours.clientState.mutations.filter((write) => !adopting || isTheirs(write.state.variables)),
-    ...stored.clientState.mutations.filter(
-      (write) => !held.writes.has(writeId(write)) && isTheirs(write.state.variables),
+    ...ourWrites.filter((write) => !adopting || isTheirs(write.state.variables)),
+    ...(stored.clientState.mutations as StoredWrite[]).filter(
+      (write) => !letGo(write) && isTheirs(write.state.variables),
     ),
   ].sort((a, b) => a.state.submittedAt - b.state.submittedAt);
 
@@ -183,6 +274,65 @@ const parse = (raw: string | undefined): PersistedClient | undefined => {
   };
 };
 
+/** This tab, as the shared cache needs it: its name, the tabs around it, and word to them. */
+export interface TabOnDevice {
+  readonly id: string;
+  around(): Promise<TabsAround>;
+  readonly signals: TabSignals;
+}
+
+/** What a turn of a queue found in the store (ADR 0018). */
+export interface QueueLook {
+  /** Writes of the queue this tab has just taken, as TanStack restores them, without their snapshot. */
+  taken: DehydratedWrite[];
+  /** The queue's writes other tabs still hold. */
+  others: StoredWrite[];
+  /**
+   * Whose the stored cache is, and the ids the server gave the rows created
+   * offline (`PENDING_IDS_KEY`): a write taken from another tab may name its
+   * row by a pending id that only that tab saw answered.
+   */
+  owner: unknown;
+  sentIds: object | undefined;
+}
+
+/** The device's one copy of the cache, as one tab shares it with the others. */
+export interface SharedCache {
+  persister: Persister;
+  /**
+   * The writes stored that other tabs hold. `ours` are this tab's writes in
+   * memory: those another tab has taken are let go of (`onTaken`).
+   */
+  others(ours: readonly string[]): Promise<StoredWrite[]>;
+  /**
+   * Takes, in one transaction, the writes of `queue` that `take` selects and
+   * another tab holds, and says which of the queue's other tabs still hold.
+   */
+  look(
+    queue: string,
+    take: (write: StoredWrite) => boolean,
+    ours: readonly string[],
+  ): Promise<QueueLook>;
+  /** Told the writes another tab has taken from this one, which this tab lets go of unsent. */
+  onTaken(listener: (ids: ReadonlySet<string>) => void): () => void;
+  /** How this tab tells whether a form still waits for one of its writes. */
+  knowWaited(waitedFor: (write: DehydratedWrite) => boolean): void;
+}
+
+/** The queue a write goes out in: its scope, or one shared by the writes without one. */
+export const queueOf = (scope: { id: string } | undefined): string => scope?.id ?? '';
+
+/** Who holds which write, and whether a form waits for it: when it changes, the other tabs need word. */
+const holdersOf = (client: PersistedClient): string =>
+  JSON.stringify(
+    (client.clientState.mutations as StoredWrite[]).map((w) => [writeId(w), w.holder, w.waitedFor]),
+  );
+
+const withWrites = (client: PersistedClient, mutations: DehydratedWrite[]): PersistedClient => ({
+  ...client,
+  clientState: { ...client.clientState, mutations },
+});
+
 /**
  * This tab's persister over the device's one copy of the cache, which every
  * open tab writes (`withOtherTabs`). Reading what is stored and writing the
@@ -192,30 +342,198 @@ const parse = (raw: string | undefined): PersistedClient | undefined => {
  * What the tab restores it has had too: once it sends a restored write, the
  * write leaves the store.
  *
+ * With Web Locks (`tab`, ADR 0018) every write the tab stores bears its name,
+ * and a tab restores only the writes of tabs that are closed and the writes
+ * that name no tab: what a tab still open holds stays with it. Taking is a
+ * compare-and-swap inside one transaction, so two tabs opening at once never
+ * both take a write. A write another tab has taken is never stored again from
+ * here, and the tab is told to let it go. Without Web Locks every write is
+ * restored, as before.
+ *
  * A save that fails is reported by its error's name alone: the cache holds
  * amounts. The next save writes the whole cache again.
  */
-export function sharedWithOtherTabs(store: DeviceStore): Persister {
+export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): SharedCache {
   const held: Held = { writes: new Set(), unsaved: new Set() };
-  return {
-    async restoreClient() {
-      const stored = parse(await store.get(CACHE_STORAGE_KEY));
+  /** The writes this tab last stored under its name. */
+  let mine = new Set<string>();
+  /** The writes another tab has taken from this one. */
+  const lost = new Set<string>();
+  let waitedFor: (write: DehydratedWrite) => boolean = () => false;
+  /** Whose the cache this tab last saved was. */
+  let owner: unknown;
+  const listeners = new Set<(ids: ReadonlySet<string>) => void>();
+  let told = '';
+
+  const markOf = (me: string): TabMark => ({
+    me,
+    owner,
+    mine,
+    lost,
+    waitedFor: (w) => waitedFor(w),
+  });
+  const letGo = (taken: ReadonlySet<string>) => {
+    const fresh = [...taken].filter((id) => !lost.has(id));
+    if (fresh.length === 0) return;
+    for (const id of fresh) lost.add(id);
+    for (const listener of listeners) listener(new Set(fresh));
+  };
+  /** Word to the other tabs, once the store says something new about who holds what. */
+  const tell = (client: PersistedClient) => {
+    const now = holdersOf(client);
+    if (now === told) return;
+    told = now;
+    tab?.signals.post();
+  };
+  const read = async () => parse(await store.get(CACHE_STORAGE_KEY));
+
+  /**
+   * Takes the stored writes `take` selects for this tab, in one transaction:
+   * a write another tab took in the meantime is not taken twice. Looks first,
+   * so that a tab with nothing to take writes nothing.
+   */
+  const takeOver = async (
+    me: string,
+    take: (write: StoredWrite) => boolean,
+    seen: (stored: PersistedClient) => void,
+  ): Promise<StoredWrite[]> => {
+    const peek = await read();
+    const wanted = (w: StoredWrite) => w.holder !== me && take(w);
+    if (!peek || !(peek.clientState.mutations as StoredWrite[]).some(wanted)) {
+      if (peek) seen(peek);
+      return [];
+    }
+    const taken: StoredWrite[] = [];
+    let written: PersistedClient | undefined;
+    await store.update(CACHE_STORAGE_KEY, (raw) => {
+      const stored = parse(raw);
+      if (!stored) return raw;
+      const writes = (stored.clientState.mutations as StoredWrite[]).map((write) => {
+        if (!wanted(write)) return write;
+        taken.push(write);
+        // Taken by a tab in view, which sends it: nobody here waits for it.
+        const mine: StoredWrite = { ...write, holder: me };
+        delete mine.waitedFor;
+        return mine;
+      });
+      const next = withWrites(stored, writes);
+      seen(next);
+      if (taken.length === 0) return raw;
+      written = next;
+      return JSON.stringify(next);
+    });
+    // Once the transaction is over: a tab that hears it reads what was written.
+    if (written) tell(written);
+    for (const write of taken) {
+      held.writes.add(writeId(write));
+      mine.add(writeId(write));
+      lost.delete(writeId(write));
+    }
+    return taken;
+  };
+
+  const restoreClient = async (): Promise<PersistedClient | undefined> => {
+    if (!tab) {
+      const stored = await read();
       if (stored) hold(held, stored);
       return stored;
+    }
+    const { open } = await tab.around();
+    let restored: PersistedClient | undefined;
+    const taken = await takeOver(
+      tab.id,
+      (w) => w.holder === undefined || !open.has(w.holder),
+      (stored) => {
+        restored = stored;
+      },
+    );
+    if (!restored) return undefined;
+    restored = withWrites(restored, taken.map(asRestored));
+    hold(held, restored);
+    return restored;
+  };
+
+  return {
+    persister: {
+      restoreClient,
+      async persistClient(client) {
+        hold(held, client);
+        owner = ownerOfCache(client);
+        const mark = tab && markOf(tab.id);
+        let taken = new Set<string>();
+        let written: PersistedClient | undefined;
+        try {
+          await store.update(CACHE_STORAGE_KEY, (raw) => {
+            const stored = parse(raw);
+            if (mark) taken = takenFrom(client.clientState.mutations.map(writeId), stored, mark);
+            const merged = withOtherTabs(client, stored, held, mark);
+            if (tab)
+              mine = new Set(
+                (merged.clientState.mutations as StoredWrite[])
+                  .filter((w) => w.holder === tab.id)
+                  .map(writeId),
+              );
+            written = merged;
+            return JSON.stringify(merged);
+          });
+          if (written) tell(written);
+        } catch (error) {
+          console.error(
+            'Could not save the cache on the device',
+            error instanceof Error ? error.name : 'unknown',
+          );
+        }
+        letGo(taken);
+      },
+      removeClient: () => {
+        mine = new Set();
+        return store.del(CACHE_STORAGE_KEY);
+      },
     },
-    async persistClient(client) {
-      hold(held, client);
-      try {
-        await store.update(CACHE_STORAGE_KEY, (stored) =>
-          JSON.stringify(withOtherTabs(client, parse(stored), held)),
-        );
-      } catch (error) {
-        console.error(
-          'Could not save the cache on the device',
-          error instanceof Error ? error.name : 'unknown',
-        );
-      }
+
+    async others(ours) {
+      if (!tab) return [];
+      const stored = await read();
+      letGo(takenFrom(ours, stored, markOf(tab.id)));
+      return ((stored?.clientState.mutations ?? []) as StoredWrite[]).filter(
+        (w) => w.holder !== tab.id,
+      );
     },
-    removeClient: () => store.del(CACHE_STORAGE_KEY),
+
+    async look(queue, take, ours) {
+      if (!tab) return { taken: [], others: [], owner: undefined, sentIds: undefined };
+      let others: StoredWrite[] = [];
+      let gone = new Set<string>();
+      let storedOwner: unknown;
+      let sentIds: object | undefined;
+      const taken = await takeOver(
+        tab.id,
+        (w) => queueOf(w.scope) === queue && take(w),
+        (stored) => {
+          gone = takenFrom(ours, stored, markOf(tab.id));
+          storedOwner = ownerOfCache(stored);
+          sentIds = pendingIdsOf(queryOf(stored, PENDING_IDS_KEY));
+          others = (stored.clientState.mutations as StoredWrite[]).filter(
+            (w) => queueOf(w.scope) === queue && w.holder !== tab.id,
+          );
+        },
+      );
+      letGo(gone);
+      return {
+        taken: taken.map((w) => asRestored({ ...w, state: { ...w.state, context: undefined } })),
+        others,
+        owner: storedOwner,
+        sentIds,
+      };
+    },
+
+    onTaken(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    knowWaited(fn) {
+      waitedFor = fn;
+    },
   };
 }

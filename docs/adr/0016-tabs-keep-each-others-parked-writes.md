@@ -73,7 +73,7 @@ Decided by the owner on 2026-12-03: each save merges what is already stored.
   tabs, and a live tab takes over a tab that closes. That removes sending the
   same write from two tabs and the wait for the next start. It costs about
   twice the code and a new field in a stored format. Possible later on top of
-  this decision.
+  this decision. Taken up in ADR 0018.
 - **One leading tab** that alone writes IndexedDB, with the others handing
   their writes to it: a protocol for moving mutations between tabs and for
   handing the lead over, and a window in which a write can be lost while the
@@ -87,13 +87,15 @@ Decided by the owner on 2026-12-03: each save merges what is already stored.
   This replaces the last consequence of ADR 0011, under which the last tab to
   write the cache won.
 - A write parked in a tab that was then closed waits in the store until the
-  app starts again. Tabs that are already open do not pick it up.
+  app starts again. Tabs that are already open do not pick it up. Where the
+  browser has Web Locks, ADR 0018 hands it to an open tab.
 - A tab that starts restores every stored write, including the ones another
   open tab still holds, and both send it. This was already the case before.
   A repeated create gets its first answer (ADR 0007), and a correction sets a
   state (ADR 0008). But two tabs' corrections of one row can arrive in the
   wrong order, so an older value can land after a newer one. Left for a
-  later task, as the owner asked.
+  later task, as the owner asked; ADR 0018 closes both where the browser has
+  Web Locks.
 - An entry removed from the unsaved list in one tab comes back from another
   tab that restored it and still holds it, until that tab reloads. This was
   already the case before.
