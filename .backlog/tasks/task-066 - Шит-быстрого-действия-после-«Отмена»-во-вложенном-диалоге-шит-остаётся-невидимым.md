@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T16:06:27Z'
-updated_date: '2026-12-03T14:52:42Z'
+updated_date: '2026-12-03T14:55:01Z'
 labels:
   - web
   - ui
@@ -26,9 +26,9 @@ ordinal: 64000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 После «Отмена» во вложенном диалоге шит снова видим и интерактивен
-- [ ] #2 Поведение проверено и в RecordBalanceSheet, и в ExpenseSheet
-- [ ] #3 Регрессионный тест ловит невидимый шит
+- [x] #1 После «Отмена» во вложенном диалоге шит снова видим и интерактивен
+- [x] #2 Поведение проверено и в RecordBalanceSheet, и в ExpenseSheet
+- [x] #3 Регрессионный тест ловит невидимый шит
 <!-- AC:END -->
 
 ## Implementation Plan
