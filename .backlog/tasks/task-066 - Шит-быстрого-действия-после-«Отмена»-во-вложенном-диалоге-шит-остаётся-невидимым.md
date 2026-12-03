@@ -3,9 +3,11 @@ id: TASK-066
 title: >-
   Шит быстрого действия: после «Отмена» во вложенном диалоге шит остаётся
   невидимым
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-01T16:06:27Z'
+updated_date: '2026-12-03T14:38:10Z'
 labels:
   - web
   - ui
