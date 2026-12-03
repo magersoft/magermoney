@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-03T15:10:09Z'
+updated_date: '2026-12-03T15:10:10Z'
 labels:
   - tech-debt
   - web
@@ -119,3 +119,22 @@ created: 2026-12-03T15:08:39Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Правка и удаление Inflow, перевода и записи баланса теперь паркуются офлайн и уходят при связи, как раньше только создания.
+
+Что сделано (apps/web, API не менялся — решение владельца, вариант A, ADR 0008):
+- Шесть новых mutationKey в mutation-defaults модулей, экспорт через offline.ts, регистрация существующими register*Mutations; main.ts и replayOfflineMutations не менялись.
+- Одна очередь `journal` (TanStack scope) для всех девяти записей журнала: по одной, в порядке совершения, и вживую, и при replay.
+- Временные id: оптимистичная строка Inflow — pending-<Idempotency-Key>; связь с настоящим id хранится в персистентном кэше запросов, правка разрешает id при отправке, при отказанном создании правка не уходит (UnsentRowError).
+- Повтор: PATCH безвреден (use cases API задают состояние), 404 на DELETE считается «уже удалено» (goneIsDone).
+- Оптимизм и откат на Decimal: Inflow переезжает между списками и сдвигает баланс на разницу зачисления, перевод — оба баланса с сохранением комиссии, запись баланса — журнал и счёт. Refetch ждёт, пока очередь опустеет.
+- settledOrParked: parked = paused и нет сети (запись, ждущая очереди онлайн, не parked); исправлен скрытый ReferenceError при isPaused=true в момент вызова. pendingUnlessParked держит форму занятой, пока запись ждёт очереди.
+- Листы закрываются с тостом при припаркованной правке и удалении; новая строка offline.deleted.
+
+Проверка: bun run lint и typecheck — 5/5; bun run test — contracts 52, api 300, ui 361, domain 132, web 600 (94 файла), всё зелёное. Новые тесты: offline-queue (9), journal-offline (23), journal-optimistic (12), journal-composables (12), journal-sheets-offline (6). Мутационные пробы (scope, sentIdOf, goneIsDone, онлайн-условие, пропуск UnsentRowError, комиссия, standingOf) ловятся тестами. Живая проверка в браузере против локального API: создание + правка + удаление офлайн, вкладка закрыта, новая вкладка онлайн — на сервере ровно один Inflow 1200, баланс 100 → 1300, удалённый ушёл. money-invariants — нарушений нет; impeccable detector — 0 находок.
+
+Риски и follow-up (комментарии в задаче): офлайн-оценка актива не подключена; отказ сервера при replay откатывается молча; pre-existing assertOwner(null, null) и откат снимка при ForeignWriteError у record balance / update account. Для TASK-067: карту pending-id нужно сохранять вместе с припаркованными мутациями, scope и ключи мутаций должны оставаться стабильными.
+<!-- SECTION:FINAL_SUMMARY:END -->
