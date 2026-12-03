@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:36:02Z'
-updated_date: '2026-12-03T19:43:16Z'
+updated_date: '2026-12-03T19:45:31Z'
 labels:
   - ui
   - a11y
@@ -51,3 +51,19 @@ GREEN: pointer-coarse:min-h-11 в cn() AlertDialogAction и AlertDialogCancel (�
 
 ux-patterns: pattern_advisor → Modal; get_pattern(modal: Best Practices, Accessibility, Anti-Patterns) — кнопки в подвале, явные «подтвердить» и «отменить», ловушка фокуса, Escape, возврат фокуса. На стенде фокус при открытии встаёт на «Отмену» — безопасный выбор для удаления; раскладка подвала не менялась, поэтому принимать из паттерна было нечего. review_code по AlertDialogAction и использованию в GoalPage — 0 замечаний. check_accessibility по отрендеренной разметке — одно срабатывание «нет role=dialog»: ложное, у диалога role=alertdialog (APG для подтверждений, подвид dialog); остальная страница у reka закрыта aria-hidden, отдельного aria-modal в разметке нет — не трогал, вне задачи. Между кнопками на телефоне 8 px, обе 288×44.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-03T19:45:31Z
+
+---
+
+Вне скоупа, не чинил (нашёл при аудите /impeccable, цвета кнопок задача не трогала):
+1) Текст destructive-варианта кнопки (buttonVariants, packages/ui/src/components/ui/button/index.ts: text-destructive на bg-destructive/10 поверх подвала bg-muted/50) — 3,99:1 в светлой теме и 3,28:1 в тёмной, при 14 px/500 нужно 4,5:1 (WCAG 1.4.3 AA). Касается «Удалить» в GoalPage, AssetPage и «Выйти» в SettingsPage. Замер двумя способами: композиция вычисленных цветов на canvas и пиксель снимка Chromium при отключённых переходах.
+2) Кольцо фокуса того же варианта — focus-visible:ring-destructive/20 (в тёмной /40) поверх розовой заливки, на снимке еле заметно.
+3) Основной вариант (bg-primary, белый текст) — 4,499:1, ровно на пороге 4,5:1 в обеих темах.
+
+---
+<!-- COMMENTS:END -->
