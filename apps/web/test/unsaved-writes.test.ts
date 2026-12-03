@@ -18,7 +18,11 @@ import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions, PERSIST_MAX_AGE, replayOfflineMutations } from '../src/app/query.js';
 import { acrossReleases } from '../src/shared/api/across-releases.js';
 import type { ApiClient } from '../src/shared/api/client.js';
-import { ForeignWriteError, UnreplayableWriteError } from '../src/shared/api/offline-write.js';
+import {
+  ForeignWriteError,
+  PARKED_OFFLINE,
+  UnreplayableWriteError,
+} from '../src/shared/api/offline-write.js';
 import { pendingId } from '../src/shared/api/pending-ids.js';
 import {
   dismissUnsaved,
@@ -445,7 +449,9 @@ describe('a write restored from IndexedDB that the server refuses', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const RETIRED_KEY = ['accounts', 'retired-write'];
     const previous = appClient(server(accountGone), {}, () => SOMEONE_ELSE);
+    // The earlier release had this write in its offline queue.
     previous.setMutationDefaults(RETIRED_KEY, {
+      ...PARKED_OFFLINE,
       mutationFn: () => Promise.reject(new TypeError('Failed to fetch')),
     });
     onlineManager.setOnline(false);
@@ -468,7 +474,9 @@ describe('a write restored from IndexedDB that the server refuses', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const RETIRED_KEY = ['accounts', 'retired-write'];
     const previous = appClient(server(accountGone));
+    // The earlier release had this write in its offline queue.
     previous.setMutationDefaults(RETIRED_KEY, {
+      ...PARKED_OFFLINE,
       mutationFn: () => Promise.reject(new TypeError('Failed to fetch')),
     });
     onlineManager.setOnline(false);

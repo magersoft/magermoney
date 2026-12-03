@@ -908,7 +908,8 @@
   },
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",
-    "deleted": "Deleted on this device. It will be sent when you are back online."
+    "deleted": "Deleted on this device. It will be sent when you are back online.",
+    "notSaved": "No connection, so nothing was saved. Try again when you're back online."
   },
   "unsaved": {
     "notice": "{n} entry not saved | {n} entries not saved",

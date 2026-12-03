@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import ru from '../src/locales/ru.json';
+import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
 import AppShell from '../src/shared/layout/AppShell.vue';
@@ -13,6 +14,12 @@ import {
   useDisplayCurrency,
 } from '../src/modules/rates/application/use-display-currency.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
+
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('@magermoney/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magermoney/ui')>();
+  return { ...actual, useToast: () => ({ toast }) };
+});
 
 const currency = (code: string) => ({
   code,
@@ -71,9 +78,12 @@ const json = (body: unknown) =>
 async function mountForm(
   editing?: typeof created,
   inShell = false,
-  api: { profile?: unknown; currencies?: unknown[] } = {},
+  api: { profile?: unknown; currencies?: unknown[]; offline?: boolean } = {},
 ) {
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    // With no connection the screen still has what it read before; only a write finds no network.
+    if (api.offline && init?.method !== undefined && init.method !== 'GET')
+      throw new TypeError('Failed to fetch');
     if (path === '/me/currencies') return json(api.currencies ?? currencies);
     if (path === '/me' && api.profile !== undefined) return json(await api.profile);
     if (path === '/accounts' && init?.method === 'POST') return json(created);
@@ -95,7 +105,14 @@ async function mountForm(
       plugins: [
         [
           VueQueryPlugin,
-          { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+          {
+            queryClient: new QueryClient({
+              // Offline, the app's own policy decides what is parked and what is refused.
+              defaultOptions: api.offline
+                ? { ...defaultQueryOptions, queries: { retry: false } }
+                : { queries: { retry: false } },
+            }),
+          },
         ],
         createI18n({ legacy: false, locale: 'ru', messages: { ru } }),
         router,
@@ -106,7 +123,7 @@ async function mountForm(
     /* The combobox list is portalled, so it has to have a document to go to. */
     attachTo: document.body,
   });
-  return { w, fetch };
+  return { w, fetch, router };
 }
 
 /** Opens the country row, types, and takes the country by its code. */
@@ -368,5 +385,46 @@ describe('AccountFormPage', () => {
 
     const label = w.get('[data-testid="form-opening"]').element.closest('label')!;
     expect(label.textContent?.trim()).toBe(ru.accounts.form.openingBalance);
+  });
+
+  describe('with no connection', () => {
+    afterEach(() => onlineManager.setOnline(true));
+
+    /*
+     * An edit is kept on the device and sent when the network is back, so the
+     * form says so and goes back to the account, as the balance sheet does.
+     */
+    it('says an edit is kept on the device, and goes back to the account', async () => {
+      const { w, router } = await mountForm(created, false, { offline: true });
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      await w.get('[data-testid="form-name"]').setValue('Карман 2');
+      await w.get('[data-testid="account-form"]').trigger('submit');
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(ru.offline.saved), {
+        timeout: 3000,
+      });
+      await flushPromises();
+      expect(router.currentRoute.value.path).toBe(`/accounts/${created.id}`);
+    }, 10000);
+
+    /* A new account is not kept anywhere: the form says so and keeps what was typed. */
+    it('says a new account was not saved, and keeps what was typed', async () => {
+      const { w, router } = await mountForm(undefined, false, { offline: true });
+      await flushPromises();
+      onlineManager.setOnline(false);
+
+      await w.get('[data-testid="form-name"]').setValue('Карман');
+      await w.get('[data-testid="form-bank"]').setValue('Bank');
+      await pickCountry(w, 'Росс', 'RU');
+      await w.get('[data-testid="account-form"]').trigger('submit');
+
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(ru.offline.notSaved), {
+        timeout: 3000,
+      });
+      expect(router.currentRoute.value.path).toBe('/accounts/new');
+      expect((w.get('[data-testid="form-name"]').element as HTMLInputElement).value).toBe('Карман');
+    }, 10000);
   });
 });
