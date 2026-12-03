@@ -55,11 +55,14 @@ const avatarOpen = ref(false);
 /* Only shown: the address belongs to the Supabase session and is not changed here. */
 const email = computed(() => session.user.value?.email ?? '');
 
+/*
+ * The profile's language is applied by the account's root (`useProfileLanguage`),
+ * on every screen; this screen only changes it, through the switch below.
+ */
 watch(
   profile,
   (p) => {
     if (p && document.activeElement?.id !== 'display-name') displayName.value = p.displayName ?? '';
-    if (p && p.locale !== locale.value) locale.value = p.locale;
   },
   { immediate: true },
 );

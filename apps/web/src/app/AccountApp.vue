@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import AppShell from '@/shared/layout/AppShell.vue';
 import { useDisplayCurrency } from '@/modules/rates';
-import { ProfileAvatar } from '@/modules/profile';
+import { ProfileAvatar, useProfileLanguage } from '@/modules/profile';
 import { UnsavedNotice } from '@/modules/unsaved';
 import QuickActions from '@/app/QuickActions.vue';
 
@@ -30,6 +30,13 @@ const { t } = useI18n();
  * account's root reads the next account's profile.
  */
 useDisplayCurrency();
+
+/*
+ * The interface speaks the profile's language on every screen, from the first
+ * frame of a cold start, and an account that takes over the device brings its
+ * own: this root is built again for it.
+ */
+useProfileLanguage();
 
 /**
  * The person sits in the bar's left corner on the screens with no way back —

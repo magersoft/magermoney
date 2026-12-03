@@ -321,18 +321,22 @@ describe('SettingsPage', () => {
 
     afterEach(() => {
       document.body.innerHTML = '';
+      // The app's own instance outlives the test; it starts where the app does.
+      appI18n.global.locale.value = 'ru';
     });
 
     /*
      * A screen reader picks its voice by the page's `lang`, so the language the
      * person reads has to reach it. Mounted with the app's own i18n, because the
-     * page's `lang` follows that instance and no other.
+     * page's `lang` follows that instance and no other. The profile's language
+     * is already applied when the screen opens — by the account's root, on every
+     * screen (`interface-language.test.ts`) — so the screen starts in English.
      */
-    it('puts the language it applies into the page’s lang, from the profile and from the switch', async () => {
-      const w = mountProfile(server().fetch, appI18n);
+    it('puts the language the switch picks into the page’s lang and the profile', async () => {
+      const { fetch, patches } = server();
+      appI18n.global.locale.value = 'en';
+      const w = mountProfile(fetch, appI18n);
       await flushPromises();
-      // The stored profile reads English: the screen moves the interface there.
-      expect(appI18n.global.locale.value).toBe('en');
       expect(document.documentElement.lang).toBe('en');
 
       const language = w
@@ -344,6 +348,7 @@ describe('SettingsPage', () => {
 
       expect(appI18n.global.locale.value).toBe('ru');
       expect(document.documentElement.lang).toBe('ru');
+      expect(patches).toContainEqual({ locale: 'ru' });
     });
 
     it('comes first, with the disc, the name and the e-mail of the session', async () => {
