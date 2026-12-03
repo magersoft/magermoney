@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T21:04:27Z'
-updated_date: '2026-12-03T21:06:52Z'
+updated_date: '2026-12-03T21:10:55Z'
 labels:
   - web
   - a11y
@@ -36,3 +36,17 @@ ordinal: 91000
 4. index.html оставить с lang="ru": это язык до загрузки скрипта и совпадает со стартовой локалью.
 5. ux-patterns: проверка a11y по языку страницы; money-invariants не нужен (нет сумм, дат, запросов). lint, typecheck, test по web.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Холодный старт: i18n создаётся с locale 'ru' (app/i18n.ts), index.html отдаёт lang="ru" — до загрузки скрипта и после они совпадают, мигания нет. Язык из профиля применяет только SettingsPage при открытии (вне скоупа — комментарий).
+
+Сделано: один писатель lang — watchEffect в app/i18n.ts на i18n.global.locale единственного экземпляра, который ставит приложение. Срабатывает при создании экземпляра (до первого экрана) и в том же flush, что и перерисовка текста. Место — app/, потому что активная локаль принадлежит composition root (vue-ddd-architecture: состояние, которое потребляет только app, живёт в app/). index.html не менял.
+
+TDD: test/document-lang.test.ts (реальный экземпляр: ru при старте; en после смены и обратно; lang в index.html = стартовой локали) и тест в SettingsPage.test.ts (экран с реальным i18n: язык профиля и переключатель доходят до <html lang>). RED подтверждён: без писателя все три падали с lang = ''; тест index.html падает при lang="en".
+
+ux-patterns: в каталоге нет паттерна про язык страницы (search_patterns по lang/language/i18n — нерелевантные результаты), check_accessibility на уровне A критерий 3.1.1 не проверяет вовсе. Принял: опора на WCAG 3.1.1 и тесты, а не на MCP. В CSS нет :lang(), hyphens или quotes — видимого изменения нет, полировать нечего.
+
+money-invariants не запускал: изменение не трогает суммы, даты, user-запросы и записи в БД.
+<!-- SECTION:NOTES:END -->
