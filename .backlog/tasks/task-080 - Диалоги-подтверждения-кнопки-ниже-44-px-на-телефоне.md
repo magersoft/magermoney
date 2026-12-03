@@ -1,11 +1,11 @@
 ---
 id: TASK-080
 title: 'Диалоги подтверждения: кнопки ниже 44 px на телефоне'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:36:02Z'
-updated_date: '2026-12-03T19:47:55Z'
+updated_date: '2026-12-03T19:48:04Z'
 labels:
   - ui
   - a11y
@@ -72,3 +72,15 @@ created: 2026-12-03T19:45:31Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Кнопки «подтвердить» и «отменить» во всех диалогах подтверждения теперь 44 px под пальцем. Под мышью на широком экране всё как было.
+
+Причина: AlertDialogAction и AlertDialogCancel рисуют классы кнопки под своими data-slot, а правило касаний дизайн-системы (styles/index.css, pointer: coarse) ловит только [data-slot=button], поэтому на телефоне обе кнопки оставались 32 px. В оба компонента добавлен pointer-coarse:min-h-11, как у SegmentedControl и CurrencySwitch. apps/web не менялся: все 9 диалогов (18 кнопок) берут компонент как есть, без class и size.
+
+Проверка: новый packages/ui/test/alert-dialog.test.ts (20 тестов: обе кнопки × 5 размеров, «44 px под пальцем» и «под мышью высота прежняя») был красным до правки и стал зелёным; 4 мутации по одной цели все пойманы. В Chromium с CSS приложения (Playwright, временный стенд на :5182, API на 3000 не был поднят): телефон 288×44 у обеих кнопок, проба касания 5/5; 1280×800 под мышью — 32 px и диалог 384×145 как до правки. lint, typecheck, test по монорепо зелёные. ux-patterns и /impeccable audit (18/20) пройдены.
+
+Вне задачи (в комментарии): контраст текста destructive-кнопки 3,99:1 в светлой и 3,28:1 в тёмной теме (WCAG 1.4.3), бледное кольцо фокуса у неё же, основной вариант 4,499:1 на пороге.
+<!-- SECTION:FINAL_SUMMARY:END -->
