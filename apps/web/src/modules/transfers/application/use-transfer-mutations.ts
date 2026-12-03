@@ -1,22 +1,17 @@
-import { computed } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { CreateTransferInput, TransferDto, UpdateTransferInput } from '@magermoney/contracts';
-import { settledOrParked } from '@/shared/api/offline-write';
+import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
 import { intentKey } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
-import { transfersApi } from '../infrastructure/transfers-api';
 import {
   CREATE_TRANSFER_KEY,
-  invalidateAfterTransfer,
+  DELETE_TRANSFER_KEY,
   registerTransferMutations,
+  UPDATE_TRANSFER_KEY,
   type CreateTransferVars,
+  type DeleteTransferVars,
+  type UpdateTransferVars,
 } from './mutation-defaults';
-
-/** A transfer changes two balances and two journals, so everything account-shaped is refetched. */
-function useInvalidateAll() {
-  const qc = useQueryClient();
-  return () => invalidateAfterTransfer(qc);
-}
 
 /**
  * What a new transfer does lives in the client's mutation defaults, so one made
@@ -37,25 +32,35 @@ export function useCreateTransfer() {
         settledOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
       ),
     // A parked transfer is not pending on anything the person should wait for.
-    isPending: computed(() => m.isPending.value && !m.isPaused.value),
+    isPending: pendingUnlessParked(m),
   };
 }
+/** Correcting a transfer parks offline and waits its turn in the journal's queue, like making one. */
 export function useUpdateTransfer() {
-  const api = transfersApi(useApi());
-  const invalidate = useInvalidateAll();
-  const m = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateTransferInput }) =>
-      api.update(id, input),
-    onSettled: invalidate,
+  const qc = useQueryClient();
+  const ownerId = useOwnerId();
+  registerTransferMutations(qc, useApi(), ownerId);
+  const m = useMutation<TransferDto, Error, UpdateTransferVars>({
+    mutationKey: UPDATE_TRANSFER_KEY,
   });
   return {
-    update: (id: string, input: UpdateTransferInput) => m.mutateAsync({ id, input }),
-    isPending: m.isPending,
+    /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
+    update: (id: string, input: UpdateTransferInput) =>
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m.isPaused),
+    // A parked write is not pending on anything the person should wait for; a queued one is.
+    isPending: pendingUnlessParked(m),
   };
 }
+
+/** Taking a transfer back, parked and queued the same way. */
 export function useDeleteTransfer() {
-  const api = transfersApi(useApi());
-  const invalidate = useInvalidateAll();
-  const m = useMutation({ mutationFn: api.remove, onSettled: invalidate });
-  return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
+  const qc = useQueryClient();
+  const ownerId = useOwnerId();
+  registerTransferMutations(qc, useApi(), ownerId);
+  const m = useMutation<void, Error, DeleteTransferVars>({ mutationKey: DELETE_TRANSFER_KEY });
+  return {
+    /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
+    remove: (id: string) => settledOrParked(m.mutateAsync({ ownerId: ownerId(), id }), m.isPaused),
+    isPending: pendingUnlessParked(m),
+  };
 }

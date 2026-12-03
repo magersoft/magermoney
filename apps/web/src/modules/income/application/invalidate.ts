@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/vue-query';
-import { ACCOUNTS_KEY, balancesKey } from '@/modules/accounts/offline';
+import { ACCOUNTS_KEY, balancesKey, JOURNAL_SCOPE } from '@/modules/accounts/offline';
+import { invalidateWhenDrained } from '@/shared/api/write-queue';
 import { INFLOWS_KEY } from './use-inflows';
 
 /**
@@ -7,18 +8,21 @@ import { INFLOWS_KEY } from './use-inflows';
  * changes that Account's balance and journal too. `accountIds` names the
  * Accounts involved — the one it was on and the one it moves to.
  *
+ * Every inflow write is in the journal's queue, so the refetch waits until the
+ * queue has drained: a refetch between two queued writes would undo the second
+ * one's optimistic patch on screen.
+ *
  * The keys come from `@/modules/accounts/offline`, not the accounts barrel:
  * this file is reached from `income/offline.ts`, which the composition root
  * loads statically, and the barrel would drag every accounts screen into the
- * entry chunk. (Phase 2's `transfers/mutation-defaults.ts` imports the barrel;
- * the ledger lists that as a follow-up — follow the rule, not the precedent.)
+ * entry chunk.
  */
 export const invalidateAfterInflow = (
   qc: QueryClient,
   accountIds: readonly string[],
 ): Promise<unknown> =>
-  Promise.all([
-    qc.invalidateQueries({ queryKey: INFLOWS_KEY }),
-    ...(accountIds.length > 0 ? [qc.invalidateQueries({ queryKey: ACCOUNTS_KEY })] : []),
-    ...accountIds.map((id) => qc.invalidateQueries({ queryKey: balancesKey(id) })),
+  invalidateWhenDrained(qc, JOURNAL_SCOPE.id, [
+    INFLOWS_KEY,
+    ...(accountIds.length > 0 ? [ACCOUNTS_KEY] : []),
+    ...accountIds.map((id) => balancesKey(id)),
   ]);

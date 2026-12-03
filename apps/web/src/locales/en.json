@@ -897,7 +897,8 @@
     "idempotencyKeyReused": "Your first try went through after all, with the earlier values. Find that entry and fix it there."
   },
   "offline": {
-    "saved": "Saved on this device. It will be sent when you are back online."
+    "saved": "Saved on this device. It will be sent when you are back online.",
+    "deleted": "Deleted on this device. It will be sent when you are back online."
   },
   "route": {
     "loading": "Loading the screen",
