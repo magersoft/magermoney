@@ -1,11 +1,11 @@
 ---
 id: TASK-072
 title: 'Офлайн: запись, отклонённая сервером при отправке из очереди, пропадает молча'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-03T15:12:45Z'
-updated_date: '2026-12-03T18:44:58Z'
+updated_date: '2026-12-03T18:45:03Z'
 labels:
   - web
   - offline
