@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T19:36:02Z'
-updated_date: '2026-12-03T19:42:34Z'
+updated_date: '2026-12-03T19:43:16Z'
 labels:
   - ui
   - a11y
@@ -48,4 +48,6 @@ ordinal: 78000
 RED: packages/ui/test/alert-dialog.test.ts — 10 тестов «44 px под пальцем» (Action и Cancel × размеры unset/xs/sm/default/lg) красные из-за отсутствия pointer-coarse:min-h-11; 10 тестов «под мышью высота прежняя» зелёные как страж критерия #2. RED в браузере: стенд с CSS приложения (Vite :5182, Playwright, iPhone 13, pointer: coarse) — обе кнопки 32 px.
 GREEN: pointer-coarse:min-h-11 в cn() AlertDialogAction и AlertDialogCancel (тот же приём, что SegmentedControl/CurrencySwitch: utility-слой, мышь не задевает). Тест 20/20; в браузере телефон 288×44 у обеих кнопок, широкий экран 1280×800 без касания — кнопки 32 px, диалог 384×145, как до правки.
 Мутации по одной цели: убрать класс у Action → 5 красных только у Action; у Cancel → 5 только у Cancel; безусловный min-h-11 у Action → 10 красных (страж мыши срабатывает); безусловный h-11 у Cancel → 5 красных. Файлы восстановлены байт в байт (cmp).
+
+ux-patterns: pattern_advisor → Modal; get_pattern(modal: Best Practices, Accessibility, Anti-Patterns) — кнопки в подвале, явные «подтвердить» и «отменить», ловушка фокуса, Escape, возврат фокуса. На стенде фокус при открытии встаёт на «Отмену» — безопасный выбор для удаления; раскладка подвала не менялась, поэтому принимать из паттерна было нечего. review_code по AlertDialogAction и использованию в GoalPage — 0 замечаний. check_accessibility по отрендеренной разметке — одно срабатывание «нет role=dialog»: ложное, у диалога role=alertdialog (APG для подтверждений, подвид dialog); остальная страница у reka закрыта aria-hidden, отдельного aria-modal в разметке нет — не трогал, вне задачи. Между кнопками на телефоне 8 px, обе 288×44.
 <!-- SECTION:NOTES:END -->
