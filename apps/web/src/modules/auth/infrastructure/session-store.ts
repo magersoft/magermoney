@@ -55,5 +55,15 @@ export const useSessionStore = defineStore('session', () => {
     return started;
   };
 
-  return { user, ready, init };
+  /**
+   * Takes the session as the device holds it when it is not the person this
+   * tab follows: someone else, or nobody. The SDK says the same with an event,
+   * but a tab frozen in the background hears it late, and by then a write may
+   * be on its way with the new person's token (ADR 0014).
+   */
+  const follow = (u: { id: string; email?: string | undefined } | null): void => {
+    if ((u?.id ?? null) !== (user.value?.id ?? null)) adopt(u);
+  };
+
+  return { user, ready, init, follow };
 });

@@ -27,7 +27,16 @@ export class SessionMutationCache extends MutationCache {
     return this;
   }
 
+  /**
+   * A write the cache no longer holds never runs again, so it never settles
+   * either. The cache drops a write while it may still be retrying: at sign-out,
+   * and when someone else signs in (`claimCache`). Run again, it would fail
+   * under the next person and its rollback would put the previous person's
+   * snapshot into their cache. Paused, it is simply let go.
+   */
   override canRun(mutation: Mutation<unknown, unknown, unknown, unknown>): boolean {
-    return this.#isSignedIn() && super.canRun(mutation);
+    return (
+      this.#isSignedIn() && this.getAll().some((m) => m === mutation) && super.canRun(mutation)
+    );
   }
 }

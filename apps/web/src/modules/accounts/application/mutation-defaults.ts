@@ -6,7 +6,7 @@ import type {
   UpdateAccountInput,
   UpdateBalanceInput,
 } from '@magermoney/contracts';
-import type { ApiClient } from '@/shared/api/client';
+import { sendAs, type ApiClient } from '@/shared/api/client';
 import {
   assertOwner,
   ForeignWriteError,
@@ -110,13 +110,14 @@ export function registerAccountMutations(
   client: ApiClient,
   signedInId: () => string | null = () => null,
 ): void {
-  const api = accountsApi(client);
+  /** Each write goes only with a token issued to the account that made it. */
+  const apiAs = (ownerId: string | null) => accountsApi(sendAs(client, ownerId));
 
   queryClient.setMutationDefaults(UPDATE_ACCOUNT_KEY, {
     ...PARKED_OFFLINE,
     mutationFn: ({ ownerId, id, input }: UpdateAccountVars): Promise<AccountDto> => {
       assertOwner(ownerId, signedInId());
-      return api.update(id, input);
+      return apiAs(ownerId).update(id, input);
     },
     /*
      * The edit shows on every card at once — the stack, the strip, the account's
@@ -176,7 +177,7 @@ export function registerAccountMutations(
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, entryId, input }: EditBalanceVars): Promise<BalanceEntryDto> => {
       assertOwner(ownerId, signedInId());
-      return api.editBalance(entryId, input);
+      return apiAs(ownerId).editBalance(entryId, input);
     },
     /*
      * The corrected number shows in the journal and, since only the newest
@@ -216,7 +217,7 @@ export function registerAccountMutations(
     scope: JOURNAL_SCOPE,
     mutationFn: ({ ownerId, entryId }: DeleteBalanceVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
-      return goneIsDone(() => api.deleteBalance(entryId));
+      return goneIsDone(() => apiAs(ownerId).deleteBalance(entryId));
     },
     /*
      * The entry leaves the journal, and the account falls back to the entry
@@ -253,7 +254,7 @@ export function registerAccountMutations(
       idempotencyKey,
     }: RecordBalanceVars): Promise<BalanceEntryDto> => {
       assertOwner(ownerId, signedInId());
-      return api.recordBalance(id, input, idempotencyKey);
+      return apiAs(ownerId).recordBalance(id, input, idempotencyKey);
     },
     // The new number is shown before the POST answers and taken back if it
     // fails. A backdated entry does not touch the shown balance: the server
