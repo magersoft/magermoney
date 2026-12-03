@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-03T14:58:17Z'
-updated_date: '2026-12-03T15:05:27Z'
+updated_date: '2026-12-03T15:05:28Z'
 labels:
   - ui
   - a11y
@@ -67,3 +67,15 @@ AlertDialogContent чист: во всех 8 вызовах есть AlertDialog
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+QuickActionSheet теперь связывает описание с диалогом. Причина: reka-ui (DialogContentImpl) ставит aria-describedby = id своего описания и затем сливает переданные attrs поверх, а наш биндинг всегда передавал ключ — undefined с описанием затирал id, '' без описания давал пустой атрибут. Теперь с description ключ не передаётся и остаётся id reka, без description передаётся undefined (документированный в reka отказ): атрибута нет, предупреждения нет.
+
+Коммит a311115 fix(ui): describe the quick-action sheet to screen readers — QuickActionSheet.vue (биндинг + комментарий) и два теста в packages/ui/test/quick-action.test.ts.
+
+Проверка: оба теста падали до фикса по нужной причине (null / пустой атрибут); после — зелёные; мутации: ключ не передаётся никогда → тест без описания краснеет на console.warn от reka (позитивный контроль), undefined всегда → краснеет тест с описанием. bun run lint, typecheck, test по монорепо — exit 0 (ui 364, web 539, api 300, domain 132, contracts 52).
+
+На будущее (комментарий в задаче, не чинил): ManualRateSheet и PeriodSheet оставляют висящий aria-describedby и вызывают предупреждение reka; у SheetContent sr-only «Close» по-английски; SheetFallback при загрузке передаёт пустой aria-describedby.
+<!-- SECTION:FINAL_SUMMARY:END -->
