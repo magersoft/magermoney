@@ -24,9 +24,9 @@ ordinal: 69000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 У ManualRateSheet, PeriodSheet и SheetFallback нет висящего или пустого aria-describedby, reka-ui не предупреждает
-- [ ] #2 Подпись кнопки закрытия шита переводится вместе с интерфейсом
-- [ ] #3 Тесты проверяют атрибуты и подпись
+- [x] #1 У ManualRateSheet, PeriodSheet и SheetFallback нет висящего или пустого aria-describedby, reka-ui не предупреждает
+- [x] #2 Подпись кнопки закрытия шита переводится вместе с интерфейсом
+- [x] #3 Тесты проверяют атрибуты и подпись
 <!-- AC:END -->
 
 ## Implementation Plan
