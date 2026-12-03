@@ -21,6 +21,7 @@ const callbackUrl = (redirect?: string): string => {
 export interface Session {
   user: Ref<SessionUser | null>;
   ready: Ref<boolean>;
+  lapsed: Ref<boolean>;
   /**
    * Settles once the stored session has been read, whatever the answer. The
    * guard awaits it before it decides; every later call is the same settled
@@ -40,11 +41,12 @@ export interface Session {
  */
 export function useSession(): Session {
   const store = useSessionStore();
-  const { user, ready } = storeToRefs(store);
+  const { user, ready, lapsed } = storeToRefs(store);
 
   return {
     user,
     ready,
+    lapsed,
     whenReady: () => store.init(),
     signInWithGoogle: async (redirect?: string) => {
       const { error } = await supabase().auth.signInWithOAuth({
@@ -61,7 +63,8 @@ export function useSession(): Session {
       return error ? err(error) : ok(undefined);
     },
     signOut: async () => {
-      await supabase().auth.signOut();
+      // Theirs, so not a lapse: nobody is sent to sign-in with an explanation they do not need.
+      await store.endedByPerson(() => supabase().auth.signOut());
       // Nothing the previous account fetched may survive into the next one on
       // this device, here or in any other open tab. Only this path clears: a
       // session that lapsed without the person signing out leaves the writes

@@ -28,12 +28,36 @@ describe('authGuard', () => {
         {
           path: '/sign-in',
           fullPath: '/sign-in',
+          query: {},
           meta: { public: true },
           name: 'sign-in',
         } as never,
         {} as never,
       ),
-    ).resolves.toEqual({ path: '/' });
+    ).resolves.toBe('/');
+  });
+
+  /*
+   * A tab left on sign-in after the session lapsed carries where the person
+   * was. Signed in elsewhere meanwhile, a reload of it is the way back.
+   */
+  it('sends a signed-in person on sign-in back where the redirect says', async () => {
+    const signIn = (redirect: string) =>
+      mk({ id: 'u' })(
+        {
+          path: '/sign-in',
+          fullPath: `/sign-in?redirect=${encodeURIComponent(redirect)}`,
+          query: { redirect },
+          meta: { public: true },
+          name: 'sign-in',
+        } as never,
+        {} as never,
+      );
+
+    // A string, not `{ path }`: the router reads a query only out of a whole address.
+    await expect(signIn('/accounts?view=all')).resolves.toBe('/accounts?view=all');
+    // Only a path inside the app: anything else is the home screen.
+    await expect(signIn('//evil.test')).resolves.toBe('/');
   });
 
   /*

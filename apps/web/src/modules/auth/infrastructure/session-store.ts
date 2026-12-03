@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import type { SessionUser } from '../domain/session';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 import { onSignOutElsewhere } from './sign-out-channel';
@@ -13,6 +13,40 @@ import { supabase } from './supabase';
 export const useSessionStore = defineStore('session', () => {
   const user = ref<SessionUser | null>(null);
   const ready = ref(false);
+  /**
+   * Whether the session ended without the person signing out in this tab: it
+   * ran out, was revoked on another device, or this tab found it gone when it
+   * asked for a token. The sign-in screen says so, and the router takes the
+   * person there (`followSession`). Read off `user` itself rather than off the
+   * SDK's event, so any way the person goes missing counts. Cleared when
+   * someone signs in, and when another tab says the person signed out there.
+   */
+  const lapsed = ref(false);
+  let signingOut = false;
+
+  watch(
+    user,
+    (now, before) => {
+      if (now) lapsed.value = false;
+      else if (before && !signingOut) lapsed.value = true;
+    },
+    // As the session changes, before the router or a screen reacts to it.
+    { flush: 'sync' },
+  );
+
+  /**
+   * Runs the person's own sign-out, so the end of the session it causes is
+   * not taken for a lapse. The SDK clears the session inside `end`, so the
+   * mark has to be up before it starts.
+   */
+  const endedByPerson = async <T>(end: () => Promise<T>): Promise<T> => {
+    signingOut = true;
+    try {
+      return await end();
+    } finally {
+      signingOut = false;
+    }
+  };
 
   const adopt = (u: { id: string; email?: string | undefined } | null | undefined): void => {
     user.value = u ? { id: u.id, email: u.email ?? null } : null;
@@ -45,7 +79,11 @@ export const useSessionStore = defineStore('session', () => {
         supabase().auth.onAuthStateChange((_event, session) => {
           adopt(session?.user);
         });
-        onSignOutElsewhere(() => void clearClientCaches());
+        // The person signed out there: the end this tab already heard was theirs, not a lapse.
+        onSignOutElsewhere(() => {
+          lapsed.value = false;
+          void clearClientCaches();
+        });
       } catch (error) {
         console.error('Could not restore the session; starting signed out', error);
         adopt(null);
@@ -55,5 +93,5 @@ export const useSessionStore = defineStore('session', () => {
     return started;
   };
 
-  return { user, ready, init };
+  return { user, ready, lapsed, init, endedByPerson };
 });

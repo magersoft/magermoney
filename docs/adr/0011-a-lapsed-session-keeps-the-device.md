@@ -80,7 +80,7 @@ Added during the work, not by the owner:
   refused writes, besides the cache age limit (`PERSIST_MAX_AGE`), which still
   drops a write left longer than that.
 - A screen left open as the session lapses can save into a held write that
-  waits until someone signs in. The app does not yet send the person to the
-  sign-in screen when the session lapses.
+  waits until someone signs in. The app now sends the person to sign-in when
+  the session lapses, and back afterwards (ADR 0015).
 - Tabs share one IndexedDB copy, and the last one to write it wins; the owner
   stamp is stored with the data it vouches for, so the two cannot drift apart.

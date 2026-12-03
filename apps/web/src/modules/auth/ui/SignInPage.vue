@@ -11,12 +11,22 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { Button, Input } from '@magermoney/ui';
+import { useParkedWrites } from '../application/use-parked-writes';
 import { useSession } from '../application/use-session';
 import { safeRedirect } from '../domain/redirect';
 
 const { t } = useI18n();
 const route = useRoute();
 const session = useSession();
+
+/*
+ * After a lapse the person did not choose to be here, so the page says why,
+ * and that signing in brings them back. The writes waiting on the device are
+ * said whenever there are any, lapse or cold start: they are the reason to
+ * sign in to the same account rather than another, which would drop them.
+ */
+const lapsed = session.lapsed;
+const parked = useParkedWrites();
 
 /** Where the guard wanted to go. It rides along so the round trip ends there. */
 const redirect = computed(() => safeRedirect(route.query.redirect));
@@ -60,10 +70,26 @@ async function google(): Promise<void> {
       {{ t('app.name') }}
     </p>
     <h1 class="mt-3 text-[32px] font-semibold leading-[1.1] tracking-[-0.01em]">
-      {{ t('auth.signIn.title') }}
+      {{ lapsed ? t('auth.signIn.lapsedTitle') : t('auth.signIn.title') }}
     </h1>
     <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
-      {{ t('auth.signIn.subtitle') }}
+      {{ lapsed ? t('auth.signIn.lapsedSubtitle') : t('auth.signIn.subtitle') }}
+    </p>
+    <!--
+      A note in the margin, not an alert: nothing went wrong with these writes.
+      No colour of its own, so the one accent stays on the way in.
+    -->
+    <p
+      v-if="parked > 0"
+      role="status"
+      data-testid="parked"
+      class="mt-6 border-s-2 border-border ps-3 text-sm leading-relaxed"
+    >
+      <span class="font-medium tabular-nums">{{
+        t('auth.signIn.parked', { n: parked }, parked)
+      }}</span>
+      <!-- The space is real text, so a screen reader does not run the two sentences together. -->
+      <span class="text-muted-foreground">{{ ` ${t('auth.signIn.parkedHint', parked)}` }}</span>
     </p>
 
     <template v-if="sent">
