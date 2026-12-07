@@ -77,12 +77,8 @@ The sum of Expenses marked essential: what must be paid no matter what.
 _Avoid_: Minimum
 
 **Budget**:
-A variable spending category (groceries, restaurants, taxi) with a monthly limit chosen by the user. Unlike an Expense, the actual amount is not known in advance.
+A variable spending category (groceries, restaurants, taxi) with a monthly limit chosen by the user. Unlike an Expense, the actual amount is not known in advance, and it is never recorded: what a month actually cost is its Outflows, one figure for the whole month (ADR 0019).
 _Avoid_: Allowance, envelope, category (on its own)
-
-**Spend**:
-The actual amount spent against one Budget in one month, entered once when the month is closed. One number per Budget per month, not per receipt.
-_Avoid_: Transaction, purchase, expense
 
 **Planned monthly outgo**:
 Sum of monthly-normalised Expenses plus sum of Budget limits.
@@ -95,16 +91,20 @@ Something being saved for: a target amount, a target date, a share of monthly sa
 _Avoid_: Category, savings category, bucket
 
 **Asset**:
-Something owned that has an estimated value but is not Money on an Account, e.g. a car. Has a history of valuations and may or may not count towards total capital. Never a Goal.
+Something owned that has an estimated value but is not Money on an Account, e.g. a car. Has a history of valuations and may or may not count towards total capital. Never a Goal, and never part of a Snapshot.
 _Avoid_: Purchase, property
 
+**Month close**:
+Fixing a Snapshot for the month just ended, done by hand once that month's money has arrived (usually after the 10th of the next month). A close made in December is November's. A closed month runs from the day after the previous close to the day of this one, so its Inflows and its capital change cover the same days.
+_Avoid_: Month end (the close is not on the last day), draft
+
 **Snapshot**:
-The balance of every Account and every Rate fixed at the end of a month, plus a comment. Totals in any Display currency are derived from it later. Created as a draft automatically, then confirmed by the user; immutable once confirmed.
-A legacy Snapshot (imported from the spreadsheet) holds only pre-summed totals and cannot be re-derived in other currencies.
+What a Month close fixes: the balance of every active Account, every Rate of that day, the month's Planned monthly outgo, and a comment. Taken by the server when the user closes the month; nothing is stored before that. Money on Accounts only, never Assets. Totals in any Display currency are derived from it later. Only the latest one can be retaken, within the calendar month it was taken.
+A legacy Snapshot (imported from the spreadsheet) holds only pre-summed totals in USD, EUR and RUB and cannot be re-derived in other currencies.
 _Avoid_: History row, month record
 
 **Saved**:
-For a month: Inflows minus Outflows. Excludes Revaluation, so market and FX noise never counts as saving.
+For a closed month: the change of capital minus Revaluation, i.e. each Account's balance change valued at the closing Rates. Equals Inflows minus Outflows. Excludes Revaluation, so market and FX noise never counts as saving.
 _Avoid_: Delta, change in capital (that is the whole difference between two Snapshots)
 
 **Revaluation**:
@@ -112,7 +112,7 @@ The part of a month's capital change caused only by Rates moving while balances 
 _Avoid_: FX, market, unrealised gain
 
 **Outflows**:
-The remainder of a month's capital change after Inflows and Revaluation: spending and purchases.
+The remainder of a month's capital change after Inflows and Revaluation (Inflows minus Saved): spending and purchases. One figure per month, set against the Planned monthly outgo frozen in its Snapshot; never split by Budget.
 _Avoid_: Expenses (those are the planned recurring obligations)
 
 ### On the device
@@ -127,4 +127,4 @@ _Avoid_: Failed write, error, conflict. A write that is merely waiting for a con
 The home screen: a read model assembled from Accounts, Income sources, Inflows, Expenses, Budgets and Rates (Goals from phase 4). Shows total capital, what is available until payday and per day, the month plan (net income − Planned monthly outgo = remainder), this month's Inflows against the expected net per source, and the payouts and charges of the next 30 days. Has no data of its own.
 
 **Savings analytics**:
-A read model over Snapshots and Inflows: monthly delta, averages, forecast.
+A read model over Snapshots and Inflows (the Итоги segment): per closed month Saved, Revaluation, Inflows and Outflows; for the year, Saved so far, the monthly average and a year-end forecast.

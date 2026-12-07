@@ -129,3 +129,30 @@ Brainstorm decisions (spec §1, `docs/superpowers/specs/2026-09-21-phase-4-goals
 7. An Account is linked from the Goal's screen, choosing among Accounts no Goal holds. The write is `PATCH /accounts/{id}` with `goalId`, so the `goals` module never writes another module's table.
 8. An Asset's current value is the last row of its valuation journal, never a column beside it (ADR 0002).
 9. `goals.monthly_share` and `goals.income_source_id` are dropped from the `schema.dbml` sketch: they encoded the share-based split that phase 3 decision #7 had already deferred.
+
+## Phase 5 (2026-12-05)
+
+Brainstorm decisions (spec §1, `docs/superpowers/specs/2026-12-05-phase-5-month-close-design.md`):
+
+1. The month close answers one question: how much was Saved in the month just ended, plus or minus.
+2. Saved excludes Revaluation. Rate and crypto price moves get their own line ("курсы и крипта") beside the change of capital.
+3. There is no Spend. Nothing is typed per Budget: the app works out the month's Outflows as one figure and sets them against Planned monthly outgo; a comment explains the month. Budgets stay limits.
+4. The owner keeps their routine: once the month's money has arrived (usually by the 10th of the next month), update every balance, then close the month.
+5. No cron. The owner closes the month by hand and the server takes the Snapshot at that moment; before it, the app shows a live preview and stores nothing.
+6. A closed month spans the time between two closes, not the calendar month, so the capital change and the Inflows cover the same days.
+7. A close made in December is November's result: a month is named after the month just ended.
+8. Proposed during the brainstorm, not objected to: a closed month can be retaken with a required comment (only the latest, only within the calendar month of its close); only Money on Accounts enters a close, never Assets, as in the spreadsheet's totals; the spreadsheet's history becomes legacy months, and the first month closed in the app has no rates line; Home gets a close reminder and a "Saved in <month>" tile in place of "Planned"; the close is two steps (balances, then the result); Итоги is the third segment of the Goals tab; a Budget shows its limit only; "Received" converts each Inflow at the rate of its day.
+9. Итоги shows a summary (saved so far this year, monthly average, year-end forecast by fact), a bar per month and the list of months with comments. No yearly table, no income since 2015.
+10. The yearly history's monthly income is not imported; its yearly rates already were.
+11. The iPhone wrapper (Capacitor: Face ID, widgets, TestFlight) is a separate phase after phase 5.
+12. Until phase 5 ships, the owner keeps writing months into the spreadsheet. The import takes every month written there (with the day the last row was written, so the first window in the app starts the next day), and the first month closed in the app is the one after it.
+13. Legacy months and the cut-over month have Saved that includes rate moves. Итоги counts them together with the rest, hatches their bars and footnotes the summary with their count. Excluding them from the summary was declined: the transition year's forecast would rest on one or two months.
+14. Built as recommended: the server freezes the Snapshot at close (balances, rates and the month's Planned monthly outgo); past rates come from a new rates-for-a-period request; legacy rows are Snapshots of kind `legacy` with three typed totals.
+
+Superseded by these decisions (ADR 0019):
+
+- #10 (cron drafts a Snapshot, user confirms) and the Snapshot part of #22 (Vercel Cron for snapshot drafts): replaced by decisions 5 and 14. Both cron slots stay with rates.
+- #14 (one Spend per Budget per month): replaced by decision 3. ADR 0002's consequence about Spends is amended accordingly.
+- #23, the line "История по годам → monthly Inflows from a Legacy source": replaced by decision 10. The rest of #23 stands; "История накоплений → legacy Snapshots" is now the `history` kind of the import.
+- The phase 3 spec's promise that `DELETE /budgets/{id}` gets 409 `budget_has_spends` in phase 5: dropped. Nothing refers to a Budget, so the delete stays unconditional, and a closed month keeps its plan figure because the close freezes it.
+- #1, "Capacitor wrapper possible later": now a phase of its own (decision 11).
