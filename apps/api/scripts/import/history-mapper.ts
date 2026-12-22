@@ -8,7 +8,7 @@ import {
 } from '@magermoney/domain';
 import { ImportError } from './accounts-mapper.js';
 import { cellOf, findBlock } from './block.js';
-import { parseRuMonth, parseRuNumber } from './numbers.js';
+import { parseRuMonth, readAmount } from './numbers.js';
 
 /** One month of «История накоплений»: what becomes a legacy Snapshot. */
 export interface MappedLegacyMonth {
@@ -23,13 +23,6 @@ const MONTH = 'Месяц/Год';
 const COMMENT = 'Комментарий';
 /** `snapshots.comment` keeps at most this many characters. */
 const COMMENT_LIMIT = 500;
-/**
- * What the sheet's amount cells look like: "-$1 259,80", "€9 100,50",
- * "450 000,00 ₽". `parseRuNumber` alone drops every other character, so a
- * sheet error such as "#DIV/0!" would read as 0 and stay a total for good.
- */
-const SHEET_AMOUNT = /^(?:-?[$€]?|[$€]-)\d{1,3}(?:\s?\d{3})*(?:,\d+)?(?:\s?₽)?$/u;
-
 /**
  * The «История накоплений» block: a header row starting with «Месяц/Год»,
  * then a row per month, oldest first. Only the month, the three totals and
@@ -87,11 +80,10 @@ export function mapHistory(
     const rowProblems: string[] = [];
     const totals: MappedLegacyMonth['totals'] = [];
     for (const currency of LEGACY_CURRENCIES) {
-      const raw = cellOf(block, row, currency);
-      const amount = SHEET_AMOUNT.test(raw) ? parseRuNumber(raw) : null;
-      if (amount === null)
-        rowProblems.push(`${currency} ${raw === '' ? 'is empty' : 'is not an amount'}`);
-      else totals.push({ currency, amount });
+      const amount = readAmount(cellOf(block, row, currency));
+      if (amount.isErr()) rowProblems.push(`${currency} is not an amount`);
+      else if (amount.value === null) rowProblems.push(`${currency} is empty`);
+      else totals.push({ currency, amount: amount.value });
     }
     const comment = cellOf(block, row, COMMENT);
     // Postgres counts characters, not UTF-16 units.

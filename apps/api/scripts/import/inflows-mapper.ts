@@ -5,10 +5,11 @@ import { cellOf, findBlock } from './block.js';
 import type { MappedIncomeSource } from './income-mapper.js';
 import { ByName, nameKey, sourceNameClash } from './names.js';
 import { isWhole, type NativeOptions } from './native-currency.js';
-import { parseRuDate, parseRuNumber } from './numbers.js';
+import { parseRuDate, readRowAmounts } from './numbers.js';
 
 const D = Decimal.clone({ precision: 40 });
 const SIG = 10;
+const AMOUNT_COLUMNS = ['USD/RUB', 'RUB', 'USD'] as const;
 
 export interface MappedInflow {
   /**
@@ -97,13 +98,20 @@ export function mapInflows(
       problems.push(`Row ${i + 1}: needs a DD.MM.YYYY date and a source`);
       continue;
     }
+    // Every amount cell of the row counts, the one a source does not use included:
+    // the currency guess reads both RUB and USD.
+    const amounts = readRowAmounts(i + 1, AMOUNT_COLUMNS, (c) => cellOf(block, row, c));
+    if (amounts.isErr()) {
+      problems.push(amounts.error);
+      continue;
+    }
     raw.push({
       line: i + 1,
       source,
       receivedOn,
-      usdRub: parseRuNumber(cellOf(block, row, 'USD/RUB')),
-      rub: parseRuNumber(cellOf(block, row, 'RUB')),
-      usd: parseRuNumber(cellOf(block, row, 'USD')),
+      usdRub: amounts.value['USD/RUB'],
+      rub: amounts.value.RUB,
+      usd: amounts.value.USD,
     });
   }
 
