@@ -68,7 +68,11 @@ export const updateBudget =
     return row ? ok(toBudgetDto(row)) : err(new NotFoundError('budget'));
   };
 
-/** No spends exist before phase 5, so nothing can refer to a budget yet. */
+/**
+ * Unconditional, because nothing refers to a budget: it is a limit, the app
+ * records no spending against it (ADR 0019), and a closed month freezes its
+ * planned outgo as a figure of its own rather than pointing at budgets.
+ */
 export const deleteBudget =
   (deps: BudgetDeps) =>
   async (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
