@@ -1,9 +1,11 @@
 ---
 id: TASK-102
 title: 'Итоги: сегмент накоплений, экран месяца и плитка «Отложено» на Главной'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T08:58:14Z'
+updated_date: '2026-12-22T11:47:05Z'
 labels:
   - phase-5
   - web
