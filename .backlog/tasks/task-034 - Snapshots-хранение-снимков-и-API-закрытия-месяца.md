@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-22T09:55:34Z'
+updated_date: '2026-12-22T09:59:35Z'
 labels:
   - phase-5
   - api
@@ -47,3 +47,16 @@ ordinal: 32000
 - [ ] #7 Чужие снимки нельзя ни прочитать, ни переснять; запросы фильтруют по userId, RLS закрыт интеграционными тестами
 - [ ] #8 bun run lint, bun run typecheck и bun run test проходят; интеграционные тесты API прогнаны на своей базе, а не на общей
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Шаги плана фазы 5, задачи 10–14, по порядку; каждый шаг — TDD (сначала падающий тест по правильной причине) и свой коммит через /git-commit.
+
+1. Задача 10 (домен + контракты). packages/domain/src/snapshot.ts: monthPlannedOutgoUsd (monthPlan с today = lastDayOf(month), display USD; null, если ничего не активно; ошибка RateMissingError, если что-то из плана нечем оценить — молча выкидывать нельзя) и previewSnapshot (только неархивные счета, takenOn = today, все курсы датированы today). packages/contracts/src/snapshot.ts: SnapshotDtoSchema, CloseMonthInputSchema, RetakeInputSchema (+ MonthKeySchema). Тесты домена (100 % покрытия) и контрактов.
+2. Задача 11 (БД). Миграция 20261222000027_snapshots.sql: snapshot_kind, snapshots, snapshot_balances, snapshot_rates, snapshot_totals с user_id + RLS, unique (user_id, month), проверки из спеки §4, account_id on delete no action, index (account_id), totals только USD/EUR/RUB. Свою базу t034 восстанавливаю из pg_dump --schema-only базы postgres (+ данные currencies), применяю миграцию только к t034. Интеграционные тесты (RLS через set role authenticated + jwt claims, ограничения, каскад, FK) гоняю на t034. migration-reviewer до коммита. docs/db/schema.dbml: четыре таблицы, snapshot_kind, без spends и без «draft by cron».
+3. Задача 12 (API list + close). Модуль apps/api/src/modules/snapshots (application/{snapshot-repository,dto,snapshots,close}, infrastructure/{memory,pg}-snapshot-repository, http/routes). POST /snapshots через createOnce; внутри одного deps.uow: блокировка владельца, проверка месяца тем же closableMonth (уже закрытый → month_already_closed, иначе month_not_closable), блокировка активных счетов, курсы дня через pickRatesOn, план через monthPlannedOutgoUsd, previewSnapshot, insertClosed (on conflict do nothing → month_already_closed), без активных счетов → no_accounts. GET /snapshots. Repos.snapshots в app.ts, pg-unit-of-work, test helpers. Тесты на memoryUnitOfWork с фиксированными часами, money-invariants.
+4. Задача 13 (retake). POST /snapshots/{id}/retake: только последний, только closed, только в календарный месяц takenOn, непустой комментарий; заменяет остатки, курсы, план, takenOn и комментарий в одном deps.uow; иначе 409 snapshot_not_retakeable, чужой id → 404. money-invariants.
+5. Задача 14 (удаление счёта). delete-account: исход has_snapshots → 409 account_in_snapshot (pg-проверка snapshot_balances под той же блокировкой). Web: ключ ошибки в error-messages.ts и в обеих локалях (/humanize-text), тест экрана счёта; ux-patterns по паттерну отказа в удалении.
+6. Сдача: lint/typecheck/test целиком, интеграционные на t034, удалить t034, остановить свои процессы, финализация задачи, письмо координатору.
+<!-- SECTION:PLAN:END -->
