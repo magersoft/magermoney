@@ -1,20 +1,20 @@
 <script setup lang="ts">
 /**
- * The Budgets segment of the Plan screen, on the reference's budget layout
- * (slide 16): the month's budget as a ring, and under it the categories, each
- * with its own bar and the pair it is measured by.
+ * The Budgets segment of the Plan screen: the month's limits as a ring split by
+ * category, with their total in the middle, and under it the categories, each
+ * with its name and its monthly limit.
  *
- * What is missing is the half that matters, and the screen says so rather than
- * implying it. A Spend — what a category actually cost — is entered once, when
- * the month is closed (CONTEXT.md), and that arrives in phase 5. Until then
- * every bar stands at zero and a line under the list states why, so a full row
- * of empty bars reads as "nothing counted yet" and not as "nothing spent".
- * When Spends exist, they replace the zero here and everything else — the bar,
- * the red past the limit, the ring — already works.
+ * A budget is a limit and nothing more. The app keeps no record of what a
+ * category actually cost (ADR 0019), so nothing here is measured against the
+ * limit: no bar, no "spent of", no promise of a figure that arrives later. The
+ * ring answers the one question the limits can: which categories the month's
+ * allowance is spread across, and how unevenly.
  *
  * A budget may be kept in a currency that is not the base one, so each row
- * carries its own; the subtotal is the one converted figure and therefore the
- * one that needs the footnote saying at which rates and for which day.
+ * carries its own; the ring, its legend and the subtotal are converted figures
+ * and therefore the ones that need the footnote saying at which rates and for
+ * which day. A budget the rates cannot price is named under the total, never
+ * drawn as an empty slice.
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -24,7 +24,6 @@ import type { Budget } from '@magermoney/domain';
 import {
   AmountLockup,
   Button,
-  CategoryRow,
   DonutChart,
   RouteError,
   RowGroup,
@@ -32,6 +31,7 @@ import {
   TransactionRow,
   listStagger,
   type AmountLocale,
+  type DonutSegment,
 } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
@@ -39,15 +39,14 @@ import { formatDay, formatMonth, type DateLocale } from '@/shared/dates/format';
 import { summariseBudgets } from '../application/budget-summary';
 import { useBudgets } from '../application/use-budgets';
 
-/** No Spends before phase 5: every figure that would be one is this. */
-const NOTHING_SPENT = '0';
-
 const { t, locale } = useI18n();
 const { dtos, isLoading, isError, refetch } = useBudgets();
 const rates = useRates();
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 const showEnded = ref(false);
+/** The slice picked in the legend, singled out in the ring until picked again. */
+const picked = ref<string | null>(null);
 
 const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
@@ -65,6 +64,20 @@ const unconvertibleNames = computed(() => model.value?.unconvertible.map((b) => 
 /** Only rendered while open: a collapsed list must not answer a row query. */
 const endedShown = computed(() => (showEnded.value ? (model.value?.ended ?? []) : []));
 const limit = (b: Budget) => b.monthlyLimit.toString();
+
+/** The float is for drawing only; the legend prints the exact decimal (ADR 0001). */
+const segments = computed<DonutSegment[]>(() =>
+  (model.value?.slices ?? []).map(({ budget: b, limit: converted }) => ({
+    id: b.id,
+    label: b.name,
+    value: converted.amount.toNumber(),
+    amount: converted.toString(),
+    emoji: b.icon ?? undefined,
+  })),
+);
+const pickSlice = (id: string | null) => {
+  picked.value = id;
+};
 </script>
 
 <template>
@@ -107,50 +120,45 @@ const limit = (b: Budget) => b.monthlyLimit.toString();
     <template v-else>
       <div class="bg-surface shadow-card rounded-xl p-4">
         <DonutChart
-          mode="progress"
           data-testid="budgets-donut"
           :label="t('budgets.monthly')"
           :amount="model.total.toString()"
           :code="model.total.currency.code"
           :scale="model.total.currency.scale"
           :locale="amountLocale"
-          :value="0"
-          :max="model.total.amount.toNumber()"
+          :segments="segments"
           :period="monthLabel"
-          :caption="
-            t('budgets.spentOf', { spent: NOTHING_SPENT, limit: model.total.round().toString() })
-          "
           :empty-label="t('budgets.noLimits')"
+          :active-id="picked"
+          :legend-label="t('budgets.byCategory')"
+          @update:active-id="pickSlice"
         />
-        <p class="text-muted-foreground mt-3 text-center text-xs" data-testid="budgets-spend-note">
-          {{ t('budgets.spendNote') }}
-        </p>
       </div>
 
       <RowGroup :aria-label="t('budgets.categories')">
         <Motion
           v-for="(b, i) in model.active"
           :key="b.id"
-          tag="li"
+          as="li"
           v-bind="listStagger(i)"
           class="min-w-0"
         >
-          <CategoryRow
+          <TransactionRow
             :as="RouterLink"
             :href="`/plan/budgets/${b.id}/edit`"
-            :name="b.name"
-            :emoji="b.icon ?? undefined"
-            :spent="NOTHING_SPENT"
-            :limit="limit(b)"
-            :spent-value="0"
-            :limit-value="b.monthlyLimit.amount.toNumber()"
+            :title="b.name"
+            :amount="limit(b)"
             :code="b.monthlyLimit.currency.code"
-            :base-code="current"
             :scale="b.monthlyLimit.currency.scale"
             :locale="amountLocale"
-            :over-label="t('budgets.over')"
+            :show-code="b.monthlyLimit.currency.code !== current"
             :data-testid="`budget-row-${b.id}`"
-          />
+          >
+            <!-- Hidden at the slot, not inside it: the row lays out around what it is handed. -->
+            <template v-if="b.icon" #icon>
+              {{ b.icon }}
+            </template>
+          </TransactionRow>
         </Motion>
       </RowGroup>
 

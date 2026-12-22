@@ -373,10 +373,8 @@
     "unconvertible": "No rate for: {names}. Left out of the total.",
     "monthly": "This month's budget",
     "categories": "Budget categories",
-    "spentOf": "{spent} spent of {limit}",
-    "spendNote": "The real figure arrives when you close the month. Until then it is all zero.",
+    "byCategory": "Limits by category",
     "noLimits": "No limits yet",
-    "over": "Over the limit",
     "rateDate": "Rates for {date}",
     "endedOn": "Ended {date}",
     "palette": {

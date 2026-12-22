@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CurrencyRegistry, Decimal, RateTable } from '@magermoney/domain';
+import { CurrencyRegistry, Decimal, Money, RateTable } from '@magermoney/domain';
 import type { BudgetDto } from '@magermoney/contracts';
 import { summariseBudgets } from '../src/modules/budgets/application/budget-summary.js';
 
@@ -49,6 +49,31 @@ describe('summariseBudgets', () => {
     expect(s.active.map((x) => x.id)).toEqual(['later']);
     expect(s.ended).toEqual([]);
     expect(s.total.round().toString()).toBe('1200');
+  });
+
+  it('slices the month by category: converted limits, largest first, adding up to the total', () => {
+    const s = summariseBudgets(
+      [
+        b({ id: 'taxi', name: 'Taxi', monthlyLimit: '50', currency: 'USD' }),
+        b({ id: 'food', name: 'Food', monthlyLimit: '1000', currency: 'EUR' }),
+        b({ id: 'gifts', name: 'Gifts', monthlyLimit: '50', currency: 'USD' }),
+        b({ id: 'coin', name: 'Coin', currency: 'BTC' }),
+        b({ id: 'old', activeTo: '2026-02-01' }),
+      ],
+      table,
+      reg,
+      'USD',
+      '2026-09-17',
+    )!;
+    /* A tie goes by name, so the ring does not reshuffle between two renders. */
+    expect(s.slices.map((x) => x.budget.id)).toEqual(['food', 'gifts', 'taxi']);
+    expect(s.slices.map((x) => x.limit.toString())).toEqual(['1200', '50', '50']);
+    expect(s.slices.every((x) => x.limit.currency.code === 'USD')).toBe(true);
+    const sum = s.slices.reduce(
+      (acc, x) => acc.add(x.limit)._unsafeUnwrap(),
+      Money.zero(s.total.currency),
+    );
+    expect(sum.compare(s.total)._unsafeUnwrap()).toBe(0);
   });
 
   it('lists unconvertible budgets and is undefined without rates', () => {
