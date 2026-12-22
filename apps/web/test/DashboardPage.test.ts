@@ -11,7 +11,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
-import { septemberLegacy } from './fixtures/snapshots.js';
+import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -246,6 +246,7 @@ function mountPage(
       { path: '/plan/income/:id', name: 'income-source', component: blank },
       { path: '/settings/rates', name: 'rates', component: blank },
       { path: '/close', name: 'close-month', component: blank },
+      { path: '/goals', name: 'savings', component: blank },
     ],
   });
   return mount(DashboardPage, {
@@ -478,6 +479,91 @@ describe('DashboardPage', () => {
     expect(income.get('[data-slot="stat-tile-delta"]').attributes('data-tone')).toBe('good');
     expect(income.get('[data-slot="stat-tile-delta"]').text()).toContain('50');
     expect(norm(w.get('[data-testid="dash-stat-outgo"]').text())).toContain('1 200,00');
+    expect(w.find('[data-testid="dash-stat-saved"]').exists()).toBe(false);
+  });
+
+  describe('once months are closed', () => {
+    /** A month from the sheet holding only a USD total that matters here. */
+    const sheetMonth = (month: string, usd: string, n: number) => ({
+      ...septemberLegacy,
+      id: `c000000${n}-0000-4000-8000-000000000000`,
+      month,
+      takenOn: null,
+      comment: null,
+      totals: [
+        { currency: 'USD', amount: usd },
+        { currency: 'EUR', amount: '0' },
+        { currency: 'RUB', amount: '0' },
+      ],
+    });
+
+    it('turns the second tile into what was put aside last, against the month before, leading to Итоги', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [inflowDto],
+        expenses: [expenseDto],
+        snapshots: [
+          sheetMonth('2026-06', '8000', 1),
+          sheetMonth('2026-07', '9000', 2),
+          sheetMonth('2026-08', '9500', 3),
+        ],
+      });
+      await flushPromises();
+      const tile = w.get('[data-testid="dash-stat-saved"]');
+      expect(tile.get('[data-slot="stat-tile-label"]').text()).toBe('Отложено в августе');
+      expect(norm(tile.text())).toContain('500,00');
+      // 500 after July's 1000: half as much, and putting aside less is not good news.
+      expect(tile.get('[data-slot="stat-tile-delta"]').attributes('data-tone')).toBe('bad');
+      expect(tile.attributes('href')).toBe('/goals?tab=results');
+      expect(w.find('[data-testid="dash-stat-outgo"]').exists()).toBe(false);
+      // The plan's outgo is still on the ring above the tiles.
+      const donut = w.get('[data-testid="dash-plan-donut"]');
+      expect(norm(donut.get('[data-slot="donut-caption"]').text())).toContain('1 200');
+    });
+
+    it('says when the month it shows leaves accounts out for want of a frozen rate', async () => {
+      const july = {
+        ...octoberClosed,
+        id: 'c0000004-0000-4000-8000-000000000000',
+        month: '2026-07',
+        takenOn: '2026-08-05',
+      };
+      const august = {
+        ...july,
+        id: 'c0000005-0000-4000-8000-000000000000',
+        month: '2026-08',
+        takenOn: '2026-09-05',
+        balances: [
+          ...july.balances,
+          { accountId: 'a4444444-4444-4444-8444-444444444444', amount: '500', currency: 'GBP' },
+        ],
+      };
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [inflowDto],
+        expenses: [expenseDto],
+        snapshots: [july, august],
+      });
+      await flushPromises();
+      expect(w.get('[data-testid="dash-stat-saved-unpriced"]').text()).toBe(
+        'В «Отложено» не вошли счета без курса',
+      );
+      expect(
+        w.get('[data-testid="dash-stat-saved"]').find('[data-slot="stat-tile-delta"]').exists(),
+      ).toBe(false);
+    });
+
+    it('keeps the planned outgo while the only month is the starting point', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [inflowDto],
+        expenses: [expenseDto],
+        snapshots: [sheetMonth('2026-08', '9500', 3)],
+      });
+      await flushPromises();
+      expect(w.find('[data-testid="dash-stat-saved"]').exists()).toBe(false);
+      expect(norm(w.get('[data-testid="dash-stat-outgo"]').text())).toContain('1 200,00');
+    });
   });
 
   it('names the receipts the day rates cannot price instead of dropping them from the tile', async () => {
@@ -632,6 +718,8 @@ describe('DashboardPage', () => {
     expect(paths).toContain('/expenses');
     expect(paths.some((p) => p.startsWith('/income-sources'))).toBe(true);
     expect(paths.some((p) => p.startsWith('/inflows'))).toBe(true);
+    // The second tile is a closed month's: one closed on another device shows up too.
+    expect(paths).toContain('/snapshots');
     expect(toast).not.toHaveBeenCalled();
   });
   /*

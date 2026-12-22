@@ -31,3 +31,15 @@ export function unpricedNames(
     inflows: names(ids.inflows.map((id) => sourceName.get(sourceOf.get(id) ?? ''))),
   };
 }
+
+/**
+ * The names of the accounts a month lists by id — the ones archived with money
+ * on them (`leftAccounts`). An account whose list has not arrived names nothing.
+ */
+export function accountNames(
+  ids: readonly string[],
+  accounts: readonly { id: string; name: string }[],
+): string[] {
+  const name = new Map(accounts.map((a) => [a.id, a.name]));
+  return [...new Set(ids.flatMap((id) => name.get(id) ?? []))];
+}

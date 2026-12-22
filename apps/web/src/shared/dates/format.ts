@@ -41,6 +41,20 @@ export const formatMonthNameStart = (isoDate: string, locale: DateLocale): strin
   return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 };
 
+/*
+ * Intl names a month in two Russian cases, «ноябрь» and «ноября», and the one
+ * «в» needs is neither. Every month's prepositional form ends in «е»: the
+ * nominative drops its soft sign or «й» (ноябрь → ноябре, май → мае) or adds
+ * it (март → марте, август → августе).
+ */
+const prepositional = (name: string) => (/[ьй]$/.test(name) ? name.slice(0, -1) : name) + 'е';
+
+/** The month after «в» / "in": «ноябре» in «Отложено в ноябре», "November" in "Saved in November". */
+export const formatMonthIn = (isoDate: string, locale: DateLocale): string => {
+  const name = formatMonthName(isoDate, locale);
+  return locale === 'ru' ? prepositional(name) : name;
+};
+
 /** A day under a heading that already named the month: «10 сентября», "Sep 10". */
 export const formatDayAndMonth = (isoDate: string, locale: DateLocale): string =>
   new Intl.DateTimeFormat(

@@ -27,7 +27,10 @@
       "title": "This month",
       "income": "Received",
       "outgo": "Planned",
-      "vsLastMonth": "vs last month"
+      "vsLastMonth": "vs last month",
+      "saved": "Saved in {month}",
+      "vsMonthBefore": "vs the month before",
+      "savedUnpriced": "Saved leaves out accounts with no rate"
     },
     "budget": {
       "label": "Month plan",
@@ -103,7 +106,8 @@
     "sections": "Savings sections",
     "tabs": {
       "goals": "Goals",
-      "assets": "Assets"
+      "assets": "Assets",
+      "results": "Results"
     },
     "add": {
       "goals": "New goal",
@@ -169,7 +173,9 @@
       "retakeHint": "For example: a card balance was wrong.",
       "offline": "Closing a month needs the internet: the server records the amounts and rates. You can still fix balances on the first step offline.",
       "offlineRetake": "Retaking a month needs the internet: the server records the amounts and rates.",
-      "waiting": "The result will be counted once you're back online."
+      "waiting": "The result will be counted once you're back online.",
+      "left": "Archived with money on them, so counted in Spent: {names}",
+      "legacyNotConvertible": "A month from the sheet keeps its total only in USD, EUR and RUB, so it can't be shown in {code}."
     },
     "taken": {
       "title": "{month} is already closed",
@@ -200,6 +206,46 @@
     "error": {
       "title": "Couldn't load the month",
       "retry": "Try again"
+    },
+    "title": "Results",
+    "summary": {
+      "title": "Saved in {year}",
+      "none": "The first closed month is only a starting point. Savings show up once you close the next one.",
+      "notConvertible": "can't convert",
+      "average": "Monthly average",
+      "forecast": "By year end, estimated",
+      "forecastHint": "If you keep saving at this pace",
+      "yearEnd": "Capital at year end",
+      "unknown": "can't calculate",
+      "withRates": "{n} month includes rate moves, as in the sheet | {n} months include rate moves, as in the sheet",
+      "notConvertibleMonths": "{n} month can't be shown in {code} and is left out of the sum | {n} months can't be shown in {code} and are left out of the sum",
+      "unpriced": "No rate, so left out of the sum: {names}"
+    },
+    "bars": {
+      "title": "Saved by month in {year}",
+      "withRates": "including rate moves",
+      "open": "not closed",
+      "start": "starting point",
+      "notConvertible": "can't convert"
+    },
+    "list": {
+      "months": "Months of {year}",
+      "sheet": "from the sheet",
+      "start": "starting point",
+      "notConvertible": "can't convert",
+      "partial": "excl. {n} mo.",
+      "unpricedMonth": "not all accounts: no rate",
+      "unpricedYear": "not all accounts"
+    },
+    "empty": {
+      "title": "No closed months yet",
+      "body": "Close a month once all its money has arrived. The first one is the starting point; results begin with the second."
+    },
+    "segmentError": {
+      "title": "Couldn't load the results"
+    },
+    "segmentOffline": {
+      "body": "The results need a connection: this device doesn't have the receipts and rates for these days yet."
     }
   },
   "goals": {

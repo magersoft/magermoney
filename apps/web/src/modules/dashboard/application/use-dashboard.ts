@@ -14,7 +14,7 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
-import { useClosableMonth } from '@/modules/snapshots';
+import { useClosableMonth, useMonthSavings, useSnapshots } from '@/modules/snapshots';
 import { useScreenState, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
@@ -59,7 +59,9 @@ export function useDashboard(): {
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
   const accounts = useAccounts();
-  const { closable } = useClosableMonth();
+  const snapshots = useSnapshots();
+  const { closable } = useClosableMonth(snapshots);
+  const savings = useMonthSavings(snapshots);
 
   /*
    * The history holds the screen back only while its first answer is on its
@@ -72,20 +74,29 @@ export function useDashboard(): {
       rateHistory.history.value ??
       (rateHistory.isLoading.value ? undefined : new RateHistory([], registry.value)),
   );
+  /*
+   * The months hold the screen back only while their first answer is on its
+   * way, so the second tile does not swap from the plan to the savings in
+   * front of the person. Months that fail or wait for a connection are no
+   * months: the tile stays the plan, and Home is never held back by them.
+   */
   const model = computed(() =>
-    buildDashboard({
-      capital: capital.summary.value,
-      assets: assets.assets.value,
-      sources: sources.sources.value,
-      expenses: expenses.expenses.value,
-      budgets: budgets.budgets.value,
-      inflows: inflows.inflows.value,
-      table: rates.table.value,
-      history: history.value,
-      registry: registry.value,
-      display: current.value,
-      today,
-    }),
+    snapshots.isLoading.value
+      ? undefined
+      : buildDashboard({
+          capital: capital.summary.value,
+          assets: assets.assets.value,
+          sources: sources.sources.value,
+          expenses: expenses.expenses.value,
+          budgets: budgets.budgets.value,
+          inflows: inflows.inflows.value,
+          table: rates.table.value,
+          history: history.value,
+          registry: registry.value,
+          display: current.value,
+          today,
+          savings: savings.months.value,
+        }),
   );
   const isError = computed(
     () =>

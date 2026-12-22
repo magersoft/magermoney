@@ -1,6 +1,6 @@
 /**
- * The month's own screen, at its minimum (TASK-100; TASK-102 completes it):
- * where a close lands, and where a retake starts.
+ * The month's own screen: where a close lands, where a retake starts, and
+ * where a month from the list of Итоги opens.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
@@ -8,6 +8,7 @@ import MonthResultPage from '../src/modules/savings/ui/MonthResultPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { mountAt } from './fixtures/income-mount.js';
 import {
+  ACC_OLD,
   NOVEMBER_ID,
   accountsNow,
   closeApi,
@@ -53,7 +54,13 @@ const digits = (text: string) => text.replace(/[^\d.,+−-]/g, '');
 describe('MonthResultPage', () => {
   it('names the month and shows it the way the close previewed it, with its comment', async () => {
     const { wrapper } = await open('/results/2026-11');
-    expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь 2026');
+    /*
+     * «Сентябрь 2026», "November 2026" are wider than the 120 px a centred
+     * title has on a 360 px phone, so the bar names the month and the year
+     * stands over the figures.
+     */
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь');
+    expect(wrapper.get('[data-testid="month-year"]').text()).toBe('2026');
     const figure = (id: string) => digits(wrapper.get(`[data-testid="month-${id}"]`).text());
     expect(figure('then')).toContain('10700');
     expect(figure('saved')).toContain('500');
@@ -133,6 +140,72 @@ describe('MonthResultPage', () => {
     const augustScreen = await open('/results/2026-08', sheet);
     expect(row(augustScreen.wrapper, 'now')).toContain('Август, из таблицы');
     augustScreen.wrapper.unmount();
+  });
+
+  it('marks a month from the sheet and shows its capital, Saved and comment', async () => {
+    const august = {
+      ...septemberLegacy,
+      id: 'b0000000-0000-4000-8000-000000000000',
+      month: '2026-08',
+      takenOn: null,
+      totals: [
+        { currency: 'USD', amount: '9000' },
+        { currency: 'EUR', amount: '8100' },
+        { currency: 'RUB', amount: '810000' },
+      ],
+    };
+    const { wrapper } = await open('/results/2026-09', { snapshots: [august, septemberLegacy] });
+    expect(wrapper.get('[data-testid="month-sheet"]').text()).toBe('из таблицы');
+    expect(digits(wrapper.get('[data-testid="month-now"]').text())).toContain('10000');
+    expect(digits(wrapper.get('[data-testid="month-saved"]').text())).toContain('+1000,00');
+    expect(wrapper.get('[data-testid="month-comment"]').text()).toBe('Из таблицы');
+    wrapper.unmount();
+
+    const closed = await open('/results/2026-11');
+    expect(closed.wrapper.find('[data-testid="month-sheet"]').exists()).toBe(false);
+    closed.wrapper.unmount();
+  });
+
+  it('names the accounts archived with money on them, which went into the outflows', async () => {
+    const { wrapper } = await open('/results/2026-11', {
+      ...months,
+      snapshots: [
+        {
+          ...octoberClosed,
+          balances: [
+            ...octoberClosed.balances,
+            { accountId: ACC_OLD, amount: '300', currency: 'USD' },
+          ],
+        },
+        months.snapshots[1]!,
+      ],
+    });
+    expect(wrapper.get('[data-testid="month-left"]').text()).toBe(
+      'Архивированы с деньгами, поэтому вошли в «Ушло»: Old card',
+    );
+    wrapper.unmount();
+
+    const none = await open('/results/2026-11');
+    expect(none.wrapper.find('[data-testid="month-left"]').exists()).toBe(false);
+    none.wrapper.unmount();
+  });
+
+  it('says a month from the sheet cannot be shown in a currency the sheet never held', async () => {
+    // `beforeEach` dropped the switch and what it remembered; this is the remembered choice.
+    localStorage.setItem('displayCurrency', 'GBP');
+    try {
+      const { wrapper } = await open('/results/2026-09', { snapshots: [septemberLegacy] });
+      expect(wrapper.get('[data-testid="month-sheet"]').text()).toBe('из таблицы');
+      expect(wrapper.get('[data-testid="month-legacy-not-convertible"]').text()).toBe(
+        'Месяц из таблицы хранит итог только в USD, EUR и RUB, поэтому в GBP его не показать.',
+      );
+      expect(wrapper.find('[data-testid="month-now"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="month-not-convertible"]').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="month-comment"]').text()).toBe('Из таблицы');
+      wrapper.unmount();
+    } finally {
+      localStorage.removeItem('displayCurrency');
+    }
   });
 
   it('says it waits for the connection instead of standing blank or blaming the server', async () => {

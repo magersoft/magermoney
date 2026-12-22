@@ -14,7 +14,7 @@ import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory } from '@/modules/rates';
-import { unpricedNames, type Unpriced } from './unpriced';
+import { accountNames, unpricedNames, type Unpriced } from './unpriced';
 import { useClosableMonth, useSnapshots } from './use-snapshots';
 
 /**
@@ -51,6 +51,8 @@ export function useMonthResults(): {
    * a list still on its way names nothing, and never holds the results back.
    */
   unpriced: (result: MonthResult) => Unpriced;
+  /** The accounts archived with money on them during the month, by name; their money went into the outflows. */
+  left: (result: MonthResult) => string[];
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
   refetch: () => void;
@@ -103,6 +105,7 @@ export function useMonthResults(): {
         sources: sources.sources.value,
         inflows: inflows.inflows.value,
       }),
+    left: (result) => accountNames(result.leftAccounts, accounts.accounts.value),
     isLoading: computed(
       () => snapshots.isLoading.value || inflows.isLoading.value || rateHistory.isLoading.value,
     ),

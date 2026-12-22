@@ -24,8 +24,10 @@ import {
   type RateHistory,
   type RateTable,
   type UpcomingEvent,
+  type YearMonth,
 } from '@magermoney/domain';
 import type { CapitalSummary } from '@/modules/accounts';
+import type { MonthSaving } from '@/modules/snapshots';
 
 export const UPCOMING_DAYS = 30;
 
@@ -53,6 +55,8 @@ export interface DashboardInput {
   registry: CurrencyRegistry;
   display: string;
   today: IsoDate;
+  /** Every closed or imported month's Saved, oldest first. Absent: no month is closed. */
+  savings?: readonly MonthSaving[];
 }
 export interface UpcomingDay {
   date: IsoDate;
@@ -71,6 +75,22 @@ export interface MonthStat {
   /** `0.05` is +5 %. `null` when the month before held nothing to compare against. */
   delta: number | null;
 }
+/**
+ * What the latest month with a Saved put aside, against the month before it.
+ * The ratio is measured from the size of the month before, so a month that
+ * lost money and the next that saved reads as a rise, not as a fall.
+ */
+export interface SavedStat {
+  month: YearMonth;
+  amount: Money;
+  /** The month before's Saved; null when it has none (the first month, or one the currency cannot show). */
+  previous: Money | null;
+  /** No change when either month leaves accounts out: part of a month is not measured against a whole one. */
+  delta: number | null;
+  /** The amount leaves out accounts with no frozen rate; the screen says so. */
+  incomplete: boolean;
+}
+
 export interface DashboardModel {
   /**
    * The accounts *and* the assets marked for the capital: what the person owns,
@@ -83,11 +103,12 @@ export interface DashboardModel {
   payday: { date: IsoDate | null; days: number | null; perDay: Money | null };
   plan: MonthPlan;
   /**
-   * The two tiles. Income is what actually arrived; outgo is what the month is
-   * planned to cost — there is no record of actual spending to draw on until
-   * Spend exists (CONTEXT.md), and a tile that invented one would lie.
+   * The two tiles. Income is what actually arrived. The second is what the
+   * latest closed month put aside (`saved`), and the month's planned outgo
+   * (`outgo`) only while no month has a Saved: the plan is on the ring above
+   * as well, and what was put aside is the fact the person closed a month for.
    */
-  stats: { income: MonthStat; outgo: MonthStat };
+  stats: { income: MonthStat; outgo: MonthStat; saved: SavedStat | null };
   inflows: InflowsVsPlan;
   /**
    * What the income tile could not price, named under it: this month's
@@ -115,6 +136,30 @@ function stat(amount: Money, previous: Money): MonthStat {
     ? null
     : amount.amount.minus(before).dividedBy(before).toDecimalPlaces(4).toNumber();
   return { amount, previous, delta };
+}
+
+/** The latest month with a Saved, against the one right before it. Null while no month has one. */
+function savedStat(savings: readonly MonthSaving[]): SavedStat | null {
+  const at = savings.findLastIndex((m) => m.saved !== null);
+  const latest = savings[at];
+  if (!latest?.saved) return null;
+  const before = savings[at - 1];
+  const previous = before?.saved ?? null;
+  const delta =
+    previous === null || previous.amount.isZero() || latest.incomplete || before?.incomplete
+      ? null
+      : latest.saved.amount
+          .minus(previous.amount)
+          .dividedBy(previous.amount.abs())
+          .toDecimalPlaces(4)
+          .toNumber();
+  return {
+    month: latest.month,
+    amount: latest.saved,
+    previous,
+    delta,
+    incomplete: latest.incomplete,
+  };
 }
 
 /** Pure: the whole home screen. Undefined while capital, rates, their history or the display currency are missing. */
@@ -177,6 +222,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     stats: {
       income: stat(thisMonth.totalReceived, lastMonth.totalReceived),
       outgo: stat(plan.plannedOutgo, lastPlan.plannedOutgo),
+      saved: savedStat(input.savings ?? []),
     },
     inflows: thisMonth,
     incomeUnconvertible,

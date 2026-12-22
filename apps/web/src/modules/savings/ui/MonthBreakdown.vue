@@ -15,6 +15,10 @@
  * came from the sheet as totals only. Its line is replaced by the reason, and
  * Saved says that the rates are inside it.
  *
+ * A month from the sheet keeps only its USD, EUR and RUB totals; in any other
+ * display currency it has no capital to show, and it says so instead of
+ * blaming the month before.
+ *
  * Shared by the close's second step (a preview) and the month's own screen,
  * so the two can never describe one month differently.
  */
@@ -35,6 +39,10 @@ const props = withDefaults(
     afterLabel: string;
     unpricedAccounts?: readonly string[];
     unpricedInflows?: readonly string[];
+    /** Accounts archived with money on them during the month: that money is in the outflows. */
+    leftAccounts?: readonly string[];
+    /** The display currency, to say which one a month from the sheet cannot be shown in. */
+    displayCode?: string;
     /** The plan has no rate today, so the preview has none to show; the step says why. */
     planUnpriced?: boolean;
     /** Prefix of the figures' test ids. */
@@ -43,6 +51,8 @@ const props = withDefaults(
   {
     unpricedAccounts: () => [],
     unpricedInflows: () => [],
+    leftAccounts: () => [],
+    displayCode: '',
     planUnpriced: false,
     testPrefix: 'close',
   },
@@ -141,6 +151,13 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
           {{ t('close.result.noRevaluation') }}
         </p>
         <p
+          v-else-if="result.kind === 'legacy' && result.capital === null"
+          class="px-2 pt-2 pb-1 text-sm text-ink"
+          :data-testid="id('legacy-not-convertible')"
+        >
+          {{ t('close.result.legacyNotConvertible', { code: displayCode }) }}
+        </p>
+        <p
           v-else-if="result.notConvertible"
           class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
           :data-testid="id('not-convertible')"
@@ -165,7 +182,8 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
     </section>
 
     <section v-if="result.inflows" class="flex flex-col gap-2" :aria-labelledby="id('flows-title')">
-      <div class="flex items-baseline justify-between gap-3 px-2">
+      <!-- The dates drop under the heading where a phone has no room for both on one line. -->
+      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-2">
         <h3 :id="id('flows-title')" class="text-sm font-medium text-muted-foreground">
           {{ t('close.result.flows') }}
         </h3>
@@ -217,6 +235,13 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
           :data-testid="id('unpriced-inflows')"
         >
           {{ t('close.result.unpricedInflows', { names: unpricedInflows.join(', ') }) }}
+        </p>
+        <p
+          v-if="leftAccounts.length > 0"
+          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+          :data-testid="id('left')"
+        >
+          {{ t('close.result.left', { names: leftAccounts.join(', ') }) }}
         </p>
       </div>
     </section>
