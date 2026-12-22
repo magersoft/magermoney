@@ -132,7 +132,11 @@ describe('closing a month in Postgres', () => {
     registry: CurrencyRegistry.sample(),
     clock: new FixedClock(new Date(`${day}T10:00:00.000Z`)),
   });
-  /** The person's own rate: this database copy holds no loaded ones. */
+  /**
+   * The person's own rate. The database may also hold loaded rates (the seed,
+   * other tests), and those are frozen too, so the tests look for this one
+   * rather than expecting it alone.
+   */
   const euroRate = (u: string) =>
     sql`insert into rates (base, quote, value, date, source, user_id)
         values ('EUR', 'USD', '1.25', '2026-12-10', 'manual', ${u})`;
@@ -151,8 +155,8 @@ describe('closing a month in Postgres', () => {
     expect(stored).toMatchObject({
       month: '2026-11',
       balances: [{ amount: '100', currency: 'USD' }],
-      rates: [{ base: 'EUR', valueInUsd: '1.25' }],
     });
+    expect(stored!.rates).toContainEqual({ base: 'EUR', valueInUsd: '1.25' });
   });
 
   it('lets two parallel retakes through one after the other, the second never tripping on the first one’s rows', async () => {
@@ -176,7 +180,10 @@ describe('closing a month in Postgres', () => {
     expect(['Первая', 'Вторая']).toContain(stored!.comment);
     expect(stored!.balances).toHaveLength(2);
     expect(stored!.balances.find((b) => b.accountId === a)?.amount).toBe('100');
-    expect(stored!.rates).toEqual([{ base: 'EUR', valueInUsd: '1.25' }]);
+    expect(stored!.rates).toContainEqual({ base: 'EUR', valueInUsd: '1.25' });
+    /* One rate per currency: the second retake replaced the first one's rows, it did not add to them. */
+    const bases = stored!.rates.map((r) => r.base);
+    expect(new Set(bases).size).toBe(bases.length);
   });
 
   it('refuses a retake that a close of the next month overtook while it waited on the Accounts', async () => {
