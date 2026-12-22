@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:07Z'
-updated_date: '2026-12-22T10:44:46Z'
+updated_date: '2026-12-22T11:02:53Z'
 labels:
   - phase-5
   - web
@@ -61,3 +61,9 @@ ordinal: 98000
 4. Проверки: money-invariants перед коммитами, lint/typecheck/test/build веба; живая проверка на общей базе своим пользователем t100-…@example.com (API 3014, web 5184, свой Playwright): закрыть месяц, переснять, подсказка, офлайн шага «Итог»; 360/1280, светлая/тёмная; /impeccable; затем удалить пользователя и данные, остановить серверы.
 5. Решения за владельца — в docs/discovery/phase-5-execution-ledger.md (## TASK-100) в коммите с кодом. Коммиты по задачам плана через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Задача 16 (data-модуль snapshots) — коммит 7b85e68. money-invariants прогнан дважды: первая проверка нашла отказ /rates/history после 400 дней, подсчёт неприехавших списков как пустых и обрезку поступлений на 200 строках; всё исправлено с тестами (splitPeriod в calendar.ts, isLoaded у списков, курсор в inflowsApi.list). Повторная проверка нашла refetch выключенного запроса и оптимистичную запись в неотвеченный список — тоже исправлено. Решения записаны в журнал фазы, раздел TASK-100. Веб 1057/1057, vue-tsc и eslint чистые, domain/contracts/api зелёные.
+<!-- SECTION:NOTES:END -->
