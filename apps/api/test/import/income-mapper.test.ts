@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../scripts/import/csv.js';
 import { mapIncomeSources } from '../../scripts/import/income-mapper.js';
+import { DIGITS_CELL, DIGITS_TRACE, NOT_AMOUNTS } from './not-amounts.js';
 
 /** Synthetic: the monthly table, its total, the yearly table below, a calculator to the right. */
 const CSV = [
@@ -69,8 +70,45 @@ describe('mapIncomeSources', () => {
     const twice = CSV.replace('Side Gig', 'Acme Salary');
     expect(mapIncomeSources(parseCsv(twice), opts())._unsafeUnwrapErr().message).toMatch(/twice/);
     const badTax = CSV.replace('13%,5%', '130%,5%');
-    expect(mapIncomeSources(parseCsv(badTax), opts())._unsafeUnwrapErr().message).toMatch(/tax/);
+    expect(mapIncomeSources(parseCsv(badTax), opts())._unsafeUnwrapErr().message).toBe(
+      'Row 2: Налоги is not a percentage from 0 to 99 %',
+    );
     expect(mapIncomeSources(parseCsv('a,b\n1,2'), opts()).isErr()).toBe(true);
     expect(mapIncomeSources(parseCsv('Источник,USD,EUR,RUB\n,,,'), opts()).isErr()).toBe(true);
+  });
+
+  /** One source, Acme Salary on sheet row 2, with the given EUR cell and percents. */
+  const acme = (eur: string, tax = '13%', commission = '5%') =>
+    parseCsv(
+      [
+        'Источник,USD,EUR,RUB,Налоги,Коммисии',
+        `Acme Salary,"$4 123,45","${eur}","350 000,00 ₽",${tax},${commission}`,
+      ].join('\n'),
+    );
+
+  it.each(NOT_AMOUNTS)('stops on an EUR cell of %j, naming the row and the column', (cell) => {
+    expect(mapIncomeSources(acme(cell), opts())._unsafeUnwrapErr().message).toBe(
+      'Row 2: EUR is not an amount',
+    );
+  });
+  it('keeps the content of an unreadable cell out of the message', () => {
+    const message = mapIncomeSources(acme(DIGITS_CELL), opts())._unsafeUnwrapErr().message;
+    expect(message).toBe('Row 2: EUR is not an amount');
+    expect(message).not.toMatch(DIGITS_TRACE);
+  });
+  it('still reads an empty amount cell as no amount in that currency', () => {
+    expect(mapIncomeSources(acme(''), opts())._unsafeUnwrap()[0]).toMatchObject({
+      currency: 'RUB',
+      grossAmount: '350000',
+    });
+  });
+  /* The loose parser read «#DIV/0!» as a tax of 0 %. */
+  it('stops on a tax or commission that is not a percentage, naming its column', () => {
+    expect(mapIncomeSources(acme('€3 800,12', '#DIV/0!'), opts())._unsafeUnwrapErr().message).toBe(
+      'Row 2: Налоги is not a percentage from 0 to 99 %',
+    );
+    expect(
+      mapIncomeSources(acme('€3 800,12', '13%', '#Н/Д'), opts())._unsafeUnwrapErr().message,
+    ).toBe('Row 2: Коммисии is not a percentage from 0 to 99 %');
   });
 });

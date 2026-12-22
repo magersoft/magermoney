@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../scripts/import/csv.js';
 import { mapHistory } from '../../scripts/import/history-mapper.js';
 import { parseRuMonth } from '../../scripts/import/numbers.js';
+import { DIGITS_CELL, DIGITS_TRACE, NOT_AMOUNTS } from './not-amounts.js';
 
 const GENITIVE = [
   'января',
@@ -164,16 +165,15 @@ describe('mapHistory', () => {
   });
 
   /*
-   * The shared parser drops every character that is not a digit, a comma, a
-   * point or a minus, so "#DIV/0!" would come back as 0 and be written as a
-   * total for good. A history cell has to look like an amount first.
+   * A parser that dropped every character but digits, commas, points and
+   * minus signs would read "#DIV/0!" as 0 and write it as a total for good.
    */
   it('refuses a cell that only reads as a number once its letters are dropped', () => {
-    const bad = ['#DIV/0!', '1,5 млн', '(500,00)', '1,00E+06', '−500,00'];
+    const bad = [...NOT_AMOUNTS, '1,5 млн', '−500,00'];
     const rows = sheet(
       ...bad.map((cell, i) => `${GENITIVE[i]} 2025,"${cell}","€1,00","1,00 ₽",,,,`),
     );
-    const lines = errorOf(mapHistory(rows, { year: 2025, month: 5 })).split('\n');
+    const lines = errorOf(mapHistory(rows, { year: 2025, month: bad.length })).split('\n');
     expect(lines).toEqual(bad.map((_, i) => `Row ${i + 2} (2025-0${i + 1}): USD is not an amount`));
   });
 
@@ -190,6 +190,13 @@ describe('mapHistory', () => {
       ['-1259.80', '-130', '-13500'],
       ['0', '1234.5', '450000'],
     ]);
+  });
+
+  it('keeps the content of an unreadable total out of the message', () => {
+    const rows = sheet(`января 2025,"${DIGITS_CELL}","€1,00","1,00 ₽",,,,`);
+    const message = errorOf(mapHistory(rows, { year: 2025, month: 1 }));
+    expect(message).toBe('Row 2 (2025-01): USD is not an amount');
+    expect(message).not.toMatch(DIGITS_TRACE);
   });
 
   it('keeps the content of a cell that is not a month out of the message', () => {

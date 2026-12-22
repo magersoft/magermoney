@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../scripts/import/csv.js';
 import { mapAccounts } from '../../scripts/import/accounts-mapper.js';
+import { DIGITS_CELL, DIGITS_TRACE, NOT_AMOUNTS } from './not-amounts.js';
 
 /** Synthetic rows in the sheet's column order; no real data. */
 const HEADER =
@@ -94,5 +95,40 @@ describe('mapAccounts', () => {
       { known: new Set(['EUR']) },
     );
     expect(r._unsafeUnwrapErr().message).toContain('Франция');
+  });
+
+  /** One account whose «Сумма» cell holds `amount`, on sheet row 2. */
+  const balanceOf = (amount: string) =>
+    mapAccounts(
+      parseCsv(`${HEADER}\nDemo Bank,🇷🇺 Россия,"${amount}",RUB,,,,Account,,,,,,,,,,,,,,,,`),
+      {
+        known: new Set(['RUB']),
+      },
+    );
+
+  it.each(NOT_AMOUNTS)('stops on a «Сумма» of %j, naming the row and the column', (cell) => {
+    expect(balanceOf(cell)._unsafeUnwrapErr().message).toBe('Row 2: Сумма is not an amount');
+  });
+  it('still stops on an empty «Сумма»', () => {
+    expect(balanceOf('')._unsafeUnwrapErr().message).toBe('Row 2: Сумма is empty');
+  });
+  it('keeps the content of an unreadable «Сумма» out of the message', () => {
+    const message = balanceOf(DIGITS_CELL)._unsafeUnwrapErr().message;
+    expect(message).toBe('Row 2: Сумма is not an amount');
+    expect(message).not.toMatch(DIGITS_TRACE);
+  });
+  /* A paste shifted by one column puts the balance into «Валюта». */
+  it.each([DIGITS_CELL, '1500'])('does not quote a «Валюта» cell of %j', (cell) => {
+    const shifted = mapAccounts(
+      parseCsv(`${HEADER}\nDemo Bank,🇷🇺 Россия,RUB,"${cell}",,,,Account,,,,,,,,,,,,,,,,`),
+      { known: new Set(['RUB']) },
+    );
+    const message = shifted._unsafeUnwrapErr().message;
+    expect(message).toBe('Row 2: Валюта is not a currency code');
+    expect(message).not.toContain(cell);
+    expect(message).not.toMatch(DIGITS_TRACE);
+  });
+  it('reads a negative balance written with a minus', () => {
+    expect(balanceOf('-1 259,80')._unsafeUnwrap()[0]!.balance).toBe('-1259.80');
   });
 });
