@@ -1,9 +1,11 @@
 ---
 id: TASK-103
 title: 'Цели и активы: строки списков снова элементы списка'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T09:17:40Z'
+updated_date: '2026-12-22T09:17:49Z'
 labels:
   - web
   - a11y
@@ -23,3 +25,11 @@ ordinal: 101000
 - [ ] #2 Нигде в apps/web не осталось Motion с пропом tag
 - [ ] #3 bun run lint, bun run typecheck и bun run test проходят
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Тесты: в GoalsSegment.test.ts и AssetsSegment.test.ts проверить, что дети ul — LI (должны упасть: сейчас DIV).
+2. Заменить tag="li" на as="li" в GoalsSegment.vue и AssetsSegment.vue.
+3. Прогнать тесты, lint, typecheck; закоммитить.
+<!-- SECTION:PLAN:END -->
