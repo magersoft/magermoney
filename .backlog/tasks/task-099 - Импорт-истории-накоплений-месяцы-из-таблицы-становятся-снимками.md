@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:04Z'
-updated_date: '2026-12-22T10:57:12Z'
+updated_date: '2026-12-22T10:57:14Z'
 labels:
   - phase-5
   - import
@@ -56,6 +56,8 @@ ordinal: 97000
 
 <!-- SECTION:NOTES:BEGIN -->
 Шаги 1–2: history-mapper.ts и parseRuMonth (numbers.ts) — 14 тестов на синтетическом CSV, RED на заглушке, затем GREEN. Мутанты: чтение «Сохранено USD», чтение после строки until, приём «май», отключённая проверка повтора — каждый валит свой тест (проверку повтора пришлось ужесточить до точного текста: без неё повтор ловился веткой «пробел»).
+
+Шаги 3–6: run.ts получил вид history (флаги --history/--history-until/--history-taken-on, --only history, planHistory, writeHistory поверх PgSnapshotRepository внутри того же sql.begin, отчёт dry-run). Юнит-тесты на MemorySnapshotRepository; мутанты (без проверки закрытого месяца, --force по всем legacy, taken-on внутри месяца, taken_on у всех месяцев) пойманы. Интеграционный тест на общей базе (пользователи task099-…, удаляются в afterAll): мутант «запись вне транзакции» валит dry-run-тест. Живой прогон CLI для t099-cli@example.com: dry-run откатился, запись прошла, повтор без --force остановлен; пользователь и снимки удалены (0 осталось). Ревью money-invariants: два should-fix и nit приняты по TDD (строгая форма суммы, метка месяца не цитируется, taken-on не позже сегодня); внескоупное — в комментарии. UI нет, поэтому ux-patterns не применим.
 <!-- SECTION:NOTES:END -->
 
 ## Comments
