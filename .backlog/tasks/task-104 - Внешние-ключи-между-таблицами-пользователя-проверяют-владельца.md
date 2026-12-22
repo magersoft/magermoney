@@ -1,11 +1,11 @@
 ---
 id: TASK-104
 title: Внешние ключи между таблицами пользователя проверяют владельца
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22T10:38:44Z'
-updated_date: '2026-12-22T10:52:17Z'
+updated_date: '2026-12-22T10:52:18Z'
 labels:
   - api
   - db
