@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-22T10:08:25Z'
+updated_date: '2026-12-22T10:29:22Z'
 labels:
   - phase-5
   - api
@@ -70,6 +70,15 @@ created: 2026-12-22T10:08:25Z
 ---
 
 Вне скоупа (migration-reviewer): snapshot_balances.account_id, как inflows.account_id и transfers.*_account_id, ссылается на accounts(id) без user_id. Кто знает UUID чужого счёта, может записать строку под своим снимком и тем самым помешать владельцу удалить счёт (FK no action вместо 409). Нужен общий проход по ключам на accounts: составные (account_id, user_id) и unique (id, user_id) на accounts. Сам не чиню.
+
+---
+
+author: @claude
+created: 2026-12-22T10:29:22Z
+
+---
+
+Дополнение к комментарию #1. snapshot_balances теперь ссылается на счёт составным ключом (account_id, user_id), а в accounts добавлен unique (id, user_id). Через снимок чужой счёт больше не заблокировать. В transfers.from_account_id и to_account_id и в inflows.account_id дыра осталась: ключ только по id плюс on delete no action, а RLS проверяет лишь user_id самой строки. Тот, кто знает UUID чужого счёта, может создать свой перевод или поступление на этот счёт, и удаление счёта упадёт на внешнем ключе с 500. Для исправления нужна новая миграция: пересоздать эти ключи как (…_account_id, user_id) → accounts(id, user_id). Перед этим проверить на проде, что нет строк, у которых user_id не совпадает с владельцем счёта. income_sources.default_account_id (set null) и balance_entries.account_id (cascade) удаление не блокируют, но чужой id тоже принимают. Сам не чиню.
 
 ---
 <!-- COMMENTS:END -->
