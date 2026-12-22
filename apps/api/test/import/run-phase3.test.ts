@@ -223,11 +223,13 @@ describe('rendering', () => {
     expect(text).toMatch(/Groceries\s+budget/);
     expect(text).not.toContain('# Accounts');
     expect(text.split('\n').at(-1)).toBe(
-      '0 accounts, 0 rates, 3 income sources, 3 inflows, 2 expenses, 1 budgets',
+      '0 accounts, 0 rates, 3 income sources, 3 inflows, 2 expenses, 1 budgets, 0 history months',
     );
   });
   it('prints totals alone for a real run, with no name or amount', () => {
     const totals = renderTotals([], [], plan);
-    expect(totals).toBe('0 accounts, 0 rates, 3 income sources, 3 inflows, 2 expenses, 1 budgets');
+    expect(totals).toBe(
+      '0 accounts, 0 rates, 3 income sources, 3 inflows, 2 expenses, 1 budgets, 0 history months',
+    );
   });
 });

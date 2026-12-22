@@ -1,4 +1,4 @@
-import { Decimal } from '@magermoney/domain';
+import { Decimal, type YearMonth } from '@magermoney/domain';
 
 /** "2 100 675,19", "$1 259,80", "0,00" → "2100675.19", "1259.80", "0". Anything else → null. */
 export function parseRuNumber(raw: string): string | null {
@@ -29,4 +29,31 @@ export function parseRuDate(raw: string): string | null {
   const iso = `${m[3]}-${m[2]}-${m[1]}`;
   const d = new Date(`${iso}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+const RU_GENITIVE_MONTHS = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+];
+
+/**
+ * "июня 2023" → { year: 2023, month: 6 }: the genitive month name the sheet
+ * types, then a four-digit year. Case and spacing do not matter; a nominative
+ * "июнь 2023" or anything else → null.
+ */
+export function parseRuMonth(raw: string): YearMonth | null {
+  const m = /^(\p{L}+) (\d{4})$/u.exec(raw.replace(/\s+/g, ' ').trim().toLowerCase());
+  if (!m) return null;
+  const index = RU_GENITIVE_MONTHS.indexOf(m[1]!);
+  return index < 0 ? null : { year: Number(m[2]), month: index + 1 };
 }
