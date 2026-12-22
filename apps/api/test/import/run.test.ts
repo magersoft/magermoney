@@ -100,7 +100,9 @@ describe('import CLI', () => {
       ],
       [{ base: 'RUB', date: '2015-01-01', value: '0.01' }],
     );
-    expect(totals).toBe('1 accounts, 1 rates, 0 income sources, 0 inflows, 0 expenses, 0 budgets');
+    expect(totals).toBe(
+      '1 accounts, 1 rates, 0 income sources, 0 inflows, 0 expenses, 0 budgets, 0 history months',
+    );
     expect(totals).not.toContain('Alfa');
     expect(totals).not.toContain('1.5');
   });

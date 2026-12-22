@@ -1,7 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import type { AccountKind, CardType } from '@magermoney/domain';
 import type { NewAccount } from '../../src/modules/accounts/application/account-repository.js';
-import { parseRuNumber } from './numbers.js';
+import { readAmount } from './numbers.js';
 
 export class ImportError extends Error {}
 export type MappedAccount = NewAccount & { balance: string };
@@ -40,6 +40,8 @@ const NOTE_COLUMNS = [
   'Подробности',
   'Бонусы',
 ];
+/** "USD", "USDT", "1INCH": letters and digits, at least one letter. */
+const CURRENCY_CODE = /^(?=.*[A-Z])[A-Z0-9]{2,10}$/;
 const TIERS = new Set(['Classic', 'Gold', 'Platinum', 'Elite', 'Digital']);
 const NETWORKS: Record<string, string> = { VISA: 'Visa', MASTERCARD: 'MasterCard', MIR: 'Mir' };
 
@@ -95,12 +97,17 @@ export function mapAccounts(
     if (!opts.known.has(currency))
       return err(
         new ImportError(
-          `Row ${i + 2}: unknown currency ${currency}; add it to the currencies table first`,
+          // Quoted only when it looks like a code: a shifted paste puts the balance here.
+          CURRENCY_CODE.test(currency)
+            ? `Row ${i + 2}: unknown currency ${currency}; add it to the currencies table first`
+            : `Row ${i + 2}: Валюта is not a currency code`,
         ),
       );
-    const balance = parseRuNumber(cell('Сумма'));
-    if (balance === null)
-      return err(new ImportError(`Row ${i + 2}: unreadable amount "${cell('Сумма')}"`));
+    // Never the cell in the message: it holds an amount, or something meant as one.
+    const amount = readAmount(cell('Сумма'));
+    if (amount.isErr()) return err(new ImportError(`Row ${i + 2}: Сумма is not an amount`));
+    if (amount.value === null) return err(new ImportError(`Row ${i + 2}: Сумма is empty`));
+    const balance = amount.value;
     const { kind, tier } = kindOf(
       name,
       cell('Тип'),

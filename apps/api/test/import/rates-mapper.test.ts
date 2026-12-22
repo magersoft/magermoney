@@ -61,4 +61,32 @@ describe('mapRates', () => {
     const none = ['Курсы пересчёта,,,', ',2015,2016,2017', 'Курс чего-то ещё,1,2,3'].join('\n');
     expect(mapRates(parseCsv(none)).isErr()).toBe(true);
   });
+
+  /*
+   * A rate cell that holds something other than a number stops the import and
+   * names its row and year, as an amount cell does; an empty one still means
+   * no rate for that year. Skipped instead, a row of «1,08 $» would lose the
+   * whole currency without a word, and the loose parser read «(60,14)» as
+   * 60.14 and «1,00E+06» as 1.0006.
+   */
+  it.each(['(60,14)', '#DIV/0!', '1,00E+06', 'н/д', '1,08 $'])(
+    'stops on a rate cell of %j, naming the row and the year',
+    (cell) => {
+      const odd = [',2015,2016,2017', `Курс USD/RUB,"60,14","${cell}",`, 'Курс EUR/USD,"1,110",,'];
+      expect(mapRates(parseCsv(odd.join('\n')))._unsafeUnwrapErr().message).toBe(
+        'Row 2: 2016 is not a number',
+      );
+    },
+  );
+  it('names every unreadable rate cell, in both rows, and none of their content', () => {
+    const odd = [
+      ',2015,2016,2017',
+      'Курс USD/RUB,"1 234,56,00","69,72",н/д',
+      'Курс EUR/USD,"1,08 $",,',
+    ];
+    const message = mapRates(parseCsv(odd.join('\n')))._unsafeUnwrapErr().message;
+    expect(message).toBe(
+      'Row 2: 2015 is not a number; 2017 is not a number\nRow 3: 2015 is not a number',
+    );
+  });
 });

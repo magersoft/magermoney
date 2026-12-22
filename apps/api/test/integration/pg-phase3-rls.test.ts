@@ -124,11 +124,10 @@ describe('RLS on the phase 3 tables', () => {
     }
   });
 
-  it('does not let a user hang their own inflow on a foreign source through the API role', async () => {
-    // RLS hides the foreign source from the FK's point of view only for reads; the insert itself names b as the owner,
-    // so the policy passes — the use case is what refuses it (404 source). This asserts the database at least keeps
-    // the row invisible to the source's owner.
-    const { data } = await b.c
+  it('does not let a user hang their own inflow on a foreign source', async () => {
+    // The insert names b as the owner, so the policy passes; the key reaches the source through
+    // (income_source_id, user_id), so the database refuses a source b does not own.
+    const { data, error } = await b.c
       .from('inflows')
       .insert({
         user_id: b.id,
@@ -138,6 +137,7 @@ describe('RLS on the phase 3 tables', () => {
         received_on: '2026-09-10',
       })
       .select('id');
+    expect(error?.code).toBe('23503');
     const visibleToA = await a.c
       .from('inflows')
       .select('id')

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../scripts/import/csv.js';
 import { mapExpenses } from '../../scripts/import/expenses-mapper.js';
+import { DIGITS_CELL, DIGITS_TRACE, NOT_AMOUNTS } from './not-amounts.js';
 
 /** Synthetic: a blank first row, the obligations block, wish-list blocks to the right, totals below. */
 const CSV = [
@@ -126,5 +127,38 @@ describe('mapExpenses', () => {
     expect(mapExpenses(parseCsv('a,b\n1,2'), opts()).isErr()).toBe(true);
     const open = 'Позиция,USD,EUR,RUB\nRent,"$1,50","€1,00","101,50 ₽"';
     expect(mapExpenses(parseCsv(open), opts())._unsafeUnwrapErr().message).toMatch(/Итого/);
+  });
+
+  /** The obligations block with one row, Rent on sheet row 2, whose USD, EUR and RUB cells are given. */
+  const rent = (usd: string, eur: string, rub: string) =>
+    parseCsv(
+      [
+        'Позиция,USD,EUR,RUB',
+        `Rent,"${usd}","${eur}","${rub}"`,
+        'Итого,"$1 377,05","€1 200,00","116 366,40 ₽"',
+      ].join('\n'),
+    );
+
+  it.each(NOT_AMOUNTS)('stops on a RUB cell of %j, naming the row and the column', (cell) => {
+    const r = mapExpenses(rent('$1 377,05', '€1 200,00', cell), opts());
+    expect(r._unsafeUnwrapErr().message).toBe('Row 2: RUB is not an amount');
+  });
+  /* The loose parser read «#DIV/0!» as 0, so the row was skipped as an all-zero one. */
+  it('does not skip a row of formula errors as a row of zeros', () => {
+    const r = mapExpenses(rent('#DIV/0!', '#DIV/0!', '#DIV/0!'), opts());
+    expect(r._unsafeUnwrapErr().message).toBe(
+      'Row 2: USD is not an amount; EUR is not an amount; RUB is not an amount',
+    );
+  });
+  it('keeps the content of an unreadable cell out of the message', () => {
+    const message = mapExpenses(
+      rent(DIGITS_CELL, '€1 200,00', '116 366,40 ₽'),
+      opts(),
+    )._unsafeUnwrapErr().message;
+    expect(message).toBe('Row 2: USD is not an amount');
+    expect(message).not.toMatch(DIGITS_TRACE);
+  });
+  it('still skips a row whose amounts are all empty', () => {
+    expect(mapExpenses(rent('', '', ''), opts())._unsafeUnwrap().expenses).toEqual([]);
   });
 });

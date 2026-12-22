@@ -1,8 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { err, ok, type Result } from 'neverthrow';
+import {
+  compareMonths,
+  daysInMonth,
+  monthOf,
+  parseIso,
+  parseMonthKey,
+  SystemClock,
+} from '@magermoney/domain';
 import type { Sql } from '../../src/shared/db/client.js';
 import { PgAccountRepository } from '../../src/modules/accounts/infrastructure/pg-account-repository.js';
 import { PgRateRepository } from '../../src/modules/rates/infrastructure/pg-rate-repository.js';
+import { PgSnapshotRepository } from '../../src/modules/snapshots/infrastructure/pg-snapshot-repository.js';
 import { parseCsv } from './csv.js';
 import { ImportError, mapAccounts, type MappedAccount } from './accounts-mapper.js';
 import { mapRates } from './rates-mapper.js';
@@ -11,8 +20,20 @@ import { mapInflows, type MappedInflow } from './inflows-mapper.js';
 import { mapExpenses, type MappedBudget, type MappedExpense } from './expenses-mapper.js';
 import { ByName, sourceNameClash } from './names.js';
 import { parseCurrencyOf } from './native-currency.js';
+import { mapHistory, type MappedLegacyMonth } from './history-mapper.js';
+import type {
+  NewLegacySnapshot,
+  SnapshotRepository,
+} from '../../src/modules/snapshots/application/snapshot-repository.js';
 
-export const IMPORT_KINDS = ['accounts', 'rates', 'income', 'expenses', 'inflows'] as const;
+export const IMPORT_KINDS = [
+  'accounts',
+  'rates',
+  'income',
+  'expenses',
+  'inflows',
+  'history',
+] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export interface ImportArgs {
@@ -22,6 +43,10 @@ export interface ImportArgs {
   incomeSources: string | undefined;
   expenses: string | undefined;
   inflows: string | undefined;
+  /** The «История накоплений» export (phase 5), with the last month written down and the day it was. */
+  history: string | undefined;
+  historyUntil: string | undefined;
+  historyTakenOn: string | undefined;
   recordedAt: string | undefined;
   currencyOf: string[];
   fallbackCurrency: string;
@@ -41,6 +66,9 @@ const VALUE_FLAGS = [
   '--income-sources',
   '--expenses',
   '--inflows',
+  '--history',
+  '--history-until',
+  '--history-taken-on',
   '--recorded-at',
   '--fallback-currency',
   '--only',
@@ -48,7 +76,52 @@ const VALUE_FLAGS = [
 const REPEAT_FLAGS = ['--currency-of', '--as-budget'];
 const BOOL_FLAGS = ['--dry-run', '--force'];
 
-export function parseArgs(argv: string[]): ImportArgs {
+/** A real `YYYY-MM-DD` day: no 30th of February, no month 13. */
+const isCalendarDay = (s: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const { year, month, day } = parseIso(s);
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
+};
+
+/**
+ * The history kind needs both dates, and they are checked before anything
+ * touches the database. The day the last month was written down becomes its
+ * Snapshot's `taken_on`, which the schema only accepts after that month. It
+ * cannot be later than today either: the first month closed in the app counts
+ * its Inflows from the next day, so a year typed wrong would empty that window.
+ */
+function checkHistoryFlags(
+  history: string | undefined,
+  until: string | undefined,
+  takenOn: string | undefined,
+  today: string,
+): void {
+  if (history === undefined) {
+    if (until !== undefined || takenOn !== undefined)
+      throw new Error('--history-until and --history-taken-on are read only with --history <csv>');
+    return;
+  }
+  if (until === undefined)
+    throw new Error(
+      '--history needs --history-until YYYY-MM, the last month written down in the sheet',
+    );
+  if (takenOn === undefined)
+    throw new Error(
+      '--history needs --history-taken-on YYYY-MM-DD, the day that month was written down',
+    );
+  const month = parseMonthKey(until);
+  if (month === null)
+    throw new Error(`--history-until must be a month such as 2026-11, not "${until}"`);
+  if (!isCalendarDay(takenOn))
+    throw new Error(`--history-taken-on must be a date such as 2026-12-12, not "${takenOn}"`);
+  if (compareMonths(monthOf(takenOn), month) <= 0)
+    throw new Error(`--history-taken-on must fall after ${until}, the month it closes`);
+  if (takenOn > today)
+    throw new Error(`--history-taken-on ${takenOn} is later than today, ${today}`);
+}
+
+/** `today` is the UTC date the history flags are checked against. */
+export function parseArgs(argv: string[], today: string = new SystemClock().today()): ImportArgs {
   const values: Record<string, string> = {};
   const repeated: Record<string, string[]> = { '--currency-of': [], '--as-budget': [] };
   const flags = new Set<string>();
@@ -80,6 +153,12 @@ export function parseArgs(argv: string[]): ImportArgs {
     throw new Error(
       `--fallback-currency must be a currency code such as EUR, not "${fallbackCurrency}"`,
     );
+  checkHistoryFlags(
+    values['--history'],
+    values['--history-until'],
+    values['--history-taken-on'],
+    today,
+  );
   const only = values['--only']?.split(',').map((k) => k.trim());
   const unknownKind = only?.find((k) => !(IMPORT_KINDS as readonly string[]).includes(k));
   if (unknownKind !== undefined)
@@ -91,6 +170,9 @@ export function parseArgs(argv: string[]): ImportArgs {
     incomeSources: values['--income-sources'],
     expenses: values['--expenses'],
     inflows: values['--inflows'],
+    history: values['--history'],
+    historyUntil: values['--history-until'],
+    historyTakenOn: values['--history-taken-on'],
     recordedAt,
     currencyOf: repeated['--currency-of']!,
     fallbackCurrency,
@@ -107,6 +189,7 @@ const FILE_FLAG: Record<ImportKind, string> = {
   income: '--income-sources',
   expenses: '--expenses',
   inflows: '--inflows',
+  history: '--history',
 };
 const fileOf = (args: ImportArgs, kind: ImportKind): string | undefined =>
   ({
@@ -115,6 +198,7 @@ const fileOf = (args: ImportArgs, kind: ImportKind): string | undefined =>
     income: args.incomeSources,
     expenses: args.expenses,
     inflows: args.inflows,
+    history: args.history,
   })[kind];
 
 /** Every kind whose file was passed, narrowed by `--only`; a kind named without its file is a mistake. */
@@ -271,6 +355,7 @@ export function renderTotals(
   accounts: MappedAccount[],
   rates: { base: string; date: string; value: string }[],
   plan: Phase3Plan = EMPTY_PHASE3,
+  history: readonly NewLegacySnapshot[] = [],
 ): string {
   return [
     `${accounts.length} accounts`,
@@ -279,6 +364,7 @@ export function renderTotals(
     `${plan.inflows.length} inflows`,
     `${plan.expenses.length} expenses`,
     `${plan.budgets.length} budgets`,
+    `${history.length} history months`,
   ].join(', ');
 }
 
@@ -378,12 +464,25 @@ export function renderExpenses(expenses: MappedExpense[], budgets: MappedBudget[
   ];
 }
 
+/** One line per month; a comment shows only its length, as an account's note does. */
+export function renderHistory(rows: readonly NewLegacySnapshot[]): string[] {
+  return rows.map((r) =>
+    [
+      r.month,
+      ...r.totals.map((t) => `${t.currency} ${t.amount}`.padStart(20)),
+      (r.takenOn ?? '').padEnd(10),
+      `comment ${r.comment === null ? 0 : [...r.comment].length}`,
+    ].join('  '),
+  );
+}
+
 /** The dry-run report: one table per kind that is part of the run, then the totals line. */
 export function renderDryRun(
   kinds: ReadonlySet<ImportKind>,
   accounts: MappedAccount[],
   rates: { base: string; date: string; value: string }[],
   plan: Phase3Plan,
+  history: readonly NewLegacySnapshot[] = [],
 ): string {
   const section = (title: string, lines: string[]) =>
     lines.length > 0 ? [`# ${title}`, ...lines, ''] : [];
@@ -396,8 +495,51 @@ export function renderDryRun(
     ...(kinds.has('expenses')
       ? section('Expenses and budgets', renderExpenses(plan.expenses, plan.budgets))
       : []),
-    renderTotals(accounts, rates, plan),
+    ...(kinds.has('history') ? section('History', renderHistory(history)) : []),
+    renderTotals(accounts, rates, plan, history),
   ].join('\n');
+}
+
+/**
+ * The legacy Snapshots the sheet's months become. Only the last one knows the
+ * day it was written down; the first month closed in the app counts its
+ * Inflows from the day after.
+ */
+export function planHistory(months: MappedLegacyMonth[], takenOn: string): NewLegacySnapshot[] {
+  return months.map((m, i) => ({ ...m, takenOn: i === months.length - 1 ? takenOn : null }));
+}
+
+const span = (months: string[]) =>
+  months.length === 1 ? months[0]! : `${months[0]!}…${months.at(-1)!}`;
+
+/**
+ * Writes the history inside the caller's transaction. A Snapshot already
+ * there for one of the months stops the run unless `--force`, which deletes
+ * the person's legacy Snapshots of these months and writes them again. A month
+ * closed in the app is never replaced, so it stops the run even then.
+ */
+export async function writeHistory(
+  repo: Pick<SnapshotRepository, 'list' | 'insertLegacy' | 'deleteLegacy'>,
+  userId: string,
+  rows: NewLegacySnapshot[],
+  force: boolean,
+  io: { log: (s: string) => void },
+): Promise<void> {
+  const months = new Set(rows.map((r) => r.month));
+  const taken = (await repo.list(userId)).filter((s) => months.has(s.month));
+  const closed = taken.filter((s) => s.kind === 'closed').map((s) => s.month);
+  if (closed.length > 0)
+    throw new ImportError(
+      `${closed.join(', ')} already closed in the app; the import never replaces a month closed there`,
+    );
+  if (taken.length > 0) {
+    if (!force)
+      throw new ImportError(
+        `User already has ${taken.length} legacy months among these (${span(taken.map((s) => s.month))}); pass --force to replace them`,
+      );
+    io.log(`removed ${await repo.deleteLegacy(userId, [...months])} legacy months`);
+  }
+  await repo.insertLegacy(userId, rows);
 }
 
 class DryRun extends Error {}
@@ -549,6 +691,14 @@ async function writePhase3(
       values (${userId}, ${b.name}, ${b.monthlyLimit}, ${b.currency}, ${plan.importDay})`;
 }
 
+/** `parseArgs` has already checked both dates; this only narrows them. */
+function planHistoryOf(args: ImportArgs, rows: string[][]): NewLegacySnapshot[] {
+  const until = parseMonthKey(args.historyUntil ?? '');
+  if (until === null || args.historyTakenOn === undefined)
+    throw new ImportError('--history needs --history-until and --history-taken-on');
+  return planHistory(unwrap(mapHistory(rows, until)), args.historyTakenOn);
+}
+
 export async function runImport(
   args: ImportArgs,
   sql: Sql,
@@ -594,8 +744,12 @@ export async function runImport(
       asBudget: new Set(args.asBudget.map((n) => n.replace(/\s+/g, ' ').trim())),
     }),
   );
+  const historyRows = await rowsOf('history', args.history);
+  const history = historyRows ? planHistoryOf(args, historyRows) : [];
   io.log(
-    args.dryRun ? renderDryRun(kinds, accounts, rates, plan) : renderTotals(accounts, rates, plan),
+    args.dryRun
+      ? renderDryRun(kinds, accounts, rates, plan, history)
+      : renderTotals(accounts, rates, plan, history),
   );
 
   try {
@@ -626,6 +780,8 @@ export async function runImport(
           rates.map((r) => ({ ...r, source: 'manual' as const, userId })),
         );
       await writePhase3(t, userId, plan, kinds, args.force, io);
+      if (history.length > 0)
+        await writeHistory(new PgSnapshotRepository(t), userId, history, args.force, io);
       if (args.dryRun) throw new DryRun();
     });
     io.log(kinds.size > 0 ? 'Imported.' : 'Nothing to import.');

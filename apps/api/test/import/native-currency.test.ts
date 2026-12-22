@@ -20,6 +20,15 @@ describe('parsePercent', () => {
     expect(parsePercent('-5%')).toBeNull();
     expect(parsePercent('n/a')).toBeNull();
   });
+  /* The loose parser read «#DIV/0!» as 0 % and a bare «0,13» as 0.13 %. */
+  it('rejects a formula error, a bare number and a negative in brackets', () => {
+    expect(parsePercent('#DIV/0!')).toBeNull();
+    expect(parsePercent('#Н/Д')).toBeNull();
+    expect(parsePercent('0,13')).toBeNull();
+    expect(parsePercent('15')).toBeNull();
+    expect(parsePercent('(5%)')).toBeNull();
+    expect(parsePercent('$5%')).toBeNull();
+  });
 });
 
 describe('parseRuDate', () => {

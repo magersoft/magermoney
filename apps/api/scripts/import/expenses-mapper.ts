@@ -3,7 +3,7 @@ import { Decimal } from '@magermoney/domain';
 import { ImportError } from './accounts-mapper.js';
 import { cellOf, findBlock } from './block.js';
 import { pickNative, SHEET_CURRENCIES, type NativeOptions } from './native-currency.js';
-import { parseRuNumber } from './numbers.js';
+import { readRowAmounts } from './numbers.js';
 
 const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 /** The sheet only has USD, EUR and RUB columns, and all three have two decimals. */
@@ -74,9 +74,12 @@ export function mapExpenses(
       break;
     }
     if (sheetName === '') continue;
-    const amounts = Object.fromEntries(
-      SHEET_CURRENCIES.map((c) => [c, parseRuNumber(cellOf(block, row, c))]),
-    );
+    const read = readRowAmounts(i + 1, SHEET_CURRENCIES, (c) => cellOf(block, row, c));
+    if (read.isErr()) {
+      problems.push(read.error);
+      continue;
+    }
+    const amounts = read.value;
     if (SHEET_CURRENCIES.every((c) => amounts[c] === null || amounts[c] === '0')) continue;
     const native = pickNative(sheetName, amounts, opts);
     if (native.isErr()) {

@@ -1,7 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import { Decimal } from '@magermoney/domain';
 import { ImportError } from './accounts-mapper.js';
-import { parseRuNumber } from './numbers.js';
+import { readAmount } from './numbers.js';
 
 const D = Decimal.clone({ precision: 40 });
 const SIG = 10;
@@ -16,7 +16,10 @@ const SIG = 10;
  * in one sentence, and a substring match hands that sentence back instead of
  * the numbers — silently, because the subtitle's own columns are empty. So a
  * candidate has to both carry the label and hold at least one readable number
- * under a year; the first row that does is the block.
+ * under a year; the first row that does is the block. A labelled row with a
+ * cell under a year that is neither empty nor a number is the block as well,
+ * misread: it stops the import, naming the row and the year, instead of
+ * losing that currency without a word.
  */
 export function mapRates(
   rows: string[][],
@@ -26,17 +29,24 @@ export function mapRates(
   const years = yearRow.map((c) => c.trim());
   const yearColumns = years.flatMap((y, i) => (i > 0 && /^\d{4}$/.test(y) ? [i] : []));
 
-  const valuesOf = (row: string[]) =>
-    yearColumns.flatMap((i) => {
-      const n = parseRuNumber(row[i] ?? '');
-      return n === null || n === '0' ? [] : [{ year: years[i]!, n }];
-    });
-
+  const problems: string[] = [];
   const out: { base: string; date: string; value: string }[] = [];
   const take = (label: RegExp, base: string, invert: boolean): boolean => {
-    for (const row of rows) {
+    for (const [r, row] of rows.entries()) {
       if (!label.test(row[0]?.trim() ?? '')) continue;
-      const values = valuesOf(row);
+      const values: { year: string; n: string }[] = [];
+      const unreadable: string[] = [];
+      for (const i of yearColumns) {
+        const cell = readAmount(row[i] ?? '');
+        if (cell.isErr()) unreadable.push(years[i]!);
+        else if (cell.value !== null && cell.value !== '0')
+          values.push({ year: years[i]!, n: cell.value });
+      }
+      /* A cell under a year that is neither empty nor a number is the block, misread. */
+      if (unreadable.length > 0) {
+        problems.push(`Row ${r + 1}: ${unreadable.map((y) => `${y} is not a number`).join('; ')}`);
+        return true;
+      }
       /* A label with nothing under it is a heading, not the block. Keep looking. */
       if (values.length === 0) continue;
       for (const { year, n } of values) {
@@ -57,5 +67,6 @@ export function mapRates(
    */
   if (!usd && !eur)
     return err(new ImportError('No rate row found: expected "Курс USD/RUB" or "Курс EUR/USD"'));
+  if (problems.length > 0) return err(new ImportError(problems.join('\n')));
   return ok(out);
 }

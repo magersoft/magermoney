@@ -3,7 +3,7 @@ import { ImportError } from './accounts-mapper.js';
 import { cellOf, findBlock } from './block.js';
 import { nameKey } from './names.js';
 import { pickNative, SHEET_CURRENCIES, type NativeOptions } from './native-currency.js';
-import { parsePercent, parseRuNumber } from './numbers.js';
+import { parsePercent, readRowAmounts } from './numbers.js';
 
 export interface MappedIncomeSource {
   name: string;
@@ -18,6 +18,11 @@ export interface MappedIncomeSource {
 
 export type IncomeMapOptions = NativeOptions & { known: ReadonlySet<string> };
 
+const TAX = 'Налоги';
+/** The sheet spells the header "Коммисии"; the dictionary spelling is accepted too. */
+const COMMISSION = 'Коммисии';
+const COMMISSION_DICTIONARY = 'Комиссии';
+
 /**
  * The income sheet stacks three tables (monthly, yearly, daily) under the same
  * header and keeps an hourly-rate calculator to the right. Only the first
@@ -31,6 +36,7 @@ export function mapIncomeSources(
   const found = findBlock(rows, 'Источник');
   if (found.isErr()) return err(found.error);
   const block = found.value;
+  const commissionLabel = block.columns.has(COMMISSION) ? COMMISSION : COMMISSION_DICTIONARY;
   const out: MappedIncomeSource[] = [];
   const seen = new Set<string>();
   // Every problem is collected so one dry run lists them all.
@@ -44,10 +50,12 @@ export function mapIncomeSources(
       continue;
     }
     seen.add(nameKey(name));
-    const amounts = Object.fromEntries(
-      SHEET_CURRENCIES.map((c) => [c, parseRuNumber(cellOf(block, row, c))]),
-    );
-    const native = pickNative(name, amounts, opts);
+    const amounts = readRowAmounts(i + 1, SHEET_CURRENCIES, (c) => cellOf(block, row, c));
+    if (amounts.isErr()) {
+      problems.push(amounts.error);
+      continue;
+    }
+    const native = pickNative(name, amounts.value, opts);
     if (native.isErr()) {
       problems.push(native.error.message);
       continue;
@@ -62,13 +70,18 @@ export function mapIncomeSources(
       problems.push(`Row ${i + 1}: "${name}" has a negative amount`);
       continue;
     }
-    const taxRate = parsePercent(cellOf(block, row, 'Налоги'));
-    // The sheet spells the header "Коммисии"; accept the dictionary spelling too.
+    const taxRate = parsePercent(cellOf(block, row, TAX));
     const commissionRate = parsePercent(
-      cellOf(block, row, 'Коммисии') || cellOf(block, row, 'Комиссии'),
+      cellOf(block, row, COMMISSION) || cellOf(block, row, COMMISSION_DICTIONARY),
     );
+    const badRates = [
+      ...(taxRate === null ? [TAX] : []),
+      ...(commissionRate === null ? [commissionLabel] : []),
+    ];
     if (taxRate === null || commissionRate === null) {
-      problems.push(`Row ${i + 1}: "${name}" has a tax or commission outside 0–99 %`);
+      problems.push(
+        `Row ${i + 1}: ${badRates.map((c) => `${c} is not a percentage from 0 to 99 %`).join('; ')}`,
+      );
       continue;
     }
     out.push({

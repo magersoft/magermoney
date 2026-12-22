@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../scripts/import/csv.js';
 import { mapInflows } from '../../scripts/import/inflows-mapper.js';
+import { DIGITS_CELL, DIGITS_TRACE, NOT_AMOUNTS } from './not-amounts.js';
 
 /** Synthetic: five data columns, then a per-source summary block to the right. */
 const CSV = [
@@ -148,5 +149,42 @@ describe('mapInflows', () => {
     const r = mapInflows(parseCsv(CSV), opts({ known: new Set(['USD']) }));
     expect(r._unsafeUnwrapErr().message).toMatch(/unknown currency RUB/);
     expect(mapInflows(parseCsv('a,b\n1,2'), opts()).isErr()).toBe(true);
+  });
+
+  /** One Acme Salary inflow (a RUB source) on sheet row 2 with the given cells. */
+  const acme = (rate: string, rub: string, usd: string) =>
+    parseCsv(
+      ['Дата,Откуда,USD/RUB,RUB,USD', `25.01.2025,Acme Salary,"${rate}","${rub}","${usd}"`].join(
+        '\n',
+      ),
+    );
+
+  /*
+   * «#DIV/0!» in the RUB column used to read as 0 and stop on "must be greater
+   * than zero"; «(500,00)» read as +500. Only the parse rule names the cell.
+   */
+  it.each(NOT_AMOUNTS)('stops on a RUB cell of %j, naming the row and the column', (cell) => {
+    const r = mapInflows(acme('101,50 ₽', cell, '$1 514,93'), opts());
+    expect(r._unsafeUnwrapErr().message).toBe('Row 2: RUB is not an amount');
+  });
+  it.each(NOT_AMOUNTS)('stops on a USD/RUB cell of %j, naming the row and the column', (cell) => {
+    const r = mapInflows(acme(cell, '152 250,00 ₽', '$1 514,93'), opts());
+    expect(r._unsafeUnwrapErr().message).toBe('Row 2: USD/RUB is not an amount');
+  });
+  it('stops on an unreadable cell even in the column a RUB source does not use', () => {
+    const r = mapInflows(acme('101,50 ₽', '152 250,00 ₽', '#DIV/0!'), opts());
+    expect(r._unsafeUnwrapErr().message).toBe('Row 2: USD is not an amount');
+  });
+  it('keeps the content of an unreadable cell out of the message', () => {
+    const message = mapInflows(
+      acme('101,50 ₽', DIGITS_CELL, '$1 514,93'),
+      opts(),
+    )._unsafeUnwrapErr().message;
+    expect(message).toBe('Row 2: RUB is not an amount');
+    expect(message).not.toMatch(DIGITS_TRACE);
+  });
+  it('still asks for a rate when the USD/RUB cell is empty', () => {
+    const r = mapInflows(acme('', '152 250,00 ₽', '$1 514,93'), opts());
+    expect(r._unsafeUnwrapErr().message).toBe('Row 2: a RUB inflow needs its USD/RUB rate');
   });
 });
