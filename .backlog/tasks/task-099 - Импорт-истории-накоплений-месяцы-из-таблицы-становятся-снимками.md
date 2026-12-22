@@ -1,9 +1,11 @@
 ---
 id: TASK-099
 title: 'Импорт истории накоплений: месяцы из таблицы становятся снимками'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T08:58:04Z'
+updated_date: '2026-12-22T10:40:09Z'
 labels:
   - phase-5
   - import
