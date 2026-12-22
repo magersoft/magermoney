@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:57:56Z'
-updated_date: '2026-12-22T09:03:10Z'
+updated_date: '2026-12-22T09:06:19Z'
 labels:
   - phase-5
   - domain
@@ -39,3 +39,15 @@ ordinal: 95000
 - [ ] #6 Главная проверена в браузере на 360 и 1280 px в светлой и тёмной теме
 - [ ] #7 bun run lint, bun run typecheck и bun run test проходят, покрытие packages/domain 100 %
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Шаги 1–4 плана фазы 5, по порядку, каждый — TDD и свой коммит.
+
+1. Домен (план, задача 1): packages/domain/src/rate-history.ts — pickRatesOn(rows, date) (новейшая дата не позже нужной; в один день manual важнее api) и RateHistory.tableOn(date). Юнит-тесты + property-тест (не больше строки на base, дата ≤ d, нет более нового или равного manual кандидата; tableOn согласуется с pickRatesOn). Покрытие 100 %.
+2. Домен (задача 2): inflowValue(inflow, history, display) — realisedRateToUsd, если есть, иначе курс дня поступления; нет курса → RateMissingError. inflowsVsPlan получает history: received через inflowValue, expected по сегодняшней таблице; непересчитанное поступление — в unconvertible (kind inflow). Докблок без «historical conversion is phase 5».
+3. API (задача 3): сначала тест, что GET /rates?date= отвечает как раньше; pickLatest делегирует pickRatesOn. RateRepository.history(from, to, userId): строки периода + по (base, source) последняя строка до from, только общие и свои ручные. Use case getRateHistory: from > to → 400 VALIDATION, период > 400 дней (включительно) → 400 range_too_long (daysBetween из calendar.ts). Маршрут GET /rates/history под requireUser, RateHistoryQuerySchema в contracts и OpenAPI. Интеграционный тест pg-репозитория на своём префиксе. Ключ сообщения range_too_long в web. Миграция не нужна: rates_date_idx покрывает диапазон. money-invariants перед коммитом.
+4. Web (задача 4): ratesApi.history, useRateHistory(from, to) (ключ ['rates','history',from,to], выключен при from = null). buildDashboard принимает history и считает «Поступило» за этот и прошлый месяц через inflowsVsPlan с history; непересчитанные поступления обоих месяцев называются под плиткой. use-dashboard запрашивает историю за то же окно, что и поступления; пока история грузится — скелетон, как сейчас; если она не пришла (ошибка/офлайн без кэша) — пустая история, и поступления уходят в список непересчитанных, а не в ноль (спека §6 Failure states). Тесты use-rate-history, dashboard-received, DashboardPage. build web, браузер 360/1280 светлая/тёмная с поступлением без курса на его день, /impeccable.
+5. Леджер docs/discovery/phase-5-execution-ledger.md (## TASK-097) — решения, где план расходится с кодом. lint/typecheck/test целиком (затронуты packages/*), финализация задачи, письмо координатору.
+<!-- SECTION:PLAN:END -->
