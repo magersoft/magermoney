@@ -10,6 +10,12 @@ export interface RateRow {
 }
 export interface RateRepository {
   latestOnOrBefore(date: string, userId: string): Promise<RateRow[]>; // all candidate rows visible to userId with date <= date
+  /**
+   * Every row visible to `userId` dated within `[from, to]`, plus, per
+   * `(base, source)`, the newest visible row dated before `from`. Visible
+   * means shared (api) or the person's own manual rate. Any order.
+   */
+  history(from: string, to: string, userId: string): Promise<RateRow[]>;
   upsertMany(rows: Omit<RateRow, 'quote'>[]): Promise<number>;
   /** When a provider last wrote a rate, for anyone. `null` when none ever has. */
   lastApiRefreshAt(): Promise<Date | null>;

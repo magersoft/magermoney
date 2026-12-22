@@ -909,7 +909,8 @@
     "billingMonthRequiresYearly": "Only a yearly expense has a billing month",
     "categoryNameTaken": "That category already exists",
     "categoryHasExpenses": "The category still has expenses",
-    "idempotencyKeyReused": "Your first try went through after all, with the earlier values. Find that entry and fix it there."
+    "idempotencyKeyReused": "Your first try went through after all, with the earlier values. Find that entry and fix it there.",
+    "rangeTooLong": "That period is longer than 400 days. Pick a shorter one."
   },
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",

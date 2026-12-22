@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { afterAll, describe, expect, it, beforeEach } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { createDb } from '../../src/shared/db/client.js';
 import { PgRateRepository } from '../../src/modules/rates/infrastructure/pg-rate-repository.js';
@@ -51,5 +51,61 @@ describe('PgRateRepository', () => {
     ]);
     expect(await repo.deleteManual(userId, 'RUB', '2026-01-01')).toBe(true);
     expect(await repo.deleteManual(userId, 'RUB', '2026-01-01')).toBe(false);
+  });
+});
+
+/*
+ * Manual rows of two throwaway people, on days nobody else reads: api rows
+ * are shared, and a stray one would become somebody's rate on a shared
+ * database.
+ */
+describe('PgRateRepository.history', () => {
+  const repo = new PgRateRepository(createDb(process.env.DATABASE_URL!));
+  const admin = () =>
+    createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const made: string[] = [];
+  const person = async () => {
+    const { data, error } = await admin().auth.admin.createUser({
+      email: `t097-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`,
+      email_confirm: true,
+    });
+    if (error) throw error;
+    made.push(data.user!.id);
+    return data.user!.id;
+  };
+  afterAll(async () => {
+    for (const id of made) {
+      const { error } = await admin().auth.admin.deleteUser(id);
+      if (error) throw error;
+    }
+  });
+
+  it('returns the span and the newest row before it per base and source, own rows only', async () => {
+    const me = await person();
+    const stranger = await person();
+    await repo.upsertMany([
+      { base: 'EUR', value: '1.01', date: '1990-01-28', source: 'manual', userId: me },
+      { base: 'EUR', value: '1.02', date: '1990-01-30', source: 'manual', userId: me },
+      { base: 'EUR', value: '1.03', date: '1990-02-01', source: 'manual', userId: me },
+      { base: 'EUR', value: '1.04', date: '1990-02-02', source: 'manual', userId: me },
+      { base: 'EUR', value: '1.05', date: '1990-02-03', source: 'manual', userId: me },
+      { base: 'RUB', value: '0.02', date: '1990-01-15', source: 'manual', userId: me },
+      { base: 'EUR', value: '9.99', date: '1990-01-31', source: 'manual', userId: stranger },
+      { base: 'KZT', value: '0.01', date: '1990-02-01', source: 'manual', userId: stranger },
+    ]);
+    const rows = await repo.history('1990-02-01', '1990-02-02', me);
+    const mine = rows
+      .filter((r) => r.source === 'manual')
+      .map((r) => `${r.base} ${r.date} ${r.value} ${r.userId === me}`)
+      .sort();
+    expect(mine).toEqual([
+      'EUR 1990-01-30 1.02 true',
+      'EUR 1990-02-01 1.03 true',
+      'EUR 1990-02-02 1.04 true',
+      'RUB 1990-01-15 0.02 true',
+    ]);
+    // Nothing of the stranger's, on any day; shared api rows may come back and are not ours to assert on.
+    expect(rows.some((r) => r.userId === stranger)).toBe(false);
+    expect(rows.every((r) => r.date <= '1990-02-02')).toBe(true);
   });
 });

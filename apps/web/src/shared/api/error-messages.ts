@@ -38,6 +38,7 @@ const KEY_BY_CODE: Record<string, string> = {
   category_name_taken: 'errors.categoryNameTaken',
   category_has_expenses: 'errors.categoryHasExpenses',
   idempotency_key_reused: 'errors.idempotencyKeyReused',
+  range_too_long: 'errors.rangeTooLong',
 };
 
 /**

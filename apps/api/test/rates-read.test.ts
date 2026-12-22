@@ -46,6 +46,72 @@ describe('GET /rates', () => {
     const body = await (await app.request('/rates', { headers: await auth() })).json();
     expect(body.find((r: { base: string }) => r.base === 'EUR').date).toBe('2026-09-10');
   });
+  /*
+   * Pinned before the pick rule moved into the domain (TASK-097): the whole
+   * answer, order and fields included, so the move cannot change it.
+   */
+  it('answers exactly as before: a newer api rate over an older manual one, nothing after the date, no owner on a row', async () => {
+    const pinned = createApp(
+      testDeps({
+        jwtSecret: secret,
+        rates: new MemoryRateRepository([
+          {
+            base: 'RUB',
+            quote: 'USD',
+            value: '0.0118',
+            date: '2026-09-08',
+            source: 'manual',
+            userId: uid,
+          },
+          {
+            base: 'EUR',
+            quote: 'USD',
+            value: '1.15',
+            date: '2026-09-09',
+            source: 'api',
+            userId: null,
+          },
+          {
+            base: 'RUB',
+            quote: 'USD',
+            value: '0.0119',
+            date: '2026-09-09',
+            source: 'api',
+            userId: null,
+          },
+          {
+            base: 'EUR',
+            quote: 'USD',
+            value: '1.17',
+            date: '2026-09-09',
+            source: 'manual',
+            userId: uid,
+          },
+          {
+            base: 'EUR',
+            quote: 'USD',
+            value: '1.18',
+            date: '2026-09-11',
+            source: 'api',
+            userId: null,
+          },
+          {
+            base: 'BTC',
+            quote: 'USD',
+            value: '70000',
+            date: '2026-09-11',
+            source: 'api',
+            userId: null,
+          },
+        ]),
+      }),
+    );
+    const res = await pinned.request('/rates?date=2026-09-10', { headers: await auth() });
+    expect(await res.json()).toEqual([
+      { base: 'RUB', quote: 'USD', value: '0.0119', date: '2026-09-09', source: 'api' },
+      { base: 'EUR', quote: 'USD', value: '1.17', date: '2026-09-09', source: 'manual' },
+    ]);
+  });
   it('lists currencies', async () => {
     const body = await (await app.request('/currencies', { headers: await auth() })).json();
     expect(body.length).toBeGreaterThan(0);
