@@ -77,3 +77,42 @@ export function monthsTouching(from: IsoDate, to: IsoDate): YearMonth[] {
   }
   return months;
 }
+
+export function monthOf(d: IsoDate): YearMonth {
+  const { year, month } = parseIso(d);
+  return { year, month };
+}
+
+/** `n` months later, or earlier when `n` is negative. */
+export function addMonths(m: YearMonth, n: number): YearMonth {
+  const index = m.year * 12 + (m.month - 1) + n;
+  const year = Math.floor(index / 12);
+  return { year, month: index - year * 12 + 1 };
+}
+
+/** Negative when `a` is earlier, zero for the same month, positive when later. Only the sign means anything. */
+export function compareMonths(a: YearMonth, b: YearMonth): number {
+  return a.year - b.year || a.month - b.month;
+}
+
+/** `YYYY-MM`, the way a month travels in URLs and JSON. */
+export function monthKey(m: YearMonth): string {
+  return `${pad(m.year, 4)}-${pad(m.month, 2)}`;
+}
+
+/** The month a `YYYY-MM` key names; null for anything else, a 13th month or a one-digit month included. */
+export function parseMonthKey(s: string): YearMonth | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(s);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12 ? { year, month } : null;
+}
+
+export function firstDayOf(m: YearMonth): IsoDate {
+  return toIso(m.year, m.month, 1);
+}
+
+export function lastDayOf(m: YearMonth): IsoDate {
+  return lastOfMonth(firstDayOf(m));
+}
