@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:00Z'
-updated_date: '2026-12-22T09:35:36Z'
+updated_date: '2026-12-22T09:35:49Z'
 labels:
   - phase-5
   - domain
@@ -41,3 +41,16 @@ ordinal: 96000
 - [ ] #7 Подсказка о закрытии ждёт выплаты с 1-го по 10-е число, засчитывает приход до 5 дней раньше срока и не ждёт источники без дней выплат и завершённые
 - [ ] #8 bun run lint, bun run typecheck и bun run test проходят, покрытие packages/domain 100 %
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Шаги плана фазы 5 (docs/superpowers/plans/2026-12-05-phase-5-month-close.md), по порядку, каждый — TDD (тест падает на утверждении, потом код), отдельный коммит, перед коммитом money-invariants.
+
+1. Задача 5 — calendar.ts: monthOf, addMonths, compareMonths, monthKey, parseMonthKey, firstDayOf, lastDayOf (на toIso/lastOfMonth). Тесты в calendar.test.ts.
+2. Задача 6 — snapshot.ts: типы Snapshot/ClosedSnapshot/LegacySnapshot/SnapshotBalance/CloseWindow, LEGACY_CURRENCIES, closableMonth, closeWindow(previous, month, takenOn) — порядок аргументов из плана, snapshotTable, snapshotCapital. Тесты snapshot.test.ts и snapshot.property.test.ts (окна подряд идущих закрытий стыкуются; closableMonth никогда не текущий/будущий и не месяц со снимком).
+3. Задача 7 — month-result.ts: monthResult, monthResults по таблице §3 спеки. Каждый счёт пересчитывается один раз (RateTable.convert), а все суммы и разности уже пересчитанных значений идут в Decimal повышенной точности без делений — так «Отложено + переоценка = изменение капитала» и «оттоки = поступления − Отложено» выполняются до последней цифры. Поступления — через inflowValue/RateHistory из TASK-097. Тесты month-result.test.ts + property-тесты обоих равенств.
+4. Задача 8 — savings-summary.ts: savingsSummary(results, display): год последнего результата, сумма с начала года, среднее по месяцам с известным Отложено, прогноз, 12 столбиков, withRevaluation. Property: soFar = сумма известных столбиков.
+5. Задача 9 — close-reminder.ts: closeReminder, CLOSE_PAYOUT_DAY = 10, PAYOUT_EARLY_DAYS = 5; выплаты 1–10 числа через payoutsBetween, жадное сопоставление по дате.
+6. Экспорт из index.ts, 100 % покрытия packages/domain, lint/typecheck/test по монорепо. Решения за владельца — в docs/discovery/phase-5-execution-ledger.md (## TASK-098) в том же коммите.
+<!-- SECTION:PLAN:END -->
