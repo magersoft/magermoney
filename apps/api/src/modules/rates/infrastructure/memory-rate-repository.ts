@@ -15,6 +15,17 @@ export class MemoryRateRepository implements RateRepository {
   async latestOnOrBefore(date: string, userId: string) {
     return this.rows.filter((r) => r.date <= date && (r.userId === null || r.userId === userId));
   }
+  async history(from: string, to: string, userId: string) {
+    const visible = this.rows.filter((r) => r.userId === null || r.userId === userId);
+    const before = new Map<string, RateRow>();
+    for (const r of visible) {
+      if (r.date >= from) continue;
+      const key = `${r.base}|${r.source}`;
+      const cur = before.get(key);
+      if (!cur || r.date > cur.date) before.set(key, r);
+    }
+    return [...before.values(), ...visible.filter((r) => r.date >= from && r.date <= to)];
+  }
   async upsertMany(rows: Omit<RateRow, 'quote'>[]) {
     if (rows.some((r) => r.source === 'api')) this.lastApiRefresh = this.clock.now();
     let n = 0;

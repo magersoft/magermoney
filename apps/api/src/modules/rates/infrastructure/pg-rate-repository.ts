@@ -10,6 +10,15 @@ export class PgRateRepository implements RateRepository {
       from rates where date <= ${date} and (user_id is null or user_id = ${userId})
       order by base, source, date desc`;
   }
+  async history(from: string, to: string, userId: string): Promise<RateRow[]> {
+    return this.sql<RateRow[]>`
+      select base, quote, value::text as value, to_char(date, 'YYYY-MM-DD') as date, source, user_id
+      from rates where date between ${from} and ${to} and (user_id is null or user_id = ${userId})
+      union all
+      (select distinct on (base, source) base, quote, value::text as value, to_char(date, 'YYYY-MM-DD') as date, source, user_id
+       from rates where date < ${from} and (user_id is null or user_id = ${userId})
+       order by base, source, date desc)`;
+  }
   async upsertMany(rows: Omit<RateRow, 'quote'>[]): Promise<number> {
     if (rows.length === 0) return 0;
     const res = await this.sql`

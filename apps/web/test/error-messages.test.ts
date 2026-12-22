@@ -41,6 +41,15 @@ describe('errorKeyFor — a save repeated with other values', () => {
   });
 });
 
+describe('errorKeyFor — a period of rates too long to ask for', () => {
+  it('says how long a period may be, in both locales', () => {
+    const key = errorKeyFor(new ApiError(400, 'range_too_long', 'x'), 'fallback');
+    expect(key).toBe('errors.rangeTooLong');
+    expect((ru.errors as Record<string, string>).rangeTooLong).toContain('400');
+    expect((en.errors as Record<string, string>).rangeTooLong).toContain('400');
+  });
+});
+
 describe('errorKeyFor — no connection', () => {
   it('says nothing was saved, rather than the screen’s generic failure, in both locales', () => {
     // What `fetch` rejects with when the request never left the device.

@@ -20,6 +20,8 @@ import {
   type IsoDate,
   type Money,
   type MonthPlan,
+  type PlanItemRef,
+  type RateHistory,
   type RateTable,
   type UpcomingEvent,
 } from '@magermoney/domain';
@@ -39,7 +41,15 @@ export interface DashboardInput {
    * difference between the two, so the screen fetches both in one window.
    */
   inflows: readonly Inflow[];
+  /** Today's rates: the plan, the capital and what was expected convert at these. */
   table: RateTable | undefined;
+  /**
+   * The rates of the same two months, day by day: what actually arrived
+   * converts at its own day's rate. Missing while it loads; a history that
+   * will not come is an empty one, and every receipt it cannot price is
+   * named rather than counted as zero.
+   */
+  history: RateHistory | undefined;
   registry: CurrencyRegistry;
   display: string;
   today: IsoDate;
@@ -79,6 +89,12 @@ export interface DashboardModel {
    */
   stats: { income: MonthStat; outgo: MonthStat };
   inflows: InflowsVsPlan;
+  /**
+   * What the income tile could not price, named under it: this month's
+   * sources and receipts (`inflows.unconvertible`), then last month's
+   * receipts, which the tile's change is measured against.
+   */
+  incomeUnconvertible: PlanItemRef[];
   upcoming: UpcomingDay[];
   /** Active expenses the Upcoming list cannot place: no billing day, or yearly without a month. */
   undatedExpenses: number;
@@ -101,11 +117,12 @@ function stat(amount: Money, previous: Money): MonthStat {
   return { amount, previous, delta };
 }
 
-/** Pure: the whole home screen. Undefined while capital, rates or the display currency are missing. */
+/** Pure: the whole home screen. Undefined while capital, rates, their history or the display currency are missing. */
 export function buildDashboard(input: DashboardInput): DashboardModel | undefined {
-  const { capital, assets, sources, expenses, budgets, inflows, table, registry, today } = input;
+  const { capital, assets, sources, expenses, budgets, inflows, table, history, registry, today } =
+    input;
   const display = registry.get(input.display);
-  if (!capital || !table || display.isErr()) return undefined;
+  if (!capital || !table || !history || display.isErr()) return undefined;
 
   const days = daysToPayday(sources, today);
   const byDate = new Map<IsoDate, UpcomingEvent[]>();
@@ -131,10 +148,17 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
       inflows,
       month: { year: m.year, month: m.month },
       table,
+      history,
       display: display.value,
     });
   };
   const thisMonth = received(today);
+  const lastMonth = received(lastMonthEnd);
+  /* An Inflow falls in one month only, so last month's receipts never repeat this month's. */
+  const incomeUnconvertible = [
+    ...thisMonth.unconvertible,
+    ...lastMonth.unconvertible.filter((r) => r.kind === 'inflow'),
+  ];
   /* Accounts plus the owned things: one number for everything owned. */
   const owned = assetsTotal(assets, table, display.value);
   const withAssets: CapitalSummary = {
@@ -151,10 +175,11 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     },
     plan,
     stats: {
-      income: stat(thisMonth.totalReceived, received(lastMonthEnd).totalReceived),
+      income: stat(thisMonth.totalReceived, lastMonth.totalReceived),
       outgo: stat(plan.plannedOutgo, lastPlan.plannedOutgo),
     },
     inflows: thisMonth,
+    incomeUnconvertible,
     upcoming: [...byDate.entries()].map(([date, events]) => ({ date, events })),
     undatedExpenses: activeExpenses.filter(isUndated).length,
     has: {

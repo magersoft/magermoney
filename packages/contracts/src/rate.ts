@@ -11,6 +11,12 @@ export const RateDtoSchema = z
   .openapi('Rate');
 export type RateDto = z.infer<typeof RateDtoSchema>;
 export const RatesQuerySchema = z.object({ date: IsoDateSchema.optional() });
+/**
+ * A period of rates, both ends included. The answer reaches back to the newest
+ * row before `from` for each currency and source, so the first day has a rate.
+ */
+export const RateHistoryQuerySchema = z.object({ from: IsoDateSchema, to: IsoDateSchema });
+export type RateHistoryQuery = z.infer<typeof RateHistoryQuerySchema>;
 export const ManualRateInputSchema = z
   .object({ base: CurrencyCodeSchema, date: IsoDateSchema, value: DecimalString })
   .openapi('ManualRateInput');

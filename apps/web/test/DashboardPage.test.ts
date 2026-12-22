@@ -56,6 +56,8 @@ const currencies = [
   },
 ];
 const rates = [{ base: 'EUR', quote: 'USD', value: '1.2', date: '2026-09-17', source: 'api' }];
+/* What `/rates/history` answers; a test sets EUR moving inside the month. */
+let historyRows: unknown[] = rates;
 const account = {
   id: ACCOUNT,
   name: 'Card',
@@ -120,6 +122,24 @@ const lastMonthInflowDto = {
   id: '88888888-8888-4888-8888-888888888888',
   amount: '1000',
   receivedOn: '2026-08-12',
+};
+/** A source paid in euros, so its receipts need the rate of their day. */
+const euroSourceDto = {
+  ...sourceDto,
+  id: '12121212-1212-4212-8212-121212121212',
+  name: 'Freelance',
+  currency: 'EUR',
+  grossAmount: '200',
+  netMonthly: '200',
+  payDays: [],
+  isPrimary: false,
+};
+const euroInflowDto = {
+  ...inflowDto,
+  id: '13131313-1313-4313-8313-131313131313',
+  incomeSourceId: euroSourceDto.id,
+  amount: '100',
+  currency: 'EUR',
 };
 const expenseDto = {
   id: '44444444-4444-4444-8444-444444444444',
@@ -198,6 +218,7 @@ function mountPage(
       return json({ stored: 2, refreshed: true, refreshedAt: '2026-09-20T09:00:00.000Z' });
     if (path === '/me') return json(profile);
     if (path === '/me/currencies') return json(connected);
+    if (path.startsWith('/rates/history')) return json(historyRows);
     if (path.startsWith('/rates')) return json(rates);
     if (path === '/accounts') return json(data.accounts ?? [account]);
     if (path.startsWith('/income-sources')) return json(data.sources);
@@ -248,6 +269,7 @@ describe('DashboardPage', () => {
     unreachable = () => false;
     inFlight = () => false;
     connected = currencies;
+    historyRows = rates;
   });
 
   it('greets the person and hands them the currency switch', async () => {
@@ -394,6 +416,49 @@ describe('DashboardPage', () => {
     });
     await flushPromises();
     expect(w.get('[data-testid="dash-stats-unconvertible"]').text()).toContain('Lessons');
+  });
+
+  /*
+   * What arrived is a fact of its day, so each receipt counts at the rate of
+   * that day, not at today's: EUR was 1.10 on the 3rd and 1.20 on the 10th.
+   */
+  it('counts each receipt at the rate of its own day in the income tile', async () => {
+    historyRows = [
+      { base: 'EUR', quote: 'USD', value: '1.10', date: '2026-09-01', source: 'api' },
+      { base: 'EUR', quote: 'USD', value: '1.20', date: '2026-09-08', source: 'api' },
+    ];
+    const w = mountPage({
+      sources: [euroSourceDto],
+      inflows: [
+        { ...euroInflowDto, receivedOn: '2026-09-03' },
+        { ...euroInflowDto, id: '99999999-9999-4999-8999-999999999991', receivedOn: '2026-09-10' },
+      ],
+      expenses: [],
+    });
+    await flushPromises();
+    expect(paths).toContain('/rates/history?from=2026-08-01&to=2026-09-30');
+    // 110 + 120; at today's 1.20 for both it would read 240.
+    expect(norm(w.get('[data-testid="dash-stat-income"]').text())).toContain('230,00');
+    expect(w.find('[data-testid="dash-stats-unconvertible"]').exists()).toBe(false);
+  });
+
+  /*
+   * The unpriced receipt is last month's: the tile's change is measured
+   * against it, so it is named under the tile like one of this month's.
+   */
+  it('keeps the totals when the day rates do not come, and names the receipts it could not price', async () => {
+    const w = mountPage(
+      {
+        sources: [sourceDto, euroSourceDto],
+        inflows: [inflowDto, { ...euroInflowDto, receivedOn: '2026-08-20' }],
+        expenses: [],
+      },
+      '/rates/history',
+    );
+    await flushPromises();
+    expect(w.find('[data-testid="dash-error"]').exists()).toBe(false);
+    expect(norm(w.get('[data-testid="dash-stat-income"]').text())).toContain('1 500,00');
+    expect(w.get('[data-testid="dash-stats-unconvertible"]').text()).toContain('Freelance');
   });
 
   it('draws the month plan as a ring with what is left in its gap', async () => {

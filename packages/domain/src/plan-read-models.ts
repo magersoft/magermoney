@@ -6,7 +6,9 @@ import { monthlyAmount, occurrencesBetween, type Expense } from './expense.js';
 import type { Inflow } from './inflow.js';
 import { netMonthly, payoutsBetween, type IncomeSource } from './income-source.js';
 import { Money } from './money.js';
+import type { Result } from 'neverthrow';
 import type { IsoDate } from './rate.js';
+import { inflowValue, type RateHistory } from './rate-history.js';
 import type { RateTable } from './rate-table.js';
 
 /** Points at the thing whose currency has no rate, so the screen can name it instead of dropping it. */
@@ -26,9 +28,12 @@ class Tally {
   ) {
     this.total = Money.zero(display);
   }
-  /** The converted amount, or null when there is no rate (the ref is then listed once). */
+  /** The amount converted with the tally's table, or null when there is no rate (the ref is then listed once). */
   add(money: Money, ref: PlanItemRef): Money | null {
-    const converted = this.table.convert(money, this.display.code);
+    return this.take(this.table.convert(money, this.display.code), ref);
+  }
+  /** An amount someone else converted; a failed conversion lists the ref once and adds nothing. */
+  take(converted: Result<Money, unknown>, ref: PlanItemRef): Money | null {
     if (converted.isErr()) {
       if (!this.unconvertible.some((u) => u.kind === ref.kind && u.id === ref.id))
         this.unconvertible.push(ref);
@@ -149,19 +154,22 @@ export interface InflowsVsPlan {
  * What each source was expected to bring in a month against what actually
  * came. A source gets a row when it is active on any day of the month or
  * received money in it — an ended source that still paid is not hidden.
- * `received` sums the Inflows' own amounts converted with the given table
- * (today's rates; historical conversion is phase 5 analytics). Inflows whose
- * source is not in `sources` are ignored, so callers pass every source, ended
- * ones included.
+ * `expected` is a plan, so it converts at `table`, today's rates.
+ * `received` is a fact, so each Inflow converts on its own day through
+ * `history` (`inflowValue`: the USD rate recorded with it, or the rates in
+ * force that day); one that day cannot price is listed in `unconvertible`,
+ * never counted as zero. Inflows whose source is not in `sources` are
+ * ignored, so callers pass every source, ended ones included.
  */
 export function inflowsVsPlan(input: {
   sources: readonly IncomeSource[];
   inflows: readonly Inflow[];
   month: YearMonth;
   table: RateTable;
+  history: RateHistory;
   display: Currency;
 }): InflowsVsPlan {
-  const { table, display, month } = input;
+  const { table, history, display, month } = input;
   const first = toIso(month.year, month.month, 1);
   const last = lastOfMonth(first);
   const unconvertible: PlanItemRef[] = [];
@@ -182,7 +190,7 @@ export function inflowsVsPlan(input: {
       : null;
     let received = Money.zero(display);
     for (const i of mine) {
-      const converted = totalReceived.add(i.amount, {
+      const converted = totalReceived.take(inflowValue(i, history, display), {
         kind: 'inflow',
         id: i.id,
         name: s.name,

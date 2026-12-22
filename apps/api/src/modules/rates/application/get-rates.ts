@@ -1,26 +1,18 @@
 import type { RateDto } from '@magermoney/contracts';
+import { pickRatesOn } from '@magermoney/domain';
 import type { RateRepository, RateRow } from './rate-repository.js';
-// Pick per base: newest date wins; on the same date a manual row (owned by the caller) beats api.
-export const pickLatest = (rows: RateRow[]): RateDto[] => {
-  const best = new Map<string, RateRow>();
-  for (const r of rows) {
-    const cur = best.get(r.base);
-    if (
-      !cur ||
-      r.date > cur.date ||
-      (r.date === cur.date && r.source === 'manual' && cur.source === 'api')
-    )
-      best.set(r.base, r);
-  }
-  return [...best.values()].map(({ base, quote, value, date, source }) => ({
-    base,
-    quote,
-    value,
-    date,
-    source,
-  }));
-};
+
+/** A stored row as the API answers with it: whose manual rate it is stays on the server. */
+export const toRateDto = ({ base, quote, value, date, source }: RateRow): RateDto => ({
+  base,
+  quote,
+  value,
+  date,
+  source,
+});
+
+/** The rates in force on `date`, one per base, by the domain's rule (`pickRatesOn`). */
 export const getRates =
   (repo: RateRepository) =>
   async (userId: string, date: string): Promise<RateDto[]> =>
-    pickLatest(await repo.latestOnOrBefore(date, userId));
+    pickRatesOn(await repo.latestOnOrBefore(date, userId), date).map(toRateDto);

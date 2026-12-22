@@ -3,6 +3,7 @@ import {
   CurrencyRegistry,
   Decimal,
   Money,
+  RateHistory,
   RateTable,
   inflowsVsPlan,
   monthPlan,
@@ -26,6 +27,14 @@ const rate = (base: string, value: string): Rate => ({
 // 1 EUR = 1.25 USD, 1 RUB = 0.0125 USD; BTC has no rate.
 const table = new RateTable('2026-09-17', [rate('EUR', '1.25'), rate('RUB', '0.0125')], reg);
 const today = '2026-09-17';
+/* The same rates, in force since before any receipt below, so per-day conversion changes nothing. */
+const sameHistory = new RateHistory(
+  [
+    { ...rate('EUR', '1.25'), date: '2026-08-01' },
+    { ...rate('RUB', '0.0125'), date: '2026-08-01' },
+  ],
+  reg,
+);
 
 const source = (over: Partial<IncomeSource> = {}): IncomeSource => ({
   id: 's1',
@@ -227,6 +236,7 @@ describe('inflowsVsPlan', () => {
       ],
       month: september,
       table,
+      history: sameHistory,
       display: c('USD'),
     });
     expect(
@@ -260,6 +270,7 @@ describe('inflowsVsPlan', () => {
       inflows: [inflow({ incomeSourceId: 'sb', amount: Money.of('100', c('EUR')) })],
       month: september,
       table,
+      history: sameHistory,
       display: c('USD'),
     });
     expect(
@@ -283,6 +294,7 @@ describe('inflowsVsPlan', () => {
       ],
       month: september,
       table,
+      history: sameHistory,
       display: c('USD'),
     });
     expect(r.rows).toEqual([
@@ -297,5 +309,72 @@ describe('inflowsVsPlan', () => {
       { kind: 'source', id: 'sm', name: 'Mining' },
       { kind: 'inflow', id: 'ib', name: 'Mining' },
     ]);
+  });
+
+  it("converts what came at the rate of its own day, and what was expected at today's", () => {
+    const salary = source({ id: 's2', name: 'Salary', grossAmount: Money.of('400000', c('RUB')) });
+    // RUB was 0.010 until the 15th and 0.0125 from then on, which is also today's rate.
+    const moving = new RateHistory(
+      [
+        { ...rate('RUB', '0.010'), date: '2026-09-01' },
+        { ...rate('RUB', '0.0125'), date: '2026-09-15' },
+      ],
+      reg,
+    );
+    const r = inflowsVsPlan({
+      sources: [salary],
+      inflows: [
+        inflow({
+          id: 'a',
+          incomeSourceId: 's2',
+          amount: Money.of('100000', c('RUB')),
+          receivedOn: '2026-09-05',
+        }),
+        inflow({
+          id: 'b',
+          incomeSourceId: 's2',
+          amount: Money.of('100000', c('RUB')),
+          receivedOn: '2026-09-16',
+        }),
+      ],
+      month: september,
+      table,
+      history: moving,
+      display: c('USD'),
+    });
+    // 1000 on the 5th and 1250 on the 16th; at today's rate alone it would be 2500.
+    expect(r.rows[0]?.received.toString()).toBe('2250');
+    expect(r.totalReceived.toString()).toBe('2250');
+    expect(r.totalExpected.toString()).toBe('5000');
+    expect(r.unconvertible).toEqual([]);
+  });
+  it('lists an Inflow its day has no rate for, while the plan for its source still converts', () => {
+    const salary = source({ id: 's2', name: 'Salary', grossAmount: Money.of('400000', c('RUB')) });
+    // RUB only got a rate on the 15th: the receipt of the 5th cannot be priced.
+    const late = new RateHistory([{ ...rate('RUB', '0.0125'), date: '2026-09-15' }], reg);
+    const r = inflowsVsPlan({
+      sources: [salary],
+      inflows: [
+        inflow({
+          id: 'a',
+          incomeSourceId: 's2',
+          amount: Money.of('100000', c('RUB')),
+          receivedOn: '2026-09-05',
+        }),
+        inflow({
+          id: 'b',
+          incomeSourceId: 's2',
+          amount: Money.of('100000', c('RUB')),
+          receivedOn: '2026-09-16',
+        }),
+      ],
+      month: september,
+      table,
+      history: late,
+      display: c('USD'),
+    });
+    expect(r.rows[0]?.received.toString()).toBe('1250');
+    expect(r.rows[0]?.expected.toString()).toBe('5000');
+    expect(r.unconvertible).toEqual([{ kind: 'inflow', id: 'a', name: 'Salary' }]);
   });
 });

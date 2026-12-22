@@ -5,12 +5,14 @@ import {
   ErrorDtoSchema,
   ManualRateInputSchema,
   RateDtoSchema,
+  RateHistoryQuerySchema,
   RatesQuerySchema,
   RefreshRatesResultSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
 import { toHttpError } from '../../../shared/errors/http.js';
+import { getRateHistory } from '../application/get-rate-history.js';
 import { getRates } from '../application/get-rates.js';
 import { listCurrencies } from '../application/list-currencies.js';
 import { removeManualRate } from '../application/remove-manual-rate.js';
@@ -29,6 +31,7 @@ export function ratesRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
   r.use('/currencies', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
   r.use('/rates', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
+  r.use('/rates/history', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
   r.use('/rates/manual', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
   r.use('/rates/refresh', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
 
@@ -94,6 +97,33 @@ export function ratesRoutes(deps: AppDeps) {
       const { date } = c.req.valid('query');
       const rates = await getRates(deps.rates)(c.var.userId, date ?? deps.clock.today());
       return c.json(rates, 200);
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'get',
+      path: '/rates/history',
+      security: [{ bearer: [] }],
+      request: { query: RateHistoryQuerySchema },
+      responses: {
+        200: {
+          description:
+            'Every rate of the period, and the newest one before it per currency and source',
+          content: { 'application/json': { schema: z.array(RateDtoSchema) } },
+        },
+        ...errorsWith400,
+      },
+    }),
+    async (c) => {
+      const { from, to } = c.req.valid('query');
+      return (await getRateHistory(deps.rates)(c.var.userId, from, to)).match(
+        (rates) => c.json(rates, 200),
+        (e) => {
+          const h = toHttpError(e);
+          return c.json(h.body, h.status as 400);
+        },
+      );
     },
   );
 

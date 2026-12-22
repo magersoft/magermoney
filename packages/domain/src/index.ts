@@ -4,6 +4,7 @@ export * from './money.js';
 export { default as Decimal } from 'decimal.js';
 export * from './rate.js';
 export * from './rate-table.js';
+export * from './rate-history.js';
 export * from './clock.js';
 export * from './calendar.js';
 export * from './active-period.js';

@@ -111,7 +111,7 @@ const { refresh: retry } = useScreenRefresh();
           <div class="grid gap-8 md:grid-cols-2 md:items-start md:gap-6">
             <MonthStatsBlock
               :stats="model.stats"
-              :unconvertible="model.inflows.unconvertible.map((r) => r.name)"
+              :unconvertible="model.incomeUnconvertible.map((r) => r.name)"
             />
             <MonthPlanDonut :plan="model.plan" :empty="planEmpty" />
           </div>

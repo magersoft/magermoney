@@ -15,7 +15,10 @@ import type { DashboardModel } from '../application/build-dashboard';
 
 const { unconvertible } = defineProps<{
   stats: DashboardModel['stats'];
-  /** Receipts today's rates cannot price. Named, never silently left out of the tile. */
+  /**
+   * Sources and receipts the rates cannot price, a receipt at its own day's
+   * rate, this month or last. Named, never silently left out of the tile.
+   */
   unconvertible: readonly string[];
 }>();
 
