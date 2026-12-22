@@ -1,9 +1,11 @@
 ---
 id: TASK-105
 title: 'Импорт таблицы: суммы разбираются строго, ошибки без сумм'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T11:00:39Z'
+updated_date: '2026-12-22T11:01:49Z'
 labels:
   - api
   - import
