@@ -1,9 +1,11 @@
 ---
 id: TASK-100
 title: 'Закрытие месяца: экран в два шага и подсказка на Главной'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T08:58:07Z'
+updated_date: '2026-12-22T10:40:00Z'
 labels:
   - phase-5
   - web
