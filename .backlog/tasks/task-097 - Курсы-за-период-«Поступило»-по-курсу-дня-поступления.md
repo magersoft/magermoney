@@ -1,11 +1,11 @@
 ---
 id: TASK-097
 title: 'Курсы за период: «Поступило» по курсу дня поступления'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:57:56Z'
-updated_date: '2026-12-22T09:27:51Z'
+updated_date: '2026-12-22T09:27:52Z'
 labels:
   - phase-5
   - domain
