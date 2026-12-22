@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-22T09:59:35Z'
+updated_date: '2026-12-22T10:08:25Z'
 labels:
   - phase-5
   - api
@@ -60,3 +60,16 @@ ordinal: 32000
 5. Задача 14 (удаление счёта). delete-account: исход has_snapshots → 409 account_in_snapshot (pg-проверка snapshot_balances под той же блокировкой). Web: ключ ошибки в error-messages.ts и в обеих локалях (/humanize-text), тест экрана счёта; ux-patterns по паттерну отказа в удалении.
 6. Сдача: lint/typecheck/test целиком, интеграционные на t034, удалить t034, остановить свои процессы, финализация задачи, письмо координатору.
 <!-- SECTION:PLAN:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-22T10:08:25Z
+
+---
+
+Вне скоупа (migration-reviewer): snapshot_balances.account_id, как inflows.account_id и transfers.*_account_id, ссылается на accounts(id) без user_id. Кто знает UUID чужого счёта, может записать строку под своим снимком и тем самым помешать владельцу удалить счёт (FK no action вместо 409). Нужен общий проход по ключам на accounts: составные (account_id, user_id) и unique (id, user_id) на accounts. Сам не чиню.
+
+---
+<!-- COMMENTS:END -->
