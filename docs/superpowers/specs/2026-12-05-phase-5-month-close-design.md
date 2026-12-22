@@ -542,7 +542,8 @@ TDD steps in the plan (`docs/superpowers/plans/2026-12-05-phase-5-month-close.md
 5. Close flow: the `snapshots` web module, `/close` in two steps, the
    retake and the reminder on Home. Needs 3.
 6. Итоги: the segment, the month screen, and the "Отложено" tile on
-   Home. Needs 1, 2, 3.
+   Home. Needs 5 (the `snapshots` web module). It closes the phase, so
+   its walk through §11 also waits for 4 and 7.
 7. Budgets without Spends: the ring, the rows, the copy and the API
    comment. Independent.
 

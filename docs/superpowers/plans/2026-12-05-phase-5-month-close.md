@@ -137,36 +137,45 @@ last one at planning time is `20261201000026_idempotency_keys`).
 
 ## Task index
 
-| #   | Task                                                                          | Backlog       |
-| --- | ----------------------------------------------------------------------------- | ------------- |
-| 1   | Domain — `pickRatesOn`, `RateHistory`                                         | Rate history  |
-| 2   | Domain — `inflowValue`; `inflowsVsPlan` receives at the day's rate            | Rate history  |
-| 3   | API — `GET /rates/history`; `pickLatest` delegates to the domain              | Rate history  |
-| 4   | Web — `useRateHistory`; Home "Поступило" at receipt-day rates                 | Rate history  |
-| 5   | Domain — month helpers in `calendar.ts`                                       | Month model   |
-| 6   | Domain — Snapshot types, `closableMonth`, `closeWindow`, `snapshotCapital`    | Month model   |
-| 7   | Domain — `monthResult`, `monthResults`                                        | Month model   |
-| 8   | Domain — `savingsSummary`                                                     | Month model   |
-| 9   | Domain — `closeReminder`                                                      | Month model   |
-| 10  | Domain + contracts — `monthPlannedOutgoUsd`, `previewSnapshot`, snapshot DTOs | TASK-034      |
-| 11  | Database — snapshots migration, `schema.dbml`, RLS tests                      | TASK-034      |
-| 12  | API — `snapshots` module: list and close                                      | TASK-034      |
-| 13  | API — retake                                                                  | TASK-034      |
-| 14  | API + web — deleting an Account a closed month holds                          | TASK-034      |
-| 15  | Import — `history` kind                                                       | Legacy import |
-| 16  | Web — `snapshots` data module                                                 | Close flow    |
-| 17  | Web — `/close` in two steps, retake mode                                      | Close flow    |
-| 18  | Web — close reminder on Home                                                  | Close flow    |
-| 19  | Web — Итоги segment                                                           | Итоги         |
-| 20  | Web — the month screen `/results/:month`                                      | Итоги         |
-| 21  | Web — "Отложено в <месяц>" tile on Home                                       | Итоги         |
-| 22  | Web + API — Budgets without Spends                                            | Budgets       |
-| 23  | Smoke test, definition of done, ledger                                        | Итоги         |
+| #   | Task                                                                          | Backlog  |
+| --- | ----------------------------------------------------------------------------- | -------- |
+| 1   | Domain — `pickRatesOn`, `RateHistory`                                         | TASK-097 |
+| 2   | Domain — `inflowValue`; `inflowsVsPlan` receives at the day's rate            | TASK-097 |
+| 3   | API — `GET /rates/history`; `pickLatest` delegates to the domain              | TASK-097 |
+| 4   | Web — `useRateHistory`; Home "Поступило" at receipt-day rates                 | TASK-097 |
+| 5   | Domain — month helpers in `calendar.ts`                                       | TASK-098 |
+| 6   | Domain — Snapshot types, `closableMonth`, `closeWindow`, `snapshotCapital`    | TASK-098 |
+| 7   | Domain — `monthResult`, `monthResults`                                        | TASK-098 |
+| 8   | Domain — `savingsSummary`                                                     | TASK-098 |
+| 9   | Domain — `closeReminder`                                                      | TASK-098 |
+| 10  | Domain + contracts — `monthPlannedOutgoUsd`, `previewSnapshot`, snapshot DTOs | TASK-034 |
+| 11  | Database — snapshots migration, `schema.dbml`, RLS tests                      | TASK-034 |
+| 12  | API — `snapshots` module: list and close                                      | TASK-034 |
+| 13  | API — retake                                                                  | TASK-034 |
+| 14  | API + web — deleting an Account a closed month holds                          | TASK-034 |
+| 15  | Import — `history` kind                                                       | TASK-099 |
+| 16  | Web — `snapshots` data module                                                 | TASK-100 |
+| 17  | Web — `/close` in two steps, retake mode                                      | TASK-100 |
+| 18  | Web — close reminder on Home                                                  | TASK-100 |
+| 19  | Web — Итоги segment                                                           | TASK-102 |
+| 20  | Web — the month screen `/results/:month`                                      | TASK-102 |
+| 21  | Web — "Отложено в <месяц>" tile on Home                                       | TASK-102 |
+| 22  | Web + API — Budgets without Spends                                            | TASK-101 |
+| 23  | Smoke test, definition of done, ledger                                        | TASK-102 |
 
-The Backlog column names the backlog task by its subject; the IDs are
-filled in when the tasks are created (TASK-030 finalization).
-Dependencies: Rate history → Month model → TASK-034 → {Legacy import,
-Close flow} → Итоги. Budgets has no dependencies.
+The Backlog column holds the backlog task that carries each plan task:
+
+- TASK-097 Rate history
+- TASK-098 Month model
+- TASK-034 Snapshots storage and API
+- TASK-099 Legacy import
+- TASK-100 Close flow
+- TASK-101 Budgets without Spends
+- TASK-102 Итоги, with the smoke test and the definition of done
+
+Dependencies: TASK-097 → TASK-098 → TASK-034 → {TASK-099, TASK-100} →
+TASK-102. TASK-101 depends on nothing in this phase, but TASK-102 waits
+for it too: the definition of done covers Budgets.
 
 ## Shared interfaces
 
@@ -389,7 +398,7 @@ export function useClosePreview(month: MaybeRef<YearMonth | null>): {
 
 ---
 
-## Backlog task: Rate history
+## TASK-097: Rate history
 
 ### Task 1: Domain — `pickRatesOn`, `RateHistory`
 
@@ -488,7 +497,7 @@ export function useClosePreview(month: MaybeRef<YearMonth | null>): {
 
 ---
 
-## Backlog task: Month model (domain)
+## TASK-098: Month model (domain)
 
 ### Task 5: Domain — month helpers
 
@@ -629,7 +638,7 @@ The algorithm:
 
 ---
 
-## Backlog task: TASK-034 — Snapshots storage and API
+## TASK-034: Snapshots storage and API
 
 ### Task 10: Domain + contracts — planned outgo, preview, DTOs
 
@@ -774,7 +783,7 @@ The algorithm:
 
 ---
 
-## Backlog task: Legacy import
+## TASK-099: Legacy import
 
 ### Task 15: Import — `history` kind
 
@@ -815,7 +824,7 @@ The algorithm:
 
 ---
 
-## Backlog task: Close flow (web)
+## TASK-100: Close flow (web)
 
 ### Task 16: Web — `snapshots` data module
 
@@ -896,7 +905,7 @@ accounts query cache; nothing is copied between the steps.
 
 ---
 
-## Backlog task: Итоги
+## TASK-102: Итоги
 
 ### Task 19: Web — Итоги segment
 
@@ -966,7 +975,7 @@ accounts query cache; nothing is copied between the steps.
 
 ---
 
-## Backlog task: Budgets without Spends
+## TASK-101: Budgets without Spends
 
 ### Task 22: Web + API — Budgets without Spends
 
@@ -986,6 +995,8 @@ accounts query cache; nothing is copied between the steps.
 - [ ] **Step 5: Commit** `refactor(budgets): drop the spend placeholders`.
 
 ---
+
+## TASK-102, continued: closing the phase
 
 ### Task 23: Smoke test, definition of done, ledger
 
