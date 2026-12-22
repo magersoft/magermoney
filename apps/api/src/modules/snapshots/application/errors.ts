@@ -9,3 +9,8 @@ export const monthAlreadyClosed = () =>
   new ConflictError('month_already_closed', 'This month is already closed');
 export const noAccounts = () =>
   new ConflictError('no_accounts', 'There is no active account to close the month with');
+export const snapshotNotRetakeable = () =>
+  new ConflictError(
+    'snapshot_not_retakeable',
+    'Only the latest closed month can be retaken, and only in the month it was closed',
+  );

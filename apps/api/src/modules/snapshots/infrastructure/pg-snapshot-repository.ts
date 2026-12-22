@@ -52,11 +52,6 @@ export class PgSnapshotRepository implements SnapshotRepository {
     return row ?? null;
   }
 
-  async lockOwner(userId: string) {
-    // Held until the transaction ends; only this person's closes and retakes wait on it.
-    await this.sql`select pg_advisory_xact_lock(hashtextextended(${`snapshots:${userId}`}, 0))`;
-  }
-
   async insertClosed(userId: string, data: NewClosedSnapshot) {
     // A conflict on (user_id, month) is answered by an empty result, not caught:
     // a caught error would abort the surrounding transaction.

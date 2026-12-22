@@ -3,14 +3,17 @@ import {
   CloseMonthInputSchema,
   ErrorDtoSchema,
   IdempotencyKeyHeaderSchema,
+  IdParamSchema,
+  RetakeInputSchema,
   SnapshotDtoSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
 import { createOnce } from '../../../shared/idempotency/http.js';
-import { ERRORS } from '../../accounts/http/routes.js';
+import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { closeMonth } from '../application/close.js';
 import type { SnapshotDeps } from '../application/freeze.js';
+import { retakeSnapshot } from '../application/retake.js';
 import { listSnapshots } from '../application/snapshots.js';
 
 const json = (schema: z.ZodTypeAny, description: string) => ({
@@ -60,6 +63,26 @@ export function snapshotRoutes(deps: AppDeps) {
     async (c) => {
       const input = c.req.valid('json');
       return createOnce(c, deps, input, (tx) => closeMonth({ ...uc, ...tx })(c.var.userId, input));
+    },
+  );
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/snapshots/{id}/retake',
+      security: [{ bearer: [] }],
+      request: { params: IdParamSchema, body: body(RetakeInputSchema) },
+      responses: {
+        200: json(SnapshotDtoSchema, 'The month, frozen again'),
+        ...ERRORS,
+        422: json(ErrorDtoSchema, 'Something planned has no rate that day'),
+      },
+    }),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return (await retakeSnapshot(uc)(c.var.userId, id, c.req.valid('json'))).match(
+        (dto) => c.json(dto, 200),
+        (e) => fail(c, e),
+      );
     },
   );
   return r;

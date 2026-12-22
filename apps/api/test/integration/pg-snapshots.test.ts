@@ -3,6 +3,7 @@ import { CurrencyRegistry, FixedClock } from '@magermoney/domain';
 import { pgRepos, pgUnitOfWork } from '../../src/shared/db/pg-unit-of-work.js';
 import { PgSnapshotRepository } from '../../src/modules/snapshots/infrastructure/pg-snapshot-repository.js';
 import { closeMonth } from '../../src/modules/snapshots/application/close.js';
+import { retakeSnapshot } from '../../src/modules/snapshots/application/retake.js';
 import { newDbUser, sql, usd } from './helpers.js';
 
 const repo = new PgSnapshotRepository(sql);
@@ -152,5 +153,70 @@ describe('closing a month in Postgres', () => {
       balances: [{ amount: '100', currency: 'USD' }],
       rates: [{ base: 'EUR', valueInUsd: '1.25' }],
     });
+  });
+
+  it('lets two parallel retakes through one after the other, the second never tripping on the first one’s rows', async () => {
+    const u = await newDbUser('p5');
+    const a = (
+      await accounts.create(u, usd('Main'), {
+        amount: '100',
+        recordedAt: '2026-12-01T00:00:00Z',
+      })
+    ).id;
+    await euroRate(u);
+    const closed = (await closeMonth(deps('2026-12-12'))(u, { month: '2026-11' }))._unsafeUnwrap();
+    await accounts.create(u, usd('Cash'), { amount: '7.5', recordedAt: '2026-12-15T00:00:00Z' });
+    const again = (comment: string) =>
+      retakeSnapshot(deps('2026-12-20'))(u, closed.id, { comment });
+    const results = await Promise.all([again('Первая'), again('Вторая')]);
+    expect(results.map((r) => r.isOk())).toEqual([true, true]);
+    const [stored] = await repo.list(u);
+    expect(stored!.id).toBe(closed.id);
+    expect(stored!.takenOn).toBe('2026-12-20');
+    expect(['Первая', 'Вторая']).toContain(stored!.comment);
+    expect(stored!.balances).toHaveLength(2);
+    expect(stored!.balances.find((b) => b.accountId === a)?.amount).toBe('100');
+    expect(stored!.rates).toEqual([{ base: 'EUR', valueInUsd: '1.25' }]);
+  });
+
+  it('refuses a retake that a close of the next month overtook while it waited on the Accounts', async () => {
+    const u = await newDbUser('p5');
+    const a = (
+      await accounts.create(u, usd('Main'), {
+        amount: '100',
+        recordedAt: '2026-12-01T00:00:00Z',
+      })
+    ).id;
+    await euroRate(u);
+    // October closed late, on the first of December; November is next in line.
+    const october = (await repo.insertClosed(u, {
+      month: '2026-10',
+      takenOn: '2026-12-01',
+      plannedOutgoUsd: null,
+      comment: null,
+      balances: [{ accountId: a, amount: '90', currency: 'USD' }],
+      rates: [],
+    }))!;
+    // The close writes November and holds its transaction open; the retake
+    // reads October as the latest month and then waits on the Account lock.
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const timer = setTimeout(open, 400);
+    const held = (async (fn) =>
+      pgUnitOfWork(sql)(async (repos) => {
+        const result = await fn(repos);
+        await gate;
+        return result;
+      })) as ReturnType<typeof deps>['uow'];
+    const closing = closeMonth({ ...deps('2026-12-12'), uow: held })(u, { month: '2026-11' });
+    await new Promise((r) => setTimeout(r, 100));
+    const retaking = retakeSnapshot(deps('2026-12-12'))(u, october.id, { comment: 'Не последний' });
+    const [closed, retaken] = await Promise.all([closing, retaking]);
+    clearTimeout(timer);
+    expect(closed.isOk()).toBe(true);
+    expect(retaken._unsafeUnwrapErr()).toMatchObject({ code: 'snapshot_not_retakeable' });
+    expect((await repo.findById(u, october.id))!.balances[0]!.amount).toBe('90');
   });
 });

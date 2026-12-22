@@ -36,8 +36,6 @@ export class MemorySnapshotRepository implements SnapshotRepository {
     const row = this.mine(userId).find((r) => r.id === id);
     return row ? ordered(row) : null;
   }
-  /** One request at a time in memory: there is nothing to wait for. */
-  async lockOwner() {}
   async insertClosed(userId: string, data: NewClosedSnapshot) {
     if (this.mine(userId).some((r) => r.month === data.month)) return null;
     const row: SnapshotRow = { ...data, id: randomUUID(), userId, kind: 'closed', totals: [] };

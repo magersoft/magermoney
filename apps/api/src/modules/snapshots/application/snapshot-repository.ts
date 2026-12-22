@@ -46,15 +46,14 @@ export interface SnapshotRepository {
   /** Every Snapshot of the person with its rows, by month. */
   list(userId: string): Promise<SnapshotRow[]>;
   findById(userId: string, id: string): Promise<SnapshotRow | null>;
-  /**
-   * Makes the person's closes and retakes wait for each other until the unit
-   * of work ends, so a month is never closed while the one before it is being
-   * retaken.
-   */
-  lockOwner(userId: string): Promise<void>;
   /** Null when the person already has a Snapshot for that month; nothing is written then. */
   insertClosed(userId: string, data: NewClosedSnapshot): Promise<SnapshotRow | null>;
-  /** Replaces what a closed Snapshot froze, its day and its comment. Null when it is not the person's closed one. */
+  /**
+   * Replaces what a closed Snapshot froze, its day and its comment. Null when
+   * it is not the person's closed one. Its first statement locks the
+   * Snapshot's row, so a second retake of the same month that got this far
+   * waits for this one and then replaces the rows it wrote.
+   */
   replaceClosed(userId: string, id: string, data: FrozenMonth): Promise<SnapshotRow | null>;
   /** Writes imported months; returns how many. */
   insertLegacy(userId: string, rows: NewLegacySnapshot[]): Promise<number>;

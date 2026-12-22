@@ -21,7 +21,6 @@ export const closeMonth =
     // One transaction reads and writes everything. Every check runs before the
     // first write: an `err` returned from a unit of work does not roll it back.
     return deps.uow(async (repos) => {
-      await repos.snapshots.lockOwner(userId);
       const taken = await repos.snapshots.list(userId);
       if (taken.some((s) => s.month === input.month)) return err(monthAlreadyClosed());
       const closable = closableMonth(
