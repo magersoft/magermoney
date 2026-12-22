@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:07Z'
-updated_date: '2026-12-22T10:40:00Z'
+updated_date: '2026-12-22T10:44:46Z'
 labels:
   - phase-5
   - web
@@ -42,3 +42,22 @@ ordinal: 98000
 - [ ] #8 Экраны проверены в браузере на 360 и 1280 px в светлой и тёмной теме
 - [ ] #9 bun run lint, bun run typecheck и bun run test проходят, сборка веба проходит
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+План (задачи 16–18 плана фазы 5, в их порядке; домен и API уже в main — только их функции).
+
+1. Задача 16 — data-модуль apps/web/src/modules/snapshots (TDD, test/use-month-results.test.ts + fixtures/snapshots.ts):
+   - domain/mappers.ts toSnapshot(dto, registry); infrastructure/snapshots-api.ts (list, close с Idempotency-Key, retake);
+   - application: useSnapshots (SNAPSHOTS_KEY), useCloseMonth (intentKey: один ключ на намерение, сохраняется после сетевого сбоя, новый после ответа; инвалидирует SNAPSHOTS_KEY при успехе и 409), useRetake, useMonthResults (monthResults + savingsSummary + closable; история курсов с from первого окна, null при одних legacy), useClosePreview(month) — monthResult(предыдущий снимок до месяца, previewSnapshot(...)) с plannedOutgoUsd из monthPlannedOutgoUsd; плюс «капитал тогда» и непосчитанное с именами;
+   - index.ts + offline.ts только с ключом; ни одна мутация не регистрируется в офлайн-очереди (ADR 0012): без связи close() сразу отклоняется.
+2. Задача 17 — /close (name close-month) в savings: CloseMonthPage + CloseBalancesStep + CloseResultStep + общий MonthBreakdown; шаг в URL (?step=result), режим пересъёмки ?retake=<id>.
+   - до разметки: /frontend-design, ux-patterns (multi-step form, confirmation), /animate для перехода шагов (пресеты packages/ui с reduced motion);
+   - тесты внутри AppShell: заголовок «Закрыть ноябрь», шаг 1 — активные счета, давно не обновлённые сверху, RecordBalanceSheet и новый остаток; «Дальше»; шаг 2 — капитал тогда/сейчас, отложено, курсы и крипта (или причина на переходном месяце), поступления, оттоки рядом с планом; «Закрыть» шлёт {month, comment} и ведёт на /results/2026-11; офлайн — действие выключено и строка про сеть, шаг 1 работает; 409 — сообщение, перезапрос снимков, путь в Итоги; пересъёмка — поле с прежним комментарием, пустой выключает «Переснять», успех — на экран месяца; нечего закрывать — ссылка в Итоги;
+   - роуты /close и минимальный /results/:month (экран месяца строит TASK-102; минимум, которого требует план, — решение в журнале фазы), nav.ts: Цели владеют /close и /results;
+   - ключи month_not_closable, month_already_closed, no_accounts, snapshot_not_retakeable в error-messages и обе локали; тексты через /humanize-text.
+3. Задача 18 — подсказка на Главной: CloseReminderBlock над плитками из closeReminder + closable; «Ноябрь не закрыт · ждём: …» / «Можно закрыть ноябрь» со ссылкой на /close; нет закрываемого месяца — нет блока (тесты CloseReminderBlock.test.ts, DashboardPage.test.ts).
+4. Проверки: money-invariants перед коммитами, lint/typecheck/test/build веба; живая проверка на общей базе своим пользователем t100-…@example.com (API 3014, web 5184, свой Playwright): закрыть месяц, переснять, подсказка, офлайн шага «Итог»; 360/1280, светлая/тёмная; /impeccable; затем удалить пользователя и данные, остановить серверы.
+5. Решения за владельца — в docs/discovery/phase-5-execution-ledger.md (## TASK-100) в коммите с кодом. Коммиты по задачам плана через /git-commit.
+<!-- SECTION:PLAN:END -->
