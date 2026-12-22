@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:07Z'
-updated_date: '2026-12-22T11:43:53Z'
+updated_date: '2026-12-22T11:43:59Z'
 labels:
   - phase-5
   - web
@@ -77,3 +77,19 @@ ordinal: 98000
 
 Влит свежий main (aea07c2): конфликт только в журнале фазы, оба раздела сохранены. После слияния: bun run lint 5/5, bun run typecheck 5/5, bun run test 6/6 (web 1094, api 429, domain 257, ui 617, contracts 59), сборка веба прошла.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-22T11:43:59Z
+
+---
+
+Вне критериев, не чинил:
+1. IncomeSourcePage (useInflows({ sourceId })) после перехода inflows-api на курсор (7b85e68) грузит всю историю источника разом: раньше молча обрезалась на 200 строках, теперь верно, но длинная история — это несколько запросов подряд до первой отрисовки списка. Если истории станут длинными, экрану источника нужна постраничная подгрузка.
+2. Vue Router предупреждает VUE_ROUTER_R0029 (defineAsyncComponent в component маршрута) на всех ленивых маршрутах, не только на /close и /results/:month. Работе не мешает.
+3. Ссылки «К итогам» с экранов закрытия ведут на /goals?tab=results, экран /results/:month сделан минимально — их доводит TASK-102 (записано в журнале фазы).
+
+---
+<!-- COMMENTS:END -->
