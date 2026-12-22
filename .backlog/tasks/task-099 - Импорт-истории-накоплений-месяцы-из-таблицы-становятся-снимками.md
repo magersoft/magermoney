@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:04Z'
-updated_date: '2026-12-22T10:46:41Z'
+updated_date: '2026-12-22T10:57:12Z'
 labels:
   - phase-5
   - import
@@ -57,3 +57,18 @@ ordinal: 97000
 <!-- SECTION:NOTES:BEGIN -->
 Шаги 1–2: history-mapper.ts и parseRuMonth (numbers.ts) — 14 тестов на синтетическом CSV, RED на заглушке, затем GREEN. Мутанты: чтение «Сохранено USD», чтение после строки until, приём «май», отключённая проверка повтора — каждый валит свой тест (проверку повтора пришлось ужесточить до точного текста: без неё повтор ловился веткой «пробел»).
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-22T10:57:12Z
+
+---
+
+Вне скоупа TASK-099 (нашёл агент money-invariants, не чинил):
+1. parseRuNumber (apps/api/scripts/import/numbers.ts) выбрасывает все символы, кроме цифр, запятой, точки и минуса. Поэтому ячейка «#DIV/0!» читается как 0, «(500,00)» как +500, «1,00E+06» как 1.0006, а «−500,00» (юникодный минус) как +500. Импорт истории теперь сначала проверяет форму суммы (history-mapper.ts, SHEET_AMOUNT). Мапперы фаз 2–3 (accounts, inflows, expenses, income, rates) по-прежнему читают нестрого, и битая формула в таблице может прийти туда нулём.
+2. accounts-mapper.ts:103 подставляет в сообщение об ошибке значение ячейки, а там может оказаться сумма. Правило AGENTS.md запрещает суммы в логах.
+
+---
+<!-- COMMENTS:END -->
