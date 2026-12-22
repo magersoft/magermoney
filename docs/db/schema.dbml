@@ -15,7 +15,7 @@ Enum account_kind { bank_account card deposit broker crypto_wallet cash }
 Enum card_type { debit credit }
 Enum balance_entry_origin { manual transfer inflow }
 Enum expense_period { monthly yearly }
-Enum snapshot_status { draft confirmed legacy }
+Enum snapshot_kind { closed legacy }
 Enum locale { ru en }
 
 // ---------- phase 1 ----------
@@ -76,6 +76,7 @@ Table accounts [note: 'phase 2. Holds exactly one currency. Card-specific fields
   archived_at timestamptz [note: 'hidden from lists, kept for history']
   Indexes {
     (user_id, archived_at, sort_order)
+    (id, user_id) [unique, note: 'phase 5: target of snapshot_balances (account_id, user_id)']
   }
 }
 
@@ -229,45 +230,48 @@ Table asset_valuations [note: 'phase 4. Valuation history. One valuation per ass
 
 // ---------- phase 5: months ----------
 
-Table snapshots [note: 'phase 5. One per user per month. draft by cron → confirmed by user. legacy = imported totals only. ADR 0005.'] {
+Table snapshots [note: 'phase 5. One per user per month, taken by the server when the person closes the month by hand; nothing is stored before (ADR 0019). closed = balances, rates and plan frozen at the close; legacy = the totals the spreadsheet typed, never re-derived in another currency (ADR 0005). Only the latest closed one may be retaken, in the calendar month of taken_on. Migration 20261222000027.'] {
   id uuid [pk]
   user_id uuid [not null, ref: > profiles.id]
-  month date [not null, note: 'first day of month']
-  status snapshot_status [not null]
-  taken_at timestamptz [not null]
-  comment text
-  legacy_totals jsonb [note: 'legacy only: {"USD": "...", "EUR": "...", "RUB": "..."}']
+  month date [not null, note: 'the closed month, its first day: check extract(day from month) = 1']
+  kind snapshot_kind [not null]
+  taken_on date [note: 'the day of the close; check: on or after the first day of the next month; closed: not null (check); legacy: only the last imported row']
+  planned_outgo_usd numeric [note: 'closed only (check): Planned monthly outgo in USD as it read on the month last day, at the rates of the close; null = nothing planned; >= 0']
+  comment text [note: 'at most 500 characters; one per month, kept across a retake unless rewritten']
   Indexes {
     (user_id, month) [unique]
+    (id, user_id) [unique, note: 'target of the child tables (snapshot_id, user_id) keys']
   }
 }
 
-Table snapshot_balances [note: 'phase 5. Frozen balance of every account at snapshot time.'] {
-  snapshot_id uuid [ref: > snapshots.id]
-  account_id uuid [ref: > accounts.id]
+Table snapshot_balances [note: 'phase 5. What every active account held at the close, in its own currency.'] {
+  snapshot_id uuid [not null, ref: > snapshots.id, note: 'with user_id: foreign key (snapshot_id, user_id) to snapshots (id, user_id), on delete cascade']
+  user_id uuid [not null, ref: > profiles.id]
+  account_id uuid [not null, ref: > accounts.id, note: 'with user_id: foreign key (account_id, user_id) to accounts (id, user_id), so nobody can pin an account of someone else; on delete no action: an account a closed month holds is archived, not deleted; the API answers 409 account_in_snapshot first']
   amount numeric [not null]
-  currency text [not null]
+  currency text [not null, ref: > currencies.code]
   Indexes {
     (snapshot_id, account_id) [pk]
+    account_id
   }
 }
 
-Table snapshot_rates [note: 'phase 5. Frozen rates used by the snapshot.'] {
-  snapshot_id uuid [ref: > snapshots.id]
-  base text [not null]
-  value_in_usd numeric [not null]
+Table snapshot_rates [note: 'phase 5. Every rate visible on the day of the close, one per currency, dated snapshots.taken_on.'] {
+  snapshot_id uuid [not null, ref: > snapshots.id, note: 'with user_id: foreign key (snapshot_id, user_id) to snapshots (id, user_id), on delete cascade']
+  user_id uuid [not null, ref: > profiles.id]
+  base text [not null, ref: > currencies.code]
+  value_in_usd numeric [not null, note: '> 0']
   Indexes {
     (snapshot_id, base) [pk]
   }
 }
 
-Table spends [note: 'phase 5. One actual number per Budget per month, entered at month close.'] {
-  id uuid [pk]
+Table snapshot_totals [note: 'phase 5. Legacy only: the totals the spreadsheet typed.'] {
+  snapshot_id uuid [not null, ref: > snapshots.id, note: 'with user_id: foreign key (snapshot_id, user_id) to snapshots (id, user_id), on delete cascade']
   user_id uuid [not null, ref: > profiles.id]
-  budget_id uuid [not null, ref: > budgets.id]
-  month date [not null]
+  currency text [not null, note: "check: USD, EUR or RUB"]
   amount numeric [not null]
   Indexes {
-    (budget_id, month) [unique]
+    (snapshot_id, currency) [pk]
   }
 }

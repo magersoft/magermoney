@@ -160,6 +160,32 @@ describe('accounts', () => {
     expect((await authed(app, 'DELETE', `/accounts/${a.id}`, undefined, UID)).status).toBe(204);
   });
 
+  it('refuses to delete an account a closed month holds, and offers no way round it but archiving', async () => {
+    const repos = memoryRepos();
+    const app = createApp(testDeps({ repos, jwtSecret: SECRET, clock: new FixedClock(NOW) }));
+    const held = await (await authed(app, 'POST', '/accounts', alfa)).json();
+    const other = await (await authed(app, 'POST', '/accounts', { ...alfa, name: 'Beta' })).json();
+    expect((await authed(app, 'POST', '/snapshots', { month: '2026-08' })).status).toBe(201);
+    const fresh = await (await authed(app, 'POST', '/accounts', { ...alfa, name: 'Gamma' })).json();
+
+    const blocked = await authed(app, 'DELETE', `/accounts/${held.id}`);
+    expect(blocked.status).toBe(409);
+    expect((await blocked.json()).code).toBe('account_in_snapshot');
+    expect((await authed(app, 'POST', `/accounts/${held.id}/archive`)).status).toBe(200);
+    expect((await authed(app, 'DELETE', `/accounts/${held.id}`)).status).toBe(409);
+    // A legacy month holds no Account, and an Account opened after the close is in none.
+    await repos.snapshots.insertLegacy(UID, [
+      {
+        month: '2026-07',
+        takenOn: null,
+        comment: null,
+        totals: [{ currency: 'USD', amount: '1' }],
+      },
+    ]);
+    expect((await authed(app, 'DELETE', `/accounts/${fresh.id}`)).status).toBe(204);
+    expect((await authed(app, 'DELETE', `/accounts/${other.id}`)).status).toBe(409);
+  });
+
   it("refuses to reorder when an id is not the user's", async () => {
     const app = createApp(testDeps({ jwtSecret: SECRET }));
     const mine = await (await authed(app, 'POST', '/accounts', alfa)).json();

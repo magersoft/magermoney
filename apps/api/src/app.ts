@@ -34,6 +34,8 @@ import type { AccountRepository } from './modules/accounts/application/account-r
 import type { BalanceRepository } from './modules/accounts/application/balance-repository.js';
 import type { TransferRepository } from './modules/transfers/application/transfer-repository.js';
 import type { IdempotencyRepository } from './shared/idempotency/idempotency-repository.js';
+import { snapshotRoutes } from './modules/snapshots/http/routes.js';
+import type { SnapshotRepository } from './modules/snapshots/application/snapshot-repository.js';
 
 export interface Repos {
   /* Both of these are here because disconnecting a currency has to drop it from
@@ -51,6 +53,10 @@ export interface Repos {
   goals: GoalRepository;
   assets: AssetRepository;
   valuations: ValuationRepository;
+  /* Closed and imported months; a close reads accounts, expenses and budgets in the same transaction. */
+  snapshots: SnapshotRepository;
+  /* Rates read inside a write: a close freezes the rates of the day in its own transaction. */
+  rates: RateRepository;
   /* The keys creates were sent with; written in the same transaction as the create itself. */
   idempotency: IdempotencyRepository;
 }
@@ -152,6 +158,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', budgetRoutes(deps));
   app.route('/', goalRoutes(deps));
   app.route('/', assetRoutes(deps));
+  app.route('/', snapshotRoutes(deps));
   app.route('/', jobRoutes(deps));
 
   mountOpenApi(app, deps.exposeDocs ?? true);

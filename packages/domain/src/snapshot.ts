@@ -1,13 +1,21 @@
 import type Decimal from 'decimal.js';
+import { err, ok, type Result } from 'neverthrow';
+import type { Account } from './account.js';
+import { isActiveOn } from './active-period.js';
+import type { Budget } from './budget.js';
+import { RateMissingError, type UnknownCurrencyError } from './errors.js';
+import type { Expense } from './expense.js';
+import { monthPlan } from './plan-read-models.js';
 import {
   addDays,
   addMonths,
   compareMonths,
   firstDayOf,
+  lastDayOf,
   monthOf,
   type YearMonth,
 } from './calendar.js';
-import type { Currency, CurrencyRegistry } from './currency.js';
+import type { Currency, CurrencyLookup, CurrencyRegistry } from './currency.js';
 import { exactSum } from './exact.js';
 import { Money } from './money.js';
 import type { IsoDate, Rate } from './rate.js';
@@ -62,7 +70,10 @@ export const LEGACY_CURRENCIES = ['USD', 'EUR', 'RUB'] as const;
  * already has a Snapshot. Closing late leaves the earliest unclosed month
  * first in line: months are closed one at a time, in order.
  */
-export function closableMonth(snapshots: readonly Snapshot[], today: IsoDate): YearMonth | null {
+export function closableMonth(
+  snapshots: readonly Pick<Snapshot, 'month'>[],
+  today: IsoDate,
+): YearMonth | null {
   const current = monthOf(today);
   let latest: YearMonth | null = null;
   for (const s of snapshots) if (!latest || compareMonths(s.month, latest) > 0) latest = s.month;
@@ -131,4 +142,69 @@ export function snapshotCapital(
     else values.push(value.value.amount);
   }
   return { total: Money.of(exactSum(values), display), unconvertible };
+}
+
+/**
+ * The month's Planned monthly outgo in dollars, to be frozen when it is
+ * closed: the Expenses and Budget limits as the plan read on the month's last
+ * day (`monthPlan` with `today` set to it), converted at `table`, the rates of
+ * the day of the close. Something that ended earlier in the month is no longer
+ * part of its plan, and something that starts next month is not yet.
+ *
+ * Null when nothing was planned. A plan that cannot be priced in full is an
+ * error naming the first currency without a rate: the figure is frozen for
+ * good, so a part of it left out would never come back.
+ */
+export function monthPlannedOutgoUsd(input: {
+  expenses: readonly Expense[];
+  budgets: readonly Budget[];
+  month: YearMonth;
+  table: RateTable;
+  registry: CurrencyLookup;
+}): Result<Decimal | null, RateMissingError | UnknownCurrencyError> {
+  const { expenses, budgets, table } = input;
+  const today = lastDayOf(input.month);
+  return input.registry.get('USD').andThen((usd) => {
+    const planned =
+      expenses.some((e) => isActiveOn(e, today)) || budgets.some((b) => isActiveOn(b, today));
+    if (!planned) return ok(null);
+    const plan = monthPlan({ sources: [], expenses, budgets, table, display: usd, today });
+    const missing = plan.unconvertible[0];
+    if (!missing) return ok(plan.plannedOutgo.amount);
+    // The ref names one of the items passed in, so it is always found.
+    const unpriced =
+      missing.kind === 'budget'
+        ? budgets.find((b) => b.id === missing.id)!.monthlyLimit
+        : expenses.find((e) => e.id === missing.id)!.amount;
+    return err(new RateMissingError(unpriced.currency.code, 'USD', table.date));
+  });
+}
+
+/**
+ * The Snapshot a close made today would freeze, so the screen can show it
+ * before anything is stored and the server stores exactly the same: every
+ * Account that is not archived with its balance, and the given rates dated
+ * today, whichever day each was published (`rates` are the ones in force
+ * today, `pickRatesOn`).
+ */
+export function previewSnapshot(input: {
+  month: YearMonth;
+  today: IsoDate;
+  accounts: readonly Account[];
+  rates: readonly Rate[];
+  plannedOutgoUsd: Decimal | null;
+  comment: string | null;
+}): ClosedSnapshot {
+  return {
+    id: 'preview',
+    month: input.month,
+    kind: 'closed',
+    takenOn: input.today,
+    balances: input.accounts
+      .filter((a) => !a.archived)
+      .map((a) => ({ accountId: a.id, amount: a.balance })),
+    rates: input.rates.map((r) => ({ ...r, date: input.today })),
+    plannedOutgoUsd: input.plannedOutgoUsd,
+    comment: input.comment,
+  };
 }

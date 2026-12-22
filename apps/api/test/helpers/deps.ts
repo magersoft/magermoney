@@ -23,6 +23,7 @@ import { MemoryBudgetRepository } from '../../src/modules/budgets/infrastructure
 import { MemoryGoalRepository } from '../../src/modules/goals/infrastructure/memory-goal-repository.js';
 import { MemoryAssetRepository } from '../../src/modules/assets/infrastructure/memory-asset-repository.js';
 import { MemoryValuationRepository } from '../../src/modules/assets/infrastructure/memory-valuation-repository.js';
+import { MemorySnapshotRepository } from '../../src/modules/snapshots/infrastructure/memory-snapshot-repository.js';
 
 /** The sample set as the catalogue serves it, for the currency repositories. */
 const toDto = (c: Currency): CurrencyDto => ({
@@ -64,6 +65,8 @@ export function memoryRepos(
     goals: new MemoryGoalRepository(),
     assets: new MemoryAssetRepository(valuations),
     valuations,
+    snapshots: new MemorySnapshotRepository(accounts),
+    rates: new MemoryRateRepository(),
     idempotency: new MemoryIdempotencyRepository(),
   };
 }
@@ -75,17 +78,20 @@ export function testDeps(over: Partial<AppDeps> = {}): AppDeps {
   const userCurrencies =
     (over.userCurrencies as MemoryUserCurrencyRepository) ??
     new MemoryUserCurrencyRepository(SAMPLE_CURRENCIES.map(toDto));
-  const repos = over.repos ?? memoryRepos(profiles, userCurrencies);
+  // One rate repository for the app and for its units of work, so a test that
+  // seeds `rates` sees the same rows a close reads inside its transaction.
+  const rates = over.rates ?? over.repos?.rates ?? new MemoryRateRepository();
+  const repos = { ...(over.repos ?? memoryRepos(profiles, userCurrencies)), rates };
   return {
     clock: new SystemClock() as Clock,
     jwtSecret: 'test-secret-test-secret-test-secret-1234',
     cronSecret: 'cron',
     profiles,
     registry: CurrencyRegistry.sample(),
-    rates: new MemoryRateRepository(),
     userCurrencies,
     rateProviders: [],
     ...over,
+    rates,
     repos,
     uow: over.uow ?? memoryUnitOfWork(repos),
   } as AppDeps;

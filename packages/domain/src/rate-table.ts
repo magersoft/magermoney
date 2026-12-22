@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { err, ok, type Result } from 'neverthrow';
-import type { CurrencyCode, CurrencyRegistry } from './currency.js';
+import type { CurrencyCode, CurrencyLookup } from './currency.js';
 import { RateMissingError, UnknownCurrencyError } from './errors.js';
 import { Money } from './money.js';
 import type { IsoDate, Rate } from './rate.js';
@@ -10,7 +10,7 @@ export class RateTable {
   constructor(
     readonly date: IsoDate,
     rates: readonly Rate[],
-    private readonly registry: CurrencyRegistry,
+    private readonly registry: CurrencyLookup,
   ) {
     for (const r of rates) this.byBase.set(r.base, r.value);
     if (!this.byBase.has('USD')) this.byBase.set('USD', new Decimal(1));

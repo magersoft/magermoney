@@ -16,6 +16,8 @@ export class MemoryAccountRepository implements AccountRepository {
   public transferCounts = new Map<string, number>();
   /** How many inflows were credited to an account; MemoryInflowRepository plugs itself in here. */
   public inflowCountOf: (accountId: string) => number = () => 0;
+  /** How many Snapshots hold an account; MemorySnapshotRepository plugs itself in here. */
+  public snapshotCountOf: (accountId: string) => number = () => 0;
   constructor(private readonly balances: MemoryBalanceRepository) {}
 
   private async withBalance(row: Stored): Promise<AccountRow> {
@@ -89,6 +91,7 @@ export class MemoryAccountRepository implements AccountRepository {
     if (!row) return 'not_found' as const;
     if ((this.transferCounts.get(id) ?? 0) > 0) return 'has_transfers' as const;
     if (this.inflowCountOf(id) > 0) return 'has_inflows' as const;
+    if (this.snapshotCountOf(id) > 0) return 'has_snapshots' as const;
     this.rows = this.rows.filter((r) => r !== row);
     this.balances.dropAccount(id);
     return 'deleted' as const;

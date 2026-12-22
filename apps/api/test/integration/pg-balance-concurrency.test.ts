@@ -48,6 +48,8 @@ const gatedUpdate = (repos: Repos, gate: Promise<void>): Repos => ({
   goals: repos.goals,
   assets: repos.assets,
   valuations: repos.valuations,
+  snapshots: repos.snapshots,
+  rates: repos.rates,
   idempotency: repos.idempotency,
   balances: new Proxy(repos.balances, {
     get(target, prop) {

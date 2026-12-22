@@ -4,13 +4,20 @@ import {
   Decimal,
   LEGACY_CURRENCIES,
   Money,
+  RateMissingError,
+  RateTable,
   closableMonth,
   closeWindow,
+  monthPlannedOutgoUsd,
   parseMonthKey,
+  previewSnapshot,
   snapshotCapital,
   snapshotTable,
+  type Account,
+  type Budget,
   type ClosedSnapshot,
   type Currency,
+  type Expense,
   type LegacySnapshot,
   type Rate,
   type YearMonth,
@@ -200,5 +207,152 @@ describe('snapshotCapital', () => {
 
   it('names the three currencies a legacy Snapshot holds', () => {
     expect(LEGACY_CURRENCIES).toEqual(['USD', 'EUR', 'RUB']);
+  });
+});
+
+describe('monthPlannedOutgoUsd', () => {
+  const november = ym('2026-11');
+  // 1 EUR = 1.25 USD, 1 RUB = 0.0125 USD, as frozen on the day of the close.
+  const table = new RateTable(
+    '2026-12-12',
+    [rate('EUR', '1.25', '2026-12-12'), rate('RUB', '0.0125', '2026-12-12')],
+    reg,
+  );
+  const expense = (over: Partial<Expense> = {}): Expense => ({
+    id: 'e1',
+    categoryId: 'c1',
+    name: 'Rent',
+    amount: Money.of('100', c('EUR')),
+    period: 'monthly',
+    billingDay: 5,
+    billingMonth: null,
+    isEssential: true,
+    activeFrom: '2025-01-01',
+    activeTo: null,
+    ...over,
+  });
+  const budget = (over: Partial<Budget> = {}): Budget => ({
+    id: 'b1',
+    name: 'Groceries',
+    icon: null,
+    monthlyLimit: Money.of('8000', c('RUB')),
+    activeFrom: '2025-01-01',
+    activeTo: null,
+    ...over,
+  });
+  const plan = (expenses: Expense[], budgets: Budget[] = []) =>
+    monthPlannedOutgoUsd({ expenses, budgets, month: november, table, registry: reg });
+
+  it('adds the Expenses and Budget limits active on the last day of the month, in dollars', () => {
+    // 100 EUR × 1.25 + 8000 RUB × 0.0125 = 125 + 100
+    expect(plan([expense()], [budget()])._unsafeUnwrap()?.toFixed()).toBe('225');
+  });
+
+  it('spreads a yearly Expense over twelve months, as the plan on Home does', () => {
+    const yearly = expense({ amount: Money.of('1200', c('USD')), period: 'yearly' });
+    expect(plan([yearly])._unsafeUnwrap()?.toFixed()).toBe('100');
+  });
+
+  it('counts an Expense that runs to the last day, and not one that ended mid-month', () => {
+    const toTheEnd = expense({ id: 'e2', activeTo: '2026-11-30' });
+    const endedOnThe15th = expense({ id: 'e3', activeTo: '2026-11-15' });
+    expect(plan([toTheEnd, endedOnThe15th])._unsafeUnwrap()?.toFixed()).toBe('125');
+  });
+
+  it('leaves out what starts only in the next month', () => {
+    const next = budget({ activeFrom: '2026-12-01' });
+    expect(plan([expense()], [next])._unsafeUnwrap()?.toFixed()).toBe('125');
+  });
+
+  it('is null when nothing was planned for the month', () => {
+    expect(plan([expense()])._unsafeUnwrap()).not.toBeNull();
+    expect(plan([], [])._unsafeUnwrap()).toBeNull();
+    expect(plan([expense({ activeFrom: '2026-12-01' })])._unsafeUnwrap()).toBeNull();
+  });
+
+  it('is zero, not null, when what was planned adds up to nothing', () => {
+    const free = budget({ monthlyLimit: Money.of('0', c('RUB')) });
+    expect(plan([], [free])._unsafeUnwrap()?.toFixed()).toBe('0');
+  });
+
+  it('refuses, naming the currency, when something planned has no rate that day', () => {
+    const inBitcoin = expense({ id: 'e2', amount: Money.of('0.01', c('BTC')) });
+    const result = plan([expense(), inBitcoin]);
+    expect(result._unsafeUnwrapErr()).toBeInstanceOf(RateMissingError);
+    expect(result._unsafeUnwrapErr()).toMatchObject({ base: 'BTC', date: '2026-12-12' });
+  });
+
+  it('refuses the same way for a Budget limit without a rate', () => {
+    const inBitcoin = budget({ monthlyLimit: Money.of('0.01', c('BTC')) });
+    expect(plan([expense()], [inBitcoin])._unsafeUnwrapErr()).toMatchObject({ base: 'BTC' });
+  });
+
+  it('cannot price anything without dollars in the registry', () => {
+    const noDollars = new CurrencyRegistry([c('EUR')]);
+    const result = monthPlannedOutgoUsd({
+      expenses: [expense()],
+      budgets: [],
+      month: november,
+      table,
+      registry: noDollars,
+    });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'UNKNOWN_CURRENCY' });
+  });
+});
+
+describe('previewSnapshot', () => {
+  const account = (over: Partial<Account> = {}): Account => ({
+    id: 'a1',
+    name: 'Main',
+    bank: 'N26',
+    country: 'DE',
+    kind: 'bank_account',
+    cardType: null,
+    isSpending: false,
+    isPinned: false,
+    sortOrder: 0,
+    archived: false,
+    balance: Money.of('1500.50', c('EUR')),
+    ...over,
+  });
+  const preview = previewSnapshot({
+    month: ym('2026-11'),
+    today: '2026-12-12',
+    accounts: [
+      account(),
+      account({ id: 'a2', archived: true, balance: Money.of('9', c('USD')) }),
+      account({ id: 'a3', balance: Money.of('-20', c('RUB')) }),
+    ],
+    rates: [
+      rate('EUR', '1.25', '2026-12-10'),
+      { ...rate('RUB', '0.0125', '2026-12-12'), source: 'manual' },
+    ],
+    plannedOutgoUsd: new Decimal('225'),
+    comment: 'Отпуск',
+  });
+
+  it('freezes the balance of every Account that is not archived', () => {
+    expect(preview.balances.map((b) => [b.accountId, b.amount.toString()])).toEqual([
+      ['a1', Money.of('1500.50', c('EUR')).toString()],
+      ['a3', Money.of('-20', c('RUB')).toString()],
+    ]);
+  });
+
+  it('is taken today, for the month it closes, with the plan and the comment it was given', () => {
+    expect(preview).toMatchObject({
+      id: 'preview',
+      kind: 'closed',
+      month: ym('2026-11'),
+      takenOn: '2026-12-12',
+      comment: 'Отпуск',
+    });
+    expect(preview.plannedOutgoUsd?.toFixed()).toBe('225');
+  });
+
+  it('dates every rate the day it is taken, whatever day it was published', () => {
+    expect(preview.rates.map((r) => [r.base, r.value.toFixed(), r.date])).toEqual([
+      ['EUR', '1.25', '2026-12-12'],
+      ['RUB', '0.0125', '2026-12-12'],
+    ]);
   });
 });
