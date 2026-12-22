@@ -1,10 +1,11 @@
 ---
 id: TASK-034
 title: 'Snapshots: хранение снимков и API закрытия месяца'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-09-19T13:24:00Z'
-updated_date: '2026-12-22T08:58:36Z'
+updated_date: '2026-12-22T09:55:34Z'
 labels:
   - phase-5
   - api
