@@ -76,6 +76,7 @@ Table accounts [note: 'phase 2. Holds exactly one currency. Card-specific fields
   archived_at timestamptz [note: 'hidden from lists, kept for history']
   Indexes {
     (user_id, archived_at, sort_order)
+    (id, user_id) [unique, note: 'phase 5: target of snapshot_balances (account_id, user_id)']
   }
 }
 
@@ -246,7 +247,7 @@ Table snapshots [note: 'phase 5. One per user per month, taken by the server whe
 Table snapshot_balances [note: 'phase 5. What every active account held at the close, in its own currency.'] {
   snapshot_id uuid [not null, ref: > snapshots.id, note: 'with user_id: foreign key (snapshot_id, user_id) to snapshots (id, user_id), on delete cascade']
   user_id uuid [not null, ref: > profiles.id]
-  account_id uuid [not null, ref: > accounts.id, note: 'on delete no action: an account a closed month holds is archived, not deleted; the API answers 409 account_in_snapshot first']
+  account_id uuid [not null, ref: > accounts.id, note: 'with user_id: foreign key (account_id, user_id) to accounts (id, user_id), so nobody can pin an account of someone else; on delete no action: an account a closed month holds is archived, not deleted; the API answers 409 account_in_snapshot first']
   amount numeric [not null]
   currency text [not null, ref: > currencies.code]
   Indexes {

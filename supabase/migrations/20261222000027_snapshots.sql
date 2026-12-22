@@ -11,7 +11,12 @@
 -- A child row reaches its Snapshot through (snapshot_id, user_id), not the id
 -- alone: a foreign-key check ignores RLS, so with the id alone a person who
 -- learnt another person's Snapshot id could hang rows of their own on it and
--- take the primary-key slot that person's retake needs.
+-- take the primary-key slot that person's retake needs. A frozen balance
+-- reaches its Account the same way, through (account_id, user_id): with the
+-- id alone, another person could pin someone's Account to a Snapshot of their
+-- own and leave its owner unable to delete it.
+alter table public.accounts add constraint accounts_id_user_id_key unique (id, user_id);
+
 create type public.snapshot_kind as enum ('closed', 'legacy');
 
 create table public.snapshots (
@@ -45,12 +50,13 @@ create table public.snapshots (
 create table public.snapshot_balances (
   snapshot_id uuid not null,
   user_id uuid not null references public.profiles(id) on delete cascade,
-  account_id uuid not null references public.accounts(id) on delete no action,
+  account_id uuid not null,
   amount numeric not null,
   currency text not null references public.currencies(code),
   created_at timestamptz not null default now(),
   primary key (snapshot_id, account_id),
-  foreign key (snapshot_id, user_id) references public.snapshots(id, user_id) on delete cascade
+  foreign key (snapshot_id, user_id) references public.snapshots(id, user_id) on delete cascade,
+  foreign key (account_id, user_id) references public.accounts(id, user_id) on delete no action
 );
 
 -- Every rate visible on the day of the close, one per currency, all dated

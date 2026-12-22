@@ -122,6 +122,24 @@ describe('phase 5 snapshot tables', () => {
     ).rejects.toMatchObject({ code: '23503' });
   });
 
+  it('refuses a frozen balance of another person’s Account, even on the person’s own Snapshot', async () => {
+    // Without this, B could pin A's Account to a Snapshot of B's own and leave A
+    // unable to delete it: A's delete counts only A's rows, then meets the key.
+    const mine = await insertSnapshot(b, {
+      month: '2025-01-01',
+      kind: 'closed',
+      taken_on: '2025-02-10',
+    });
+    await expect(
+      asUser(
+        b,
+        (tx) =>
+          tx`insert into snapshot_balances ${tx({ snapshot_id: mine, user_id: b, account_id: account, amount: '1', currency: 'USD' })}`,
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+    await sql`delete from snapshots where id = ${mine}`;
+  });
+
   it('goes entirely with the person', async () => {
     const u = await newDbUser('p5');
     const acc = (await new PgAccountRepository(sql).create(u, usd('Main'))).id;
