@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T10:38:44Z'
-updated_date: '2026-12-22T10:49:40Z'
+updated_date: '2026-12-22T10:52:08Z'
 labels:
   - api
   - db
@@ -63,4 +63,21 @@ TDD. Тест apps/api/test/integration/pg-owner-scoped-keys.test.ts (35 про�
 Чтения API, соединяющие таблицы пользователя (AC #4), — все соединяют и по user_id, исправлять нечего: pg-account-repository (lateral balance_entries: e.account_id = a.id and e.user_id = a.user_id), pg-asset-repository (lateral asset_valuations по asset_id и user_id), pg-snapshot-repository (три подзапроса по snapshot_id и user_id), pg-balance-repository (подзапрос курсора по id и user_id), scripts/import/run.ts (два not exists по ссылке и user_id). Запросы по ссылочным колонкам (from/to_account_id, account_id, transfer_id, inflow_id, income_source_id, category_id, goal_id, asset_id) везде с user_id = ${userId}. Web в базу напрямую не ходит.
 
 docs/db/schema.dbml: заметки о составных ключах и unique (id, user_id) у целевых таблиц; заодно убрал неверное «deferred for the profile cascade» в заметках трёх ключей, которые переписывал (ключи не deferrable).
+
+Ревью. migration-reviewer: безопасно применять на прод как есть; предпроверка покрывает ровно то, что проверит добавление ключа (MATCH SIMPLE, null-ссылки пропускаются, user_id not null), шесть новых unique не могут упасть (id и так первичный ключ), частичного состояния нет. Два неточных комментария в миграции (блокировки: родители тоже держатся эксклюзивно; у income_sources.default_account_id нет своего индекса) исправил; финальный файл применён к чистой копии схемы t104b: 15 составных ключей (11 новых + 4 snapshot), копия удалена. money-invariants: замечаний нет, вывод о чтениях подтверждён независимо (pg-rate-repository:49 читает user_currencies по коду без user_id намеренно — это сбор валют всех пользователей для загрузки курсов, наружу уходят только колонки глобальной currencies). supabase db lint --level warning против t104: ошибок нет. Drift-проверку (db reset + db diff) локально не гонял: reset на общей базе запрещён; её запускает CI на pull request.
+
+Итоговые прогоны: bun run lint, bun run typecheck, bun run test по монорепо — зелёные (api 43 файла, web 127, ui 37, domain 31, contracts 5). Интеграционные на t104 после коммита: pg-owner-scoped-keys 35/35, pg-phase5-rls, pg-snapshots, pg-delete-account-concurrency — 66 из 67, единственный упавший создаёт пользователя через GoTrue (supabaseUrl is required), на копии не запускается. База t104 удалена; в общей базе ничего не менял, пользователей в общем GoTrue не создавал, dev-серверы не запускал.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-22T10:52:08Z
+
+---
+
+Вне скоупа, по ревью миграции (не чинил): 1) у income_sources.default_account_id никогда не было индекса — ключ при удалении счёта ищет через income_sources_user_idx, на личных объёмах безвредно. 2) Составные ключи без on update: user_id строки, на которую ссылаются другие, теперь не поменять, не сняв ключи (ручной перенос данных между пользователями). В коде таких мест нет. 3) Job staging в db.yml выключен (STAGING_ENABLED), lint и drift-проверка миграций идут только на pull request — предпроверка впервые увидит реальные данные на проде; если там есть чужие ссылки, push упадёт целиком с перечнем ключей.
+
+---
+<!-- COMMENTS:END -->
