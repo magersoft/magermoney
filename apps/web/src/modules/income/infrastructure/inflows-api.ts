@@ -9,7 +9,7 @@ import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const inflowList = listOf(InflowDtoSchema);
 const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
-/** The API's largest page. A month of inflows is a handful of rows; a source's whole history pages by cursor if it ever outgrows this. */
+/** The API's largest page. A month of inflows is a handful of rows; a longer window — a source's whole history, every closed month — follows the cursor. */
 export const INFLOWS_PAGE = 200;
 
 export interface InflowListParams {
@@ -19,12 +19,26 @@ export interface InflowListParams {
 }
 
 export const inflowsApi = (client: ApiClient) => ({
+  /**
+   * Every inflow the filters match, newest first. The API answers a page at a
+   * time; a full page means there may be more, so the next one starts after
+   * its last row. Stopping at the first page would drop the oldest receipts
+   * without a word.
+   */
   list: async (params: InflowListParams): Promise<InflowDto[]> => {
-    const q = new URLSearchParams({ limit: String(INFLOWS_PAGE) });
-    if (params.from) q.set('from', params.from);
-    if (params.to) q.set('to', params.to);
-    if (params.sourceId) q.set('sourceId', params.sourceId);
-    return parse(await client.fetch(`/inflows?${q}`, { method: 'GET' }), inflowList);
+    const rows: InflowDto[] = [];
+    for (let before: string | null = null; ;) {
+      const q = new URLSearchParams({ limit: String(INFLOWS_PAGE) });
+      if (params.from) q.set('from', params.from);
+      if (params.to) q.set('to', params.to);
+      if (params.sourceId) q.set('sourceId', params.sourceId);
+      if (before) q.set('before', before);
+      const page = await parse(await client.fetch(`/inflows?${q}`, { method: 'GET' }), inflowList);
+      rows.push(...page);
+      const last = page.at(-1);
+      if (page.length < INFLOWS_PAGE || !last) return rows;
+      before = `${last.receivedOn}|${last.id}`;
+    }
   },
   create: async (input: CreateInflowInput, idempotencyKey?: string): Promise<InflowDto> =>
     parse(

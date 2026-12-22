@@ -51,6 +51,25 @@ export function daysBetween(from: IsoDate, to: IsoDate): number {
   return Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
 }
 
+/**
+ * `from`…`to` (both included) cut into consecutive pieces of at most
+ * `maxDays` days each, oldest first: for a request whose period has a limit.
+ * Empty when `from` is after `to`.
+ */
+export function splitPeriod(
+  from: IsoDate,
+  to: IsoDate,
+  maxDays: number,
+): { from: IsoDate; to: IsoDate }[] {
+  const pieces: { from: IsoDate; to: IsoDate }[] = [];
+  for (let start = from; daysBetween(start, to) >= 0;) {
+    const end = daysBetween(start, to) < maxDays ? to : addDays(start, maxDays - 1);
+    pieces.push({ from: start, to: end });
+    start = addDays(end, 1);
+  }
+  return pieces;
+}
+
 export function firstOfMonth(d: IsoDate): IsoDate {
   const { year, month } = parseIso(d);
   return toIso(year, month, 1);

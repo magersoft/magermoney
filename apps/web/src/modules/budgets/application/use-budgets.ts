@@ -14,6 +14,8 @@ export function useBudgets(): {
   budgets: ComputedRef<Budget[]>;
   dtos: ComputedRef<BudgetDto[]>;
   isLoading: ComputedRef<boolean>;
+  /** An answer is there, from the server or the saved cache. False while the request waits for the connection. */
+  isLoaded: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
   refetch: () => void;
 } {
@@ -25,6 +27,7 @@ export function useBudgets(): {
     dtos,
     budgets: computed(() => dtos.value.map((d) => toBudget(d, registry.value))),
     isLoading: computed(() => query.isLoading.value),
+    isLoaded: computed(() => query.data.value !== undefined),
     isError: computed(() => query.isError.value),
     refetch: () => void query.refetch(),
   };

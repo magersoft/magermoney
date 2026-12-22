@@ -1,4 +1,4 @@
-import type { RateDto } from '@magermoney/contracts';
+import { RATE_HISTORY_MAX_DAYS, type RateDto } from '@magermoney/contracts';
 import { daysBetween } from '@magermoney/domain';
 import { err, ok, type Result } from 'neverthrow';
 import { ValidationError } from '../../../shared/errors/http.js';
@@ -6,7 +6,7 @@ import { toRateDto } from './get-rates.js';
 import type { RateRepository, RateRow } from './rate-repository.js';
 
 /** The longest period one request may ask for, both ends counted. */
-export const MAX_HISTORY_DAYS = 400;
+export const MAX_HISTORY_DAYS = RATE_HISTORY_MAX_DAYS;
 
 const byDateBaseSource = (a: RateRow, b: RateRow) =>
   a.date.localeCompare(b.date) || a.base.localeCompare(b.base) || a.source.localeCompare(b.source);

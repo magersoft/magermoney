@@ -15,6 +15,7 @@ import {
   monthsTouching,
   parseIso,
   parseMonthKey,
+  splitPeriod,
   toIso,
 } from '../src/index.js';
 
@@ -102,5 +103,28 @@ describe('months', () => {
     expect(lastDayOf({ year: 2028, month: 2 })).toBe('2028-02-29');
     expect(lastDayOf({ year: 2026, month: 2 })).toBe('2026-02-28');
     expect(lastDayOf({ year: 2026, month: 12 })).toBe('2026-12-31');
+  });
+  it('cuts a period into pieces of at most the given number of days, both ends counted', () => {
+    expect(splitPeriod('2026-01-01', '2026-01-10', 4)).toEqual([
+      { from: '2026-01-01', to: '2026-01-04' },
+      { from: '2026-01-05', to: '2026-01-08' },
+      { from: '2026-01-09', to: '2026-01-10' },
+    ]);
+    expect(splitPeriod('2026-01-01', '2026-01-08', 4)).toEqual([
+      { from: '2026-01-01', to: '2026-01-04' },
+      { from: '2026-01-05', to: '2026-01-08' },
+    ]);
+    // 400 days counted from both ends is one piece, 401 are two.
+    expect(splitPeriod('2026-01-01', addDays('2026-01-01', 399), 400)).toHaveLength(1);
+    expect(splitPeriod('2026-01-01', addDays('2026-01-01', 400), 400)).toEqual([
+      { from: '2026-01-01', to: addDays('2026-01-01', 399) },
+      { from: addDays('2026-01-01', 400), to: addDays('2026-01-01', 400) },
+    ]);
+  });
+  it('gives one day as one piece and an inverted period as none', () => {
+    expect(splitPeriod('2026-03-05', '2026-03-05', 400)).toEqual([
+      { from: '2026-03-05', to: '2026-03-05' },
+    ]);
+    expect(splitPeriod('2026-03-06', '2026-03-05', 400)).toEqual([]);
   });
 });

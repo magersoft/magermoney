@@ -16,6 +16,8 @@ export const RatesQuerySchema = z.object({ date: IsoDateSchema.optional() });
  * row before `from` for each currency and source, so the first day has a rate.
  */
 export const RateHistoryQuerySchema = z.object({ from: IsoDateSchema, to: IsoDateSchema });
+/** The longest period one `/rates/history` request may ask for, both ends counted; a longer one is asked for in pieces. */
+export const RATE_HISTORY_MAX_DAYS = 400;
 export type RateHistoryQuery = z.infer<typeof RateHistoryQuerySchema>;
 export const ManualRateInputSchema = z
   .object({ base: CurrencyCodeSchema, date: IsoDateSchema, value: DecimalString })
