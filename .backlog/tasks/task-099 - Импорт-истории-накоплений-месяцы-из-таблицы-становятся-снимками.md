@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:04Z'
-updated_date: '2026-12-22T10:40:09Z'
+updated_date: '2026-12-22T10:43:13Z'
 labels:
   - phase-5
   - import
@@ -38,3 +38,16 @@ ordinal: 97000
 - [ ] #7 В тестах и документах нет реальных сумм и ссылки на таблицу
 - [ ] #8 bun run lint, bun run typecheck и bun run test проходят
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+План (задача 15 плана фазы 5, спека §7):
+1. RED: test/import/history-mapper.test.ts — parseRuMonth (12 родительных, именительный → null, «мая 2024»), mapHistory на синтетическом CSV: три итога и комментарий, колонки «Сохранено» не читаются; остановка после until; пропуск/повтор месяца называет оба месяца; нечитаемые суммы — все строки в одной ошибке; until, которого нет в таблице, — ошибка.
+2. GREEN: parseRuMonth в scripts/import/numbers.ts, scripts/import/history-mapper.ts (findBlock «Месяц/Год», parseRuNumber, проверка подряд идущих месяцев, комментарий ≤ 500 символов как в БД).
+3. RED: test/import/run-history.test.ts — parseArgs (--history без --history-until/--history-taken-on → ошибка; флаги без --history → ошибка; taken-on не позже месяца until → ошибка; кривые форматы), planHistory (taken_on только у последнего), writeHistory на MemorySnapshotRepository (существующие снимки останавливают без --force; --force удаляет только legacy; закрытый месяц останавливает всегда), dry-run отчёт.
+4. GREEN: run.ts — вид history в IMPORT_KINDS/--only, флаги, planHistory, writeHistory через PgSnapshotRepository.insertLegacy/deleteLegacy внутри того же sql.begin, dry-run откатывается как у остальных видов; renderTotals/renderDryRun.
+5. Интеграционный тест test/integration/import-history.test.ts на общей локальной базе: пользователь с префиксом task099, dry-run ничего не пишет, запись, --force при legacy и при закрытом месяце; после прогона пользователь и снимки удаляются.
+6. Обновить usage в import-sheet.ts и строку в AGENTS.md § Scripts; решения — в docs/discovery/phase-5-execution-ledger.md § TASK-099.
+7. money-invariants, lint/typecheck/test, коммит через /git-commit.
+<!-- SECTION:PLAN:END -->
