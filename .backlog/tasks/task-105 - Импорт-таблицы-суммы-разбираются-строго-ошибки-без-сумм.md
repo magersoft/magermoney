@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T11:00:39Z'
-updated_date: '2026-12-22T11:01:49Z'
+updated_date: '2026-12-22T11:05:53Z'
 labels:
   - api
   - import
@@ -31,3 +31,13 @@ ordinal: 103000
 - [ ] #4 Ни одно сообщение импорта не содержит значения ячейки с суммой; это проверяет тест
 - [ ] #5 Тесты только на синтетических CSV; bun run lint, bun run typecheck и bun run test проходят
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Падающие тесты (только синтетика): parseRuNumber и parsePercent в csv.test.ts / native-currency.test.ts — «#DIV/0!», «#Н/Д», «н/д», текст, «(500,00)», «1,00E+06», голый процент без знака; для каждого маппера (accounts, expenses, income, inflows, history, плюс rates как вызывающий parseRuNumber) — ячейка суммы с этим содержимым останавливает импорт сообщением со строкой и колонкой и без значения ячейки.
+2. numbers.ts: SHEET_AMOUNT переезжает из history-mapper в parseRuNumber — разбор принимает только форму суммы из таблицы (знак, валюта, группы цифр через пробел, копейки после запятой, ₽), всё прочее null. Новый readAmount(raw): Result<string | null, ...> различает пустую ячейку (null — решение маппера) и «не сумму» (ошибка); parsePercent читает число перед % тем же правилом.
+3. Мапперы переходят на readAmount: accounts (пустая — стоп, как сейчас; сообщение без значения), expenses / income / inflows (пустая — как сейчас, не сумма — стоп со строкой и колонкой), history (без своего regex). rates — прежнее поведение (нечитаемая ячейка пропускается), но через строгий разбор; молчаливый пропуск — в комментарий задачи.
+4. Решение по скобкам: «(500,00)» останавливает импорт (не читается как отрицательная) — в заметки с обоснованием.
+5. money-invariants по диффу, lint/typecheck/test по apps/api, интеграционные тесты импорта на общей базе, коммит через /git-commit.
+<!-- SECTION:PLAN:END -->
