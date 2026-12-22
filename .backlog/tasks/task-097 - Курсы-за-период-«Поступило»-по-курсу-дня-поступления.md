@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:57:56Z'
-updated_date: '2026-12-22T09:17:24Z'
+updated_date: '2026-12-22T09:17:25Z'
 labels:
   - phase-5
   - domain
@@ -59,3 +59,16 @@ ordinal: 95000
 Шаг 3 (72b42c1): GET /rates/history, pickLatest заменён на pickRatesOn. Поведение GET /rates?date= закреплено тестом всего ответа до переноса (зелёный до и после). Мутанты: без requireUser, off-by-one на 400, без проверки from > to, без pick на /rates, без сортировки — все убиты. Интеграционный тест pg history прогнан на общей базе только ручными курсами двух пользователей t097-…, после — 0 пользователей t097 и 0 строк до 1991; 3 мутанта SQL убиты. money-invariants по домену и API: нарушений нет.
 Шаг 2 реализован, но коммитится вместе с шагом 4: у inflowsVsPlan один вызывающий (buildDashboard), и отдельный доменный коммит оставил бы typecheck web красным.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-22T09:17:25Z
+
+---
+
+Вне скоупа: IsoDateSchema (packages/contracts/src/common.ts) проверяет только форму даты, поэтому GET /rates/history?from=2026-02-30 (и старый GET /rates?date=2026-02-30) дойдёт до Postgres и вернёт 500, а не 400 VALIDATION; daysBetween при этом молча перекатывает дату на 2 марта. Схема общая и до этой задачи была такой же — не чинил.
+
+---
+<!-- COMMENTS:END -->
