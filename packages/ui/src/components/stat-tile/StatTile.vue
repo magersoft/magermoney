@@ -144,7 +144,9 @@ const linkAttrs = computed(() => {
 
     <span class="mt-auto flex items-end justify-between gap-2">
       <span class="flex min-w-0 flex-col gap-0.5">
-        <span data-slot="stat-tile-label" class="text-muted-foreground truncate text-sm font-medium"
+        <span
+          data-slot="stat-tile-label"
+          class="text-muted-foreground line-clamp-2 text-sm font-medium"
           >{{ props.label }}
         </span>
         <AmountLockup

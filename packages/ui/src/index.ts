@@ -203,6 +203,7 @@ export {
   fade,
   sheetUp,
   listStagger,
+  columnRise,
   withMotionPreference,
   EASE_OUT_QUART,
 } from './motion/presets';
