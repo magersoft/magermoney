@@ -66,7 +66,7 @@ Table accounts [note: 'phase 2. Holds exactly one currency. Card-specific fields
   card_type card_type [note: 'card only']
   is_spending bool [not null, default: false, note: 'counts towards available-until-payday']
   is_pinned bool [not null, default: false, note: 'shown in the Home screen strip']
-  goal_id uuid [ref: > goals.id, note: 'phase 4. The goal this account funds, at most one. Deleting the goal sets it null — the money did not go anywhere.']
+  goal_id uuid [ref: > goals.id, note: 'phase 4. The goal this account funds, at most one. With user_id: foreign key (goal_id, user_id) to goals (id, user_id), so it never points at a row of another person (TASK-104); on delete set null (goal_id): deleting the goal clears only this column — the money did not go anywhere.']
   card_last4 text
   card_network text [note: 'Visa, MasterCard, Mir']
   card_tier text [note: 'Classic, Gold, Platinum, Elite, Digital']
@@ -76,19 +76,19 @@ Table accounts [note: 'phase 2. Holds exactly one currency. Card-specific fields
   archived_at timestamptz [note: 'hidden from lists, kept for history']
   Indexes {
     (user_id, archived_at, sort_order)
-    (id, user_id) [unique, note: 'phase 5: target of snapshot_balances (account_id, user_id)']
+    (id, user_id) [unique, note: 'phase 5: target of the (account_id, user_id) keys of snapshot_balances and, since TASK-104, of every key to accounts']
   }
 }
 
 Table balance_entries [note: 'phase 2. Append-only journal. Current balance = latest entry per account. ADR 0002.'] {
   id uuid [pk]
   user_id uuid [not null, ref: > profiles.id]
-  account_id uuid [not null, ref: > accounts.id]
+  account_id uuid [not null, ref: > accounts.id, note: 'with user_id: foreign key (account_id, user_id) to accounts (id, user_id), so it never points at a row of another person (TASK-104); on delete cascade']
   amount numeric [not null, note: 'declared balance, in the account currency']
   recorded_at timestamptz [not null]
   origin balance_entry_origin [not null]
-  transfer_id uuid [ref: > transfers.id]
-  inflow_id uuid [ref: > inflows.id, note: 'phase 3. set exactly when origin = inflow; cascades with the inflow']
+  transfer_id uuid [ref: > transfers.id, note: 'with user_id: foreign key (transfer_id, user_id) to transfers (id, user_id), so it never points at a row of another person (TASK-104); cascades with the transfer']
+  inflow_id uuid [ref: > inflows.id, note: 'phase 3. set exactly when origin = inflow; with user_id: foreign key (inflow_id, user_id) to inflows (id, user_id), so it never points at a row of another person (TASK-104); cascades with the inflow']
   note text
   Indexes {
     (account_id, recorded_at, created_at) [note: 'latest = order by recorded_at desc, created_at desc']
@@ -100,14 +100,15 @@ Table balance_entries [note: 'phase 2. Append-only journal. Current balance = la
 Table transfers [note: 'phase 2. Produces two balance_entries. Cross-currency: both amounts declared, rate and fee derived. checks: from <> to, both amounts > 0'] {
   id uuid [pk]
   user_id uuid [not null, ref: > profiles.id]
-  from_account_id uuid [not null, ref: > accounts.id, note: 'on delete no action, like the phase 3 keys: a direct delete of the account is refused (same as restrict, the key is not deferrable); a profile delete completes because transfers cascade from profiles directly']
-  to_account_id uuid [not null, ref: > accounts.id, note: 'on delete no action (see from_account_id)']
+  from_account_id uuid [not null, ref: > accounts.id, note: 'with user_id: foreign key (from_account_id, user_id) to accounts (id, user_id), so it never points at a row of another person (TASK-104); on delete no action, like the phase 3 keys: a direct delete of the account is refused (same as restrict, the key is not deferrable); a profile delete completes because transfers cascade from profiles directly']
+  to_account_id uuid [not null, ref: > accounts.id, note: 'with user_id, on delete no action (see from_account_id)']
   amount_sent numeric [not null]
   amount_received numeric [not null]
   occurred_at timestamptz [not null]
   note text
   Indexes {
     (user_id, occurred_at, id) [note: 'order by occurred_at desc, id desc']
+    (id, user_id) [unique, note: 'target of the owner-scoped keys that point here (TASK-104)']
     (from_account_id)
     (to_account_id)
   }
@@ -127,25 +128,27 @@ Table income_sources [note: 'phase 3. Net is derived, never stored. Active perio
   is_primary bool [not null, default: false, note: 'partial unique index: one primary per user']
   active_from date [not null]
   active_to date [note: 'check: >= active_from']
-  default_account_id uuid [ref: > accounts.id, note: 'where inflows usually land; on delete set null']
+  default_account_id uuid [ref: > accounts.id, note: 'where inflows usually land; with user_id: foreign key (default_account_id, user_id) to accounts (id, user_id), so it never points at a row of another person (TASK-104); on delete set null (default_account_id), which leaves user_id alone']
   Indexes {
     (user_id, active_from)
+    (id, user_id) [unique, note: 'target of the owner-scoped keys that point here (TASK-104)']
   }
 }
 
 Table inflows [note: 'phase 3 (history import in phase 5). Actual dated receipts. check: account_id and credited_amount are set together.'] {
   id uuid [pk]
   user_id uuid [not null, ref: > profiles.id]
-  income_source_id uuid [not null, ref: > income_sources.id, note: 'on delete no action (a direct delete is refused the same as restrict; deferred so a profile cascade completes)']
+  income_source_id uuid [not null, ref: > income_sources.id, note: 'with user_id: foreign key (income_source_id, user_id) to income_sources (id, user_id), so it never points at a row of another person (TASK-104); on delete no action: a direct delete is refused the same as restrict; a profile delete completes because every table cascades from profiles directly']
   amount numeric [not null, note: 'check > 0']
   currency text [not null, ref: > currencies.code]
   received_on date [not null]
   realised_rate_to_usd numeric [note: 'check > 0; rate actually obtained that day; null → use rates table']
-  account_id uuid [ref: > accounts.id, note: 'set when credited to an account; on delete no action (refused like restrict; deferred for the profile cascade)']
+  account_id uuid [ref: > accounts.id, note: 'set when credited to an account; with user_id: foreign key (account_id, user_id) to accounts (id, user_id), so it never points at a row of another person (TASK-104); on delete no action (see income_source_id)']
   credited_amount numeric [note: 'check > 0; what landed on the account, in the account currency; realised rate = credited / amount']
   note text
   Indexes {
     (user_id, received_on, id) [note: 'order by received_on desc, id desc']
+    (id, user_id) [unique, note: 'target of the owner-scoped keys that point here (TASK-104)']
     (income_source_id)
     (account_id) [note: 'partial, where account_id is not null']
   }
@@ -159,13 +162,14 @@ Table expense_categories [note: 'phase 3. Housing, subscriptions, car, health, t
   sort_order int [not null, default: 0]
   Indexes {
     (user_id, name) [unique, note: 'on lower(name)']
+    (id, user_id) [unique, note: 'target of the owner-scoped keys that point here (TASK-104)']
   }
 }
 
 Table expenses [note: 'phase 3. Fixed obligations only. Yearly normalised to monthly for totals.'] {
   id uuid [pk]
   user_id uuid [not null, ref: > profiles.id]
-  category_id uuid [not null, ref: > expense_categories.id, note: 'on delete no action (refused like restrict; deferred for the profile cascade)']
+  category_id uuid [not null, ref: > expense_categories.id, note: 'with user_id: foreign key (category_id, user_id) to expense_categories (id, user_id), so it never points at a row of another person (TASK-104); on delete no action: a direct delete is refused the same as restrict']
   name text [not null]
   amount numeric [not null, note: 'check >= 0']
   currency text [not null, ref: > currencies.code]
@@ -207,6 +211,9 @@ Table goals [note: 'phase 4. Funded amount = sum of linked accounts (accounts.go
   achieved_at timestamptz
   archived_at timestamptz
   sort_order int [not null, default: 0]
+  Indexes {
+    (id, user_id) [unique, note: 'target of the owner-scoped keys that point here (TASK-104)']
+  }
 }
 
 Table assets [note: 'phase 4. Owned things with an estimated value, e.g. the car. Never a Goal. Current value = latest asset_valuations row, never a column here (ADR 0002). check: purchase_price > 0'] {
@@ -218,12 +225,15 @@ Table assets [note: 'phase 4. Owned things with an estimated value, e.g. the car
   acquired_on date
   purchase_price numeric
   archived_at timestamptz
+  Indexes {
+    (id, user_id) [unique, note: 'target of the owner-scoped keys that point here (TASK-104)']
+  }
 }
 
 Table asset_valuations [note: 'phase 4. Valuation history. One valuation per asset per day: unique (asset_id, valued_on). Deleting the asset takes them with it. check: value > 0'] {
   id uuid [pk]
   user_id uuid [not null, ref: > profiles.id]
-  asset_id uuid [not null, ref: > assets.id]
+  asset_id uuid [not null, ref: > assets.id, note: 'with user_id: foreign key (asset_id, user_id) to assets (id, user_id), so it never points at a row of another person (TASK-104); cascades with the asset']
   value numeric [not null]
   valued_on date [not null]
 }

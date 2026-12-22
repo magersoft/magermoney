@@ -93,9 +93,13 @@ describe('RLS on the phase 4 tables', () => {
       })
       .select('id')
       .single();
-    // The FK passes — b names itself as the owner — but the goal stays invisible
-    // to its own owner's "which accounts fund this" query, which is what matters.
-    await b.c.from('accounts').update({ goal_id: ids.goals }).eq('id', account!.id);
+    // The update policy passes — b's account stays b's — but the key reaches the
+    // goal through (goal_id, user_id), so the database refuses a goal b does not own.
+    const { error } = await b.c
+      .from('accounts')
+      .update({ goal_id: ids.goals })
+      .eq('id', account!.id);
+    expect(error?.code).toBe('23503');
     const visibleToA = await a.c.from('accounts').select('id').eq('goal_id', ids.goals!);
     expect(visibleToA.data).toHaveLength(0);
   });
