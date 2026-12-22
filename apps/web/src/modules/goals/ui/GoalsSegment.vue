@@ -83,7 +83,7 @@ const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goa
 
     <template v-else>
       <ul class="flex list-none flex-col gap-3 p-0">
-        <Motion v-for="(g, i) in active" :key="g.id" tag="li" v-bind="listStagger(i)">
+        <Motion v-for="(g, i) in active" :key="g.id" as="li" v-bind="listStagger(i)">
           <RouterLink
             :to="{ name: 'goal', params: { id: g.id } }"
             class="block rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"

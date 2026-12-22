@@ -91,7 +91,7 @@ const schedule = (payDays: number[]) => {
       <Motion
         v-for="(g, i) in model.groups"
         :key="g.kind"
-        tag="div"
+        as="div"
         v-bind="listStagger(i)"
         :data-testid="`income-group-${g.kind}`"
       >

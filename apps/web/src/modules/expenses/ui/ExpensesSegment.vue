@@ -220,7 +220,7 @@ const periodLabel = (e: Expense) =>
       <Motion
         v-for="(g, i) in shown"
         :key="g.category.id"
-        tag="div"
+        as="div"
         v-bind="listStagger(i)"
         :data-testid="`expense-group-${g.category.id}`"
       >

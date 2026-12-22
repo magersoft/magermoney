@@ -89,7 +89,7 @@ const total = computed(() => {
         <Motion
           v-for="(a, i) in listed"
           :key="a.id"
-          tag="li"
+          as="li"
           v-bind="listStagger(i)"
           class="min-w-0"
         >

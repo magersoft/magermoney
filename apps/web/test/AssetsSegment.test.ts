@@ -63,6 +63,16 @@ describe('AssetsSegment', () => {
     wrapper.unmount();
   });
 
+  it('renders each asset as an item of the list, so a screen reader counts them', async () => {
+    const { wrapper } = await mountWith([assetDto(), assetDto({ id: ID_B, name: 'Часы' })]);
+    await flushPromises();
+    await flushPromises();
+
+    const list = wrapper.get(`[data-testid="asset-row-${ID_A}"]`).element.closest('ul');
+    expect([...(list?.children ?? [])].map((el) => el.tagName)).toEqual(['LI', 'LI']);
+    wrapper.unmount();
+  });
+
   it('does not pass an unvalued asset off as a zero', async () => {
     const { wrapper } = await mountWith([assetDto({ value: null, valuedOn: null })]);
     await flushPromises();

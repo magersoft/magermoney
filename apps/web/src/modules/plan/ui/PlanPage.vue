@@ -88,7 +88,7 @@ usePageAction(() => ({
     <Motion
       :id="PANEL_ID"
       :key="tab"
-      tag="div"
+      as="div"
       role="tabpanel"
       tabindex="0"
       :aria-labelledby="`tab-${tab}`"

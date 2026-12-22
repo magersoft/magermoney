@@ -63,6 +63,19 @@ describe('GoalsSegment', () => {
     wrapper.unmount();
   });
 
+  it('renders each goal as an item of the list, so a screen reader counts them', async () => {
+    const { wrapper } = await mountWith(
+      [goalDto()],
+      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '3000' })],
+    );
+    await flushPromises();
+    await flushPromises();
+
+    const list = wrapper.get(`[data-testid="goal-remaining-${GOAL_ID}"]`).element.closest('ul');
+    expect([...(list?.children ?? [])].map((el) => el.tagName)).toEqual(['LI']);
+    wrapper.unmount();
+  });
+
   it('says why there is no forecast rather than leaving the line empty', async () => {
     // A linked account with no journal reads as six flat months: from what the
     // app knows, the balance is standing still, which is a reason, not a gap.
