@@ -1,12 +1,12 @@
 import { computed, type ComputedRef } from 'vue';
-import { addDays, firstOfMonth, lastOfMonth } from '@magermoney/domain';
+import { RateHistory, addDays, firstOfMonth, lastOfMonth } from '@magermoney/domain';
 import { useCapitalSummary } from '@/modules/accounts';
 import { useAssets } from '@/modules/assets';
 import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
-import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
 import { useScreenState, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
@@ -30,14 +30,32 @@ export function useDashboard(): {
   const expenses = useExpenses();
   const budgets = useBudgets();
   /* Two months in one window: the income tile is this month against the last. */
-  const inflows = useInflows(() => ({
+  const span = {
     from: firstOfMonth(addDays(firstOfMonth(today), -1)),
     to: lastOfMonth(today),
-  }));
+  };
+  const inflows = useInflows(() => span);
   const rates = useRates();
+  /*
+   * The same window's rates, day by day, for what arrived in it. Ending at the
+   * month's end rather than today keeps one key for the whole month, so the
+   * answer saved on the device still serves a later day offline.
+   */
+  const rateHistory = useRateHistory(span.from, span.to);
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
 
+  /*
+   * The history holds the screen back only while its first answer is on its
+   * way, like the rates. One that failed, or waits for a connection with
+   * nothing saved, is an empty history: every receipt it would have priced is
+   * named under the income tile instead of the whole screen going blank.
+   */
+  const history = computed(
+    () =>
+      rateHistory.history.value ??
+      (rateHistory.isLoading.value ? undefined : new RateHistory([], registry.value)),
+  );
   const model = computed(() =>
     buildDashboard({
       capital: capital.summary.value,
@@ -47,6 +65,7 @@ export function useDashboard(): {
       budgets: budgets.budgets.value,
       inflows: inflows.inflows.value,
       table: rates.table.value,
+      history: history.value,
       registry: registry.value,
       display: current.value,
       today,
@@ -71,7 +90,8 @@ export function useDashboard(): {
         sources.isLoading.value ||
         expenses.isLoading.value ||
         budgets.isLoading.value ||
-        inflows.isLoading.value,
+        inflows.isLoading.value ||
+        rateHistory.isLoading.value,
     ),
     isError,
     refetch: () => {
@@ -81,6 +101,7 @@ export function useDashboard(): {
       expenses.refetch();
       budgets.refetch();
       inflows.refetch();
+      rateHistory.refetch();
     },
     state: useScreenState({ ready: () => model.value !== undefined, failed: () => isError.value }),
     rateDate: capital.rateDate,

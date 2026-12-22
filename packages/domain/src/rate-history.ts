@@ -1,4 +1,8 @@
-import type { CurrencyRegistry } from './currency.js';
+import type { Result } from 'neverthrow';
+import type { Currency, CurrencyRegistry } from './currency.js';
+import type { RateMissingError, UnknownCurrencyError } from './errors.js';
+import type { Inflow } from './inflow.js';
+import { Money } from './money.js';
 import type { IsoDate, Rate, RateSource } from './rate.js';
 import { RateTable } from './rate-table.js';
 
@@ -46,4 +50,32 @@ export class RateHistory {
   tableOn(date: IsoDate): RateTable {
     return new RateTable(date, pickRatesOn(this.rows, date), this.registry);
   }
+}
+
+/**
+ * What an Inflow was worth in `display` on the day it arrived.
+ *
+ * - In its own currency it is its own amount, whatever rate it carries.
+ * - With the USD rate obtained that day (`realisedRateToUsd`), that rate
+ *   makes the dollars, and the display currency's rate of that day takes
+ *   them the rest of the way. A USD receipt's own rate can only be 1, so it
+ *   is read as 1.
+ * - Otherwise both rates are the ones in force on the receipt day.
+ *
+ * No rate by that day is an error, never a zero: the caller lists the Inflow
+ * as unconvertible.
+ */
+export function inflowValue(
+  inflow: Inflow,
+  history: RateHistory,
+  display: Currency,
+): Result<Money, RateMissingError | UnknownCurrencyError> {
+  const { amount, realisedRateToUsd } = inflow;
+  const table = history.tableOn(inflow.receivedOn);
+  const own = amount.currency.code;
+  if (realisedRateToUsd === null || own === display.code || own === 'USD')
+    return table.convert(amount, display.code);
+  return table
+    .rateOf(display.code)
+    .map((toRate) => Money.of(amount.amount.times(realisedRateToUsd).div(toRate), display));
 }

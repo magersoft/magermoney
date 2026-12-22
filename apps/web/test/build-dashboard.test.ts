@@ -3,6 +3,7 @@ import {
   CurrencyRegistry,
   Decimal,
   Money,
+  RateHistory,
   RateTable,
   type Budget,
   type Expense,
@@ -17,6 +18,11 @@ const EUR = reg.get('EUR')._unsafeUnwrap();
 const table = new RateTable(
   '2026-09-17',
   [{ base: 'EUR', quote: 'USD', value: new Decimal('1.2'), date: '2026-09-17', source: 'api' }],
+  reg,
+);
+/* The same rate, in force since before any receipt here: converting by day changes nothing. */
+const history = new RateHistory(
+  [{ base: 'EUR', quote: 'USD', value: new Decimal('1.2'), date: '2026-08-01', source: 'api' }],
   reg,
 );
 const source = (over: Partial<IncomeSource> = {}): IncomeSource => ({
@@ -94,6 +100,7 @@ const input = (over: object = {}) => ({
   budgets: [budget],
   inflows: [inflow],
   table,
+  history,
   registry: reg,
   display: 'USD',
   today: '2026-09-17',

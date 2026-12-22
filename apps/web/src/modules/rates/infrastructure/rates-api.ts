@@ -19,6 +19,16 @@ export const ratesApi = (client: ApiClient) => ({
     parse(await client.fetch(date ? `/rates?date=${date}` : '/rates', { method: 'GET' }), rateList),
 
   /**
+   * Every rate of a period, both ends included, plus the newest one before it
+   * for each currency and source, so the first day has a rate too.
+   */
+  history: async (from: string, to: string): Promise<RateDto[]> =>
+    parse(
+      await client.fetch(`/rates/history?${new URLSearchParams({ from, to })}`, { method: 'GET' }),
+      rateList,
+    ),
+
+  /**
    * Asks the backend to go and fetch today's rates. Throttled there, so a
    * `refreshed: false` answer is a success: the rates on record are fresh.
    */
