@@ -1,9 +1,11 @@
 ---
 id: TASK-098
 title: 'Модель месяца: отложено, итоги года и готовность к закрытию'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T08:58:00Z'
+updated_date: '2026-12-22T09:35:36Z'
 labels:
   - phase-5
   - domain
