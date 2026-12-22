@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:00Z'
-updated_date: '2026-12-22T09:53:24Z'
+updated_date: '2026-12-22T09:53:25Z'
 labels:
   - phase-5
   - domain
@@ -75,3 +75,31 @@ created: 2026-12-22T09:51:27Z
 
 ---
 <!-- COMMENTS:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Чистая модель месяца в packages/domain, задачи 5–9 плана фазы 5, пятью коммитами:
+- calendar.ts: monthOf, addMonths, compareMonths, monthKey, parseMonthKey, firstDayOf, lastDayOf.
+- snapshot.ts: типы снимков, closableMonth, closeWindow(previous, month, takenOn), snapshotTable, snapshotCapital.
+- month-result.ts: monthResult и monthResults по таблице §3 спеки. Отложено и переоценка считаются по каждому счёту отдельно, каждый остаток пересчитывается один раз. Поступления берутся по курсу своего дня через inflowValue из TASK-097.
+- savings-summary.ts: сумма с начала года, среднее, прогноз, 12 столбиков, withRevaluation.
+- close-reminder.ts: closeReminder, CLOSE_PAYOUT_DAY = 10, PAYOUT_EARLY_DAYS = 5.
+
+Почему так. Money округляет каждое действие до 40 значащих цифр. Поэтому суммы и разности уже пересчитанных значений идут через внутренний exact.ts: Decimal с точностью 1000, который никогда не делит. Так «Отложено + переоценка = изменение капитала» и «оттоки = поступления − Отложено» выполняются до последней цифры. Интерфейсы совпадают с Shared interfaces плана. Отклонения от плана и уточнения спеки записаны в docs/discovery/phase-5-execution-ledger.md (## TASK-098):
+- порядок аргументов closeWindow;
+- широкий смысл notConvertible;
+- soFar = null, когда в году нет ни одного известного «Отложено»;
+- ранняя выплата засчитывается ещё до её дня.
+
+Проверено:
+- bun run lint, typecheck и test зелёные по всему монорепо (6/6 задач turbo, в домене 239 тестов);
+- покрытие packages/domain 100 % по строкам, веткам и функциям;
+- оба равенства закреплены property-тестами fast-check с независимым оракулом;
+- каждый шаг прошёл RED на утверждениях после скаффолда, ключевые правила проверены мутациями;
+- money-invariants на каждом шаге — без замечаний.
+
+Риски и что дальше (комментарии в задаче):
+- при закрытии с опозданием больше месяца подсказка ждёт выплаты текущего месяца, решать владельцу;
+- в SavingsSummary нет флага неполной суммы, поэтому TASK-102 придётся читать unconvertible из MonthResult.
+<!-- SECTION:FINAL_SUMMARY:END -->
