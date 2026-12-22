@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:00Z'
-updated_date: '2026-12-22T09:35:49Z'
+updated_date: '2026-12-22T09:47:55Z'
 labels:
   - phase-5
   - domain
@@ -54,3 +54,9 @@ ordinal: 96000
 5. Задача 9 — close-reminder.ts: closeReminder, CLOSE_PAYOUT_DAY = 10, PAYOUT_EARLY_DAYS = 5; выплаты 1–10 числа через payoutsBetween, жадное сопоставление по дате.
 6. Экспорт из index.ts, 100 % покрытия packages/domain, lint/typecheck/test по монорепо. Решения за владельца — в docs/discovery/phase-5-execution-ledger.md (## TASK-098) в том же коммите.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Шаги 5–7 плана сделаны тремя коммитами: b79a47a (функции месяцев в calendar.ts), 4d2e07b (snapshot.ts: closableMonth, closeWindow, snapshotTable, snapshotCapital), 21ea10d (month-result.ts: monthResult, monthResults). У каждого шага RED на утверждениях после скаффолда; ключевые правила проверены мутациями (курс для Отложено, переоценка на старых остатках, ноль на отсутствующей стороне, границы окна, точность сумм). Один property-генератор не доставал до границы месяца и пропускал мутант `<` → `<=`; генерацию `today` перевёл на смещение от последнего снимка. Суммы пересчитанных значений идут через внутренний exact.ts (Decimal с точностью 1000, без делений), поэтому оба равенства выполняются до последней цифры. money-invariants — без замечаний на каждом шаге. Решения записаны в docs/discovery/phase-5-execution-ledger.md, ## TASK-098.
+<!-- SECTION:NOTES:END -->
