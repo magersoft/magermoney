@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:57:56Z'
-updated_date: '2026-12-22T09:06:19Z'
+updated_date: '2026-12-22T09:17:24Z'
 labels:
   - phase-5
   - domain
@@ -51,3 +51,11 @@ ordinal: 95000
 4. Web (задача 4): ratesApi.history, useRateHistory(from, to) (ключ ['rates','history',from,to], выключен при from = null). buildDashboard принимает history и считает «Поступило» за этот и прошлый месяц через inflowsVsPlan с history; непересчитанные поступления обоих месяцев называются под плиткой. use-dashboard запрашивает историю за то же окно, что и поступления; пока история грузится — скелетон, как сейчас; если она не пришла (ошибка/офлайн без кэша) — пустая история, и поступления уходят в список непересчитанных, а не в ноль (спека §6 Failure states). Тесты use-rate-history, dashboard-received, DashboardPage. build web, браузер 360/1280 светлая/тёмная с поступлением без курса на его день, /impeccable.
 5. Леджер docs/discovery/phase-5-execution-ledger.md (## TASK-097) — решения, где план расходится с кодом. lint/typecheck/test целиком (затронуты packages/*), финализация задачи, письмо координатору.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Шаг 1 (faae9b1): pickRatesOn + RateHistory в packages/domain/src/rate-history.ts. RED после заглушек — каждый тест падал на своём утверждении; 5 мутантов правила (граница дня, тай-брейк manual/api, порядок) убиты. Покрытие домена 100 %.
+Шаг 3 (72b42c1): GET /rates/history, pickLatest заменён на pickRatesOn. Поведение GET /rates?date= закреплено тестом всего ответа до переноса (зелёный до и после). Мутанты: без requireUser, off-by-one на 400, без проверки from > to, без pick на /rates, без сортировки — все убиты. Интеграционный тест pg history прогнан на общей базе только ручными курсами двух пользователей t097-…, после — 0 пользователей t097 и 0 строк до 1991; 3 мутанта SQL убиты. money-invariants по домену и API: нарушений нет.
+Шаг 2 реализован, но коммитится вместе с шагом 4: у inflowsVsPlan один вызывающий (buildDashboard), и отдельный доменный коммит оставил бы typecheck web красным.
+<!-- SECTION:NOTES:END -->
