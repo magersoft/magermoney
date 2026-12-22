@@ -76,7 +76,13 @@
       "body": "Some exchange rates are missing, so amounts cannot be converted into one currency. Refresh the rates. If that does not help, check your currencies in Settings.",
       "action": "Refresh rates"
     },
-    "assetsUnconvertible": "No rate today for these assets: {names}"
+    "assetsUnconvertible": "No rate today for these assets: {names}",
+    "closeReminder": {
+      "waiting": "{month} isn't closed",
+      "waitingFor": "waiting for {names}",
+      "ready": "You can close {month}",
+      "open": ". Open the month close"
+    }
   },
   "plan": {
     "title": "Plan",

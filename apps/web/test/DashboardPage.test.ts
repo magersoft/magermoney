@@ -11,6 +11,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
+import { septemberLegacy } from './fixtures/snapshots.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -203,7 +204,13 @@ async function settle() {
 }
 
 function mountPage(
-  data: { sources: unknown[]; inflows: unknown[]; expenses: unknown[]; accounts?: unknown[] },
+  data: {
+    sources: unknown[];
+    inflows: unknown[];
+    expenses: unknown[];
+    accounts?: unknown[];
+    snapshots?: unknown[];
+  },
   failsOn?: string,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
@@ -224,6 +231,7 @@ function mountPage(
     if (path.startsWith('/income-sources')) return json(data.sources);
     if (path.startsWith('/inflows')) return json(data.inflows);
     if (path === '/expenses') return json(data.expenses);
+    if (path === '/snapshots') return json(data.snapshots ?? []);
     return json([]); // budgets, expense-categories
   });
   const blank = { template: '<div />' };
@@ -237,6 +245,7 @@ function mountPage(
       { path: '/plan', name: 'plan', component: blank },
       { path: '/plan/income/:id', name: 'income-source', component: blank },
       { path: '/settings/rates', name: 'rates', component: blank },
+      { path: '/close', name: 'close-month', component: blank },
     ],
   });
   return mount(DashboardPage, {
@@ -391,6 +400,69 @@ describe('DashboardPage', () => {
     expect(strip.findAll('[data-slot="account-card"]')).toHaveLength(1);
     expect(strip.text()).toContain('Cash');
     expect(w.find('[data-testid="dash-accounts-unpinned"]').exists()).toBe(false);
+  });
+
+  describe('the close reminder', () => {
+    const reminder = (w: ReturnType<typeof mountPage>) =>
+      w.find('[data-testid="dash-close-reminder"]');
+
+    it('says above the stats tiles that August waits for its pay', async () => {
+      // Job pays on the 10th; nothing has come this month yet.
+      const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
+      await flushPromises();
+      const block = reminder(w);
+      expect(block.text().replace(/\s+/g, ' ')).toContain('Август не закрыт · ждём: Job');
+      expect(block.attributes('href')).toBe('/close');
+      const tiles = w.get('[data-testid="dash-stat-income"]').element;
+      expect(
+        block.element.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('offers to close August once its pay has come', async () => {
+      const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
+      await flushPromises();
+      expect(reminder(w).text()).toContain('Можно закрыть август');
+    });
+
+    it('says nothing while the income sources are on their way, rather than "can close"', async () => {
+      inFlight = (path) => path.startsWith('/income-sources');
+      const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
+      await flushPromises();
+      expect(w.find('[data-testid="dash-stat-income"]').exists()).toBe(true);
+      expect(reminder(w).exists()).toBe(false);
+    });
+
+    it('says nothing while the receipts are on their way, rather than "waiting"', async () => {
+      inFlight = (path) => path.startsWith('/inflows');
+      const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
+      await flushPromises();
+      expect(reminder(w).exists()).toBe(false);
+    });
+
+    it('is not there when August is closed', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        snapshots: [{ ...septemberLegacy, month: '2026-08' }],
+      });
+      await flushPromises();
+      expect(w.find('[data-testid="dash-stat-income"]').exists()).toBe(true);
+      expect(reminder(w).exists()).toBe(false);
+    });
+
+    it('is not there with no account to close a month with', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        accounts: [{ ...account, archivedAt: '2026-06-01T00:00:00.000Z' }],
+      });
+      await flushPromises();
+      expect(w.find('[data-testid="dash-stat-income"]').exists()).toBe(true);
+      expect(reminder(w).exists()).toBe(false);
+    });
   });
 
   it('sets what came in and what the month costs against the month before', async () => {
