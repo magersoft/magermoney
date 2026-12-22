@@ -1,0 +1,36 @@
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import type { CloseMonthInput } from '@magermoney/contracts';
+import { monthKey, type YearMonth } from '@magermoney/domain';
+import { intentKey } from '@/shared/api/idempotency';
+import { useApi } from '@/shared/api/use-api';
+import { snapshotsApi } from '../infrastructure/snapshots-api';
+import { afterAnswer } from './write-back';
+
+/**
+ * Closing a month. The server takes the Snapshot itself, from what it holds at
+ * that moment (ADR 0019), so the close is online only (ADR 0012): it is not
+ * registered for the offline queue, and with no connection it fails at once
+ * instead of being kept on the device to freeze, days later, figures the
+ * person never saw. The intent's `Idempotency-Key` travels in the mutation's
+ * variables (ADR 0007): a second tap after a lost answer gets the first
+ * Snapshot back rather than a 409.
+ */
+export function useCloseMonth() {
+  const api = snapshotsApi(useApi());
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: ({ input, idempotencyKey }: { input: CloseMonthInput; idempotencyKey: string }) =>
+      api.close(input, idempotencyKey),
+    onSettled: afterAnswer(qc),
+  });
+  const intent = intentKey();
+  return {
+    close: ({ month, comment }: { month: YearMonth; comment: string | null }) =>
+      intent.send((idempotencyKey) =>
+        m.mutateAsync({ input: { month: monthKey(month), comment }, idempotencyKey }),
+      ),
+    isPending: m.isPending,
+    error: m.error,
+    reset: m.reset,
+  };
+}

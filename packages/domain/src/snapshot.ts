@@ -82,6 +82,22 @@ export function closableMonth(
 }
 
 /**
+ * The Snapshot that can be retaken on `today`, from all of them oldest first:
+ * the latest, when it is a closed one taken in today's calendar month
+ * (ADR 0019: retake, not reopen). Null for a month from the sheet, and once
+ * the month of the close is over: the figures a retake would freeze then
+ * belong to the month after it.
+ */
+export function retakeableSnapshot<S extends Pick<Snapshot, 'kind' | 'takenOn'>>(
+  ordered: readonly S[],
+  today: IsoDate,
+): S | null {
+  const latest = ordered.at(-1);
+  if (!latest || latest.kind !== 'closed' || latest.takenOn === null) return null;
+  return compareMonths(monthOf(latest.takenOn), monthOf(today)) === 0 ? latest : null;
+}
+
+/**
  * The span whose Inflows belong to `month` when it is closed on `takenOn`:
  * from the day after the previous Snapshot was taken, or from the first of the
  * month when the previous one has no day (an older legacy row) or there is

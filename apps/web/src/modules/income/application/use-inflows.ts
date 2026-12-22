@@ -30,10 +30,16 @@ export function matchesInflowParams(
   return true;
 }
 
-export function useInflows(params: MaybeRefOrGetter<InflowParams>): {
+export function useInflows(
+  params: MaybeRefOrGetter<InflowParams>,
+  /** `enabled: false` asks nothing: a screen whose window is not known yet. */
+  options: { enabled?: MaybeRefOrGetter<boolean> } = {},
+): {
   inflows: ComputedRef<Inflow[]>;
   dtos: ComputedRef<InflowDto[]>;
   isLoading: ComputedRef<boolean>;
+  /** An answer is there, from the server or the saved cache. False while the request waits for the connection. */
+  isLoaded: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
   refetch: () => void;
 } {
@@ -42,12 +48,14 @@ export function useInflows(params: MaybeRefOrGetter<InflowParams>): {
   const query = useQuery({
     queryKey: computed(() => inflowsKey(toValue(params))),
     queryFn: () => api.list(toValue(params)),
+    enabled: computed(() => toValue(options.enabled ?? true)),
   });
   const dtos = computed(() => query.data.value ?? []);
   return {
     dtos,
     inflows: computed(() => dtos.value.map((d) => toInflow(d, registry.value))),
     isLoading: computed(() => query.isLoading.value),
+    isLoaded: computed(() => query.data.value !== undefined),
     isError: computed(() => query.isError.value),
     refetch: () => void query.refetch(),
   };

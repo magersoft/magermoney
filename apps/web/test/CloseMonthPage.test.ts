@@ -1,0 +1,375 @@
+/**
+ * Closing a month in two steps (spec §Close, plan Task 17): the balances,
+ * then the result with the comment. Mounted inside `AppShell`, because the
+ * screen's name and its one action live in the top bar.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { QueryClient, onlineManager } from '@tanstack/vue-query';
+import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
+import { defaultQueryOptions } from '../src/app/query.js';
+import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
+import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { json, mountAt } from './fixtures/income-mount.js';
+import {
+  ACC_EUR,
+  ACC_OLD,
+  ACC_USD,
+  NOVEMBER_ID,
+  OCTOBER_ID,
+  accountsNow,
+  budget,
+  closeApi,
+  expense,
+  inflow,
+  novemberClosed,
+  octoberClosed,
+  septemberLegacy,
+  type CloseData,
+} from './fixtures/snapshots.js';
+
+const november = {
+  snapshots: [septemberLegacy, octoberClosed],
+  budgets: [budget],
+  expenses: [expense],
+  inflows: [inflow('f2222222-2222-4222-8222-222222222222', '2026-12-05', '3000')],
+} satisfies CloseData;
+
+const body = () => new DOMWrapper(document.body);
+/** Digits only: the amount lockup spaces thousands with a narrow no-break space. */
+const digits = (text: string) => text.replace(/[^\d.,+−-]/g, '');
+
+async function open(
+  at: string,
+  data: CloseData,
+  routes?: Parameters<typeof closeApi>[1],
+  client?: QueryClient,
+) {
+  const api = closeApi(data, routes);
+  const mounted = await mountAt(CloseMonthPage, at, api.fetch, {}, true, client);
+  await flushPromises();
+  return { ...mounted, api };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T09:00:00.000Z'));
+  resetDisplayCurrency();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  onlineManager.setOnline(true);
+  document.body.innerHTML = '';
+});
+
+describe('CloseMonthPage — the balances', () => {
+  it('names the month in the top bar and says what happens to it in its own heading', async () => {
+    const { wrapper } = await open('/close', november);
+    // A phone's bar has room for about ten letters: the month, not the sentence.
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь');
+    expect(wrapper.get('h1').text()).toBe('Закрыть ноябрь');
+    expect(wrapper.get('h1').classes()).toEqual(
+      expect.arrayContaining(['sr-only', 'md:not-sr-only']),
+    );
+    // Two steps, the first one current.
+    const steps = wrapper.get('[data-testid="close-steps"]');
+    expect(steps.get('[aria-current="step"]').text()).toContain('Остатки');
+    wrapper.unmount();
+  });
+
+  it('lists the active accounts, the one updated longest ago first, with how long ago that was', async () => {
+    const { wrapper } = await open('/close', november);
+    const rows = wrapper.findAll('[data-testid^="close-account-"]');
+    expect(rows.map((r) => r.attributes('data-testid'))).toEqual([
+      `close-account-${ACC_EUR}`,
+      `close-account-${ACC_USD}`,
+    ]);
+    expect(wrapper.find(`[data-testid="close-account-${ACC_OLD}"]`).exists()).toBe(false);
+    expect(rows[0]!.text()).toContain('Euro savings');
+    expect(rows[0]!.text()).toContain('43 дня назад');
+    expect(rows[1]!.text()).toContain('5 дней назад');
+    // Not touched since October was closed on 11 November: said in words, not only in colour.
+    expect(rows[0]!.text()).toContain('до прошлого закрытия');
+    expect(rows[1]!.text()).not.toContain('до прошлого закрытия');
+    wrapper.unmount();
+  });
+
+  it('records a balance from the list, and the row shows the new amount', async () => {
+    let euro = '1100';
+    const { wrapper, api } = await open('/close', november, (path, init) => {
+      if (path === `/accounts/${ACC_EUR}/balances` && init?.method === 'POST') {
+        euro = '1200';
+        return json(
+          {
+            id: '99999999-9999-4999-8999-999999999999',
+            accountId: ACC_EUR,
+            amount: '1200',
+            recordedAt: '2026-12-15T09:00:00.000Z',
+            origin: 'manual',
+            transferId: null,
+            inflowId: null,
+            note: null,
+          },
+          201,
+        );
+      }
+      if (path === '/accounts')
+        return json(accountsNow.map((a) => (a.id === ACC_EUR ? { ...a, balance: euro } : a)));
+      return undefined;
+    });
+    await wrapper.get(`[data-testid="close-account-${ACC_EUR}"]`).trigger('click');
+    await flushPromises();
+    await body().get('[data-slot="quick-action-amount"] input').setValue('1200');
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(
+      api.calls.some((c) => c.method === 'POST' && c.path === `/accounts/${ACC_EUR}/balances`),
+    ).toBe(true);
+    expect(digits(wrapper.get(`[data-testid="close-account-${ACC_EUR}"]`).text())).toContain(
+      '1200',
+    );
+    wrapper.unmount();
+  });
+
+  it('still records a balance with no connection: the write waits on the device', async () => {
+    const client = new QueryClient({ defaultOptions: defaultQueryOptions });
+    const { wrapper } = await open(
+      '/close',
+      november,
+      (path, init) => {
+        if (init?.method === 'POST') throw new TypeError('Failed to fetch');
+        return undefined;
+      },
+      client,
+    );
+    onlineManager.setOnline(false);
+    await wrapper.get(`[data-testid="close-account-${ACC_EUR}"]`).trigger('click');
+    await flushPromises();
+    await body().get('[data-slot="quick-action-amount"] input').setValue('1200');
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    // The mutation pauses only after the retryer's back-off.
+    for (let i = 0; i < 400 && body().find('[data-slot="quick-action-sheet"]').exists(); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+      await flushPromises();
+    }
+    expect(digits(wrapper.get(`[data-testid="close-account-${ACC_EUR}"]`).text())).toContain(
+      '1200',
+    );
+    // The first step does not need the network to move on.
+    expect(wrapper.get('[data-testid="close-next"]').attributes('disabled')).toBeUndefined();
+    wrapper.unmount();
+  }, 15000);
+
+  it('moves to the result with the bar action', async () => {
+    const { wrapper, router } = await open('/close', november);
+    const next = wrapper.get('[data-testid="close-next"]');
+    expect(next.text()).toBe('Дальше');
+    await next.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query.step).toBe('result');
+    wrapper.unmount();
+  });
+});
+
+describe('CloseMonthPage — the result', () => {
+  it('shows capital then and now, what was saved, the rates line, and the money that came and went beside the plan', async () => {
+    const { wrapper } = await open('/close?step=result', november);
+    const figure = (id: string) => digits(wrapper.get(`[data-testid="close-${id}"]`).text());
+    expect(figure('then')).toContain('10700');
+    expect(figure('saved')).toContain('625');
+    expect(figure('revaluation')).toContain('50');
+    expect(figure('now')).toContain('11375');
+    expect(figure('inflows')).toContain('3000');
+    expect(figure('outflows')).toContain('2375');
+    expect(figure('plan')).toContain('625');
+    expect(wrapper.find('[data-testid="close-no-revaluation"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="close-steps"] [aria-current="step"]').text()).toContain(
+      'Итог',
+    );
+    wrapper.unmount();
+  });
+
+  it('says why there is no rates line on the first month after the sheet', async () => {
+    // September is the sheet's last month, so October is the cut-over.
+    const { wrapper } = await open('/close?step=result', { snapshots: [septemberLegacy] });
+    expect(wrapper.get('h1').text()).toBe('Закрыть октябрь');
+    expect(wrapper.find('[data-testid="close-revaluation"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="close-no-revaluation"]').text()).toContain('таблиц');
+    wrapper.unmount();
+  });
+
+  it('closes with the comment under one key, and opens the month', async () => {
+    const { wrapper, api, router } = await open('/close?step=result', november, (path, init) =>
+      path === '/snapshots' && init?.method === 'POST'
+        ? json({ ...novemberClosed, takenOn: '2026-12-15', comment: 'Отпуск позади' }, 201)
+        : undefined,
+    );
+    await wrapper.get('[data-testid="close-comment"]').setValue('  Отпуск позади ');
+    const action = wrapper.get('[data-testid="close-submit"]');
+    expect(action.text()).toBe('Закрыть');
+    await action.trigger('click');
+    await flushPromises();
+
+    const post = api.calls.find((c) => c.method === 'POST' && c.path === '/snapshots')!;
+    expect(post.body).toEqual({ month: '2026-11', comment: 'Отпуск позади' });
+    expect(post.headers.get(IDEMPOTENCY_KEY_HEADER)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(router.currentRoute.value.fullPath).toBe('/results/2026-11');
+    wrapper.unmount();
+  });
+
+  it('sends no comment when the field is left empty', async () => {
+    const { wrapper, api } = await open('/close?step=result', november, (path, init) =>
+      path === '/snapshots' && init?.method === 'POST' ? json(novemberClosed, 201) : undefined,
+    );
+    await wrapper.get('[data-testid="close-submit"]').trigger('click');
+    await flushPromises();
+    const post = api.calls.find((c) => c.method === 'POST' && c.path === '/snapshots')!;
+    expect(post.body).toEqual({ month: '2026-11', comment: null });
+    wrapper.unmount();
+  });
+
+  it('cannot close with no connection, and says why', async () => {
+    const { wrapper, api } = await open('/close?step=result', november);
+    onlineManager.setOnline(false);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="close-submit"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-testid="close-offline"]').text()).toContain('интернет');
+    await wrapper.get('[data-testid="close-submit"]').trigger('click');
+    await flushPromises();
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('holds the close back, and says why, while the plan has no rate today', async () => {
+    const { wrapper } = await open('/close?step=result', {
+      ...november,
+      expenses: [{ ...expense, currency: 'GBP' }],
+    });
+    expect(wrapper.get('[data-testid="close-plan-unpriced"]').text()).toContain('GBP');
+    expect(wrapper.get('[data-testid="close-submit"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('says so when the month was closed on another device, refreshes the months and leads to Итоги', async () => {
+    let closedElsewhere = false;
+    const { wrapper, api } = await open('/close?step=result', november, (path, init) => {
+      if (path !== '/snapshots') return undefined;
+      if (init?.method === 'POST') {
+        closedElsewhere = true;
+        return json({ code: 'month_already_closed', message: 'no' }, 409);
+      }
+      return closedElsewhere
+        ? json([septemberLegacy, octoberClosed, novemberClosed])
+        : json(november.snapshots);
+    });
+    const listsBefore = api.calls.filter(
+      (c) => c.method === 'GET' && c.path === '/snapshots',
+    ).length;
+    await wrapper.get('[data-testid="close-submit"]').trigger('click');
+    await flushPromises();
+
+    const notice = wrapper.get('[data-testid="close-taken"]');
+    expect(notice.text()).toContain('Ноябрь уже закрыт');
+    expect(
+      api.calls.filter((c) => c.method === 'GET' && c.path === '/snapshots').length,
+    ).toBeGreaterThan(listsBefore);
+    expect(notice.get('a').attributes('href')).toBe('/goals?tab=results');
+    wrapper.unmount();
+  });
+
+  it('does not call a month refused as not closable "closed on another device"', async () => {
+    // The server's clock or order disagrees: nothing was closed, so nothing is said to be.
+    const { wrapper } = await open('/close?step=result', november, (path, init) =>
+      path === '/snapshots' && init?.method === 'POST'
+        ? json({ code: 'month_not_closable', message: 'no' }, 409)
+        : undefined,
+    );
+    await wrapper.get('[data-testid="close-submit"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="close-taken"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="close-comment"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+describe('CloseMonthPage — accounts that did not come', () => {
+  it('offers to try again instead of saying there are no accounts', async () => {
+    const { wrapper } = await open('/close', november, (path) =>
+      path === '/accounts' ? json({ code: 'INTERNAL', message: 'boom' }, 500) : undefined,
+    );
+    expect(wrapper.find('[data-testid="close-accounts-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="close-no-accounts"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="close-next"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+});
+
+describe('CloseMonthPage — a retake', () => {
+  const retake = { snapshots: [octoberClosed, novemberClosed] } satisfies CloseData;
+
+  it('opens the comment with the one the month has, and will not retake without one', async () => {
+    const { wrapper } = await open(`/close?retake=${NOVEMBER_ID}&step=result`, retake);
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь');
+    expect(wrapper.get('h1').text()).toBe('Переснять ноябрь');
+    const field = wrapper.get<HTMLTextAreaElement>('[data-testid="close-comment"]');
+    expect(field.element.value).toBe('Ноябрь');
+    const action = wrapper.get('[data-testid="close-submit"]');
+    expect(action.text()).toBe('Переснять');
+    await field.setValue('   ');
+    expect(action.attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('retakes with the new comment and goes back to the month', async () => {
+    const { wrapper, api, router } = await open(
+      `/close?retake=${NOVEMBER_ID}&step=result`,
+      retake,
+      (path, init) =>
+        path === `/snapshots/${NOVEMBER_ID}/retake` && init?.method === 'POST'
+          ? json({ ...novemberClosed, takenOn: '2026-12-15', comment: 'Поправил остаток' })
+          : undefined,
+    );
+    await wrapper.get('[data-testid="close-comment"]').setValue('Поправил остаток');
+    await wrapper.get('[data-testid="close-submit"]').trigger('click');
+    await flushPromises();
+    const post = api.calls.find((c) => c.path === `/snapshots/${NOVEMBER_ID}/retake`)!;
+    expect(post.body).toEqual({ comment: 'Поправил остаток' });
+    expect(post.headers.has(IDEMPOTENCY_KEY_HEADER)).toBe(false);
+    expect(router.currentRoute.value.fullPath).toBe('/results/2026-11');
+    wrapper.unmount();
+  });
+
+  it('says on the first step that the month is being retaken', async () => {
+    const { wrapper } = await open(`/close?retake=${NOVEMBER_ID}`, retake);
+    expect(wrapper.get('[data-testid="close-balances-lead"]').text()).toContain('заново');
+    wrapper.unmount();
+  });
+
+  it('says a month that can no longer be retaken cannot be', async () => {
+    const { wrapper } = await open(`/close?retake=${OCTOBER_ID}`, retake);
+    expect(wrapper.get('[data-testid="close-not-retakeable"]').text()).toContain('не переснять');
+    expect(wrapper.find('[data-testid="close-next"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('CloseMonthPage — nothing to close', () => {
+  it('says there is nothing to close and leads to Итоги, with no action in the bar', async () => {
+    const { wrapper } = await open('/close', { snapshots: [octoberClosed, novemberClosed] });
+    const notice = wrapper.get('[data-testid="close-nothing"]');
+    expect(notice.text()).toContain('Закрывать нечего');
+    expect(notice.get('a').attributes('href')).toBe('/goals?tab=results');
+    expect(wrapper.find('[data-testid="close-next"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="close-submit"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers to try again when the months cannot be loaded', async () => {
+    const { wrapper } = await open('/close', november, (path) =>
+      path === '/snapshots' ? json({ code: 'INTERNAL', message: 'boom' }, 500) : undefined,
+    );
+    expect(wrapper.find('[data-testid="close-error"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});

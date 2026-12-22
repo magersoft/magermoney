@@ -59,6 +59,28 @@ describe('inflowsApi', () => {
       `/inflows?limit=200&from=2026-09-01&to=2026-09-30&sourceId=${SOURCE_ID}`,
     ]);
   });
+  it('follows the cursor while pages come back full, so a long window is never cut short', async () => {
+    const row = (n: number) => ({
+      ...inflowDto,
+      id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+      receivedOn: '2026-09-10',
+    });
+    const full = Array.from({ length: 200 }, (_, i) => row(1000 - i));
+    const paths: string[] = [];
+    const api = inflowsApi({
+      fetch: async (path) => {
+        paths.push(path);
+        return json(path.includes('before=') ? [row(1)] : full);
+      },
+    });
+    const rows = await api.list({ from: '2026-01-01' });
+    expect(rows).toHaveLength(201);
+    // The newest-first order goes on from the last row of the page before.
+    expect(paths).toEqual([
+      '/inflows?limit=200&from=2026-01-01',
+      `/inflows?limit=200&from=2026-01-01&before=${encodeURIComponent(`2026-09-10|${row(801).id}`)}`,
+    ]);
+  });
   it('creates, updates and deletes', async () => {
     const calls: string[] = [];
     const api = inflowsApi({

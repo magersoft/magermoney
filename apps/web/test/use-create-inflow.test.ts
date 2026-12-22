@@ -108,6 +108,25 @@ describe('useCreateInflow', () => {
     expect(p.inflows().dtos.value).toEqual([]);
   });
 
+  it('leaves a list that has not answered yet without an answer, rather than making the receipt all it holds', async () => {
+    const post = deferred<Response>();
+    const p = mountIt(async (path, init) => {
+      if (init?.method === 'POST') return post.promise;
+      if (path === '/me/currencies') return json([cur('USD')]);
+      if (path === '/income-sources') return json([sourceDto]);
+      // September's list never answers; August's does.
+      if (path.includes('from=2026-09-01')) return new Promise<Response>(() => undefined);
+      if (path.startsWith('/inflows')) return json([]);
+      return json([acc(ACCOUNT_ID, 'USD', { balance: '10' })]);
+    });
+    await flushPromises();
+    void p.creator().create({ incomeSourceId: SOURCE_ID, amount: '5.5', receivedOn: '2026-09-10' });
+    await flushPromises();
+    expect(p.inflows().isLoaded.value).toBe(false);
+    expect(p.inflows().dtos.value).toEqual([]);
+    post.resolve(json(inflowDto, 201));
+  });
+
   it('adds the credited amount, not the inflow amount, when the account is in another currency', async () => {
     const post = deferred<Response>();
     let block: Promise<Response> | null = null;

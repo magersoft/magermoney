@@ -24,6 +24,8 @@ async function mountNav(at = '/') {
       { path: '/transfers', component: page('transfers') },
       { path: '/plan', component: page('plan') },
       { path: '/plan/income/:id', component: page('source') },
+      { path: '/close', component: page('close') },
+      { path: '/results/:month', component: page('month') },
       { path: '/settings', component: page('settings') },
       { path: '/settings/rates', component: page('rates') },
     ],
@@ -55,6 +57,9 @@ describe('BottomNav', () => {
     expect(await lit('/accounts/abc')).toEqual(['Accounts']);
     expect(await lit('/transfers')).toEqual(['Accounts']);
     expect(await lit('/plan/income/abc')).toEqual(['Plan']);
+    // Closing a month and a closed month belong to the Итоги segment of the goals tab.
+    expect(await lit('/close')).toEqual(['Goals']);
+    expect(await lit('/results/2026-11')).toEqual(['Goals']);
     /*
      * Nothing is lit on a settings screen: the pill has no Settings tab, and
      * the avatar in the top bar is what leads there on a phone. A pill that lit

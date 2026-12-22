@@ -58,8 +58,11 @@ export const NAV: readonly NavItem[] = [
     to: '/goals',
     label: 'nav.goals',
     icon: TargetIcon,
-    /* Assets live on this tab's screen too, so an asset's page lights it. */
-    owns: ['/goals', '/assets'],
+    /*
+     * Assets live on this tab's screen too, so an asset's page lights it, and so
+     * do the month close and a closed month: both belong to its Итоги segment.
+     */
+    owns: ['/goals', '/assets', '/close', '/results'],
     inPill: true,
   },
   {

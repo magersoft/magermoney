@@ -1,6 +1,7 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import { RateHistory, type IsoDate } from '@magermoney/domain';
+import { RATE_HISTORY_MAX_DAYS } from '@magermoney/contracts';
+import { RateHistory, splitPeriod, type IsoDate } from '@magermoney/domain';
 import { toRate, useCurrencyRegistry } from '@/modules/currencies';
 import { useApi } from '@/shared/api/use-api';
 import { ratesApi } from '../infrastructure/rates-api';
@@ -14,6 +15,13 @@ export const rateHistoryKey = (from: IsoDate | null, to: IsoDate) =>
  * with the rates in force that day, by the same rule `/rates` uses. Asks
  * nothing while `from` is null. `history` stays null until the rows and the
  * currency registry are both there.
+ *
+ * The API answers at most `RATE_HISTORY_MAX_DAYS` at a time, and the months
+ * since the first close outgrow that in about a year, so a longer period is
+ * asked for in pieces and read as one. Each piece also brings the newest rate
+ * before it, a row the piece before already had; picking a day's rate does
+ * not mind the repeat. One failed piece fails the whole history: a history
+ * with a hole would price the days in it with an older rate, silently.
  */
 export function useRateHistory(
   from: MaybeRefOrGetter<IsoDate | null>,
@@ -29,7 +37,11 @@ export function useRateHistory(
   const registry = useCurrencyRegistry();
   const query = useQuery({
     queryKey: computed(() => rateHistoryKey(toValue(from), toValue(to))),
-    queryFn: () => api.history(toValue(from)!, toValue(to)),
+    queryFn: async () => {
+      const pieces = splitPeriod(toValue(from)!, toValue(to), RATE_HISTORY_MAX_DAYS);
+      const answers = await Promise.all(pieces.map((p) => api.history(p.from, p.to)));
+      return answers.flat();
+    },
     enabled: computed(() => toValue(from) !== null),
   });
 
@@ -43,6 +55,9 @@ export function useRateHistory(
     history,
     isLoading: computed(() => query.isLoading.value),
     isError: computed(() => query.isError.value),
-    refetch: () => void query.refetch(),
+    // `refetch` runs even a disabled query; with no period there is nothing to ask.
+    refetch: () => {
+      if (toValue(from) !== null) void query.refetch();
+    },
   };
 }

@@ -1,12 +1,20 @@
 import { computed, type ComputedRef } from 'vue';
-import { RateHistory, addDays, firstOfMonth, lastOfMonth } from '@magermoney/domain';
-import { useCapitalSummary } from '@/modules/accounts';
+import {
+  RateHistory,
+  addDays,
+  closeReminder,
+  firstOfMonth,
+  lastOfMonth,
+  type CloseReminder,
+} from '@magermoney/domain';
+import { useAccounts, useCapitalSummary } from '@/modules/accounts';
 import { useAssets } from '@/modules/assets';
 import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
+import { useClosableMonth } from '@/modules/snapshots';
 import { useScreenState, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
@@ -22,6 +30,12 @@ export function useDashboard(): {
   /** What the screen can show: the numbers, a skeleton, or why neither is coming. */
   state: ComputedRef<ScreenState>;
   rateDate: ComputedRef<string>;
+  /**
+   * Whether last month can be closed yet, or null when there is nothing to
+   * close: no month is due, the months have not arrived, or there is no
+   * active account to close one with (the server would refuse it).
+   */
+  reminder: ComputedRef<CloseReminder | null>;
 } {
   const today = todayIso();
   const capital = useCapitalSummary();
@@ -44,6 +58,8 @@ export function useDashboard(): {
   const rateHistory = useRateHistory(span.from, span.to);
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
+  const accounts = useAccounts();
+  const { closable } = useClosableMonth();
 
   /*
    * The history holds the screen back only while its first answer is on its
@@ -105,5 +121,24 @@ export function useDashboard(): {
     },
     state: useScreenState({ ready: () => model.value !== undefined, failed: () => isError.value }),
     rateDate: capital.rateDate,
+    /*
+     * The window above runs from the 1st of last month, so it holds every
+     * receipt the reminder matches: pay due from the 1st to the 10th, up to
+     * five days early. Lists still on their way are not empty ones: sources
+     * not yet here would read "ready", receipts not yet here "waiting". Until
+     * every list has answered there is no reminder, and it never holds Home back.
+     */
+    reminder: computed(() =>
+      sources.isLoaded.value &&
+      inflows.isLoaded.value &&
+      accounts.accounts.value.some((a) => a.archivedAt === null)
+        ? closeReminder({
+            closable: closable.value,
+            sources: sources.sources.value,
+            inflows: inflows.inflows.value,
+            today,
+          })
+        : null,
+    ),
   };
 }

@@ -155,8 +155,9 @@ export function registerIncomeMutations(
     const after = edit(before);
     for (const [key, list] of ctx.prevInflows) {
       const params = listParams(key);
-      if (!params) continue;
-      const rows = list ?? [];
+      // A list that has not answered yet stays that way: an answer of one row would read as the whole list.
+      if (!params || list === undefined) continue;
+      const rows = list;
       const had = rows.some((r) => r.id === id);
       const belongs = after !== null && matchesInflowParams(after, params);
       if (had && belongs)
@@ -196,8 +197,9 @@ export function registerIncomeMutations(
       const row = optimisticInflow(queryClient, input, idempotencyKey);
       for (const [key, list] of prevInflows) {
         const params = listParams(key);
-        if (!params || !matchesInflowParams(row, params)) continue;
-        queryClient.setQueryData<InflowDto[]>(key, [row, ...(list ?? [])]);
+        // A list that has not answered yet stays that way: an answer of one row would read as the whole list.
+        if (!params || list === undefined || !matchesInflowParams(row, params)) continue;
+        queryClient.setQueryData<InflowDto[]>(key, [row, ...list]);
       }
       if (input.accountId) {
         const credit = input.creditedAmount ?? input.amount;

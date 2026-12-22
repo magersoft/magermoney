@@ -16,6 +16,7 @@ import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
 import AccountsStripBlock from './AccountsStripBlock.vue';
+import CloseReminderBlock from './CloseReminderBlock.vue';
 import HomeHeader from './HomeHeader.vue';
 import MonthPlanDonut from './MonthPlanDonut.vue';
 import MonthStatsBlock from './MonthStatsBlock.vue';
@@ -23,7 +24,7 @@ import TotalBalanceBlock from './TotalBalanceBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, state, rateDate } = useDashboard();
+const { model, state, rateDate, reminder } = useDashboard();
 const { current } = useDisplayCurrency();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
@@ -107,6 +108,10 @@ const { refresh: retry } = useScreenRefresh();
         phone they stack, because a ring beside two tiles at 375px is three
         things fighting for the same column.
       -->
+        <!-- Above the month's tiles: the month it is about is the one they compare against. -->
+        <Motion v-if="reminder" v-bind="listStagger(2)">
+          <CloseReminderBlock :reminder="reminder" />
+        </Motion>
         <Motion v-bind="listStagger(2)">
           <div class="grid gap-8 md:grid-cols-2 md:items-start md:gap-6">
             <MonthStatsBlock

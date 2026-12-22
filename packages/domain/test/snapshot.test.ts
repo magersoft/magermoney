@@ -11,6 +11,7 @@ import {
   monthPlannedOutgoUsd,
   parseMonthKey,
   previewSnapshot,
+  retakeableSnapshot,
   snapshotCapital,
   snapshotTable,
   type Account,
@@ -55,6 +56,30 @@ const legacy = (over: Partial<LegacySnapshot> = {}): LegacySnapshot => ({
 });
 /** A high-precision oracle for sums, independent of Money's 40-digit arithmetic. */
 const Hi = Decimal.clone({ precision: 1_000 });
+
+describe('retakeableSnapshot', () => {
+  const legacy = { id: 'legacy', kind: 'legacy' as const, takenOn: null };
+  it('offers the latest closed Snapshot while the month it was taken in is running', () => {
+    const latest = closed({ id: 'nov', takenOn: '2026-12-11' });
+    expect(retakeableSnapshot([legacy, latest], '2026-12-11')).toBe(latest);
+    expect(retakeableSnapshot([legacy, latest], '2026-12-31')).toBe(latest);
+  });
+  it('offers nothing once the month of the close is over', () => {
+    expect(retakeableSnapshot([closed({ takenOn: '2026-12-11' })], '2027-01-01')).toBeNull();
+  });
+  it('offers nothing when the latest is from the sheet, even one with a day', () => {
+    expect(
+      retakeableSnapshot(
+        [closed({ takenOn: '2026-11-11' }), { ...legacy, takenOn: '2026-12-02' }],
+        '2026-12-05',
+      ),
+    ).toBeNull();
+    expect(retakeableSnapshot([legacy], '2026-12-05')).toBeNull();
+  });
+  it('offers nothing with no Snapshots at all', () => {
+    expect(retakeableSnapshot([], '2026-12-05')).toBeNull();
+  });
+});
 
 describe('closableMonth', () => {
   it('offers last month when nothing has been closed yet', () => {

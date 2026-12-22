@@ -25,12 +25,15 @@ const rows = [
 ];
 const EUR = CurrencyRegistry.sample().get('EUR')._unsafeUnwrap();
 
-function mountHistory(from: Ref<string | null>, answer: () => Response = () => json(rows)) {
+function mountHistory(
+  from: Ref<string | null>,
+  answer: (path: string) => Response = () => json(rows),
+) {
   const paths: string[] = [];
   const fetch = async (path: string) => {
     paths.push(path);
     if (path === '/me/currencies') return json([currency('USD'), currency('EUR')]);
-    if (path.startsWith('/rates/history')) return answer();
+    if (path.startsWith('/rates/history')) return answer(path);
     return json([]);
   };
   let state!: ReturnType<typeof useRateHistory>;
@@ -89,5 +92,44 @@ describe('useRateHistory', () => {
     await flushPromises();
     expect(paths).toContain('/rates/history?from=2026-09-01&to=2026-09-30');
     expect(state().history.value).not.toBeNull();
+  });
+
+  it('asks for a period longer than the API allows in pieces, and reads them as one history', async () => {
+    const early = [{ base: 'EUR', quote: 'USD', value: '1.00', date: '2025-01-01', source: 'api' }];
+    const { state, paths } = mountHistory(ref('2025-01-01'), (path) =>
+      json(path.includes('from=2025-01-01') ? early : rows),
+    );
+    await flushPromises();
+    // 400 days from 1 January 2025, both ends counted, then the rest.
+    expect(paths.filter((p) => p.startsWith('/rates/history'))).toEqual([
+      '/rates/history?from=2025-01-01&to=2026-02-04',
+      '/rates/history?from=2026-02-05&to=2026-09-30',
+    ]);
+    const history = state().history.value!;
+    const tenEuros = Money.of('10', EUR);
+    expect(history.tableOn('2025-06-01').convert(tenEuros, 'USD')._unsafeUnwrap().toString()).toBe(
+      '10',
+    );
+    expect(history.tableOn('2026-09-10').convert(tenEuros, 'USD')._unsafeUnwrap().toString()).toBe(
+      '12',
+    );
+  });
+
+  it('has no history while one of the pieces has failed', async () => {
+    const { state } = mountHistory(ref('2025-01-01'), (path) =>
+      path.includes('from=2026-02-05') ? new Response('boom', { status: 500 }) : json(rows),
+    );
+    await flushPromises();
+    expect(state().isError.value).toBe(true);
+    expect(state().history.value).toBeNull();
+  });
+
+  it('asks nothing when told to try again while there is no period', async () => {
+    const { state, paths } = mountHistory(ref<string | null>(null));
+    await flushPromises();
+    state().refetch();
+    await flushPromises();
+    expect(paths.filter((p) => p.startsWith('/rates/history'))).toEqual([]);
+    expect(state().isError.value).toBe(false);
   });
 });

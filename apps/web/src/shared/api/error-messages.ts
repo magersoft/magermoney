@@ -40,6 +40,10 @@ const KEY_BY_CODE: Record<string, string> = {
   category_has_expenses: 'errors.categoryHasExpenses',
   idempotency_key_reused: 'errors.idempotencyKeyReused',
   range_too_long: 'errors.rangeTooLong',
+  month_not_closable: 'errors.monthNotClosable',
+  month_already_closed: 'errors.monthAlreadyClosed',
+  no_accounts: 'errors.noAccounts',
+  snapshot_not_retakeable: 'errors.snapshotNotRetakeable',
 };
 
 /**
