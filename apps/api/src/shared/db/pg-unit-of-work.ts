@@ -12,6 +12,8 @@ import { PgBudgetRepository } from '../../modules/budgets/infrastructure/pg-budg
 import { PgGoalRepository } from '../../modules/goals/infrastructure/pg-goal-repository.js';
 import { PgAssetRepository } from '../../modules/assets/infrastructure/pg-asset-repository.js';
 import { PgValuationRepository } from '../../modules/assets/infrastructure/pg-valuation-repository.js';
+import { PgSnapshotRepository } from '../../modules/snapshots/infrastructure/pg-snapshot-repository.js';
+import { PgRateRepository } from '../../modules/rates/infrastructure/pg-rate-repository.js';
 import { PgIdempotencyRepository } from '../idempotency/pg-idempotency-repository.js';
 import type { Sql } from './client.js';
 import type { UnitOfWork } from './unit-of-work.js';
@@ -30,6 +32,8 @@ export const pgRepos = (sql: Sql): Repos => ({
   goals: new PgGoalRepository(sql),
   assets: new PgAssetRepository(sql),
   valuations: new PgValuationRepository(sql),
+  snapshots: new PgSnapshotRepository(sql),
+  rates: new PgRateRepository(sql),
   idempotency: new PgIdempotencyRepository(sql),
 });
 

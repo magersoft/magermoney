@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+import { CurrencyRegistry, FixedClock } from '@magermoney/domain';
+import { pgRepos, pgUnitOfWork } from '../../src/shared/db/pg-unit-of-work.js';
+import { PgSnapshotRepository } from '../../src/modules/snapshots/infrastructure/pg-snapshot-repository.js';
+import { closeMonth } from '../../src/modules/snapshots/application/close.js';
+import { newDbUser, sql, usd } from './helpers.js';
+
+const repo = new PgSnapshotRepository(sql);
+const accounts = pgRepos(sql).accounts;
+const frozen = (accountId: string) => ({
+  takenOn: '2026-12-12',
+  plannedOutgoUsd: '229.125',
+  comment: 'Отпуск',
+  balances: [{ accountId, amount: '-2500.10', currency: 'USD' }],
+  rates: [
+    { base: 'RUB', valueInUsd: '0.013' },
+    { base: 'EUR', valueInUsd: '1.25' },
+  ],
+});
+
+describe('PgSnapshotRepository', () => {
+  it('stores a closed month with its balances and rates, and lists it only to its owner', async () => {
+    const u = await newDbUser('p5');
+    const other = await newDbUser('p5');
+    const a = (await accounts.create(u, usd('Main'))).id;
+    const row = await repo.insertClosed(u, { month: '2026-11', ...frozen(a) });
+    expect(row).toMatchObject({
+      userId: u,
+      month: '2026-11',
+      kind: 'closed',
+      takenOn: '2026-12-12',
+      plannedOutgoUsd: '229.125',
+      comment: 'Отпуск',
+      balances: [{ accountId: a, amount: '-2500.10', currency: 'USD' }],
+      // By base, whatever the order they were written in.
+      rates: [
+        { base: 'EUR', valueInUsd: '1.25' },
+        { base: 'RUB', valueInUsd: '0.013' },
+      ],
+      totals: [],
+    });
+    expect(await repo.list(u)).toEqual([row]);
+    expect(await repo.findById(u, row!.id)).toEqual(row);
+    expect(await repo.list(other)).toEqual([]);
+    expect(await repo.findById(other, row!.id)).toBeNull();
+  });
+
+  it('writes nothing for a month the person already has', async () => {
+    const u = await newDbUser('p5');
+    const a = (await accounts.create(u, usd('Main'))).id;
+    expect(await repo.insertClosed(u, { month: '2026-11', ...frozen(a) })).not.toBeNull();
+    expect(await repo.insertClosed(u, { month: '2026-11', ...frozen(a), comment: 'x' })).toBeNull();
+    const [only] = await repo.list(u);
+    expect(only!.comment).toBe('Отпуск');
+  });
+
+  it('replaces what a closed month froze, its day and its comment, and nobody else’s', async () => {
+    const u = await newDbUser('p5');
+    const other = await newDbUser('p5');
+    const a = (await accounts.create(u, usd('Main'))).id;
+    const b = (await accounts.create(u, usd('New'))).id;
+    const row = (await repo.insertClosed(u, { month: '2026-11', ...frozen(a) }))!;
+    expect(await repo.replaceClosed(other, row.id, { ...frozen(a), comment: 'x' })).toBeNull();
+    const retaken = await repo.replaceClosed(u, row.id, {
+      takenOn: '2026-12-20',
+      plannedOutgoUsd: null,
+      comment: 'Забыл про вклад',
+      balances: [{ accountId: b, amount: '10', currency: 'USD' }],
+      rates: [{ base: 'EUR', valueInUsd: '1.3' }],
+    });
+    expect(retaken).toMatchObject({
+      id: row.id,
+      month: '2026-11',
+      takenOn: '2026-12-20',
+      plannedOutgoUsd: null,
+      comment: 'Забыл про вклад',
+      balances: [{ accountId: b, amount: '10', currency: 'USD' }],
+      rates: [{ base: 'EUR', valueInUsd: '1.3' }],
+    });
+    expect(await repo.list(u)).toEqual([retaken]);
+  });
+
+  it('keeps legacy months with their totals, and deletes only legacy ones of the months named', async () => {
+    const u = await newDbUser('p5');
+    const a = (await accounts.create(u, usd('Main'))).id;
+    const written = await repo.insertLegacy(u, [
+      {
+        month: '2026-09',
+        takenOn: null,
+        comment: null,
+        totals: [
+          { currency: 'USD', amount: '1000' },
+          { currency: 'RUB', amount: '90000.5' },
+          { currency: 'EUR', amount: '800' },
+        ],
+      },
+      { month: '2026-10', takenOn: '2026-11-11', comment: 'Из таблицы', totals: [] },
+    ]);
+    expect(written).toBe(2);
+    await repo.insertClosed(u, { month: '2026-11', ...frozen(a) });
+    const list = await repo.list(u);
+    expect(list.map((s) => [s.month, s.kind])).toEqual([
+      ['2026-09', 'legacy'],
+      ['2026-10', 'legacy'],
+      ['2026-11', 'closed'],
+    ]);
+    expect(list[0]).toMatchObject({
+      takenOn: null,
+      plannedOutgoUsd: null,
+      balances: [],
+      rates: [],
+      totals: [
+        { currency: 'EUR', amount: '800' },
+        { currency: 'RUB', amount: '90000.5' },
+        { currency: 'USD', amount: '1000' },
+      ],
+    });
+    expect(list[1]).toMatchObject({ takenOn: '2026-11-11', comment: 'Из таблицы' });
+    expect(await repo.replaceClosed(u, list[1]!.id, frozen(a))).toBeNull();
+    const other = await newDbUser('p5');
+    expect(await repo.deleteLegacy(other, ['2026-09', '2026-10'])).toBe(0);
+    expect(await repo.deleteLegacy(u, ['2026-09', '2026-11'])).toBe(1);
+    expect((await repo.list(u)).map((s) => s.month)).toEqual(['2026-10', '2026-11']);
+  });
+});
+
+describe('closing a month in Postgres', () => {
+  const deps = (day: string) => ({
+    uow: pgUnitOfWork(sql),
+    repos: pgRepos(sql),
+    registry: CurrencyRegistry.sample(),
+    clock: new FixedClock(new Date(`${day}T10:00:00.000Z`)),
+  });
+  /** The person's own rate: this database copy holds no loaded ones. */
+  const euroRate = (u: string) =>
+    sql`insert into rates (base, quote, value, date, source, user_id)
+        values ('EUR', 'USD', '1.25', '2026-12-10', 'manual', ${u})`;
+
+  it('freezes the balances in one transaction and leaves two parallel closes with one Snapshot', async () => {
+    const u = await newDbUser('p5');
+    await accounts.create(u, usd('Main'), { amount: '100', recordedAt: '2026-12-01T00:00:00Z' });
+    await euroRate(u);
+    const close = () => closeMonth(deps('2026-12-12'))(u, { month: '2026-11' });
+    const [first, second] = await Promise.all([close(), close()]);
+    const results = [first, second];
+    expect(results.filter((r) => r.isOk())).toHaveLength(1);
+    const refused = results.find((r) => r.isErr());
+    expect(refused?._unsafeUnwrapErr()).toMatchObject({ code: 'month_already_closed' });
+    const [stored] = await repo.list(u);
+    expect(stored).toMatchObject({
+      month: '2026-11',
+      balances: [{ amount: '100', currency: 'USD' }],
+      rates: [{ base: 'EUR', valueInUsd: '1.25' }],
+    });
+  });
+});

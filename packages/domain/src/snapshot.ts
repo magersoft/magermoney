@@ -15,7 +15,7 @@ import {
   monthOf,
   type YearMonth,
 } from './calendar.js';
-import type { Currency, CurrencyRegistry } from './currency.js';
+import type { Currency, CurrencyLookup, CurrencyRegistry } from './currency.js';
 import { exactSum } from './exact.js';
 import { Money } from './money.js';
 import type { IsoDate, Rate } from './rate.js';
@@ -70,7 +70,10 @@ export const LEGACY_CURRENCIES = ['USD', 'EUR', 'RUB'] as const;
  * already has a Snapshot. Closing late leaves the earliest unclosed month
  * first in line: months are closed one at a time, in order.
  */
-export function closableMonth(snapshots: readonly Snapshot[], today: IsoDate): YearMonth | null {
+export function closableMonth(
+  snapshots: readonly Pick<Snapshot, 'month'>[],
+  today: IsoDate,
+): YearMonth | null {
   const current = monthOf(today);
   let latest: YearMonth | null = null;
   for (const s of snapshots) if (!latest || compareMonths(s.month, latest) > 0) latest = s.month;
@@ -157,7 +160,7 @@ export function monthPlannedOutgoUsd(input: {
   budgets: readonly Budget[];
   month: YearMonth;
   table: RateTable;
-  registry: CurrencyRegistry;
+  registry: CurrencyLookup;
 }): Result<Decimal | null, RateMissingError | UnknownCurrencyError> {
   const { expenses, budgets, table } = input;
   const today = lastDayOf(input.month);

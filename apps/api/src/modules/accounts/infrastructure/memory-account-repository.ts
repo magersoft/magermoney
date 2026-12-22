@@ -16,6 +16,8 @@ export class MemoryAccountRepository implements AccountRepository {
   public transferCounts = new Map<string, number>();
   /** How many inflows were credited to an account; MemoryInflowRepository plugs itself in here. */
   public inflowCountOf: (accountId: string) => number = () => 0;
+  /** How many Snapshots hold an account; MemorySnapshotRepository plugs itself in here. */
+  public snapshotCountOf: (accountId: string) => number = () => 0;
   constructor(private readonly balances: MemoryBalanceRepository) {}
 
   private async withBalance(row: Stored): Promise<AccountRow> {
