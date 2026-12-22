@@ -17,14 +17,8 @@ import { toRate, useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
+import { unpricedNames, type Unpriced } from './unpriced';
 import { useSnapshots } from './use-snapshots';
-
-/** What could not be priced, by the names the person knows them by. */
-export interface Unpriced {
-  accounts: string[];
-  /** The sources of the receipts left out of the Inflows. */
-  inflows: string[];
-}
 
 /**
  * What closing `month` today would show, before anything is stored: the
@@ -120,19 +114,13 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
     });
   });
 
-  const unpriced = computed((): Unpriced => {
-    const ids = preview.value?.unconvertible ?? { accounts: [], inflows: [] };
-    const accountName = new Map(accounts.accounts.value.map((a) => [a.id, a.name]));
-    const sourceName = new Map(sources.sources.value.map((s) => [s.id, s.name]));
-    const sourceOf = new Map(inflows.inflows.value.map((f) => [f.id, f.incomeSourceId]));
-    const names = (list: (string | undefined)[]) => [
-      ...new Set(list.filter((n): n is string => n !== undefined)),
-    ];
-    return {
-      accounts: names(ids.accounts.map((id) => accountName.get(id))),
-      inflows: names(ids.inflows.map((id) => sourceName.get(sourceOf.get(id) ?? ''))),
-    };
-  });
+  const unpriced = computed((): Unpriced =>
+    unpricedNames(preview.value?.unconvertible ?? { accounts: [], inflows: [] }, {
+      accounts: accounts.accounts.value,
+      sources: sources.sources.value,
+      inflows: inflows.inflows.value,
+    }),
+  );
 
   const queries = [snapshots, accounts, rates, expenses, budgets, sources, inflows, rateHistory];
   /* The window's lists only once there is a window: `refetch` runs a disabled query too. */

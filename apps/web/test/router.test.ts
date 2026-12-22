@@ -33,6 +33,10 @@ describe('routes', () => {
     expect(byName('budget-new')?.path).toBe('/plan/budgets/new');
     expect(byName('budget-edit')?.path).toBe('/plan/budgets/:id/edit');
   });
+  it('declares the month close and the month screens', () => {
+    expect(byName('close-month')?.path).toBe('/close');
+    expect(byName('month-result')?.path).toBe('/results/:month');
+  });
   it('declares static segments before the :id that would swallow them', () => {
     const index = (name: string) => routes.findIndex((r) => r.name === name);
     expect(index('account-new')).toBeLessThan(index('account'));

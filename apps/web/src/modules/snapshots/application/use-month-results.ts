@@ -10,9 +10,11 @@ import {
   type Snapshot,
   type YearMonth,
 } from '@magermoney/domain';
+import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { useInflows } from '@/modules/income';
+import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory } from '@/modules/rates';
+import { unpricedNames, type Unpriced } from './unpriced';
 import { useClosableMonth, useSnapshots } from './use-snapshots';
 
 /**
@@ -43,6 +45,12 @@ export function useMonthResults(): {
    * receipts and rates up to today do not.
    */
   isReady: ComputedRef<boolean>;
+  /**
+   * What a month left out for want of a rate, by name, so a total that misses
+   * something says so. The names come from the accounts and the income sources;
+   * a list still on its way names nothing, and never holds the results back.
+   */
+  unpriced: (result: MonthResult) => Unpriced;
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
   refetch: () => void;
@@ -67,6 +75,9 @@ export function useMonthResults(): {
       (from.value === null || (inflows.isLoaded.value && rateHistory.history.value !== null)),
   );
 
+  const accounts = useAccounts();
+  const sources = useIncomeSources();
+
   const results = computed(() => {
     if (!isReady.value || !display.value) return [];
     return monthResults({
@@ -86,6 +97,12 @@ export function useMonthResults(): {
     ),
     closable,
     isReady,
+    unpriced: (result) =>
+      unpricedNames(result.unconvertible, {
+        accounts: accounts.accounts.value,
+        sources: sources.sources.value,
+        inflows: inflows.inflows.value,
+      }),
     isLoading: computed(
       () => snapshots.isLoading.value || inflows.isLoading.value || rateHistory.isLoading.value,
     ),

@@ -1,0 +1,224 @@
+<script setup lang="ts">
+/**
+ * One month, read the way the owner's sheet reads it: what there was, what was
+ * put aside, what the rates did, and what there is now. The capital card is
+ * laid out as the sum it is — `then + Saved + Revaluation = now`, the identity
+ * the month result obeys to the last digit (spec §3) — so the reader can check
+ * the month with their eyes, and the total sits in a well of its own at the
+ * foot of it instead of under a rule.
+ *
+ * Balances are ink; Saved and Revaluation are changes and carry their sign and
+ * tone (direction.md). The money that came and went has a card of its own,
+ * with Outflows set right beside the plan they are measured against.
+ *
+ * On the cut-over month there is no Revaluation to show: the month before it
+ * came from the sheet as totals only. Its line is replaced by the reason, and
+ * Saved says that the rates are inside it.
+ *
+ * Shared by the close's second step (a preview) and the month's own screen,
+ * so the two can never describe one month differently.
+ */
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import type { Money, MonthResult } from '@magermoney/domain';
+import { AmountLockup, type AmountLocale } from '@magermoney/ui';
+import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
+
+const props = withDefaults(
+  defineProps<{
+    result: MonthResult;
+    /** The capital of the month before, in the display currency. */
+    before: Money | null;
+    /** What "then" was: «На 11 ноября». */
+    beforeLabel: string;
+    /** What "now" is: «Сейчас» before a close, the day of the close after it. */
+    afterLabel: string;
+    unpricedAccounts?: readonly string[];
+    unpricedInflows?: readonly string[];
+    /** The plan has no rate today, so the preview has none to show; the step says why. */
+    planUnpriced?: boolean;
+    /** Prefix of the figures' test ids. */
+    testPrefix?: string;
+  }>(),
+  {
+    unpricedAccounts: () => [],
+    unpricedInflows: () => [],
+    planUnpriced: false,
+    testPrefix: 'close',
+  },
+);
+
+const { t, locale } = useI18n();
+const amountLocale = computed(() => locale.value as AmountLocale);
+const dateLocale = computed(() => locale.value as DateLocale);
+
+const lockup = (m: Money) => ({
+  amount: m.amount.toFixed(),
+  code: m.currency.code,
+  scale: m.currency.scale,
+  locale: amountLocale.value,
+});
+
+const r = computed(() => props.result);
+/** A month after another one: the sum can be written out. The first month is only its capital. */
+const compared = computed(() => props.before !== null && r.value.saved !== null);
+/** Saved is a plain capital change with the rate moves inside: a month from the sheet, or the cut-over. */
+const withRates = computed(() => r.value.includesRevaluation && r.value.saved !== null);
+/** The first month closed in the app: the only one that could have had a rates line and has none. */
+const cutOver = computed(() => r.value.kind === 'closed' && withRates.value);
+const window = computed(() =>
+  r.value.window
+    ? t('close.result.window', {
+        from: formatDayAndMonth(r.value.window.from, dateLocale.value),
+        to: formatDayAndMonth(r.value.window.to, dateLocale.value),
+      })
+    : null,
+);
+const id = (name: string) => `${props.testPrefix}-${name}`;
+</script>
+
+<template>
+  <div class="flex flex-col gap-5">
+    <section class="flex flex-col gap-2" :aria-labelledby="id('capital-title')">
+      <h3 :id="id('capital-title')" class="px-2 text-sm font-medium text-muted-foreground">
+        {{ t('close.result.capital') }}
+      </h3>
+      <div class="flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
+        <dl class="flex flex-col">
+          <template v-if="compared && before">
+            <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
+              <dt class="text-sm text-muted-foreground">
+                {{ beforeLabel }}
+              </dt>
+              <dd :data-testid="id('then')">
+                <AmountLockup v-bind="lockup(before)" class="text-base text-ink" />
+              </dd>
+            </div>
+            <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
+              <dt class="text-sm text-ink">
+                {{ withRates ? t('close.result.savedWithRates') : t('close.result.saved') }}
+              </dt>
+              <dd :data-testid="id('saved')">
+                <AmountLockup v-bind="lockup(result.saved!)" variant="change" class="text-base" />
+              </dd>
+            </div>
+            <div
+              v-if="result.revaluation"
+              class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2"
+            >
+              <dt class="text-sm text-ink">
+                {{ t('close.result.revaluation') }}
+              </dt>
+              <dd :data-testid="id('revaluation')">
+                <AmountLockup
+                  v-bind="lockup(result.revaluation)"
+                  variant="change"
+                  class="text-base"
+                />
+              </dd>
+            </div>
+          </template>
+          <div
+            v-if="result.capital"
+            class="mt-1 flex min-h-14 items-baseline justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-3"
+          >
+            <dt class="text-sm font-medium text-ink">
+              {{ afterLabel }}
+            </dt>
+            <dd :data-testid="id('now')">
+              <AmountLockup
+                v-bind="lockup(result.capital)"
+                class="text-[22px] leading-6 tracking-[-0.01em] text-ink"
+              />
+            </dd>
+          </div>
+        </dl>
+        <p
+          v-if="cutOver"
+          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+          :data-testid="id('no-revaluation')"
+        >
+          {{ t('close.result.noRevaluation') }}
+        </p>
+        <p
+          v-else-if="result.notConvertible"
+          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+          :data-testid="id('not-convertible')"
+        >
+          {{ t('close.result.notConvertible') }}
+        </p>
+        <p
+          v-else-if="before === null"
+          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+          :data-testid="id('first')"
+        >
+          {{ t('close.result.first') }}
+        </p>
+        <p
+          v-if="unpricedAccounts.length > 0"
+          class="px-2 pt-1 pb-1 text-xs text-warning"
+          :data-testid="id('unpriced-accounts')"
+        >
+          {{ t('close.result.unpricedAccounts', { names: unpricedAccounts.join(', ') }) }}
+        </p>
+      </div>
+    </section>
+
+    <section v-if="result.inflows" class="flex flex-col gap-2" :aria-labelledby="id('flows-title')">
+      <div class="flex items-baseline justify-between gap-3 px-2">
+        <h3 :id="id('flows-title')" class="text-sm font-medium text-muted-foreground">
+          {{ t('close.result.flows') }}
+        </h3>
+        <span
+          v-if="window"
+          class="font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase"
+        >
+          {{ window }}
+        </span>
+      </div>
+      <div class="rounded-xl bg-surface p-2 shadow-card">
+        <dl class="flex flex-col">
+          <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
+            <dt class="text-sm text-ink">
+              {{ t('close.result.inflows') }}
+            </dt>
+            <dd :data-testid="id('inflows')">
+              <AmountLockup v-bind="lockup(result.inflows)" class="text-base text-ink" />
+            </dd>
+          </div>
+          <div v-if="result.outflows" class="flex flex-col gap-0.5 px-2 py-2">
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="text-sm text-ink">
+                {{ t('close.result.outflows') }}
+              </dt>
+              <dd :data-testid="id('outflows')">
+                <AmountLockup v-bind="lockup(result.outflows)" class="text-base text-ink" />
+              </dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="text-xs text-muted-foreground">
+                {{ t('close.result.plan') }}
+              </dt>
+              <dd v-if="result.plannedOutgo" :data-testid="id('plan')">
+                <AmountLockup
+                  v-bind="lockup(result.plannedOutgo)"
+                  class="text-xs text-muted-foreground"
+                />
+              </dd>
+              <dd v-else class="text-xs text-muted-foreground" :data-testid="id('plan')">
+                {{ planUnpriced ? t('close.result.planUnknown') : t('close.result.noPlan') }}
+              </dd>
+            </div>
+          </div>
+        </dl>
+        <p
+          v-if="unpricedInflows.length > 0"
+          class="px-2 pt-1 pb-1 text-xs text-warning"
+          :data-testid="id('unpriced-inflows')"
+        >
+          {{ t('close.result.unpricedInflows', { names: unpricedInflows.join(', ') }) }}
+        </p>
+      </div>
+    </section>
+  </div>
+</template>

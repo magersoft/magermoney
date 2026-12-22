@@ -1,0 +1,153 @@
+/**
+ * The month's own screen, at its minimum (TASK-100; TASK-102 completes it):
+ * where a close lands, and where a retake starts.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import MonthResultPage from '../src/modules/savings/ui/MonthResultPage.vue';
+import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { mountAt } from './fixtures/income-mount.js';
+import {
+  NOVEMBER_ID,
+  accountsNow,
+  closeApi,
+  inflow,
+  novemberClosed,
+  octoberClosed,
+  septemberLegacy,
+  type CloseData,
+} from './fixtures/snapshots.js';
+
+const months = {
+  snapshots: [
+    octoberClosed,
+    {
+      ...novemberClosed,
+      balances: [
+        { accountId: octoberClosed.balances[0]!.accountId, amount: '10000', currency: 'USD' },
+        octoberClosed.balances[1]!,
+      ],
+    },
+  ],
+  inflows: [inflow('f5555555-5555-4555-8555-555555555555', '2026-11-20', '2000')],
+} satisfies CloseData;
+
+async function open(at: string, data: CloseData = months, routes?: Parameters<typeof closeApi>[1]) {
+  const api = closeApi(data, routes);
+  const mounted = await mountAt(MonthResultPage, at, api.fetch, {}, true);
+  await flushPromises();
+  return mounted;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T09:00:00.000Z'));
+  resetDisplayCurrency();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const digits = (text: string) => text.replace(/[^\d.,+−-]/g, '');
+
+describe('MonthResultPage', () => {
+  it('names the month and shows it the way the close previewed it, with its comment', async () => {
+    const { wrapper } = await open('/results/2026-11');
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь 2026');
+    const figure = (id: string) => digits(wrapper.get(`[data-testid="month-${id}"]`).text());
+    expect(figure('then')).toContain('10700');
+    expect(figure('saved')).toContain('500');
+    expect(figure('now')).toContain('11200');
+    expect(figure('inflows')).toContain('2000');
+    expect(figure('outflows')).toContain('1500');
+    expect(wrapper.get('[data-testid="month-comment"]').text()).toContain('Ноябрь');
+    wrapper.unmount();
+  });
+
+  it('offers a retake of the latest month while it can be retaken', async () => {
+    const { wrapper, router } = await open('/results/2026-11');
+    const action = wrapper.get('[data-testid="month-retake"]');
+    expect(action.text()).toBe('Переснять');
+    await action.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(`/close?retake=${NOVEMBER_ID}`);
+    wrapper.unmount();
+  });
+
+  it('offers no retake of an older month', async () => {
+    const { wrapper } = await open('/results/2026-10');
+    expect(wrapper.find('[data-testid="month-retake"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says which accounts its capital leaves out for want of a frozen rate', async () => {
+    const ACC_GBP = 'a4444444-4444-4444-8444-444444444444';
+    const { wrapper } = await open('/results/2026-11', {
+      ...months,
+      snapshots: [
+        octoberClosed,
+        {
+          ...novemberClosed,
+          balances: [
+            ...novemberClosed.balances,
+            { accountId: ACC_GBP, amount: '500', currency: 'GBP' },
+          ],
+        },
+      ],
+      accounts: [
+        ...accountsNow,
+        { ...accountsNow[0], id: ACC_GBP, name: 'Pound pot', currency: 'GBP' },
+      ],
+    });
+    expect(wrapper.get('[data-testid="month-unpriced-accounts"]').text()).toContain('Pound pot');
+    wrapper.unmount();
+  });
+
+  it('says which receipts its Received leaves out for want of a rate', async () => {
+    const { wrapper } = await open('/results/2026-11', {
+      ...months,
+      inflows: [
+        ...months.inflows,
+        inflow('f6666666-6666-4666-8666-666666666666', '2026-11-21', '100', 'GBP'),
+      ],
+    });
+    expect(wrapper.get('[data-testid="month-unpriced-inflows"]').text()).toContain('Salary');
+    wrapper.unmount();
+  });
+
+  it('names the figures of a month from the sheet by the month, having no day to name them by', async () => {
+    const august = {
+      ...septemberLegacy,
+      id: 'b0000000-0000-4000-8000-000000000000',
+      month: '2026-08',
+      takenOn: null,
+    };
+    const sheet = { snapshots: [august, septemberLegacy] } satisfies CloseData;
+    const row = (w: Awaited<ReturnType<typeof open>>['wrapper'], id: string) =>
+      w.get(`[data-testid="month-${id}"]`).element.parentElement!.textContent ?? '';
+
+    const september = await open('/results/2026-09', sheet);
+    expect(row(september.wrapper, 'then')).toContain('Август, из таблицы');
+    september.wrapper.unmount();
+
+    const augustScreen = await open('/results/2026-08', sheet);
+    expect(row(augustScreen.wrapper, 'now')).toContain('Август, из таблицы');
+    augustScreen.wrapper.unmount();
+  });
+
+  it('says it waits for the connection instead of standing blank or blaming the server', async () => {
+    const { wrapper } = await open('/results/2026-11', months, (path) => {
+      if (path.startsWith('/inflows')) throw new TypeError('Failed to fetch');
+      return undefined;
+    });
+    expect(wrapper.find('[data-testid="month-offline"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="month-error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says so for a month that is not among the closed ones', async () => {
+    const { wrapper } = await open('/results/2026-05');
+    expect(wrapper.get('[data-testid="month-missing"]').text()).toContain('нет среди закрытых');
+    wrapper.unmount();
+  });
+});

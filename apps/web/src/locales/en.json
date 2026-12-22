@@ -104,6 +104,98 @@
       "assets": "New asset"
     }
   },
+  "close": {
+    "screenTitle": "Month close",
+    "title": "Close {month}",
+    "retakeTitle": "Retake {month}",
+    "steps": {
+      "label": "Close steps",
+      "balances": "Balances",
+      "result": "Result"
+    },
+    "next": "Next",
+    "nextAria": "Next, to the month's result",
+    "submit": "Close",
+    "submitAria": "Close {month}",
+    "retake": "Retake",
+    "retakeAria": "Retake {month}",
+    "closed": "{month} closed",
+    "retaken": "{month} retaken",
+    "toResults": "To results",
+    "balances": {
+      "heading": "Balances today",
+      "lead": "The month closes with these amounts. The ones updated longest ago are at the top.",
+      "retakeLead": "{month} will be saved again with these amounts. The ones updated longest ago are at the top.",
+      "today": "Updated today",
+      "ago": "Updated {n} day ago | Updated {n} days ago",
+      "never": "Never updated",
+      "stale": "before the last close",
+      "record": "Update balance: {name}",
+      "empty": "There's nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
+      "waiting": "Your accounts will load once you're back online."
+    },
+    "result": {
+      "heading": "Result",
+      "capital": "Capital",
+      "thenOn": "On {date}",
+      "thenSheet": "{month}, from the sheet",
+      "saved": "Saved",
+      "savedWithRates": "Saved, rates included",
+      "revaluation": "Rates and crypto",
+      "noRevaluation": "Rates and crypto can't be split out: the sheet has only last month's total. They're inside Saved and Spent.",
+      "notConvertible": "Last month can't be converted to this currency, so there is nothing to compare with.",
+      "first": "This is the first month, so there is nothing to compare with yet.",
+      "now": "Now",
+      "flows": "Money this month",
+      "window": "{from} – {to}",
+      "inflows": "Received",
+      "outflows": "Spent",
+      "plan": "Planned",
+      "noPlan": "no plan",
+      "planUnknown": "can't be counted",
+      "planUnpriced": "There's no {code} rate for today, so the plan can't be counted. Set the rate by hand on the Rates screen, then close the month.",
+      "unpricedAccounts": "No rate, so left out of capital: {names}",
+      "unpricedInflows": "No rate, so left out of Received: {names}",
+      "comment": "Comment",
+      "optional": "optional",
+      "retakeComment": "Why retake",
+      "commentHint": "What happened this month: a holiday, a big purchase, a bonus.",
+      "retakeHint": "For example: a card balance was wrong.",
+      "offline": "Closing a month needs the internet: the server records the amounts and rates. You can still fix balances on the first step offline.",
+      "offlineRetake": "Retaking a month needs the internet: the server records the amounts and rates.",
+      "waiting": "The result will be counted once you're back online."
+    },
+    "taken": {
+      "title": "{month} is already closed",
+      "body": "It was probably closed on another device. The data is up to date now."
+    },
+    "nothing": {
+      "title": "Nothing to close",
+      "body": "The next month can be closed once it's over."
+    },
+    "notRetakeable": {
+      "title": "This month can't be retaken",
+      "body": "Only the latest closed month can be retaken, and only until the month it was closed in is over."
+    },
+    "error": {
+      "title": "Couldn't load what the close needs",
+      "retry": "Try again"
+    }
+  },
+  "results": {
+    "screenTitle": "Month result",
+    "missing": "There is no such month among the closed ones.",
+    "offline": {
+      "title": "No connection",
+      "body": "This month needs the internet to add up: the receipts and rates for these days aren't on this device yet."
+    },
+    "closedOn": "On {date}",
+    "comment": "Comment",
+    "error": {
+      "title": "Couldn't load the month",
+      "retry": "Try again"
+    }
+  },
   "goals": {
     "title": "Goals",
     "add": "New goal",
@@ -909,7 +1001,11 @@
     "categoryNameTaken": "That category already exists",
     "categoryHasExpenses": "The category still has expenses",
     "idempotencyKeyReused": "Your first try went through after all, with the earlier values. Find that entry and fix it there.",
-    "rangeTooLong": "That period is longer than 400 days. Pick a shorter one."
+    "rangeTooLong": "That period is longer than 400 days. Pick a shorter one.",
+    "monthNotClosable": "This month can't be closed now: months are closed in order, and only once they're over.",
+    "monthAlreadyClosed": "This month is already closed.",
+    "noAccounts": "There's nothing to close the month with: no accounts yet.",
+    "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends."
   },
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",

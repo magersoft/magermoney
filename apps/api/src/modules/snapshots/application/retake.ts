@@ -1,5 +1,5 @@
 import { err, ok, type Result } from 'neverthrow';
-import { compareMonths, monthOf, parseMonthKey, type IsoDate } from '@magermoney/domain';
+import { parseMonthKey, retakeableSnapshot, type IsoDate } from '@magermoney/domain';
 import type { RetakeInput, SnapshotDto } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import { ConflictError, NotFoundError } from '../../../shared/errors/http.js';
@@ -18,14 +18,7 @@ async function retakeable(
   const taken = await repos.snapshots.list(userId);
   const target = taken.find((s) => s.id === id);
   if (!target) return err(new NotFoundError('snapshot'));
-  const latest = taken[taken.length - 1]!;
-  if (
-    target.kind !== 'closed' ||
-    target.id !== latest.id ||
-    target.takenOn === null ||
-    compareMonths(monthOf(target.takenOn), monthOf(today)) !== 0
-  )
-    return err(snapshotNotRetakeable());
+  if (retakeableSnapshot(taken, today)?.id !== target.id) return err(snapshotNotRetakeable());
   return ok(target);
 }
 

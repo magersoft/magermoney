@@ -11,4 +11,5 @@ export { SNAPSHOTS_KEY, useClosableMonth, useSnapshots } from './application/use
 export { useCloseMonth } from './application/use-close-month';
 export { useRetake } from './application/use-retake';
 export { useMonthResults } from './application/use-month-results';
-export { useClosePreview, type Unpriced } from './application/use-close-preview';
+export { useClosePreview } from './application/use-close-preview';
+export type { Unpriced } from './application/unpriced';

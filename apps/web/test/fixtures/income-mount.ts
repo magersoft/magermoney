@@ -114,6 +114,8 @@ export async function mountAt<C extends Component>(
       { path: '/assets/new', name: 'asset-new', component: blank },
       { path: '/assets/:id', name: 'asset', component: blank },
       { path: '/assets/:id/edit', name: 'asset-edit', component: blank },
+      { path: '/close', name: 'close-month', component: blank },
+      { path: '/results/:month', name: 'month-result', component: blank },
     ],
   });
   await router.push(at);

@@ -27,6 +27,20 @@ export const formatMonth = (isoDate: string, locale: DateLocale): string => {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${day.getFullYear()}`;
 };
 
+/**
+ * The month's name alone, as it stands inside a sentence: «ноябрь» in
+ * «Закрыть ноябрь», "November" in "Close November". Russian lower case,
+ * English capitalised, as each language writes it.
+ */
+export const formatMonthName = (isoDate: string, locale: DateLocale): string =>
+  new Intl.DateTimeFormat(intl(locale), { month: 'long' }).format(new Date(`${isoDate}T12:00:00`));
+
+/** The same name at the start of a sentence: «Ноябрь уже закрыт». */
+export const formatMonthNameStart = (isoDate: string, locale: DateLocale): string => {
+  const name = formatMonthName(isoDate, locale);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+};
+
 /** A day under a heading that already named the month: «10 сентября», "Sep 10". */
 export const formatDayAndMonth = (isoDate: string, locale: DateLocale): string =>
   new Intl.DateTimeFormat(

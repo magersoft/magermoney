@@ -105,6 +105,18 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'savings.title' },
   },
   {
+    path: '/close',
+    name: 'close-month',
+    component: () => import('@/modules/savings').then((m) => m.CloseMonthPage),
+    meta: { title: 'close.screenTitle' },
+  },
+  {
+    path: '/results/:month',
+    name: 'month-result',
+    component: () => import('@/modules/savings').then((m) => m.MonthResultPage),
+    meta: { title: 'results.screenTitle' },
+  },
+  {
     path: '/goals/new',
     name: 'goal-new',
     component: () => import('@/modules/goals').then((m) => m.GoalFormPage),

@@ -1,0 +1,350 @@
+<script setup lang="ts">
+/**
+ * Closing a month (spec §Close): two steps on one route, the balances and then
+ * the result. The step lives in the URL (`?step=result`), so the back button
+ * walks the steps; the balances recorded on the first reach the second
+ * through the accounts list, and nothing is copied between them.
+ *
+ * `?retake=<id>` opens the same two steps for the latest closed month while it
+ * can still be retaken (`retakeableSnapshot`, the rule the API applies): the
+ * comment is the reason and is required, and the action says "Переснять".
+ *
+ * Closing is online only (ADR 0012). The action is held back with no
+ * connection, and the second step says why. A close the server refuses
+ * because the month is already closed — on another device, most likely —
+ * leaves a notice that stays after the months are fetched again, with the way
+ * to Итоги; anything else is said in a toast and the step stays as it was.
+ *
+ * The month is pinned while the close is on its way: the answer updates the
+ * months list before the screen has moved on, and without the pin the screen
+ * would flash "nothing to close" on its way out.
+ */
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import { Motion } from 'motion-v';
+import {
+  compareMonths,
+  firstDayOf,
+  monthKey,
+  retakeableSnapshot,
+  type Snapshot,
+  type YearMonth,
+} from '@magermoney/domain';
+import { Button, RouteError, Skeleton, fadeUp, useToast } from '@magermoney/ui';
+import { useAccounts } from '@/modules/accounts';
+import { todayIso } from '@/modules/rates';
+import {
+  useClosableMonth,
+  useCloseMonth,
+  useClosePreview,
+  useRetake,
+  useSnapshots,
+} from '@/modules/snapshots';
+import { ApiError } from '@/shared/api/client';
+import { errorKeyFor } from '@/shared/api/error-messages';
+import { useOnline } from '@/shared/api/online';
+import {
+  formatDayAndMonth,
+  formatMonthName,
+  formatMonthNameStart,
+  type DateLocale,
+} from '@/shared/dates/format';
+import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import CloseBalancesStep from './CloseBalancesStep.vue';
+import CloseResultStep from './CloseResultStep.vue';
+import CloseSteps, { type CloseStep } from './CloseSteps.vue';
+
+const route = useRoute();
+const router = useRouter();
+const { t, locale } = useI18n();
+const { toast } = useToast();
+const dateLocale = computed(() => locale.value as DateLocale);
+const today = todayIso();
+const online = useOnline();
+
+/** Where a closed month and every other one are read: the Итоги segment. */
+const RESULTS: RouteLocationRaw = { name: 'savings', query: { tab: 'results' } };
+
+const step = computed<CloseStep>(() => (route.query.step === 'result' ? 'result' : 'balances'));
+const retakeId = computed(() =>
+  typeof route.query.retake === 'string' ? route.query.retake : null,
+);
+
+const snapshots = useSnapshots();
+const { closable } = useClosableMonth(snapshots);
+const accounts = useAccounts();
+
+/** The Snapshot being retaken, while it still can be. */
+const retaking = computed((): Snapshot | null => {
+  const id = retakeId.value;
+  if (!id) return null;
+  const latest = retakeableSnapshot(snapshots.snapshots.value, today);
+  return latest?.id === id ? latest : null;
+});
+
+const pinned = shallowRef<YearMonth | null>(null);
+const month = computed(
+  () => pinned.value ?? (retakeId.value ? (retaking.value?.month ?? null) : closable.value),
+);
+const preview = useClosePreview(month);
+
+/** The month a close was refused for because it is already closed. Kept across the refetch that follows. */
+const taken = shallowRef<YearMonth | null>(null);
+
+type View = 'error' | 'loading' | 'taken' | 'not-retakeable' | 'nothing' | 'flow';
+const view = computed((): View => {
+  if (taken.value) return 'taken';
+  if (pinned.value) return 'flow';
+  if (snapshots.isError.value) return 'error';
+  if (!snapshots.isLoaded.value) return 'loading';
+  if (retakeId.value) return retaking.value ? 'flow' : 'not-retakeable';
+  return closable.value ? 'flow' : 'nothing';
+});
+
+const name = (m: YearMonth) => formatMonthName(firstDayOf(m), dateLocale.value);
+const nameStart = (m: YearMonth) => formatMonthNameStart(firstDayOf(m), dateLocale.value);
+
+/** "Then": the day the month before was closed, or for an older sheet row without one, its name. */
+const previous = computed(() => {
+  const m = month.value;
+  if (!m) return null;
+  return snapshots.snapshots.value.findLast((s) => compareMonths(s.month, m) < 0) ?? null;
+});
+const beforeLabel = computed(() => {
+  const p = previous.value;
+  if (!p) return '';
+  if (p.takenOn)
+    return t('close.result.thenOn', { date: formatDayAndMonth(p.takenOn, dateLocale.value) });
+  return t('close.result.thenSheet', { month: nameStart(p.month) });
+});
+
+const comment = ref('');
+/* A retake opens with the comment the month already has — once, when it is known. */
+watch(
+  retaking,
+  (s) => {
+    if (s && comment.value === '') comment.value = s.comment ?? '';
+  },
+  { immediate: true },
+);
+const trimmed = computed(() => comment.value.trim());
+
+const closeMonth = useCloseMonth();
+const retake = useRetake();
+const pending = computed(() => closeMonth.isPending.value || retake.isPending.value);
+
+const canSubmit = computed(
+  () =>
+    online.value &&
+    preview.preview.value !== null &&
+    preview.unpricedPlan.value === null &&
+    (!retakeId.value || trimmed.value !== ''),
+);
+
+/*
+ * Only this refusal means the month is closed. `month_not_closable` says the
+ * server will not close it now — its clock or the order of months disagrees —
+ * and that goes to a toast, not to "closed on another device".
+ */
+const ALREADY_CLOSED = 'month_already_closed';
+
+async function submit() {
+  const m = month.value;
+  if (!m || !canSubmit.value) return;
+  pinned.value = m;
+  try {
+    if (retaking.value) {
+      await retake.retake(retaking.value.id, trimmed.value);
+      toast.success(t('close.retaken', { month: nameStart(m) }));
+    } else {
+      await closeMonth.close({ month: m, comment: trimmed.value || null });
+      toast.success(t('close.closed', { month: nameStart(m) }));
+    }
+    await router.replace({ name: 'month-result', params: { month: monthKey(m) } });
+  } catch (e) {
+    pinned.value = null;
+    if (!retakeId.value && e instanceof ApiError && e.code === ALREADY_CLOSED) taken.value = m;
+    else toast.error(t(errorKeyFor(e, 'close.error.title')));
+  }
+}
+
+function next() {
+  void router.push({ query: { ...route.query, step: 'result' } });
+}
+
+usePageTitle(() => {
+  const m = month.value;
+  /* The bar has room for the month and not much more; the heading says what happens to it. */
+  return view.value === 'flow' && m ? nameStart(m) : t('close.screenTitle');
+});
+
+usePageAction(() => {
+  const m = month.value;
+  if (view.value !== 'flow' || !m) return null;
+  if (step.value === 'balances')
+    return {
+      label: t('close.next'),
+      ariaLabel: t('close.nextAria'),
+      onSelect: next,
+      disabled:
+        !accounts.isLoaded.value || accounts.accounts.value.every((a) => a.archivedAt !== null),
+      testid: 'close-next',
+    };
+  const label = retakeId.value ? t('close.retake') : t('close.submit');
+  return {
+    label,
+    ariaLabel: retakeId.value
+      ? t('close.retakeAria', { month: name(m) })
+      : t('close.submitAria', { month: name(m) }),
+    onSelect: () => void submit(),
+    disabled: !canSubmit.value,
+    pending: pending.value,
+    testid: 'close-submit',
+  };
+});
+
+/*
+ * A step is a new place on the same screen: focus goes to its heading, so a
+ * screen reader names the step and the next Tab lands on its first control.
+ * Not on arrival — the screen's own heading takes it then.
+ */
+const stepHeading = useTemplateRef<HTMLElement>('stepHeading');
+watch(step, async () => {
+  await nextTick();
+  stepHeading.value?.focus({ preventScroll: true });
+});
+</script>
+
+<template>
+  <section class="flex flex-col gap-5 pb-8">
+    <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
+      {{
+        month && view === 'flow'
+          ? retakeId
+            ? t('close.retakeTitle', { month: name(month) })
+            : t('close.title', { month: name(month) })
+          : t('close.screenTitle')
+      }}
+    </h1>
+
+    <div v-if="view === 'error'" data-testid="close-error">
+      <RouteError
+        :title="t('close.error.title')"
+        :action-label="t('close.error.retry')"
+        @retry="snapshots.refetch"
+      />
+    </div>
+
+    <div v-else-if="view === 'loading'" class="flex flex-col gap-3">
+      <Skeleton class="h-6 w-full rounded-full" />
+      <Skeleton class="h-48 w-full rounded-xl" />
+    </div>
+
+    <div
+      v-else-if="view === 'taken' && taken"
+      role="status"
+      class="mt-6 flex flex-col items-center gap-2 text-center"
+      data-testid="close-taken"
+    >
+      <p class="text-lg font-semibold">
+        {{ t('close.taken.title', { month: nameStart(taken) }) }}
+      </p>
+      <p class="max-w-xs text-sm text-balance text-muted-foreground">
+        {{ t('close.taken.body') }}
+      </p>
+      <Button as-child class="mt-2 min-h-11 rounded-xl px-4">
+        <RouterLink :to="RESULTS">
+          {{ t('close.toResults') }}
+        </RouterLink>
+      </Button>
+    </div>
+
+    <div
+      v-else-if="view === 'nothing' || view === 'not-retakeable'"
+      class="mt-6 flex flex-col items-center gap-2 text-center"
+      :data-testid="view === 'nothing' ? 'close-nothing' : 'close-not-retakeable'"
+    >
+      <p class="text-lg font-semibold">
+        {{ view === 'nothing' ? t('close.nothing.title') : t('close.notRetakeable.title') }}
+      </p>
+      <p class="max-w-xs text-sm text-balance text-muted-foreground">
+        {{ view === 'nothing' ? t('close.nothing.body') : t('close.notRetakeable.body') }}
+      </p>
+      <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
+        <RouterLink :to="RESULTS">
+          {{ t('close.toResults') }}
+        </RouterLink>
+      </Button>
+    </div>
+
+    <template v-else-if="view === 'flow' && month">
+      <CloseSteps :current="step" />
+
+      <Motion :key="step" as="div" class="flex flex-col gap-4" v-bind="fadeUp">
+        <h2 ref="stepHeading" tabindex="-1" class="px-1 text-base font-medium outline-none">
+          {{ step === 'balances' ? t('close.balances.heading') : t('close.result.heading') }}
+        </h2>
+
+        <template v-if="step === 'balances'">
+          <!-- Accounts that did not come are not "no accounts": that would send the person to add one. -->
+          <div
+            v-if="accounts.isError.value && !accounts.isLoaded.value"
+            data-testid="close-accounts-error"
+          >
+            <RouteError
+              :title="t('close.error.title')"
+              :action-label="t('close.error.retry')"
+              @retry="accounts.refetch"
+            />
+          </div>
+          <template v-else-if="!accounts.isLoaded.value">
+            <Skeleton class="h-40 w-full rounded-xl" />
+            <p v-if="!online" role="status" class="px-1 text-sm text-muted-foreground">
+              {{ t('close.balances.waiting') }}
+            </p>
+          </template>
+          <CloseBalancesStep
+            v-else
+            :accounts="accounts.accounts.value"
+            :today="today"
+            :since="previous?.takenOn ?? null"
+            :retaking="retakeId ? nameStart(month) : null"
+          />
+        </template>
+
+        <template v-else>
+          <div v-if="preview.isError.value" data-testid="close-preview-error">
+            <RouteError
+              :title="t('close.error.title')"
+              :action-label="t('close.error.retry')"
+              @retry="preview.refetch"
+            />
+          </div>
+          <CloseResultStep
+            v-else-if="preview.preview.value"
+            v-model:comment="comment"
+            :preview="preview.preview.value"
+            :before="preview.before.value"
+            :before-label="beforeLabel"
+            :unpriced="preview.unpriced.value"
+            :unpriced-plan="preview.unpricedPlan.value"
+            :retake="retakeId !== null"
+            :online="online"
+          />
+          <template v-else>
+            <Skeleton class="h-56 w-full rounded-xl" />
+            <p
+              v-if="!online"
+              role="status"
+              class="px-1 text-sm text-muted-foreground"
+              data-testid="close-offline"
+            >
+              {{ t('close.result.waiting') }}
+            </p>
+          </template>
+        </template>
+      </Motion>
+    </template>
+  </section>
+</template>
