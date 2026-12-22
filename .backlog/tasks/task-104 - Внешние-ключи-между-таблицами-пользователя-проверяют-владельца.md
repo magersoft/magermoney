@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T10:38:44Z'
-updated_date: '2026-12-22T10:43:08Z'
+updated_date: '2026-12-22T10:49:40Z'
 labels:
   - api
   - db
@@ -44,3 +44,23 @@ ordinal: 102000
 7. docs/db/schema.dbml: заметки о составных ключах.
 8. migration-reviewer по миграции (в т.ч. применимость к данным прода), money-invariants по диффу; lint/typecheck/test; удалить t104; финализация и письмо координатору.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Ключи сверены с живой схемой (pg_constraint общей базы, только чтение): ровно 11 ключей по одному id, список совпадает с описанием задачи. Других ключей между таблицами с user_id нет, кроме уже составных ключей snapshot_*.
+
+TDD. Тест apps/api/test/integration/pg-owner-scoped-keys.test.ts (35 проверок): форма каждого ключа (колонки, цель, правило удаления, confdelsetcols для set null); общий тест «ни одного ключа между двумя таблицами с user_id по одному id» (сторожит и будущие миграции); вставка и обновление от имени B (role authenticated, RLS) со ссылкой на запись A отклоняются 23503 именно этим ключом, с позитивным контролем на свою запись; правило удаления каждого ключа; удаление пользователя со всем графом. До миграции на t104: 23 красных по правильной причине (схема — нет user_id в колонках; вставка — promise resolved instead of rejecting), 12 зелёных (правила удаления не менялись).
+
+Миграция 20261222104000_owner_scoped_foreign_keys.sql. Имена ключей сохранены (pg-transfers-fk и прочие тесты, читающие имена, не меняются). Предпроверка DO-блоком считает чужие ссылки по каждому ключу и падает одним исключением со списком ключей и количеств, без id и сумм. Проверено на t104: красный прогон оставил по одной чужой ссылке на ключ — миграция упала с перечнем всех 11 ключей, схема не изменилась. Без предпроверки миграция падает на первом ключе с одной строкой в сообщении и тоже откатывается целиком (одна транзакция, как у supabase CLI). После чистки миграция применилась, тест 35/35.
+
+Мутации по одному ключу на t104 (ключ возвращён к виду «только id»): каждый мутант краснит ровно свои три теста (форма, общий тест, чужая вставка/обновление). Голый set null без списка колонок на двух ключах ловят тест формы и тест правила удаления.
+
+На t104 также зелёные pg-phase5-rls, pg-snapshots, pg-delete-account-concurrency (кроме одного теста на newUser, ему нужен GoTrue общей базы).
+
+Существующие тесты pg-phase3-rls (inflow на чужой source) и pg-phase4-rls (goal_id на чужую цель) описывали дыру как допустимую («The FK passes»); переписал на ожидание 23503 от базы. Они ходят через GoTrue/PostgREST общей базы, на t104 не запускаются — прогонит координатор после применения миграции.
+
+Чтения API, соединяющие таблицы пользователя (AC #4), — все соединяют и по user_id, исправлять нечего: pg-account-repository (lateral balance_entries: e.account_id = a.id and e.user_id = a.user_id), pg-asset-repository (lateral asset_valuations по asset_id и user_id), pg-snapshot-repository (три подзапроса по snapshot_id и user_id), pg-balance-repository (подзапрос курсора по id и user_id), scripts/import/run.ts (два not exists по ссылке и user_id). Запросы по ссылочным колонкам (from/to_account_id, account_id, transfer_id, inflow_id, income_source_id, category_id, goal_id, asset_id) везде с user_id = ${userId}. Web в базу напрямую не ходит.
+
+docs/db/schema.dbml: заметки о составных ключах и unique (id, user_id) у целевых таблиц; заодно убрал неверное «deferred for the profile cascade» в заметках трёх ключей, которые переписывал (ключи не deferrable).
+<!-- SECTION:NOTES:END -->
