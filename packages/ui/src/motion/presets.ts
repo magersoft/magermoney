@@ -142,7 +142,12 @@ export const listStagger = (i: number) => {
 
 /** The shape every preset satisfies; `listStagger` returns one of these. */
 export type MotionPreset =
-  typeof fadeUp | typeof scaleIn | typeof fade | typeof sheetUp | ReturnType<typeof listStagger>;
+  | typeof fadeUp
+  | typeof scaleIn
+  | typeof fade
+  | typeof sheetUp
+  | ReturnType<typeof listStagger>
+  | ReturnType<typeof columnRise>;
 
 /**
  * Swaps a preset for one short fade when the user asked for reduced motion.
@@ -160,3 +165,27 @@ const reducedFade = {
   exit: { opacity: 0 },
   transition: { duration: 0.12, ease: 'linear' },
 } as const;
+
+/**
+ * A chart's column settling onto the baseline it stands on: the chart's columns
+ * rise one after another, January first, so the eye reads the year left to
+ * right and sees which side of zero each month landed on. It starts at 60 % of
+ * its height rather than at nothing — nothing in the real world appears from
+ * nothing — and it is `transform`, so the column's own layout never moves. The
+ * screen sets `transform-origin` on the baseline (bottom for a column above
+ * zero, top for one below). Index `i` is the column's place; the delay stops
+ * growing where a list's does.
+ */
+export const columnRise = (i: number) => {
+  const reduce = prefersReducedMotion();
+  return {
+    initial: { opacity: 0, transform: reduce ? 'scaleY(1)' : 'scaleY(0.6)' },
+    animate: { opacity: 1, transform: 'scaleY(1)' },
+    exit: { opacity: 0, transition: { duration: 0.15, ease: 'linear' } },
+    transition: {
+      duration: 0.24,
+      ease: EASE_OUT_QUART,
+      delay: Math.min(i, STAGGER_CAP) * STAGGER_STEP,
+    },
+  } as const;
+};

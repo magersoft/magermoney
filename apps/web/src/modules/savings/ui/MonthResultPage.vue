@@ -1,10 +1,15 @@
 <script setup lang="ts">
 /**
- * One closed month (`/results/:month`), at its minimum: where a close lands
- * and where a retake starts. The breakdown is the one the close previewed
- * (`MonthBreakdown`), so the month reads the same before and after it is
- * frozen. TASK-102 builds the rest of this screen — the sheet's mark, the
- * accounts that left, the receipts without a rate — on top of it.
+ * One month (`/results/:month`): where a close lands, where a retake starts,
+ * and where a month from the list of Итоги opens (spec §6, "A month"). The
+ * breakdown is the one the close previewed (`MonthBreakdown`), so the month
+ * reads the same before and after it is frozen. Around it the screen names
+ * what the figures leave out or moved: the accounts archived with money on
+ * them, the receipts without a rate, the accounts without a frozen rate.
+ *
+ * A month from the sheet looks the same and carries the same small «из
+ * таблицы» mark as in the list. It has its capital, its Saved and its
+ * comment, and nothing else to show: the sheet kept no receipts and no rates.
  *
  * The bar action is "Переснять" while this is the month that can still be
  * retaken (`retakeableSnapshot`, the API's own rule), and nothing otherwise.
@@ -20,7 +25,7 @@ import {
   type YearMonth,
 } from '@magermoney/domain';
 import { RouteError, Skeleton } from '@magermoney/ui';
-import { todayIso } from '@/modules/rates';
+import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import { useMonthResults, useSnapshots } from '@/modules/snapshots';
 import {
   formatDayAndMonth,
@@ -42,7 +47,8 @@ const today = todayIso();
 
 const month = computed(() => parseMonthKey(String(route.params.month)));
 const snapshots = useSnapshots();
-const { results, isReady, isError, refetch, unpriced } = useMonthResults();
+const { results, isReady, isError, refetch, unpriced, left } = useMonthResults();
+const { current: displayCode } = useDisplayCurrency();
 /* Offline on a new day the months are saved but their receipts are not: that waits, it did not fail. */
 const state = useScreenState({ ready: () => isReady.value, failed: () => isError.value });
 
@@ -76,7 +82,7 @@ const labelOf = (s: { month: YearMonth; takenOn: string | null } | null) => {
 };
 const beforeLabel = computed(() => labelOf(previous.value));
 const afterLabel = computed(() => labelOf(snapshot.value));
-const left = computed(() =>
+const missed = computed(() =>
   result.value ? unpriced(result.value) : { accounts: [], inflows: [] },
 );
 const missing = computed(() => state.value === 'ready' && result.value === null);
@@ -87,8 +93,15 @@ const retakeable = computed(() => {
   return latest && m && compareMonths(latest.month, m) === 0 ? latest : null;
 });
 
+/*
+ * «Сентябрь 2026», "November 2026" are wider than the 120 px a centred title
+ * has on a 360 px phone, so the bar names the month and the year stands over
+ * the figures (the wide window's heading has both).
+ */
 usePageTitle(() =>
-  month.value ? formatMonth(firstDayOf(month.value), dateLocale.value) : t('results.screenTitle'),
+  month.value
+    ? formatMonthNameStart(firstDayOf(month.value), dateLocale.value)
+    : t('results.screenTitle'),
 );
 usePageAction(() => {
   const s = retakeable.value;
@@ -138,13 +151,28 @@ usePageAction(() => {
     <Skeleton v-else-if="!result" class="h-56 w-full rounded-xl" />
 
     <template v-else>
+      <p
+        v-if="month"
+        class="-mb-2 flex items-center gap-2 px-2 font-mono text-2xs tracking-[0.08em] text-muted-foreground uppercase"
+        :class="result.kind !== 'legacy' && 'md:hidden'"
+      >
+        <span class="md:hidden" data-testid="month-year">{{ month.year }}</span>
+        <span
+          v-if="result.kind === 'legacy'"
+          class="rounded-full border border-line px-2 py-px"
+          data-testid="month-sheet"
+          >{{ t('results.list.sheet') }}</span
+        >
+      </p>
       <MonthBreakdown
         :result="result"
         :before="before"
         :before-label="beforeLabel"
         :after-label="afterLabel"
-        :unpriced-accounts="left.accounts"
-        :unpriced-inflows="left.inflows"
+        :unpriced-accounts="missed.accounts"
+        :unpriced-inflows="missed.inflows"
+        :left-accounts="left(result)"
+        :display-code="displayCode"
         test-prefix="month"
       />
       <section v-if="result.comment" class="flex flex-col gap-2">

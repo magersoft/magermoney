@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { Motion, MotionConfig } from 'motion-v';
 import QuickActionSheet from '../src/components/quick-action/QuickActionSheet.vue';
-import { fade, fadeUp, listStagger, scaleIn, sheetUp } from '../src/motion/presets';
+import { columnRise, fade, fadeUp, listStagger, scaleIn, sheetUp } from '../src/motion/presets';
 import * as ui from '../src/index';
 
 /*
@@ -21,7 +21,7 @@ const prefer = (value: Preference) => {
 afterEach(() => prefer('no-preference'));
 
 /** A transform that leaves the element exactly where layout put it. */
-const AT_REST = /^(none|translate[XY]?\(0(px)?\)|scale\(1\))$/;
+const AT_REST = /^(none|translate[XY]?\(0(px)?\)|scale[XY]?\(1\))$/;
 
 type Frame = { opacity: number; transform?: string };
 type Preset = { initial: Frame; animate: Frame; exit: Frame };
@@ -42,6 +42,7 @@ const exported = Object.entries(ui as Record<string, unknown>).filter(
 const presets: [string, () => Preset][] = [
   ...exported.map(([name, p]): [string, () => Preset] => [name, () => p]),
   ...[0, 3, 12].map((i): [string, () => Preset] => [`listStagger(${i})`, () => listStagger(i)]),
+  ...[0, 11].map((i): [string, () => Preset] => [`columnRise(${i})`, () => columnRise(i)]),
 ];
 
 describe('the motion presets', () => {
@@ -58,9 +59,27 @@ describe('the motion presets', () => {
     ['scaleIn', () => scaleIn],
     ['sheetUp', () => sheetUp],
     ['listStagger(0)', () => listStagger(0)],
+    ['columnRise(0)', () => columnRise(0)],
   ] as const)('%s moves when nobody asked otherwise', (_, preset) => {
     prefer('no-preference');
     expect(transforms(preset()).some((t) => !AT_REST.test(t))).toBe(true);
+  });
+
+  /*
+   * A chart's columns rise from the baseline they stand on, one after another
+   * from January to December, and never from nothing: the shortest start is
+   * still most of the column, so the rise reads as settling, not as growing.
+   */
+  it('lets a column rise from its baseline, from most of its height, in order', () => {
+    prefer('no-preference');
+    const first = columnRise(0);
+    expect(first.initial.transform).toMatch(/^scaleY\(0\.[5-9]\d*\)$/);
+    expect(first.animate.transform).toBe('scaleY(1)');
+    const delay = (i: number) =>
+      (columnRise(i) as { transition: { delay: number } }).transition.delay;
+    expect(delay(1)).toBeGreaterThan(delay(0));
+    expect(delay(11)).toBeGreaterThan(delay(5));
+    expect(delay(11)).toBeLessThanOrEqual(0.4);
   });
 
   describe('when the person asked for reduced motion', () => {

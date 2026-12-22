@@ -5,6 +5,7 @@ import {
   formatDay,
   formatDayAndMonth,
   formatMonth,
+  formatMonthIn,
   formatTime,
   fromLocalInputKeeping,
   toLocalInput,
@@ -25,6 +26,27 @@ describe('date formatting', () => {
   it('names a month, and starts it with a capital in both locales', () => {
     expect(formatMonth('2026-09-10', 'ru')).toBe('Сентябрь 2026');
     expect(formatMonth('2026-09-10', 'en')).toBe('September 2026');
+  });
+
+  it('names a month the way it follows «в», every month of the year', () => {
+    const ru = Array.from({ length: 12 }, (_, i) =>
+      formatMonthIn(`2026-${String(i + 1).padStart(2, '0')}-01`, 'ru'),
+    );
+    expect(ru).toEqual([
+      'январе',
+      'феврале',
+      'марте',
+      'апреле',
+      'мае',
+      'июне',
+      'июле',
+      'августе',
+      'сентябре',
+      'октябре',
+      'ноябре',
+      'декабре',
+    ]);
+    expect(formatMonthIn('2026-11-01', 'en')).toBe('November');
   });
 
   it('drops the year from a day that already sits under its month', () => {

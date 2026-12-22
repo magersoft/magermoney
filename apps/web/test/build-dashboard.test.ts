@@ -104,7 +104,13 @@ const input = (over: object = {}) => ({
   registry: reg,
   display: 'USD',
   today: '2026-09-17',
+  savings: [],
   ...over,
+});
+const saved = (month: number, amount: string | null, incomplete = false) => ({
+  month: { year: 2026, month },
+  saved: amount === null ? null : Money.of(amount, USD),
+  incomplete,
 });
 
 describe('buildDashboard', () => {
@@ -202,5 +208,48 @@ describe('buildDashboard', () => {
     expect(buildDashboard(input({ capital: undefined }))).toBeUndefined();
     expect(buildDashboard(input({ table: undefined }))).toBeUndefined();
     expect(buildDashboard(input({ display: 'XXX' }))).toBeUndefined();
+  });
+
+  describe('the savings tile', () => {
+    it('is not there before a month has a Saved', () => {
+      expect(buildDashboard(input())!.stats.saved).toBeNull();
+      expect(buildDashboard(input({ savings: [saved(8, null)] }))!.stats.saved).toBeNull();
+    });
+
+    it('sets the latest month with a Saved against the month before it', () => {
+      const tile = buildDashboard(input({ savings: [saved(7, '1000'), saved(8, '500')] }))!.stats
+        .saved!;
+      expect(tile.month).toEqual({ year: 2026, month: 8 });
+      expect(tile.amount.toString()).toBe('500');
+      expect(tile.previous?.toString()).toBe('1000');
+      expect(tile.delta).toBe(-0.5);
+    });
+
+    it('measures the change from a month that lost money by its size, so a recovery reads as a rise', () => {
+      const tile = buildDashboard(input({ savings: [saved(7, '-500'), saved(8, '500')] }))!.stats
+        .saved!;
+      expect(tile.delta).toBe(2);
+    });
+
+    it('says when the month leaves accounts out, and compares no part of a month with a whole one', () => {
+      const partNow = buildDashboard(input({ savings: [saved(7, '1000'), saved(8, '500', true)] }))!
+        .stats.saved!;
+      expect(partNow.incomplete).toBe(true);
+      expect(partNow.delta).toBeNull();
+      const partBefore = buildDashboard(
+        input({ savings: [saved(7, '1000', true), saved(8, '500')] }),
+      )!.stats.saved!;
+      expect(partBefore.incomplete).toBe(false);
+      expect(partBefore.delta).toBeNull();
+    });
+
+    it('passes over a last month it cannot show, and has no change for a month with nothing before it', () => {
+      const tile = buildDashboard(
+        input({ savings: [saved(6, null), saved(7, '800'), saved(8, null)] }),
+      )!.stats.saved!;
+      expect(tile.month).toEqual({ year: 2026, month: 7 });
+      expect(tile.previous).toBeNull();
+      expect(tile.delta).toBeNull();
+    });
   });
 });

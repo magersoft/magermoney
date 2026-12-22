@@ -159,6 +159,19 @@ describe('StatTile', () => {
     w.unmount();
   });
 
+  /*
+   * Half a 360 px phone is about 120 px of label: «Отложено в сентябре» does
+   * not fit on one line, and cut to «Отложено в …» it no longer says which
+   * month. Two lines keep the whole label; the amounts still line up, because
+   * the tile sets its content on its bottom edge.
+   */
+  it('wraps a long label onto a second line instead of cutting it off', () => {
+    const w = mount(StatTile, { props: { ...base, label: 'Отложено в сентябре' } });
+    const label = w.get('[data-slot="stat-tile-label"]').classes();
+    expect(label).toContain('line-clamp-2');
+    expect(label).not.toContain('truncate');
+  });
+
   it('is a plain tile, with no chevron, when it leads nowhere', () => {
     const w = mountTile({ delta: 0.05 });
     expect(w.get('[data-slot="stat-tile"]').element.tagName).toBe('DIV');
