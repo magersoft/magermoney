@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T08:58:04Z'
-updated_date: '2026-12-22T10:43:13Z'
+updated_date: '2026-12-22T10:46:41Z'
 labels:
   - phase-5
   - import
@@ -51,3 +51,9 @@ ordinal: 97000
 6. Обновить usage в import-sheet.ts и строку в AGENTS.md § Scripts; решения — в docs/discovery/phase-5-execution-ledger.md § TASK-099.
 7. money-invariants, lint/typecheck/test, коммит через /git-commit.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Шаги 1–2: history-mapper.ts и parseRuMonth (numbers.ts) — 14 тестов на синтетическом CSV, RED на заглушке, затем GREEN. Мутанты: чтение «Сохранено USD», чтение после строки until, приём «май», отключённая проверка повтора — каждый валит свой тест (проверку повтора пришлось ужесточить до точного текста: без неё повтор ловился веткой «пробел»).
+<!-- SECTION:NOTES:END -->
