@@ -50,6 +50,15 @@ describe('errorKeyFor — a period of rates too long to ask for', () => {
   });
 });
 
+describe('errorKeyFor — an account a closed month holds', () => {
+  it('says the account can only be archived, in both locales', () => {
+    const key = errorKeyFor(new ApiError(409, 'account_in_snapshot', 'x'), 'fallback');
+    expect(key).toBe('errors.accountInSnapshot');
+    expect((ru.errors as Record<string, string>).accountInSnapshot).toMatch(/архив/);
+    expect((en.errors as Record<string, string>).accountInSnapshot).toMatch(/archive/);
+  });
+});
+
 describe('errorKeyFor — no connection', () => {
   it('says nothing was saved, rather than the screen’s generic failure, in both locales', () => {
     // What `fetch` rejects with when the request never left the device.

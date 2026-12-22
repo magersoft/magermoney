@@ -91,6 +91,7 @@ export class MemoryAccountRepository implements AccountRepository {
     if (!row) return 'not_found' as const;
     if ((this.transferCounts.get(id) ?? 0) > 0) return 'has_transfers' as const;
     if (this.inflowCountOf(id) > 0) return 'has_inflows' as const;
+    if (this.snapshotCountOf(id) > 0) return 'has_snapshots' as const;
     this.rows = this.rows.filter((r) => r !== row);
     this.balances.dropAccount(id);
     return 'deleted' as const;

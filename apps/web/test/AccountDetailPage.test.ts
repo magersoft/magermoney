@@ -344,6 +344,45 @@ describe('AccountDetailPage', () => {
     wrapper.unmount();
   });
 
+  /*
+   * An account a closed month holds keeps its row: the API refuses the delete,
+   * and the screen says why and points to the archive, the way it does for an
+   * account with transfers. The account stays on the screen.
+   */
+  it('answers a refused delete of an account in a closed month by pointing to the archive', async () => {
+    const fetch = vi.fn(
+      apiOf((path, init) => {
+        if (path === `/accounts/${ACCOUNT_ID}` && init?.method === 'DELETE')
+          return json({ code: 'account_in_snapshot', message: 'Archive the account instead' }, 409);
+        if (path === '/accounts') return json([acc(ACCOUNT_ID, 'USD')]);
+        if (path.startsWith(`/accounts/${ACCOUNT_ID}/balances`)) return json(journal);
+        return undefined;
+      }),
+    );
+    const { wrapper, router } = await mountAt(AccountDetailPage, `/accounts/${ACCOUNT_ID}`, fetch);
+    await flushPromises();
+    toast.mockClear();
+
+    await wrapper.get('[data-testid="account-menu"]').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    const items = [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')];
+    items.find((item) => item.textContent?.trim() === 'Удалить')!.click();
+    await flushPromises();
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    const confirm = [...dialog.querySelectorAll<HTMLElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Удалить',
+    )!;
+    confirm.click();
+    await flushPromises();
+
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
+    expect(toast).toHaveBeenCalledWith(
+      'Счёт учтён в закрытом месяце. Его можно только архивировать.',
+    );
+    expect(router.currentRoute.value.path).toBe(`/accounts/${ACCOUNT_ID}`);
+    wrapper.unmount();
+  });
+
   it('reloads the account and its journal when the screen is pulled down', async () => {
     const { wrapper } = await mountWith(journal);
     await flushPromises();

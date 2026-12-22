@@ -5,9 +5,10 @@ import type { AccountDeps } from './create-account.js';
 export const deleteAccount =
   (deps: AccountDeps) =>
   (userId: string, id: string): Promise<Result<void, NotFoundError | ConflictError>> =>
-    // Counting transfers and deleting the row are one transaction with the row
-    // locked first, so a transfer racing the delete answers 409 (or 404 once the
-    // delete has committed) instead of tripping the foreign key with a 500.
+    // Counting transfers, inflows and closed months and deleting the row are one
+    // transaction with the row locked first, so a transfer or a month close
+    // racing the delete answers 409 (or misses the account once the delete has
+    // committed) instead of tripping the foreign key with a 500.
     deps.uow(async (repos) => {
       const [row] = await repos.accounts.lock(userId, [id]);
       if (!row) return err(new NotFoundError('account'));
@@ -25,6 +26,13 @@ export const deleteAccount =
           new ConflictError(
             'account_has_inflows',
             'Archive the account instead: inflows were credited to it',
+          ),
+        );
+      if (outcome === 'has_snapshots')
+        return err(
+          new ConflictError(
+            'account_in_snapshot',
+            'Archive the account instead: a closed month holds it',
           ),
         );
       return ok(undefined);

@@ -53,7 +53,7 @@ export interface AccountRepository {
   delete(
     userId: string,
     id: string,
-  ): Promise<'deleted' | 'not_found' | 'has_transfers' | 'has_inflows'>;
+  ): Promise<'deleted' | 'not_found' | 'has_transfers' | 'has_inflows' | 'has_snapshots'>;
   /** The accounts funding one goal. */
   listByGoal(userId: string, goalId: string): Promise<AccountRow[]>;
   /** Sets or clears the goal on one account; returns the row, or null when it is not the user's. */

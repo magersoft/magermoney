@@ -904,6 +904,7 @@
     "sourceHasInflows": "This source already has inflows. You can end it, but not delete it or change its currency.",
     "defaultAccountNotFound": "The default account wasn't found. Pick another one.",
     "accountHasInflows": "Inflows were credited to this account. It can only be archived.",
+    "accountInSnapshot": "This account is in a closed month. You can only archive it.",
     "billingMonthRequiresYearly": "Only a yearly expense has a billing month",
     "categoryNameTaken": "That category already exists",
     "categoryHasExpenses": "The category still has expenses",

@@ -122,6 +122,11 @@ export class PgAccountRepository implements AccountRepository {
       { n: number }[]
     >`select count(*)::int as n from inflows where user_id = ${userId} and account_id = ${id}`;
     if (i!.n > 0) return 'has_inflows' as const;
+    // A closed month froze its balance; the row the Snapshot points at must stay.
+    const [s] = await this.sql<
+      { n: number }[]
+    >`select count(*)::int as n from snapshot_balances where user_id = ${userId} and account_id = ${id}`;
+    if (s!.n > 0) return 'has_snapshots' as const;
     const res = await this.sql`delete from accounts where user_id = ${userId} and id = ${id}`;
     return res.count > 0 ? ('deleted' as const) : ('not_found' as const);
   }
