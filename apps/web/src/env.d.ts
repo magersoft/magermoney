@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /// <reference types="vite-plugin-pwa/client" />
 
-/** The app version, injected by Vite from package.json. Busts the query cache. */
+/** Vite injects the deployed commit SHA as the persisted query cache buster. */
 declare const __APP_VERSION__: string;
 
 interface ImportMetaEnv {
