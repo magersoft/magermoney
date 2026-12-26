@@ -98,6 +98,10 @@ vercel env pull .env.local
 
 Both apps deploy to Vercel as separate projects. The API entry is `apps/api/src/vercel-entry.ts`, bundled by esbuild into `api/index.js` at deploy time (never committed).
 
+Deploy the web project from Git. In **Environment Variables**, turn on [Enable access to System Environment Variables](https://vercel.com/docs/environment-variables/system-environment-variables). Vite injects the full `VERCEL_GIT_COMMIT_SHA` as `__APP_VERSION__`. Each new commit clears persisted answers on restore and keeps offline writes ([ADR 0009](docs/adr/0009-parked-writes-cross-a-release.md)).
+
+The web project's build command requires the SHA even if system variables are disabled. For a [prebuilt deployment](https://vercel.com/docs/cli/deploy#when-not-to-use---prebuilt), supply the commit SHA when building the artifact. Local builds and dev use `local` without it, and Vitest uses `test`.
+
 CI on every pull request runs lint, typecheck, unit tests and build, then integration tests against a throwaway Supabase stack. Changes under `supabase/migrations/` also get `supabase db lint` and a schema-drift check that re-applies every migration from scratch. End-to-end tests run against the Vercel preview when the `E2E_ENABLED` repository variable is set.
 
 ## Import from the spreadsheet
