@@ -1,10 +1,10 @@
 ---
 id: TASK-111
 title: PIN работает без сети и ограничивает повторные попытки
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T12:28:18Z'
-updated_date: '2026-12-27T13:58:10Z'
+updated_date: '2026-12-27T13:58:16Z'
 labels:
   - phase-6
   - before-design
