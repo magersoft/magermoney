@@ -20,7 +20,7 @@ import { Primitive, type PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { ArrowDownRightIcon, ArrowUpRightIcon, ChevronRightIcon } from '@lucide/vue';
 import { cn } from '../../lib/utils';
-import AmountLockup from '../amount-lockup/AmountLockup.vue';
+import HeroAmount from '../amount-lockup/HeroAmount.vue';
 import type { AmountLocale } from '../amount-lockup/format-amount';
 import { deltaDirection, deltaTone, formatDelta } from './delta';
 
@@ -157,14 +157,15 @@ const linkAttrs = computed(() => {
         >{{ props.label }}
       </span>
       <!-- The chevron stands by the figure, so the words above and under it have the whole tile. -->
-      <span class="flex flex-wrap items-center justify-between gap-x-1">
-        <AmountLockup
+      <span class="flex items-center justify-between gap-x-1">
+        <HeroAmount
+          inline
           :amount="props.amount"
           :code="props.code"
           :scale="props.scale"
           :locale="props.locale"
           :variant="props.variant"
-          class="text-base sm:text-lg"
+          class="[--hero-size:var(--text-base)] sm:[--hero-size:var(--text-lg)]"
         />
         <ChevronRightIcon
           v-if="props.href"

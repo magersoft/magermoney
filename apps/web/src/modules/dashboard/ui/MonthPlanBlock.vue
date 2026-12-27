@@ -11,7 +11,7 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { AmountLockup, ProgressRule, type AmountLocale } from '@magermoney/ui';
+import { AmountLockup, HeroAmount, ProgressRule, type AmountLocale } from '@magermoney/ui';
 import type { Money, MonthPlan } from '@magermoney/domain';
 
 const { plan } = defineProps<{ plan: MonthPlan; empty: boolean }>();
@@ -64,8 +64,9 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
       </h2>
       <div data-testid="dash-plan-rule" :data-over="over" class="flex flex-col gap-3">
         <p class="flex flex-wrap items-baseline gap-x-2">
-          <AmountLockup
-            class="text-xl"
+          <HeroAmount
+            inline
+            class="[--hero-size:var(--text-xl)]"
             :amount="plan.remainder.toString()"
             :code="code"
             :scale="scale"
@@ -83,7 +84,10 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
           :max="max"
           :label="over ? t('dashboard.budget.over') : t('dashboard.budget.remainder')"
         />
-        <p class="text-sm text-muted-foreground" data-testid="dash-plan-caption">
+        <p
+          class="text-[min(var(--text-sm),7.5vw)] text-muted-foreground"
+          data-testid="dash-plan-caption"
+        >
           <template v-if="noIncome">
             {{ t('dashboard.budget.noIncome') }}
           </template>

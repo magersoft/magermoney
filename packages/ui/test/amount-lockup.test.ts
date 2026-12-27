@@ -200,12 +200,24 @@ describe('HeroAmount', () => {
     expect(ems('-100.00', 'USD')).toBeGreaterThan(ems('100.00', 'USD'));
   });
 
+  it('takes inline only the room its length asks for, sign included', () => {
+    const of = (amount: string, variant: 'balance' | 'change' = 'balance') => {
+      const w = mount(HeroAmount, {
+        props: { amount, code: 'USD', locale: 'en', inline: true, variant },
+      });
+      expect(w.classes()).toContain('max-w-full');
+      return Number(w.attributes('style')!.match(/--hero-ems: ([\d.]+)/)![1]);
+    };
+    expect(of('1127')).toBeLessThan(of('1127000'));
+    expect(of('1127', 'change')).toBeGreaterThan(of('1127'));
+  });
+
   it('is limited by its container, and shows the whole figure from the start', () => {
     const w = mount(HeroAmount, { props: { amount: '39396.37', code: 'USD', locale: 'en' } });
 
     const lockup = w.get('[data-slot="amount-lockup"]');
     expect(lockup.classes().join(' ')).toContain('100cqi/var(--hero-ems)');
-    expect(lockup.attributes('style')).toMatch(/--hero-ems: \d/);
+    expect(w.attributes('style')).toMatch(/--hero-ems: \d/);
     expect(w.get('.sr-only').text()).toBe('$39,396.37');
   });
 });

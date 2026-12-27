@@ -5,7 +5,7 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { AmountLockup, type AmountLocale } from '@magermoney/ui';
+import { AmountLockup, HeroAmount, type AmountLocale } from '@magermoney/ui';
 import type { Money } from '@magermoney/domain';
 
 const { available, days, perDay } = defineProps<{
@@ -27,9 +27,13 @@ const amountLocale = computed(() => locale.value as AmountLocale);
     <dt class="w-full text-sm text-muted-foreground" data-testid="dash-days">
       {{ days === 0 ? t('dashboard.payday.today') : t('dashboard.payday.days', { n: days }, days) }}
     </dt>
-    <dd data-testid="dash-per-day" class="flex flex-wrap items-baseline gap-x-1.5">
-      <AmountLockup
-        class="text-[min(var(--text-xl),11vw)]"
+    <dd
+      data-testid="dash-per-day"
+      class="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5"
+    >
+      <HeroAmount
+        inline
+        class="[--hero-size:var(--text-xl)]"
         :amount="perDay.toString()"
         :code="perDay.currency.code"
         :scale="perDay.currency.scale"
