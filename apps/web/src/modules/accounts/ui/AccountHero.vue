@@ -27,6 +27,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { formatMonth, formatMonthShort, type DateLocale } from '@/shared/dates/format';
+import { fitsBar } from '@/shared/layout/page-bar';
 import { MonthSteps, ReliefStage, reliefScale, scaleEnd, type ReliefBody } from '@/shared/relief';
 import type { AccountMonth } from '../application/account-year';
 import { cardExpiry } from '../domain/account-card';
@@ -112,10 +113,6 @@ const lockup = (amount: string) => ({
   scale,
   locale: amountLocale.value,
 });
-
-/** About as many letters as the bar of a narrow phone holds in its two lines; a longer name is written out here. */
-const BAR_LETTERS = 20;
-const fitsBar = (name: string) => name.length <= BAR_LETTERS;
 
 /** What a payment card is known by, on one line. */
 const cardLine = computed(() =>

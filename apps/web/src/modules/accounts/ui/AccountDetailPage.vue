@@ -69,7 +69,7 @@ import { useCurrencies } from '@/modules/currencies';
 import { todayIso, useRefreshRates } from '@/modules/rates';
 import { TransferSheet, useTransfers } from '@/modules/transfers';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { formatMonth, formatMonthIn, formatTime, type DateLocale } from '@/shared/dates/format';
@@ -108,7 +108,10 @@ const { accounts } = useAccounts();
 const account = computed(() => accounts.value.find((item) => item.id === id.value));
 const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 
-usePageTitle(() => account.value?.name ?? null);
+useRecordTitle(
+  () => account.value?.name,
+  () => t('accounts.detailTitle'),
+);
 /*
  * Editing was the first line of the menu, which is a long way round for the
  * one thing you open an account to change. It is the bar's action now; the

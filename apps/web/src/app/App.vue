@@ -57,7 +57,9 @@ useScreenFocus();
  */
 const bar = providePageBar();
 /* An account's name is the person's own text. Hidden, the tab is called by its route. */
-useDocumentTitle(() => (privacy.locked.value || privacy.hidden.value ? null : bar.title.value));
+useDocumentTitle(() =>
+  privacy.locked.value || privacy.hidden.value ? null : (bar.name.value ?? bar.title.value),
+);
 
 const bare = computed(() => Boolean(route.meta.public));
 </script>

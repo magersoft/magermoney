@@ -37,7 +37,7 @@ import {
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { useGoalProgress } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
@@ -81,7 +81,10 @@ const picking = ref(false);
 const confirmDelete = ref(false);
 const missing = computed(() => state.value === 'ready' && !goal.value);
 
-usePageTitle(() => goal.value?.name ?? t('goals.title'));
+useRecordTitle(
+  () => goal.value?.name,
+  () => t('goals.detailTitle'),
+);
 usePageAction(() => ({
   label: t('goals.edit'),
   icon: PencilIcon,
@@ -126,8 +129,11 @@ async function deleteGoal() {
 
 <template>
   <section class="flex flex-col gap-5 pb-8">
-    <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
-      {{ goal?.name ?? t('goals.title') }}
+    <h1
+      class="text-lg font-semibold tracking-[-0.01em] wrap-anywhere md:text-2xl"
+      :class="fitsBar(goal?.name ?? '') && 'sr-only md:not-sr-only'"
+    >
+      {{ goal?.name ?? t('goals.detailTitle') }}
     </h1>
 
     <div v-if="hasReadProblem(state)" data-testid="goal-error">

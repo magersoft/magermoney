@@ -28,7 +28,7 @@ import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
@@ -64,7 +64,10 @@ const { remove, isPending: removing } = useDeleteIncomeSource();
 const uiLocale = computed(() => locale.value as DateLocale);
 const source = computed(() => (dto.value ? toIncomeSource(dto.value, registry.value) : undefined));
 
-usePageTitle(() => dto.value?.name ?? null);
+useRecordTitle(
+  () => dto.value?.name,
+  () => t('income.detailTitle'),
+);
 /*
  * Writing down money that arrived is what this screen is opened for, so it is
  * the bar's action rather than the first of four buttons in a row. The three
@@ -121,7 +124,8 @@ async function del() {
       <div class="flex items-center gap-2">
         <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
         <h1
-          class="sr-only truncate text-2xl font-semibold tracking-[-0.01em] md:not-sr-only"
+          class="min-w-0 text-lg font-semibold tracking-[-0.01em] wrap-anywhere md:text-2xl"
+          :class="fitsBar(dto.name) && 'sr-only md:not-sr-only'"
           data-testid="source-title"
         >
           {{ dto.name }}

@@ -330,6 +330,7 @@
   },
   "goals": {
     "title": "Goals",
+    "detailTitle": "Goal",
     "add": "New goal",
     "achieved": "Reached",
     "remainingLabel": "Still to save",
@@ -395,6 +396,7 @@
   },
   "assets": {
     "title": "Assets",
+    "detailTitle": "Asset",
     "add": "New asset",
     "total": "Only what counts in “Total money”",
     "valuedOn": "Valued {date}",

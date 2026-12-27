@@ -1,3 +1,4 @@
+import ru from '../src/locales/ru.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
@@ -402,6 +403,30 @@ describe('AccountDetailPage', () => {
     await wrapper.get('[data-testid="account-edit"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.path).toBe(`/accounts/${ACCOUNT_ID}/edit`);
+    wrapper.unmount();
+  });
+
+  /* Named once, in one place: in the bar if it fits there, on the card if it does not. */
+  it.each([
+    ['Everyday', 'Everyday', true],
+    ['Savings for travel and repairs', ru.accounts.detailTitle, false],
+  ])('writes «%s» whole, in the bar or on the card', async (name, inBar, hidden) => {
+    const { wrapper } = await mountAt(
+      AccountDetailPage,
+      `/accounts/${ACCOUNT_ID}`,
+      apiOf((path) => {
+        if (path === '/accounts') return json([{ ...acc(ACCOUNT_ID, 'USD'), name }]);
+        if (path.startsWith(`/accounts/${ACCOUNT_ID}/balances`)) return json([]);
+        return undefined;
+      }),
+      {},
+      true,
+    );
+    await flushPromises();
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe(inBar);
+    const heading = wrapper.get('[data-testid="account-name"]');
+    expect(heading.text()).toBe(name);
+    expect(heading.classes().includes('sr-only')).toBe(hidden);
     wrapper.unmount();
   });
 
