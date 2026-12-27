@@ -29,6 +29,8 @@ function authenticator() {
     handle: 'original',
     algorithm: -7,
     wrongId: false,
+    inconsistentId: false,
+    missingAT: false,
     wrongKey: false,
     badDer: false,
   };
@@ -61,7 +63,7 @@ function authenticator() {
         signData: (data) => sign('sha256', data, privateKey),
       });
       const auth = Buffer.concat([
-        header(0x40),
+        header(input.missingAT ? 0 : 0x40),
         Buffer.alloc(16),
         Buffer.from([0, 32]),
         input.wrongId ? randomBytes(32) : Buffer.from(rawId),
@@ -70,7 +72,7 @@ function authenticator() {
       return {
         type: 'public-key',
         id,
-        rawId,
+        rawId: input.inconsistentId ? bytes(randomBytes(32)) : rawId,
         response: {
           clientDataJSON: bytes(client('webauthn.create', options.challenge)),
           getPublicKey: () => bytes(publicKey.export({ format: 'der', type: 'spki' })),
@@ -99,7 +101,7 @@ function authenticator() {
       return {
         type: 'public-key',
         id: encode(returned),
-        rawId: returned,
+        rawId: input.inconsistentId ? bytes(randomBytes(32)) : returned,
         response: {
           clientDataJSON: bytes(json),
           authenticatorData: bytes(auth),
@@ -284,23 +286,26 @@ const invalid = [
   ['no user verification', { flags: 1 }],
   ['invalid backup flags', { flags: 21 }],
   ['wrong credential', { wrongId: true }],
+  ['inconsistent rawId', { inconsistentId: true }],
 ] as const;
-
-it.each([...invalid, ['wrong algorithm', { algorithm: -257 }] as const])(
-  'refuses registration with %s',
-  async (_, override) => {
-    const { prepare, input, get, pin, record } = await setup();
-    const start = await prepare();
-    Object.assign(input, override);
-    expect(await start()).toEqual(err('rejected'));
-    expect(get).not.toHaveBeenCalled();
-    expect(record().revision).toBe(1);
-    success(await pin.unlock(code));
-  },
-);
 
 it.each([
   ...invalid,
+  ['missing AT', { missingAT: true }] as const,
+  ['wrong algorithm', { algorithm: -257 }] as const,
+])('refuses registration with %s', async (_, override) => {
+  const { prepare, input, get, pin, record } = await setup();
+  const start = await prepare();
+  Object.assign(input, override);
+  expect(await start()).toEqual(err('rejected'));
+  expect(get).not.toHaveBeenCalled();
+  expect(record().revision).toBe(1);
+  success(await pin.unlock(code));
+});
+
+it.each([
+  ...invalid,
+  ['unexpected AT', { flags: 69 }] as const,
   ['foreign handle', { handle: 'other' }] as const,
   ['invalid signature', { wrongKey: true }] as const,
   ['malformed DER', { badDer: true }] as const,
@@ -465,22 +470,28 @@ it('preserves the passkey on PIN rotation and drops both credentials when disabl
   expect(record().binding).toBeNull();
 });
 
-it('rejects a key change without a new revision on the final read', async () => {
-  const { passkeys, enroll, storage, privacy } = await setup();
-  await enroll();
-  const update = storage.update;
-  storage.update = async (owner, change) => {
-    await update(owner, change);
-    await update(owner, (raw) => {
-      const row = recordOf(owner, raw);
-      row.binding!.passkey!.rpId = 'other.test';
-      return row;
-    });
-  };
-  expect(await passkeys.unlock()).toEqual(err('unavailable'));
-  expect(privacy.failed.value).toBe(true);
-  expect(privacy.covered.value).toBe(true);
-});
+it.each(['rpId', 'publicKey', 'transports'] as const)(
+  'rejects changed %s without a new revision on the final read',
+  async (field) => {
+    const { passkeys, enroll, storage, privacy } = await setup();
+    await enroll();
+    const update = storage.update;
+    storage.update = async (owner, change) => {
+      await update(owner, change);
+      await update(owner, (raw) => {
+        const row = recordOf(owner, raw);
+        const key = row.binding!.passkey!;
+        if (field === 'transports') key.transports = ['internal'];
+        else if (field === 'publicKey') key.publicKey = 'A'.repeat(122);
+        else key.rpId = 'other.test';
+        return row;
+      });
+    };
+    expect(await passkeys.unlock()).toEqual(err('unavailable'));
+    expect(privacy.failed.value).toBe(true);
+    expect(privacy.covered.value).toBe(true);
+  },
+);
 
 // A focus event calls resume synchronously. Hold its IndexedDB read until after
 // the credential response so the race doesn't depend on machine speed.
@@ -683,3 +694,52 @@ it.each(['create', 'trial', 'unlock', 'change PIN'] as const)(
     expect(privacy.covered.value).toBe(true);
   },
 );
+
+it.each(['install', 'change PIN'] as const)(
+  'rechecks the session before committing %s',
+  async (operation) => {
+    const { enroll, passkeys, trial, read, privacy, record, pin } = await setup();
+    await enroll();
+    const confirm =
+      operation === 'install' ? await trial() : () => passkeys.changePin(other, other);
+    read.mockResolvedValue({ ...session, sessionId: 'replacement' });
+    expect(await confirm()).toEqual(err('stale'));
+    expect(privacy.covered.value).toBe(true);
+    expect(record().revision).toBe(2);
+    success(await pin.unlock(code));
+  },
+);
+
+it.each(['install', 'unlock'] as const)(
+  'rejects %s expiring inside the transaction',
+  async (operation) => {
+    const { storage, enroll, passkeys, trial, record, pin, privacy } = await setup();
+    await enroll();
+    expect(await pin.unlock(other)).toEqual(err('wrong'));
+    const confirm = operation === 'install' ? await trial() : passkeys.unlock;
+    const update = storage.update;
+    vi.spyOn(storage, 'update').mockImplementationOnce((owner, change) =>
+      update(owner, (raw) => {
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300_001);
+        return change(raw);
+      }),
+    );
+    expect(await confirm()).toEqual(err('stale'));
+    expect(privacy.covered.value).toBe(true);
+    expect(record().revision).toBe(2);
+    expect(record().binding!.failures).toBe(1);
+  },
+);
+
+it('does not offer a trial when the PIN confirmation expires during create', async () => {
+  const { prepare, create, record } = await setup();
+  const start = await prepare();
+  const original = create.getMockImplementation()!;
+  create.mockImplementationOnce(async (options) => {
+    const created = await original(options);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300_001);
+    return created;
+  });
+  expect(await start()).toEqual(err('stale'));
+  expect(record().revision).toBe(1);
+});
