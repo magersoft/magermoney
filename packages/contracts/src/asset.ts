@@ -27,17 +27,20 @@ export const AssetDtoSchema = z
   .openapi('Asset');
 export type AssetDto = z.infer<typeof AssetDtoSchema>;
 
+// No defaults in here: `.partial()` would inject them into an update.
 const assetFields = {
   name: z.string().trim().min(1).max(60),
   icon: MarkEmojiSchema.nullable().optional(),
   color: MarkColorSchema.nullable().optional(),
   currency: CurrencyCodeSchema,
-  countsInTotal: z.boolean().default(false),
+  countsInTotal: z.boolean(),
   acquiredOn: IsoDateSchema.nullable().optional(),
   purchasePrice: PositiveDecimalString.nullable().optional(),
 };
 
-export const AssetInputSchema = z.object(assetFields).openapi('AssetInput');
+export const AssetInputSchema = z
+  .object({ ...assetFields, countsInTotal: z.boolean().default(false) })
+  .openapi('AssetInput');
 export type AssetInput = z.infer<typeof AssetInputSchema>;
 export const UpdateAssetInputSchema = z
   .object({ ...assetFields, archivedAt: z.iso.datetime().nullable() })
