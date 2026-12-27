@@ -408,6 +408,17 @@ describe('a valuation, of which there is one a day', () => {
     expect(question().find('[data-testid="saved-before-open"]').exists()).toBe(true);
   });
 
+  it('says why another value for the same day is refused in a sheet opened anew', async () => {
+    await lost();
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    await settle();
+    await valued('valuation-value').setValue('20');
+    server.stop = () => json({ code: 'valuation_exists', message: '' }, 409);
+    await press();
+    expect(said(toast.error).at(-1)).toBe(ru.assets.valuationOneADay);
+  });
+
   it('writes one more for another day', async () => {
     await lost();
     await valued('valuation-date').setValue('2026-01-01');

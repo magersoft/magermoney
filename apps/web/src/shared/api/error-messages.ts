@@ -51,6 +51,7 @@ const KEY_BY_CODE: Record<string, string> = {
   CURRENCY_IN_USE: 'errors.currencyInUse',
   LAST_CURRENCY: 'errors.lastCurrency',
   snapshot_not_retakeable: 'errors.snapshotNotRetakeable',
+  valuation_exists: 'assets.valuationOneADay',
 };
 
 /** Refusals that say how one amount compares with another. */
