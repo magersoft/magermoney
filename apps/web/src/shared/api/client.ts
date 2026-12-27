@@ -6,7 +6,7 @@ import { tokenClaims } from './token-claims';
  * free of app config and of any module's subject matter.
  */
 
-import { ErrorDtoSchema } from '@magermoney/contracts';
+import { ErrorDtoSchema, type CurrencyUsage } from '@magermoney/contracts';
 
 export type GetToken = () => Promise<string | null>;
 
@@ -135,6 +135,8 @@ export class ApiError extends Error {
     message: string,
     /** The field of the request the refusal is about, when it is about one. */
     readonly field?: string,
+    /** The records still holding the currency a `CURRENCY_IN_USE` refusal is about. */
+    readonly usage?: CurrencyUsage,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -180,7 +182,13 @@ export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promis
   if (!res.ok) {
     const parsed = ErrorDtoSchema.safeParse(body);
     throw parsed.success
-      ? new ApiError(res.status, parsed.data.code, parsed.data.message, parsed.data.field)
+      ? new ApiError(
+          res.status,
+          parsed.data.code,
+          parsed.data.message,
+          parsed.data.field,
+          parsed.data.usage,
+        )
       : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
   }
 

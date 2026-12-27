@@ -15,6 +15,7 @@
 import { EllipsisIcon } from '@lucide/vue';
 import { useId } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { CurrencyUsage } from '@magermoney/contracts';
 import {
   Button,
   CurrencyIcon,
@@ -24,6 +25,7 @@ import {
   DropdownMenuTrigger,
   type CurrencyOption,
 } from '@magermoney/ui';
+import CurrencyRefusal from './CurrencyRefusal.vue';
 
 defineProps<{
   currency: CurrencyOption;
@@ -42,6 +44,8 @@ defineProps<{
   busy: boolean;
   /** Why the last attempt to take it off came to nothing. */
   refusal?: string;
+  /** The records that kept it, when they did. */
+  usage?: CurrencyUsage;
 }>();
 const emit = defineEmits<{
   toggle: [];
@@ -156,8 +160,6 @@ const item = 'min-h-11 px-3 text-base';
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
-    <p v-if="refusal" :id="refusalId" role="alert" class="text-negative px-3 pb-3 text-sm">
-      {{ refusal }}
-    </p>
+    <CurrencyRefusal v-if="refusal" :id="refusalId" :reason="refusal" :usage="usage" />
   </li>
 </template>

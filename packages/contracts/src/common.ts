@@ -1,5 +1,6 @@
 import { z } from '@hono/zod-openapi';
 import { MARK_COLORS, isMarkEmoji } from '@magermoney/domain';
+import { CurrencyUsageSchema } from './currency-usage.js';
 export const DecimalString = z
   .string()
   .regex(/^-?\d+(\.\d+)?$/)
@@ -20,6 +21,8 @@ export const ErrorDtoSchema = z
     message: z.string(),
     /** The field of the body the refusal is about, when it is about one. */
     field: z.string().optional(),
+    /** With `CURRENCY_IN_USE`: the records that still hold the currency. */
+    usage: CurrencyUsageSchema.optional(),
   })
   .openapi('Error');
 export type ErrorDto = z.infer<typeof ErrorDtoSchema>;
