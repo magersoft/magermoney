@@ -25,8 +25,9 @@ const emit = defineEmits<{ action: [] }>();
     <Button
       type="button"
       class="mt-4 min-h-9 pointer-coarse:min-h-11"
-      :disabled="pending"
-      @click="emit('action')"
+      :aria-disabled="pending || undefined"
+      :aria-busy="pending || undefined"
+      @click="!pending && emit('action')"
     >
       {{ actionLabel }}
     </Button>

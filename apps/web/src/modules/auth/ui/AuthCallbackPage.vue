@@ -15,15 +15,12 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-const error = ref<string | null>(null);
-
-const detail = ref<string | null>(null);
+const failed = ref(false);
 
 onMounted(async () => {
   const result = await exchangeCallback(new URL(location.href));
   if (result.isErr()) {
-    error.value = result.error;
-    detail.value = result.error;
+    failed.value = true;
     return;
   }
   await router.replace(safeRedirect(route.query.redirect) ?? '/');
@@ -32,19 +29,12 @@ onMounted(async () => {
 
 <template>
   <div class="mx-auto flex w-full max-w-sm flex-col justify-center py-16">
-    <template v-if="error">
+    <template v-if="failed">
       <h1 class="text-2xl font-semibold tracking-[-0.01em]">
         {{ t('auth.callback.failedTitle') }}
       </h1>
       <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
         {{ t('auth.callback.failedBody') }}
-      </p>
-      <p
-        v-if="detail"
-        class="mt-3 font-mono text-xs text-muted-foreground"
-        data-testid="callback-error"
-      >
-        {{ detail }}
       </p>
       <Button type="button" class="mt-6 h-11 w-full" @click="router.replace({ name: 'sign-in' })">
         {{ t('auth.callback.retry') }}

@@ -11,6 +11,10 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { ratesKey } from '@/modules/rates';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
 import { useRoute, useRouter } from 'vue-router';
 import {
   AlertDialog,
@@ -23,19 +27,18 @@ import {
   AlertDialogTitle,
   AmountLockup,
   Button,
-  RouteError,
   RowGroup,
   Skeleton,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
-import { useAccounts, useUpdateAccount } from '@/modules/accounts';
+import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { useGoalProgress } from '../application/use-goal-progress';
-import { useGoals } from '../application/use-goals';
+import { GOALS_KEY, useGoals } from '../application/use-goals';
 import GoalCard from './GoalCard.vue';
 import LinkAccountSheet from './LinkAccountSheet.vue';
 
@@ -43,21 +46,38 @@ const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
+const currencies = useCurrencies();
+const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale;
 const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
 const id = computed(() => String(route.params.id));
-const { goals, isLoading, isError, refetch } = useGoals();
+const { goals } = useGoals();
+const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const goal = computed(() => goals.value.find((g) => g.id === id.value));
 const { progress } = useGoalProgress(goal);
+const {
+  state: ratesState,
+  retry: retryRates,
+  retrying: ratesRetrying,
+} = useReadRegion({
+  keys: () => [ratesKey(), CURRENCIES_KEY],
+});
 const accounts = useAccounts();
+const {
+  state: fundingState,
+  retry: retryFunding,
+  retrying: fundingRetrying,
+} = useReadRegion({
+  keys: () => [ACCOUNTS_KEY],
+});
 const { update } = useUpdateAccount();
 const { archive, isPending: deleting } = useArchiveGoal();
 
 const linked = computed(() => accounts.accounts.value.filter((a) => a.goalId === id.value));
 const picking = ref(false);
 const confirmDelete = ref(false);
-const missing = computed(() => !isLoading.value && !isError.value && !goal.value);
+const missing = computed(() => state.value === 'ready' && !goal.value);
 
 usePageTitle(() => goal.value?.name ?? t('goals.title'));
 usePageAction(() => ({
@@ -106,22 +126,35 @@ async function deleteGoal() {
       {{ goal?.name ?? t('goals.title') }}
     </h1>
 
-    <div v-if="isError" data-testid="goal-error">
-      <RouteError
+    <div v-if="hasReadProblem(state)" data-testid="goal-error">
+      <ReadProblem
+        :state="state"
         :title="t('goals.error.title')"
-        :action-label="t('goals.error.retry')"
-        @retry="refetch"
+        :pending="retrying"
+        @retry="retry"
       />
     </div>
 
-    <Skeleton v-else-if="isLoading" class="h-48 w-full rounded-xl" />
+    <Skeleton v-else-if="state === 'loading'" class="h-48 w-full rounded-xl" />
 
     <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="goal-missing">
       {{ t('goals.form.missing') }}
     </p>
 
     <template v-else-if="goal">
-      <GoalCard :goal="goal" :progress="progress" :linked="linked" />
+      <GoalCard
+        :goal="goal"
+        :progress="progress"
+        :linked="linked"
+        :progress-unavailable="hasReadProblem(ratesState) || hasReadProblem(fundingState)"
+      />
+      <ReadProblem
+        v-if="hasReadProblem(ratesState) && !hasReadProblem(fundingState)"
+        :state="ratesState"
+        :title="t('goals.progressFailed')"
+        :pending="ratesRetrying"
+        @retry="retryRates"
+      />
 
       <p
         v-if="goal.targetDate"
@@ -136,8 +169,16 @@ async function deleteGoal() {
           {{ t('goals.funding') }}
         </h2>
 
+        <ReadProblem
+          v-if="hasReadProblem(fundingState)"
+          :state="fundingState"
+          :title="t('accounts.error.title')"
+          :pending="fundingRetrying"
+          @retry="retryFunding"
+        />
+        <Skeleton v-else-if="fundingState === 'loading'" class="h-12 w-full" />
         <p
-          v-if="linked.length === 0"
+          v-else-if="linked.length === 0"
           class="text-muted-foreground px-1 text-sm"
           data-testid="goal-no-accounts"
         >
@@ -155,7 +196,7 @@ async function deleteGoal() {
                 <AmountLockup
                   :amount="a.balance ?? '0'"
                   :code="a.currency"
-                  :scale="2"
+                  :scale="scaleOf(a.currency)"
                   :locale="amountLocale"
                   class="text-sm"
                 />

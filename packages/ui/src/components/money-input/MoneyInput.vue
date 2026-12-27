@@ -2,10 +2,10 @@
 /**
  * An amount field. Shows the number the way the locale writes it, emits the
  * exact decimal string, and never lets a float in between. Invalid text stays
- * in the field, marked invalid, and the last good value stays emitted — so a
- * half-typed number never becomes a wrong balance.
+ * in the field. Forms can block submission via invalid-change while the
+ * last valid value in v-model no longer represents the draft.
  */
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { cn } from '../../lib/utils';
 import { formatAmountInput, parseAmountInput } from './parse';
 
@@ -13,37 +13,62 @@ const props = withDefaults(
   defineProps<{
     modelValue: string;
     scale: number;
+    currency?: string;
     locale: 'ru' | 'en';
     allowNegative?: boolean;
     class?: string;
   }>(),
-  { allowNegative: false, class: '' },
+  { currency: undefined, allowNegative: false, class: '' },
 );
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  'invalid-change': [invalid: boolean];
+}>();
 
-const text = ref(formatAmountInput(props.modelValue, props.locale));
-const invalid = ref(false);
+// Only parse user text or the exact model. Group separators in the formatted
+// display (especially English commas) are not decimal input.
+const draft = ref<string | null>(null);
+const text = computed(() => draft.value ?? formatAmountInput(props.modelValue, props.locale));
+const parsed = computed(() =>
+  parseAmountInput(draft.value ?? props.modelValue, props.scale, props.allowNegative),
+);
+// Old records can contain finer fractions. Only a new draft or a currency
+// switch needs validation, even when two currencies share the same scale.
+const edited = ref(false);
+const invalid = computed(() => edited.value && parsed.value === null);
+watch(invalid, (value) => emit('invalid-change', value), { immediate: true });
 
 watch(
+  () => props.currency ?? props.scale,
+  (_, before) => {
+    // An empty code means the form is still loading its account.
+    if (before !== '') edited.value = true;
+  },
+);
+watch(
   () => props.modelValue,
-  (v) => {
-    if (parseAmountInput(text.value, props.scale, props.allowNegative) !== v) {
-      text.value = formatAmountInput(v, props.locale);
-      invalid.value = false;
-    }
+  (value) => {
+    if (draft.value !== null && parsed.value === value) return;
+    draft.value = null;
+    edited.value = false;
+  },
+);
+watch(
+  () => props.scale,
+  () => {
+    if (draft.value !== null && parsed.value !== null && parsed.value !== props.modelValue)
+      emit('update:modelValue', parsed.value);
   },
 );
 
 function onInput(e: Event) {
-  const raw = (e.target as HTMLInputElement).value;
-  text.value = raw;
-  const parsed = parseAmountInput(raw, props.scale, props.allowNegative);
-  invalid.value = parsed === null;
-  if (parsed !== null) emit('update:modelValue', parsed);
+  edited.value = true;
+  draft.value = (e.target as HTMLInputElement).value;
+  if (parsed.value !== null) emit('update:modelValue', parsed.value);
 }
 
 function onBlur() {
-  if (!invalid.value) text.value = formatAmountInput(props.modelValue, props.locale);
+  if (!invalid.value) draft.value = null;
 }
 </script>
 

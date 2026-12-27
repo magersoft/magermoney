@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /** One account: what it is on the left, what it holds on the right, in its own currency first. */
 import { useI18n } from 'vue-i18n';
+import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
 import type { Account } from '@magermoney/domain';
 import { CurrencyIcon } from '@magermoney/ui';
-import { MoneyText } from '@/modules/rates';
+import { MoneyText, useDisplayCurrency } from '@/modules/rates';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 
 const { account } = defineProps<{ account: Account }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const { current } = useDisplayCurrency();
 </script>
 
 <template>
@@ -32,10 +34,11 @@ const { t } = useI18n();
       </span>
     </span>
     <span class="text-right">
-      <span class="block font-mono text-[15px] tabular-nums"
-        >{{ account.balance.round().toString() }} {{ account.balance.currency.code }}</span
-      >
+      <span class="block font-mono text-[15px] tabular-nums">{{
+        formatOwnMoney(account.balance, locale as MoneyLocale)
+      }}</span>
       <MoneyText
+        v-if="account.balance.currency.code !== current"
         class="text-xs text-muted-foreground"
         :amount="account.balance.toString()"
         :currency="account.balance.currency.code"

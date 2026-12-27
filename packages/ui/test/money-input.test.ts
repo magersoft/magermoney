@@ -21,6 +21,12 @@ describe('parseAmountInput', () => {
     expect(parseAmountInput('-5', 2, false)).toBeNull();
     expect(parseAmountInput('-5', 2, true)).toBe('-5');
   });
+  it('ignores only zeros beyond the allowed decimal places', () => {
+    expect(parseAmountInput('0,123456780', 8, false)).toBe('0.12345678');
+    expect(parseAmountInput('12.3000', 2, false)).toBe('12.30');
+    expect(parseAmountInput('12.00', 0, false)).toBe('12');
+    expect(parseAmountInput('12.0010', 2, false)).toBeNull();
+  });
   it('treats a leading-dot fraction as zero point something', () => {
     expect(parseAmountInput('.5', 2, false)).toBe('0.5');
     expect(parseAmountInput(',5', 2, false)).toBe('0.5');
@@ -41,6 +47,47 @@ describe('MoneyInput', () => {
     await input.setValue('1,2,3');
     expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['1250.5']);
     expect(input.attributes('aria-invalid')).toBe('true');
+  });
+  it('preserves an open draft and emits no change on switching languages', async () => {
+    const w = mount(MoneyInput, { props: { modelValue: '', scale: 8, locale: 'ru' } });
+    const input = w.get('input');
+    await input.setValue('0,00000001');
+    await w.setProps({ modelValue: '0.00000001' });
+    await w.setProps({ locale: 'en' });
+    expect(input.element.value).toBe('0,00000001');
+    await input.trigger('blur');
+    expect(input.element.value).toBe('0.00000001');
+    expect(w.emitted('update:modelValue')).toEqual([['0.00000001']]);
+  });
+  it('trusts amounts loaded after mount until the user edits them', async () => {
+    const w = mount(MoneyInput, { props: { modelValue: '', scale: 2, locale: 'ru' } });
+    await w.setProps({ modelValue: '12.3456' });
+    const input = w.get('input');
+    expect(input.attributes('aria-invalid')).toBeUndefined();
+    await input.setValue('12,3457');
+    expect(input.attributes('aria-invalid')).toBe('true');
+    expect(w.emitted('update:modelValue')).toBeUndefined();
+    await w.setProps({ modelValue: '17.3456' });
+    expect(input.attributes('aria-invalid')).toBeUndefined();
+    expect(input.element.value).toBe('17,3456');
+  });
+  it('rechecks the typed draft on a currency switch without requiring another keystroke', async () => {
+    const w = mount(MoneyInput, { props: { modelValue: '', scale: 2, locale: 'ru' } });
+    const input = w.get('input');
+    await input.setValue('0,00000001');
+    expect(w.emitted('invalid-change')?.at(-1)).toEqual([true]);
+    await w.setProps({ scale: 8 });
+    expect(w.emitted('invalid-change')?.at(-1)).toEqual([false]);
+    expect(w.emitted('update:modelValue')).toEqual([['0.00000001']]);
+    expect(input.element.value).toBe('0,00000001');
+  });
+  it('rechecks the exact stored value, never the English grouping commas', async () => {
+    const w = mount(MoneyInput, { props: { modelValue: '1234.567', scale: 8, locale: 'en' } });
+    await w.setProps({ scale: 2 });
+    expect(w.get('input').attributes('aria-invalid')).toBe('true');
+    await w.setProps({ scale: 3 });
+    expect(w.get('input').attributes('aria-invalid')).toBeUndefined();
+    expect(w.emitted('update:modelValue')).toBeUndefined();
   });
   it('uses the decimal keyboard', () => {
     const w = mount(MoneyInput, { props: { modelValue: '', scale: 2, locale: 'en' } });

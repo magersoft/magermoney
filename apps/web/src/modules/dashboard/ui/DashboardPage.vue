@@ -24,7 +24,7 @@ import TotalBalanceBlock from './TotalBalanceBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, state, rateDate, reminder } = useDashboard();
+const { model, state, rateDate, reminder, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
@@ -40,8 +40,6 @@ const { refresh, isPending: refreshing } = useScreenRefresh(refreshRates);
 async function refreshHome() {
   if (!(await refresh())) toast(t('rates.refreshFailed'));
 }
-/* Another try reloads everything on screen, the lists under home's own included. */
-const { refresh: retry } = useScreenRefresh();
 </script>
 
 <template>
@@ -57,7 +55,8 @@ const { refresh: retry } = useScreenRefresh();
       <div v-if="state === 'failed'" data-testid="dash-error">
         <RouteError
           :title="t('dashboard.error.title')"
-          :action-label="t('dashboard.error.retry')"
+          :action-label="t(retrying ? 'readState.retrying' : 'dashboard.error.retry')"
+          :pending="retrying"
           @retry="retry"
         />
       </div>
@@ -66,7 +65,8 @@ const { refresh: retry } = useScreenRefresh();
         <ScreenNotice
           :title="t('dashboard.offline.title')"
           :body="t('dashboard.offline.body')"
-          :action-label="t('dashboard.offline.retry')"
+          :action-label="t(retrying ? 'readState.retrying' : 'dashboard.offline.retry')"
+          :pending="retrying"
           @action="retry"
         />
       </div>

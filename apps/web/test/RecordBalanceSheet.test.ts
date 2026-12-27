@@ -193,6 +193,21 @@ describe('RecordBalanceSheet', () => {
     w.unmount();
   });
 
+  it('edits the note without sending the legacy balance', async () => {
+    const fetch = api(() => json(entry));
+    const w = mountSheet(fetch, { entry: { ...entry, amount: '12.3456' } });
+    try {
+      await flushPromises();
+      await body().get('[data-testid="balance-note"] input').setValue('Updated');
+      await confirm().trigger('click');
+      await flushPromises();
+      const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ note: 'Updated' });
+    } finally {
+      w.unmount();
+    }
+  });
+
   it('edits the latest entry in the same sheet, with a way to delete it', async () => {
     const w = mountSheet(api());
     await flushPromises();

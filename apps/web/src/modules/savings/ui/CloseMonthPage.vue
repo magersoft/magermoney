@@ -21,6 +21,8 @@
  */
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { Motion } from 'motion-v';
 import {
@@ -31,14 +33,15 @@ import {
   type Snapshot,
   type YearMonth,
 } from '@magermoney/domain';
-import { Button, RouteError, Skeleton, fadeUp, useToast } from '@magermoney/ui';
-import { useAccounts } from '@/modules/accounts';
+import { Button, Skeleton, fadeUp, useToast } from '@magermoney/ui';
+import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { todayIso } from '@/modules/rates';
 import {
   useClosableMonth,
   useCloseMonth,
   useClosePreview,
   useRetake,
+  SNAPSHOTS_KEY,
   useSnapshots,
 } from '@/modules/snapshots';
 import { ApiError } from '@/shared/api/client';
@@ -88,17 +91,38 @@ const month = computed(
   () => pinned.value ?? (retakeId.value ? (retaking.value?.month ?? null) : closable.value),
 );
 const preview = useClosePreview(month);
+const {
+  state: snapshotsState,
+  retry: snapshotsRetry,
+  retrying: snapshotsRetrying,
+} = useReadRegion({ keys: () => [SNAPSHOTS_KEY] });
+const {
+  state: accountsState,
+  retry: accountsRetry,
+  retrying: accountsRetrying,
+} = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
+const {
+  state: previewState,
+  retry: previewRetry,
+  retrying: previewRetrying,
+} = useReadRegion({
+  ready: () => preview.preview.value !== null,
+  failed: () => preview.isError.value,
+});
 
 /** The month a close was refused for because it is already closed. Kept across the refetch that follows. */
 const taken = shallowRef<YearMonth | null>(null);
 
-type View = 'error' | 'loading' | 'taken' | 'not-retakeable' | 'nothing' | 'flow';
+type View = 'error' | 'loading' | 'taken' | 'not-retakeable' | 'nothing' | 'first-account' | 'flow';
 const view = computed((): View => {
   if (taken.value) return 'taken';
   if (pinned.value) return 'flow';
-  if (snapshots.isError.value) return 'error';
-  if (!snapshots.isLoaded.value) return 'loading';
+  if (hasReadProblem(snapshotsState.value)) return 'error';
+  if (snapshotsState.value === 'loading') return 'loading';
   if (retakeId.value) return retaking.value ? 'flow' : 'not-retakeable';
+  if (accounts.isLoaded.value && accounts.accounts.value.length === 0) {
+    return 'first-account';
+  }
   return closable.value ? 'flow' : 'nothing';
 });
 
@@ -229,10 +253,12 @@ watch(step, async () => {
     </h1>
 
     <div v-if="view === 'error'" data-testid="close-error">
-      <RouteError
+      <ReadProblem
+        :state="snapshotsState"
         :title="t('close.error.title')"
+        :pending="snapshotsRetrying"
         :action-label="t('close.error.retry')"
-        @retry="snapshots.refetch"
+        @retry="snapshotsRetry"
       />
     </div>
 
@@ -256,6 +282,20 @@ watch(step, async () => {
       <Button as-child class="mt-2 min-h-11 rounded-xl px-4">
         <RouterLink :to="RESULTS">
           {{ t('close.toResults') }}
+        </RouterLink>
+      </Button>
+    </div>
+
+    <div
+      v-else-if="view === 'first-account'"
+      class="mt-6 flex flex-col items-center gap-2 text-center"
+    >
+      <p class="max-w-xs text-sm text-balance text-muted-foreground">
+        {{ t('readState.firstAccountClose') }}
+      </p>
+      <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
+        <RouterLink :to="{ name: 'account-new' }">
+          {{ t('readState.firstAccountAction') }}
         </RouterLink>
       </Button>
     </div>
@@ -288,17 +328,16 @@ watch(step, async () => {
 
         <template v-if="step === 'balances'">
           <!-- Accounts that did not come are not "no accounts": that would send the person to add one. -->
-          <div
-            v-if="accounts.isError.value && !accounts.isLoaded.value"
-            data-testid="close-accounts-error"
-          >
-            <RouteError
+          <div v-if="hasReadProblem(accountsState)" data-testid="close-accounts-error">
+            <ReadProblem
+              :state="accountsState"
               :title="t('close.error.title')"
+              :pending="accountsRetrying"
               :action-label="t('close.error.retry')"
-              @retry="accounts.refetch"
+              @retry="accountsRetry"
             />
           </div>
-          <template v-else-if="!accounts.isLoaded.value">
+          <template v-else-if="accountsState === 'loading'">
             <Skeleton class="h-40 w-full rounded-xl" />
             <p v-if="!online" role="status" class="px-1 text-sm text-muted-foreground">
               {{ t('close.balances.waiting') }}
@@ -314,11 +353,13 @@ watch(step, async () => {
         </template>
 
         <template v-else>
-          <div v-if="preview.isError.value" data-testid="close-preview-error">
-            <RouteError
+          <div v-if="hasReadProblem(previewState)" data-testid="close-preview-error">
+            <ReadProblem
+              :state="previewState"
               :title="t('close.error.title')"
+              :pending="previewRetrying"
               :action-label="t('close.error.retry')"
-              @retry="preview.refetch"
+              @retry="previewRetry"
             />
           </div>
           <CloseResultStep

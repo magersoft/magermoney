@@ -6,7 +6,7 @@
  */
 import { Button } from '../ui/button';
 
-defineProps<{ title: string; actionLabel: string }>();
+const props = defineProps<{ title: string; actionLabel: string; pending?: boolean }>();
 const emit = defineEmits<{ retry: [] }>();
 </script>
 
@@ -19,7 +19,9 @@ const emit = defineEmits<{ retry: [] }>();
       type="button"
       class="mt-4 min-h-9 pointer-coarse:min-h-11"
       data-testid="route-reload"
-      @click="emit('retry')"
+      :aria-busy="pending || undefined"
+      :aria-disabled="pending || undefined"
+      @click="!props.pending && emit('retry')"
     >
       {{ actionLabel }}
     </Button>

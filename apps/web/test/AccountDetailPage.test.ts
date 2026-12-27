@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
-import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -82,6 +82,26 @@ const journal = [
   entry(OLDER, '1000', day(5)),
   entry('11111111-1111-4111-8111-111111111111', '900', day(18, 1)),
 ];
+
+it('keeps all wallet digits on the account screen', async () => {
+  const { wrapper } = await mountAt(
+    AccountDetailPage,
+    `/accounts/${ACCOUNT_ID}`,
+    apiOf((path) => {
+      if (path === '/me/currencies')
+        return json([
+          cur('EUR'),
+          { ...cur('BTC'), kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+        ]);
+      if (path === '/accounts') return json([acc(ACCOUNT_ID, 'BTC', { balance: '0.18450001' })]);
+    }),
+  );
+  await flushPromises();
+  expect(wrapper.get('[data-testid="account-card"] [data-slot="amount-fraction"]').text()).toBe(
+    ',18450001',
+  );
+  wrapper.unmount();
+});
 
 describe('AccountDetailPage', () => {
   it('reads the month as movements grouped by the day they fell on', async () => {

@@ -30,6 +30,7 @@ export interface AmountLockupOptions {
 }
 
 export interface AmountLockupParts {
+  locale: AmountLocale;
   /** `''`, `'−'` (U+2212) or `'+'` — never the hyphen `Intl` would produce. */
   sign: string;
   /** What stands before the number: the symbol, or the code when there is none. */
@@ -38,7 +39,7 @@ export interface AmountLockupParts {
   integer: string;
   /** Decimal separator included — it is set small along with the digits. */
   fraction: string | null;
-  /** The trailing code, only when asked for and not already leading. */
+  /** Qualifies a shared symbol, never repeated when the code already leads. */
   code: string | null;
 }
 
@@ -54,13 +55,21 @@ function intlLocale(locale: AmountLocale): string {
  * four-letter one), which is exactly the case the lockup renders in mono caps.
  */
 export function resolveCurrencySymbol(code: string, locale: AmountLocale = 'en'): string | null {
+  return currencySymbol(code, locale, 'narrowSymbol');
+}
+
+function currencySymbol(
+  code: string,
+  locale: AmountLocale,
+  display: 'symbol' | 'narrowSymbol',
+): string | null {
   const upper = code.toUpperCase();
   if (!/^[A-Z]{3}$/.test(upper)) return null;
   try {
     const symbol = new Intl.NumberFormat(intlLocale(locale), {
       style: 'currency',
       currency: upper,
-      currencyDisplay: 'narrowSymbol',
+      currencyDisplay: display,
     })
       .formatToParts(0)
       .find((part) => part.type === 'currency')?.value;
@@ -78,21 +87,14 @@ export function formatAmountLockup(
   const locale = options.locale ?? 'en';
   const scale = options.scale ?? 2;
 
-  const negative = /^-/.test(amount);
-  const magnitude = amount.replace(/^[+-]/, '').trim();
-  // `-0.00` is not a negative balance, it is zero written down oddly.
-  const zero = !/[1-9]/.test(magnitude);
-
+  // The domain rounds ties away from zero (Money.round). Intl's halfExpand
+  // does the same on the exact decimal string, including a carry into a group.
   const formatter = new Intl.NumberFormat(intlLocale(locale), {
     minimumFractionDigits: Math.min(2, scale),
     maximumFractionDigits: scale,
+    roundingMode: 'halfExpand',
   });
-  // `Intl` v3 formats a decimal string exactly; a malformed one still has to
-  // render something, so the fallback is the number it parses to.
-  const parts = /^\d*\.?\d*$/.test(magnitude)
-    ? formatter.formatToParts(magnitude as unknown as number)
-    : formatter.formatToParts(Number(magnitude));
-
+  const parts = formatter.formatToParts(amount as Intl.StringNumericLiteral);
   let integer = '';
   let fraction = '';
   for (const part of parts) {
@@ -106,18 +108,31 @@ export function formatAmountLockup(
     ? { kind: 'symbol', text: symbol }
     : { kind: 'code', text: code };
 
+  // A change smaller than the last displayed digit has no sign or colour.
+  const zero = !/[1-9]/.test(integer + fraction);
+  const negative = parts.some((part) => part.type === 'minusSign');
+  // Where Intl normally qualifies the symbol (CA$ vs $), keep the compact
+  // glyph but qualify it with the code. A caller can mark both sides of a pair.
+  // For kr, the standard form is the code itself (no symbol).
+  const showCode =
+    options.showCode ||
+    (options.symbol === undefined && symbol && currencySymbol(code, locale, 'symbol') !== symbol);
   return {
+    locale,
     sign: zero ? '' : negative ? MINUS : options.signed ? '+' : '',
     lead,
     integer,
     fraction: fraction || null,
-    code: options.showCode && lead.kind === 'symbol' ? code : null,
+    code: showCode && lead.kind === 'symbol' ? code : null,
   };
 }
 
-/** The same amount as one string — what a screen reader is given to read. */
+// The visual lockup leads with the symbol. Russian speech and running text put it after the digits.
 export function plainAmount(parts: AmountLockupParts): string {
   const lead = parts.lead.kind === 'symbol' ? parts.lead.text : `${parts.lead.text} `;
   const tail = parts.code ? ` ${parts.code}` : '';
+  if (parts.locale === 'ru') {
+    return `${parts.sign}${parts.integer}${parts.fraction ?? ''} ${parts.lead.text}${tail}`;
+  }
   return `${parts.sign}${lead}${parts.integer}${parts.fraction ?? ''}${tail}`;
 }

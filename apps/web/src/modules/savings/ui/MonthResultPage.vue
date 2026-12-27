@@ -36,7 +36,7 @@ import {
 } from '@/shared/dates/format';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
-import { useScreenState } from '@/shared/query/screen-state';
+import { useReadRegion } from '@/shared/query/screen-state';
 import MonthBreakdown from './MonthBreakdown.vue';
 
 const route = useRoute();
@@ -47,10 +47,13 @@ const today = todayIso();
 
 const month = computed(() => parseMonthKey(String(route.params.month)));
 const snapshots = useSnapshots();
-const { results, isReady, isError, refetch, unpriced, left } = useMonthResults();
+const { results, isReady, isError, unpriced, left } = useMonthResults();
 const { current: displayCode } = useDisplayCurrency();
 /* Offline on a new day the months are saved but their receipts are not: that waits, it did not fail. */
-const state = useScreenState({ ready: () => isReady.value, failed: () => isError.value });
+const { state, retry, retrying } = useReadRegion({
+  ready: () => isReady.value,
+  failed: () => isError.value,
+});
 
 const index = computed(() => {
   const m = month.value;
@@ -126,8 +129,9 @@ usePageAction(() => {
     <div v-if="state === 'failed'" data-testid="month-error">
       <RouteError
         :title="t('results.error.title')"
-        :action-label="t('results.error.retry')"
-        @retry="refetch"
+        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :pending="retrying"
+        @retry="retry"
       />
     </div>
 
@@ -135,8 +139,9 @@ usePageAction(() => {
       <ScreenNotice
         :title="t('results.offline.title')"
         :body="t('results.offline.body')"
-        :action-label="t('results.error.retry')"
-        @action="refetch"
+        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :pending="retrying"
+        @action="retry"
       />
     </div>
 
