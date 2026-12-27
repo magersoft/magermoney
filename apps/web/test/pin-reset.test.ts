@@ -612,17 +612,36 @@ it('a failed retry does not prolong the sign-in', async () => {
   expect(row().binding).not.toBeNull();
 });
 
-it('a write that waited past the limit removes nothing', async () => {
-  const { here, row, storage } = await stuck();
-  const read = storage.get;
-  storage.get = async (key) => {
-    const raw = await read(key);
-    clocks(minutes(6));
-    return raw;
-  };
+it.each(['reading the request', 'removing the lock'])(
+  'a retry that waited past the limit while %s removes nothing',
+  async (step) => {
+    const { here, row, storage } = await stuck();
+    const { get, update } = storage;
+    if (step === 'reading the request')
+      storage.get = async (key) => {
+        const raw = await get(key);
+        clocks(minutes(6));
+        return raw;
+      };
+    else
+      storage.update = async (key, change) => {
+        if (key === owner) clocks(minutes(6));
+        return update(key, change);
+      };
+    await here.reset.retry();
+    expect(here.reset.state.value).toBe('expired');
+    expect(row().binding).not.toBeNull();
+  },
+);
+
+it.each(['expired', 'rejected'])('the old PIN ends the story of a reset that %s', async (end) => {
+  const { here, rows } = await stuck();
+  if (end === 'expired') clocks(minutes(6));
+  else rows.set('pin-reset', undefined);
   await here.reset.retry();
-  expect(here.reset.state.value).toBe('expired');
-  expect(row().binding).not.toBeNull();
+  expect(here.reset.state.value).toBe(end);
+  expect(await here.pin.unlock(code)).toEqual(ok(undefined));
+  expect(here.reset.state.value).toBeNull();
 });
 
 /** The session as the SDK keeps it on the device. */
@@ -720,6 +739,11 @@ it.each([
     true,
   ],
   ['a broken verifier', (r: Record<string, unknown>) => ({ ...r, binding: { pin: 1 } }), false],
+  [
+    'a broken verifier with nothing ever hidden',
+    (r: Record<string, unknown>) => ({ ...r, hideGeneration: 0, binding: { pin: 1 } }),
+    false,
+  ],
 ])('after a reset of %s the eye and the setting agree in every tab', async (_name, raw, hidden) => {
   for (const missed of [false, true]) {
     let shown: unknown;
@@ -760,3 +784,42 @@ it.each([
     expect(d.row().hidden).toBe(hidden);
   }
 });
+
+it.each([
+  ['a lost count', 'x'],
+  ['a count that cannot grow', Number.MAX_SAFE_INTEGER],
+])(
+  'a tab that slept through the reset of %s and the next hide keeps amounts hidden',
+  async (_name, count) => {
+    const d = await locked();
+    const sleeper = d.tab();
+    await d.session('before');
+    await vi.waitFor(() => expect(sleeper.privacy.enabled.value).toBe(true));
+    expect(await sleeper.pin.unlock(code)).toEqual(ok(undefined));
+    for (const value of [true, false]) expect(await sleeper.privacy.saveMask(value)).toBe(true);
+    d.rows.set(owner, { ...d.row(), hideGeneration: count, binding: { pin: 1 } });
+    await d.here.privacy.resume();
+    // Neither the end of the session nor any message reaches it.
+    d.here.provider.signOut.mockImplementationOnce(async () => {
+      d.here.auth.follow(null, null);
+      return { error: null };
+    });
+    const deaf = vi.spyOn(sleeper.privacy, 'receive').mockImplementation(() => undefined);
+    const id = await forgot(d.here);
+    d.here.auth.follow({ id: owner }, 'after');
+    await d.here.reset.settle(id, signedIn());
+    expect(d.here.reset.state.value).toBe('done');
+    await vi.waitFor(() => expect(d.here.privacy.covered.value).toBe(false));
+    // Nobody can tell what the sleeper has seen, so the repair itself hides.
+    expect(d.row().hidden).toBe(true);
+    expect(await d.here.privacy.saveMask(false)).toBe(true);
+    expect(await d.here.privacy.saveMask(true)).toBe(true);
+    deaf.mockRestore();
+
+    sleeper.privacy.background();
+    await sleeper.privacy.resume();
+    await vi.waitFor(() => expect(sleeper.privacy.covered.value).toBe(false));
+    expect(mask(sleeper)).toEqual({ eye: true, setting: true, onlyHere: false });
+    expect(sleeper.privacy.masked.value).toBe(true);
+  },
+);

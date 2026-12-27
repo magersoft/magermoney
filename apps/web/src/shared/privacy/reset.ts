@@ -46,11 +46,13 @@ export async function resetBinding(
     // Open tabs may know a higher revision than a damaged row still holds.
     // Revisions grow by one, so the clock is above all of them.
     revision = Math.max(Date.now(), known(expected), known(row?.revision)) + 1;
-    const hidden = row?.hidden !== false;
+    // Without the count of hides an open tab would take the next one for an old one.
+    const counted = known(row?.hideGeneration) || row?.hideGeneration === 0;
+    const hidden = row?.hidden !== false || !counted;
     // A damaged row may hide amounts that nobody hid, or hold an old count. An open
     // tab obeys only a count it has not seen, or its eye would contradict the setting.
-    const counted = found !== null || !hidden;
-    const hideGeneration = counted ? known(row?.hideGeneration) : revision;
+    const anew = hidden && (found === null || !counted);
+    const hideGeneration = anew ? revision : known(row?.hideGeneration);
     return { version: 1, owner, hidden, hideGeneration, revision, binding: null };
   });
   return revision;

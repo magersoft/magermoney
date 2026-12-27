@@ -85,7 +85,10 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
   );
   // The PIN or passkey worked after all. What the sign-in proved must not
   // outlive that visit: the next person at the gate may be someone else.
-  watch(privacy.locked, (locked) => void (!locked && proof && dismiss()), { flush: 'sync' });
+  // A reset that failed is old news by then too. `done` waits for its answer.
+  watch(privacy.locked, (locked) => void (!locked && state.value !== 'done' && dismiss()), {
+    flush: 'sync',
+  });
 
   /** Forgets the request with this number, or any request. */
   function discard(id?: string) {
