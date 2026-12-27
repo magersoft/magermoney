@@ -550,7 +550,13 @@ describe('sending an unsaved write again', () => {
     await expect(retryUnsaved(qc, first!.id)).rejects.toThrow();
 
     expect(unsavedWrites(qc)).toEqual([
-      { ...first, code: 'recorded_before_previous', status: 409, refusedAt: expect.any(Number) },
+      {
+        ...first,
+        revision: expect.any(String),
+        code: 'recorded_before_previous',
+        status: 409,
+        refusedAt: expect.any(Number),
+      },
       second,
     ]);
   }, 15000);
@@ -565,7 +571,9 @@ describe('sending an unsaved write again', () => {
 
     onlineManager.setOnline(true);
     await settled(qc);
-    expect(unsavedWrites(qc)).toEqual([{ ...unsaved, refusedAt: expect.any(Number) }]);
+    expect(unsavedWrites(qc)).toEqual([
+      { ...unsaved, revision: expect.any(String), refusedAt: expect.any(Number) },
+    ]);
   }, 15000);
 });
 

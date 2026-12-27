@@ -32,6 +32,8 @@ export const UNSAVED_KEY = [...OFFLINE_KEY, 'unsaved'] as const;
 export interface UnsavedWrite {
   /** This device's id for it; the list and its actions name it by this. */
   id: string;
+  /** A retry refused again has a new version of the same card (ADR 0021). */
+  revision?: string;
   mutationKey: MutationKey;
   /** What the write would have sent, exactly as it was made. Holds amounts: never logged. */
   variables: unknown;
@@ -82,6 +84,14 @@ export function retryOf(
   if (typeof value.id === 'string' && typeof value.madeAt === 'number')
     return { id: value.id, madeAt: value.madeAt };
 }
+
+/** The original id doubles as the first revision, including on older devices. */
+const refusalIdentity = (mutation: AnyMutation) => {
+  const retry = retryOf(mutation.meta);
+  return retry
+    ? { ...retry, revision: crypto.randomUUID() }
+    : { id: crypto.randomUUID(), madeAt: mutation.state.submittedAt };
+};
 
 /** Kept where it was when it is already listed (a write sent again and refused again), added at the end otherwise. */
 const keep = (qc: QueryClient, write: UnsavedWrite): void => {
@@ -225,9 +235,7 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     // again from the list is the list's own, and its refusal goes back to it.
     if (!retry) markListed(error);
     keep(qc, {
-      id: crypto.randomUUID(),
-      madeAt: mutation.state.submittedAt,
-      ...retry,
+      ...refusalIdentity(mutation),
       mutationKey,
       variables: mutation.state.variables,
       ...reason,
@@ -275,13 +283,11 @@ export function setAsideExpiredWrites(qc: QueryClient): void {
     console.warn('A write made offline was not saved', mutationKey, 'expired');
     // Listed before it leaves the queue: a save between the two would hold it twice, never nowhere.
     keep(qc, {
-      id: crypto.randomUUID(),
+      ...refusalIdentity(m),
       mutationKey,
       variables,
       status: null,
       code: 'expired',
-      madeAt: submittedAt,
-      ...retryOf(m.meta),
       refusedAt: now,
     });
     cache.remove(m);

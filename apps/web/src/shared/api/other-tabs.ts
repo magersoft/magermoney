@@ -85,16 +85,49 @@ const pendingIdsOf = (query: DehydratedQuery | undefined): object | undefined =>
 const ownerOfCache = (client: PersistedClient): unknown =>
   queryOf(client, CACHE_OWNER_KEY)?.state.data;
 
-/** What a tab has had in its cache: what it would be wrong to bring back once it is gone. */
+/** Writes ever held, and the versions in the last committed local list. */
 interface Held {
   writes: Set<string>;
-  unsaved: Set<string>;
+  unsaved: Map<string, string>;
 }
+
+const version = (card: UnsavedWrite) => card.revision ?? card.id;
+const versions = (client: PersistedClient) =>
+  new Map(unsavedOf(client).map((card) => [card.id, version(card)]));
 
 const hold = (held: Held, client: PersistedClient): void => {
   for (const write of client.clientState.mutations) held.writes.add(writeId(write));
-  for (const write of unsavedOf(client)) held.unsaved.add(write.id);
+  held.unsaved = versions(client);
 };
+
+/**
+ * Apply the local list's changes since restore or the last successful save.
+ * Reading another window's entry during a merge gives us no right to remove
+ * it. Likewise an unchanged local copy cannot undo another window's removal.
+ */
+function mergeCards(
+  before: ReadonlyMap<string, string>,
+  local: UnsavedWrite[],
+  stored: UnsavedWrite[],
+  writes: StoredWrite[],
+): UnsavedWrite[] {
+  const cards = new Map(stored.map((card) => [card.id, card]));
+  const current = new Map(local.map((card) => [card.id, card]));
+  for (const [id, revision] of before) {
+    const card = cards.get(id);
+    if (!current.has(id) && card && version(card) === revision) cards.delete(id);
+  }
+  for (const card of local) {
+    if (before.get(card.id) !== version(card)) cards.set(card.id, card);
+  }
+  // The button may still be waiting in memory. On disk only the queued
+  // retry represents the write until the answer replaces it or clears it.
+  for (const write of writes) {
+    const retry = retryOf(write.meta);
+    if (retry) cards.delete(retry.id);
+  }
+  return [...cards.values()].sort((a, b) => a.refusedAt - b.refusedAt);
+}
 
 /**
  * What a tab with Web Locks adds to a save (ADR 0018): its name on its
@@ -161,10 +194,8 @@ const withData = (
  * Every tab saves the whole cache under one key. Saved as it is, a tab's cache
  * would replace another tab's writes parked offline, its unsaved list and its
  * pending ids, which exist nowhere else. So a save keeps what is stored that
- * this tab never had: the writes and the unsaved entries, by what they are,
- * and the pending ids, which only ever grow. What this tab had and has no
- * longer — a write that went out, an entry the person removed, what a claim
- * took away — it has let go of, and it stays gone.
+ * this tab never had, and the pending ids, which only ever grow. Each
+ * refusal has its own version, even on a retry of the same write (mergeCards).
  *
  * The cache is one person's (ADR 0011). A tab claimed for someone writes that
  * person's: its own answers, owner, time stamp and release, and of what is
@@ -201,7 +232,7 @@ export function withOtherTabs(
   const ourWrites = ours.clientState.mutations
     .filter((write) => !taken.has(writeId(write)))
     .map(stamp);
-  if (!stored) return { ...ours, clientState: { ...ours.clientState, mutations: ourWrites } };
+  stored ??= { ...ours, clientState: { queries: [], mutations: [] } };
   const owner = ownerOfCache(ours);
   const storedOwner = ownerOfCache(stored);
   const adopting = owner === undefined && storedOwner !== undefined;
@@ -230,18 +261,15 @@ export function withOtherTabs(
     ),
   ].sort((a, b) => a.state.submittedAt - b.state.submittedAt);
 
-  // A retry moves the card into the queue on disk. Keep the live card in
-  // its place while its button waits, but never offer it again on restart.
-  const retrying = new Set(writes.map((w) => retryOf(w.meta)?.id));
   const unsaved = withData(
     queryOf(main, UNSAVED_KEY),
     queryOf(adopting ? ours : stored, UNSAVED_KEY),
-    [
-      ...unsavedOf(ours).filter((w) => !adopting || isTheirs(w.variables)),
-      ...unsavedOf(stored).filter((w) => !held.unsaved.has(w.id) && isTheirs(w.variables)),
-    ]
-      .filter((w) => !retrying.has(w.id))
-      .sort((a, b) => a.refusedAt - b.refusedAt),
+    mergeCards(
+      held.unsaved,
+      unsavedOf(ours).filter((w) => !adopting || isTheirs(w.variables)),
+      unsavedOf(stored).filter((w) => isTheirs(w.variables)),
+      writes,
+    ),
   );
 
   const oursIds = adopting ? undefined : queryOf(ours, PENDING_IDS_KEY);
@@ -383,7 +411,7 @@ const withWrites = (client: PersistedClient, mutations: DehydratedWrite[]): Pers
  * amounts. The next save writes the whole cache again.
  */
 export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): SharedCache {
-  const held: Held = { writes: new Set(), unsaved: new Set() };
+  const held: Held = { writes: new Set(), unsaved: new Map() };
   /** The writes this tab last stored under its name. */
   let mine = new Set<string>();
   /** The writes another tab has taken from this one. */
@@ -489,7 +517,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     persister: {
       restoreClient,
       async persistClient(client) {
-        hold(held, client);
+        for (const write of client.clientState.mutations) held.writes.add(writeId(write));
         owner = ownerOfCache(client);
         const mark = tab && markOf(tab.id);
         let taken = new Set<string>();
@@ -508,6 +536,9 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
             written = merged;
             return JSON.stringify(merged);
           });
+          // Only the submitted list was visible here. Entries kept from other
+          // tabs are not ours to delete. A failed save must retain the old base.
+          held.unsaved = versions(client);
           saved = true;
           if (written) tell(written);
         } catch (error) {
