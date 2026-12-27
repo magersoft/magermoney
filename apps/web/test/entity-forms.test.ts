@@ -221,10 +221,12 @@ interface Setup {
   answers?: (() => Response)[];
   routes?: (path: string, init?: RequestInit) => Response | Promise<Response> | undefined;
   client?: QueryClient;
+  /** Given by a test whose answers depend on what has been written so far. */
+  writes?: Record<string, unknown>[];
 }
 let mounted: VueWrapper | undefined;
-async function open(form: Form, at: string, { answers = [], routes, client }: Setup = {}) {
-  const writes: Record<string, unknown>[] = [];
+async function open(form: Form, at: string, setup: Setup = {}) {
+  const { answers = [], routes, client, writes = [] } = setup;
   let row: object = form.row;
   const base = apiOf((path, init) => {
     if (init?.method && init.method !== 'GET') {
@@ -271,6 +273,15 @@ describe.each(
     expect(field(id).attributes('aria-invalid')).toBe('true');
     expect(page().get(`[data-testid="${id}"]`).text()).toContain(ru.form.dateUnfinished);
     expect(document.activeElement).toBe(field(id).element);
+  });
+
+  /* Then the form still holds the date it opened with, and would send that one. */
+  it('stops the save even where the browser said nothing of the change', async () => {
+    const { writes } = await open(form, form.edit);
+    halfWrite(field(id).element);
+    await submit(form);
+    expect(writes).toEqual([]);
+    expect(page().get(`[data-testid="${id}"]`).text()).toContain(ru.form.dateUnfinished);
   });
 
   it('is let off once it is finished', async () => {
@@ -446,6 +457,30 @@ describe('with no connection', () => {
     expect(why().text()).toBe('');
     expect(button().attributes('aria-describedby')).toBe(alert().attributes('id'));
     expect(valueOf(form.name)).toBe('Моё');
+  });
+
+  /* The record is saved by then: what is left is reading the list again, and that can wait. */
+  it.each(NEW)('goes on when the connection goes right after the save — $thing', async (form) => {
+    const client = new QueryClient({ defaultOptions: defaultQueryOptions });
+    const writes: Record<string, unknown>[] = [];
+    const { router } = await open(form, form.fresh.path, {
+      client,
+      writes,
+      routes: (path, init) => {
+        const reads = !init?.method || init.method === 'GET';
+        if (reads && writes.length > 0 && path.split('?')[0] === form.list) {
+          onlineManager.setOnline(false);
+          throw new TypeError('Failed to fetch');
+        }
+        return undefined;
+      },
+    });
+    await form.fresh.fill();
+    await submit(form);
+    await vi.waitFor(() => expect(router.currentRoute.value.path).not.toBe(form.fresh.path), {
+      timeout: 3000,
+    });
+    expect(writes).toHaveLength(1);
   });
 });
 

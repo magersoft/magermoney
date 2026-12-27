@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures/local';
+import { expect, test, type Person } from './fixtures/local';
 
 /**
  * The forms every entity is written on (TASK-132), in Chromium and WebKit: the
@@ -159,22 +159,186 @@ test('a budget opened by its address refuses an empty limit and saves the new on
   expect(Number(row.monthlyLimit)).toBe(150);
 });
 
-test('every form fits a small phone with text twice as large', async ({ page, person }) => {
-  const account = await person.createAccount('Large text account');
-  await page.setViewportSize({ width: 320, height: 568 });
-  // Before the first paint: a size changed later is still on its way when it is measured.
-  await page.addInitScript(() =>
+/** One record of each kind, with a date in it, and where it is changed. */
+async function oneOfEach(person: Person) {
+  const add = async (list: string, body: object) =>
+    editOf(list, (await (await person.api('POST', list, body)).json()).id as string);
+  const account = await person.createAccount('Alpha');
+  const from = { activeFrom: '2026-01-01', activeTo: null };
+  return {
+    account: editOf('/accounts', account.id),
+    source: await add('/income-sources', {
+      ...from,
+      name: 'Alpha',
+      grossAmount: '100',
+      currency: 'EUR',
+      taxRate: '0',
+      commissionRate: '0',
+      payDays: [],
+      isPrimary: false,
+    }),
+    expense: await add('/expenses', {
+      ...from,
+      categoryName: 'Home',
+      name: 'Alpha',
+      amount: '12.5',
+      currency: 'EUR',
+      period: 'monthly',
+      billingDay: null,
+      billingMonth: null,
+      isEssential: false,
+    }),
+    budget: await add('/budgets', { ...from, name: 'Alpha', monthlyLimit: '100', currency: 'EUR' }),
+    goal: await add('/goals', {
+      name: 'Alpha',
+      targetAmount: '100',
+      currency: 'EUR',
+      targetDate: '2027-02-28',
+    }),
+    asset: await add('/assets', {
+      name: 'Alpha',
+      currency: 'EUR',
+      countsInTotal: false,
+      acquiredOn: '2025-02-28',
+      purchasePrice: null,
+    }),
+  };
+}
+
+/** Before the first paint: a size changed later is still on its way when it is measured. */
+const largeText = (page: Page) =>
+  page.addInitScript(() =>
     document.addEventListener('DOMContentLoaded', () => {
       document.documentElement.style.fontSize = '200%';
     }),
   );
+
+test('a date with a part taken out stops the save instead of going out empty', async ({
+  page,
+  person,
+}) => {
+  const edit = await oneOfEach(person);
+  let writes = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') writes += 1;
+  });
   await page.goto('/sign-in');
   await person.openSession(page);
-  const paths = [
-    ...forms.map((f) => f.create),
-    '/plan/budgets/new',
-    `/accounts/${account.id}/edit`,
-  ];
+  for (const [path, id] of [
+    [edit.goal, 'goal-date'],
+    [edit.asset, 'asset-acquired'],
+    [edit.source, 'source-active-from'],
+    [edit.expense, 'expense-active-from'],
+    [edit.budget, 'budget-active-from'],
+  ] as const) {
+    await page.goto(path);
+    const date = field(page, id);
+    await expect(date).not.toHaveValue('');
+    await date.focus();
+    await page.keyboard.press('Backspace');
+    /* What the whole of this is about: the browser itself says there is a date and no value. */
+    expect(
+      await date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput]),
+      path,
+    ).toEqual(['', true]);
+    await page.getByTestId('form-submit').click();
+    await expect(date, path).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId(id), path).toContainText('Допишите дату');
+    await expect(date, path).toBeFocused();
+  }
+  expect(writes).toBe(0);
+});
+
+for (const text of ['plain', 'twice as large'] as const) {
+  test(`the first wrong field stands clear of the bar over a keyboard, text ${text}`, async ({
+    page,
+    person,
+  }) => {
+    /* What is left of a phone's screen above its keyboard. */
+    await page.setViewportSize({ width: 390, height: 470 });
+    if (text !== 'plain') await largeText(page);
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    for (const { create, name } of forms) {
+      await page.goto(create);
+      await expect(field(page, name)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const submit = page.getByTestId('form-submit');
+      await submit.scrollIntoViewIfNeeded();
+      await submit.click();
+      await expect(field(page, name), create).toBeFocused();
+      const place = () =>
+        page.getByTestId(name).evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const bar = document.querySelector('header')!.getBoundingClientRect();
+          const pill = document.querySelector('[data-testid="nav-pill"]')!.getBoundingClientRect();
+          return { above: box.top - bar.bottom, below: pill.top - box.bottom };
+        });
+      await expect.poll(async () => (await place()).above, { message: create }).toBeGreaterThan(0);
+      expect((await place()).below, create).toBeGreaterThan(0);
+    }
+  });
+}
+
+test('a form with something written asks before a tab or Back takes it away', async ({
+  page,
+  person,
+}) => {
+  const { goal } = await oneOfEach(person);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(goal.replace('/edit', ''));
+  await page.getByTestId('goal-edit').click();
+  await expect(page).toHaveURL(goal);
+  const name = field(page, 'goal-name');
+  await expect(name).toHaveValue('Alpha');
+  await name.fill('Beta');
+
+  for (const leave of [() => page.getByTestId('tab-plan').click(), () => page.goBack()]) {
+    await leave();
+    await expect(page.getByTestId('form-stay')).toBeVisible();
+    await page.getByTestId('form-stay').click();
+    await expect(page.getByTestId('form-stay')).toHaveCount(0);
+    await expect(page).toHaveURL(goal);
+    await expect(name).toHaveValue('Beta');
+  }
+  await page.getByTestId('tab-plan').click();
+  await page.getByTestId('form-leave').click();
+  await expect(page).toHaveURL(/\/plan/);
+  expect((await (await person.api('GET', '/goals')).json())[0].name).toBe('Alpha');
+});
+
+test('with no connection the button says why, and what was typed is saved once it is back', async ({
+  page,
+  person,
+  context,
+}) => {
+  const { goal } = await oneOfEach(person);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(goal);
+  const name = field(page, 'goal-name');
+  await expect(name).toHaveValue('Alpha');
+  await context.setOffline(true);
+  await name.fill('Beta');
+  await expect(page.getByTestId('form-offline')).toHaveText(/^Нет связи/);
+  await expect(page.getByTestId('form-submit')).toBeDisabled();
+  await context.setOffline(false);
+  await expect(page.getByTestId('form-submit')).toBeEnabled();
+  await expect(name).toHaveValue('Beta');
+  await page.getByTestId('form-submit').click();
+  await expect
+    .poll(async () => (await (await person.api('GET', '/goals')).json())[0].name)
+    .toBe('Beta');
+});
+
+test('every form fits a small phone with text twice as large', async ({ page, person }) => {
+  const edits = await oneOfEach(person);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await largeText(page);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  const paths = [...forms.map((f) => f.create), '/plan/budgets/new', ...Object.values(edits)];
   for (const path of paths) {
     await page.goto(path);
     const label = page.locator('main [data-slot="field-row-label"]');
@@ -187,9 +351,12 @@ test('every form fits a small phone with text twice as large', async ({ page, pe
     // Nothing a person has to read is cut off or runs into its neighbour: no field, no label,
     // and no day of the month is wider than its own box.
     const cut = await page
-      .locator('main [data-field-shell], main form label, main form button[data-testid^="day-"]')
+      .locator(
+        'main [data-field-shell], main form label, main form button[data-testid^="day-"], main [data-slot="button"]',
+      )
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
     expect(cut, path).toBe(0);
+    /* The buttons under the form too: their words must stay inside them. */
     const last = page.getByTestId(path === '/plan/budgets/new' ? 'budget-next' : 'form-submit');
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport({ ratio: 1 });

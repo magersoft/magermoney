@@ -397,7 +397,8 @@ $ 8 254,32        ₽ 1 240 500,00        USDT 3 094,32        $ 55,00 USD / $ 1
 
 | Что вводят                    | Поле                                                 | Помнить                                                                             |
 | ----------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Слова, дата, заметка          | `InputRow`, у длинной заметки `multiline`            | Заметка только с `v-if="!amountsHidden()"`                                          |
+| Слова, заметка                | `InputRow`, у длинной заметки `multiline`            | Заметка только с `v-if="!amountsHidden()"`                                          |
+| Дата                          | `InputRow` с `type="date"`                           | `invalid-text` и `invalid-change`: см. «Недописанная дата»                          |
 | Одно из короткого списка      | `SelectRow`                                          | Родной список телефона                                                              |
 | Сумма                         | `MoneyRow`                                           | Валюта рядом в `FieldPair` или в подписи. `invalid-change` обязан остановить запись |
 | Процент                       | `PercentRow`                                         | То же с `invalid-change`                                                            |
@@ -415,15 +416,23 @@ $ 8 254,32        ₽ 1 240 500,00        USDT 3 094,32        $ 55,00 USD / $ 1
 ```vue
 <script setup lang="ts">
 const { id, record, state, retry, retrying } = useEdited(GOALS_KEY, (id) => find(id));
+const draft = useDraft({ name: '', targetAmount: '', targetDate: '' });
+const { form } = draft;
+draft.fillFrom(
+  () => record.value,
+  (g) => ({ name: g.name, targetAmount: g.targetAmount, targetDate: g.targetDate ?? '' }),
+);
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('goals.form.nameRequired') : undefined),
   target: () => (targetInvalid.value ? t('money.checkAmount', { scale }) : undefined),
+  date: () => (dateUnfinished.value ? t('form.dateUnfinished') : undefined),
 });
 async function submit() {
   failure.value = '';
   if (!check()) return;
   try {
-    await save();
+    const saved = await save();
+    await draft.leave({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
     failure.value = t(errorKeyFor(e, 'goals.form.saveFailed'));
   }
@@ -434,6 +443,7 @@ async function submit() {
   <EntityForm
     :title="id ? t('goals.form.editTitle') : t('goals.form.createTitle')"
     :submit-label="id ? t('goals.form.save') : t('goals.form.create')"
+    :draft="draft"
     :busy="busy"
     :error="failure"
     :state="state"
@@ -442,6 +452,15 @@ async function submit() {
   >
     <FormSection>
       <InputRow v-model="form.name" :label="t('goals.form.name')" required :error="errors.name" />
+      <InputRow
+        v-model="form.targetDate"
+        type="date"
+        :label="t('goals.form.by')"
+        :optional="t('form.optional')"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.date"
+        @invalid-change="dateUnfinished = $event"
+      />
     </FormSection>
     <template #after><!-- «Завершить сегодня», «Удалить» --></template>
   </EntityForm>
@@ -455,9 +474,34 @@ async function submit() {
   назовите в нём тоже, иначе запишется последнее верное значение.
 - Обязательное поле получает `required` и ничего не дописывает. Поле, которое можно оставить пустым, получает
   `:optional="t('form.optional')"`.
-- Создание называет предмет: «Создать цель». Изменение: «Сохранить». Уйти без записи можно кнопкой «Назад», второй
-  «Отмены» нет.
+- Создание называет предмет: «Создать цель». Изменение: «Сохранить». Кнопки «Отмена» нет: уходят кнопкой «Назад» или
+  вкладкой, см. «Уход с начатой формы».
 - Больше шести полей делим на `FormSection` с заголовком.
+
+**Заполнить поля из записи.** Только через `draft.fillFrom`: форма берёт запись один раз на `id` и больше её не
+перечитывает. Свой `watch` на запись стирает введённое: его запускает и откат кэша после отказа, и ответ, который
+пришёл поздно. Тогда человек видит старые значения и повтором сохраняет их. То, что приходит отдельно от записи (имя
+категории у расхода), берут вторым `fillFrom`, и только в пустое поле. Значение, которое подставило приложение, пишут
+через `draft.put`: оно не считается введённым. Валюту новой записи даёт `useNewRecordCurrency`: она идёт за профилем,
+пока человек не выбрал сам (`@pick`), даже если выбрал ту же.
+
+**Недописанная дата.** Если в поле есть день и месяц, но нет года, браузер отдаёт пустую строку, такую же, как у пустой
+даты. Поэтому дате всегда дают `invalid-text` и `@invalid-change`, а форма называет её ошибкой в `useFormCheck`; иначе
+срок цели молча сотрётся. Поле говорит об этом, когда из него ушли или нажали кнопку, а не во время набора. В листе то же
+самое держит запись, а пустую обязательную дату называет `form.dateRequired`.
+
+**Без сети.** Запись, которая не умеет ждать, нажать нельзя, и строка над кнопкой говорит почему (Q-6); введённое
+остаётся, после возврата сети кнопка снова активна. Это делает сам `EntityForm`. Если запись умеет ждать (ADR 0012,
+сейчас это изменение счёта), форме дают `kept-offline`. В `QuickActionSheet` ту же строку даёт `held-by`. Мутация
+обновляет списки через `refreshed` (`shared/api`), а не ждёт `invalidateQueries`: без сети чтение стоит на паузе, и
+кнопка крутилась бы, пока сеть не вернётся.
+
+**Уход с начатой формы.** Правило одно для шести форм и мастера бюджета: если что-то введено, приложение спрашивает
+«Выйти без сохранения?». Спрашивает при любом уходе внутри приложения: по вкладке, по «Назад» в шапке, по «Назад»
+браузера. Не спрашивает, если значения такие же, как при открытии, после записи и по дороге ко входу. Черновик не
+храним: в нём были бы суммы, которые пришлось бы прятать и удалять вместе с сессией, а вернуться к нему без отдельного
+экрана человек не догадается. Обновление и закрытие страницы вопроса не вызывают. Всё это даёт `:draft="draft"`, а после
+записи уходят через `draft.leave`.
 
 **Чего не делать.** Не класть `Input` или `MoneyInput` в свою рамку. Не ставить `required`, `pattern` и `min` ради
 проверки: браузер остановится на первом поле и заговорит на своём языке. Не держать кнопку неактивной из-за пустого
