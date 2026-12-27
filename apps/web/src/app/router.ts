@@ -234,12 +234,23 @@ function releaseReload(): void {
  * second failure is allowed to surface, so `RouteError` renders and the person
  * gets a sentence and a button instead of a reload loop.
  *
+ * A page being left is not that case: Safari cancels the imports still on their
+ * way and reports each as a file that failed, and a full page load from here
+ * would take the person back from the address they have just opened.
+ *
  * Exported so a test can install it on a router of its own: there is no public
  * way to make the app's router fail on demand.
  */
 export function installChunkReload(target: Router): void {
+  let leaving = false;
+  window.addEventListener('beforeunload', () => {
+    leaving = true;
+    // Still running a second later means the page stayed, a download for one.
+    setTimeout(() => (leaving = false), 1_000);
+  });
   target.onError((error, to) => {
-    if (isChunkLoadError(error) && claimReload(to.fullPath)) pageReloader.assign(to.fullPath);
+    if (leaving || !isChunkLoadError(error)) return;
+    if (claimReload(to.fullPath)) pageReloader.assign(to.fullPath);
   });
   // Arriving anywhere means the chunks are being served again.
   target.afterEach(releaseReload);
