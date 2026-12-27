@@ -89,7 +89,7 @@ for (const [width, text] of [
   [320, '200%'],
   [1440, '200%'],
 ] as const)
-  test(`nothing in a row is cut and the open tab is whole at ${width}, text ${text}`, async ({
+  test(`no row or heading is cut and the open tab is whole at ${width}, text ${text}`, async ({
     page,
     person,
   }) => {
@@ -106,6 +106,17 @@ for (const [width, text] of [
       billingDay: 15,
       billingMonth: ((new Date().getMonth() + 5) % 12) + 1,
     });
+    /* Its group has the longest heading of the ledger. */
+    await person.api('POST', '/expenses', {
+      ...rent,
+      name: 'Курсы',
+      categoryName: 'Учёба',
+      amount: '50.00',
+      period: 'monthly',
+      isEssential: false,
+      billingDay: 5,
+      activeFrom: `${new Date().getFullYear() + 1}-02-01`,
+    });
     await page.setViewportSize({ width, height: 844 });
     await page.addInitScript((size) => {
       document.addEventListener('DOMContentLoaded', () => {
@@ -116,12 +127,12 @@ for (const [width, text] of [
     await person.openSession(page);
     for (const [tab, rowsOf] of [
       ['income', 2],
-      ['expenses', 6],
+      ['expenses', 7],
       ['budgets', 1],
     ] as const) {
       await page.goto(`/plan?tab=${tab}`);
       const lines = page.locator(
-        '[data-slot="transaction-row-title"], [data-slot="transaction-row-category"]',
+        '[data-slot="transaction-row-title"], [data-slot="transaction-row-category"], [data-slot="row-group-title"]',
       );
       await expect(page.locator('[data-slot="transaction-row"]')).toHaveCount(rowsOf);
       await page.evaluate(() => document.fonts.ready);
