@@ -280,6 +280,67 @@ for (const text of ['plain', 'twice as large'] as const) {
   });
 }
 
+test('a save from an open form does not undo what was saved from another device', async ({
+  page,
+  person,
+}) => {
+  const edit = await oneOfEach(person);
+  await page.clock.install();
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  for (const { path, list, name, field: id, key, theirs, shown } of [
+    {
+      path: edit.account,
+      list: '/accounts',
+      name: 'form-name',
+      field: 'form-bank',
+      key: 'bank',
+      theirs: 'Theirs',
+      shown: 'Theirs',
+    },
+    ...(
+      [
+        [edit.source, '/income-sources', 'source-name', 'source-gross', 'grossAmount'],
+        [edit.expense, '/expenses', 'expense-name', 'expense-amount', 'amount'],
+        [edit.budget, '/budgets', 'budget-name', 'budget-limit', 'monthlyLimit'],
+        [edit.goal, '/goals', 'goal-name', 'goal-target', 'targetAmount'],
+        [edit.asset, '/assets', 'asset-name', 'asset-price', 'purchasePrice'],
+      ] as const
+    ).map(([path, list, name, field, key]) => ({
+      ...{ path, list, name, field, key },
+      theirs: '250',
+      shown: '250',
+    })),
+  ]) {
+    const row = async () => (await (await person.api('GET', list)).json())[0];
+    const elsewhere = (value: string) =>
+      person.api('PATCH', `${list}/${path.split('/').at(-2)}`, { [key]: value });
+    await page.goto(path);
+    await expect(field(page, name)).toHaveValue('Alpha');
+    await expect(field(page, id)).not.toHaveValue(shown);
+    await field(page, name).fill('Beta');
+    await elsewhere(theirs);
+    // The form has not heard of it: what stands there is old, and it is not sent.
+    await page.getByTestId('form-submit').click();
+    await expect.poll(async () => (await row()).name, { message: list }).toBe('Beta');
+    expect((await row())[key], list).toMatch(new RegExp(`^${theirs}(\\.0+)?$`));
+    await expect(field(page, name)).toHaveCount(0);
+
+    // Heard of while the form is open, it is shown where nobody wrote.
+    await page.goto(path);
+    await expect(field(page, id)).toHaveValue(shown);
+    await field(page, name).fill('Gamma');
+    await elsewhere(key === 'bank' ? 'Later' : '75');
+    // An answer from the cache is good for a minute; then coming back to the app reads it again.
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    );
+    await expect(field(page, id), list).toHaveValue(key === 'bank' ? 'Later' : '75');
+    await expect(field(page, name)).toHaveValue('Gamma');
+  }
+});
+
 test('a form with something written asks before a tab or Back takes it away', async ({
   page,
   person,
@@ -307,6 +368,9 @@ test('a form with something written asks before a tab or Back takes it away', as
   await expect(page).toHaveURL(/\/plan/);
   await expect(page.locator('main h1')).toBeFocused();
   expect((await (await person.api('GET', '/goals')).json())[0].name).toBe('Alpha');
+  // The screen left for stands in place of the form: the way back does not open it again.
+  await page.goBack();
+  await expect(page).toHaveURL(goal.replace('/edit', ''));
 });
 
 test('leaving a form whose amounts are hidden: one question at a time, and the way back in', async ({

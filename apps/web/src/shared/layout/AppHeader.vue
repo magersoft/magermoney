@@ -33,7 +33,7 @@
  * a face is still a bar holding nothing. A wide window still gets it, because
  * the tab links live in it.
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeftIcon, Loader2Icon } from '@lucide/vue';
@@ -50,6 +50,25 @@ const router = useRouter();
 const wayBack = computed(() => backShown(route.path));
 /** Nothing to hold at phone width, where the wordmark and the links are hidden. */
 const bare = computed(() => wayBack.value === 'never' && !action && !title);
+
+/*
+ * How tall the bar is, for what must not end up under it: `scroll-padding` in
+ * `styles/index.css`. Measured, because a title on a line of its own makes it
+ * taller by as much as the title takes.
+ */
+const bar = useTemplateRef<HTMLElement>('bar');
+const root = document.documentElement;
+let watched: ResizeObserver | undefined;
+onMounted(() => {
+  watched = new ResizeObserver(() =>
+    root.style.setProperty('--top-bar', `${bar.value?.offsetHeight ?? 0}px`),
+  );
+  if (bar.value) watched.observe(bar.value);
+});
+onBeforeUnmount(() => {
+  watched?.disconnect();
+  root.style.removeProperty('--top-bar');
+});
 
 /**
  * `router.back()` needs somewhere to go back to. A screen opened from a link,
@@ -79,6 +98,7 @@ const narrow = computed(() =>
 
 <template>
   <header
+    ref="bar"
     class="@container/bar sticky top-0 z-20 border-b border-border bg-background"
     :class="bare ? 'hidden md:block' : ''"
     style="padding-top: env(safe-area-inset-top)"
