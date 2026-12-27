@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-query';
+import { retryUnsaved, unsavedWrites } from '../src/shared/api/unsaved-writes.js';
+import { QueryClient, QueryObserver, onlineManager, type MutationKey } from '@tanstack/vue-query';
 import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import {
@@ -676,3 +677,90 @@ describe('tabs open on one device send each parked write once, in the order it w
     ]);
   });
 });
+
+const journalWrites = [
+  ['POST', RECORD_BALANCE_KEY, balance('120', RECEIPT_KEY)],
+  ['PATCH', EDIT_BALANCE_KEY, correction('150')],
+  ['DELETE', DELETE_BALANCE_KEY, { ownerId: OWNER, accountId: ACCOUNT_ID, entryId: ENTRY_ID }],
+] as const;
+const refusal = () => json({ code: 'not_newest', message: 'A newer entry exists' }, 409);
+
+for (const [method, key, variables] of journalWrites) {
+  describe(`a parked ${method} across releases`, () => {
+    it.each([false, true])(
+      'commits the answer before the screen refetches (refused: %s)',
+      async (refused) => {
+        let answered = false;
+        const a = await openTab('a', OWNER, 'previous', {
+          fetch: async (path, init) => {
+            const result = refused ? refusal() : await apiFor('a').fetch(path, init);
+            answered = true;
+            return result;
+          },
+        });
+        void write(a.qc, key, variables);
+        await settle();
+        expect(storedWrites()).toHaveLength(1);
+        let beforeRead: { queued: number; unsaved: number } | undefined;
+        const observer = new QueryObserver(a.qc, {
+          queryKey: ACCOUNTS_KEY,
+          queryFn: async () => {
+            if (!answered) return [];
+            const snapshot = stored()!.clientState;
+            const list = snapshot.queries.find((q) => q.queryKey[1] === 'unsaved')?.state.data;
+            beforeRead = {
+              queued: snapshot.mutations.length,
+              unsaved: Array.isArray(list) ? list.length : 0,
+            };
+            return new Promise<never>(() => {});
+          },
+        });
+        const stop = observer.subscribe(() => {});
+        await settle();
+        await goOnline();
+        expect(beforeRead).toEqual({ queued: 0, unsaved: refused ? 1 : 0 });
+        stop();
+        a.close();
+        const b = await openTab('b');
+        expect(b.restored).toBe(0);
+        expect(sent.filter((request) => request.tab === 'b')).toHaveLength(0);
+        expect(unsavedWrites(b.qc)).toHaveLength(refused ? 1 : 0);
+      },
+    );
+
+    it.each([false, true])(
+      'remembers the original refusal through an interrupted retry (refused again: %s)',
+      async (refused) => {
+        let attempts = 0;
+        const a = await openTab('a', OWNER, 'previous', {
+          fetch: async () => (++attempts === 1 ? refusal() : new Promise<Response>(() => {})),
+        });
+        void write(a.qc, key, variables);
+        await settle();
+        await goOnline();
+        const [original] = unsavedWrites(a.qc);
+        expect(original).toBeDefined();
+        await vi.advanceTimersByTimeAsync(10);
+        void retryUnsaved(a.qc, original!.id);
+        await settle();
+        expect(attempts).toBe(2);
+        expect(storedWrites()).toHaveLength(1);
+        a.close();
+
+        const b = await openTab(
+          'b',
+          OWNER,
+          __APP_VERSION__,
+          refused ? { fetch: async () => refusal() } : apiFor('b'),
+        );
+        expect(b.restored).toBe(1);
+        expect(storedWrites()).toHaveLength(0);
+        expect(unsavedWrites(b.qc).map((w) => w.id)).toEqual(refused ? [original!.id] : []);
+        b.close();
+        const c = await openTab('c');
+        expect(c.restored).toBe(0);
+        expect(unsavedWrites(c.qc).map((w) => w.id)).toEqual(refused ? [original!.id] : []);
+      },
+    );
+  });
+}
