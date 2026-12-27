@@ -31,7 +31,7 @@ import {
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import type { DateLocale } from '@/shared/dates/format';
+import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { BUDGET_PALETTE, customId } from '../domain/palette';
 import {
   BUDGET_STEPS,
@@ -264,8 +264,8 @@ async function forward() {
         <p class="text-muted-foreground text-sm">
           {{
             t('budgets.wizard.confirm.period', {
-              from: draft.activeFrom,
-              to: draft.activeTo || t('budgets.wizard.open'),
+              from: formatDay(draft.activeFrom, uiLocale),
+              to: draft.activeTo ? formatDay(draft.activeTo, uiLocale) : t('budgets.wizard.open'),
             })
           }}
         </p>

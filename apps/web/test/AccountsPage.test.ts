@@ -221,7 +221,7 @@ describe('AccountsPage', () => {
     await flushPromises();
 
     expect(w.get('[data-testid="capital-total"]').text()).toContain('216');
-    expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('2026-09-11');
+    expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('11 сентября');
     expect(w.findAll('[data-slot="account-card"]')).toHaveLength(2);
     expect(w.get('[data-testid="accounts-count"]').text()).toContain('2');
   });

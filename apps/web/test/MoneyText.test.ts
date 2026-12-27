@@ -99,6 +99,11 @@ describe('MoneyText', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('—');
-    expect(wrapper.get('[data-amount]').attributes('title')).toContain('KZT');
+    expect(wrapper.get('[data-amount]').attributes('title')).toMatch(/No rate for KZT on Sep 11/);
+    wrapper.vm.$i18n.locale = 'ru';
+    await flushPromises();
+    expect(wrapper.get('[data-amount]').attributes('title')).toContain(
+      'Нет курса KZT на 11 сентября',
+    );
   });
 });

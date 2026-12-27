@@ -312,7 +312,7 @@ describe('DashboardPage', () => {
     await flushPromises();
     expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
     // The footnote is part of the figure: a total summed from a dozen currencies without it is a guess.
-    expect(w.get('[data-testid="dash-rate-note"]').text()).toContain('2026-09-17');
+    expect(w.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
     expect(norm(w.get('[data-testid="dash-available"]').text())).toContain('800,00');
     expect(w.get('[data-testid="dash-days"]').text()).toContain('8 дней');
     expect(norm(w.get('[data-testid="dash-per-day"]').text())).toContain('100,00');

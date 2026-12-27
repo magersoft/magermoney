@@ -19,6 +19,7 @@
 import { computed, markRaw, ref, useTemplateRef } from 'vue';
 import { SlidersHorizontalIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
+import { formatDay } from '@/shared/dates/format';
 import { RouterLink, useRouter } from 'vue-router';
 import {
   AccountCardStack,
@@ -241,7 +242,7 @@ const { refresh: retry } = useScreenRefresh();
           :locale="amountLocale"
         />
         <p class="text-xs text-muted-foreground" data-testid="accounts-rate-note">
-          {{ t('accounts.rateDate', { date: rateDate }) }}
+          {{ t('accounts.rateDate', { date: formatDay(rateDate, amountLocale) }) }}
         </p>
         <p
           v-if="summary && unconvertible.length > 0"

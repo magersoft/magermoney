@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatDay } from '@/shared/dates/format';
 import { Money, type Currency } from '@magermoney/domain';
 import { toCurrency, useCurrencies } from '@/modules/currencies';
 import { formatMoney, type MoneyLocale } from '@/shared/money/format';
@@ -48,7 +49,13 @@ const shown = computed(() =>
       }),
       title: undefined as string | undefined,
     }),
-    () => ({ text: '—', title: t('money.noRate', { code: current.value, date: date.value }) }),
+    () => ({
+      text: '—',
+      title: t('money.noRate', {
+        code: current.value,
+        date: formatDay(date.value, locale.value as MoneyLocale),
+      }),
+    }),
   ),
 );
 </script>

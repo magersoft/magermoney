@@ -13,6 +13,7 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatDay } from '@/shared/dates/format';
 import { AmountLockup } from '@magermoney/ui';
 import type { Money } from '@magermoney/domain';
 import type { CapitalSummary } from '@/modules/accounts';
@@ -55,7 +56,7 @@ const assetNames = computed(() => assets.unconvertible.map((a) => a.name).join('
         :locale="amountLocale"
       />
       <p class="text-xs text-muted-foreground" data-testid="dash-rate-note">
-        {{ t('dashboard.capital.rateDate', { date: rateDate }) }}
+        {{ t('dashboard.capital.rateDate', { date: formatDay(rateDate, amountLocale) }) }}
       </p>
     </RouterLink>
 

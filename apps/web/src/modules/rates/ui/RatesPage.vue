@@ -2,6 +2,7 @@
 /** What one unit of each reporting currency is worth in the display currency today, and which of those numbers were typed by hand. */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatDay } from '@/shared/dates/format';
 import { Badge, Button, CurrencyIcon, PullToRefresh, Skeleton, useToast } from '@magermoney/ui';
 import { toCurrency, useCurrencies } from '@/modules/currencies';
 import { Money } from '@magermoney/domain';
@@ -97,7 +98,7 @@ async function removeManual(code: string) {
       {{ t('rates.title') }}
     </h1>
     <p class="mt-1 text-xs text-muted-foreground">
-      {{ t('rates.asOf', { date, code: current }) }}
+      {{ t('rates.asOf', { date: formatDay(date, uiLocale), code: current }) }}
     </p>
     <!-- The list is what goes stale, so the list is what is pulled. -->
     <PullToRefresh
