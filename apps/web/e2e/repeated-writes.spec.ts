@@ -265,7 +265,9 @@ const KINDS: Kind[] = [
   { name: 'expense', list: () => '/expenses', before: 0, fill: newExpense },
 ];
 async function write(page: Page, kind: Kind, accounts: string[], amount = '10') {
-  await page.getByTestId('quick-add').click();
+  /* From the keyboard: Safari does not focus a button that was pressed, and there is nowhere to come back to. */
+  await page.getByTestId('quick-add').focus();
+  await page.keyboard.press('Enter');
   await page.getByTestId(`segment-${kind.name}`).click();
   await expect(page.getByTestId(`${kind.name}-form`)).toBeVisible();
   await kind.fill(page, accounts);
