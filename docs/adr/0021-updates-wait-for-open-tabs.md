@@ -57,6 +57,36 @@ from a rollback to old answers.
   This covers caches already mislabeled by older clients. Starting a tab and
   taking a turn now follow the same rule (ADR 0018).
 
+## Merging unsaved entries (supersedes the entry rule of ADR 0016)
+
+For one person's write the device holds one queued operation or one unsaved
+entry until acceptance, then neither. Dismissal explicitly abandons the write.
+The entry id identifies the original refusal across retries. The first version
+uses the id itself, including entries from earlier releases. Each new refusal
+of a retry, including expiry, gets a fresh random revision. Taking a turn,
+restoring, hiding and saving never mint revisions. Two replies can share a
+timestamp, so time does not identify a version.
+
+Each tab remembers the versions in its **local** list at restore or its last
+successful save. A transaction starts with the current stored list for the
+owner and applies only changes since that baseline.
+
+- Unseen and unchanged entries give the tab no say. The stored version wins,
+  including its absence. An old window cannot republish a card by saving.
+- Removing a local entry can remove only that exact stored version. A new
+  local refusal publishes its own version. A tab that took the retry can
+  publish its refusal even if it never held the original card.
+- A retry moves the entry to the queue in the same snapshot. Its metadata
+  carries the original id and creation time. The queue represents it even if
+  the button is still waiting in memory. Acceptance removes the queue item
+  without adding a card. Another refusal replaces it with the new version.
+
+After commit, advance the baseline to the submitted local list, excluding
+entries seen only in the merge. A failed transaction leaves it untouched.
+No shared deletion log is needed. A tab can forget a removed version after
+its local removal commits or when it closes. Each stale tab still has its own
+baseline and a new tab starts from the committed state.
+
 ## Considered options
 
 - Reloading when the queue drains would still erase a form the person started
