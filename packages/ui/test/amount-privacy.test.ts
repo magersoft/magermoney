@@ -8,8 +8,10 @@ import {
   DonutChart,
   formatAmountLockup,
   MoneyInput,
+  MoneyRow,
   NoteRow,
   PercentInput,
+  PercentRow,
   plainAmount,
   ProgressRule,
   QuickActionSheet,
@@ -213,6 +215,24 @@ describe('a field', () => {
     expect(w.get('input').element.value).toBe('12.345');
     expect(w.get('input').attributes('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(w.get('input').element);
+  });
+
+  it.each([
+    ['an amount', MoneyRow],
+    ['a rate', PercentRow],
+  ])('of %s is not said to be wrong while hidden', async (_, row) => {
+    hidden.value = false;
+    const w = mount(row as typeof MoneyRow, {
+      props: { label: 'Sum', modelValue: '', locale: 'en', invalidText: 'not a number', scale: 2 },
+    });
+    const wrong = () => w.findAll('[data-invalid], [aria-invalid], [data-slot="field-row-error"]');
+    await w.get('input').setValue('abc');
+    expect(w.text()).toContain('not a number');
+    expect(wrong()).not.toEqual([]);
+    hidden.value = true;
+    await flushPromises();
+    expect(w.text()).not.toContain('not a number');
+    expect(wrong()).toEqual([]);
   });
 
   it('does not take the focus from where the person has gone', async () => {

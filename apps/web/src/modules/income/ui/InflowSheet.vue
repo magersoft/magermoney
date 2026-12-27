@@ -23,7 +23,7 @@ import {
   Button,
   fade,
   InputRow,
-  MoneyInput,
+  MoneyRow,
   NoteRow,
   QuickActionSheet,
   SelectRow,
@@ -35,8 +35,8 @@ import {
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import { useProfile } from '@/modules/profile';
-import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/modules/rates';
+import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import type { DateLocale } from '@/shared/dates/format';
 import { useIncomeSources } from '../application/use-income-sources';
@@ -77,10 +77,10 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
+const online = useOnline();
 const { dtos: sources } = useIncomeSources();
 const { accounts } = useAccounts();
 const currencies = useCurrencies();
-const { profile } = useProfile();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
 const rates = useRates();
@@ -91,21 +91,22 @@ const { create: createSource, isPending: creatingSource } = useCreateIncomeSourc
 
 const source = ref('');
 const newName = ref('');
-/** What the person chose for a new source; until then it is the main currency, the way every new record begins. */
-const pickedCurrency = ref<string>();
-const newCurrency = computed({
-  get: () => {
-    if (pickedCurrency.value) return pickedCurrency.value;
-    const codes = currencies.value.map((c) => c.code);
-    const main = profile.value?.defaultCurrency ?? '';
-    return codes.includes(main) ? main : (codes[0] ?? '');
-  },
-  set: (code) => (pickedCurrency.value = code),
-});
+/** The currency of a new source. */
+const newCurrency = ref('');
+const currencyPicked = ref(false);
 const amount = ref('');
+const amountTyped = ref(false);
+useNewRecordCurrency({
+  taken: () =>
+    !props.open || (newCurrency.value !== '' && (currencyPicked.value || amountTyped.value)),
+  put: (code) => (newCurrency.value = code),
+});
 const receivedOn = ref(todayIso());
 /** The server's "today" is the truth for an untouched date; the field's default is only what the person sees. */
 const dateTouched = ref(false);
+const dateUnfinished = ref(false);
+/** Emptied and sent: said on the press, not while the date is being written anew. */
+const dateMissing = ref(false);
 const accountId = ref(NO_ACCOUNT);
 const credited = ref('');
 const usdRate = ref('');
@@ -157,9 +158,15 @@ const accountOptions = computed(() => [
  */
 let priming = false;
 
+function typeAmount(value: string) {
+  amount.value = value;
+  amountTyped.value = true;
+}
+
 function pickDate(value: string) {
   receivedOn.value = value;
   dateTouched.value = true;
+  dateMissing.value = false;
 }
 
 /** A draft read as the fields an inflow fills; what it left out is left empty, not defaulted. */
@@ -182,7 +189,9 @@ function reset() {
   source.value = i?.incomeSourceId ?? props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
   newName.value = '';
   amount.value = i?.amount ?? '';
+  amountTyped.value = false;
   receivedOn.value = i?.receivedOn ?? todayIso();
+  dateMissing.value = false;
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i
     ? (i.accountId ?? NO_ACCOUNT)
@@ -197,7 +206,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    pickedCurrency.value = undefined;
+    currencyPicked.value = false;
     reset();
   },
   { immediate: true },
@@ -277,6 +286,7 @@ const canSubmit = computed(
     new Decimal(amount.value).gt(0) &&
     (isNew.value ? newName.value.trim() !== '' && newCurrency.value !== '' : source.value !== '') &&
     !rateInvalid.value &&
+    !dateUnfinished.value &&
     (!cross.value || (credited.value !== '' && !creditInvalid.value)),
 );
 
@@ -299,6 +309,8 @@ async function resolveSourceId(): Promise<string> {
 
 async function submit() {
   if (!canSubmit.value) return;
+  dateMissing.value = receivedOn.value === '';
+  if (dateMissing.value) return;
   try {
     const credit = account.value
       ? { accountId: account.value.id, ...(cross.value ? { creditedAmount: credited.value } : {}) }
@@ -379,9 +391,10 @@ async function del() {
     :confirm-label="inflow ? t('inflows.update') : t('inflows.save')"
     :close-label="t('inflows.close')"
     :confirm-disabled="!canSubmit || busy"
+    :held-by="isNew && !online ? t('inflows.newSourceOffline') : undefined"
     data-testid="inflow-form"
     @update:open="emit('update:open', $event)"
-    @update:amount="amount = $event"
+    @update:amount="typeAmount"
     @update:type="emit('update:type', $event)"
     @confirm="submit"
   >
@@ -394,6 +407,7 @@ async function del() {
         :label="t('inflows.newCurrency')"
         :frequent="reportingCurrencies"
         data-testid="inflow-new-currency"
+        @pick="currencyPicked = true"
       />
       <p
         v-else
@@ -426,7 +440,10 @@ async function del() {
         :label="t('inflows.date')"
         type="date"
         :max="today"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="dateMissing ? t('form.dateRequired') : undefined"
         data-testid="inflow-date"
+        @invalid-change="dateUnfinished = $event"
         @update:model-value="pickDate"
       />
 
@@ -438,22 +455,17 @@ async function del() {
       />
 
       <Motion v-if="cross" class="flex flex-col gap-1" v-bind="fade">
-        <label
-          class="bg-surface-sunken flex min-h-14 flex-col justify-center gap-0.5 rounded-lg px-3 py-2"
-        >
-          <span class="text-muted-foreground text-xs"
-            >{{ t('inflows.credited') }} · {{ account?.currency }}</span
-          >
-          <MoneyInput
-            v-model="credited"
-            data-testid="inflow-credited"
-            :scale="scaleOf(account?.currency)"
-            :currency="account?.currency"
-            :locale="uiLocale"
-            class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
-            @invalid-change="creditInvalid = $event"
-          />
-        </label>
+        <MoneyRow
+          v-model="credited"
+          :label="`${t('inflows.credited')} · ${account?.currency}`"
+          required
+          :currency="account?.currency"
+          :scale="scaleOf(account?.currency)"
+          :locale="uiLocale"
+          :invalid-text="t('money.checkAmount', { scale: scaleOf(account?.currency) })"
+          data-testid="inflow-credited"
+          @invalid-change="creditInvalid = $event"
+        />
         <span v-if="hint" data-testid="inflow-hint" class="text-muted-foreground px-3 text-xs">
           {{ t('inflows.hint', { amount: hint }) }}
         </span>
@@ -478,22 +490,17 @@ async function del() {
       </Button>
       <!-- `v-show`, not `v-if`: the button's `aria-controls` has to point at an element that exists. -->
       <div v-show="more" id="inflow-more-fields" ref="moreFields" class="flex flex-col gap-2">
-        <label
-          class="bg-surface-sunken flex min-h-14 flex-col justify-center gap-0.5 rounded-lg px-3 py-2"
-        >
-          <span class="text-muted-foreground text-xs">{{ t('inflows.usdRate') }}</span>
-          <MoneyInput
-            v-model="usdRate"
-            data-testid="inflow-usd-rate"
-            :scale="10"
-            :locale="uiLocale"
-            class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
-            @invalid-change="rateInvalid = $event"
-          />
-        </label>
-        <p class="text-muted-foreground px-3 text-xs">
-          {{ t('inflows.usdRateHint', { code: currencyCode }) }}
-        </p>
+        <MoneyRow
+          v-model="usdRate"
+          :label="t('inflows.usdRate')"
+          :optional="t('form.optional')"
+          :hint="t('inflows.usdRateHint', { code: currencyCode })"
+          :scale="10"
+          :locale="uiLocale"
+          :invalid-text="t('money.checkAmount', { scale: 10 })"
+          data-testid="inflow-usd-rate"
+          @invalid-change="rateInvalid = $event"
+        />
         <NoteRow v-model="note" :label="t('inflows.note')" maxlength="1000" />
       </div>
     </div>

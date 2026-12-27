@@ -102,7 +102,7 @@ test('a question that opens behind the lock hides it from no one, and waits for 
   await expect
     .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="alertdialog"]')))
     .toBe(true);
-  await page.getByTestId('budget-stay').click();
+  await page.getByTestId('form-stay').click();
   await expect(page.getByTestId('budget-chip-groceries')).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -120,7 +120,7 @@ for (const viewport of [
     await closed(page);
     await unlock(page);
 
-    const field = page.getByTestId('form-bank');
+    const field = page.getByTestId('form-bank').locator('input');
     await field.fill('Written by hand');
     await field.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 7));
     await page.evaluate(() => scrollTo(0, 150));

@@ -7,9 +7,11 @@
  *
  * `JOURNAL_SCOPE` and `shiftBalances` are here too: the income and transfers
  * modules write to the same journal, their writes join the same queue, and
- * they patch the same balances while those writes are on their way.
+ * they patch the same balances while those writes are on their way. And
+ * `formEdit`, by which the list of unsaved writes knows an edit of the form.
  */
 export { ACCOUNTS_KEY, balancesKey } from './application/use-accounts';
+export { formEdit } from './application/form-edit';
 export { shiftBalances, type BalanceShift } from './application/optimistic-balances';
 export {
   DELETE_BALANCE_KEY,

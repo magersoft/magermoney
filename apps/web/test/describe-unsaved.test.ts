@@ -228,7 +228,7 @@ describe('an unsaved write, as the list tells it', () => {
     [['inflows', 'delete'], { ownerId: OWNER, id: ENTRY, accountIds: [] }, 'inflow-delete'],
     [
       ['accounts', 'update'],
-      { ownerId: OWNER, id: ALFA, input: { colorway: 'teal' } },
+      { ownerId: OWNER, id: ALFA, input: { isPinned: true } },
       'account-update',
     ],
     [['me', 'update'], { ownerId: OWNER, input: { locale: 'en' } }, 'profile-update'],
@@ -253,8 +253,33 @@ describe('an unsaved write, as the list tells it', () => {
     expect(row.reasonKey).toBe('errors.fullCardNumber');
     expect(JSON.stringify(row)).not.toContain('4111 1111');
     expect(edit(renamed, { status: null, code: 'network' }).fix).toBeNull();
-    expect(edit({ isPinned: true }).fix).toBeNull();
   });
+
+  /* The form sends what was touched and no more, so any field of it may come alone. */
+  it.each([
+    { name: 'Альфа 2' },
+    { bank: 'Другой' },
+    { country: 'DE' },
+    { currency: 'EUR' },
+    { isSpending: true },
+    { colorway: 'teal' },
+    { note: null },
+    { kind: 'card', cardType: 'debit', cardNetwork: 'Visa', cardLast4: '1234' },
+    /* An earlier release sent the whole form. */
+    { name: 'Альфа', bank: 'A', country: 'RU', currency: 'RUB', kind: 'cash', isSpending: false },
+  ])('knows an edit made in the form by any field of it: %j', (input) => {
+    const write = unsaved(['accounts', 'update'], { ownerId: OWNER, id: ALFA, input });
+    expect(describeUnsaved(write, lookups).fix).toEqual({ form: 'account', accountId: ALFA });
+  });
+
+  /* The star, a goal's link, the order, nothing, and what this release has no field for. */
+  it.each([{ isPinned: true }, { goalId: null }, { sortOrder: 2 }, {}, { retired: 1 }, null])(
+    'does not take a write made elsewhere for one: %j',
+    (input) => {
+      const write = unsaved(['accounts', 'update'], { ownerId: OWNER, id: ALFA, input });
+      expect(describeUnsaved(write, lookups)).toMatchObject({ kind: 'account-update', fix: null });
+    },
+  );
 
   it('names an account change by the account', () => {
     const write = unsaved(['accounts', 'update'], {

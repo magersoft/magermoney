@@ -1,4 +1,4 @@
-import { routeComponent } from '@/shared/layout/route-fallback';
+import { routeComponent, routeForm } from '@/shared/layout/route-fallback';
 
 /** Public API of the income module: Income sources, their pay schedule, and the Inflows that actually arrived. */
 
@@ -25,4 +25,4 @@ export { default as InflowRow } from './ui/InflowRow.vue';
 export { default as InflowSheet } from './ui/InflowSheet.vue';
 /** Routed screens, async: the Plan screen imports this barrel statically for `IncomeSegment`. */
 export const IncomeSourcePage = routeComponent(() => import('./ui/IncomeSourcePage.vue'));
-export const IncomeSourceFormPage = routeComponent(() => import('./ui/IncomeSourceFormPage.vue'));
+export const IncomeSourceFormPage = routeForm(() => import('./ui/IncomeSourceFormPage.vue'));

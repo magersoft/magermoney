@@ -1,19 +1,30 @@
 <script setup lang="ts">
 /**
  * A note in a form. Free text may hold a sum, so it is hidden with the amounts:
- * the row keeps its place and its label, and `HiddenField` stands where the
- * text was. The draft is the screen's and comes back with the focus.
+ * the row keeps its place, its label and its height, and `HiddenField` stands
+ * where the text was. The draft is the screen's and comes back with the focus.
  */
-import { useId, useTemplateRef } from 'vue';
+import { useTemplateRef } from 'vue';
 import HiddenField from '../hidden-field/HiddenField.vue';
 import { useHiddenField } from '../hidden-field/use-hidden-field';
+import FormField from './FormField.vue';
 import InputRow from './InputRow.vue';
+import { FIELD_CONTROL } from './shell';
 
-defineOptions({ inheritAttrs: false });
-defineProps<{ label: string }>();
+const props = withDefaults(
+  defineProps<{
+    label: string;
+    /** The word for «may stay empty»: «необязательно». */
+    optional?: string | undefined;
+    placeholder?: string | undefined;
+    maxlength?: number | string | undefined;
+    /** Several lines. */
+    multiline?: boolean;
+  }>(),
+  { optional: undefined, placeholder: undefined, maxlength: undefined, multiline: false },
+);
 const text = defineModel<string>({ required: true });
 
-const id = useId();
 const row = useTemplateRef<HTMLElement>('row');
 const { hidden, focus } = useHiddenField(() =>
   row.value?.querySelector<HTMLElement>('button, input, textarea'),
@@ -22,13 +33,15 @@ const { hidden, focus } = useHiddenField(() =>
 
 <template>
   <div ref="row" data-slot="note-row">
-    <div
-      v-if="hidden"
-      class="bg-surface-sunken text-ink focus-within:outline-ring flex min-h-14 w-full flex-col justify-center gap-0.5 rounded-lg px-3 py-2 outline-offset-[-2px] focus-within:outline-2"
-    >
-      <label :for="id" class="text-muted-foreground text-xs">{{ label }}</label>
-      <HiddenField :id="id" class="w-full text-sm font-medium outline-none" :on-revealed="focus" />
-    </div>
-    <InputRow v-else v-bind="$attrs" v-model="text" :label="label" />
+    <FormField v-if="hidden" :label="props.label" :optional="props.optional">
+      <template #default="{ control }">
+        <HiddenField
+          v-bind="control"
+          :class="[FIELD_CONTROL, props.multiline ? 'min-h-11' : 'min-h-[1.375rem]']"
+          :on-revealed="focus"
+        />
+      </template>
+    </FormField>
+    <InputRow v-else v-bind="props" v-model="text" />
   </div>
 </template>
