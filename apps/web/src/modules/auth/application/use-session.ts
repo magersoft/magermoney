@@ -85,7 +85,10 @@ export function useSession(cacheOwner?: () => Promise<string | undefined>): Sess
     },
     getAccessToken: async (stillCurrent) => {
       const before = store.identity;
-      if (store.localOnly || (!navigator.onLine && deviceSession()?.expired)) return null;
+      if (store.localOnly || (!navigator.onLine && deviceSession()?.expired)) {
+        if (!store.localIdentity() && (!stillCurrent || stillCurrent())) store.follow(null, null);
+        return null;
+      }
       const { data, error } = await supabase().auth.getSession();
       // A late read must never reclaim the cache after a switch, sign-out or newer wake.
       if (before !== store.identity || (stillCurrent && !stillCurrent())) return null;

@@ -1,8 +1,80 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-
-import { authStorage, sessionKey } from './device-session';
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { authStorage, deviceSession, sessionKey } from './device-session';
 
 let client: SupabaseClient | undefined;
+
+const retrying = new EventTarget();
+const rejected = new Set([
+  'refresh_token_not_found',
+  'refresh_token_already_used',
+  'session_not_found',
+  'session_expired',
+  'user_not_found',
+  'user_banned',
+  'invalid_grant',
+]);
+
+/**
+ * auth-js 2.116 discards expired sessions on non-retryable errors, including
+ * 429 and some HTML responses. Only a definite refusal should reach that
+ * branch. A transport failure leaves rotation and backoff with the SDK.
+ */
+export const authFetch: typeof fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (
+    !url.pathname.endsWith('/auth/v1/token') ||
+    url.searchParams.get('grant_type') !== 'refresh_token'
+  )
+    return fetch(input, init);
+
+  const before = deviceSession();
+  try {
+    const response = await fetch(input, {
+      ...init,
+      redirect: 'error',
+      signal: AbortSignal.timeout(3500),
+    });
+    if (response.status < 500 && response.status !== 429) {
+      const body = await response.clone().json();
+      if (
+        response.ok &&
+        body?.access_token &&
+        body?.refresh_token &&
+        body?.expires_in &&
+        body?.user?.id
+      )
+        return response;
+      if (
+        [400, 401, 403].includes(response.status) &&
+        rejected.has(body?.error_code ?? body?.code ?? body?.error) &&
+        before?.sessionId === deviceSession()?.sessionId
+      )
+        return response;
+    }
+  } catch {
+    // Includes redirects, timeouts, an unreachable host and non-JSON portals.
+  }
+  if (before?.expired) retrying.dispatchEvent(new Event('retry'));
+  throw new TypeError('Session refresh unavailable');
+};
+
+/** Let local readers proceed on the first failure, before the SDK retry loop ends. */
+export async function readSession(): Promise<Session | null> {
+  const controller = new AbortController();
+  const unavailable = new Promise<null>((resolve) => {
+    retrying.addEventListener('retry', () => resolve(null), { signal: controller.signal });
+  });
+  try {
+    return await Promise.race([
+      supabase()
+        .auth.getSession()
+        .then(({ data }) => data.session),
+      unavailable,
+    ]);
+  } finally {
+    controller.abort();
+  }
+}
 
 /**
  * The auth provider. PKCE because the app is a public client: the code that
@@ -23,6 +95,7 @@ export function supabase(): SupabaseClient {
     import.meta.env.VITE_SUPABASE_URL,
     import.meta.env.VITE_SUPABASE_ANON_KEY,
     {
+      global: { fetch: authFetch },
       auth: {
         flowType: 'pkce',
         storageKey: sessionKey,

@@ -7,7 +7,7 @@ import type { PrivacySession } from '@/shared/privacy';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 import { onSignOutElsewhere } from './sign-out-channel';
 import { deviceSession, sessionKey } from './device-session';
-import { supabase } from './supabase';
+import { readSession, supabase } from './supabase';
 
 /** Extract before dispatching actions: a token must never reach Pinia subscribers. */
 export function providerSessionId(session: { user: { id: string }; access_token: string } | null) {
@@ -93,9 +93,21 @@ export const useSessionStore = defineStore('session', () => {
       try {
         const { auth } = supabase();
         let change = 0;
+        let persisted = !!deviceSession();
         function current(session: Session | null) {
+          const id = providerSessionId(session);
+          // A BroadcastChannel event can trail a storage event. Once this
+          // device used persistent auth, only its current session may win.
+          const saved = deviceSession();
+          persisted ||= !!saved;
+          if (
+            session &&
+            persisted &&
+            (!saved || saved.expired || saved.user.id !== session.user.id || saved.sessionId !== id)
+          )
+            return;
           change++;
-          adopt(session?.user, providerSessionId(session));
+          adopt(session?.user, id);
           localOnly.value = false;
         }
         const {
@@ -108,14 +120,14 @@ export const useSessionStore = defineStore('session', () => {
         events.signal.addEventListener('abort', () => subscription.unsubscribe());
         const read = async () => {
           const start = ++change;
-          const { data } = await auth.getSession();
+          const session = await readSession();
           if (change !== start) return;
-          if (data.session || !cacheOwner || !deviceSession()?.expired)
-            return current(data.session);
+          if (session || !cacheOwner || !deviceSession()?.expired) return current(session);
           const owner = await cacheOwner();
           if (change !== start) return;
           const saved = deviceSession();
           if (!saved?.expired || saved.user.id !== owner) return current(null);
+          persisted = true;
           localOnly.value = true;
           adopt(saved.user, saved.sessionId);
         };

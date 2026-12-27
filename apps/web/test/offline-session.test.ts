@@ -138,4 +138,42 @@ describe('local session after expiry', () => {
     expect(localStorage.getItem(key) !== JSON.stringify(stored())).toBe(true);
     expect(seen).toEqual([]);
   });
+
+  it.each(['removed', 'switched'])(
+    'ignores a delayed sign-in after the device session was %s',
+    async (event) => {
+      const session = useSession(async () => owner);
+      await session.whenReady();
+      expect(session.user.value?.id).toBe(owner);
+      if (event === 'removed') localStorage.removeItem(key);
+      else save(stored(other));
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+      expect(session.user.value).toBeNull();
+      sdk.event('SIGNED_IN', stored(owner, Math.floor(Date.now() / 1000) + 3600));
+      expect(session.user.value).toBeNull();
+    },
+  );
+
+  it('a stale SDK read cannot undo a new sign-in during startup', async () => {
+    const first = Promise.withResolvers<{ data: { session: unknown } }>();
+    sdk.read.mockReturnValueOnce(first.promise);
+    const session = useSession(async () => owner);
+    const ready = session.whenReady();
+    const next = stored(other, Math.floor(Date.now() / 1000) + 3600);
+    save(next);
+    sdk.event('SIGNED_IN', next);
+    first.resolve({ data: { session: null } });
+    await ready;
+    expect(session.user.value?.id).toBe(other);
+    expect(useSessionStore().localOnly).toBe(false);
+  });
+
+  it('detects missed removal on the next token read', async () => {
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    expect(session.user.value?.id).toBe(owner);
+    localStorage.removeItem(key);
+    expect(await session.getAccessToken()).toBeNull();
+    expect(session.user.value).toBeNull();
+  });
 });

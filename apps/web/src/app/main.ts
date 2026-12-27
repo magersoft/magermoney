@@ -80,6 +80,6 @@ const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored
  * for the restored cache to be claimed: a screen mounted before that could
  * show the answers a lapsed session of another account left behind.
  */
-void Promise.all([startRouting(app, router, session), cacheClaimed]).finally(() => {
+void Promise.all([startRouting(app, router, session, privacy.locked), cacheClaimed]).finally(() => {
   app.mount('#app');
 });
