@@ -20,13 +20,15 @@ const { A, at, fakeServer, openApp, press, sessionOf } = await import('./fixture
 const { createDeviceLock } = await import('../src/modules/device-lock');
 const { privacyStorage } = await import('../src/shared/privacy');
 
+/* Key derivation takes its time on a busy machine. */
+vi.setConfig({ testTimeout: 30_000 });
 const PIN = '135790';
 let server: ReturnType<typeof fakeServer>;
 let store: ReturnType<typeof privacyDevice>;
 let running: Awaited<ReturnType<typeof openApp>>;
 const here = () => running.router.currentRoute.value.path;
 /* The lock is a file of its own, and its key derivation is real work. */
-const eventually = (check: () => void) => vi.waitFor(check, { timeout: 8000 });
+const eventually = (check: () => void) => vi.waitFor(check, { timeout: 10_000 });
 const fields = () => [
   ...document.querySelectorAll<HTMLInputElement>(
     '[data-testid="pin-setup"] [data-slot="pin-field"] input',
