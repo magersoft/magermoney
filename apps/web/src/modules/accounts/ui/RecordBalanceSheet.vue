@@ -399,6 +399,7 @@ async function del() {
         :label="t('accounts.balance.recordedAt')"
         type="datetime-local"
         required
+        :empty-text="t('form.dateEmpty')"
         :error="dateError ?? errors.date"
         :invalid-text="t('form.dateTimeUnfinished')"
         data-testid="balance-recorded-at"

@@ -1310,6 +1310,9 @@
     "currency": "Currency",
     "date": "Date",
     "value": "1 {code} in USD",
+    "check": "Check the rate. Use at most {scale} decimal places.",
+    "valueRequired": "Enter a rate above zero",
+    "currencyRequired": "Pick a currency",
     "hint": "Rates are stored against the dollar. Today's API rate for {code}: {value}.",
     "save": "Save",
     "remove": "Remove manual rate",
@@ -1891,6 +1894,8 @@
   },
   "form": {
     "optional": "optional",
+    "dateEmpty": "Not set",
+    "dateClear": "Clear the date",
     "dateRequired": "Pick a date",
     "currencyRequired": "Pick a currency",
     "dateUnfinished": "Finish the date: day, month and year",

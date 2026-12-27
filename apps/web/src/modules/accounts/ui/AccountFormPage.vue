@@ -458,6 +458,8 @@ async function submit() {
         :label="t('accounts.form.cardExpires')"
         :optional="t('form.optional')"
         type="date"
+        :empty-text="t('form.dateEmpty')"
+        :clear-label="t('form.dateClear')"
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.cardExpires"
         data-testid="form-card-expires"

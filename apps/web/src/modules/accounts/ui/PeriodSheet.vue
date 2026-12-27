@@ -60,17 +60,17 @@ const nextYearDisabled = computed(() => year.value >= last.value.year);
       side="bottom"
       :aria-describedby="undefined"
       :close-label="t('sheet.close')"
-      class="rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]"
+      class="mx-auto w-full max-h-[92dvh] max-w-lg overflow-y-auto rounded-t-2xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
-      <SheetHeader>
+      <SheetHeader class="pr-10 pl-0">
         <SheetTitle>{{ t('accounts.period.title') }}</SheetTitle>
       </SheetHeader>
 
-      <div class="mt-4 flex items-center justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
         <Button
           variant="ghost"
           size="icon"
-          class="size-11"
+          class="size-[44px] shrink-0"
           :aria-label="t('accounts.period.prevYear')"
           data-testid="period-prev-year"
           @click="year -= 1"
@@ -81,7 +81,7 @@ const nextYearDisabled = computed(() => year.value >= last.value.year);
         <Button
           variant="ghost"
           size="icon"
-          class="size-11"
+          class="size-[44px] shrink-0"
           :aria-label="t('accounts.period.nextYear')"
           :disabled="nextYearDisabled"
           data-testid="period-next-year"
@@ -92,7 +92,7 @@ const nextYearDisabled = computed(() => year.value >= last.value.year);
       </div>
 
       <div
-        class="mt-3 grid grid-cols-3 gap-2"
+        class="mt-3 grid grid-cols-[repeat(auto-fit,minmax(max(3.75rem,30%),1fr))] gap-2"
         role="group"
         :aria-label="t('accounts.period.title')"
       >
@@ -105,7 +105,7 @@ const nextYearDisabled = computed(() => year.value >= last.value.year);
           :aria-pressed="picked === toIso(year, i + 1, 1) ? 'true' : 'false'"
           :class="
             cn(
-              'min-h-11 rounded-xl px-2 text-sm font-medium capitalize',
+              'min-h-11 rounded-xl px-[4px] text-sm font-medium capitalize',
               'duration-fast ease-out-quart transition-colors motion-reduce:transition-none',
               'focus-visible:outline-ring outline-offset-2 focus-visible:outline-2',
               'disabled:text-muted-foreground disabled:pointer-events-none disabled:opacity-50',
@@ -122,7 +122,7 @@ const nextYearDisabled = computed(() => year.value >= last.value.year);
 
       <Button
         size="lg"
-        class="mt-5 w-full"
+        class="mt-5 min-h-12 w-full"
         data-testid="period-apply"
         @click="emit('apply', picked)"
       >

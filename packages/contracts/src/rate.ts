@@ -1,5 +1,10 @@
 import { z } from '@hono/zod-openapi';
-import { CurrencyCodeSchema, DecimalString, IsoDateSchema } from './common.js';
+import {
+  CurrencyCodeSchema,
+  DecimalString,
+  IsoDateSchema,
+  PositiveDecimalString,
+} from './common.js';
 export const RateDtoSchema = z
   .object({
     base: CurrencyCodeSchema,
@@ -20,7 +25,7 @@ export const RateHistoryQuerySchema = z.object({ from: IsoDateSchema, to: IsoDat
 export const RATE_HISTORY_MAX_DAYS = 400;
 export type RateHistoryQuery = z.infer<typeof RateHistoryQuerySchema>;
 export const ManualRateInputSchema = z
-  .object({ base: CurrencyCodeSchema, date: IsoDateSchema, value: DecimalString })
+  .object({ base: CurrencyCodeSchema, date: IsoDateSchema, value: PositiveDecimalString })
   .openapi('ManualRateInput');
 export type ManualRateInput = z.infer<typeof ManualRateInputSchema>;
 /**
