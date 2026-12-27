@@ -75,7 +75,8 @@ const debts = computed(() =>
 
 <template>
   <section data-testid="dash-capital" class="flex min-w-0 flex-col gap-1">
-    <h2 class="text-base font-medium">
+    <!-- The end of this row is kept for the button that hides the amounts: 44 px, whatever the text size. -->
+    <h2 class="flex min-h-11 items-center pe-[44px] text-base font-medium">
       {{ t('dashboard.capital.total') }}
     </h2>
     <HeroAmount

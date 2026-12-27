@@ -82,6 +82,12 @@ export function scaleEnd(value: number, most: number): { amount: string; scale: 
   return { amount: value.toFixed(scale), scale };
 }
 
+/**
+ * The end of the scale stands clear of the highest month by its upper face, or
+ * a month exactly as high as the scale would be drawn past the end of it.
+ */
+const CLEAR = 1.08;
+
 /** The scale a body needs: every month on it, today included. */
 export function reliefScale(months: readonly ReliefMonth[]): { limit: number; depth: number } {
   let up = 0;
@@ -96,7 +102,7 @@ export function reliefScale(months: readonly ReliefMonth[]): { limit: number; de
     up = Math.max(up, above);
     down = Math.max(down, below);
   }
-  return { limit: niceLimit(up), depth: niceLimit(down) };
+  return { limit: niceLimit(up * CLEAR), depth: niceLimit(down) };
 }
 
 export function reliefBox(
@@ -135,6 +141,9 @@ export interface ReliefSlot {
 /** How wide the month being read opens, at least: wide enough to see its layers. */
 const OPEN = 22;
 
+/** How wide now stays while another month is read: it is what every other one is compared with. */
+const NOW = 10;
+
 /** The cut before a January, px: the side of December shows in it as a dark line. */
 const CUT = 1.6;
 
@@ -164,7 +173,12 @@ export function spreadMonths(
   for (let i = 0; i < slots; i += 1) {
     /* Fewer months than a year stand at the end, next to now. */
     const away = i - missing - focus;
-    const w = pitch + extra * Math.exp(-(away * away) / 1.1);
+    const w =
+      pitch +
+      Math.max(
+        extra * Math.exp(-(away * away) / 1.1),
+        i === slots - 1 ? Math.max(0, NOW - pitch) * open : 0,
+      );
     weights.push(w);
     sum += w;
     cuts += cut(i);
@@ -181,6 +195,32 @@ export function spreadMonths(
     x += w;
   }
   return placed;
+}
+
+/**
+ * The ground, in the stretches where something is known of the money: a month
+ * nobody wrote down has none under it, and a month with nothing on the
+ * accounts has. That tells the two apart, for neither has any height.
+ */
+export function groundRuns(
+  slots: readonly ReliefSlot[],
+  known: (month: number) => boolean,
+  box: Pick<ReliefBox, 'from' | 'to'>,
+): { from: number; to: number }[] {
+  const runs: { from: number; to: number }[] = [];
+  let from: number | null = box.from;
+  slots.forEach((slot, i) => {
+    const edge =
+      i === 0
+        ? slot.x - slot.half
+        : (slots[i - 1]!.x + slots[i - 1]!.half + slot.x - slot.half) / 2;
+    if (!known(i) && from !== null) {
+      if (edge > from) runs.push({ from, to: edge });
+      from = null;
+    } else if (known(i) && from === null) from = edge;
+  });
+  if (from !== null) runs.push({ from, to: box.to });
+  return runs;
 }
 
 /** The month under a finger: by the even grid, so what opens never slips away from it. */
@@ -315,8 +355,7 @@ const ENOUGH = 3;
  * every bar can be compared with every other. A flat bought once would leave
  * the ordinary months no bar to see, so an amount more than ten times what an
  * ordinary month moves (the middle one of the months' largest reasons) does
- * not set the scale: its bar runs to the end and is shown torn off
- * (`ReasonBars`). It depends on the months alone, never on the one read.
+ * not set the common scale: its month has one of its own (`reasonReach`).
  */
 export function reasonLimit(months: readonly (readonly number[])[]): number {
   const most = months
@@ -335,6 +374,14 @@ export function reasonLimit(months: readonly (readonly number[])[]): number {
     ),
   );
 }
+
+/**
+ * The scale one month's two bars are drawn on: the common one, or, for the odd
+ * month past the end of it, one its larger reason fits. Both bars are always
+ * whole, so the longer one is always the larger amount.
+ */
+export const reasonReach = (common: number, reasons: readonly number[]): number =>
+  Math.max(common, niceLimit(Math.max(0, ...reasons.map(Math.abs))));
 
 /** Amounts are hidden: as many months, all alike, so the picture tells nothing. */
 export function maskRelief(body: ReliefBody): ReliefBody {

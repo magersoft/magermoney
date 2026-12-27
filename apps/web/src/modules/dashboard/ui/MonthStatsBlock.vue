@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Two months' facts, each naming its own month: what arrived in the running one,
- * and what the latest closed one put aside, which leads to Итоги (spec §6,
+ * and what the latest closed one put aside (or changed by, where the rate moves
+ * cannot be told apart), which leads to Итоги (spec §6,
  * "Home").
  *
  * Beside each stands the same figure a month earlier, as an amount. There is no
@@ -51,7 +52,11 @@ const before = (amount: Money, day: IsoDate, signed = false) =>
 const lastMonth = (previous: Money | null) =>
   previous ? before(previous, addDays(firstOfMonth(today), -1)) : undefined;
 const savedLabel = computed(() =>
-  stats.saved ? t('dashboard.stats.saved', { month: monthIn(firstDayOf(stats.saved.month)) }) : '',
+  !stats.saved
+    ? ''
+    : stats.saved.withRates
+      ? t('dashboard.stats.changed', { month: monthName(firstDayOf(stats.saved.month)) })
+      : t('dashboard.stats.saved', { month: monthIn(firstDayOf(stats.saved.month)) }),
 );
 const savedBefore = computed(() => {
   const previous = stats.saved?.previous;
@@ -110,7 +115,7 @@ const link = markRaw(RouterLink);
       class="text-xs text-muted-foreground"
       data-testid="dash-stat-saved-unpriced"
     >
-      {{ t('dashboard.stats.savedUnpriced') }}
+      {{ t('dashboard.stats.savedUnpriced', { name: savedLabel }) }}
     </p>
     <p
       v-if="unconvertible.length > 0"

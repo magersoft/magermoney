@@ -103,15 +103,19 @@ void main() {
    */
   float rim = (1.0 - smoothstep(0.8, 1.8, up)) * isTop;
   near = mix(near, mix(vTint, vec3(1.0), mix(0.5, 0.42, dark)) * mix(mix(1.0, 0.82, dark), 1.08, pool), rim);
+  /*
+   * Not closed yet: the plain colour, the one in the key, inside a light
+   * contour. No bed, gleam or lamp on it, so the two can be compared.
+   */
+  float sides = min(vEdge + vWide, vWide - vEdge);
+  float inset = min(sides, min(vAt.y, mix(1e3, up, isTop)));
+  vec3 plain = mix(vTint, vec3(1.0), 0.6 * (1.0 - smoothstep(1.0, 1.9, inset)));
+  near = mix(near, plain, open);
   /* The upper face takes the lamp straight and gives it back paler. */
   vec3 upper = mix(vTint, vec3(1.0), mix(0.34, 0.20, dark) + pool * 0.22) * mix(mix(0.94, 0.74, dark), 1.14, pool)
     * (1.0 - vBack * 0.14);
   vec3 side = vTint * mix(0.5, 0.36, vBack) * mix(0.8, 1.05, pool);
   vec3 colour = near * vFace.x + upper * vFace.y + side * vFace.z;
-
-  /* Not closed yet, so not stone yet: paler, and the light goes into it. */
-  float inside = 0.05 + 0.09 * (1.0 - abs(vEdge) / max(vWide, 1.0));
-  colour = mix(colour, mix(colour, vec3(1.0), inside), open);
 
   float grey = dot(colour, vec3(0.2126, 0.7152, 0.0722));
   vec3 quiet = mix(mix(vec3(grey), colour, 0.62), ground, mix(0.46, 0.5, dark));

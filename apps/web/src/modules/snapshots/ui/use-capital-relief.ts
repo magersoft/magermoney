@@ -6,6 +6,7 @@ import { formatMoney, type MoneyLocale } from '@/shared/money/format';
 import {
   REST,
   reasonLimit,
+  reasonReach,
   reliefScale,
   scaleEnd,
   type ReliefBody,
@@ -34,15 +35,18 @@ export interface Reason {
   id: 'saved' | 'rates';
   label: string;
   amount: Money;
-  /** Of the scale; past 1 or -1 the bar is torn off. For drawing only (ADR 0001). */
+  /** -1..1 of the scale these two are on. For drawing only (ADR 0001). */
   at: number;
   tint: ReliefTint;
 }
 
+export interface Why {
+  reasons: Reason[];
+  scale: { less: string; zero: string; more: string };
+}
+
 const sizes = (m: CapitalMonth): number[] =>
-  (m.parts ? [m.parts.saved, m.parts.rates] : m.change ? [m.change] : []).map((x) =>
-    x.amount.toNumber(),
-  );
+  m.parts ? [m.parts.saved, m.parts.rates].map((x) => x.amount.toNumber()) : [];
 
 /**
  * The money on the accounts as the relief and the two bars draw it, for every
@@ -59,10 +63,11 @@ export function useCapitalRelief(
   /** The largest over all the months stands on the ground, so no layer changes places from day to day. */
   order: ComputedRef<string[]>;
   body: ComputedRef<ReliefBody>;
-  scale: ComputedRef<{ limit: string; depth: string }>;
+  /** What the ends of the relief's scale are, written out. */
+  ends: ComputedRef<{ top: string; bottom: string }>;
   ticks: ComputedRef<{ month: number; label: string }[]>;
-  reasonsOf: (parts: { saved: Money; rates: Money } | null, change: Money | null) => Reason[];
-  reasonScale: ComputedRef<{ less: string; zero: string; more: string }>;
+  /** The two bars of a month and the scale under them; null for a change nobody can split. */
+  why: (parts: { saved: Money; rates: Money } | null) => Why | null;
 } {
   const { t, locale } = useI18n();
 
@@ -115,53 +120,48 @@ export function useCapitalRelief(
     const more = extra();
     return reasonLimit([
       ...history().map(sizes),
-      [more?.saved, more?.revaluation].flatMap((x) => (x ? [x.amount.toNumber()] : [])),
+      more?.saved && more.revaluation
+        ? [more.saved, more.revaluation].map((x) => x.amount.toNumber())
+        : [],
     ]);
   });
-  const at = (m: Money) => (limit.value > 0 ? m.amount.toNumber() / limit.value : 0);
 
   return {
     order,
     body,
-    scale: computed(() => ({ limit: round(body.value.limit), depth: round(-body.value.depth) })),
+    ends: computed(() => ({ top: round(body.value.limit), bottom: round(-body.value.depth) })),
     ticks: computed(() =>
       history().flatMap((m, i) =>
         i === 0 || m.month.month === 1 ? [{ month: i, label: String(m.month.year) }] : [],
       ),
     ),
-    reasonsOf: (parts, change) => {
-      if (parts)
-        return [
+    why: (parts) => {
+      if (!parts) return null;
+      const { saved, rates } = parts;
+      const reach = reasonReach(
+        limit.value,
+        [saved, rates].map((m) => m.amount.toNumber()),
+      );
+      const at = (m: Money) => (reach > 0 ? m.amount.toNumber() / reach : 0);
+      return {
+        reasons: [
           {
             id: 'saved',
-            label: t(parts.saved.isNegative() ? 'dashboard.capital.taken' : 'close.result.saved'),
-            amount: parts.saved,
-            at: at(parts.saved),
-            tint: parts.saved.isNegative() ? TAKEN : GAINED,
+            label: t(saved.isNegative() ? 'dashboard.capital.taken' : 'close.result.saved'),
+            amount: saved,
+            at: at(saved),
+            tint: saved.isNegative() ? TAKEN : GAINED,
           },
           {
             id: 'rates',
             label: t('close.result.revaluation'),
-            amount: parts.rates,
-            at: at(parts.rates),
+            amount: rates,
+            at: at(rates),
             tint: RATES,
           },
-        ];
-      if (!change) return [];
-      return [
-        {
-          id: 'saved',
-          label: t('close.result.savedWithRates'),
-          amount: change,
-          at: at(change),
-          tint: RATES,
-        },
-      ];
+        ],
+        scale: { less: round(-reach), zero: '0', more: round(reach, true) },
+      };
     },
-    reasonScale: computed(() => ({
-      less: round(-limit.value),
-      zero: '0',
-      more: round(limit.value, true),
-    })),
   };
 }

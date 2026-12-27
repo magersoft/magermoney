@@ -19,7 +19,7 @@ const body: ReliefBody = { months, limit: 1000, depth: 0 };
 const PROPS = {
   body,
   tint,
-  scale: { limit: '$ 1 000', depth: '' },
+  ends: { top: '$ 1 000', bottom: '' },
   ticks: [{ month: 0, label: '2026' }],
   label: 'Months',
   says: 'September: $1,000',
@@ -115,6 +115,8 @@ beforeEach(() => {
       disconnect() {}
     },
   );
+  /* Not in happy-dom; in a browser it keeps the finger when it leaves the stage. */
+  Element.prototype.setPointerCapture = () => {};
   vi.stubGlobal('requestIdleCallback', undefined);
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('reduce') && reduced,
@@ -135,7 +137,9 @@ afterEach(() => {
 
 type Stage = Awaited<ReturnType<typeof stage>>['wrapper'];
 const nearFaces = (w: Stage) =>
-  w.findAll('.relief-drawing path:not(.relief-side):not(.relief-up):not(.relief-echo)');
+  w.findAll(
+    '.relief-drawing path:not(.relief-side):not(.relief-up):not(.relief-echo):not(.relief-contour)',
+  );
 const engine = () => FakeEngine.made[0]!;
 
 describe('the stage without WebGL', () => {
@@ -182,6 +186,105 @@ describe('the stage without WebGL', () => {
     expect(wrapper.text()).toBe('');
     expect(wrapper.find('input').exists()).toBe(false);
     expect(wrapper.html()).not.toContain('1,000');
+  });
+
+  describe('under a finger', () => {
+    /* 390 px, twelve places for three months: the last three, about 29 px each. */
+    const point = (w: Stage, type: string, x: number, y: number, over: PointerEventInit = {}) =>
+      w.get('[data-slot="relief-stage"]').element.dispatchEvent(
+        new PointerEvent(type, {
+          clientX: x,
+          clientY: y,
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true,
+          bubbles: true,
+          ...over,
+        }),
+      );
+
+    it('reads nothing while the page is scrolled from it', async () => {
+      const { wrapper } = await stage();
+      point(wrapper, 'pointerdown', 300, 100);
+      point(wrapper, 'pointermove', 302, 95);
+      point(wrapper, 'pointermove', 306, 88);
+      point(wrapper, 'pointermove', 340, 40);
+      point(wrapper, 'pointercancel', 340, 40);
+
+      expect(wrapper.emitted('read')).toBeUndefined();
+    });
+
+    it('reads nothing where the finger went up the page and came off without a scroll', async () => {
+      const { wrapper } = await stage();
+      point(wrapper, 'pointerdown', 300, 100);
+      point(wrapper, 'pointermove', 303, 80);
+      point(wrapper, 'pointerup', 303, 80);
+
+      expect(wrapper.emitted('read')).toBeUndefined();
+    });
+
+    it('reads once it has clearly gone along the months', async () => {
+      const { wrapper } = await stage();
+      point(wrapper, 'pointerdown', 360, 100);
+      point(wrapper, 'pointermove', 353, 101);
+      expect(wrapper.emitted('read')).toBeUndefined();
+
+      point(wrapper, 'pointermove', 335, 103);
+      expect(wrapper.emitted('read')).toEqual([[1]]);
+    });
+
+    it('gives back the month that was there when the browser takes the finger away', async () => {
+      const { wrapper } = await stage({ reading: 1 });
+      point(wrapper, 'pointerdown', 330, 100);
+      point(wrapper, 'pointermove', 300, 100);
+      expect(wrapper.emitted('read')!.at(-1)).toEqual([0]);
+
+      await wrapper.setProps({ reading: 0 });
+      point(wrapper, 'pointercancel', 300, 100);
+      expect(wrapper.emitted('read')!.at(-1)).toEqual([1]);
+    });
+
+    it('reads a month that was tapped, and at once under a mouse', async () => {
+      const { wrapper } = await stage();
+      point(wrapper, 'pointerdown', 330, 100);
+      expect(wrapper.emitted('read')).toBeUndefined();
+      point(wrapper, 'pointerup', 332, 102);
+      expect(wrapper.emitted('read')).toEqual([[1]]);
+
+      point(wrapper, 'pointerdown', 300, 100, { pointerType: 'mouse' });
+      expect(wrapper.emitted('read')!.at(-1)).toEqual([0]);
+    });
+
+    it('does not listen to a second finger', async () => {
+      const { wrapper } = await stage();
+      point(wrapper, 'pointerdown', 330, 100, { pointerId: 2, isPrimary: false });
+      point(wrapper, 'pointerup', 330, 100, { pointerId: 2, isPrimary: false });
+
+      expect(wrapper.emitted('read')).toBeUndefined();
+    });
+  });
+
+  it('goes back to now on Escape', async () => {
+    const { wrapper } = await stage({ reading: 0 });
+    await wrapper.get('input').trigger('keydown', { key: 'Escape' });
+
+    expect(wrapper.emitted('read')).toEqual([[2]]);
+  });
+
+  it('breaks the ground under a month nobody wrote down, and not under one with nothing on it', async () => {
+    const { wrapper } = await stage();
+    expect(wrapper.findAll('.relief-zero')).toHaveLength(2);
+
+    const zero = months.map((m) => (m.state === 'gap' ? { ...m, state: 'closed' as const } : m));
+    await wrapper.setProps({ body: { ...body, months: zero } });
+    expect(wrapper.findAll('.relief-zero')).toHaveLength(1);
+  });
+
+  it('draws now in its own colour inside a contour', async () => {
+    const { wrapper } = await stage();
+
+    expect(wrapper.findAll('.relief-contour')).toHaveLength(1);
+    for (const face of nearFaces(wrapper)) expect(face.attributes('fill-opacity')).toBeUndefined();
   });
 });
 

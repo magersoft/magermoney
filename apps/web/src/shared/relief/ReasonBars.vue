@@ -4,8 +4,7 @@
  * zero, to the right for more and to the left for less. Both bars are on one
  * scale, linear, and its ends are written under them, so half the money is
  * half the bar and two equal and opposite reasons mirror each other
- * (docs/design/direction.md, «Почему изменилось»). A reason past the end of
- * the scale runs up to it and is torn off there; its amount says how much.
+ * (docs/design/direction.md, «Почему изменилось»).
  */
 import { onMounted, ref } from 'vue';
 import type { ReliefTint } from './layout';
@@ -56,12 +55,6 @@ const reach = (at: number) => (out.value ? Math.max(-1, Math.min(1, at)) / 2 : 0
               transform: `scaleX(${reach(r.at)})`,
             }"
           />
-          <span
-            v-if="!masked && Math.abs(r.at) > 1"
-            data-slot="reason-torn"
-            class="reason-torn"
-            :class="r.at > 0 ? 'right-2' : 'left-2'"
-          />
           <span class="absolute -inset-y-0.5 left-1/2 w-px -translate-x-1/2 bg-foreground/60" />
         </div>
       </div>
@@ -89,20 +82,6 @@ const reach = (at: number) => (out.value ? Math.max(-1, Math.min(1, at)) / 2 : 0
   width: 100%;
   transform-origin: left;
   transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-/* Two cuts through the bar, the sign of a broken axis. */
-.reason-torn {
-  position: absolute;
-  inset-block: -3px;
-  width: 8px;
-  background: linear-gradient(
-    105deg,
-    transparent 1px,
-    var(--background) 1px 3px,
-    transparent 3px 5px,
-    var(--background) 5px 7px,
-    transparent 7px
-  );
 }
 @media (prefers-reduced-motion: reduce) {
   .reason-bar {

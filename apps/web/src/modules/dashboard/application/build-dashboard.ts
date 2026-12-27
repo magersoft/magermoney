@@ -74,14 +74,16 @@ export interface MonthStat {
   /** The month before, in the display currency; null when it held nothing. */
   previous: Money | null;
 }
-/** What the latest month with a Saved put aside, beside the month before it. */
+/** What the latest month with a Saved put aside, or only changed by, beside the month before it. */
 export interface SavedStat {
   month: YearMonth;
   amount: Money;
+  /** The rate moves are inside the amount: then it is the month's change, and nothing calls it saved. */
+  withRates: boolean;
   /**
    * The month before's Saved; null when it has none (the first month, or one the
-   * currency cannot show), and when either month leaves accounts out: part of a
-   * month is not set beside a whole one.
+   * currency cannot show), when either month leaves accounts out, and when only
+   * one of them has the rate moves inside: unlike amounts are not set side by side.
    */
   previous: { month: YearMonth; amount: Money } | null;
   /** The amount leaves out accounts with no frozen rate; the screen says so. */
@@ -138,8 +140,12 @@ function savedStat(savings: readonly MonthSaving[]): SavedStat | null {
   return {
     month: latest.month,
     amount: latest.saved,
+    withRates: latest.withRates,
     previous:
-      before?.saved && !before.incomplete && !latest.incomplete
+      before?.saved &&
+      before.withRates === latest.withRates &&
+      !before.incomplete &&
+      !latest.incomplete
         ? { month: before.month, amount: before.saved }
         : null,
     incomplete: latest.incomplete,
@@ -201,7 +207,10 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     payday: {
       date: nextPayday(sources, today),
       days,
-      perDay: days === null ? null : perDay(capital.availableUntilPayday, days),
+      perDay:
+        days === null || !capital.availableUntilPayday
+          ? null
+          : perDay(capital.availableUntilPayday, days),
     },
     plan,
     stats: {

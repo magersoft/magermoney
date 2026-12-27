@@ -9,7 +9,8 @@ import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import type { Money } from '@magermoney/domain';
 
 const { available, days, perDay } = defineProps<{
-  available: Money;
+  /** Null where no account is for spending: then there is no sum for each day to name. */
+  available: Money | null;
   days: number | null;
   perDay: Money | null;
 }>();
@@ -19,7 +20,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 
 <template>
   <dl
-    v-if="days !== null && perDay"
+    v-if="days !== null && perDay && available"
     data-testid="dash-available"
     class="flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl bg-surface p-4 shadow-card"
   >

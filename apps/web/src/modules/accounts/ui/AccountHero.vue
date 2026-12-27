@@ -3,7 +3,7 @@
  * The account, as the thing its card is a small picture of: a head in the
  * card's colour with the balance as large as it goes, and under it the same
  * relief Home has, of this account alone (docs/design/direction.md, «Рельеф»).
- * Twelve months, one colour, the currency's own; the scale starts at zero and
+ * Twelve months, one colour, the card's own; the scale starts at zero and
  * a month before the account had a balance is an empty place.
  *
  * A month is read by a finger along the relief, by the arrow keys or in the
@@ -16,6 +16,7 @@ import type { IsoDate } from '@magermoney/domain';
 import {
   AmountLockup,
   HeroAmount,
+  cardFill,
   cardFillStyle,
   currencyFill,
   formatAmountLockup,
@@ -24,7 +25,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { formatMonth, formatMonthShort, type DateLocale } from '@/shared/dates/format';
-import { ReliefStage, reliefScale, scaleEnd, type ReliefBody } from '@/shared/relief';
+import { MonthSteps, ReliefStage, reliefScale, scaleEnd, type ReliefBody } from '@/shared/relief';
 import type { AccountMonth } from '../application/account-year';
 import { cardExpiry } from '../domain/account-card';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
@@ -45,7 +46,8 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
 
 const paint = computed(() => cardFillStyle(currencyFill(account.currency), account.colorway));
-const tint = () => currencyFill(account.currency);
+/* The months are the card's own colour, the one its owner painted it. */
+const tint = () => cardFill(currencyFill(account.currency), account.colorway);
 
 const body = computed<ReliefBody>(() => {
   const drawn = months.map((m, i) => ({
@@ -77,7 +79,7 @@ const end = (value: number) => {
   const { amount, scale: digits } = scaleEnd(value, scale);
   return lockupLabel(parts(amount, digits));
 };
-const ends = computed(() => ({ limit: end(body.value.limit), depth: end(-body.value.depth) }));
+const ends = computed(() => ({ top: end(body.value.limit), bottom: end(-body.value.depth) }));
 
 const spoken = computed(() => {
   if (!picked.value) return undefined;
@@ -87,6 +89,14 @@ const spoken = computed(() => {
     : t('accounts.year.held', {
         month: name,
         amount: plainAmount(parts(picked.value.balance, scale)),
+        change: plainAmount(
+          formatAmountLockup(change, {
+            code: account.currency,
+            scale,
+            locale: amountLocale.value,
+            signed: true,
+          }),
+        ),
       });
 });
 /* Every month is offered; the stage writes the ones it has room for. */
@@ -171,43 +181,53 @@ const cardLine = computed(() =>
       :aria-label="t('accounts.year.title')"
     >
       <!-- Two lines in every state: what the month did, and between which two balances. -->
-      <div v-if="picked" data-testid="account-year-reading" class="flex flex-col">
-        <p
-          class="flex min-h-6 flex-wrap items-baseline justify-between gap-x-3 text-base font-medium"
-        >
-          <span>{{ formatMonth(picked.month, dateLocale) }}</span>
-          <AmountLockup
-            v-if="picked.balance !== null"
-            v-bind="lockup(change)"
-            variant="change"
-            data-testid="account-year-change"
-          />
-        </p>
-        <p class="min-h-5 text-sm text-muted-foreground">
-          <template v-if="picked.balance === null">
-            {{ t('accounts.year.notYet') }}
-          </template>
-          <i18n-t
-            v-else
-            :keypath="isNow ? 'accounts.year.began' : 'accounts.year.wentFrom'"
-            tag="span"
-            scope="global"
+      <div v-if="picked" data-testid="account-year-reading" class="flex items-center gap-x-2">
+        <div class="min-w-0 flex-1">
+          <p
+            class="flex min-h-6 flex-wrap items-baseline justify-between gap-x-3 text-base font-medium"
           >
-            <template #from>
-              <AmountLockup v-bind="lockup(opening)" class="text-ink" />
+            <span>{{ formatMonth(picked.month, dateLocale) }}</span>
+            <AmountLockup
+              v-if="picked.balance !== null"
+              v-bind="lockup(change)"
+              variant="change"
+              data-testid="account-year-change"
+            />
+          </p>
+          <p class="min-h-5 text-sm text-muted-foreground">
+            <template v-if="picked.balance === null">
+              {{ t('accounts.year.notYet') }}
             </template>
-            <template #to>
-              <AmountLockup v-bind="lockup(picked.balance)" class="text-ink" />
-            </template>
-          </i18n-t>
-        </p>
+            <i18n-t
+              v-else
+              :keypath="isNow ? 'accounts.year.began' : 'accounts.year.wentFrom'"
+              tag="span"
+              scope="global"
+            >
+              <template #from>
+                <AmountLockup v-bind="lockup(opening)" class="text-ink" />
+              </template>
+              <template #to>
+                <AmountLockup v-bind="lockup(picked.balance)" class="text-ink" />
+              </template>
+            </i18n-t>
+          </p>
+        </div>
+        <MonthSteps
+          v-if="at >= 0"
+          class="-me-3"
+          :at="at"
+          :count="months.length"
+          :says="spoken ?? ''"
+          @read="month = months[$event]!.month"
+        />
       </div>
       <ReliefStage
         class="-mx-4 h-[150px] md:h-[200px] lg:h-[220px]"
         :body="body"
         :tint="tint"
         :reading="isNow || at === -1 ? null : at"
-        :scale="ends"
+        :ends="ends"
         :ticks="ticks"
         :label="t('accounts.year.label')"
         :says="spoken ?? ''"

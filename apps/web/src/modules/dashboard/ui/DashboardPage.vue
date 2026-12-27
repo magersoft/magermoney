@@ -110,6 +110,7 @@ async function refreshHome() {
           </template>
           <template #foot>
             <PaydayBlock
+              v-if="model.capital.availableUntilPayday || model.payday.days === null"
               :available="model.capital.availableUntilPayday"
               :days="model.payday.days"
               :per-day="model.payday.perDay"

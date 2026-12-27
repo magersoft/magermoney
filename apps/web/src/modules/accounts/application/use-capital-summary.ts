@@ -23,7 +23,8 @@ export interface GroupSummary {
 }
 export interface CapitalSummary {
   total: Money;
-  availableUntilPayday: Money;
+  /** Null where no account is for spending: that is not a sum of nothing. */
+  availableUntilPayday: Money | null;
   unconvertible: Account[];
   groups: GroupSummary[];
   archived: Account[];
@@ -47,7 +48,7 @@ export function summarise(
   });
   return {
     total: total.total,
-    availableUntilPayday: payday.total,
+    availableUntilPayday: accounts.some((a) => a.isSpending && !a.archived) ? payday.total : null,
     unconvertible: total.unconvertible,
     groups,
     archived: accounts.filter((a) => a.archived),

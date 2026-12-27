@@ -107,7 +107,8 @@ const input = (over: object = {}) => ({
   savings: [],
   ...over,
 });
-const saved = (month: number, amount: string | null, incomplete = false) => ({
+const saved = (month: number, amount: string | null, incomplete = false, withRates = false) => ({
+  withRates,
   month: { year: 2026, month },
   saved: amount === null ? null : Money.of(amount, USD),
   incomplete,
@@ -207,6 +208,19 @@ describe('buildDashboard', () => {
   });
 
   describe('the savings tile', () => {
+    it('does not set what was put aside beside a change with the rate moves in it', () => {
+      const mixed = buildDashboard(
+        input({ savings: [saved(7, '1000', false, true), saved(8, '500')] }),
+      )!.stats.saved!;
+      expect(mixed.withRates).toBe(false);
+      expect(mixed.previous).toBeNull();
+      const alike = buildDashboard(
+        input({ savings: [saved(7, '1000', false, true), saved(8, '500', false, true)] }),
+      )!.stats.saved!;
+      expect(alike.withRates).toBe(true);
+      expect(alike.previous?.amount.toString()).toContain('1000');
+    });
+
     it('is not there before a month has a Saved', () => {
       expect(buildDashboard(input())!.stats.saved).toBeNull();
       expect(buildDashboard(input({ savings: [saved(8, null)] }))!.stats.saved).toBeNull();

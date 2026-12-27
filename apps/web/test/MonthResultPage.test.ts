@@ -76,7 +76,7 @@ describe('MonthResultPage', () => {
     const { wrapper } = await open('/results/2026-11');
     const line = wrapper.get('[data-testid="month-change"]');
     expect(line.attributes('data-direction')).toBe('more');
-    expect(line.text().replace(/\s+/g, ' ')).toMatch(/^Капитал вырос на/);
+    expect(line.text().replace(/\s+/g, ' ')).toMatch(/^На счетах стало больше на/);
     expect(digits(line.text())).toContain('500,00');
     wrapper.unmount();
   });

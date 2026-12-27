@@ -30,6 +30,7 @@ import {
 import { useDark } from '@/shared/theme';
 import type { ReliefEngine, ReliefMove } from './engine';
 import {
+  groundRuns,
   maskRelief,
   monthAt,
   outline,
@@ -57,7 +58,7 @@ const props = withDefaults(
     /** The month being read was closed a moment ago: it comes up into its place, once. */
     rise?: boolean;
     /** What the ends of the scale are, written out. */
-    scale: { limit: string; depth: string };
+    ends: { top: string; bottom: string };
     /** Names along the foot, by month. */
     ticks?: readonly { month: number; label: string }[];
     /** What the slider is called, and what it says of the month being read. */
@@ -79,6 +80,7 @@ const emit = defineEmits<{ read: [month: number] }>();
 
 const stage = useTemplateRef<HTMLElement>('stage');
 const host = useTemplateRef<HTMLElement>('host');
+const slider = useTemplateRef<HTMLInputElement>('slider');
 const { width, height } = useElementSize(host);
 const dark = useDark();
 const motion = usePreferredReducedMotion();
@@ -97,6 +99,7 @@ onMounted(() => {
 });
 const box = computed(() => reliefBox(width.value, height.value, shown.value, 16, line.value));
 const count = computed(() => shown.value.months.length);
+const now = computed(() => count.value - 1);
 const layers = computed(() =>
   placeLayers(shown.value, box.value, only.value).map((l) => ({
     ...l,
@@ -225,8 +228,14 @@ onBeforeUnmount(() => {
   engine = null;
 });
 
-/* A finger that only passes on its way down the page reads nothing: the browser takes it back. */
-let held = false;
+/*
+ * A finger that only passes on its way down the page reads nothing. It has to
+ * go along the months first, by more than it slips in a tap and by more than it
+ * went up or down; and if the browser takes it for a scroll after all, the
+ * month that was there before it comes back.
+ */
+const SLIP = 8;
+let touch: { id: number; x: number; y: number; before: number; reading: boolean } | null = null;
 const read = (event: PointerEvent) => {
   if (!host.value) return;
   const x = event.clientX - host.value.getBoundingClientRect().left;
@@ -234,49 +243,90 @@ const read = (event: PointerEvent) => {
   if (month !== props.reading) emit('read', month);
 };
 function down(event: PointerEvent) {
-  if (event.button !== 0 || props.masked || props.fixed) return;
-  held = true;
-  if (event.pointerType === 'mouse') read(event);
+  if (event.button !== 0 || !event.isPrimary || props.masked || props.fixed) return;
+  /* A mouse does not scroll the page by dragging, so there is nothing to wait for. */
+  const reading = event.pointerType === 'mouse';
+  touch = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    before: props.reading ?? now.value,
+    reading,
+  };
+  if (reading) read(event);
 }
 function move(event: PointerEvent) {
-  if (!held) return;
+  if (event.pointerId !== touch?.id) return;
+  if (!touch.reading) {
+    const across = Math.abs(event.clientX - touch.x);
+    const along = Math.abs(event.clientY - touch.y);
+    if (Math.max(across, along) <= SLIP) return;
+    if (across <= along) {
+      touch = null;
+      return;
+    }
+    touch.reading = true;
+  }
   host.value?.setPointerCapture(event.pointerId);
   read(event);
 }
 function up(event: PointerEvent) {
-  if (held) read(event);
-  held = false;
+  if (event.pointerId !== touch?.id) return;
+  read(event);
+  touch = null;
 }
+function taken(event: PointerEvent) {
+  if (event.pointerId !== touch?.id) return;
+  if (touch.reading) emit('read', touch.before);
+  touch = null;
+}
+function key(event: KeyboardEvent) {
+  if (event.key === 'Escape' && event.target === slider.value) emit('read', now.value);
+}
+/** For the button that goes back to now and is gone with it: the focus has to land somewhere. */
+defineExpose({ focus: () => slider.value?.focus({ preventScroll: true }) });
 
 /* Taken off with the stage, which `@event` would leave to the garbage collector: a page can outlive its visit. */
 useEventListener(stage, 'pointerdown', down);
 useEventListener(stage, 'pointermove', move);
 useEventListener(stage, 'pointerup', up);
-useEventListener(stage, 'pointercancel', () => (held = false));
+useEventListener(stage, 'pointercancel', taken);
+useEventListener(stage, 'keydown', key);
 useEventListener(stage, 'input', (event) =>
   emit('read', Number((event.target as HTMLInputElement).value)),
 );
 
 /* Exactly where the scene puts them at rest, so nothing shifts when it takes over. */
 const slots = computed(() =>
-  spreadMonths(count.value, box.value, focus.value ?? count.value - 1, 1, january),
+  spreadMonths(count.value, box.value, focus.value ?? now.value, 1, january),
+);
+const runs = computed(() =>
+  groundRuns(slots.value, (i) => shown.value.months[i]!.state !== 'gap', box.value),
 );
 const ground = computed(() => height.value - box.value.zero);
 const limitY = computed(() => ground.value - shown.value.limit * box.value.perUnit);
 const depthY = computed(() => ground.value + shown.value.depth * box.value.perUnit);
-const marks = computed(() => {
+/* Which labels there is room for is settled once, with now open, or they would come and go under the finger. */
+const named = computed(() => {
+  const rest = spreadMonths(count.value, box.value, now.value, 1, january);
   let end = -Infinity;
-  // As wide as the longest label at this size of text, so two never run into each other.
-  const room = (44 / 14) * line.value;
-  return props.ticks.flatMap(({ month, label }) => {
-    const slot = slots.value[month];
-    if (!slot) return [];
+  // As wide as the longest label at this size of text and what opening a month moves it by.
+  const room = (48 / 14) * line.value;
+  return props.ticks.filter(({ month }) => {
+    const slot = rest[month];
+    if (!slot) return false;
     const x = slot.x - slot.half;
-    if (x < end + room || x > width.value - 30) return [];
+    if (x < end + room || x > width.value - 30) return false;
     end = x;
-    return [{ x, label }];
+    return true;
   });
 });
+const marks = computed(() =>
+  named.value.map(({ month, label }) => {
+    const slot = slots.value[month]!;
+    return { x: slot.x - slot.half, label };
+  }),
+);
 /* A line under the month being read: the only thing to point at where there is no month. */
 const mark = computed(() => {
   const slot = focus.value === null ? undefined : slots.value[focus.value];
@@ -292,16 +342,15 @@ const flat = computed(() => {
   const { x: dx, y: dy } = box.value.lean;
   const paths = new Map<
     string,
-    { fill: string; open: boolean; near: string; up: string; side: string; quiet: boolean }
+    { fill: string; near: string; up: string; side: string; quiet: boolean }
   >();
   for (const l of layers.value) {
     if (l.high - l.low < 0.2 || (waiting.value && l.month === focus.value)) continue;
     const slot = slots.value[l.month]!;
     const quiet = focus.value !== null && focus.value !== l.month;
-    const key = `${l.code}|${l.open}|${quiet}`;
+    const key = `${l.code}|${quiet}`;
     let p = paths.get(key);
-    if (!p)
-      paths.set(key, (p = { fill: css(l.tint), open: l.open, near: '', up: '', side: '', quiet }));
+    if (!p) paths.set(key, (p = { fill: css(l.tint), near: '', up: '', side: '', quiet }));
     const a = (slot.x - slot.half).toFixed(2);
     const w = (slot.half * 2).toFixed(2);
     const b = slot.x + slot.half;
@@ -312,6 +361,22 @@ const flat = computed(() => {
     p.side += `M${b.toFixed(2)} ${top.toFixed(2)}l${dx} -${dy}v${h.toFixed(2)}l-${dx} ${dy}z`;
   }
   return [...paths.values()];
+});
+/* Now is not closed: a contour goes round its pile, and the colour stays the one in the key. */
+const contour = computed(() => {
+  const mine = layers.value.filter((l) => l.open && l.high - l.low >= 0.2);
+  if (state.value === 'scene' || mine.length === 0 || waiting.value) return null;
+  const slot = slots.value[mine[0]!.month]!;
+  const top = Math.max(...mine.map((l) => l.high));
+  const low = Math.min(...mine.map((l) => l.low));
+  const inset = 0.75;
+  return {
+    x: slot.x - slot.half + inset,
+    y: ground.value - top + inset,
+    width: Math.max(0, slot.half * 2 - inset * 2),
+    height: Math.max(0, top - low - inset * 2),
+    quiet: focus.value !== null && focus.value !== mine[0]!.month,
+  };
 });
 const shadow = computed(() => {
   const heights = echo.value;
@@ -336,6 +401,7 @@ const shadow = computed(() => {
   >
     <input
       v-if="count > 1 && !masked && !fixed"
+      ref="slider"
       type="range"
       class="relief-slider"
       min="0"
@@ -348,7 +414,12 @@ const shadow = computed(() => {
     <div ref="host" aria-hidden="true" class="relief-host">
       <template v-if="width > 0">
         <span class="relief-line" :style="{ top: `${limitY}px` }" />
-        <span class="relief-line relief-zero" :style="{ top: `${ground}px` }" />
+        <span
+          v-for="run in runs"
+          :key="run.from"
+          class="relief-line relief-zero"
+          :style="{ top: `${ground}px`, left: `${run.from}px`, width: `${run.to - run.from}px` }"
+        />
         <svg
           v-if="state === 'drawing'"
           class="relief-drawing"
@@ -362,8 +433,17 @@ const shadow = computed(() => {
           </g>
           <g v-for="(p, i) in flat" :key="i" :opacity="p.quiet ? 0.45 : 1" :fill="p.fill">
             <path :d="p.up" class="relief-up" />
-            <path :d="p.near" :fill-opacity="p.open ? 0.78 : 1" />
+            <path :d="p.near" />
           </g>
+          <rect
+            v-if="contour"
+            class="relief-contour"
+            :x="contour.x"
+            :y="contour.y"
+            :width="contour.width"
+            :height="contour.height"
+            :opacity="contour.quiet ? 0.45 : 1"
+          />
         </svg>
         <span
           v-if="mark"
@@ -375,13 +455,13 @@ const shadow = computed(() => {
         />
         <template v-if="!masked">
           <span class="relief-label" :style="{ bottom: `${height - limitY + 2}px` }">{{
-            scale.limit
+            ends.top
           }}</span>
           <span
             v-if="shown.depth > 0"
             class="relief-label"
             :style="{ top: `${depthY - line}px` }"
-            >{{ scale.depth }}</span
+            >{{ ends.bottom }}</span
           >
           <span
             v-for="m in marks"
@@ -450,6 +530,7 @@ const shadow = computed(() => {
   opacity: 0.16;
 }
 .relief-zero {
+  right: auto;
   opacity: 0.4;
 }
 .relief-label,
@@ -482,6 +563,11 @@ const shadow = computed(() => {
 .relief-echo {
   fill: currentcolor;
   opacity: 0.1;
+}
+.relief-contour {
+  fill: none;
+  stroke: oklch(1 0 0 / 0.6);
+  stroke-width: 1.5;
 }
 .relief-side {
   filter: brightness(0.55);

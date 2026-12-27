@@ -63,8 +63,9 @@
       "income": "Received in {month}",
       "outgo": "Planned for {month}",
       "saved": "Saved in {month}",
-      "savedUnpriced": "Saved leaves out accounts with no rate",
-      "before": "{amount} in {month}"
+      "savedUnpriced": "“{name}” leaves out accounts with no rate",
+      "before": "{amount} in {month}",
+      "changed": "Change in {month}"
     },
     "budget": {
       "remainder": "left after spending",
@@ -93,15 +94,17 @@
       "gap": "No record for this month",
       "foreign": "This month is recorded in dollars, euros and roubles only",
       "taken": "Taken from savings",
-      "unsplit": "The record of this month does not tell savings from rate changes.",
+      "unsplit": "Rate changes are part of it: they were not recorded separately.",
       "history": "Money on accounts by month",
-      "monthSays": "{month}: {amount}",
-      "monthNone": "{month}: no record for this month",
+      "monthSays": "{month}: {amount}. {change}",
+      "monthNone": "{month}. {why}",
       "byCurrencies": "By currency",
       "rest": "{n} more",
       "noSplit": "Total on accounts, not split",
       "back": "Back to now",
-      "noCurrencies": "Currencies were not recorded for this month"
+      "noCurrencies": "Currencies were not recorded for this month",
+      "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
+      "debt": "debt"
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
@@ -205,7 +208,7 @@
     },
     "result": {
       "heading": "Result",
-      "capital": "Capital",
+      "capital": "On accounts",
       "thenOn": "On {date}",
       "thenSheet": "{month}, from the sheet",
       "saved": "Saved",
@@ -223,7 +226,7 @@
       "noPlan": "no plan",
       "planUnknown": "can't be counted",
       "planUnpriced": "There's no {code} rate for today, so the plan can't be counted. Set the rate by hand on the Rates screen, then close the month.",
-      "unpricedAccounts": "No rate, so left out of capital: {names}",
+      "unpricedAccounts": "No rate, so left out of the sum: {names}",
       "unpricedInflows": "No rate, so left out of Received: {names}",
       "comment": "Comment",
       "optional": "optional",
@@ -278,18 +281,21 @@
       "average": "Monthly average",
       "forecast": "By year end, estimated",
       "forecastHint": "If you keep saving at this pace",
-      "yearEnd": "Capital at year end",
+      "yearEnd": "On accounts at year end",
       "unknown": "can't calculate",
       "withRates": "{n} month includes rate moves, as in the sheet | {n} months include rate moves, as in the sheet",
       "notConvertibleMonths": "{n} month can't be shown in {code} and is left out of the sum | {n} months can't be shown in {code} and are left out of the sum",
-      "unpriced": "No rate, so left out of the sum: {names}"
+      "unpriced": "No rate, so left out of the sum: {names}",
+      "changed": "Change in {year}",
+      "changeHint": "If it keeps changing like this"
     },
     "bars": {
       "title": "Saved by month in {year}",
       "withRates": "including rate moves",
       "open": "not closed",
       "start": "starting point",
-      "notConvertible": "can't convert"
+      "notConvertible": "can't convert",
+      "changed": "Change by month in {year}"
     },
     "list": {
       "months": "Months of {year}",
@@ -311,9 +317,9 @@
       "body": "The results need a connection: this device doesn't have the receipts and rates for these days yet."
     },
     "change": {
-      "more": "Capital grew by {amount}",
-      "less": "Capital fell by {amount}",
-      "same": "Capital didn't change"
+      "more": "On accounts: up {amount}",
+      "less": "On accounts: down {amount}",
+      "same": "On accounts: no change"
     }
   },
   "goals": {
@@ -384,10 +390,10 @@
   "assets": {
     "title": "Assets",
     "add": "New asset",
-    "total": "Only assets counted in capital",
+    "total": "Only what counts in “Total money”",
     "valuedOn": "Valued {date}",
     "neverValued": "Not valued yet",
-    "notCounted": "outside the capital",
+    "notCounted": "not in “Total money”",
     "rateDate": "At {date}'s rates",
     "unconvertible": "No rate today for: {names}",
     "empty": {
@@ -417,7 +423,7 @@
       "namePlaceholder": "Car, watch, laptop",
       "nameRequired": "Give the asset a name",
       "currency": "Currency",
-      "counts": "Count in the capital",
+      "counts": "Count in “Total money”",
       "countsHint": "It will count towards your total on the Home screen.",
       "acquired": "When you got it",
       "price": "What it cost",
@@ -432,7 +438,7 @@
     "lostSince": "{amount} below the {price} it cost",
     "delete": "Delete asset",
     "deleteTitle": "Delete “{name}”?",
-    "deleteBody": "It leaves the list and your capital, and you won't see its valuation history again. You can't bring it back later.",
+    "deleteBody": "It leaves the list and “Total money”, and you won't see its valuation history again. You can't bring it back later.",
     "deleted": "Asset deleted",
     "cancel": "Cancel"
   },
@@ -870,7 +876,7 @@
     },
     "year": {
       "label": "Month",
-      "held": "{month}, balance {amount}",
+      "held": "{month}, balance {amount}, over the month {change}",
       "none": "{month}, no balance yet",
       "notYet": "No balance yet",
       "title": "Balance by month",
@@ -1468,5 +1474,9 @@
       "violet": "Violet",
       "pink": "Pink"
     }
+  },
+  "relief": {
+    "prev": "Previous month",
+    "next": "Next month"
   }
 }

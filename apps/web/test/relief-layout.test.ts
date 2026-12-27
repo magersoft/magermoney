@@ -11,6 +11,7 @@ import {
   reliefBox,
   reliefScale,
   scaleEnd,
+  groundRuns,
   spreadMonths,
   type ReliefBody,
   type ReliefMonth,
@@ -36,6 +37,15 @@ describe('the scale', () => {
     ) as [number, number, number];
     expect(b / a).toBeCloseTo(1.05);
     expect(c / a).toBeCloseTo(2);
+  });
+
+  it('leaves room under its end for the upper face of the highest month', () => {
+    /* The flattest stage there is: the account on a phone. */
+    for (const top of [1000, 926, 5000, 12_000]) {
+      const body = bodyOf(month('a', [['USD', top]]));
+      const box = reliefBox(390, 150, body);
+      expect(top * box.perUnit + box.lean.y).toBeLessThanOrEqual(body.limit * box.perUnit);
+    }
   });
 
   it('is the same for every month, however the parts lie', () => {
@@ -191,6 +201,24 @@ describe('the months across the stage', () => {
     const slots = wide(120, 60, 1);
     expect(slots[60]!.half * 2).toBeGreaterThan(9);
     expect(slots[20]!.half * 2).toBeLessThan(3);
+  });
+
+  it('keep now wide enough to see while another is read', () => {
+    for (const focus of [0, 40, 100]) {
+      const now = wide(120, focus, 1).at(-1)!;
+      expect(now.half * 2).toBeGreaterThan(7);
+    }
+  });
+
+  it('stand on a ground that is broken where nobody wrote anything down', () => {
+    const slots = wide(12, 11, 0);
+    const known = [true, false, false, ...Array<boolean>(9).fill(true)];
+    const runs = groundRuns(slots, (i) => known[i]!, box);
+    expect(runs).toHaveLength(2);
+    expect(runs[0]!.from).toBe(16);
+    expect(runs[0]!.to).toBeLessThan(slots[1]!.x);
+    expect(runs[1]!.from).toBeGreaterThan(slots[2]!.x);
+    expect(runs[1]!.to).toBe(336);
   });
 
   it('stand at the end when there are fewer than a year of them', () => {

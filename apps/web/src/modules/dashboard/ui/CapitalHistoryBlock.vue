@@ -8,16 +8,16 @@
  * reads a month, and everything here is then about that month. It says which,
  * and one tap goes back to now. The headline above is always now.
  *
- * Nothing changes its height while months go by under the finger, so the row
- * over the change is there in both states: about now it says since when, and a
- * past month says there how much there was.
+ * Nothing changes its height while months go by under the finger, so the name
+ * of the month and how much there was share the height of the two buttons
+ * beside them, and about now, when the headline has said it, the name is alone.
  */
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useEventListener } from '@vueuse/core';
 import { ChevronDownIcon } from '@lucide/vue';
 import { AmountLockup, type AmountLocale } from '@magermoney/ui';
-import { firstDayOf, lastDayOf } from '@magermoney/domain';
+import { firstDayOf, lastDayOf, type Money } from '@magermoney/domain';
 import { capitalTint, useCapitalRelief, type CapitalMonth } from '@/modules/snapshots';
 import {
   formatDayAndMonth,
@@ -26,7 +26,7 @@ import {
   type DateLocale,
 } from '@/shared/dates/format';
 import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
-import { ReasonBars, ReliefStage } from '@/shared/relief';
+import { MonthSteps, ReasonBars, ReliefStage } from '@/shared/relief';
 
 const { history } = defineProps<{ history: CapitalMonth[] }>();
 defineSlots<{ lead: () => unknown; foot: () => unknown }>();
@@ -46,18 +46,9 @@ const relief = useCapitalRelief(
   () => history,
   () => history.at(-1)?.total?.currency ?? null,
 );
-const { order, body, scale, ticks, reasonScale } = relief;
+const { order, body, ends, ticks } = relief;
 
 const monthName = (m: CapitalMonth) => formatMonth(firstDayOf(m.month), dateLocale.value);
-const says = computed(() =>
-  month.value.total
-    ? t('dashboard.capital.monthSays', {
-        month: reading.value === null ? t('dashboard.capital.toNow') : monthName(month.value),
-        amount: formatOwnMoney(month.value.total.round(), locale.value as MoneyLocale),
-      })
-    : t('dashboard.capital.monthNone', { month: monthName(month.value) }),
-);
-
 const direction = computed(() => {
   const { change } = month.value;
   if (!change || change.round().isZero()) return 'same';
@@ -77,19 +68,46 @@ const when = computed(() => {
         month: formatMonthOf(lastDayOf(before.month), dateLocale.value),
       });
 });
-const whenStart = computed(
-  () => when.value.charAt(0).toLocaleUpperCase(locale.value) + when.value.slice(1),
-);
 const nothing = computed(() => {
   const m = month.value;
   if (m.change) return null;
   if (m.kind === 'gap') return t('dashboard.capital.gap');
   if (!m.total) return t('dashboard.capital.foreign');
+  const before = history
+    .slice(0, reading.value ?? last.value)
+    .findLast((earlier) => earlier.kind !== 'gap');
+  /* There is a month before it, only not in this currency. */
+  if (before)
+    return t('dashboard.capital.incomparable', {
+      month: monthName(before).toLocaleLowerCase(locale.value),
+      code: m.total.currency.code,
+    });
   return t('dashboard.capital.first');
 });
 
-const reasons = computed(() => relief.reasonsOf(month.value.parts, month.value.change));
-const amountOf = (id: string) => reasons.value.find((r) => r.id === id)!.amount.round();
+const stage = useTemplateRef<InstanceType<typeof ReliefStage>>('stage');
+/** The button is gone with the month it was for, so the focus goes to what reads the months. */
+function backToNow() {
+  picked.value = null;
+  stage.value?.focus();
+}
+/** The month whole: its name, how much there was and what it did, for the slider and after a step. */
+const says = computed(() => {
+  const m = month.value;
+  if (!m.total)
+    return t('dashboard.capital.monthNone', { month: monthName(m), why: nothing.value });
+  const own = (amount: Money) => formatOwnMoney(amount, locale.value as MoneyLocale);
+  return t('dashboard.capital.monthSays', {
+    month: reading.value === null ? t('dashboard.capital.toNow') : monthName(m),
+    amount: own(m.total.round()),
+    change:
+      nothing.value ??
+      `${t(`dashboard.capital.${direction.value}`, { amount: own(m.change!.round().multiply(m.change!.isNegative() ? -1 : 1)) })} ${when.value}`,
+  });
+});
+
+const why = computed(() => relief.why(month.value.parts));
+const amountOf = (id: string) => why.value!.reasons.find((r) => r.id === id)!.amount.round();
 /** With nothing on record and nothing on the accounts there is nothing to draw and nothing to say. */
 const hasMoney = computed(() => body.value.limit > 0 || body.value.depth > 0);
 /** Room for two reasons is kept only where some month has two, and then for every month. */
@@ -123,8 +141,12 @@ const held = computed(() => {
     return {
       ...p,
       share,
-      percent:
-        share > 0 && share < 0.01 ? t('dashboard.capital.under') : percent.value.format(share),
+      /* A debt is no part of what there is, so it has a name in place of a share. */
+      percent: p.value.isNegative()
+        ? t('dashboard.capital.debt')
+        : share > 0 && share < 0.01
+          ? t('dashboard.capital.under')
+          : percent.value.format(share),
     };
   });
 });
@@ -144,48 +166,48 @@ const dot = (code: string | null) => {
 
     <template v-if="month && hasMoney">
       <div
-        class="flex min-w-0 flex-col gap-1.5"
-        :class="hasParts ? 'min-h-43' : 'min-h-34'"
+        class="flex min-w-0 flex-col gap-1"
+        :class="hasParts ? 'min-h-45' : 'min-h-28'"
         data-testid="history-reading"
       >
-        <!-- The headline already says what there is now; a past month has to say it here. -->
-        <div class="flex min-h-8 flex-wrap items-center justify-between gap-x-3">
-          <h3 class="text-base font-medium" data-testid="history-month">
-            {{
-              reading === null
-                ? t('dashboard.capital.onAccounts')
-                : t('dashboard.capital.onAccountsIn', {
-                    month: monthName(month).toLocaleLowerCase(locale),
-                  })
-            }}
-          </h3>
-          <p
-            v-if="reading === null"
-            class="ms-auto text-muted-foreground"
-            data-testid="history-when"
-          >
-            {{ nothing ? '' : when }}
-          </p>
-          <p
-            v-else-if="month.total"
-            class="ms-auto text-lg font-semibold"
-            data-testid="history-total"
-          >
-            <AmountLockup
-              :amount="month.total.round().toString()"
-              :code="month.total.currency.code"
-              :scale="month.total.currency.scale"
-              :locale="amountLocale"
-            />
-          </p>
+        <div class="flex min-h-11 items-center justify-between gap-x-2">
+          <div class="min-w-0">
+            <h3
+              :class="reading === null ? 'text-base font-medium' : 'text-sm leading-5'"
+              data-testid="history-month"
+            >
+              {{
+                reading === null
+                  ? t('dashboard.capital.onAccounts')
+                  : t('dashboard.capital.onAccountsIn', {
+                      month: monthName(month).toLocaleLowerCase(locale),
+                    })
+              }}
+            </h3>
+            <!-- The headline already says what there is now; a past month has to say it here. -->
+            <p
+              v-if="reading !== null && month.total"
+              class="text-lg leading-6 font-semibold"
+              data-testid="history-total"
+            >
+              <AmountLockup
+                :amount="month.total.round().toString()"
+                :code="month.total.currency.code"
+                :scale="month.total.currency.scale"
+                :locale="amountLocale"
+              />
+            </p>
+          </div>
+          <MonthSteps
+            v-if="history.length > 1"
+            class="-me-3"
+            :at="reading ?? last"
+            :count="history.length"
+            :says="says"
+            @read="picked = $event"
+          />
         </div>
-        <!-- A month that cannot be split has one line in all: the change is its own reason. -->
-        <p
-          v-if="nothing || month.parts"
-          class="min-h-6 text-base"
-          data-testid="dash-since"
-          :data-direction="direction"
-        >
+        <p class="min-h-6 text-base" data-testid="dash-since" :data-direction="direction">
           <template v-if="nothing">
             {{ nothing }}
           </template>
@@ -201,10 +223,10 @@ const dot = (code: string | null) => {
                   :locale="amountLocale"
                 />
               </template> </i18n-t
-            ><span v-if="reading !== null" class="text-muted-foreground">{{ ` ${when}` }}</span>
+            ><span class="text-muted-foreground">{{ ` ${when}` }}</span>
           </template>
         </p>
-        <ReasonBars v-if="reasons.length > 0" :reasons="reasons" :scale="reasonScale">
+        <ReasonBars v-if="why" class="mt-1" :reasons="why.reasons" :scale="why.scale">
           <template #amount="{ id }">
             <AmountLockup
               variant="change"
@@ -216,21 +238,21 @@ const dot = (code: string | null) => {
           </template>
         </ReasonBars>
         <p
-          v-if="reasons.length === 1"
-          class="mt-1 text-sm text-muted-foreground"
+          v-else-if="month.change"
+          class="text-sm text-muted-foreground"
           data-testid="history-unsplit-why"
         >
-          <template v-if="month.against"> {{ whenStart }}. </template>
           {{ t('dashboard.capital.unsplit') }}
         </p>
       </div>
 
       <ReliefStage
+        ref="stage"
         :body="body"
         :tint="capitalTint"
         :reading="reading"
         :only="only"
-        :scale="scale"
+        :ends="ends"
         :ticks="ticks"
         :label="t('dashboard.capital.history')"
         :says="says"
@@ -244,7 +266,7 @@ const dot = (code: string | null) => {
           class="absolute end-4 top-0 flex h-11 items-start text-sm font-medium text-accent-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
           @pointerdown.stop
           @pointerup.stop
-          @click="picked = null"
+          @click="backToNow"
         >
           {{ t('dashboard.capital.back') }}
         </button>

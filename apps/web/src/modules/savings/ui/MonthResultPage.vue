@@ -113,7 +113,7 @@ const change = computed(() => {
 /* The months that are on record; now is not one of them, and this screen is not about now. */
 const { history } = useCapitalHistory(snapshots);
 const months = computed(() => (history.value ?? []).filter((m) => m.kind !== 'open'));
-const { body, scale, ticks } = useCapitalRelief(
+const { body, ends, ticks } = useCapitalRelief(
   () => months.value,
   () => result.value?.capital?.currency ?? null,
 );
@@ -272,7 +272,7 @@ usePageAction(() => {
             :tint="capitalTint"
             :reading="place"
             :rise="justClosed"
-            :scale="scale"
+            :ends="ends"
             :ticks="ticks"
             class="-mx-4 h-[200px] md:h-[260px] lg:h-[340px]"
           />

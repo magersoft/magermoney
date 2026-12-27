@@ -110,17 +110,16 @@ const window = computed(() =>
 
 /* The scale is the one Home has, so a bar here is as long as it was there. */
 const { history } = useCapitalHistory();
-const { reasonsOf, reasonScale } = useCapitalRelief(
+const relief = useCapitalRelief(
   () => history.value ?? [],
   () => r.value.saved?.currency ?? null,
   () => r.value,
 );
-const reasons = computed(() => {
+const why = computed(() => {
   const { saved, revaluation } = r.value;
-  if (!saved) return [];
-  return reasonsOf(revaluation ? { saved, rates: revaluation } : null, saved);
+  return relief.why(saved && revaluation ? { saved, rates: revaluation } : null);
 });
-const reasonAmount = (name: string) => reasons.value.find((x) => x.id === name)!.amount;
+const reasonAmount = (name: string) => why.value!.reasons.find((x) => x.id === name)!.amount;
 const REASON_IDS: Record<string, string> = { saved: 'saved', rates: 'revaluation' };
 const id = (name: string) => `${props.testPrefix}-${name}`;
 </script>
@@ -146,10 +145,10 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
             </template>
           </dl>
           <ReasonBars
-            v-if="compared"
+            v-if="compared && why"
             class="px-2 pt-1 pb-2"
-            :reasons="reasons"
-            :scale="reasonScale"
+            :reasons="why.reasons"
+            :scale="why.scale"
             :arrive="arrive"
           >
             <template #amount="{ id: name }">
@@ -162,6 +161,17 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
               </span>
             </template>
           </ReasonBars>
+          <!-- One amount that is both reasons at once: a bar of it would show nothing it does not say. -->
+          <dl v-else-if="compared">
+            <div class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 px-2 py-2">
+              <dt class="text-sm text-ink">
+                {{ t('close.result.savedWithRates') }}
+              </dt>
+              <dd class="ms-auto" :data-testid="id('saved')">
+                <AmountLockup v-bind="lockup(result.saved!)" variant="change" class="text-base" />
+              </dd>
+            </div>
+          </dl>
           <dl v-if="result.capital">
             <div
               class="mt-1 flex min-h-14 flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-surface-sunken px-3 py-3"
