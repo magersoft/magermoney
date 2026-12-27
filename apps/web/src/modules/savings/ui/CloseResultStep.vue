@@ -10,6 +10,9 @@
  * cannot price today (it would refuse the close with it). The offline line is
  * a status, not an alert: nothing went wrong, the step simply waits.
  *
+ * While amounts are hidden the comment stays off the page, as it may name one;
+ * the draft waits in the screen that owns it.
+ *
  * In a retake the comment is the reason for it and is required; the field
  * opens with the comment the month already has.
  */
@@ -17,6 +20,7 @@ import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SNAPSHOT_COMMENT_MAX } from '@magermoney/contracts';
 import type { Money, MonthResult } from '@magermoney/domain';
+import { amountsHidden } from '@magermoney/ui';
 import type { Unpriced } from '@/modules/snapshots';
 import MonthBreakdown from './MonthBreakdown.vue';
 
@@ -59,7 +63,7 @@ const nearLimit = computed(() => left.value <= 50);
       {{ t('close.result.planUnpriced', { code: unpricedPlan }) }}
     </p>
 
-    <div class="flex flex-col gap-2">
+    <div v-if="!amountsHidden()" class="flex flex-col gap-2">
       <div class="flex items-baseline justify-between gap-3">
         <label :for="fieldId" class="text-sm font-medium text-ink">
           {{ retake ? t('close.result.retakeComment') : t('close.result.comment') }}

@@ -20,7 +20,13 @@ import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { ChevronRightIcon } from '@lucide/vue';
 import { firstDayOf, monthKey, type Money } from '@magermoney/domain';
-import { AmountLockup, RowGroup, listStagger, type AmountLocale } from '@magermoney/ui';
+import {
+  AmountLockup,
+  RowGroup,
+  amountsHidden,
+  listStagger,
+  type AmountLocale,
+} from '@magermoney/ui';
 import { formatMonthNameStart, type DateLocale } from '@/shared/dates/format';
 import type { YearGroup } from '../application/results-view';
 
@@ -102,9 +108,11 @@ const lockup = (m: Money) => ({
                   >{{ t('results.list.sheet') }}</span
                 >
               </span>
-              <span v-if="row.result.comment" class="line-clamp-2 text-xs text-muted-foreground">{{
-                row.result.comment
-              }}</span>
+              <span
+                v-if="row.result.comment && !amountsHidden()"
+                class="line-clamp-2 text-xs text-muted-foreground"
+                >{{ row.result.comment }}</span
+              >
               <span
                 v-if="row.result.saved && row.result.unconvertible.accounts.length > 0"
                 class="text-xs text-warning"

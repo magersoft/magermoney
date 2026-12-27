@@ -17,7 +17,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Money, SavingsSummary } from '@magermoney/domain';
-import { AmountLockup, type AmountLocale } from '@magermoney/ui';
+import { AmountFigure, AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import type { ResultsSlot } from '../application/results-view';
 import ResultsBars from './ResultsBars.vue';
 
@@ -34,6 +34,7 @@ const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 /** With one month in it that has the rate moves inside, the year is a change and not what was put aside. */
 const named = computed(() => (summary.withRevaluation > 0 ? 'changed' : 'title'));
+const barsTitle = computed(() => t(`results.bars.${named.value}`, { year: summary.year }));
 const lockup = (m: Money) => ({
   amount: m.amount.toFixed(),
   code: m.currency.code,
@@ -111,7 +112,10 @@ const lockup = (m: Money) => ({
         </div>
       </dl>
 
-      <ResultsBars :slots="slots" :title="t(`results.bars.${named}`, { year: summary.year })" />
+      <!-- A column says its amount by standing there. The place left is as tall as the figure. -->
+      <AmountFigure :label="barsTitle" class="h-38">
+        <ResultsBars :slots="slots" :title="barsTitle" />
+      </AmountFigure>
     </section>
 
     <div
@@ -124,6 +128,7 @@ const lockup = (m: Money) => ({
       >
         <!-- The legend for the hatching: the same stripes, in the ink they are drawn in. -->
         <span
+          v-if="!amountsHidden()"
           aria-hidden="true"
           class="size-3 shrink-0 rounded-[3px] bg-[repeating-linear-gradient(135deg,currentColor_0_1.5px,transparent_1.5px_4px)] text-ink shadow-[inset_0_0_0_1.5px_currentColor] forced-colors:text-[CanvasText] forced-colors:forced-color-adjust-none"
         />

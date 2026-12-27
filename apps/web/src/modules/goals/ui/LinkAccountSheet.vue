@@ -15,6 +15,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { useAccounts, useUpdateAccount } from '@/modules/accounts';
@@ -47,6 +48,7 @@ const rows = computed(() =>
 const freeCount = computed(() => rows.value.filter((r) => r.takenBy === null).length);
 
 async function toggle(accountId: string, here: boolean) {
+  if (!revealFirst()) return;
   try {
     const outcome = await update(accountId, { goalId: here ? null : props.goalId });
     if (outcome === 'parked') toast(t('offline.saved'));
