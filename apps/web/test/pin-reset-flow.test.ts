@@ -288,7 +288,7 @@ it.each(['//evil.test', 'https://evil.test/accounts', '/\\evil.test'])(
     const { session } = await atTheGate();
     server.signInWithOtp.mockResolvedValue({ error: null });
     await session.signInWithMagicLink('person@example.com', redirect, 'number');
-    await session.signInWithGoogle(redirect, 'number');
+    await session.signInWithGoogle(redirect, false, 'number');
     for (const to of [
       server.signInWithOtp.mock.lastCall![0].options.emailRedirectTo,
       server.signInWithOAuth.mock.lastCall![0].options.redirectTo,

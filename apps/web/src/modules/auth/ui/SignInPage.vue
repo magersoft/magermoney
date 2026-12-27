@@ -11,6 +11,7 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { Button, Input } from '@magermoney/ui';
+import { useOnlyHere } from '../application/use-only-here';
 import { useParkedWrites } from '../application/use-parked-writes';
 import { useSession } from '../application/use-session';
 import { safeRedirect } from '../domain/redirect';
@@ -27,6 +28,7 @@ const session = useSession();
  */
 const lapsed = session.lapsed;
 const parked = useParkedWrites();
+const onlyHere = useOnlyHere(parked);
 
 /*
  * A lapse replaces the screen without the person asking, and the control that
@@ -75,7 +77,7 @@ async function sendLink(): Promise<void> {
 async function google(): Promise<void> {
   error.value = null;
   try {
-    await session.signInWithGoogle(redirect.value, resetId.value);
+    await session.signInWithGoogle(redirect.value, onlyHere.value, resetId.value);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   }
@@ -98,7 +100,8 @@ async function google(): Promise<void> {
       {{ lapsed ? t('auth.signIn.lapsedSubtitle') : t('auth.signIn.subtitle') }}
     </p>
     <!--
-      A note in the margin, not an alert: nothing went wrong with these writes.
+      A note in the margin, not an alert: nothing went wrong with these writes,
+      even when this tab is the only place that has them.
       No colour of its own, so the one accent stays on the way in.
     -->
     <p
@@ -108,10 +111,12 @@ async function google(): Promise<void> {
       class="mt-6 border-s-2 border-border ps-3 text-sm leading-relaxed"
     >
       <span class="font-medium tabular-nums">{{
-        t('auth.signIn.parked', { n: parked }, parked)
+        t(onlyHere ? 'auth.signIn.onlyHere' : 'auth.signIn.parked', { n: parked }, parked)
       }}</span>
       <!-- The space is real text, so a screen reader does not run the two sentences together. -->
-      <span class="text-muted-foreground">{{ ` ${t('auth.signIn.parkedHint', parked)}` }}</span>
+      <span class="text-muted-foreground">{{
+        ` ${onlyHere ? t('auth.signIn.onlyHereHint') : t('auth.signIn.parkedHint', parked)}`
+      }}</span>
     </p>
 
     <template v-if="sent">
