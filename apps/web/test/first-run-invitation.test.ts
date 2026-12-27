@@ -45,6 +45,10 @@ const here = () => running!.router.currentRoute.value.path;
 /** The wizard is a file of its own, and the first test to need it waits for it. */
 const shows = (heading: string) =>
   vi.waitFor(() => expect($('main h1')?.textContent?.trim()).toBe(heading), { timeout: 5000 });
+/** What this device's profile says of the first run. */
+const stamp = () =>
+  running!.queryClient.getQueryData<{ onboardingCompletedAt: string | null }>(PROFILE_KEY)
+    ?.onboardingCompletedAt;
 const go = async (path: string) => {
   await running!.router.push(path);
   await settle();
@@ -158,10 +162,7 @@ describe('somebody who has data', () => {
     server.onboarding = () => done();
     await open();
     expect(here()).toBe('/');
-    expect(
-      running!.queryClient.getQueryData<{ onboardingCompletedAt: string }>(PROFILE_KEY)
-        ?.onboardingCompletedAt,
-    ).toBeTruthy();
+    expect(stamp()).toBeTruthy();
 
     await go('/accounts');
     await go('/');
@@ -307,6 +308,19 @@ describe('somebody else at the device', () => {
     await settle();
     expect(server.asked.map((a) => a.owner)).toEqual([A, B]);
     expect(here()).toBe('/');
+  });
+
+  it('is not taken for done because the person before is', async () => {
+    const forA = later<Response>();
+    server.onboarding = () => (server.asked.length === 1 ? forA.promise : offer());
+    await open();
+    says('SIGNED_IN', sessionOf(B));
+    await settle();
+    expect(here()).toBe(FIRST);
+    forA.give(done());
+    await settle();
+    expect(stamp()).toBeNull();
+    expect(here()).toBe(FIRST);
   });
 
   it('is not left in the first run of the person before', async () => {
