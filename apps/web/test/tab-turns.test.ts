@@ -8,6 +8,7 @@ import {
 import { QueryClient, QueryObserver, onlineManager, type MutationKey } from '@tanstack/vue-query';
 import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
+import { describeUnsaved } from '../src/modules/unsaved/application/describe-unsaved.js';
 import {
   ACCOUNTS_KEY,
   DELETE_BALANCE_KEY,
@@ -689,6 +690,48 @@ const journalWrites = [
   ['DELETE', DELETE_BALANCE_KEY, { ownerId: OWNER, accountId: ACCOUNT_ID, entryId: ENTRY_ID }],
 ] as const;
 const refusal = () => json({ code: 'not_newest', message: 'A newer entry exists' }, 409);
+
+it('restores and retries a refused note-only PATCH without inventing an amount', async () => {
+  const input = { note: 'Updated note' };
+  const a = await openTab('a', OWNER, 'previous', {
+    fetch: async (path, init) => {
+      await apiFor('a').fetch(path, init);
+      return refusal();
+    },
+  });
+  void write(a.qc, EDIT_BALANCE_KEY, {
+    ownerId: OWNER,
+    accountId: ACCOUNT_ID,
+    entryId: ENTRY_ID,
+    input,
+  } satisfies EditBalanceVars);
+  await settle();
+  await goOnline();
+  expect(unsavedWrites(a.qc)).toHaveLength(1);
+  a.close();
+
+  const b = await openTab('b');
+  const [card] = unsavedWrites(b.qc);
+  expect(
+    describeUnsaved(card!, {
+      accounts: [{ id: ACCOUNT_ID, name: 'Test', currency: 'EUR' }],
+      sources: [],
+    }),
+  ).toMatchObject({ kind: 'balance-edit', subject: 'Test', amount: null, canRetry: true });
+  const retry = retryUnsaved(b.qc, card!.id);
+  await settle();
+  expect(await retry).toBe('sent');
+  expect(unsavedWrites(b.qc)).toHaveLength(0);
+  b.close();
+
+  const c = await openTab('c');
+  expect(unsavedWrites(c.qc)).toHaveLength(0);
+  expect(c.restored).toBe(0);
+  expect(sent.map(({ tab, method, body }) => [tab, method, body])).toEqual([
+    ['a', 'PATCH', input],
+    ['b', 'PATCH', input],
+  ]);
+});
 
 for (const [method, key, variables] of journalWrites) {
   describe(`a parked ${method} across releases`, () => {
