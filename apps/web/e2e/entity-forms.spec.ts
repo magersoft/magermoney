@@ -297,6 +297,73 @@ test(
   },
 );
 
+/** Safari on a computer draws an empty date as today's, so the field says itself that there is none. */
+test(
+  'an empty date says so, opens the picker, and can be emptied again',
+  { tag: '@half-written-date' },
+  async ({ page, person }) => {
+    const { budget } = await oneOfEach(person);
+    const sent: unknown[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') sent.push(r.postDataJSON());
+    });
+    /* The picker is the browser's own and not on the page: what is seen is that it was let open. */
+    await page.addInitScript(() => {
+      const opened: string[] = [];
+      Object.assign(window, { opened });
+      const own = HTMLInputElement.prototype.showPicker;
+      HTMLInputElement.prototype.showPicker = function () {
+        own.call(this);
+        opened.push(this.type);
+      };
+    });
+    const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto(budget);
+    const row = page.getByTestId('budget-active-to');
+    const date = field(page, 'budget-active-to');
+    const words = row.getByText('Не указано');
+    const clear = row.getByRole('button', { name: 'Убрать дату' });
+    await expect(words).toBeVisible();
+    await expect(date).toHaveAccessibleDescription('Не указано');
+    await expect(date).toHaveAccessibleName('Дата окончания, необязательно');
+    await expect(clear).toHaveCount(0);
+
+    /* On the words, on the label, on the edge of the row. */
+    for (const position of [undefined, { x: 40, y: 12 }, { x: 5, y: 50 }]) {
+      const before = (await opened()).length;
+      await row.click({ position });
+      await expect.poll(async () => (await opened()).length).toBe(before + 1);
+      await expect(date).toBeFocused();
+      await page.keyboard.press('Escape');
+      await date.blur();
+      await expect(words).toBeVisible();
+    }
+
+    await date.focus();
+    await page.keyboard.type('0');
+    await expect(words).toBeHidden();
+    await page.keyboard.type('5052031');
+    await expect(date).toHaveValue('2031-05-05');
+    await expect(clear).toBeVisible();
+    await page.getByTestId('form-submit').click();
+    await expect.poll(() => sent).toEqual([{ activeTo: '2031-05-05' }]);
+
+    await page.goto(budget);
+    await expect(date).toHaveValue('2031-05-05');
+    await clear.focus();
+    await page.keyboard.press('Enter');
+    await expect(date).toHaveValue('');
+    await expect(date).toBeFocused();
+    await expect(words).toBeVisible();
+    /* The key emptied the date and did not send the form. */
+    expect(sent).toHaveLength(1);
+    await page.getByTestId('form-submit').click();
+    await expect.poll(() => sent.at(-1)).toEqual({ activeTo: null });
+  },
+);
+
 for (const text of ['plain', 'twice as large'] as const) {
   test(`the first wrong field stands clear of the bar over a keyboard, text ${text}`, async ({
     page,

@@ -418,6 +418,7 @@ async function del() {
         v-model="occurredAt"
         :label="t('transfers.occurredAt')"
         type="datetime-local"
+        :empty-text="t('form.dateEmpty')"
         :invalid-text="t('form.dateTimeUnfinished')"
         :error="dateError"
         data-testid="transfer-occurred-at"

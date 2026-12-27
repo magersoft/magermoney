@@ -11,7 +11,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
-  Input,
+  InputRow,
   MoneyInput,
   Sheet,
   SheetContent,
@@ -19,6 +19,7 @@ import {
   SheetHeader,
   SheetTitle,
   amountsHidden,
+  askUnfinished,
   revealFirst,
   useToast,
   type AmountLocale,
@@ -38,6 +39,7 @@ const { add, isPending } = useAddValuation(props.assetId);
 
 const form = reactive({ value: '', valuedOn: todayIso() });
 const draftInvalid = ref(false);
+const dateUnfinished = ref(false);
 const submitted = ref(false);
 
 watch(
@@ -53,10 +55,11 @@ watch(
 const hasAmount = computed(() => form.value !== '' && new Decimal(form.value).gt(0));
 const invalid = computed(() => draftInvalid.value || (submitted.value && !hasAmount.value));
 
-async function submit() {
+async function submit(event: Event) {
   if (!revealFirst()) return;
   submitted.value = true;
-  if (invalid.value || isPending.value) return;
+  askUnfinished(event.currentTarget as HTMLFormElement);
+  if (invalid.value || dateUnfinished.value || form.valuedOn === '' || isPending.value) return;
   try {
     await add({ value: form.value, valuedOn: form.valuedOn });
     toast.success(t('assets.valuationSaved'));
@@ -75,7 +78,7 @@ async function submit() {
         <SheetDescription>{{ t('assets.revalueHint') }}</SheetDescription>
       </SheetHeader>
 
-      <form class="flex flex-col gap-4 pt-2" @submit.prevent="submit">
+      <form class="flex flex-col gap-4 pt-2" novalidate @submit.prevent="submit">
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-medium">{{ t('assets.worth') }}</span>
           <MoneyInput
@@ -92,15 +95,17 @@ async function submit() {
           </span>
         </label>
 
-        <label class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium">{{ t('assets.valuedOnLabel') }}</span>
-          <Input
-            v-model="form.valuedOn"
-            type="date"
-            data-testid="valuation-date"
-            class="min-h-11"
-          />
-        </label>
+        <InputRow
+          v-model="form.valuedOn"
+          :label="t('assets.valuedOnLabel')"
+          required
+          type="date"
+          :empty-text="t('form.dateEmpty')"
+          :invalid-text="t('form.dateUnfinished')"
+          :error="submitted && form.valuedOn === '' ? t('form.dateRequired') : undefined"
+          data-testid="valuation-date"
+          @invalid-change="dateUnfinished = $event"
+        />
 
         <Button
           type="submit"

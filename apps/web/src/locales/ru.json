@@ -1867,6 +1867,8 @@
   },
   "form": {
     "optional": "необязательно",
+    "dateEmpty": "Не указано",
+    "dateClear": "Убрать дату",
     "dateRequired": "Укажите дату",
     "currencyRequired": "Выберите валюту",
     "dateUnfinished": "Допишите дату: день, месяц и год",

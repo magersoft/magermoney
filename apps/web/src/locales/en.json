@@ -1867,6 +1867,8 @@
   },
   "form": {
     "optional": "optional",
+    "dateEmpty": "Not set",
+    "dateClear": "Clear the date",
     "dateRequired": "Pick a date",
     "currencyRequired": "Pick a currency",
     "dateUnfinished": "Finish the date: day, month and year",

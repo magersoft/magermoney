@@ -4,13 +4,14 @@ import { ref, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
-  Input,
+  InputRow,
   MoneyInput,
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   amountsHidden,
+  askUnfinished,
   revealFirst,
   useToast,
 } from '@magermoney/ui';
@@ -33,6 +34,8 @@ const base = ref(props.base ?? '');
 const date = ref(todayIso());
 const value = ref('');
 const invalid = ref(false);
+const dateUnfinished = ref(false);
+const submitted = ref(false);
 /** Something of the rate is written: it is the rate of this currency. */
 const typed = ref(false);
 const picked = ref(false);
@@ -43,6 +46,7 @@ watch(
       base.value = props.base ?? '';
       typed.value = false;
       picked.value = false;
+      submitted.value = false;
       date.value = todayIso();
       value.value = '';
     }
@@ -69,8 +73,11 @@ const apiValue = computed(() =>
         () => null,
       ) ?? null),
 );
-async function submit() {
+async function submit(event: Event) {
   if (!revealFirst()) return;
+  submitted.value = true;
+  askUnfinished(event.currentTarget as HTMLFormElement);
+  if (dateUnfinished.value || date.value === '') return;
   if (invalid.value || value.value === '' || base.value === '') return;
   try {
     await set({ base: base.value, date: date.value, value: value.value });
@@ -93,7 +100,7 @@ async function submit() {
       <SheetHeader>
         <SheetTitle>{{ t('rates.sheetTitle') }}</SheetTitle>
       </SheetHeader>
-      <form class="mt-4 space-y-4" @submit.prevent="submit">
+      <form class="mt-4 space-y-4" novalidate @submit.prevent="submit">
         <AppCurrencySelect
           v-model="base"
           :label="t('rates.currency')"
@@ -101,10 +108,17 @@ async function submit() {
           data-testid="manual-base"
           @pick="picked = true"
         />
-        <label class="block"
-          ><span class="text-xs text-muted-foreground">{{ t('rates.date') }}</span
-          ><Input v-model="date" type="date" class="mt-1" data-testid="manual-date"
-        /></label>
+        <InputRow
+          v-model="date"
+          :label="t('rates.date')"
+          required
+          type="date"
+          :empty-text="t('form.dateEmpty')"
+          :invalid-text="t('form.dateUnfinished')"
+          :error="submitted && date === '' ? t('form.dateRequired') : undefined"
+          data-testid="manual-date"
+          @invalid-change="dateUnfinished = $event"
+        />
         <label class="block"
           ><span class="text-xs text-muted-foreground">{{ t('rates.value', { code: base }) }}</span>
           <MoneyInput

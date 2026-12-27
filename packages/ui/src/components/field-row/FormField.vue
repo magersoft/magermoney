@@ -11,6 +11,9 @@
  *     <template #default="{ control }"><input v-bind="control" /></template>
  *   </FormField>
  *
+ * What acts on the field but is not its value, a button that empties it, stands
+ * in the `end` slot: at the edge of the row and out of the label's way.
+ *
  * The label is tied by `for`, never wrapped around: a hint inside a label
  * becomes part of the control's name and is read out every time.
  *
@@ -96,5 +99,6 @@ function press(event: MouseEvent) {
       <slot :control="control" />
       <FieldNote :id="noteId" :error="props.error" :hint="props.hint" :spoken="spoken" />
     </div>
+    <slot name="end" />
   </div>
 </template>

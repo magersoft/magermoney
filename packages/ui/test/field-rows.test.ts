@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 import InputRow from '../src/components/field-row/InputRow.vue';
@@ -127,6 +127,162 @@ describe('InputRow with a date left half written', () => {
     await w.get('input').trigger('blur');
     w.unmount();
     expect(heard).toEqual([true, false]);
+  });
+});
+
+/*
+ * An empty date is drawn by Safari on a computer as today's in grey, and by an
+ * iPhone as nothing at all. The row says in words that there is none.
+ */
+describe('InputRow with an empty date', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
+  const mountDate = (props: Record<string, unknown> = {}) => {
+    const w = mount(InputRow, {
+      attachTo: document.body,
+      props: {
+        label: 'Дата окончания',
+        type: 'date',
+        modelValue: '',
+        optional: 'необязательно',
+        emptyText: 'Не указано',
+        clearLabel: 'Убрать дату',
+        invalidText: 'Допишите дату',
+        ...props,
+        'onUpdate:modelValue': (value: string) => w.setProps({ modelValue: value }),
+      },
+    });
+    return w;
+  };
+  type Row = ReturnType<typeof mountDate>;
+  const words = (w: Row) => w.find('[data-slot="input-row-empty"]');
+  /** The words are what is seen, and the browser's own parts are not. */
+  const says = (w: Row) =>
+    words(w).exists() &&
+    !words(w).classes().includes('invisible') &&
+    w.get('input').classes().includes('text-transparent');
+  const opened = (w: Row) => {
+    const picker = vi.fn();
+    (w.get('input').element as HTMLInputElement).showPicker = picker;
+    return picker;
+  };
+  const press = async (on: { trigger(event: string): Promise<void> }) => {
+    await on.trigger('pointerdown');
+    await on.trigger('click');
+  };
+
+  it.each(['date', 'datetime-local'])('says of a %s that there is none', async (type) => {
+    const w = mountDate({ type });
+    expect(words(w).text()).toBe('Не указано');
+    expect(says(w)).toBe(true);
+    await w.setProps({ modelValue: type === 'date' ? '2027-02-28' : '2027-02-28T10:00' });
+    expect(words(w).exists()).toBe(false);
+    expect(w.get('input').classes()).not.toContain('text-transparent');
+  });
+
+  it('tells it to a screen reader beside the error, and does not read it out twice', () => {
+    const w = mountDate({ error: 'Укажите дату' });
+    const said = w
+      .get('input')
+      .attributes('aria-describedby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.trim());
+    expect(said).toEqual(['Не указано', 'Укажите дату']);
+    expect(words(w).attributes('aria-hidden')).toBe('true');
+    expect(w.get('label').text()).toBe('Дата окончания, необязательно');
+  });
+
+  it('gives way to the parts of the date as soon as they are written or walked', async () => {
+    for (const [event, key] of [
+      ['keydown', '2'],
+      ['keyup', 'Tab'],
+    ] as const) {
+      const w = mountDate();
+      await w.get('input').trigger('focus');
+      expect(says(w)).toBe(true);
+      await w.get('input').trigger(event, { key });
+      expect(says(w)).toBe(false);
+      await w.get('input').trigger('blur');
+      expect(says(w)).toBe(true);
+    }
+  });
+
+  it('never covers a date left half written', async () => {
+    const w = mountDate();
+    await w.get('input').trigger('keydown', { key: '2' });
+    halfWrite(w.get('input').element, 'keyup');
+    await w.get('input').trigger('blur');
+    expect(w.text()).toContain('Допишите дату');
+    expect(says(w)).toBe(false);
+  });
+
+  it('opens the picker from the words, the label and the edge, once a press', async () => {
+    for (const on of ['input', 'label', '[data-slot="input-row"]']) {
+      const w = mountDate();
+      const picker = opened(w);
+      const target = on.startsWith('[') ? w : w.get(on);
+      await press(target);
+      expect(picker, on).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(w.get('input').element);
+      w.unmount();
+    }
+  });
+
+  it('leaves a press on a date that is there, or is locked, to the browser', async () => {
+    for (const props of [{ modelValue: '2027-02-28' }, { disabled: true }]) {
+      const w = mountDate(props);
+      const picker = opened(w);
+      await press(w);
+      expect(picker).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is no worse where the browser will not open a picker', async () => {
+    const w = mountDate();
+    opened(w).mockImplementation(() => {
+      throw new DOMException('', 'NotAllowedError');
+    });
+    await press(w.get('input'));
+    expect(says(w)).toBe(true);
+  });
+
+  it('takes an optional date away, and stays by the field', async () => {
+    const w = mountDate({ modelValue: '2027-02-28' });
+    const clear = w.get('button');
+    expect(clear.attributes('aria-label')).toBe('Убрать дату');
+    await clear.trigger('click');
+    expect(w.emitted('update:modelValue')).toEqual([['']]);
+    expect(says(w)).toBe(true);
+    expect(w.find('button').exists()).toBe(false);
+    expect(document.activeElement).toBe(w.get('input').element);
+    /* The key that pressed the button is let go in the field: that is not writing. */
+    await w.get('input').trigger('keyup', { key: 'Enter' });
+    expect(says(w)).toBe(true);
+  });
+
+  /* The cursor in the field opens the picker of a phone, and iOS writes today's date at once. */
+  it('does not put a finger back into the field it has just emptied', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    const w = mountDate({ modelValue: '2027-02-28' });
+    await w.get('button').trigger('click');
+    expect(document.activeElement).toBe(w.element);
+    expect(says(w)).toBe(true);
+  });
+
+  it('offers no way to empty a date that has to be there, or is locked', () => {
+    const date = { modelValue: '2027-02-28' };
+    expect(
+      mountDate({ ...date, optional: undefined })
+        .find('button')
+        .exists(),
+    ).toBe(false);
+    expect(
+      mountDate({ ...date, disabled: true })
+        .find('button')
+        .exists(),
+    ).toBe(false);
   });
 });
 
