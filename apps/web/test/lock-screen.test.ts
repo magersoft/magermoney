@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
-import { Sheet, SheetContent, SheetTitle, useToast } from '@magermoney/ui';
+import { MoneyInput, Sheet, SheetContent, SheetTitle, useToast } from '@magermoney/ui';
 import { PRIVACY_KEY, type PrivacyRecord } from '@/shared/privacy';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { privacyDevice } from './fixtures/privacy-tab';
@@ -68,6 +68,7 @@ const Screen = defineComponent({
     mounted();
     usePageTitle('Вклад Анны');
     const draft = ref('');
+    const amount = ref('');
     const sheet = ref(false);
     const result = ref('');
     return () => [
@@ -90,6 +91,12 @@ const Screen = defineComponent({
               id: 'draft',
               value: draft.value,
               onInput: (e: Event) => (draft.value = (e.target as HTMLInputElement).value),
+            }),
+            h(MoneyInput, {
+              modelValue: amount.value,
+              scale: 2,
+              locale: 'ru',
+              'onUpdate:modelValue': (value: string) => (amount.value = value),
             }),
           ]),
       ),
@@ -286,6 +293,42 @@ describe('a warm lock', () => {
     draftIsBack();
     expect(mounted).toHaveBeenCalledOnce();
   });
+
+  it.each(ways)(
+    'gives the amount field back after %s, unless amounts were hidden',
+    async (_, act) => {
+      pin(A);
+      await open();
+      await unlock();
+      $('#open')!.click();
+      await settle();
+      // Amounts are masked while the lock is shut, and a masked field is another element.
+      const field = () => $<HTMLInputElement>('[data-slot="money-input"]');
+      const before = field()!;
+      before.value = '5512';
+      before.dispatchEvent(new Event('input'));
+      before.focus();
+      before.setSelectionRange(1, 3);
+      const back = async () => {
+        await settle();
+        turn('visible');
+        window.dispatchEvent(new Event('pageshow'));
+        await settle();
+        if (privacy.locked.value) await unlock();
+      };
+      await act();
+      await back();
+      expect(field()).toBe(before);
+      expect(document.activeElement).toBe(before);
+      expect([before.value, before.selectionStart, before.selectionEnd]).toEqual(['5512', 1, 3]);
+
+      await act();
+      pin(A, { hidden: true, hideGeneration: 1 });
+      await back();
+      expect(field()).toBeNull();
+      expect(document.documentElement.outerHTML).not.toContain('5512');
+    },
+  );
 
   it('keeps the sheet when the person presses Escape or taps on the lock screen', async () => {
     pin(A);

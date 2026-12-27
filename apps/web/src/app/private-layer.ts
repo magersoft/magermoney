@@ -61,10 +61,11 @@ export function usePrivateLayer(
   }
 
   async function reopen() {
-    document.body.append(layer);
     const verified = asked();
+    // The mask may have changed meanwhile: a sheet is drawn with it before it is seen.
     await nextTick();
     if (closed.value) return;
+    document.body.append(layer);
     const before = place;
     place = null;
     if (before?.path === location.href) window.scrollTo(0, before.scroll);

@@ -61,6 +61,7 @@ export default defineConfig({
               '**/storage-startup.spec.ts',
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
+              '**/device-lock.spec.ts',
             ],
             use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
           },
