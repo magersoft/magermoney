@@ -1,9 +1,11 @@
 ---
 id: TASK-116
 title: Общий режим скрытия сумм и безопасное раскрытие
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-27T12:29:47Z'
+updated_date: '2026-12-27T14:37:37Z'
 labels:
   - phase-6
   - after-design
@@ -21,7 +23,6 @@ ordinal: 114000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-
 До обхода экранов нужен общий переключатель и единое поведение текста, поля, подтверждения и заголовка вкладки.
 
 Спецификация §3. После принятия нового дизайна в затронутых экранах. Одна ветка task-116.
@@ -38,3 +39,14 @@ ordinal: 114000
 - [ ] #3 Скрытие при вводе убирает поле из DOM и блокирует финансовые действия. Отмена и временное раскрытие сохраняют черновик только в памяти. Повторное скрытие отзывает раскрытие.
 
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. packages/ui: one bound source of 'amounts hidden' (hidden until bound). formatAmountLockup, the single way every amount is formatted, returns a constant mask; speech gets a localized label.
+2. packages/ui: MoneyInput, PercentInput, QuickActionSheet, DonutChart, ProgressRule, StatTile and CategoryRow hide themselves. revealFirst() guards a financial action, AmountFigure stands in for a chart.
+3. apps/web: RevealPrompt binds the source to shared/privacy and reveals in this tab only; the title ignores dynamic names; MoneyText drops a leaving amount at once.
+4. AmountsToggle on Home and a switch in Settings share saveMask.
+5. ESLint rules plus fixtures catch an amount printed past the formatter; a DOM scanner is the test helper for TASK-117-119.
+6. e2e in Chromium and WebKit: cold start, second tab.
+<!-- SECTION:PLAN:END -->
