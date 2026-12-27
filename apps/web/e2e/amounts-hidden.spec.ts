@@ -731,10 +731,10 @@ test('an account that kept a whole card number is renamed offline and shortened'
   expect(await whole()).toBe(false);
 
   await page.goto(`/accounts/${account.id}/edit`);
-  const network = page.getByTestId('form-card-network');
+  const network = page.getByTestId('form-card-network').locator('input');
   await expect(network).toHaveValue('Visa •• 1111');
   await whileOffline(async () => {
-    await page.getByTestId('form-name').fill('Renamed card');
+    await page.getByTestId('form-name').locator('input').fill('Renamed card');
     await page.getByTestId('form-submit').click();
     await expect(page.getByTestId('account-form')).toHaveCount(0);
   });

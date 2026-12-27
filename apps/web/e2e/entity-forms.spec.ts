@@ -305,7 +305,68 @@ test('a form with something written asks before a tab or Back takes it away', as
   await page.getByTestId('tab-plan').click();
   await page.getByTestId('form-leave').click();
   await expect(page).toHaveURL(/\/plan/);
+  await expect(page.locator('main h1')).toBeFocused();
   expect((await (await person.api('GET', '/goals')).json())[0].name).toBe('Alpha');
+});
+
+test('leaving a form whose amounts are hidden: one question at a time, and the way back in', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const { goal } = await oneOfEach(person);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(goal.replace('/edit', ''));
+  await page.getByTestId('goal-edit').click();
+  const target = field(page, 'goal-target');
+  await target.fill('7654321');
+  const other = await otherTab('/');
+  await other.getByTestId('home-hide-amounts').click();
+  const stand = page.getByTestId('goal-target').locator('[data-slot="hidden-field"]');
+  await expect(stand).toBeFocused();
+  const reveal = page.getByTestId('reveal-amounts');
+  const stay = page.getByTestId('form-stay');
+
+  // Back puts away the question about amounts, and only it.
+  await page.keyboard.press('Enter');
+  await expect(reveal).toBeVisible();
+  await page.goBack();
+  await expect(reveal).toHaveCount(0);
+  await expect(stay).toHaveCount(0);
+  await expect(page).toHaveURL(goal);
+  await expect(stand).toBeFocused();
+
+  // The next one asks about leaving; one more is the same as staying.
+  await page.goBack();
+  await expect(stay).toBeFocused();
+  await expect(reveal).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('7654321');
+  await page.keyboard.press('Enter');
+  await expect(stay).toHaveCount(0);
+  await expect(page).toHaveURL(goal);
+  await expect(stand).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await reveal.getByRole('button', { name: 'Показать' }).press('Enter');
+  await expect(target).toBeFocused();
+  expect((await target.inputValue()).replace(/\D/g, '')).toBe('7654321');
+
+  // A tab that was pressed has the focus again, in Safari too.
+  await page.getByTestId('tab-plan').click();
+  await stay.click();
+  await expect(page.getByTestId('tab-plan')).toBeFocused();
+  await expect(page).toHaveURL(goal);
+
+  // Back over its own question is the same as staying, and the history is whole.
+  await page.goBack();
+  await expect(stay).toBeVisible();
+  await page.goBack();
+  await expect(stay).toHaveCount(0);
+  await expect(page).toHaveURL(goal);
+  await page.goBack();
+  await page.getByTestId('form-leave').click();
+  await expect(page).toHaveURL(goal.replace('/edit', ''));
 });
 
 test('with no connection the button says why, and what was typed is saved once it is back', async ({

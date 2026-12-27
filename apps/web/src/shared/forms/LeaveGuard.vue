@@ -41,35 +41,61 @@ const { remember, goBack } = useAskedFrom();
 const asking = ref(false);
 /* A new dialog each time stands over whatever has been opened since the form was. */
 const asked = ref(0);
-let decide: ((go: boolean) => void) | undefined;
-/* The router waits for an answer, whichever way the question goes away. */
+/** The move the question is about, made again once the answer is «leave». */
+let leave: (() => void) | undefined;
+let leaving = false;
 function answer(go: boolean): void {
+  const move = leave;
+  leave = undefined;
   asking.value = false;
-  going = go;
-  decide?.(go);
-  decide = undefined;
+  if (!go || !move) return;
+  leaving = true;
+  move();
 }
 
-const stop = router.beforeEach((to, from) => {
-  answer(false);
-  if (!props.when() || to.meta.public || to.path === from.path) return true;
-  return new Promise<boolean>((resolve) => {
-    decide = resolve;
+/*
+ * The move is refused at once and not held until the answer: the address is the
+ * form's while its question is open, and Back pressed over the question has one
+ * step to undo and not two.
+ */
+let steps: number | undefined;
+onScopeDispose(
+  router.options.history.listen((_to, _from, { delta }) => {
+    steps = delta;
+  }),
+);
+onScopeDispose(
+  router.beforeEach((to, from) => {
+    const back = steps;
+    steps = undefined;
+    if (leaving) return true;
+    const open = asking.value;
+    answer(false);
+    if (!props.when() || to.meta.public || to.path === from.path) return true;
+    /* Back is what a phone closes a question with. */
+    if (open && back) return false;
     remember();
     asked.value++;
     asking.value = true;
-  });
-});
+    leave = () => (back ? router.go(back) : void router.push(to.fullPath));
+    return false;
+  }),
+);
+onScopeDispose(
+  router.afterEach(() => {
+    leaving = false;
+  }),
+);
+
 /* Gone with the form there is nothing to go back to: the next screen takes the focus. */
-let going = false;
+let gone = false;
+onScopeDispose(() => {
+  gone = true;
+});
 function closed(event: Event): void {
   event.preventDefault();
-  if (!going && !asking.value) goBack();
+  if (!gone && !leaving && !asking.value) goBack();
 }
-onScopeDispose(() => {
-  stop();
-  answer(false);
-});
 </script>
 
 <template>
