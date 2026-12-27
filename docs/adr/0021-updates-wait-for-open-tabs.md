@@ -244,24 +244,20 @@ A refused takeover relies on refetch even within a release.
 
 ## Local verification
 
-From `apps/web`, with the local API running and the usual local E2E Supabase
-credentials exported, build two distinct releases. Use a fresh disposable
-preview directory. Each test swaps it for a copy of `dist` during the POST
-and restores the first build afterwards.
-The host for all three services must be `127.0.0.1`.
+From `apps/web`, with the usual local E2E environment exported, over the build
+the regular suite has just used:
 
 ```sh
-VERCEL_GIT_COMMIT_SHA=first bunx vite build --outDir .turbo/task-106/live
-VERCEL_GIT_COMMIT_SHA=second bunx vite build
-bunx vite preview --outDir .turbo/task-106/live --host 127.0.0.1 --port 5183 --strictPort
+bun run build
+bun run test:e2e:update
 ```
 
-In another terminal, also from `apps/web`:
-
-```sh
-E2E_BASE_URL=http://127.0.0.1:5183 E2E_API_URL=http://127.0.0.1:3183 \
-  E2E_PWA_UPDATE=1 bunx playwright test pwa-update --workers=1
-```
+The command builds the same code once more as a previous release into
+`.turbo/task-106/live`, and Playwright starts the preview and the API itself.
+Each test swaps that release for a copy of `dist` during the POST and restores
+it afterwards. The host for all three services must be `127.0.0.1`. CI runs it
+after the regular suite. To update from an older revision instead, put its
+build there and run `E2E_PWA_UPDATE=1 playwright test`.
 
 Both cases hold a balance POST before it reaches the API and check for a
 single request and journal entry. One leaves the worker waiting until closure.
