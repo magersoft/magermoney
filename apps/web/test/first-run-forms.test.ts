@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onlineManager } from '@tanstack/vue-query';
-import type { GoalDto } from '@magermoney/contracts';
+import type { AccountDto, GoalDto } from '@magermoney/contracts';
 import ru from '../src/locales/ru.json';
-import { json } from './fixtures/income-mount';
+import { acc, json } from './fixtures/income-mount';
 
 /** TASK-122: the modules' own forms inside the first run, and the way back to the question. */
 const device = vi.hoisted(() => ({
@@ -25,13 +25,13 @@ const FORMS = {
   accounts: ['account-form', ru.accounts.form.createTitle],
   income: ['source-form', ru.income.form.createTitle],
   goal: ['goal-form', ru.goals.form.newTitle],
-  /* The questions of a new budget are its own headings, and the bar has no name for them. */
-  budget: ['budget-wizard', undefined],
+  budget: ['budget-form', ru.budgets.form.createTitle],
 } as const;
 
 let server: ReturnType<typeof fakeServer>;
 let running: Awaited<ReturnType<typeof openApp>>;
 let goals: GoalDto[];
+let accounts: AccountDto[];
 const goalOf = (name: string): GoalDto => ({
   id: ID,
   name,
@@ -68,10 +68,12 @@ async function goTo(path: string) {
 
 beforeEach(async () => {
   goals = [];
+  accounts = [];
   written = [];
   server = fakeServer();
   server.routes = (path, init) => {
     const method = init?.method ?? 'GET';
+    if (path === '/accounts' && accounts.length > 0) return json(accounts);
     if (!path.startsWith('/goals')) return undefined;
     if (method === 'GET') return path === '/goals' ? json(goals) : undefined;
     const body = JSON.parse(String(init!.body)) as Partial<GoalDto>;
@@ -124,6 +126,33 @@ describe('a form in the first run', () => {
     await there(`entry-${ID}`);
     expect(at(`entry-${ID}`)!.textContent).toContain('Отпуск');
     expect(server.actions()).toEqual(['check']);
+  });
+
+  it('makes a goal with the accounts just written down, and says which are still free', async () => {
+    const card = 'a2222222-2222-4222-8222-222222222222';
+    const free = acc('a3333333-3333-4333-8333-333333333333', 'EUR', { name: 'Наличные' });
+    accounts = [acc(card, 'EUR', { name: 'Карта' }), free] as AccountDto[];
+    await running.queryClient.invalidateQueries();
+    await goTo('/start/goal');
+    expect(at('goal-funding')!.textContent).toContain('Карта, Наличные');
+    await press('step-add');
+    await there('goal-accounts');
+    expect(at('quick-add')).toBeNull();
+    await type('goal-name', 'Отпуск');
+    await type('goal-target', '6000');
+    $('[data-testid="goal-accounts"] button')!.click();
+    await there(`goal-account-${card}`);
+    await press(`goal-account-${card}`);
+    await press('goal-accounts-done');
+    expect(at('goal-accounts')!.textContent).toContain('Карта');
+    accounts = [{ ...accounts[0]!, goalId: ID }, accounts[1]!];
+    await save();
+    await vi.waitFor(() => expect(here()).toBe('/start/goal'));
+    expect(written).toMatchObject([
+      { method: 'POST', path: '/goals', body: { name: 'Отпуск', accountIds: [card] } },
+    ]);
+    await there(`entry-${ID}`);
+    expect(at('goal-funding')!.textContent!.trim()).toBe('Свободные счета: Наличные');
   });
 
   it('does not open the record for a tap too many on the button that saved it', async () => {
@@ -213,6 +242,57 @@ describe('a form in the first run', () => {
     await settle();
     expect(at('form-submit')!.hasAttribute('disabled')).toBe(true);
     expect($<HTMLInputElement>('[data-testid="goal-name"] input')!.value).toBe('Отпуск');
+  });
+
+  it('writes one budget on one screen, returns to the question, and opens a fresh form for the next', async () => {
+    let budgets: Record<string, unknown>[] = [];
+    const posts: unknown[] = [];
+    const usual = server.routes;
+    server.routes = (path, init) => {
+      if (!path.startsWith('/budgets')) return usual(path, init);
+      if ((init?.method ?? 'GET') === 'GET') return path === '/budgets' ? json(budgets) : undefined;
+      const body = JSON.parse(String(init!.body));
+      posts.push(body);
+      budgets = [
+        ...budgets,
+        {
+          id: ID.replace(/^a/, posts.length === 1 ? 'a' : 'b'),
+          icon: null,
+          color: null,
+          sortOrder: 0,
+          activeTo: null,
+          ...body,
+        },
+      ];
+      return json(budgets.at(-1));
+    };
+    await goTo('/start/budget');
+    await press('step-add');
+    await there('budget-form');
+    expect(at('budget-form')!.textContent).not.toMatch(/Шаг|\d из \d/);
+    await tap('budget-chip-groceries');
+    await type('budget-limit', '250');
+    at('form-submit')!.click();
+    at('form-submit')!.click();
+    await settle();
+    await vi.waitFor(() => expect(here()).toBe('/start/budget'));
+    expect(posts).toHaveLength(1);
+    await there(`entry-${ID}`);
+    await aWhile();
+    await press('step-add');
+    await there('budget-form');
+    expect($<HTMLInputElement>('[data-testid="budget-name"] input')!.value).toBe('');
+    expect(at('form-submit')!.hasAttribute('disabled')).toBe(false);
+    await type('budget-name', 'Няня');
+    running.router.back();
+    await settle();
+    expect(at('form-stay')).not.toBeNull();
+    await press('form-stay');
+    await gone('form-stay');
+    await type('budget-limit', '90');
+    await save();
+    await vi.waitFor(() => expect(here()).toBe('/start/budget'));
+    expect(posts).toHaveLength(2);
   });
 
   it('has none where a question is not answered with one', async () => {

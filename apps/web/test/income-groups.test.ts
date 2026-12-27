@@ -61,15 +61,20 @@ describe('groupIncome', () => {
     expect(g.net.round().toString()).toBe('870');
   });
 
-  it('lists a source that starts next month: it is already part of the plan', () => {
+  it('keeps a source that has not started apart, the nearest first, and out of the total', () => {
     const g = groupIncome(
-      [src({ id: 'f', name: 'New job', activeFrom: '2026-12-01' })],
+      [
+        src({ id: 'far', name: 'Bonus', activeFrom: '2027-06-01' }),
+        src({ id: 'f', name: 'New job', activeFrom: '2026-09-18' }),
+      ],
       table,
       reg,
       'USD',
       '2026-09-17',
     )!;
-    expect(g.groups[0]?.rows.map((r) => r.source.id)).toEqual(['f']);
+    expect(g.groups).toEqual([]);
+    expect(g.later.map((r) => r.source.id)).toEqual(['f', 'far']);
+    expect(g.net.toString()).toBe('0');
     expect(g.ended).toEqual([]);
   });
 

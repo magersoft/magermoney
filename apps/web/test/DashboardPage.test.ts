@@ -1120,6 +1120,17 @@ describe('DashboardPage', () => {
     );
   });
 
+  it('says when a first income starts, and does not ask for one that is there', async () => {
+    const waiting = { ...sourceDto, activeFrom: '2099-01-01' };
+    const w = mountPage({ sources: [waiting], inflows: [], expenses: [] });
+    await flushPromises();
+    expect(w.find('[data-testid="dash-plan-empty"]').exists()).toBe(false);
+    expect(w.get('[data-testid="dash-plan-rule"]').text().replace(/\s/g, ' ')).toBe(
+      'Доход начнётся 1 января 2099, тогда появится и остаток',
+    );
+    w.unmount();
+  });
+
   /*
    * Home has no data of its own, so "refresh" is every module it composes at
    * once: the test asserts the gesture reaches all of them rather than the one
@@ -1401,6 +1412,41 @@ describe('Home while amounts are hidden', () => {
       expect(await tiles(data), what).toEqual(usual);
     /* The line keeps its place while there is nothing to say, so hiding moves nothing. */
     expect(blank.notes).toHaveLength(usual.notes.length);
+  });
+
+  it('says which accounts have no balance and are not in the total, and nothing of it hidden', async () => {
+    const unwritten = (...balances: (string | null)[]) => ({
+      ...richer,
+      accounts: balances.map((balance, i) => ({
+        ...account,
+        id: `2525252${i}-2525-4252-8252-252525252525`,
+        name: `Account ${i}`,
+        balance,
+      })),
+    });
+    const note = async (data: ReturnType<typeof unwritten>) => {
+      const w = mountPage(data);
+      await flushPromises();
+      const found = w.find('[data-testid="dash-unwritten"]');
+      const said = found.exists() ? found.text() : null;
+      const all = page(w);
+      w.unmount();
+      return { said, all };
+    };
+
+    amountsSwitch(false);
+    expect((await note(unwritten('800', null))).said).toBe(
+      'Без остатка: 1 счёт. Он не вошёл в сумму.',
+    );
+    /* A balance of nought was written, and an archived account is not in the total anyway. */
+    expect((await note(unwritten('800', '0'))).said).toBeNull();
+    const archived = unwritten('800', null);
+    archived.accounts[1]!.archivedAt = '2026-09-01T00:00:00.000Z' as never;
+    expect((await note(archived)).said).toBeNull();
+
+    amountsSwitch(true);
+    const usual = await note(unwritten('800', '55'));
+    expect(await note(unwritten('800', null))).toEqual(usual);
   });
 
   it('takes back what it had said aloud, the bars and the shares in the same render', async () => {

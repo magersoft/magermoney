@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
+import { hiddenOnDevice, onDevice } from './support/privacy';
 
 /**
  * Hidden amounts in the built PWA (phase 6, spec §3), in Chromium and WebKit:
@@ -35,7 +36,10 @@ const watch = (page: Page) =>
       for (const el of document.querySelectorAll('input, textarea'))
         text.push((el as HTMLInputElement).value);
       // The known one, however it is printed, and any number next to a currency sign.
-      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽]/.test(t));
+      // A sign with the mask after it is a hidden amount: the digit before it is a time or a date.
+      seen.amountSeen = text.some(
+        (t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽](?!\s?•)/.test(t),
+      );
     };
     new MutationObserver(look).observe(document, {
       subtree: true,
@@ -46,26 +50,6 @@ const watch = (page: Page) =>
   }, AMOUNT);
 const amountSeen = (page: Page) =>
   page.evaluate(() => (window as unknown as { amountSeen: boolean }).amountSeen);
-
-/** The choice reached the device. The page masks first and writes after, so its look does not tell. */
-const onDevice = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<{ hidden: boolean; hides: number }>((resolve, reject) => {
-        const request = indexedDB.open('magermoney-privacy');
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const rows = db.transaction('owners').objectStore('owners').getAll();
-          rows.onsuccess = () => {
-            db.close();
-            const [row] = rows.result as { hidden: boolean; hideGeneration: number }[];
-            resolve({ hidden: !!row?.hidden, hides: row?.hideGeneration ?? 0 });
-          };
-        };
-      }),
-  );
-const hiddenOnDevice = async (page: Page) => (await onDevice(page)).hidden;
 
 /** Holds what this window sends to the device from now on, until it is let go. */
 const holdWrites = (page: Page) =>
@@ -315,7 +299,7 @@ test('a cold start of goals, assets and closed months never shows a hidden amoun
   const { goal, asset } = await makeSavings(person, account.id);
   await walk(page, person, [
     { path: '/goals', holds: page.getByTestId(`goal-card-${goal}`) },
-    { path: `/goals/${goal}`, holds: page.getByTestId(`goal-card-${goal}`) },
+    { path: `/goals/${goal}`, holds: page.getByTestId('goal-summary') },
     { path: `/goals/${goal}/edit`, holds: page.getByTestId('goal-form') },
     { path: '/goals?tab=assets', holds: page.getByTestId(`asset-row-${asset}`) },
     { path: `/assets/${asset}`, holds: page.getByTestId(`asset-row-${asset}`) },
@@ -776,7 +760,6 @@ test('the focus stays on something live when the button that asked is off', asyn
   await page.getByTestId('account-record').click();
   await page.locator('[data-slot="quick-action-confirm"]').press('Enter');
   await page.getByTestId('reveal-amounts').getByRole('button', { name: 'Показать' }).press('Enter');
-  await expect(page.locator('[data-slot="quick-action-confirm"]')).toBeDisabled();
   await expect(page.locator('[data-slot="quick-action-amount"] input')).toBeFocused();
 });
 

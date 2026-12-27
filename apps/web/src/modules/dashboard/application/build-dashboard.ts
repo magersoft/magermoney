@@ -223,7 +223,8 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     upcoming: [...byDate.entries()].map(([date, events]) => ({ date, events })),
     undatedExpenses: activeExpenses.filter(isUndated).length,
     has: {
-      sources: sources.some((s) => isActiveOn(s, today)),
+      /* One that starts next month is an income too: Home does not ask for the first. */
+      sources: plan.incomeFrom !== null || sources.some((s) => isActiveOn(s, today)),
       outgo: activeExpenses.length > 0 || budgets.some((b) => isActiveOn(b, today)),
     },
   };

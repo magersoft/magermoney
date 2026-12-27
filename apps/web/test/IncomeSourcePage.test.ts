@@ -27,11 +27,11 @@ describe('IncomeSourcePage', () => {
     await flushPromises();
     expect(wrapper.get('[data-testid="source-title"]').text()).toBe('Salary');
     expect(wrapper.get('[data-testid="source-net-monthly"]').text().replace(/\s/g, ' ')).toBe(
-      '765,00 $',
+      '$ 765,00',
     );
-    expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: 1 000,00 $');
+    expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: $ 1 000,00');
     const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
-    expect(row.text().replace(/\s/g, ' ')).toContain('500,00 $');
+    expect(row.text().replace(/\s/g, ' ')).toContain('$ 500,00');
     expect(row.get('[data-amount]').text()).toContain('€');
     useDisplayCurrency().set('USD');
     await flushPromises();
@@ -122,6 +122,70 @@ describe('IncomeSourcePage', () => {
     expect(deleted).toBe(true);
     expect(router.currentRoute.value.fullPath).toBe('/plan?tab=income');
     wrapper.unmount();
+  });
+
+  const open = async (inflows: object[], over: object = {}) => {
+    const writes: string[] = [];
+    const mounted = await mountAt(
+      IncomeSourcePage,
+      `/plan/income/${sourceDto.id}`,
+      apiOf((p, init) => {
+        if (init?.method && init.method !== 'GET') {
+          writes.push(`${init.method} ${p}`);
+          return new Response(null, { status: 204 });
+        }
+        if (p === '/income-sources') return json([{ ...sourceDto, ...over }]);
+        if (p.startsWith('/inflows')) return json(inflows);
+        return undefined;
+      }),
+    );
+    await flushPromises();
+    return { ...mounted, writes };
+  };
+
+  it('keeps the delete away from everyday actions, last on the screen and not the first to reach', async () => {
+    const { wrapper } = await open([]);
+    const buttons = wrapper.findAll('button').map((b) => b.attributes('data-testid'));
+    expect(buttons[0]).toBe('source-edit');
+    expect(buttons.at(-1)).toBe('source-delete');
+    const row = wrapper.get('[data-testid="source-edit"]').element.parentElement!;
+    expect(row.querySelector('[data-testid="source-delete"]')).toBeNull();
+    expect(wrapper.get('[data-testid="source-delete"]').text()).toBe('Удалить источник');
+    wrapper.unmount();
+  });
+
+  it('keeps the source when the delete is cancelled, by the button or by Escape', async () => {
+    const { wrapper, writes, router } = await open([]);
+    const body = new DOMWrapper(document.body);
+    for (const cancel of [
+      () => body.get('[data-testid="source-delete-cancel"]').trigger('click'),
+      () => body.get('[role="alertdialog"]').trigger('keydown', { key: 'Escape' }),
+    ]) {
+      await wrapper.get('[data-testid="source-delete"]').trigger('click');
+      await flushPromises();
+      expect(body.get('[role="alertdialog"]').text()).toContain(`Удалить «${sourceDto.name}»?`);
+      await cancel();
+      await flushPromises();
+      expect(body.find('[role="alertdialog"]').exists()).toBe(false);
+    }
+    expect(writes).toEqual([]);
+    expect(router.currentRoute.value.fullPath).toBe(`/plan/income/${sourceDto.id}`);
+    expect(wrapper.get('[data-testid="source-title"]').text()).toBe(sourceDto.name);
+    wrapper.unmount();
+  });
+
+  it('offers no delete the server would refuse, and says what to do instead', async () => {
+    const running = await open([inflowDto]);
+    expect(running.wrapper.find('[data-testid="source-delete"]').exists()).toBe(false);
+    expect(running.wrapper.get('[data-testid="source-kept"]').text()).toBe(
+      'Удалить источник нельзя: по нему есть поступления. Когда денег больше не ждёте, завершите его.',
+    );
+    running.wrapper.unmount();
+    const ended = await open([inflowDto], { activeTo: '2020-01-01' });
+    expect(ended.wrapper.get('[data-testid="source-kept"]').text()).toBe(
+      'Удалить источник нельзя: по нему есть поступления.',
+    );
+    ended.wrapper.unmount();
   });
 
   it('says so when the source is not there, instead of a blank screen', async () => {

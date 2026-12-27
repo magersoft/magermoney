@@ -230,8 +230,7 @@ describe.each(FORMS)('the form of $thing opened over another one', (form) => {
 
   it('holds nothing of the new record that was being written', async () => {
     const app = await openApp(form, `${form.path}/new`);
-    /* A new budget is written in the wizard, which has no such field. */
-    if (has(form.field)) await control(form.field).setValue(form.typed);
+    await control(form.field).setValue(form.typed);
     await app.go(edit(B));
     await isItsOwn(app);
   });
@@ -241,7 +240,7 @@ describe.each(FORMS)('the form of $thing opened over another one', (form) => {
     await control(form.field).setValue(form.typed);
     await app.go(`${form.path}/new`);
     expect(app.router.currentRoute.value.path).toBe(`${form.path}/new`);
-    if (has(form.name)) expect([valueOf(form.name), valueOf(form.field)]).toEqual(['', '']);
+    expect([valueOf(form.name), valueOf(form.field)]).toEqual(['', '']);
     expect(app.writes).toEqual([]);
   });
 });

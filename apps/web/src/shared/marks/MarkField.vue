@@ -2,7 +2,8 @@
 /**
  * The mark of a goal or an asset, in its form: the disc itself, beside the
  * name, as the button that changes it. The disc is the preview, so there is
- * nothing to imagine; tapping it opens a sheet with the two choices and the
+ * nothing to imagine, and the word under it says that it is there to be
+ * changed; tapping it opens a sheet with the two choices and the
  * disc again, large, on top.
  *
  * Nothing is saved from here. The choice lives in the form until the form is
@@ -49,24 +50,27 @@ const labels = computed<MarkPickerLabels>(() => ({
   <button
     v-bind="$attrs"
     type="button"
-    class="relative shrink-0 self-start rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+    class="flex shrink-0 flex-col items-center gap-1 self-start rounded-lg outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     data-testid="mark-open"
     :aria-label="t('marks.open')"
     :title="t('marks.open')"
     @click="open = true"
   >
-    <MarkDisc
-      :emoji="emoji"
-      :color="color"
-      :name="props.name"
-      :class="['size-11 text-lg', emoji || color ? 'shadow-card' : 'border-input border']"
-    />
-    <!-- An empty disc says nothing about being a button; a letter or an emoji takes this place. -->
-    <SmilePlusIcon
-      v-if="!emoji && !color && props.name.trim() === ''"
-      aria-hidden="true"
-      class="text-muted-foreground absolute inset-0 m-auto size-5"
-    />
+    <span class="relative">
+      <MarkDisc
+        :emoji="emoji"
+        :color="color"
+        :name="props.name"
+        :class="['size-11 text-lg', emoji || color ? 'shadow-card' : 'border-input border']"
+      />
+      <!-- An empty disc says nothing about being a button; a letter or an emoji takes this place. -->
+      <SmilePlusIcon
+        v-if="!emoji && !color && props.name.trim() === ''"
+        aria-hidden="true"
+        class="text-muted-foreground absolute inset-0 m-auto size-5"
+      />
+    </span>
+    <span class="text-muted-foreground text-xs">{{ t('marks.emoji') }}</span>
   </button>
 
   <Sheet v-model:open="open">

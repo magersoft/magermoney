@@ -76,10 +76,12 @@ const rowList = computed(() =>
     .filter((c) => c.code !== current.value)
     .map((c) => {
       const one = table.value?.convert(Money.of('1', toCurrency(c)), current.value);
-      const text = one?.isOk() ? formatQuote(one.value, uiLocale.value) : t('rates.noRate');
-      /* What a screen reader is told in place of bullets. */
+      const price = (spoken: boolean) =>
+        one?.isOk() ? formatQuote(one.value, uiLocale.value, { spoken }) : t('rates.noRate');
+      const text = price(false);
+      /* A screen reader is told the order of the language, and words in place of bullets. */
       const spoken =
-        one?.isOk() && amountsHidden() ? `${hiddenAmountLabel()}, ${current.value}` : text;
+        one?.isOk() && amountsHidden() ? `${hiddenAmountLabel()}, ${current.value}` : price(true);
       return { code: c.code, kind: c.kind, text, spoken, manual: manualBases.value.has(c.code) };
     }),
 );

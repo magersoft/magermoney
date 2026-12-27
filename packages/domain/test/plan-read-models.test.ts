@@ -131,6 +131,20 @@ describe('monthPlan', () => {
     expect(plan.plannedOutgo.toString()).toBe('1600');
     expect(plan.remainder.toString()).toBe('-1600');
   });
+  it('says when the next source starts, so that a plan without an income yet is not asked for one', () => {
+    const from = (sources: IncomeSource[]) =>
+      monthPlan({ sources, expenses: [], budgets: [], table, display: c('EUR'), today }).incomeFrom;
+    expect(from([])).toBeNull();
+    expect(from([source(), source({ activeFrom: today }), source({ activeTo: today })])).toBeNull();
+    expect(
+      from([
+        source({ activeFrom: '2027-03-01' }),
+        source({ activeFrom: '2026-09-18' }),
+        source({ activeTo: '2026-01-01' }),
+      ]),
+    ).toBe('2026-09-18');
+  });
+
   it('lists what it cannot convert once, even when it counts twice', () => {
     const plan = monthPlan({
       sources: [

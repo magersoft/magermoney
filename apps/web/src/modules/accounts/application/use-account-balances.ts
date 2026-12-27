@@ -40,6 +40,9 @@ export function useAccountBalances(id: MaybeRefOrGetter<string>): {
 export function useBalanceJournals(ids: MaybeRefOrGetter<string[]>): {
   journals: ComputedRef<BalanceEntryDto[][]>;
   isLoading: ComputedRef<boolean>;
+  /** One of them never came, so what is here is not all there is. */
+  isError: ComputedRef<boolean>;
+  refetch: () => void;
 } {
   const api = accountsApi(useApi());
   const queries = useQueries({
@@ -49,6 +52,10 @@ export function useBalanceJournals(ids: MaybeRefOrGetter<string[]>): {
   });
   return {
     journals: computed(() => queries.value.map((q) => q.data ?? [])),
-    isLoading: computed(() => queries.value.some((q) => q.isLoading)),
+    isLoading: computed(() => queries.value.some((q) => q.data === undefined && !q.isError)),
+    isError: computed(() => queries.value.some((q) => q.isLoadingError)),
+    refetch: () => {
+      for (const q of queries.value) if (q.isError) void q.refetch();
+    },
   };
 }

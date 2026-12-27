@@ -42,7 +42,7 @@ An Account the user chose to see on the Home screen. Once anything is pinned, th
 _Avoid_: Favourite, primary (that is the Income source's word). The star is the icon; «pinned» is still the word, in code and in prose.
 
 **Balance entry**:
-A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow.
+A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer or an Inflow moves the balance and is not an update.
 _Avoid_: Transaction, adjustment, update
 
 **Transfer**:
@@ -59,7 +59,8 @@ _Avoid_: Salary, job
 The days of the month on which an Income source is expected to pay. The monthly net is split evenly across them; the last payout of the month absorbs the rounding remainder. A pay day beyond the month's length falls on the month's last day. "Days to payday" counts to the primary source's next pay day; payday today is zero.
 
 **Active period**:
-The dates between which an Income source or Expense counts towards current totals. Nothing is deleted when it ends; history keeps referring to it.
+The dates between which an Income source, Expense or Budget counts towards current totals. Nothing is deleted when it ends; history keeps referring to it.
+One rule for every plan figure (Home, the three ledgers of the Plan, the plan a Month close freezes): what is active today counts, what has not started or is over does not; only a ledger read for another month counts what was active on any day of it, and says so.
 _Avoid_: Disabled, archived, deleted
 
 **Inflow**:
@@ -87,8 +88,15 @@ _Avoid_: Expenses total, costs
 ### Where it is going
 
 **Goal**:
-Something being saved for: a target amount, a target date, a share of monthly savings, and the Accounts that fund it. An Account funds at most one Goal; the funded amount is the sum of those Accounts' balances in the Goal's currency.
+Something being saved for: a target amount, a target date, a share of monthly savings, and the Accounts that fund it. An Account funds at most one Goal; the funded amount is the sum of those Accounts' balances in the Goal's currency. An archived Account stays linked and is not counted, the same as in total capital.
 _Avoid_: Category, savings category, bucket
+
+**Goal pace**:
+How much a Goal's money grew a month, on average, between the ends of its last months (six closings at most, two at least), at today's rates. Only ended months in which the balance of every linked Account is known count: the first balance somebody writes down is not money put aside.
+_Avoid_: speed, contribution
+
+**Goal outlook**:
+What the pace says of a Goal: when it gets there (a month, never a day), whether that is by the target date, and how much a month it would take. One exact division read three ways, so the three never disagree. Without a pace, a Rate or a balance there is no outlook, only the reason.
 
 **Asset**:
 Something owned that has an estimated value but is not Money on an Account, e.g. a car. Has a history of valuations and may or may not count towards total capital. Never a Goal, and never part of a Snapshot.

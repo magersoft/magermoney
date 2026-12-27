@@ -226,15 +226,17 @@ async function typeDraft() {
   input.setSelectionRange(3, 5);
   await settle();
 }
-/** The real wizard with a category picked: leaving it asks, through a guard of its own on the router. */
-async function fillWizard() {
-  await vi.waitFor(() => expect($('[data-testid="budget-next"]')).not.toBeNull());
-  for (const at of ['budget-next', 'budget-next', 'budget-chip-groceries']) {
-    $(`[data-testid="${at}"]`)!.click();
-    await settle();
-  }
-  expect($('[data-testid="budget-chip-groceries"]')?.getAttribute('aria-pressed')).toBe('true');
+/** A real form with a category picked: leaving it asks, through a guard of its own on the router. */
+async function fillForm() {
+  await vi.waitFor(() => expect($('[data-testid="budget-chip-groceries"]')).not.toBeNull());
+  $('[data-testid="budget-chip-groceries"]')!.click();
+  await settle();
+  budgetIsThere();
 }
+const budgetIsThere = () => {
+  expect($<HTMLInputElement>('[data-testid="budget-name"] input')?.value).toBe('Продукты');
+  expect($('[data-testid="budget-chip-groceries"]')?.getAttribute('aria-pressed')).toBe('true');
+};
 const draftIsBack = () => {
   const input = $<HTMLInputElement>('#draft')!;
   expect(input.value).toBe('черновик Анны');
@@ -521,7 +523,7 @@ describe('what comes while the screen is closed', () => {
     await unlock();
     await router.push('/plan/budgets/new');
     await settle();
-    await fillWizard();
+    await fillForm();
     await privacy.lockNow();
     await settle();
     router.back();
@@ -538,7 +540,7 @@ describe('what comes while the screen is closed', () => {
     $('[data-testid="form-stay"]')!.click();
     await settle();
     expect(router.currentRoute.value.path).toBe('/plan/budgets/new');
-    expect($('[data-testid="budget-chip-groceries"]')?.getAttribute('aria-pressed')).toBe('true');
+    budgetIsThere();
   });
 
   it('gives the page its scroll and the field its cursor after a PIN', async () => {
@@ -675,13 +677,13 @@ describe('what comes while the screen is closed', () => {
 
 describe('the session under a closed screen', () => {
   it.each(['without a PIN', 'open', 'closed', 'forgotten'])(
-    'takes a half-filled budget wizard to sign-in when it ends: %s',
+    'takes a half-filled budget to sign-in when it ends: %s',
     async (how) => {
       if (how !== 'without a PIN') pin(A);
       const ids = how === 'forgotten' ? ['intent'] : [];
       await open({ at: '/plan/budgets/new', takeResetId: () => ids.pop() });
       if (how !== 'without a PIN') await unlock();
-      await fillWizard();
+      await fillForm();
       if (how === 'closed' || how === 'forgotten') await privacy.lockNow();
       await settle();
       says('SIGNED_OUT', null);
@@ -744,7 +746,7 @@ describe('the session under a closed screen', () => {
       await unlock();
       await router.push('/plan/budgets/new');
       await settle();
-      await fillWizard();
+      await fillForm();
       router.back();
       await settle();
       expect($('[data-testid="form-stay"]')).not.toBeNull();

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import TabBar from '../src/components/tab-bar/TabBar.vue';
 
@@ -32,6 +32,27 @@ describe('TabBar', () => {
       'tab-budgets',
     ]);
     w.unmount();
+  });
+
+  it('brings the open tab whole into a strip too narrow for all of them', async () => {
+    /* happy-dom lays nothing out: three tabs of 100 in a strip of 220. */
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const strip = this.closest('[role="tablist"]')!;
+        const at = [...strip.children].indexOf(this);
+        const left = at < 0 ? 0 : at * 100 - strip.scrollLeft;
+        return { left, right: left + (at < 0 ? 220 : 100) } as DOMRect;
+      });
+    const w = mountIt('budgets');
+    const strip = w.get('[role="tablist"]').element;
+    expect(strip.scrollLeft).toBe(80);
+    await w.setProps({ modelValue: 'expenses' });
+    expect(strip.scrollLeft).toBe(80);
+    await w.setProps({ modelValue: 'income' });
+    expect(strip.scrollLeft).toBe(0);
+    w.unmount();
+    rect.mockRestore();
   });
 
   it('emits the tab that was clicked, and nothing when it is already open', async () => {

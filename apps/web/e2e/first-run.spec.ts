@@ -220,30 +220,30 @@ test.describe('with the answer held back', () => {
     await expect.poll(() => answered).toBe(true);
     await staysHome(page);
   });
-});
 
-test('a word about the end that comes late does not touch a form begun since', async ({
-  page,
-  person,
-}) => {
-  test.slow();
-  await open(page, person);
-  await press(page, 'step-next');
-  await page.context().route('**/me/onboarding', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-    await route.continue();
+  test('a word about the end that comes late does not touch a form begun since', async ({
+    page,
+    person,
+  }) => {
+    test.slow();
+    await open(page, person);
+    await press(page, 'step-next');
+    await page.context().route('**/me/onboarding', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.continue();
+    });
+    const answered = page.waitForResponse('**/me/onboarding');
+    await press(page, 'first-run-skip');
+    await press(page, 'step-add');
+    const name = page.locator('[data-testid="form-name"] input');
+    await name.fill('Карта');
+    await answered;
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/start\/accounts\/new$/);
+    await expect(page.getByTestId('form-stay')).toHaveCount(0);
+    await expect(page.getByText('Вернуться к первым шагам')).toHaveCount(0);
+    await expect(name).toHaveValue('Карта');
   });
-  const answered = page.waitForResponse('**/me/onboarding');
-  await press(page, 'first-run-skip');
-  await press(page, 'step-add');
-  const name = page.locator('[data-testid="form-name"] input');
-  await name.fill('Карта');
-  await answered;
-  await page.waitForTimeout(500);
-  await expect(page).toHaveURL(/\/start\/accounts\/new$/);
-  await expect(page.getByTestId('form-stay')).toHaveCount(0);
-  await expect(page.getByText('Вернуться к первым шагам')).toHaveCount(0);
-  await expect(name).toHaveValue('Карта');
 });
 
 test('without a connection the end is not claimed, and home is open all the same', async ({
@@ -341,9 +341,15 @@ test('every question takes its answer, one record each, and Back meets each ques
   await press(page, 'step-add');
   await page.locator('[data-testid="goal-name"] input').fill('Отпуск');
   await page.locator('[data-testid="goal-target"] input').fill('1500');
+  await expect(page.getByTestId('quick-add')).toHaveCount(0);
+  await press(page, 'goal-accounts', 'button');
+  await page.getByTestId('goal-accounts-sheet').getByRole('checkbox', { name: /Карта/ }).check();
+  await page.getByTestId('goal-accounts-done').click();
+  await expect(page.getByTestId('goal-accounts')).toContainText('Карта');
   await press(page, 'form-submit');
   await expect(page).toHaveURL(at('goal'));
   await expect(page.getByTestId('first-run-goal-list')).toContainText('Отпуск');
+  await expect(page.getByTestId('goal-funding')).toHaveCount(0);
   await press(page, 'step-next');
   await expect(page).toHaveURL(at('budget'));
   await press(page, 'step-without');
@@ -359,6 +365,9 @@ test('every question takes its answer, one record each, and Back meets each ques
     const list = (await (await person.api('GET', path)).json()) as { name: string }[];
     expect(list.map((r) => r.name)).toEqual([name]);
   }
+  const [card] = (await (await person.api('GET', '/accounts')).json()) as { goalId: string }[];
+  const [goal] = (await (await person.api('GET', '/goals')).json()) as { id: string }[];
+  expect(card!.goalId).toBe(goal!.id);
 });
 
 test('a connection lost over a form keeps what is typed, and a reload over it goes Home', async ({

@@ -25,15 +25,18 @@ export interface AccountRow {
   /** Latest balance entry, joined. */
   balance: string | null;
   balanceRecordedAt: string | null;
+  /** Latest entry the owner wrote themselves (`origin = 'manual'`). */
+  balanceDeclaredAt: string | null;
 }
 
 /*
  * `goalId` is not part of a new Account: an Account is linked to a Goal from
- * the Goal's own screen, once both exist. It is patchable, and only patchable.
+ * the Goal's side, by a new Goal or from its own screen. It is patchable, and
+ * only patchable.
  */
 export type NewAccount = Omit<
   AccountRow,
-  'id' | 'userId' | 'archivedAt' | 'goalId' | 'balance' | 'balanceRecordedAt'
+  'id' | 'userId' | 'archivedAt' | 'goalId' | 'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt'
 >;
 export type AccountPatch = Partial<NewAccount> & { goalId?: string | null };
 export interface OpeningBalance {

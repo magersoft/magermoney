@@ -13,6 +13,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
+import { novemberClosed } from './fixtures/snapshots.js';
 
 /**
  * TASK-118: the Plan and its forms while amounts are hidden. What gives an
@@ -62,11 +63,13 @@ function plan(first: string, second: string, tax: string) {
     ...over,
   });
   const ended = { activeTo: '2021-01-01' };
+  const later = { activeFrom: '2099-01-01' };
   return {
     '/income-sources': [
       source(sourceDto.id, 'Salary', first),
       source(uuid(5), 'Letting', second, { isPrimary: false }),
       source(uuid(6), 'Old job', first, { isPrimary: false, ...ended }),
+      source(uuid(7), 'New job', second, { isPrimary: false, ...later }),
     ],
     '/inflows': [{ ...inflowDto, amount: first, note: `Пришло ${first}` }],
     '/expense-categories': [
@@ -77,12 +80,14 @@ function plan(first: string, second: string, tax: string) {
       expense(RENT, 'Rent', HOME, first, { isEssential: true }),
       expense(uuid(7), 'Cinema', FUN, second, { period: 'yearly', billingMonth: 4 }),
       expense(uuid(8), 'Old rent', HOME, second, ended),
-      expense(uuid(9), 'New rent', HOME, first, { activeFrom: '2099-01-01' }),
+      expense(uuid(9), 'New rent', HOME, first, later),
     ],
     '/budgets': [
       budget(FOOD, 'Food', first),
       budget(uuid(5), 'Taxi', second),
       budget(uuid(6), 'Old', first, ended),
+      budget(uuid(7), 'Holiday', second, later),
+      budget(uuid(8), 'Camp', first, later),
     ],
   } as Record<string, unknown>;
 }
@@ -147,19 +152,32 @@ beforeEach(() => {
 });
 afterEach(() => {
   close();
+  width(1024);
   vi.restoreAllMocks();
 });
 
 const disclose = async (...ids: string[]) => {
   for (const id of ids) await press(id);
 };
-const SCREENS: [string, Component, string, (() => Promise<void>)?][] = [
+/** happy-dom is a wide window until it is told otherwise. */
+const width = (px: number) =>
+  (
+    window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+  ).happyDOM.setViewport({ width: px });
+/** The line of the categories opens on a phone; beside the list it stands open. */
+const SCREENS: [string, Component, string, (() => Promise<void>)?, number?][] = [
   ['the income', PlanPage, '/plan', () => disclose('income-ended-toggle')],
+  ['the expenses', PlanPage, '/plan?tab=expenses', () => disclose('expenses-ended-toggle')],
+  ['the expenses on a phone', PlanPage, '/plan?tab=expenses', () => press('expenses-filter'), 390],
   [
-    'the expenses',
+    'the expenses of one category',
     PlanPage,
     '/plan?tab=expenses',
-    () => disclose('expenses-ended-toggle', 'expenses-upcoming-toggle'),
+    async () => {
+      await press('expenses-filter');
+      await press(`expenses-share-${FUN}`);
+    },
+    390,
   ],
   ['the budgets', PlanPage, '/plan?tab=budgets', () => disclose('budgets-ended-toggle')],
   ['one source with its receipts', IncomeSourcePage, SOURCE],
@@ -171,25 +189,53 @@ const SCREENS: [string, Component, string, (() => Promise<void>)?][] = [
 describe.each(['ru', 'en'] as const)('the Plan while amounts are hidden (%s)', (locale) => {
   beforeEach(() => stillClock());
 
-  it.each(SCREENS)('%s is one page whatever the amounts are', async (_, component, at, then) => {
-    const read = async (data: Record<string, unknown>) => {
-      await open(component, at, data, locale);
-      await then?.();
-      const seen = { screen: screen(), found: leaks(document, KNOWN) };
+  it.each(SCREENS)(
+    '%s is one page whatever the amounts are',
+    async (_, component, at, then, px) => {
+      if (px) width(px);
+      const read = async (data: Record<string, unknown>) => {
+        await open(component, at, data, locale);
+        await then?.();
+        const seen = { screen: screen(), found: leaks(document, KNOWN) };
+        close();
+        return seen;
+      };
+      amountsSwitch(false);
+      const shown = await read(richer);
+      expect(shown.found).not.toEqual([]);
+      expect((await read(poorer)).screen).not.toBe(shown.screen);
+
+      amountsSwitch(true);
+      const hidden = await read(richer);
+      expect(hidden.found).toEqual([]);
+      expect(hidden.screen).toContain('••••');
+      expect((await read(poorer)).screen).toBe(hidden.screen);
+      expect((await read(nothing)).screen).toBe(hidden.screen);
+    },
+  );
+
+  it('does not say that there is no income, nor why, by a line that comes or goes', async () => {
+    const waiting = (gross: string, activeFrom: string) => ({
+      ...richer,
+      '/snapshots': [{ ...novemberClosed, takenOn: '2021-01-01' }],
+      '/income-sources': [
+        { ...sourceDto, grossAmount: gross, activeFrom: '2020-01-01' },
+        { ...sourceDto, id: uuid(5), isPrimary: false, grossAmount: '100', activeFrom },
+      ],
+    });
+    const read = async (gross: string) => {
+      await open(PlanPage, '/plan?tab=expenses', waiting(gross, '2099-01-01'), locale);
+      const seen = find('plan-remainder')!.outerHTML;
       close();
       return seen;
     };
     amountsSwitch(false);
-    const shown = await read(richer);
-    expect(shown.found).not.toEqual([]);
-    expect((await read(poorer)).screen).not.toBe(shown.screen);
-
+    expect(await read('0')).not.toContain('plan-remainder-long');
+    expect(await read('500')).toContain('plan-remainder-long');
     amountsSwitch(true);
-    const hidden = await read(richer);
-    expect(hidden.found).toEqual([]);
-    expect(hidden.screen).toContain('••••');
-    expect((await read(poorer)).screen).toBe(hidden.screen);
-    expect((await read(nothing)).screen).toBe(hidden.screen);
+    const hidden = await read('0');
+    expect(hidden).toContain('plan-remainder-long');
+    expect(await read('500')).toBe(hidden);
   });
 
   it('keeps the names, the days and the counts, and stays hidden from one segment to the next', async () => {
@@ -315,7 +361,8 @@ describe('what the Plan writes', () => {
   ];
   it.each(ACTIONS)('%s only once the amounts are shown', async (_, component, at, act, yes) => {
     const hidden = amountsSwitch(true, ask);
-    await open(component, at);
+    /* A source that has paid is not offered to be deleted at all. */
+    await open(component, at, act === 'source-delete' ? { ...richer, '/inflows': [] } : richer);
     await press(act);
     expect(asked).toBe(1);
     if (yes) {
@@ -335,38 +382,38 @@ describe('what the Plan writes', () => {
     expect(writes).toHaveLength(1);
   });
 
-  it('writes new budgets only once their limits are shown, and says nothing of a missing one', async () => {
+  it('writes a new budget only once its limit is shown, and says nothing of a missing one', async () => {
     const hidden = amountsSwitch(false, ask);
     await open(BudgetFormPage, '/plan/budgets/new');
-    const next = () => find('budget-next') as HTMLButtonElement;
-    await press(next());
-    await press(next());
     await press('budget-chip-groceries');
-    await press('budget-chip-dining');
-    await press(next());
-    await type('[data-testid=budget-limit-groceries] input', '7654321');
-    expect(next().disabled).toBe(true);
+    await type('[data-testid=budget-limit] input', '7654321');
 
     hidden.value = true;
     await flushPromises();
     expect(leaks(document, ['7654321'])).toEqual([]);
-    expect(next().disabled).toBe(false);
-    await press(next());
+    /* A field drawn anew has new ids, and nothing else. */
+    const page = () => document.querySelector('form')!.innerHTML.replace(/\bv-\d+/g, 'v');
+    const filled = page();
+    await press('form-submit');
     expect(asked).toBe(1);
-    expect(find('budget-step-limits')).not.toBeNull();
-    /* How far along the steps are is no amount: it stays. */
-    expect(find('budget-progress')!.getAttribute('aria-valuenow')).toBe('80');
+    expect(writes).toEqual([]);
+
+    /* With no limit at all the page is the same: that it is missing is a fact about it. */
+    hidden.value = false;
+    await flushPromises();
+    await type('[data-testid=budget-limit] input', '');
+    hidden.value = true;
+    await flushPromises();
+    expect(page()).toBe(filled);
+    await press('form-submit');
+    expect(asked).toBe(2);
+    expect(find('budget-limit')!.textContent).not.toContain(ru.budgets.form.limitRequired);
+    expect(writes).toEqual([]);
 
     hidden.value = false;
     await flushPromises();
-    await type('[data-testid=budget-limit-dining] input', '80');
-    await press(next());
-    expect(find('budget-summary')!.textContent).toMatch(/\d/);
-    hidden.value = true;
-    await flushPromises();
-    expect(find('budget-summary')!.textContent).not.toMatch(/\d/);
-    await press(next());
-    expect(asked).toBe(2);
-    expect(writes).toEqual([]);
+    await type('[data-testid=budget-limit] input', '80');
+    await press('form-submit');
+    expect(writes).toHaveLength(1);
   });
 });
