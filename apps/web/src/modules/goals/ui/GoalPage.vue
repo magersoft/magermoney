@@ -11,9 +11,10 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { ratesKey } from '@/modules/rates';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { useCurrencies } from '@/modules/currencies';
+import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
 import { useRoute, useRouter } from 'vue-router';
 import {
   AlertDialog,
@@ -55,6 +56,13 @@ const { goals } = useGoals();
 const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const goal = computed(() => goals.value.find((g) => g.id === id.value));
 const { progress } = useGoalProgress(goal);
+const {
+  state: ratesState,
+  retry: retryRates,
+  retrying: ratesRetrying,
+} = useReadRegion({
+  keys: () => [ratesKey(), CURRENCIES_KEY],
+});
 const accounts = useAccounts();
 const {
   state: fundingState,
@@ -134,7 +142,19 @@ async function deleteGoal() {
     </p>
 
     <template v-else-if="goal">
-      <GoalCard :goal="goal" :progress="progress" :linked="linked" />
+      <GoalCard
+        :goal="goal"
+        :progress="progress"
+        :linked="linked"
+        :progress-unavailable="hasReadProblem(ratesState) || hasReadProblem(fundingState)"
+      />
+      <ReadProblem
+        v-if="hasReadProblem(ratesState) && !hasReadProblem(fundingState)"
+        :state="ratesState"
+        :title="t('goals.progressFailed')"
+        :pending="ratesRetrying"
+        @retry="retryRates"
+      />
 
       <p
         v-if="goal.targetDate"

@@ -277,6 +277,7 @@
     "remainingLabel": "Осталось собрать",
     "reachedLabel": "Собрано",
     "progressLabel": "{name}: собрано {percent} %",
+    "progressFailed": "Не удалось рассчитать прогресс цели",
     "progressPending": "Считаем по курсам на сегодня",
     "fundedOf": "Собрано {funded} из {target}",
     "unconvertible": "Без сегодняшнего курса: {names}",

@@ -13,6 +13,8 @@
  */
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import { Decimal } from '@magermoney/domain';
 import {
@@ -36,7 +38,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import type { DateLocale } from '@/shared/dates/format';
 import { useDeleteBudget, useUpdateBudget } from '../application/use-budget-mutations';
-import { useBudgets } from '../application/use-budgets';
+import { BUDGETS_KEY, useBudgets } from '../application/use-budgets';
 import BudgetWizard from './BudgetWizard.vue';
 
 const route = useRoute();
@@ -45,10 +47,11 @@ const { t, locale } = useI18n();
 const { toast } = useToast();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
-const { dtos, isLoading, isError } = useBudgets();
+const { dtos } = useBudgets();
 const { update, isPending: updating } = useUpdateBudget();
 const { remove } = useDeleteBudget();
 
+const { state, retry, retrying } = useReadRegion({ keys: () => [BUDGETS_KEY] });
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = computed(() => dtos.value.find((b) => b.id === editingId.value));
 const confirmDelete = ref(false);
@@ -269,7 +272,14 @@ const del = () => run(() => remove(editingId.value!));
       </AlertDialog>
     </form>
 
-    <div v-else-if="isLoading" class="space-y-4">
+    <ReadProblem
+      v-else-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('budgets.error.title')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <div v-else-if="state === 'loading'" class="space-y-4">
       <Skeleton class="h-8 w-40" />
       <Skeleton class="h-12 w-64" />
     </div>
@@ -277,7 +287,7 @@ const del = () => run(() => remove(editingId.value!));
     <!-- The list answered and this id is not in it: a stale link, or it was just deleted. -->
     <div v-else class="mt-10 text-center">
       <p class="text-muted-foreground text-sm">
-        {{ isError ? t('budgets.error.title') : t('budgets.form.notFound') }}
+        {{ t('budgets.form.notFound') }}
       </p>
       <Button as-child variant="outline" class="mt-4 min-h-11">
         <RouterLink

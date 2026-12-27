@@ -9,6 +9,8 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import {
   Button,
@@ -26,7 +28,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { useCreateAsset, useUpdateAsset } from '../application/use-asset-mutations';
-import { useAssets } from '../application/use-assets';
+import { ASSETS_KEY, useAssets } from '../application/use-assets';
 
 const route = useRoute();
 const router = useRouter();
@@ -34,13 +36,16 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { current } = useDisplayCurrency();
-const { dtos, isLoading, isError } = useAssets();
+const { dtos } = useAssets();
 const { create, isPending: creating } = useCreateAsset();
 const { update, isPending: updating } = useUpdateAsset();
 
+const { state, retry, retrying } = useReadRegion({ keys: () => [ASSETS_KEY] });
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = computed(() => dtos.value.find((a) => a.id === editingId.value));
-const missing = computed(() => editingId.value !== null && !isLoading.value && !existing.value);
+const missing = computed(
+  () => editingId.value !== null && state.value === 'ready' && !existing.value,
+);
 
 const form = reactive({
   name: '',
@@ -109,13 +114,16 @@ async function submit() {
       {{ editingId ? t('assets.form.editTitle') : t('assets.form.newTitle') }}
     </h1>
 
-    <Skeleton v-if="editingId && isLoading" class="h-64 w-full rounded-xl" />
+    <Skeleton v-if="editingId && state === 'loading'" class="h-64 w-full rounded-xl" />
 
-    <p
-      v-else-if="isError || missing"
-      class="text-muted-foreground text-sm"
-      data-testid="asset-form-missing"
-    >
+    <ReadProblem
+      v-else-if="editingId && hasReadProblem(state)"
+      :state="state"
+      :title="t('assets.error.title')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="asset-form-missing">
       {{ t('assets.form.missing') }}
     </p>
 

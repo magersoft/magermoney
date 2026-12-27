@@ -34,7 +34,7 @@ describe('first read fails and can be retried in place', () => {
       ru.income.source.notFound,
     ],
     ['settings', SettingsPage, '/settings', '/me', ru.settings.profile.title],
-    ['rates', RatesPage, '/settings/rates', '/rates', '2026-09-17'],
+    ['rates', RatesPage, '/settings/rates', '/rates', '17 сентября'],
     ['currencies', CurrenciesPage, '/settings/currencies', '/me/currencies', 'EUR'],
   ] as const;
   for (const [label, screen, route, endpoint, recovered] of cases)
@@ -100,7 +100,7 @@ for (const [name, screen, path, label] of slowCases)
       expect(wrapper.text()).not.toContain(label);
       answer(await api('/rates'));
       await flushPromises();
-      expect(wrapper.text()).toContain('2026-09-17');
+      expect(wrapper.text()).toContain('17 сентября');
     } finally {
       wrapper.unmount();
     }

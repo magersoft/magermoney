@@ -26,6 +26,7 @@ import { useGoalForecast } from '../application/use-goal-forecast';
 const props = defineProps<{
   goal: Goal;
   progress: GoalProgress | undefined;
+  progressUnavailable?: boolean;
   /** The accounts funding this goal — the card measures its own rate from their journals. */
   linked: AccountDto[];
 }>();
@@ -41,7 +42,9 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
 const achieved = computed(() => props.goal.achievedAt !== null);
-const percent = computed(() => Math.round((props.progress?.ratio ?? 0) * 100));
+const percent = computed(() =>
+  props.progress ? Math.round(props.progress.ratio * 100) : undefined,
+);
 
 /** One line, always filled: a date, or the reason there is none. */
 const forecastLine = computed(() => {
@@ -88,12 +91,13 @@ const forecastLine = computed(() => {
         :locale="amountLocale"
         class="text-2xl"
       />
-      <p v-else class="text-muted-foreground text-sm">
+      <p v-else-if="!progressUnavailable" class="text-muted-foreground text-sm">
         {{ t('goals.progressPending') }}
       </p>
     </div>
 
     <ProgressRule
+      v-if="percent !== undefined"
       :value="percent"
       :max="100"
       :label="t('goals.progressLabel', { name: goal.name, percent })"
@@ -108,7 +112,11 @@ const forecastLine = computed(() => {
       }}
     </p>
 
-    <p class="text-sm" :data-testid="`goal-forecast-${goal.id}`">
+    <p
+      v-if="!progressUnavailable || achieved"
+      class="text-sm"
+      :data-testid="`goal-forecast-${goal.id}`"
+    >
       {{ forecastLine }}
     </p>
 

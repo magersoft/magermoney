@@ -1,3 +1,9 @@
+import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
+import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
+import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
+import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
+import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
+import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import { QueryClient } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, it } from 'vitest';
@@ -180,6 +186,117 @@ for (const [screen, path] of [
       expect(calls).toBe(2);
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
       expect(wrapper.text()).toContain(name);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+}
+
+for (const endpoint of ['/accounts', '/rates']) {
+  it(
+    'goal cards retry missing progress from ' + endpoint + ' and show a real zero after recovery',
+    async () => {
+      let calls = 0;
+      let failing = true;
+      const { wrapper } = await mountAt(GoalsSegment, '/goals', (path) => {
+        if (path === endpoint) {
+          calls++;
+          if (failing) return Promise.resolve(json({}, 500));
+        }
+        return data(path);
+      });
+      try {
+        await flushPromises();
+        expect(wrapper.text()).toContain(name);
+        expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+        const before = calls;
+        failing = false;
+        await wrapper.get('[role="alert"] button').trigger('click');
+        await flushPromises();
+        expect(calls).toBeGreaterThan(before);
+        expect(wrapper.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('0');
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+}
+
+const editForms = [
+  [
+    AccountFormPage,
+    '/accounts/' + id + '/edit',
+    '/accounts',
+    ['accounts'],
+    ru.readState.accountNotFound,
+  ],
+  [GoalFormPage, '/goals/' + id + '/edit', '/goals', ['goals'], ru.goals.form.missing],
+  [AssetFormPage, '/assets/' + id + '/edit', '/assets', ['assets'], ru.assets.form.missing],
+  [
+    IncomeSourceFormPage,
+    '/plan/income/' + sourceDto.id + '/edit',
+    '/income-sources',
+    ['income-sources'],
+    ru.income.source.notFound,
+  ],
+  [
+    ExpenseFormPage,
+    '/plan/expenses/' + id + '/edit',
+    '/expenses',
+    ['expenses'],
+    ru.expenses.form.notFound,
+  ],
+  [
+    BudgetFormPage,
+    '/plan/budgets/' + id + '/edit',
+    '/budgets',
+    ['budgets'],
+    ru.budgets.form.notFound,
+  ],
+] as const;
+
+for (const [screen, path, endpoint, key, missing] of editForms) {
+  it(path + ' shows a retry before it can say the record is missing', async () => {
+    let calls = 0;
+    const { wrapper } = await mountAt(screen, path, (url) =>
+      url === endpoint ? Promise.resolve(++calls === 1 ? json({}, 500) : json([])) : data(url),
+    );
+    try {
+      await flushPromises();
+      expect(wrapper.text()).not.toContain(missing);
+      await wrapper.get('[role="alert"] button').trigger('click');
+      await flushPromises();
+      expect(calls).toBe(2);
+      expect(wrapper.text()).toContain(missing);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it(path + ' keeps the typed name after a background HTTP 500', async () => {
+    const qc = client();
+    let fail = false;
+    const { wrapper } = await mountAt(
+      screen,
+      path,
+      (url) => (url === endpoint && fail ? Promise.resolve(json({}, 500)) : data(url)),
+      {},
+      false,
+      qc,
+    );
+    try {
+      await flushPromises();
+      const input = [...document.querySelectorAll('input')].find((item) => item.value === name);
+      expect(input).toBeDefined();
+      input!.value = 'Unsaved name';
+      input!.dispatchEvent(new Event('input', { bubbles: true }));
+      fail = true;
+      await qc.refetchQueries({ queryKey: key, exact: true });
+      await flushPromises();
+      expect(qc.getQueryState(key)?.status).toBe('error');
+      expect(input!.isConnected).toBe(true);
+      expect(input!.value).toBe('Unsaved name');
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
     }
