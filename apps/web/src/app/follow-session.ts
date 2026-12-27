@@ -50,17 +50,26 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
   const { toast } = useToast();
   const { t } = i18n.global;
 
-  watch(session.lapsed, (lapsed) => {
+  watch(session.lapsed, async (lapsed) => {
     const here = router.currentRoute.value;
     if (!lapsed || here.meta.public) return;
-    void router.replace({ name: 'sign-in', query: { redirect: here.fullPath } });
+    const owner = shown.value;
+    await router.replace({ name: 'sign-in', query: { redirect: here.fullPath } });
+
+    // A session can return on either side of the auth guard. Sign-in may
+    // have opened, or the guard may already have followed its old redirect.
+    const returned = session.user.value?.id;
+    const landed = router.currentRoute.value;
+    if (!returned) return;
+    if (landed.name === 'sign-in') void router.replace(returned === owner ? here.fullPath : '/');
+    else if (returned !== owner && landed.fullPath === here.fullPath && landed.path !== '/')
+      void router.replace('/');
   });
 
-  // A new session can arrive after the guard ran but before sign-in opened.
-  // Whichever settles last must still take the person off the sign-in page.
-  watch([() => session.user.value?.id, () => router.currentRoute.value.name], ([id, route]) => {
-    if (!id || route !== 'sign-in') return;
-    void router.replace(safeRedirect(router.currentRoute.value.query.redirect) ?? '/');
+  watch(session.user, (now, before) => {
+    const here = router.currentRoute.value;
+    if (!now || before || here.name !== 'sign-in') return;
+    void router.replace(safeRedirect(here.query.redirect) ?? '/');
   });
 
   watch(
