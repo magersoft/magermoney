@@ -47,12 +47,14 @@ export function mergeAnswers(
   for (const q of main.clientState.queries) {
     const before = held.get(q.queryHash);
     removed.delete(q.queryHash);
-    if (
-      !before ||
-      before.dataUpdateCount !== q.state.dataUpdateCount ||
-      before.isInvalidated !== q.state.isInvalidated
-    )
+    if (!before || before.dataUpdateCount !== q.state.dataUpdateCount) {
       answers.set(q.queryHash, q);
+    } else if (q.state.isInvalidated && !before.isInvalidated) {
+      // A failed refresh marks the disk answer stale without undoing a peer's edit.
+      const saved = answers.get(q.queryHash);
+      if (saved)
+        answers.set(q.queryHash, { ...saved, state: { ...saved.state, isInvalidated: true } });
+    }
   }
   for (const hash of removed) answers.delete(hash);
   return [...answers.values()];

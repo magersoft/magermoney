@@ -24,12 +24,14 @@ last response put the private data back.
   (supersedes the answer replacement rule of ADR 0016). Only answers for
   the same owner and release within the snapshot age limit can join it.
   Compare each local answer with the version this tab restored or last
-  committed. A change to the local update counter or invalidation flag,
-  a new key or a removal takes precedence. Otherwise keep the disk version,
-  including a deletion. Wall clocks never decide which edit wins.
+  committed. A change to the local update counter, a new key or a removal
+  takes precedence. Otherwise keep the disk version, including a deletion.
+  A new invalidation alone marks the disk answer stale without replacing it.
+  Wall clocks never decide which edit wins.
   Drop disk-only answers older than a week. When a write patches or
   invalidates a list, discard unseen variants of that query family too.
-  For example, an account filter may still contain a deleted transfer.
+  Deleting a transfer in one tab can therefore make a filter opened only
+  in a second, now closed tab unavailable offline even for an unrelated account.
   The queue retains its own merge rules.
 - The first answer for a new key starts a 50 ms batch. This lets a screen
   survive a quick full navigation without a separate full write for each
