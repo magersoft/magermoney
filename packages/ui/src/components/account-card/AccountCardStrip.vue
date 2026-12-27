@@ -66,7 +66,7 @@ const addAttrs = computed(() => {
       )
     "
   >
-    <li v-for="account in props.accounts" :key="account.id" class="w-44 shrink-0 snap-start">
+    <li v-for="account in props.accounts" :key="account.id" class="w-56 shrink-0 snap-start">
       <AccountCard
         :account="account"
         :base-code="props.baseCode"
@@ -76,20 +76,19 @@ const addAttrs = computed(() => {
         class="h-full"
       />
     </li>
-    <li v-if="props.addHref" class="w-44 shrink-0 snap-start">
+    <li v-if="props.addHref" class="w-32 shrink-0 snap-start">
       <!--
         Dashed, unfilled and ink-quiet: the tile is the one thing in the strip
         that is not money, and it should not read as an account with none.
 
-        It takes the cards' proportions the same way they do, rather than a
-        height of its own: a second opinion about how tall a card is would part
-        company with them the next time that ratio moved.
+        It is as tall as the row, whatever the cards make it, and narrower than
+        they are: four cards and the way to a fifth fit a wide window whole.
       -->
       <component
         :is="props.as"
         data-slot="add-account-tile"
         v-bind="addAttrs"
-        class="border-line-strong text-ink duration-fast ease-out-quart outline-offset-2 flex aspect-[1.73/1] w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed transition-transform hover:-translate-y-0.5 focus-visible:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+        class="border-line-strong text-ink duration-fast ease-out-quart outline-offset-2 flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed transition-transform hover:-translate-y-0.5 focus-visible:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
       >
         <PlusIcon aria-hidden="true" class="size-5" />
         <span class="text-sm font-medium">{{ props.addLabel }}</span>

@@ -94,7 +94,8 @@ it('mounts only after reading the lock, keeps local writes parked and preserves 
   expect(await privacy.unlock(async () => true)).toBe(true);
   await nextTick();
   expect(document.querySelector('#draft')).not.toBeNull();
-  read.mockRejectedValueOnce(new Error('blocked'));
+  // An open tab reads twice on waking: at once, and again when the session is known.
+  read.mockRejectedValueOnce(new Error('blocked')).mockRejectedValueOnce(new Error('blocked'));
   await privacy.resume();
   await nextTick();
   expect(document.querySelector('#draft')).toBeNull();

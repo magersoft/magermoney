@@ -14,9 +14,16 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
-import { useClosableMonth, useMonthSavings, useSnapshots } from '@/modules/snapshots';
+import {
+  useCapitalHistory,
+  useClosableMonth,
+  useMonthSavings,
+  useSnapshots,
+  type CapitalMonth,
+} from '@/modules/snapshots';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
+import { oldestRate } from './oldest-rate';
 
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
 export function useDashboard(): {
@@ -31,7 +38,10 @@ export function useDashboard(): {
   state: ComputedRef<ScreenState>;
   retry: () => Promise<void>;
   retrying: ComputedRef<boolean>;
+  /** The day of the oldest rate the total rests on. */
   rateDate: ComputedRef<string>;
+  /** The money on the accounts, month by month up to now; null while a list is on its way. */
+  history: ComputedRef<CapitalMonth[] | null>;
   /**
    * Whether last month can be closed yet, or null when there is nothing to
    * close: no month is due, the months have not arrived, or there is no
@@ -64,6 +74,7 @@ export function useDashboard(): {
   const snapshots = useSnapshots();
   const { closable } = useClosableMonth(snapshots);
   const savings = useMonthSavings(snapshots);
+  const { history: capitalMonths } = useCapitalHistory(snapshots);
 
   /*
    * The history holds the screen back only while its first answer is on its
@@ -138,7 +149,17 @@ export function useDashboard(): {
       rateHistory.refetch();
     },
     ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
-    rateDate: capital.rateDate,
+    rateDate: computed(
+      () =>
+        oldestRate(rates.rows.value, [
+          current.value,
+          ...accounts.accounts.value.filter((a) => a.archivedAt === null).map((a) => a.currency),
+          ...assets.assets.value.flatMap((a) =>
+            a.countsInTotal && !a.archived && a.value ? [a.value.currency.code] : [],
+          ),
+        ]) ?? capital.rateDate.value,
+    ),
+    history: capitalMonths,
     /*
      * The window above runs from the 1st of last month, so it holds every
      * receipt the reminder matches: pay due from the 1st to the 10th, up to

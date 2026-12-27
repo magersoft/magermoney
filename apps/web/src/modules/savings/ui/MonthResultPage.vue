@@ -11,22 +11,36 @@
  * таблицы» mark as in the list. It has its capital, its Saved and its
  * comment, and nothing else to show: the sheet kept no receipts and no rates.
  *
+ * It opens with the answer, more or less and by how much, then the two bars
+ * that say why, then the relief of all the months with this one lit. The moment
+ * a month is closed it comes up into the relief and its bars out of zero
+ * (`just-closed.ts`); any other day everything simply stands. Every figure is
+ * on screen at once either way.
+ *
  * The bar action is "Переснять" while this is the month that can still be
  * retaken (`retakeableSnapshot`, the API's own rule), and nothing otherwise.
  */
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import {
   compareMonths,
   firstDayOf,
+  monthKey,
   parseMonthKey,
   retakeableSnapshot,
   type YearMonth,
 } from '@magermoney/domain';
-import { RouteError, Skeleton } from '@magermoney/ui';
+import { CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
+import { HeroAmount, RouteError, Skeleton, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
-import { useMonthResults, useSnapshots } from '@/modules/snapshots';
+import {
+  capitalTint,
+  useCapitalHistory,
+  useCapitalRelief,
+  useMonthResults,
+  useSnapshots,
+} from '@/modules/snapshots';
 import {
   formatDayAndMonth,
   formatMonth,
@@ -37,12 +51,15 @@ import {
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useReadRegion } from '@/shared/query/screen-state';
+import { ReliefStage } from '@/shared/relief';
+import { claimJustClosed } from '../application/just-closed';
 import MonthBreakdown from './MonthBreakdown.vue';
 
 const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const dateLocale = computed(() => locale.value as DateLocale);
+const amountLocale = computed(() => locale.value as AmountLocale);
 const today = todayIso();
 
 const month = computed(() => parseMonthKey(String(route.params.month)));
@@ -85,6 +102,39 @@ const labelOf = (s: { month: YearMonth; takenOn: string | null } | null) => {
 };
 const beforeLabel = computed(() => labelOf(previous.value));
 const afterLabel = computed(() => labelOf(snapshot.value));
+/** What the capital did over the month; nothing for the first one, or where it cannot be compared. */
+const change = computed(() => {
+  const r = result.value;
+  if (!r?.saved || !r.capital || !before.value) return null;
+  const amount = r.revaluation ? r.saved.add(r.revaluation)._unsafeUnwrap() : r.saved;
+  const direction = amountsHidden()
+    ? 'hidden'
+    : amount.round().isZero()
+      ? 'same'
+      : amount.isNegative()
+        ? 'less'
+        : 'more';
+  return { amount, direction } as const;
+});
+/* The months that are on record; now is not one of them, and this screen is not about now. */
+const { history } = useCapitalHistory(snapshots);
+const months = computed(() => (history.value ?? []).filter((m) => m.kind !== 'open'));
+const { body, ends, ticks } = useCapitalRelief(
+  () => months.value,
+  () => result.value?.capital?.currency ?? null,
+);
+const place = computed(() => {
+  const m = month.value;
+  return m ? months.value.findIndex((x) => x.id === monthKey(m)) : -1;
+});
+const justClosed = month.value !== null && claimJustClosed(monthKey(month.value));
+/* A live region speaks of what changes in it, so it opens empty and is filled a moment later. */
+const closing = ref('');
+onMounted(() => {
+  if (!justClosed || !month.value) return;
+  const name = formatMonthNameStart(firstDayOf(month.value), dateLocale.value);
+  setTimeout(() => (closing.value = t('close.closed', { month: name })), 50);
+});
 const missed = computed(() =>
   result.value ? unpriced(result.value) : { accounts: [], inflows: [] },
 );
@@ -156,18 +206,62 @@ usePageAction(() => {
     <Skeleton v-else-if="!result" class="h-56 w-full rounded-xl" />
 
     <template v-else>
+      <div v-if="justClosed" role="status" class="-mb-3 min-h-6" data-testid="month-just-closed">
+        <p v-if="closing" class="flex items-center gap-2 text-base font-medium">
+          <CircleCheckIcon aria-hidden="true" class="size-5 shrink-0 text-positive" />
+          {{ closing }}
+        </p>
+      </div>
       <p
-        v-if="month"
-        class="-mb-2 flex items-center gap-2 px-2 font-mono text-2xs tracking-[0.08em] text-muted-foreground uppercase"
+        v-else-if="month"
+        class="-mb-3 flex items-center gap-2 text-sm text-muted-foreground"
         :class="result.kind !== 'legacy' && 'md:hidden'"
       >
         <span class="md:hidden" data-testid="month-year">{{ month.year }}</span>
         <span
           v-if="result.kind === 'legacy'"
-          class="rounded-full border border-line px-2 py-px"
+          class="rounded-full border border-line px-2 py-px text-xs"
           data-testid="month-sheet"
           >{{ t('results.list.sheet') }}</span
         >
+      </p>
+      <p
+        v-if="change"
+        class="flex flex-wrap items-baseline gap-x-3 text-lg font-medium"
+        data-testid="month-change"
+        :data-direction="change.direction"
+      >
+        <i18n-t
+          :keypath="`results.change.${change.direction}`"
+          tag="span"
+          class="w-full"
+          scope="global"
+        >
+          <template #amount>
+            <span
+              class="flex items-center gap-2 leading-tight [--hero-size:2.5rem] lg:[--hero-size:4rem]"
+              :class="{
+                'text-positive': change.direction === 'more',
+                'text-negative': change.direction === 'less',
+              }"
+            >
+              <component
+                :is="change.direction === 'more' ? TrendingUpIcon : TrendingDownIcon"
+                v-if="change.direction !== 'hidden'"
+                aria-hidden="true"
+                class="size-8 shrink-0 lg:size-12"
+              />
+              <span class="min-w-0 flex-1">
+                <HeroAmount
+                  :amount="change.amount.round().amount.abs().toFixed()"
+                  :code="change.amount.currency.code"
+                  :scale="change.amount.currency.scale"
+                  :locale="amountLocale"
+                />
+              </span>
+            </span>
+          </template>
+        </i18n-t>
       </p>
       <MonthBreakdown
         :result="result"
@@ -178,10 +272,24 @@ usePageAction(() => {
         :unpriced-inflows="missed.inflows"
         :left-accounts="left(result)"
         :display-code="displayCode"
+        :arrive="justClosed"
         test-prefix="month"
-      />
-      <section v-if="result.comment" class="flex flex-col gap-2">
-        <h2 class="px-2 text-sm font-medium text-muted-foreground">
+      >
+        <template v-if="place >= 0 && change" #picture>
+          <ReliefStage
+            fixed
+            :body="body"
+            :tint="capitalTint"
+            :reading="place"
+            :rise="justClosed"
+            :ends="ends"
+            :ticks="ticks"
+            class="-mx-4 h-[200px] md:h-[260px] lg:h-[340px]"
+          />
+        </template>
+      </MonthBreakdown>
+      <section v-if="result.comment && !amountsHidden()" class="flex flex-col gap-2">
+        <h2 class="text-base font-medium">
           {{ t('results.comment') }}
         </h2>
         <p

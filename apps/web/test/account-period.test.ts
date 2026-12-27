@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import {
   accountPeriod,
+  firstDays,
   movementDays,
-  periodShare,
 } from '../src/modules/accounts/application/account-period.js';
 
 /**
@@ -111,13 +111,43 @@ describe('movementDays', () => {
   });
 });
 
-describe('periodShare', () => {
-  it('measures a month against the one before it', () => {
-    expect(periodShare('600', '500')).toBe(0.2);
-    expect(periodShare('400', '500')).toBe(-0.2);
+describe('what the month did to the balance', () => {
+  it('is exactly the difference between the balance it began with and the one it ended with', () => {
+    const p = accountPeriod(journal, '2026-09-11');
+    expect([p.opening, p.closing, p.net]).toEqual(['900', '1500', '600']);
   });
 
-  it('refuses to compare against a month that held nothing', () => {
-    expect(periodShare('600', '0')).toBeNull();
+  it('begins at nothing for the month the account was opened in', () => {
+    const p = accountPeriod(journal, '2026-08-15');
+    expect([p.opening, p.closing, p.net]).toEqual(['0', '900', '900']);
+  });
+
+  it('stands still through a month nobody wrote anything in', () => {
+    const p = accountPeriod(journal, '2026-10-15');
+    expect([p.opening, p.closing, p.net]).toEqual(['1500', '1500', '0']);
+  });
+});
+
+describe('firstDays', () => {
+  const days = accountPeriod(
+    [
+      entry('5', at(2026, 9, 20)),
+      entry('4', at(2026, 9, 20, 9)),
+      entry('3', at(2026, 9, 12)),
+      entry('2', at(2026, 9, 8)),
+      entry('1', at(2026, 9, 5)),
+    ],
+    '2026-09-11',
+  ).days;
+  const taken = (count: number) => firstDays(days, count).map((d) => d.day.slice(-2));
+
+  it('takes whole days until there are enough operations', () => {
+    expect(taken(1)).toEqual(['20']);
+    expect(taken(3)).toEqual(['20', '12']);
+    expect(taken(9)).toEqual(['20', '12', '08', '05']);
+  });
+
+  it('never leaves a single operation behind a button', () => {
+    expect(taken(4)).toEqual(['20', '12', '08', '05']);
   });
 });

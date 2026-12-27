@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     include: ['test/**/*.test.ts'],
-    setupFiles: ['test/strict-i18n.ts'],
+    setupFiles: ['test/strict-i18n.ts', 'test/shown-amounts.ts'],
     /**
      * A module's public API pulls its screens in, and a screen may reach the
      * Supabase client, which refuses to be constructed without a URL. These are

@@ -24,7 +24,7 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import type { HTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import AccountCard from './AccountCard.vue';
-import { currencyHue } from './currency-tint';
+import { currencyFill } from './currency-fill';
 import { ACCOUNT_COLORWAYS, cardFillStyle, type AccountColorway } from './palette';
 import type { AmountLocale } from '../amount-lockup/format-amount';
 import type { AccountCardItem } from './types';
@@ -191,7 +191,7 @@ const offset = computed(() => (dragging.value ? `translateX(${dx.value}px)` : un
         :tabindex="choice === model ? 0 : -1"
         :aria-label="nameOf(choice)"
         :title="nameOf(choice)"
-        :style="cardFillStyle(currencyHue(props.account.code), choice)"
+        :style="cardFillStyle(currencyFill(props.account.code), choice)"
         :class="
           cn(
             'bg-card-fill border-card-edge ring-offset-background size-8 rounded-full border',

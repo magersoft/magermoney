@@ -46,16 +46,16 @@ const accounts = computed<AccountCardItem[]>(() =>
 </script>
 
 <template>
-  <section data-testid="dash-accounts" class="flex flex-col gap-2">
+  <section data-testid="dash-accounts" class="flex flex-col gap-0 md:gap-2">
     <div class="flex items-baseline justify-between gap-3">
-      <h2 class="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
+      <h2 class="text-base font-medium">
         {{ t('dashboard.accounts.title') }}
       </h2>
       <RouterLink
         v-if="all.length > 0"
         :to="{ name: 'accounts' }"
         data-testid="dash-accounts-all"
-        class="inline-flex items-center text-sm text-accent-foreground underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+        class="inline-flex items-center justify-end text-sm text-accent-foreground underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
       >
         {{ t('dashboard.accounts.all') }}
       </RouterLink>

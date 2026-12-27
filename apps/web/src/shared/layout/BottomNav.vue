@@ -44,13 +44,18 @@ const route = useRoute();
 
 <template>
   <nav
-    class="fixed inset-x-0 bottom-0 z-20 px-4 md:hidden"
+    class="fixed inset-x-0 bottom-0 z-20 px-[16px] md:hidden"
     style="padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem)"
     :aria-label="t('a11y.primaryNav')"
   >
+    <!--
+      In px: the four tabs and the "+" have to share the width of the phone at
+      any text size, so the bar keeps its own and only the words grow, as far
+      as a quarter of it lets them.
+    -->
     <div
       data-testid="nav-pill"
-      class="glass-panel mx-auto flex h-16 max-w-sm items-center rounded-full px-2"
+      class="glass-panel mx-auto flex h-[64px] max-w-[384px] items-center rounded-full px-[8px]"
     >
       <template v-for="(item, i) in PILL_NAV" :key="item.to">
         <!--
@@ -67,10 +72,10 @@ const route = useRoute();
           type="button"
           data-testid="quick-add"
           :aria-label="t('quick.open')"
-          class="bg-ink text-background shadow-card duration-fast ease-out-quart mx-1 grid size-14 shrink-0 -translate-y-4 place-items-center rounded-full -outline-offset-2 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-current motion-reduce:transition-none dark:bg-primary dark:text-primary-foreground"
+          class="bg-ink text-background shadow-card duration-fast ease-out-quart mx-[4px] grid size-[56px] shrink-0 -translate-y-4 place-items-center rounded-full -outline-offset-2 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-current motion-reduce:transition-none dark:bg-primary dark:text-primary-foreground"
           @click="emit('quick')"
         >
-          <PlusIcon class="size-6" aria-hidden="true" />
+          <PlusIcon class="size-[24px]" aria-hidden="true" />
         </button>
 
         <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
@@ -78,7 +83,7 @@ const route = useRoute();
             :href="href"
             :data-testid="`tab-${item.key}`"
             :aria-current="isCurrent(item, route.path) ? 'page' : undefined"
-            class="duration-fast ease-out-quart -outline-offset-2 flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-full text-2xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-current"
+            class="duration-fast ease-out-quart -outline-offset-2 flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[length:clamp(11px,var(--text-2xs),3.6vw)] leading-[1.35] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-current"
             :class="
               /*
                * `shadow-card` earns its place only in light, and that is
@@ -94,7 +99,7 @@ const route = useRoute();
             "
             @click="navigate"
           >
-            <component :is="item.icon" class="size-5" aria-hidden="true" />
+            <component :is="item.icon" class="size-[20px]" aria-hidden="true" />
             {{ t(item.label) }}
           </a>
         </RouterLink>

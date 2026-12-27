@@ -264,7 +264,7 @@ describe('the period arrows', () => {
   it('gives each arrow a 44px target', () => {
     const w = mountDonut(arrows);
     for (const slot of ['donut-prev', 'donut-next']) {
-      expect(w.get(`[data-slot="${slot}"]`).classes().join(' ')).toContain('size-11');
+      expect(w.get(`[data-slot="${slot}"]`).classes().join(' ')).toContain('size-[44px]');
     }
     w.unmount();
   });

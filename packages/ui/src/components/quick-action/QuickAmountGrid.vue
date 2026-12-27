@@ -8,9 +8,11 @@
  * it drew: the formatting is for the eye, and the amount that is stored has to
  * be the one that was meant (ADR 0001).
  *
- * With nothing to offer it is not an empty row — it is nothing at all.
+ * With nothing to offer it is not an empty row — it is nothing at all. The same
+ * while amounts are hidden: nobody picks one of four masks.
  */
 import type { HTMLAttributes } from 'vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
 import type { AmountLocale } from '../amount-lockup/format-amount';
@@ -33,7 +35,7 @@ const emit = defineEmits<{ pick: [amount: string] }>();
 
 <template>
   <div
-    v-if="props.amounts.length > 0"
+    v-if="props.amounts.length > 0 && !amountsHidden()"
     data-slot="quick-amount-grid"
     role="group"
     :aria-label="props.ariaLabel"

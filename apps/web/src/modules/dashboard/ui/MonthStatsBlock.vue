@@ -1,22 +1,25 @@
 <script setup lang="ts">
 /**
- * The reference's two statistics tiles (slide 10), both facts. Income is the
- * Inflows that arrived this month, against the ones that arrived last month.
- * The second is what the latest closed month put aside, against the month
- * before it, and it leads to Итоги where the rest of the year is (spec §6,
- * "Home"). Putting aside more is the good direction.
+ * Two months' facts, each naming its own month: what arrived in the running one,
+ * and what the latest closed one put aside (or changed by, where the rate moves
+ * cannot be told apart), which leads to Итоги (spec §6,
+ * "Home").
+ *
+ * Beside each stands the same figure a month earlier, as an amount. There is no
+ * percentage: half a month against a whole one read as a fall of half, and a
+ * smaller saving as a loss. Red is left to a month that spent more than it got.
  *
  * Before any month has a Saved — nothing is closed yet, or only the first
  * month, which is the starting point — the second tile is the month's planned
- * outgo against last month's plan, and says «План трат»: a plan, compared with
- * a plan, never passed off as spending.
+ * outgo and says so: a plan, never passed off as spending.
  */
 import { computed, markRaw } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import { firstDayOf } from '@magermoney/domain';
-import { StatTile, type AmountLocale } from '@magermoney/ui';
-import { formatMonthIn, type DateLocale } from '@/shared/dates/format';
+import { addDays, firstDayOf, firstOfMonth, type IsoDate, type Money } from '@magermoney/domain';
+import { StatTile, formatAmountLockup, lockupLabel, type AmountLocale } from '@magermoney/ui';
+import { todayIso } from '@/modules/rates';
+import { formatMonthIn, formatMonthName, type DateLocale } from '@/shared/dates/format';
 import type { DashboardModel } from '../application/build-dashboard';
 
 const { stats, unconvertible } = defineProps<{
@@ -31,46 +34,53 @@ const { stats, unconvertible } = defineProps<{
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const names = computed(() => [...new Set(unconvertible)].join(', '));
+const today = todayIso();
+const monthIn = (day: IsoDate) => formatMonthIn(day, locale.value as DateLocale);
+const monthName = (day: IsoDate) => formatMonthName(day, locale.value as DateLocale);
+const before = (amount: Money, day: IsoDate, signed = false) =>
+  t('dashboard.stats.before', {
+    amount: lockupLabel(
+      formatAmountLockup(amount.round().toString(), {
+        code: amount.currency.code,
+        scale: amount.currency.scale,
+        locale: amountLocale.value,
+        signed,
+      }),
+    ),
+    month: monthIn(day),
+  });
+const lastMonth = (previous: Money | null) =>
+  previous ? before(previous, addDays(firstOfMonth(today), -1)) : undefined;
 const savedLabel = computed(() =>
-  stats.saved
-    ? t('dashboard.stats.saved', {
-        month: formatMonthIn(firstDayOf(stats.saved.month), locale.value as DateLocale),
-      })
-    : '',
+  !stats.saved
+    ? ''
+    : stats.saved.withRates
+      ? t('dashboard.stats.changed', { month: monthName(firstDayOf(stats.saved.month)) })
+      : t('dashboard.stats.saved', { month: monthIn(firstDayOf(stats.saved.month)) }),
 );
+const savedBefore = computed(() => {
+  const previous = stats.saved?.previous;
+  return previous ? before(previous.amount, firstDayOf(previous.month), true) : undefined;
+});
 /* A component handed through a prop, so it must not be made reactive on the way. */
 const link = markRaw(RouterLink);
 </script>
 
 <template>
   <section class="flex flex-col gap-2" :aria-label="t('dashboard.stats.title')">
-    <div class="grid grid-cols-2 gap-3">
+    <!-- Side by side while a whole amount fits, one under the other in enlarged text. -->
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-3">
       <StatTile
         data-testid="dash-stat-income"
         :as="link"
         href="/plan?tab=income"
-        :label="t('dashboard.stats.income')"
+        :label="t('dashboard.stats.income', { month: monthIn(today) })"
         :amount="stats.income.amount.toString()"
         :code="stats.income.amount.currency.code"
         :scale="stats.income.amount.currency.scale"
         :locale="amountLocale"
-        :delta="stats.income.delta"
-        :delta-caption="t('dashboard.stats.vsLastMonth')"
-      >
-        <template #icon>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="size-5"
-          >
-            <path d="M12 5v14m0 0-5-5m5 5 5-5" />
-          </svg>
-        </template>
-      </StatTile>
+        :note="lastMonth(stats.income.previous)"
+      />
 
       <StatTile
         v-if="stats.saved"
@@ -82,52 +92,22 @@ const link = markRaw(RouterLink);
         :code="stats.saved.amount.currency.code"
         :scale="stats.saved.amount.currency.scale"
         :locale="amountLocale"
-        :delta="stats.saved.delta"
-        :delta-caption="t('dashboard.stats.vsMonthBefore')"
-      >
-        <template #icon>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="size-5"
-          >
-            <path d="M4 7h16v12H4zM4 7l2-3h12l2 3M10 11h4" />
-          </svg>
-        </template>
-      </StatTile>
+        variant="change"
+        :note="savedBefore"
+      />
 
       <StatTile
         v-else
         data-testid="dash-stat-outgo"
         :as="link"
         href="/plan?tab=expenses"
-        :label="t('dashboard.stats.outgo')"
+        :label="t('dashboard.stats.outgo', { month: monthName(today) })"
         :amount="stats.outgo.amount.toString()"
         :code="stats.outgo.amount.currency.code"
         :scale="stats.outgo.amount.currency.scale"
         :locale="amountLocale"
-        :delta="stats.outgo.delta"
-        :up-is-good="false"
-        :delta-caption="t('dashboard.stats.vsLastMonth')"
-      >
-        <template #icon>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="size-5"
-          >
-            <path d="M12 19V5m0 0-5 5m5-5 5 5" />
-          </svg>
-        </template>
-      </StatTile>
+        :note="lastMonth(stats.outgo.previous)"
+      />
     </div>
 
     <p
@@ -135,7 +115,7 @@ const link = markRaw(RouterLink);
       class="text-xs text-muted-foreground"
       data-testid="dash-stat-saved-unpriced"
     >
-      {{ t('dashboard.stats.savedUnpriced') }}
+      {{ t('dashboard.stats.savedUnpriced', { name: savedLabel }) }}
     </p>
     <p
       v-if="unconvertible.length > 0"

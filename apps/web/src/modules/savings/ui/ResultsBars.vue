@@ -30,7 +30,7 @@ import { AmountLockup, columnRise, type AmountLocale } from '@magermoney/ui';
 import { formatMonthNameStart, type DateLocale } from '@/shared/dates/format';
 import type { ResultsSlot, SlotState } from '../application/results-view';
 
-const props = defineProps<{ slots: readonly ResultsSlot[]; year: number }>();
+const props = defineProps<{ slots: readonly ResultsSlot[]; title: string }>();
 
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -83,7 +83,7 @@ const HATCH =
 <template>
   <figure class="flex flex-col gap-2" aria-labelledby="results-bars-title">
     <figcaption id="results-bars-title" class="sr-only">
-      {{ t('results.bars.title', { year }) }}
+      {{ title }}
     </figcaption>
 
     <div class="relative h-32">

@@ -1,0 +1,266 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, nextTick, ref } from 'vue';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import {
+  AmountFigure,
+  AmountLockup,
+  CategoryRow,
+  DonutChart,
+  formatAmountLockup,
+  MoneyInput,
+  PercentInput,
+  plainAmount,
+  ProgressRule,
+  QuickActionSheet,
+  revealFirst,
+  spokenAmount,
+  StatTile,
+} from '../src';
+import { amountsHidden, bindAmountPrivacy } from '../src/lib/amount-privacy';
+import { leaks } from './support/leaks';
+
+enableAutoUnmount(afterEach);
+
+const hidden = ref(true);
+const ask = vi.fn<(then?: () => void) => void>();
+let release: () => void;
+beforeEach(() => {
+  hidden.value = true;
+  ask.mockReset();
+  release = bindAmountPrivacy({
+    hidden: () => hidden.value,
+    label: () => 'Amount hidden',
+    reveal: () => 'Show amounts',
+    ask,
+  });
+});
+
+const A = '1234567.89';
+const B = '-7654321';
+const usd = { code: 'USD', locale: 'en' } as const;
+
+describe('the mask', () => {
+  it('is on until the app says what the person chose, and again once the app is gone', () => {
+    hidden.value = false;
+    expect(amountsHidden()).toBe(false);
+    release();
+    expect(amountsHidden()).toBe(true);
+  });
+
+  it('lets a later owner’s source outlive the earlier one’s cleanup', () => {
+    bindAmountPrivacy({ hidden: () => false, label: () => '', reveal: () => '', ask });
+    release();
+    expect(amountsHidden()).toBe(false);
+  });
+
+  it.each(['0', '7', '-0.01', A, B])('says the same for %s, signed or not', (amount) => {
+    for (const signed of [true, false]) {
+      expect(plainAmount(formatAmountLockup(amount, { ...usd, signed }))).toBe('$••••');
+      expect(plainAmount(formatAmountLockup(amount, { ...usd, locale: 'ru', signed }))).toBe(
+        '••••\u00a0$',
+      );
+      expect(
+        plainAmount(formatAmountLockup(amount, { code: 'USDT', locale: 'en', scale: 6, signed })),
+      ).toBe('USDT ••••');
+    }
+  });
+
+  it('keeps the code that qualifies a shared symbol', () => {
+    expect(plainAmount(formatAmountLockup(A, { code: 'CAD', locale: 'en' }))).toBe('$•••• CAD');
+  });
+
+  it('is spoken in words', () => {
+    expect(spokenAmount(formatAmountLockup(A, usd))).toBe('Amount hidden, $');
+    hidden.value = false;
+    expect(spokenAmount(formatAmountLockup(A, usd))).toBe('$1,234,567.89');
+  });
+});
+
+describe('what hides itself', () => {
+  const things = {
+    lockup: (amount: string) =>
+      h(AmountLockup, { amount, code: 'USD', variant: 'change' as const }),
+    tile: (amount: string) =>
+      h(StatTile, { label: 'Saved', amount, code: 'USD', delta: Number(amount) / 1e7 }),
+    ring: (amount: string) =>
+      h(DonutChart, {
+        label: 'Plan',
+        mode: 'progress',
+        amount,
+        code: 'USD',
+        value: Math.abs(Number(amount)),
+        max: 2_000_000,
+        caption: `Planned ${amount}`,
+        overLabel: 'Over the plan',
+        emptyLabel: 'Nothing',
+      }),
+    split: (amount: string) =>
+      h(DonutChart, {
+        label: 'Spending',
+        amount,
+        code: 'USD',
+        segments: [
+          { id: amount, label: 'Food', amount, value: Math.abs(Number(amount)) },
+          { id: 'x', label: 'Rent', amount: '5', value: 5 },
+        ],
+      }),
+    rule: (amount: string) =>
+      h(ProgressRule, {
+        value: Math.abs(Number(amount)),
+        max: 8_000_000,
+        label: `Saved ${amount}`,
+      }),
+    category: (amount: string) =>
+      h(CategoryRow, {
+        name: 'Food',
+        spent: amount,
+        limit: '2000000',
+        spentValue: Math.abs(Number(amount)),
+        limitValue: 2_000_000,
+        code: 'USD',
+        overLabel: 'Over',
+      }),
+    figure: (amount: string) =>
+      h(AmountFigure, { label: 'Capital by month' }, () => h('i', { style: `height:${amount}px` })),
+  };
+
+  it.each(Object.entries(things))(
+    '%s: another amount changes nothing, and the old one leaves with the click',
+    async (_, thing) => {
+      const amount = ref(A);
+      const w = mount(defineComponent(() => () => h('div', [thing(amount.value)])));
+      const first = w.html();
+      amount.value = B;
+      await nextTick();
+      expect(w.html()).toBe(first);
+
+      hidden.value = false;
+      await nextTick();
+      expect(w.html()).not.toBe(first);
+      expect(leaks(w.element, [B])).not.toEqual([]);
+      hidden.value = true;
+      await nextTick();
+      expect(w.html()).toBe(first);
+      expect(leaks(w.element, [B])).toEqual([]);
+    },
+  );
+});
+
+describe('a field', () => {
+  const Form = defineComponent({
+    props: { percent: Boolean },
+    setup(props) {
+      const value = ref(props.percent ? '0.123456' : A);
+      return () =>
+        h('label', [
+          'Sum',
+          props.percent
+            ? h(PercentInput, {
+                modelValue: value.value,
+                locale: 'en',
+                'onUpdate:modelValue': (v: string) => (value.value = v),
+              })
+            : h(MoneyInput, {
+                modelValue: value.value,
+                scale: 2,
+                locale: 'en',
+                'onUpdate:modelValue': (v: string) => (value.value = v),
+              }),
+        ]);
+    },
+  });
+
+  it.each([false, true])('leaves the page while hidden (percent: %s)', async (percent) => {
+    const w = mount(Form, { props: { percent }, attachTo: document.body });
+    expect(w.find('input').exists()).toBe(false);
+    expect(leaks(document, [percent ? '123456' : A])).toEqual([]);
+    expect(w.get('button').text()).toContain('Amount hidden');
+    expect(w.get('button').text()).toContain('Show amounts');
+
+    await w.get('button').trigger('click');
+    expect(ask).toHaveBeenCalledOnce();
+    expect(w.find('input').exists()).toBe(false);
+
+    hidden.value = false;
+    await flushPromises();
+    ask.mock.calls[0]![0]!();
+    await flushPromises();
+    expect(document.activeElement).toBe(w.get('input').element);
+  });
+
+  it('keeps an unfinished draft and hands the focus over and back', async () => {
+    hidden.value = false;
+    const w = mount(Form, { attachTo: document.body });
+    const input = w.get('input');
+    input.element.focus();
+    await input.setValue('12.');
+    await input.setValue('12.345');
+    expect(input.attributes('aria-invalid')).toBe('true');
+
+    hidden.value = true;
+    await flushPromises();
+    expect(document.activeElement).toBe(w.get('button').element);
+    hidden.value = false;
+    await flushPromises();
+    expect(w.get('input').element.value).toBe('12.345');
+    expect(w.get('input').attributes('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(w.get('input').element);
+  });
+
+  it('does not take the focus from where the person has gone', async () => {
+    hidden.value = false;
+    const w = mount(
+      defineComponent(() => () => [h(Form), h('textarea')]),
+      { attachTo: document.body },
+    );
+    w.get('textarea').element.focus();
+    hidden.value = true;
+    await flushPromises();
+    hidden.value = false;
+    await flushPromises();
+    expect(document.activeElement).toBe(w.get('textarea').element);
+  });
+});
+
+describe('a financial action', () => {
+  it('asks to show the amounts instead of going through', () => {
+    const then = () => {};
+    expect(revealFirst(then)).toBe(false);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(then);
+    hidden.value = false;
+    expect(revealFirst()).toBe(true);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it('is held by the quick sheet, open in its portal with a draft and quick amounts', async () => {
+    const confirm = vi.fn();
+    mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount: A,
+        amountLabel: 'Sum',
+        code: 'USD',
+        quickAmounts: [B],
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+        onConfirm: confirm,
+      },
+    });
+    await flushPromises();
+    const save = () =>
+      document.querySelector<HTMLElement>('[data-slot="quick-action-confirm"]')!.click();
+    expect(leaks(document, [A, B])).toEqual([]);
+    save();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledOnce();
+
+    hidden.value = false;
+    await flushPromises();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(leaks(document, [A])).not.toEqual([]);
+    save();
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+});

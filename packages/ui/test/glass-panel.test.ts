@@ -1,5 +1,6 @@
 // @vitest-environment node
 // Reads the stylesheets rather than mounting anything; see tokens-contrast.test.ts.
+import { CURRENCY_FILLS } from '../src/components/account-card/currency-fill';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -100,6 +101,7 @@ const composite = (fill: string, backdrop: [number, number, number]) => {
  */
 const everyCardFill: readonly CardFill[] = [
   ...Object.values(ACCOUNT_COLORWAY_FILLS),
+  ...Object.values(CURRENCY_FILLS),
   ...Array.from({ length: 360 }, (_, hue) => fillForHue(hue)),
 ];
 const extreme = (pick: (a: CardFill, b: CardFill) => CardFill) =>

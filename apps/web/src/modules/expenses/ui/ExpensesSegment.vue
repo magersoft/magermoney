@@ -182,7 +182,7 @@ const periodLabel = (e: Expense) =>
       <p class="text-muted-foreground max-w-prose text-sm">
         {{ t('expenses.empty.body') }}
       </p>
-      <Button as-child class="mt-2 min-h-11 rounded-xl px-4">
+      <Button as-child class="mt-2 h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal">
         <RouterLink :to="{ name: 'expense-new' }" data-testid="expenses-add">
           {{ t('expenses.add') }}
         </RouterLink>
@@ -296,7 +296,7 @@ const periodLabel = (e: Expense) =>
       </div>
 
       <div class="flex flex-col gap-1">
-        <div class="flex items-baseline justify-between gap-3 px-2">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 px-2">
           <span class="text-sm font-medium">{{ t('expenses.planned') }}</span>
           <AmountLockup
             data-testid="expenses-planned"
@@ -307,7 +307,9 @@ const periodLabel = (e: Expense) =>
             class="text-base"
           />
         </div>
-        <div class="text-muted-foreground flex items-baseline justify-between gap-3 px-2 text-sm">
+        <div
+          class="text-muted-foreground flex flex-wrap items-baseline justify-between gap-x-3 px-2 text-sm"
+        >
           <span>{{ t('expenses.essentialTotal') }}</span>
           <AmountLockup
             data-testid="expenses-essential"
@@ -324,7 +326,11 @@ const periodLabel = (e: Expense) =>
       </div>
 
       <div>
-        <Button as-child variant="outline" class="min-h-11 rounded-xl px-4">
+        <Button
+          as-child
+          variant="outline"
+          class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal"
+        >
           <RouterLink :to="{ name: 'expense-new' }" data-testid="expenses-add">
             {{ t('expenses.add') }}
           </RouterLink>

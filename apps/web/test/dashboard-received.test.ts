@@ -112,8 +112,7 @@ describe('buildDashboard — what came in', () => {
         ],
       }),
     )!;
-    expect(d.stats.income.previous.toString()).toBe('1100');
-    expect(d.stats.income.delta).toBeCloseTo(1200 / 1100 - 1, 4);
+    expect(d.stats.income.previous!.toString()).toBe('1100');
   });
 
   it('names a receipt its day has no rate for, and counts the rest instead of making it zero', () => {
@@ -133,7 +132,7 @@ describe('buildDashboard — what came in', () => {
     const d = buildDashboard(
       input({ inflows: [inflow('r', Money.of('50000', c('RUB')), '2026-08-05', 's2')] }),
     )!;
-    expect(d.stats.income.previous.isZero()).toBe(true);
+    expect(d.stats.income.previous).toBeNull();
     expect(d.incomeUnconvertible).toEqual([{ kind: 'inflow', id: 'r', name: 'Lessons' }]);
   });
 

@@ -114,7 +114,7 @@ const pickSlice = (id: string | null) => {
       <p class="text-muted-foreground max-w-prose text-sm">
         {{ t('budgets.empty.body') }}
       </p>
-      <Button as-child class="mt-2 min-h-11 rounded-xl px-4">
+      <Button as-child class="mt-2 h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal">
         <RouterLink :to="{ name: 'budget-new' }" data-testid="budgets-add">
           {{ t('budgets.add') }}
         </RouterLink>
@@ -188,7 +188,11 @@ const pickSlice = (id: string | null) => {
       </div>
 
       <div>
-        <Button as-child variant="outline" class="min-h-11 rounded-xl px-4">
+        <Button
+          as-child
+          variant="outline"
+          class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal"
+        >
           <RouterLink :to="{ name: 'budget-new' }" data-testid="budgets-add">
             {{ t('budgets.add') }}
           </RouterLink>

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import {
+  amountEms,
   formatAmountLockup,
+  lockupLabel,
   resolveCurrencySymbol,
 } from '../src/components/amount-lockup/format-amount';
 import AmountLockup from '../src/components/amount-lockup/AmountLockup.vue';
+import HeroAmount from '../src/components/amount-lockup/HeroAmount.vue';
 import * as ui from '../src/index';
 
 describe('resolveCurrencySymbol', () => {
@@ -100,6 +103,16 @@ describe('formatAmountLockup', () => {
   });
 });
 
+describe('lockupLabel', () => {
+  it('writes an amount in a line of text the way the lockup sets it', () => {
+    const label = (amount: string, options: Parameters<typeof formatAmountLockup>[1]) =>
+      lockupLabel(formatAmountLockup(amount, options)).replace(/\s/g, ' ');
+    expect(label('15000', { code: 'USD', locale: 'ru', scale: 0 })).toBe('$ 15 000');
+    expect(label('-200.5', { code: 'EUR', locale: 'ru' })).toBe('−€ 200,50');
+    expect(label('0.031', { code: 'BTC', locale: 'en', scale: 3 })).toBe('BTC 0.031');
+  });
+});
+
 describe('AmountLockup', () => {
   it('reads the same exact rounded digits with the currency in local order', async () => {
     const w = mount(AmountLockup, {
@@ -124,7 +137,7 @@ describe('AmountLockup', () => {
     const w = mount(AmountLockup, { props: { amount: '8254.32', code: 'USD', locale: 'en' } });
     const fraction = w.get('[data-slot="amount-fraction"]');
     expect(fraction.text()).toBe('.32');
-    expect(fraction.classes().join(' ')).toContain('0.6em');
+    expect(fraction.classes().join(' ')).toContain('max(0.6em,0.6875rem)');
     expect(w.attributes('data-amount')).toBeDefined();
     expect(w.get('[data-slot="amount-integer"]').text()).toBe('8,254');
   });
@@ -174,5 +187,46 @@ describe('AmountLockup', () => {
     });
     expect(w.classes()).toContain('text-3xl');
     expect(w.classes().join(' ')).not.toMatch(/\btext-(xs|sm|base|lg|xl|2xl)\b/);
+  });
+});
+
+describe('HeroAmount', () => {
+  const ems = (amount: string, code: string) =>
+    amountEms(formatAmountLockup(amount, { code, locale: 'ru' }));
+
+  it('makes room for a longer figure, and for a code where there is no symbol', () => {
+    expect(ems('3112345.67', 'RUB')).toBeGreaterThan(ems('39396.37', 'USD'));
+    expect(ems('100.00', 'USDT')).toBeGreaterThan(ems('100.00', 'USD'));
+    expect(ems('-100.00', 'USD')).toBeGreaterThan(ems('100.00', 'USD'));
+  });
+
+  it('takes inline only the room its length asks for, sign included', () => {
+    const of = (amount: string, variant: 'balance' | 'change' = 'balance') => {
+      const w = mount(HeroAmount, {
+        props: { amount, code: 'USD', locale: 'en', inline: true, variant },
+      });
+      expect(w.classes()).toContain('max-w-full');
+      return Number(w.attributes('style')!.match(/--hero-ems: ([\d.]+)/)![1]);
+    };
+    expect(of('1127')).toBeLessThan(of('1127000'));
+    expect(of('1127', 'change')).toBeGreaterThan(of('1127'));
+  });
+
+  it('is limited by its container, and shows the whole figure from the start', () => {
+    const w = mount(HeroAmount, { props: { amount: '39396.37', code: 'USD', locale: 'en' } });
+
+    const lockup = w.get('[data-slot="amount-lockup"]');
+    expect(lockup.classes().join(' ')).toContain('100cqi/var(--hero-ems)');
+    expect(w.attributes('style')).toMatch(/--hero-ems: \d/);
+    expect(w.get('.sr-only').text()).toBe('$39,396.37');
+  });
+});
+
+describe('amountEms', () => {
+  it('counts the code that follows an amount whose symbol is not enough', () => {
+    const tenge = formatAmountLockup('420000', { code: 'KZT', scale: 2, locale: 'ru' });
+
+    expect(tenge.code).toBe('KZT');
+    expect(amountEms(tenge) - amountEms({ ...tenge, code: null })).toBeGreaterThan(1.2);
   });
 });
