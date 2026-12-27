@@ -112,7 +112,7 @@ const linkAttrs = computed(() => {
       <span
         v-if="props.time"
         data-slot="transaction-row-time"
-        class="text-muted-foreground text-2xs font-mono tracking-[0.08em]"
+        class="text-muted-foreground text-xs tabular-nums"
         >{{ props.time }}</span
       >
     </span>

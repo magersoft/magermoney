@@ -28,6 +28,7 @@ import {
 } from '@magermoney/domain';
 import type { CapitalSummary } from '@/modules/accounts';
 import type { MonthSaving } from '@/modules/snapshots';
+import { composeCapital, type CapitalComposition } from './compose-capital';
 
 export const UPCOMING_DAYS = 30;
 
@@ -100,6 +101,8 @@ export interface DashboardModel {
    */
   capital: CapitalSummary;
   assets: { total: Money; unconvertible: Asset[] };
+  /** The same capital by currency, for the shaft and its legend. */
+  composition: CapitalComposition;
   payday: { date: IsoDate | null; days: number | null; perDay: Money | null };
   plan: MonthPlan;
   /**
@@ -213,6 +216,12 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
   return {
     capital: withAssets,
     assets: owned,
+    composition: composeCapital(
+      capital.groups.flatMap((g) => g.accounts),
+      owned.total,
+      table,
+      display.value,
+    ),
     payday: {
       date: nextPayday(sources, today),
       days,

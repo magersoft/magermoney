@@ -18,7 +18,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/',
     name: 'home',
     component: () => import('@/modules/dashboard').then((m) => m.DashboardPage),
-    meta: { title: 'dashboard.title' },
+    meta: { title: 'dashboard.title', wide: true },
   },
   {
     path: '/accounts',
@@ -36,7 +36,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/accounts/:id',
     name: 'account',
     component: () => import('@/modules/accounts').then((m) => m.AccountDetailPage),
-    meta: { title: 'accounts.detailTitle' },
+    meta: { title: 'accounts.detailTitle', wide: true },
   },
   {
     path: '/accounts/:id/edit',
@@ -114,7 +114,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/results/:month',
     name: 'month-result',
     component: () => import('@/modules/savings').then((m) => m.MonthResultPage),
-    meta: { title: 'results.screenTitle' },
+    meta: { title: 'results.screenTitle', wide: true },
   },
   {
     path: '/goals/new',

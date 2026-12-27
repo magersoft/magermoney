@@ -48,7 +48,7 @@ const accounts = computed<AccountCardItem[]>(() =>
 <template>
   <section data-testid="dash-accounts" class="flex flex-col gap-2">
     <div class="flex items-baseline justify-between gap-3">
-      <h2 class="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
+      <h2 class="text-base font-medium">
         {{ t('dashboard.accounts.title') }}
       </h2>
       <RouterLink

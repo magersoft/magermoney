@@ -66,7 +66,7 @@ const addAttrs = computed(() => {
       )
     "
   >
-    <li v-for="account in props.accounts" :key="account.id" class="w-44 shrink-0 snap-start">
+    <li v-for="account in props.accounts" :key="account.id" class="w-56 shrink-0 snap-start">
       <AccountCard
         :account="account"
         :base-code="props.baseCode"
@@ -76,7 +76,7 @@ const addAttrs = computed(() => {
         class="h-full"
       />
     </li>
-    <li v-if="props.addHref" class="w-44 shrink-0 snap-start">
+    <li v-if="props.addHref" class="w-56 shrink-0 snap-start">
       <!--
         Dashed, unfilled and ink-quiet: the tile is the one thing in the strip
         that is not money, and it should not read as an account with none.

@@ -63,7 +63,7 @@ function goBack(): void {
     :class="bare ? 'hidden md:block' : ''"
     style="padding-top: env(safe-area-inset-top)"
   >
-    <div class="relative mx-auto flex h-14 w-full max-w-3xl items-center gap-2 px-4 md:px-6">
+    <div class="relative mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 md:px-6">
       <Button
         v-if="canGoBack"
         variant="ghost"

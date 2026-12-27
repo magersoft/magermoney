@@ -312,7 +312,7 @@ describe('DashboardPage', () => {
     await flushPromises();
     expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
     // The footnote is part of the figure: a total summed from a dozen currencies without it is a guess.
-    expect(w.get('[data-testid="dash-rate-note"]').text()).toContain('2026-09-17');
+    expect(w.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
     expect(norm(w.get('[data-testid="dash-available"]').text())).toContain('800,00');
     expect(w.get('[data-testid="dash-days"]').text()).toContain('8 дней');
     expect(norm(w.get('[data-testid="dash-per-day"]').text())).toContain('100,00');
@@ -516,9 +516,8 @@ describe('DashboardPage', () => {
       expect(tile.get('[data-slot="stat-tile-delta"]').attributes('data-tone')).toBe('bad');
       expect(tile.attributes('href')).toBe('/goals?tab=results');
       expect(w.find('[data-testid="dash-stat-outgo"]').exists()).toBe(false);
-      // The plan's outgo is still on the ring above the tiles.
-      const donut = w.get('[data-testid="dash-plan-donut"]');
-      expect(norm(donut.get('[data-slot="donut-caption"]').text())).toContain('1 200');
+      // The plan's outgo is still under the plan's own rule.
+      expect(norm(w.get('[data-testid="dash-plan-caption"]').text())).toContain('1 200');
     });
 
     it('says when the month it shows leaves accounts out for want of a frozen rate', async () => {
@@ -619,14 +618,79 @@ describe('DashboardPage', () => {
     expect(w.get('[data-testid="dash-stats-unconvertible"]').text()).toContain('Freelance');
   });
 
-  it('draws the month plan as a ring with what is left in its gap', async () => {
+  describe('what the capital is made of', () => {
+    const euroAccount = {
+      ...account,
+      id: '32323232-3232-4232-8232-323232323232',
+      name: 'Euro',
+      currency: 'EUR',
+      balance: '100',
+      isPinned: false,
+    };
+    const open = async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        accounts: [account, euroAccount],
+      });
+      await flushPromises();
+      return w;
+    };
+
+    it('names every currency with its share in text, largest first', async () => {
+      const w = await open();
+      const parts = w
+        .findAll('[data-testid^="dash-part-"]')
+        .filter((p) => p.element.tagName === 'BUTTON');
+
+      // 800 USD beside 100 EUR at 1.2: 800 of 920 and 120 of 920.
+      expect(parts.map((p) => norm(p.text()))).toEqual(['USD87 %', 'EUR13 %']);
+    });
+
+    it('reads one currency out under the row, and stops when it is pressed again', async () => {
+      const w = await open();
+      const euro = w.get('[data-testid="dash-part-EUR"]');
+      const detail = () => norm(w.get('[data-testid="dash-part-detail"]').text());
+      expect(detail()).toBe(ru.dashboard.capital.hint);
+
+      await euro.trigger('click');
+      expect(euro.attributes('aria-pressed')).toBe('true');
+      expect(detail()).toContain('€100,00');
+      expect(detail()).toContain('на 1 счёте');
+      expect(detail()).toContain('$120,00');
+
+      await euro.trigger('click');
+      expect(euro.attributes('aria-pressed')).toBe('false');
+      expect(detail()).toBe(ru.dashboard.capital.hint);
+    });
+
+    it('keeps the picture out of the reading: hidden, and without a word in it', async () => {
+      const w = await open();
+      const stage = w.get('[data-slot="shaft-stage"]');
+
+      expect(stage.attributes('aria-hidden')).toBe('true');
+      expect(stage.text()).toBe('');
+      expect(stage.find('button, a, [tabindex]').exists()).toBe(false);
+    });
+
+    it('draws no body when there is nothing to draw', async () => {
+      const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
+      await flushPromises();
+
+      expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+      expect(w.find('[data-slot="shaft-stage"]').exists()).toBe(false);
+    });
+  });
+
+  it('leads the month plan with what is left, and says both figures under the rule', async () => {
     const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [expenseDto] });
     await flushPromises();
-    const donut = w.get('[data-testid="dash-plan-donut"]');
+    const plan = w.get('[data-testid="dash-plan-rule"]');
     // 3000 net income, 1200 planned: 1800 left, and the caption says both figures.
-    expect(norm(donut.get('[data-slot="donut-centre"]').text())).toContain('1 800,00');
-    expect(norm(donut.get('[data-slot="donut-caption"]').text())).toContain('1 200');
-    expect(donut.attributes('data-over')).toBe('false');
+    expect(norm(plan.text())).toContain('1 800,00');
+    expect(norm(w.get('[data-testid="dash-plan-caption"]').text())).toContain('1 200');
+    expect(plan.attributes('data-over')).toBe('false');
   });
 
   it('says so in words when the month plans to spend more than it brings', async () => {
@@ -644,9 +708,9 @@ describe('DashboardPage', () => {
       ],
     });
     await flushPromises();
-    const donut = w.get('[data-testid="dash-plan-donut"]');
-    expect(donut.attributes('data-over')).toBe('true');
-    expect(donut.get('[data-slot="donut-over"]').text()).toContain('больше дохода');
+    const plan = w.get('[data-testid="dash-plan-rule"]');
+    expect(plan.attributes('data-over')).toBe('true');
+    expect(plan.text()).toContain('больше дохода');
   });
 
   it('groups what is coming by day and counts the charges it cannot place', async () => {
@@ -666,7 +730,7 @@ describe('DashboardPage', () => {
     await flushPromises();
     expect(w.find('[data-testid="dash-error"]').exists()).toBe(true);
     // Everything here is derived from every list at once: one missing list makes the total a lie.
-    expect(w.find('[data-testid="dash-plan-donut"]').exists()).toBe(false);
+    expect(w.find('[data-testid="dash-plan-rule"]').exists()).toBe(false);
     // A failure a signed-in person can do something about: the screen offers the retry.
     expect(w.get('[data-testid="route-reload"]').text()).toBe(ru.dashboard.error.retry);
   });

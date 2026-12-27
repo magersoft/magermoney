@@ -34,7 +34,7 @@
     },
     "budget": {
       "label": "Month plan",
-      "remainder": "left",
+      "remainder": "left after spending",
       "caption": "Planned {outgo} of {income}",
       "over": "The plan spends more than it earns",
       "noIncome": "Add an income source to see what is left"
@@ -42,7 +42,12 @@
     "capital": {
       "total": "Total money",
       "rateDate": "at the rates of {date}",
-      "open": "Open accounts"
+      "parts": "What your capital is made of",
+      "hint": "The thicker the disc, the larger the share",
+      "assets": "Assets",
+      "accounts": "in {n} account | in {n} accounts",
+      "under": "<1%",
+      "owed": "A debt of {amounts} is subtracted from the total and is not drawn."
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
@@ -63,7 +68,8 @@
       "expense": "charge",
       "undated": "{n} more without a date",
       "empty": "Set pay days and billing days to see what is coming",
-      "emptyCta": "To expenses"
+      "emptyCta": "To expenses",
+      "more": "Show all {n}"
     },
     "error": {
       "title": "Could not load the home screen",
