@@ -239,3 +239,117 @@ describe('a tab’s grant', () => {
     expect(a.locked.value).toBe(true);
   });
 });
+
+describe('owner and device failures', () => {
+  it('discards late reads and verifications across switches, including a return to the same owner', async () => {
+    const { a, storage } = await lockedDevice();
+    const old = Promise.withResolvers<unknown>();
+    vi.mocked(storage.get).mockImplementationOnce(() => old.promise);
+    const restoring = a.resume();
+    await Promise.resolve();
+    await a.setSession(bob);
+    expect(a.covered.value).toBe(false);
+    old.resolve(enrolled);
+    await restoring;
+    expect(a.masked.value).toBe(false);
+    await a.setSession(alice);
+    const late = Promise.withResolvers<boolean>();
+    const pending = a.unlock(() => late.promise);
+    await a.setSession(null);
+    expect(a.covered.value).toBe(true);
+    await a.setSession(alice);
+    late.resolve(true);
+    expect(await pending).toBe(false);
+    expect(a.locked.value).toBe(true);
+  });
+
+  it.each([
+    null,
+    'bad',
+    { ...enrolled, binding: undefined },
+    { ...enrolled, owner: bob.owner },
+    { ...enrolled, version: 2 },
+    { ...enrolled, revision: -1 },
+    { ...enrolled, hidden: 0 },
+  ])('keeps corrupt state closed and offers a retry (%#)', async (bad) => {
+    const { rows, tab } = device();
+    rows.set(alice.owner, bad);
+    const a = tab();
+    await a.setSession(alice);
+    expect(a.failed.value).toBe(true);
+    expect(a.locked.value).toBe(true);
+    expect(a.masked.value).toBe(true);
+    expect(await a.saveMask(false)).toBe(false);
+    expect(rows.get(alice.owner)).toBe(bad);
+    rows.set(alice.owner, enrolled);
+    await a.resume();
+    expect(a.failed.value).toBe(false);
+    expect(a.locked.value).toBe(true);
+    expect(await a.unlock(valid)).toBe(true);
+    await a.setSession(null);
+  });
+
+  it('does not restore a grant after a failed read, or mistake a failed save for a reveal', async () => {
+    const { a, storage, rows } = await lockedDevice();
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error());
+    await a.resume();
+    expect(a.failed.value).toBe(true);
+    expect(a.covered.value).toBe(true);
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+    await a.unlock(valid);
+    vi.spyOn(storage, 'update').mockRejectedValue(new Error());
+    expect(await a.saveMask(false)).toBe(false);
+    expect(a.failed.value).toBe(true);
+    expect(a.masked.value).toBe(true);
+    expect(await a.lockNow()).toBe(false);
+    expect(a.locked.value).toBe(true);
+    expect(rows.get(alice.owner)).toEqual(enrolled);
+  });
+
+  it('keeps a peer masked when an unreadable device recovers after another tab revealed', async () => {
+    const { storage, tab } = device();
+    const a = tab(),
+      peer = tab();
+    await Promise.all([a.setSession(alice), peer.setSession(alice)]);
+    await a.saveMask(true);
+    await a.saveMask(false);
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error());
+    await peer.resume();
+    await peer.resume();
+    expect(peer.covered.value).toBe(false);
+    expect(peer.masked.value).toBe(true);
+  });
+
+  it('checks a credential revision on enrolment, replacement and removal without sharing grants', async () => {
+    const { tab, rows } = device();
+    const a = tab(),
+      peer = tab();
+    await Promise.all([a.setSession(alice), peer.setSession(alice)]);
+    rows.set(alice.owner, enrolled);
+    await a.bindingChanged(alice.owner, 1);
+    expect(a.locked.value).toBe(true);
+    expect(peer.locked.value).toBe(true);
+    expect(await peer.unlock(valid)).toBe(true);
+    rows.set(alice.owner, { ...enrolled, revision: 2, binding: { method: 'new' } });
+    await a.bindingChanged(alice.owner, 2);
+    expect(peer.locked.value).toBe(true);
+    rows.set(alice.owner, { ...enrolled, revision: 3, binding: null });
+    await a.bindingChanged(alice.owner, 3);
+    expect(peer.enabled.value).toBe(false);
+    expect(peer.covered.value).toBe(false);
+    expect(await peer.unlock(valid)).toBe(false);
+  });
+});
+
+it('a replacement session cannot bypass a hide missed by the old one', async () => {
+  const { tab } = device();
+  const a = tab(),
+    peer = tab();
+  await Promise.all([a.setSession(alice), peer.setSession(alice)]);
+  peer.freeze();
+  await a.saveMask(true);
+  await a.saveMask(false);
+  await peer.setSession({ ...alice, sessionId: 'again' });
+  expect(peer.masked.value).toBe(true);
+});

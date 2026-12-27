@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import { recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
-export { privacyStorage, type PrivacyStorage, type PrivacyRecord } from './storage';
+export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
 
 export interface PrivacySession {
   owner: string;
@@ -29,9 +29,9 @@ export function createPrivacy(
   const away = ref(false);
   const locked = computed(() => !row.value || (row.value.binding !== null && !granted.value));
   const covered = computed(() => checking.value || away.value || locked.value);
-  const hidden = ref(true);
+  const hidden = ref<boolean>();
   const temporary = ref(false);
-  const masked = computed(() => covered.value || (hidden.value && !temporary.value));
+  const masked = computed(() => covered.value || (hidden.value !== false && !temporary.value));
   let check = 0;
   let maskAction = 0;
   let verification = 0;
@@ -98,7 +98,6 @@ export function createPrivacy(
 
   async function restore(recheck: boolean) {
     const current = ++check;
-    const action = maskAction;
     const expected = session;
     checking.value = true;
     if (!expected) return;
@@ -119,7 +118,7 @@ export function createPrivacy(
       if (current !== check) return;
       if (row.value && next.revision !== row.value.revision) revoke();
       if (row.value && next.hideGeneration !== row.value.hideGeneration) hide();
-      else if (!row.value && action === maskAction) hidden.value = next.hidden;
+      else hidden.value ??= next.hidden;
       row.value = next;
       checkDeadline();
       checking.value = false;
@@ -136,10 +135,13 @@ export function createPrivacy(
   function setSession(next: PrivacySession | null) {
     if (next?.sessionId && next.owner === session?.owner && next.sessionId === session.sessionId)
       return Promise.resolve();
+    checking.value = true;
     revoke();
+    if (!next || next.owner !== session?.owner) {
+      hidden.value = undefined;
+      row.value = undefined;
+    }
     session = next;
-    hide();
-    row.value = undefined;
     failed.value = false;
     return restore(false);
   }
@@ -166,6 +168,14 @@ export function createPrivacy(
     return true;
   }
 
+  /** Called after the credential module commits a new binding or removes one. */
+  async function bindingChanged(owner: string, revision: number) {
+    send({ owner, kind: 'lock', revision });
+    if (owner !== session?.owner) return;
+    revoke();
+    await restore(true);
+  }
+
   async function lockNow() {
     if (!session || !row.value?.binding) return false;
     const expected = session;
@@ -177,8 +187,7 @@ export function createPrivacy(
         revision = prior.revision + 1;
         return { ...prior, revision };
       });
-      send({ owner: expected.owner, kind: 'lock', revision });
-      if (expected === session) await restore(true);
+      await bindingChanged(expected.owner, revision);
       return true;
     } catch {
       if (expected === session) failed.value = true;
@@ -236,6 +245,7 @@ export function createPrivacy(
     unlock,
     cancel,
     lockNow,
+    bindingChanged,
     saveMask,
     revealHere,
   };
