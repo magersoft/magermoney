@@ -21,7 +21,9 @@ import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/index.css';
 
-registerSW({ immediate: true });
+// Let the browser activate the waiting worker when the app closes. Even if
+// another client forces activation, never reload an open form (ADR 0021).
+registerSW({ immediate: true, onNeedReload: () => undefined });
 
 const app = createApp(App).use(createPinia()).use(i18n);
 
