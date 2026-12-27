@@ -14,7 +14,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
-import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, giveWidth, page, stillClock } from './fixtures/hidden-amounts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -1327,8 +1327,7 @@ describe('Home while amounts are hidden', () => {
   };
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-09-17T09:00:00.000Z'));
+    stillClock(new Date('2026-09-17T09:00:00.000Z'));
     giveWidth();
   });
   afterEach(() => {

@@ -147,6 +147,8 @@ test('the press that brings a person back lands, and an open sheet keeps its scr
   expect(await page.title()).not.toContain(account.name);
 
   const record = page.getByTestId('account-record');
+  // The year that comes late moves the button, and the mouse goes by the place alone.
+  await expect(page.getByTestId('account-year-loading')).toHaveCount(0);
   await record.scrollIntoViewIfNeeded();
   const box = (await record.boundingBox())!;
   for (let i = 0; i < 6; i++) {

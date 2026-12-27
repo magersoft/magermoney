@@ -12,7 +12,7 @@ import PlanPage from '../src/modules/plan/ui/PlanPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
-import { amountsSwitch, screen } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
 import { novemberClosed } from './fixtures/snapshots.js';
 
 /**
@@ -187,6 +187,8 @@ const SCREENS: [string, Component, string, (() => Promise<void>)?, number?][] = 
 ];
 
 describe.each(['ru', 'en'] as const)('the Plan while amounts are hidden (%s)', (locale) => {
+  beforeEach(() => stillClock());
+
   it.each(SCREENS)(
     '%s is one page whatever the amounts are',
     async (_, component, at, then, px) => {

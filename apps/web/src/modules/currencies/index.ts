@@ -15,7 +15,8 @@ export {
 } from './application/use-currencies';
 export { toCurrencyOption, useCurrencyOptions } from './application/use-currency-options';
 export { default as AppCurrencySelect } from './ui/AppCurrencySelect.vue';
-/** Routed screen, async: the barrel is imported statically for the picker. */
+/** The routed screen and what is on it, async: the barrel is imported statically for the picker. */
+export const CurrencySettings = routeComponent(() => import('./ui/CurrencySettings.vue'));
 export const CurrenciesPage = routeComponent(() => import('./ui/CurrenciesPage.vue'));
 
 export { CURRENCIES_KEY, CATALOGUE_KEY } from './application/query-keys';

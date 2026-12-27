@@ -96,6 +96,331 @@ describe('amounts in separate tabs', () => {
 });
 
 describe('without a PIN only a choice to hide hides', () => {
+  describe('amounts shown after a hide that is still being written', () => {
+    /** Two open tabs, a write that waits to be let go, and signals that can be lost. */
+    async function hiding() {
+      const { tab, rows, storage } = device();
+      const [a, b, peer] = [tab(), tab(), tab()];
+      await Promise.all([a, b, peer].map((one) => one.setSession(alice)));
+      const write = storage.update;
+      function hide(from: typeof a) {
+        let go!: () => void;
+        const gate = new Promise<void>((resolve) => (go = resolve));
+        storage.update = async (owner, change) => {
+          await gate;
+          await write(owner, change);
+        };
+        const saving = from.saveMask(true);
+        storage.update = write;
+        return () => (go(), saving);
+      }
+      return { a, b, peer, rows, commit: hide(a), fresh: tab };
+    }
+
+    it('stay shown when the device has kept it', async () => {
+      const { peer, commit, fresh } = await hiding();
+      expect(peer.masked.value).toBe(true);
+      peer.revealHere();
+      await commit();
+      expect(peer.masked.value).toBe(false);
+      expect(peer.saved.value).toBe(true);
+      await peer.resume();
+      expect(peer.masked.value).toBe(false);
+      const next = fresh();
+      await next.setSession(alice);
+      expect(next.masked.value).toBe(true);
+    });
+
+    it('stay shown when the choice to show was saved meanwhile', async () => {
+      const { peer, commit } = await hiding();
+      expect(await peer.saveMask(false)).toBe(true);
+      await commit();
+      expect(peer.masked.value).toBe(false);
+    });
+
+    it('stay shown when the tab reads the device before it is told', async () => {
+      const { peer, commit } = await hiding();
+      peer.revealHere();
+      peer.freeze();
+      await commit();
+      await peer.resume();
+      expect(peer.masked.value).toBe(false);
+    });
+
+    it('stay shown in the tab that was hiding', async () => {
+      const { a, commit } = await hiding();
+      a.revealHere();
+      expect(await commit()).toBe(true);
+      expect(a.masked.value).toBe(false);
+      expect(a.saved.value).toBe(true);
+      await a.resume();
+      expect(a.masked.value).toBe(false);
+    });
+
+    it('are hidden by a later hide, told of or only read', async () => {
+      const { a, b, peer, commit } = await hiding();
+      peer.revealHere();
+      await commit();
+      await b.saveMask(true);
+      expect(peer.masked.value).toBe(true);
+      peer.revealHere();
+      peer.freeze();
+      await a.saveMask(true);
+      expect(peer.masked.value).toBe(false);
+      await peer.resume();
+      expect(peer.masked.value).toBe(true);
+    });
+
+    it('are hidden by the second signal when the first was lost', async () => {
+      const { a, peer, commit } = await hiding();
+      await commit();
+      peer.revealHere();
+      a.send.mockImplementationOnce(() => {});
+      await a.saveMask(true);
+      expect(a.send).toHaveBeenCalledTimes(4);
+      expect(peer.masked.value).toBe(true);
+    });
+
+    it('are hidden when another hide went unheard before this one was kept', async () => {
+      const { b, peer, rows, commit } = await hiding();
+      peer.revealHere();
+      b.send.mockImplementation(() => {});
+      await b.saveMask(true);
+      await commit();
+      expect(rows.get(alice.owner)).toMatchObject({ hideGeneration: 2 });
+      expect(peer.masked.value).toBe(true);
+    });
+
+    it('are hidden in the tab that was hiding when it had not heard of another hide', async () => {
+      const { a, b, commit } = await hiding();
+      a.revealHere();
+      b.send.mockImplementation(() => {});
+      await b.saveMask(true);
+      await commit();
+      expect(a.masked.value).toBe(true);
+    });
+
+    it('hides where the browser gives no random names, as on a plain address', async () => {
+      const { tab } = device();
+      const a = tab();
+      await a.setSession(alice);
+      vi.stubGlobal('crypto', {});
+      await a.saveMask(true);
+      vi.unstubAllGlobals();
+      expect(a.masked.value).toBe(true);
+    });
+
+    it('are hidden by a tab of an older release, which leaves the name of the hide before', async () => {
+      const { peer, rows, commit } = await hiding();
+      peer.freeze();
+      await commit();
+      expect(await peer.saveMask(false)).toBe(true);
+      const row = rows.get(alice.owner) as { hideGeneration: number };
+      rows.set(alice.owner, { ...row, hidden: true, hideGeneration: row.hideGeneration + 1 });
+      await peer.resume();
+      expect(peer.masked.value).toBe(true);
+    });
+  });
+
+  describe('the last choice also rules the next start, in whatever order the device keeps them', () => {
+    /** Tabs whose writes wait to be let go one by one, and a start that shows what was kept. */
+    async function slow(count = 2, hidden = true) {
+      const { tab, rows, storage } = device();
+      const tabs = Array.from({ length: count }, tab);
+      await Promise.all(tabs.map((one) => one.setSession(alice)));
+      if (hidden) await tabs[0]!.saveMask(true);
+      const write = storage.update;
+      function press(from: (typeof tabs)[number], value: boolean) {
+        const gate = Promise.withResolvers<void>();
+        storage.update = async (owner, change) => {
+          await gate.promise;
+          await write(owner, change);
+        };
+        const done = from.saveMask(value);
+        storage.update = write;
+        return () => (gate.resolve(), done);
+      }
+      async function start() {
+        const next = tab();
+        await next.setSession(alice);
+        return next.masked.value;
+      }
+      return { tabs, rows, press, start };
+    }
+
+    it('hidden after a show that is still being written', async () => {
+      const { tabs, press, start } = await slow();
+      const [a, b] = tabs as [(typeof tabs)[number], (typeof tabs)[number]];
+      const show = press(b, false);
+      await a.saveMask(true);
+      expect(await show()).toBe(false);
+      expect([a.masked.value, b.masked.value]).toEqual([true, true]);
+      expect(await start()).toBe(true);
+      expect(b.failed.value).toBe(false);
+    });
+
+    it('hidden after a show, when the word of it did not come before the write', async () => {
+      const { tabs, press, start } = await slow();
+      const [a, b] = tabs as [(typeof tabs)[number], (typeof tabs)[number]];
+      const show = press(b, false);
+      b.freeze();
+      await a.saveMask(true);
+      expect(await show()).toBe(false);
+      expect(b.masked.value).toBe(true);
+      expect(await start()).toBe(true);
+      // The tab knows of that hide now, so the next press is the last one.
+      expect(await b.saveMask(false)).toBe(true);
+      expect(await start()).toBe(false);
+    });
+
+    it('hidden in the tab too, where amounts were shown for a while before', async () => {
+      const { tabs, press, start } = await slow();
+      const [a, b] = tabs as [(typeof tabs)[number], (typeof tabs)[number]];
+      b.revealHere();
+      const show = press(b, false);
+      b.freeze();
+      await a.saveMask(true);
+      expect(await show()).toBe(false);
+      expect(b.masked.value).toBe(true);
+      expect(await start()).toBe(true);
+    });
+
+    it('shown after a hide that is written later', async () => {
+      const { tabs, press, start } = await slow(4, false);
+      const [a, b, other, unaware] = tabs as [
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+      ];
+      unaware.freeze();
+      const hide = press(a, true);
+      expect(await b.saveMask(false)).toBe(true);
+      // A show from a tab that knew nothing of that hide does not forget the answer.
+      expect(await unaware.saveMask(false)).toBe(true);
+      expect(await hide()).toBe(true);
+      expect(b.masked.value).toBe(false);
+      expect(b.saved.value).toBe(false);
+      expect([a.masked.value, other.masked.value]).toEqual([true, true]);
+      expect(await start()).toBe(false);
+    });
+
+    it('hidden when a hide after that show is written before the older one', async () => {
+      const { tabs, press, start } = await slow(3, false);
+      const [a, b, c] = tabs as [
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+      ];
+      const older = press(a, true);
+      await b.saveMask(false);
+      await c.saveMask(true);
+      await older();
+      expect(await start()).toBe(true);
+    });
+
+    it('shown after hides of the same tab, however fast the eye was pressed', async () => {
+      const { tabs, press, start } = await slow(1, false);
+      const a = tabs[0]!;
+      const writes = [press(a, true), press(a, false), press(a, true), press(a, false)];
+      const done = [];
+      for (const write of writes) done.push(await write());
+      expect(done.at(-1)).toBe(true);
+      expect(a.masked.value).toBe(false);
+      expect(await start()).toBe(false);
+    });
+
+    it('hidden when the hide before the show was kept after one the tab never heard of', async () => {
+      const { tabs, press, start } = await slow(2, false);
+      const [a, b] = tabs as [(typeof tabs)[number], (typeof tabs)[number]];
+      const hide = press(a, true);
+      const show = press(a, false);
+      a.freeze();
+      await b.saveMask(true);
+      await hide();
+      expect(await show()).toBe(false);
+      expect(await start()).toBe(true);
+    });
+
+    it('hidden when a hide the tab never heard of was kept before the one it answered', async () => {
+      const { tabs, press, start } = await slow(3, false);
+      const [a, b, c] = tabs as [
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+      ];
+      const heard = press(a, true);
+      const show = press(b, false);
+      b.freeze();
+      await c.saveMask(true);
+      await heard();
+      expect(await show()).toBe(false);
+      expect(b.masked.value).toBe(true);
+      expect(await start()).toBe(true);
+    });
+
+    it('hidden when the hide was heard of only after the show was pressed', async () => {
+      const { tabs, press, start } = await slow();
+      const [a, b] = tabs as [(typeof tabs)[number], (typeof tabs)[number]];
+      const show = press(b, false);
+      const hide = press(a, true);
+      await show();
+      await hide();
+      expect(await start()).toBe(true);
+    });
+
+    it('shown when the hide before it was kept by the time of the write', async () => {
+      const { tabs, press, start } = await slow(2, false);
+      const [a, b] = tabs as [(typeof tabs)[number], (typeof tabs)[number]];
+      const hide = press(a, true);
+      const show = press(b, false);
+      b.freeze();
+      await hide();
+      expect(await show()).toBe(true);
+      expect(b.masked.value).toBe(false);
+      expect(await start()).toBe(false);
+    });
+  });
+
+  describe('the names of hides', () => {
+    it('are forgotten with the account: back in it, a hide kept meanwhile still hides', async () => {
+      const { tab, storage } = device();
+      const [a, b] = [tab(), tab()];
+      await Promise.all([a.setSession(alice), b.setSession(alice)]);
+      const write = storage.update;
+      const gate = Promise.withResolvers<void>();
+      storage.update = async (owner, change) => {
+        await gate.promise;
+        await write(owner, change);
+      };
+      const saving = a.saveMask(true);
+      storage.update = write;
+      expect(b.masked.value).toBe(true);
+      await b.setSession(bob);
+      await b.setSession(alice);
+      expect(b.masked.value).toBe(false);
+      gate.resolve();
+      await saving;
+      expect(b.masked.value).toBe(true);
+    });
+
+    it('differ between tabs: a new hide is not taken for one heard of before', async () => {
+      const { tab, storage } = device();
+      const [a, b, c] = [tab(), tab(), tab()];
+      await Promise.all([a, b, c].map((one) => one.setSession(alice)));
+      // Heard of and never kept: the name stays with the tab that heard it.
+      const write = storage.update;
+      storage.update = () => Promise.reject(new Error('quota'));
+      await a.saveMask(true);
+      storage.update = write;
+      b.revealHere();
+      // The first word of the other hide is lost, only the kept one arrives.
+      c.send.mockImplementationOnce(() => {});
+      await c.saveMask(true);
+      expect(b.masked.value).toBe(true);
+    });
+  });
+
   it('leaves a tab where nothing was hidden alone, away, back and with no answer about the session', async () => {
     const { tab, storage } = device();
     const a = tab();

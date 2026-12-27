@@ -14,7 +14,7 @@ import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { PRIVACY_KEY } from '../src/shared/privacy';
 import RevealPrompt from '../src/shared/privacy/RevealPrompt.vue';
-import { amountsSwitch, wholePage } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
@@ -173,6 +173,7 @@ describe.each(FORMS)('a started form: %s', (...form) => {
   const [, , , , secret, name] = form;
 
   it('asks before it is left in the same words whatever hidden amount was typed', async () => {
+    stillClock();
     const pages = new Set<string>();
     for (const amount of ['7654321', '98765432']) {
       const router = await open(form);

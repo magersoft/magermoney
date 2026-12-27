@@ -31,8 +31,51 @@ export interface PrivacyRecord {
   owner: string;
   hidden: boolean;
   hideGeneration: number;
+  /** Which hide made that generation. An older release raises the number and leaves this behind. */
+  lastHide?: { id: string; generation: number };
+  /** Hides a later show has answered, though they were not kept yet when it was. */
+  answered?: string[];
   revision: number;
   binding: Binding | null;
+}
+
+/** The name of the last hide, if the record says it for certain. */
+export const lastHide = ({ lastHide: last, hideGeneration }: PrivacyRecord) =>
+  last?.generation === hideGeneration ? last.id : undefined;
+
+/** Names of tabs that closed before their hide was kept stay behind: only the latest matter. */
+const ANSWERED = 16;
+/** A list that cannot be read answers nothing, so the late hide hides. */
+export const answeredBy = ({ answered }: PrivacyRecord): string[] =>
+  Array.isArray(answered) ? answered : [];
+
+const answering = (row: PrivacyRecord, answered: string[]): PrivacyRecord => {
+  const next = { ...row, answered };
+  if (!answered.length) delete (next as PrivacyRecord).answered;
+  return next;
+};
+
+/** Hides now. One that a later show has answered only counts: the choice kept since stands. */
+export function hiding(prior: PrivacyRecord, id: string): PrivacyRecord {
+  const answered = answeredBy(prior);
+  const late = answered.includes(id);
+  const generation = prior.hideGeneration + 1;
+  return answering(
+    {
+      ...prior,
+      hidden: late ? prior.hidden : true,
+      hideGeneration: generation,
+      lastHide: { id, generation },
+    },
+    answered.filter((name) => name !== id),
+  );
+}
+
+/** Shows from now on, and remembers which hides on their way to the device came before that. */
+export function showing(prior: PrivacyRecord, heard: Iterable<string>): PrivacyRecord {
+  const answered = new Set([...answeredBy(prior), ...heard]);
+  answered.delete(lastHide(prior) ?? '');
+  return answering({ ...prior, hidden: false }, [...answered].slice(-ANSWERED));
 }
 
 export function counter(value: unknown): value is number {
