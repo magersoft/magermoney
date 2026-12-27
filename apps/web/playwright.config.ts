@@ -62,6 +62,7 @@ export default defineConfig({
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
               '**/top-bar.spec.ts',
+              '**/currencies.spec.ts',
             ],
             use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
           },
