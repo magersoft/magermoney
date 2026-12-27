@@ -1,10 +1,10 @@
 ---
 id: TASK-142
 title: Зависшее хранилище не оставляет пустой экран при запуске
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T13:15:12Z'
-updated_date: '2026-12-27T14:48:34Z'
+updated_date: '2026-12-27T14:48:39Z'
 labels:
   - phase-6
 milestone: m-2
