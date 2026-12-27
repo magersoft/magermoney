@@ -51,9 +51,9 @@ export function formatMoney(
 
 // The catalogue goes up to 18 places. A rate can exceed both that scale
 // and Intl's fraction limit, or be too long to fit as a grouped integer.
-function compactRate(rate: Decimal, locale: MoneyLocale): string | null {
+function compactRate(rate: Decimal, locale: MoneyLocale, realised = false): string | null {
   if (rate.decimalPlaces() <= 18 && rate.e < 18) return null;
-  const text = rate.toExponential();
+  const text = realised ? rate.toExponential(3) : rate.toExponential();
   return locale === 'ru' ? text.replace('.', ',') : text;
 }
 
@@ -69,7 +69,7 @@ export function formatQuote(quote: Money, locale: MoneyLocale): string {
 
 /** A price per unit can be much smaller than the quote currency's smallest coin. */
 export function formatRate(rate: Decimal, locale: MoneyLocale, realised = false): string {
-  const compact = compactRate(rate.toSignificantDigits(realised ? 4 : 6), locale);
+  const compact = compactRate(rate.toSignificantDigits(realised ? 4 : 6), locale, realised);
   if (compact) return compact;
   return new Intl.NumberFormat(locale, {
     minimumSignificantDigits: realised ? 4 : 1,

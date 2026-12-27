@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney } from '../src/shared/money/format.js';
+import { Decimal } from '@magermoney/domain';
+import { formatMoney, formatRate } from '../src/shared/money/format.js';
 
 /**
  * `Intl` separates groups and the currency symbol with non-breaking spaces.
@@ -58,4 +59,9 @@ describe('formatMoney', () => {
   it('hides digits when asked', () => {
     expect(fmt('1234.5', 'EUR', 'ru', { hide: true })).toBe('•••• €');
   });
+});
+
+it('keeps four significant digits and the locale even on extreme realised rates', () => {
+  expect(formatRate(new Decimal('1e-101'), 'ru', true)).toBe('1,000e-101');
+  expect(formatRate(new Decimal('2.51e+400'), 'en', true)).toBe('2.510e+400');
 });
