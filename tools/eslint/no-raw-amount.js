@@ -64,7 +64,12 @@ export default {
           for (const property of arg.properties) if (property.value) check(property.value);
         }
       },
-      'MemberExpression[object.name="Intl"][property.name="NumberFormat"]': report,
+      'MemberExpression[object.name="Intl"][property.name="NumberFormat"]'(node) {
+        // A share of something is not an amount.
+        const options = node.parent.arguments?.[1]?.properties ?? [];
+        if (!options.some((p) => p.key?.name === 'style' && p.value.value === 'percent'))
+          report(node);
+      },
     };
 
     const template = {

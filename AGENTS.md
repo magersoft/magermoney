@@ -14,6 +14,7 @@ Personal multi-currency finance tracker. Read `CONTEXT.md` (vocabulary) before n
 ## Rules
 
 - Money is decimal end to end (ADR 0001). Never `number` for amounts.
+- An amount reaches the page only through `MoneyText`, `AmountLockup` or a formatter of `shared/money`: the mask of «hide amounts» lives there. Lint (`magermoney/no-raw-amount`) catches the slip. Typed amounts go through `MoneyInput` / `PercentInput`, a free-text note gets `v-if="!amountsHidden()"`, a financial action starts with `if (!revealFirst()) return;`, a chart sits in `AmountFigure`. `RecordBalanceSheet` is the example. Never keep a formatted amount in a ref or a toast.
 - Calendar dates are `IsoDate` strings; date arithmetic lives only in `packages/domain/src/calendar.ts`.
 - Every user table has `user_id` + RLS; every use case filters by `userId`.
 - Use cases return `Result` (neverthrow); HTTP mapping lives in `apps/api/src/shared/errors`.
