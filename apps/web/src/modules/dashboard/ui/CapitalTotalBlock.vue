@@ -114,6 +114,14 @@ const debts = computed(() =>
     >
       {{ t('dashboard.unconvertible', { codes }) }}
     </p>
+    <!-- In the words the accounts screen has for it; hidden, it is not told apart (`AccountHero`). -->
+    <p
+      v-if="capital.unwritten > 0 && !amountsHidden()"
+      class="text-sm text-muted-foreground"
+      data-testid="dash-unwritten"
+    >
+      {{ t('accounts.unwritten', { n: capital.unwritten }, capital.unwritten) }}
+    </p>
     <p
       v-if="assets.unconvertible.length > 0"
       class="text-sm text-muted-foreground"

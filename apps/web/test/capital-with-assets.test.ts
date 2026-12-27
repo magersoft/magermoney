@@ -51,6 +51,7 @@ const capital = {
   total: Money.of('5000', USD),
   availableUntilPayday: Money.of('800', USD),
   unconvertible: [],
+  unwritten: 0,
   groups: [],
   archived: [],
 };
