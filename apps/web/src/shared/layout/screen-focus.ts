@@ -74,7 +74,14 @@ export function focusQuietly(el: HTMLElement): void {
   el.focus({ preventScroll: true });
 }
 
-export function useScreenFocus({ wait = HEADING_WAIT_MS }: { wait?: number } = {}): void {
+export function useScreenFocus({
+  wait = HEADING_WAIT_MS,
+  /** The screen is off the page, behind the device lock: a move there takes no focus. */
+  withheld = () => false,
+}: { wait?: number; withheld?: () => boolean } = {}): {
+  /** A screen has appeared without a move to it: focus goes to its heading. */
+  arrive: () => void;
+} {
   const router = useRouter();
   /** For each screen, by its full address, the link the person left it by. */
   const leftBy = new Map<string, string>();
@@ -152,6 +159,7 @@ export function useScreenFocus({ wait = HEADING_WAIT_MS }: { wait?: number } = {
     if (failure || sameScreen(to, from)) return;
     remember(from.fullPath);
     cancel?.();
+    if (withheld()) return;
     cancel = settle(back ? leftBy.get(to.fullPath) : undefined);
   });
 
@@ -160,4 +168,11 @@ export function useScreenFocus({ wait = HEADING_WAIT_MS }: { wait?: number } = {
     stopAfterEach();
     cancel?.();
   });
+
+  return {
+    arrive() {
+      cancel?.();
+      cancel = settle(undefined);
+    },
+  };
 }

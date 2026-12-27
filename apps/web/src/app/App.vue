@@ -11,17 +11,24 @@
  * however the account changes, even with no gap: a session that lapsed and
  * came back as someone else before the tab reached sign-in.
  *
+ * With a device lock, that app leaves the page while the lock is shut, and
+ * `LockScreen` stands in its place (ADR 0024). `KeepAlive` holds the app in
+ * memory, so a draft and the write it waits for are there afterwards, and
+ * `usePrivateLayer` takes along what it drew outside its own tree. It goes for
+ * good when the account changes or the session ends: the key and the branch are
+ * on `KeepAlive`, which drops what it held.
+ *
  * `MotionConfig` is here because `reduced-motion="user"` has to be set once for
  * the whole tree. It stills only motion-v's shorthands (`x`, `y`, `scale`) and
  * layout animation; the presets in `@magermoney/ui` animate a `transform`
  * string it lets through, so they answer the setting themselves.
  */
-import { computed, inject } from 'vue';
-import StorageError from './StorageError.vue';
+import { computed, inject, watch } from 'vue';
+import LockScreen from './LockScreen.vue';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
-import { Toaster } from '@magermoney/ui';
+import { ConfigProvider, Toaster } from '@magermoney/ui';
 import { useDocumentTitle } from '@/shared/layout/document-title';
 import { providePageBar } from '@/shared/layout/page-bar';
 import { useScreenFocus } from '@/shared/layout/screen-focus';
@@ -29,6 +36,7 @@ import { usePrivacy } from '@/shared/privacy';
 import { useTheme } from '@/app/theme';
 import AccountApp from '@/app/AccountApp.vue';
 import { SHOWN_ACCOUNT_KEY } from '@/app/follow-session';
+import { usePrivateLayer } from '@/app/private-layer';
 
 /*
  * Asked for its effect, not its value: `useTheme` is what applies the stored
@@ -43,12 +51,28 @@ const privacy = usePrivacy();
 const shown = inject(SHOWN_ACCOUNT_KEY, null);
 if (!shown) throw new Error('No shown account provided. Did startRouting run?');
 
+const bare = computed(() => Boolean(route.meta.public));
+/** Sign-in and the auth callback hold nothing of an account, and stay in reach. */
+const closed = computed(() => !bare.value && privacy.closed.value);
+
 /*
  * Focus follows the person to each new screen, the bare ones included: here,
  * because this view outlives every screen and mounts after the first
  * navigation has settled, so a cold start is left to the browser.
  */
-useScreenFocus();
+const { arrive } = useScreenFocus({ withheld: () => closed.value });
+
+/** A check was needed since the screen closed, so the focus was on the lock screen. */
+let asked = false;
+watch(
+  () => closed.value && privacy.locked.value && privacy.enabled.value,
+  (locked) => {
+    if (locked) asked = true;
+    else if (!closed.value) asked = false;
+  },
+  { immediate: true },
+);
+const layer = usePrivateLayer(closed, () => asked, arrive);
 
 /*
  * The bar's places are opened here, above both layouts, so the tab's title can
@@ -56,37 +80,47 @@ useScreenFocus();
  * shell renders these same places instead of opening its own.
  */
 const bar = providePageBar();
-/* An account's name is the person's own text. Hidden, the tab is called by its route. */
-useDocumentTitle(() =>
-  privacy.locked.value || privacy.hidden.value ? null : (bar.name.value ?? bar.title.value),
+/*
+ * An account's name is the person's own text. Hidden, the tab is called by its
+ * route, and with a PIN always: the browser keeps titles in its history, and the
+ * menu of its Back button shows them over a closed screen.
+ */
+useDocumentTitle(
+  () =>
+    privacy.locked.value || privacy.enabled.value || privacy.hidden.value
+      ? null
+      : (bar.name.value ?? bar.title.value),
+  closed,
 );
-
-const bare = computed(() => Boolean(route.meta.public));
 </script>
 
 <template>
   <MotionConfig reduced-motion="user">
-    <main
-      v-if="bare"
-      class="mx-auto min-h-dvh w-full max-w-3xl bg-background px-4 text-foreground md:px-6"
-    >
-      <UpdateNotice />
-      <RouterView />
-    </main>
-    <StorageError
-      v-else-if="privacy.locked.value && privacy.failed.value"
-      :retry-privacy="privacy.resume"
-    />
-    <AccountApp v-else-if="shown" :key="shown" />
-    <!--
-      Toasts come down from the top, clear of the header: the bottom of a phone
-      belongs to the navigation pill and the thumb, and a message that lands
-      there covers the way out of the screen it is complaining about.
-    -->
-    <Toaster
-      position="top-center"
-      :offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
-      :mobile-offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
-    />
+    <ConfigProvider :teleport-to="layer">
+      <main
+        v-if="bare"
+        class="mx-auto min-h-dvh w-full max-w-3xl bg-background px-4 text-foreground md:px-6"
+      >
+        <UpdateNotice />
+        <RouterView />
+      </main>
+      <KeepAlive v-else-if="shown" :key="shown">
+        <AccountApp v-if="!closed" />
+      </KeepAlive>
+      <LockScreen v-if="closed" />
+      <!--
+        Toasts come down from the top, clear of the header: the bottom of a phone
+        belongs to the navigation pill and the thumb, and a message that lands
+        there covers the way out of the screen it is complaining about.
+        Mounted at all times, or a message raised behind the lock would be lost.
+      -->
+      <Teleport :to="layer">
+        <Toaster
+          position="top-center"
+          :offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
+          :mobile-offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
+        />
+      </Teleport>
+    </ConfigProvider>
   </MotionConfig>
 </template>

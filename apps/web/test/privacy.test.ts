@@ -345,6 +345,69 @@ describe('a tab’s grant', () => {
     },
   );
 
+  it.each(['without a PIN', 'with one'])(
+    'asks a device that did not answer again by the clock, %s, and hears of a lock it missed',
+    async (how) => {
+      const { tab, rows, storage } = device();
+      if (how === 'with one') rows.set(alice.owner, enrolled);
+      const a = tab();
+      await a.setSession(alice);
+      if (how === 'with one') await a.unlock(valid);
+      // A peer changes the lock while this tab is frozen: its signal is lost.
+      rows.set(alice.owner, { ...enrolled, revision: 2 });
+      vi.mocked(storage.get).mockRejectedValue(new Error('blocked'));
+      await a.resume();
+      expect([a.failed.value, a.closed.value]).toEqual([true, how === 'with one']);
+      const reads = vi.mocked(storage.get).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(vi.mocked(storage.get).mock.calls.length).toBeGreaterThan(reads);
+      vi.mocked(storage.get).mockImplementation(async (key) => rows.get(key));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect([a.failed.value, a.closed.value, a.enabled.value]).toEqual([false, true, true]);
+
+      const settled = vi.mocked(storage.get).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(storage.get).toHaveBeenCalledTimes(settled);
+    },
+  );
+
+  it('leaves the device alone in the background, after sign-out and once the record is known to be damaged', async () => {
+    const { tab, rows, storage } = device();
+    const a = tab();
+    await a.setSession(alice);
+    const quiet = async () => {
+      const reads = vi.mocked(storage.get).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(storage.get).toHaveBeenCalledTimes(reads);
+    };
+    vi.mocked(storage.get).mockRejectedValue(new Error('blocked'));
+    await a.resume();
+    a.background();
+    await quiet();
+    await a.resume();
+    await a.setSession(null);
+    await quiet();
+    vi.mocked(storage.get).mockImplementation(async (key) => rows.get(key));
+    rows.set(alice.owner, { owner: alice.owner, version: 1, binding: 'broken' });
+    await a.setSession(alice);
+    expect(a.failed.value).toBe(true);
+    await quiet();
+  });
+
+  it('leaves a window that stayed on screen open while it is read, but not for longer than one read may take', async () => {
+    const { a, storage } = await lockedDevice();
+    vi.mocked(storage.get).mockReturnValue(new Promise(() => {}));
+    for (let i = 0; i < 4; i++) {
+      void a.resume();
+      expect(a.closed.value).toBe(false);
+      await vi.advanceTimersByTimeAsync(999);
+    }
+    // Focus that keeps coming back does not buy the unread lock more time.
+    void a.resume();
+    await vi.advanceTimersByTimeAsync(4);
+    expect(a.closed.value).toBe(true);
+  });
+
   it('offers retry after a stuck first read and ignores its eventual answer', async () => {
     const { storage, tab } = device();
     const first = Promise.withResolvers<unknown>();
@@ -452,6 +515,42 @@ describe('a tab’s grant', () => {
     vi.setSystemTime(Date.now() + 60_000);
     await a.resume();
     expect(a.locked.value).toBe(true);
+  });
+
+  // Sleep stops the monotonic clock, so a timer set before it is still far from done.
+  it.each([
+    ['forward', 300_000],
+    ['back', -3_600_000],
+  ])('closes a window that stayed on screen once the clock jumps %s', async (_, jump) => {
+    const { a } = await lockedDevice();
+    vi.advanceTimersByTime(10_000);
+    expect(a.closed.value).toBe(false);
+    vi.setSystemTime(Date.now() + jump);
+    vi.advanceTimersByTime(2000);
+    expect(a.closed.value).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('counts the time asleep and the time awake as one', async () => {
+    const { a } = await lockedDevice();
+    vi.setSystemTime(Date.now() + 290_000);
+    vi.advanceTimersByTime(9999);
+    expect(a.closed.value).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(a.closed.value).toBe(true);
+  });
+
+  it('watches the clock only over an open PIN on screen', async () => {
+    const plain = device().tab();
+    await plain.setSession(alice);
+    expect(vi.getTimerCount()).toBe(0);
+    const { a } = await lockedDevice();
+    expect(vi.getTimerCount()).toBe(1);
+    a.background();
+    const wakes = vi.spyOn(globalThis, 'setTimeout');
+    vi.advanceTimersByTime(59_999);
+    expect(wakes).not.toHaveBeenCalled();
+    wakes.mockRestore();
   });
 
   it('commits revocation before telling peers, drops temporary reveals and catches missed locks', async () => {

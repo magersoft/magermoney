@@ -13,6 +13,9 @@
  * lands on its heading (`screen-focus.ts`), and the title is in place by then;
  * announcing the title as well would say the name twice.
  *
+ * While the device lock is shut the tab carries the app's name alone: a screen's
+ * own name can be an account's.
+ *
  * Called once, from the composition root: one writer, or the tab says whatever
  * the last of several wrote.
  */
@@ -28,13 +31,16 @@ declare module 'vue-router' {
 }
 
 /** Keeps `document.title` on the screen the person is on, in the language they read. */
-export function useDocumentTitle(claimed: MaybeRefOrGetter<string | null>): void {
+export function useDocumentTitle(
+  claimed: MaybeRefOrGetter<string | null>,
+  withheld: MaybeRefOrGetter<boolean> = false,
+): void {
   const route = useRoute();
   const { t } = useI18n();
 
   watchEffect(() => {
     const key = route.meta.title;
-    const screen = toValue(claimed) ?? (key ? t(key) : null);
+    const screen = toValue(withheld) ? null : (toValue(claimed) ?? (key ? t(key) : null));
     const app = t('app.name');
     document.title = screen ? t('app.tabTitle', { screen, app }) : app;
   });

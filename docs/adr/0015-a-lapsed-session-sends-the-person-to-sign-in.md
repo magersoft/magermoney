@@ -103,3 +103,6 @@ the provider. A fresh sign-in accepted by the provider survives a fast clock.
 - `useIsMutating` misses a cleared cache (`MutationCache.clear` announces each
   removal before it empties itself), so the count is taken once the cache has
   settled (`useParkedWrites`).
+- The app is unmounted before the navigation, not with it (ADR 0024). A
+  form's own "leave without saving?" went with it: with nobody signed in there is
+  nobody to answer, and it used to be able to hold the person on the screen.
