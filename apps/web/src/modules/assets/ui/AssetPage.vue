@@ -188,7 +188,7 @@ async function dropValuation() {
         {{ sincePurchase }}
       </p>
 
-      <div class="flex gap-3">
+      <div class="flex flex-wrap gap-3">
         <Button
           class="min-h-11 rounded-xl px-4"
           data-testid="asset-revalue-open"
@@ -227,11 +227,11 @@ async function dropValuation() {
 
         <RowGroup v-else :aria-label="t('assets.journal')">
           <li v-for="v in journal.valuations.value" :key="v.id" class="min-w-0">
-            <div class="flex min-h-11 items-center justify-between gap-3 px-4 py-3">
-              <span class="text-muted-foreground text-sm">
+            <div class="flex min-h-11 flex-wrap items-center gap-x-3 px-4 py-3">
+              <span class="text-muted-foreground flex-[1_1_5rem] text-sm">
                 {{ formatDay(v.valuedOn, uiLocale) }}
               </span>
-              <div class="flex shrink-0 items-center gap-2">
+              <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-x-2">
                 <AmountLockup
                   :amount="v.value"
                   :code="asset.value?.currency.code ?? ''"

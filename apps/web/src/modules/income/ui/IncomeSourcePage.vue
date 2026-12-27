@@ -179,7 +179,7 @@ async function del() {
       <Button
         v-if="isCurrent"
         variant="outline"
-        class="min-h-9 pointer-coarse:min-h-11"
+        class="h-auto min-h-9 max-w-full whitespace-normal pointer-coarse:min-h-11"
         :disabled="ending"
         data-testid="source-end"
         @click="end"
