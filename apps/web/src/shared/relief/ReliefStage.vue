@@ -266,11 +266,13 @@ const limitY = computed(() => ground.value - shown.value.limit * box.value.perUn
 const depthY = computed(() => ground.value + shown.value.depth * box.value.perUnit);
 const marks = computed(() => {
   let end = -Infinity;
+  // As wide as the longest label at this size of text, so two never run into each other.
+  const room = (44 / 14) * line.value;
   return props.ticks.flatMap(({ month, label }) => {
     const slot = slots.value[month];
     if (!slot) return [];
     const x = slot.x - slot.half;
-    if (x < end + 44 || x > width.value - 30) return [];
+    if (x < end + room || x > width.value - 30) return [];
     end = x;
     return [{ x, label }];
   });

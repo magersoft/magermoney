@@ -151,11 +151,20 @@ export function lockupLabel(parts: AmountLockupParts): string {
 /**
  * How wide the lockup sets, in em of its own size, erring on the wide side: a
  * figure of Golos Text is 0.6 em, a grouping space a quarter, and the fraction
- * is all of it at 0.6. What `HeroAmount` fits a figure to its screen by.
+ * is all of it at 0.6; a code, before or after, is small capitals. What `HeroAmount` fits a figure to its screen by.
  */
 export function amountEms(parts: AmountLockupParts): number {
   const width = (text: string) =>
     [...text].reduce((sum, c) => sum + (/\d/.test(c) ? 0.6 : /[.,\s]/.test(c) ? 0.27 : 0.68), 0);
-  const lead = parts.lead.kind === 'code' ? parts.lead.text.length * 0.42 : width(parts.lead.text);
-  return width(parts.sign) + lead + 0.15 + width(parts.integer) + 0.6 * width(parts.fraction ?? '');
+  const code = (text: string) => text.length * 0.42;
+  const lead = parts.lead.kind === 'code' ? code(parts.lead.text) : width(parts.lead.text);
+  const trail = parts.code ? 0.15 + code(parts.code) : 0;
+  return (
+    width(parts.sign) +
+    lead +
+    0.15 +
+    width(parts.integer) +
+    0.6 * width(parts.fraction ?? '') +
+    trail
+  );
 }

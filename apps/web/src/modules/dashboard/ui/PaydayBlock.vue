@@ -28,7 +28,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
     </dt>
     <dd data-testid="dash-per-day" class="flex flex-wrap items-baseline gap-x-1.5">
       <AmountLockup
-        class="text-xl"
+        class="text-[min(var(--text-xl),11vw)]"
         :amount="perDay.toString()"
         :code="perDay.currency.code"
         :scale="perDay.currency.scale"

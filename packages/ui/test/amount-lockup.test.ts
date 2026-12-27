@@ -209,3 +209,12 @@ describe('HeroAmount', () => {
     expect(w.get('.sr-only').text()).toBe('$39,396.37');
   });
 });
+
+describe('amountEms', () => {
+  it('counts the code that follows an amount whose symbol is not enough', () => {
+    const tenge = formatAmountLockup('420000', { code: 'KZT', scale: 2, locale: 'ru' });
+
+    expect(tenge.code).toBe('KZT');
+    expect(amountEms(tenge) - amountEms({ ...tenge, code: null })).toBeGreaterThan(1.2);
+  });
+});

@@ -275,8 +275,12 @@ const dot = (code: string | null) => {
           :aria-expanded="opened"
           data-testid="history-currencies"
         >
-          <span class="font-medium">{{ t('dashboard.capital.byCurrencies') }}</span>
-          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 text-muted-foreground">
+          <span
+            class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 whitespace-nowrap text-muted-foreground"
+          >
+            <span class="font-medium text-foreground">{{
+              t('dashboard.capital.byCurrencies')
+            }}</span>
             <span v-for="h in held.slice(0, 2)" :key="h.code" class="flex items-center gap-1.5">
               <span aria-hidden="true" class="size-2.5 rounded-[3px]" :style="dot(h.code)" />
               {{ h.code }}

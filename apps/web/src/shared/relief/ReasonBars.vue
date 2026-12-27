@@ -68,7 +68,7 @@ const reach = (at: number) => (out.value ? Math.max(-1, Math.min(1, at)) / 2 : 0
     </dl>
     <div
       aria-hidden="true"
-      class="grid grid-cols-3 text-xs leading-none text-muted-foreground tabular-nums"
+      class="grid grid-cols-[1fr_auto_1fr] text-[min(var(--text-xs),5.5vw)] leading-none whitespace-nowrap text-muted-foreground tabular-nums"
     >
       <template v-if="!masked">
         <span>{{ scale.less }}</span>

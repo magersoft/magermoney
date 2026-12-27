@@ -110,7 +110,7 @@ const linkAttrs = computed(() => {
         :locale="props.locale"
         :show-code="props.showCode"
         :variant="props.variant"
-        class="text-sm"
+        class="text-[min(var(--text-sm),7vw)]"
       />
       <span
         v-if="props.time"
