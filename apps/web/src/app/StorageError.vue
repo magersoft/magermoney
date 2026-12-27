@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { RouteError } from '@magermoney/ui';
+import { Button } from '@magermoney/ui';
 import { useTheme } from './theme';
 
 useTheme();
@@ -11,10 +11,15 @@ const retry = () => window.location.reload();
 
 <template>
   <main class="mx-auto max-w-sm px-4 py-10">
-    <RouteError
-      :title="t('storageUnavailable')"
-      :action-label="t('readState.retry')"
-      @retry="retry"
-    />
+    <div role="alert" class="space-y-3">
+      <h1 class="text-xl font-semibold">
+        {{ t('storageUnavailable.title') }}
+      </h1>
+      <p>{{ t('storageUnavailable.status') }}</p>
+      <p>{{ t('storageUnavailable.help') }}</p>
+    </div>
+    <Button type="button" class="mt-5 min-h-11" @click="retry">
+      {{ t('readState.retry') }}
+    </Button>
   </main>
 </template>

@@ -25,7 +25,11 @@
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
   },
-  "storageUnavailable": "Could not read the data on this device. New entries cannot be saved offline.",
+  "storageUnavailable": {
+    "title": "Could not read the data on this device",
+    "status": "Your data is safe on the server. New entries cannot be saved offline.",
+    "help": "Close the other app windows and try again. If that doesn’t help, restart your phone or browser."
+  },
   "update": {
     "available": "A new version is available",
     "action": "Update",
