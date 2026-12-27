@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { oldestRate } from '../src/modules/dashboard/application/oldest-rate.js';
+import { oldestRate } from '../src/modules/rates/application/oldest-rate.js';
 
 const rows = [
   { base: 'BTC', date: '2026-12-27' },

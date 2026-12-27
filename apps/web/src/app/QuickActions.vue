@@ -24,9 +24,13 @@ const { t } = useI18n();
 const route = useRoute();
 /** The sheet's open state belongs to whoever put the trigger on screen. */
 const menu = defineModel<boolean>('open', { default: false });
-/** The desktop "+" belongs to the two screens about money on hand: the dashboard and the accounts list. */
-const FAB_PATHS = ['/', '/accounts'];
-const showFab = computed(() => FAB_PATHS.includes(route.path));
+/**
+ * The desktop "+" belongs to the screens about money on hand: the dashboard and
+ * the accounts. An account is chosen in its list, on the same screen, so the
+ * button stays; the forms of an account are screens of their own.
+ */
+const FAB_PATHS = /^\/(accounts(\/(?!new$)[^/]+)?)?$/;
+const showFab = computed(() => FAB_PATHS.test(route.path));
 </script>
 
 <template>

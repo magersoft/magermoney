@@ -20,7 +20,7 @@ import {
   provide,
   shallowRef,
   toValue,
-  watchEffect,
+  watch,
   type Component,
   type InjectionKey,
   type MaybeRefOrGetter,
@@ -105,10 +105,15 @@ function claim<T>(
 
   const slot = pick(bar);
   let mine: T | null = null;
-  watchEffect(() => {
-    mine = toValue(source);
-    slot.value = mine;
-  });
+  watch(
+    () => toValue(source),
+    (next) => {
+      /* Nothing to say is said about its own words only: another part of the screen may hold the place. */
+      if (next !== null || slot.value === mine) slot.value = next;
+      mine = next;
+    },
+    { immediate: true },
+  );
   onScopeDispose(() => {
     if (slot.value === mine) slot.value = null;
   });
@@ -133,11 +138,12 @@ export const fitsBar = (name: string): boolean => name.length <= BAR_LETTERS;
  * («Счёт»), and it keeps that word when the name is too long for it. So the bar
  * is as high before the name as after it and nothing under it moves. A long
  * name is the screen's to write, whole: its heading is
- * `fitsBar(name) && 'sr-only md:not-sr-only'`.
+ * `fitsBar(name) && 'sr-only md:not-sr-only'`. Both are `null` while the record
+ * stands beside the list that names the screen.
  */
 export function useRecordTitle(
   name: MaybeRefOrGetter<string | null | undefined>,
-  kind: MaybeRefOrGetter<string>,
+  kind: MaybeRefOrGetter<string | null>,
 ): void {
   usePageTitle(() => {
     const known = toValue(name);
