@@ -8,6 +8,7 @@ import {
   DonutChart,
   formatAmountLockup,
   MoneyInput,
+  NoteRow,
   PercentInput,
   plainAmount,
   ProgressRule,
@@ -146,6 +147,13 @@ describe('what hides itself', () => {
   );
 });
 
+it('leaves the progress of steps, which counts no money', () => {
+  const rule = (counts: boolean) =>
+    mount(ProgressRule, { props: { value: 2, max: 5, label: 'Step 2 of 5', counts } });
+  expect(rule(true).get('[role="progressbar"]').attributes('aria-valuenow')).toBe('40');
+  expect(rule(false).find('[role="progressbar"]').exists()).toBe(false);
+});
+
 describe('a field', () => {
   const Form = defineComponent({
     props: { percent: Boolean },
@@ -222,6 +230,64 @@ describe('a field', () => {
   });
 });
 
+describe('a note', () => {
+  const text = ref('');
+  const Note = defineComponent(
+    () => () =>
+      h(NoteRow, {
+        label: 'Note',
+        modelValue: text.value,
+        'onUpdate:modelValue': (v: string) => (text.value = v),
+        maxlength: 40,
+      }),
+  );
+
+  it('keeps its label and place, and gives the draft back with the focus', async () => {
+    hidden.value = false;
+    text.value = '';
+    const w = mount(Note, { attachTo: document.body });
+    const typed = w.get('input');
+    expect(typed.attributes('maxlength')).toBe('40');
+    await typed.setValue(`owed ${A}`);
+    typed.element.focus();
+
+    hidden.value = true;
+    await flushPromises();
+    expect(leaks(document, [A])).toEqual([]);
+    const stand = w.get('button');
+    expect(document.activeElement).toBe(stand.element);
+    expect(w.get(`label[for="${stand.attributes('id')}"]`).text()).toBe('Note');
+    await stand.trigger('click');
+    expect(ask).toHaveBeenCalledOnce();
+
+    hidden.value = false;
+    await flushPromises();
+    expect(w.get('input').element.value).toBe(`owed ${A}`);
+    expect(document.activeElement).toBe(w.get('input').element);
+  });
+
+  it('takes the focus back from the question once it is answered', async () => {
+    text.value = '';
+    const w = mount(Note, { attachTo: document.body });
+    await w.get('button').trigger('click');
+    // The question took the focus and is gone with it.
+    (document.activeElement as HTMLElement).blur();
+    hidden.value = false;
+    ask.mock.calls[0]![0]!();
+    await flushPromises();
+    expect(document.activeElement).toBe(w.get('input').element);
+  });
+
+  it('looks the same with a note and without one', () => {
+    const pages = ['', `owed ${A}`].map((note) => {
+      text.value = note;
+      const w = mount(Note);
+      return w.html().replace(/v-\d+/g, 'id');
+    });
+    expect(pages[0]).toBe(pages[1]);
+  });
+});
+
 describe('a financial action', () => {
   it('asks to show the amounts instead of going through', () => {
     const then = () => {};
@@ -262,5 +328,83 @@ describe('a financial action', () => {
     expect(leaks(document, [A])).not.toEqual([]);
     save();
     expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it('hands the focus from a quick amount to the amount when both are hidden', async () => {
+    hidden.value = false;
+    mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount: A,
+        amountLabel: 'Sum',
+        code: 'USD',
+        quickAmounts: [B],
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+      },
+    });
+    await flushPromises();
+    document.querySelector<HTMLElement>('[data-slot="quick-amount"]')!.focus();
+    hidden.value = true;
+    await flushPromises();
+    const amount = document.querySelector('[data-slot="quick-action-amount"]')!;
+    expect(amount.contains(document.activeElement)).toBe(true);
+  });
+
+  // Off because the amount is missing, zero or badly written: that says something about it.
+  it('has a sheet button that is on whatever the sheet holds', async () => {
+    const w = mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount: '',
+        amountLabel: 'Sum',
+        code: 'USD',
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+        confirmDisabled: true,
+      },
+    });
+    await flushPromises();
+    const save = document.querySelector<HTMLButtonElement>('[data-slot="quick-action-confirm"]')!;
+    expect(save.disabled).toBe(false);
+    save.click();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(w.emitted('confirm')).toBeUndefined();
+    hidden.value = false;
+    await flushPromises();
+    expect(save.disabled).toBe(true);
+  });
+
+  it('does not tell by the button of the sheet that the draft cannot be read', async () => {
+    hidden.value = false;
+    mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount: '5',
+        amountLabel: 'Sum',
+        code: 'USD',
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+      },
+    });
+    await flushPromises();
+    const field = document.querySelector<HTMLInputElement>('[data-slot="money-input"]')!;
+    field.value = '1,2,3';
+    field.dispatchEvent(new Event('input'));
+    await flushPromises();
+    const save = () =>
+      document.querySelector<HTMLButtonElement>('[data-slot="quick-action-confirm"]')!;
+    expect(save().disabled).toBe(true);
+    hidden.value = true;
+    await flushPromises();
+    expect(save().disabled).toBe(false);
+    save().click();
+    expect(ask).toHaveBeenCalledOnce();
   });
 });

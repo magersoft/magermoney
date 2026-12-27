@@ -89,7 +89,7 @@ async function onPick(code: string | string[]) {
   try {
     await connect(code);
   } catch (e) {
-    toast(t(errorKeyFor(e, 'currencies.addFailed')));
+    toast(() => t(errorKeyFor(e, 'currencies.addFailed')));
   }
 }
 
@@ -146,7 +146,7 @@ async function applySwitch(next: SwitchList | null) {
     // Kept on the device until there is a connection: the list shows it already.
     if ((await update(next)) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
   } catch (e) {
-    toast(t(errorKeyFor(e, 'currencies.switchFailed')));
+    toast(() => t(errorKeyFor(e, 'currencies.switchFailed')));
   }
 }
 

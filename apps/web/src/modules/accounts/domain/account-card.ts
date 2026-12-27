@@ -7,11 +7,12 @@
  * as a pure function: what the card is painted in, what its foot says, and
  * which scheme mark it carries.
  *
- * The full card number is not among the inputs, because it is not among the
- * things this app stores. Four digits are the whole of what a card is known by
- * here, and they are never written anywhere but this screen.
+ * The full card number is not among the things this app stores. Four digits are
+ * the whole of what a card is known by here. An account from before the form
+ * refused more may hold one in a field of free text; its last four are shown.
  */
 import type { AccountDto } from '@magermoney/contracts';
+import { maskCardNumber } from '@magermoney/domain';
 import type { AccountCardItem } from '@magermoney/ui';
 
 export interface CardLabels {
@@ -64,7 +65,7 @@ export function toCardItem(
     pinnedLabel: labels.pinned,
     colorway: dto.colorway,
     isCard,
-    network: dto.cardNetwork,
+    network: dto.cardNetwork && maskCardNumber(dto.cardNetwork),
     last4: dto.cardLast4,
     expires: cardExpiry(dto.cardExpires),
     reference: isCard ? null : accountReference(dto),

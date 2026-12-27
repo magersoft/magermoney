@@ -7,6 +7,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import CurrenciesPage from '../src/modules/currencies/ui/CurrenciesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
+import { said as told } from './fixtures/toasts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -422,7 +423,7 @@ describe('CurrenciesPage, the display switch', () => {
     );
     await flushPromises();
     await w.get('[data-testid="switch-toggle-EUR"]').setValue(true);
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(en.currencies.switchFailed));
+    await vi.waitFor(() => expect(told(toast)).toContain(en.currencies.switchFailed));
     const tick = w.get<HTMLInputElement>('[data-testid="switch-toggle-EUR"]');
     expect(tick.element.checked).toBe(false);
     expect(w.find('[data-testid="currency-row-EUR"]').exists()).toBe(true);
@@ -496,7 +497,7 @@ describe('CurrenciesPage, the display switch', () => {
 
       document.querySelector<HTMLElement>('[data-testid="currency-option-COP"]')!.click();
 
-      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      await vi.waitFor(() => expect(told(toast)).toContain(notSaved), { timeout: 3000 });
       expect(w.find('[data-testid="currency-row-COP"]').exists()).toBe(false);
       w.unmount();
     }, 10000);

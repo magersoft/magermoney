@@ -11,7 +11,7 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatOwnMoney } from '@/shared/money/format';
+import { formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { Decimal, Money, netMonthly } from '@magermoney/domain';
 import {
   DayOfMonthPicker,
@@ -20,6 +20,7 @@ import {
   QuickActionSheet,
   SelectRow,
   Switch,
+  amountsHidden,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -133,7 +134,11 @@ const net = computed(() => {
     commissionRate: new Decimal(form.commissionRate),
   });
 });
-const netText = computed(() => (net.value ? formatOwnMoney(net.value, amountLocale.value) : '—'));
+/* Hidden, an empty gross reads like any other: that there is none is an amount too. */
+const netText = computed(() => {
+  if (amountsHidden()) return formatMoney('0', form.currency, amountLocale.value);
+  return net.value ? formatOwnMoney(net.value, amountLocale.value) : '—';
+});
 
 const showErrors = ref(false);
 const nameError = computed(() =>
@@ -166,7 +171,7 @@ async function submit() {
     emit('saved', saved.id);
   } catch (e) {
     /* The sheet stays open: a failed save must leave what was typed where it is. */
-    toast(t(errorKeyFor(e, 'income.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'income.form.saveFailed')));
   }
 }
 </script>

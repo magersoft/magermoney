@@ -18,6 +18,8 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  amountsHidden,
+  revealFirst,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -52,6 +54,7 @@ const hasAmount = computed(() => form.value !== '' && new Decimal(form.value).gt
 const invalid = computed(() => draftInvalid.value || (submitted.value && !hasAmount.value));
 
 async function submit() {
+  if (!revealFirst()) return;
   submitted.value = true;
   if (invalid.value || isPending.value) return;
   try {
@@ -59,7 +62,7 @@ async function submit() {
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 </script>
@@ -80,11 +83,11 @@ async function submit() {
             :scale="scale"
             :locale="uiLocale"
             data-testid="valuation-value"
-            :aria-invalid="invalid"
+            :aria-invalid="invalid && !amountsHidden()"
             class="min-h-11"
             @invalid-change="draftInvalid = $event"
           />
-          <span v-if="invalid" class="text-destructive text-xs">
+          <span v-if="invalid && !amountsHidden()" class="text-destructive text-xs">
             {{ draftInvalid ? t('money.checkAmount', { scale }) : t('assets.worthPositive') }}
           </span>
         </label>

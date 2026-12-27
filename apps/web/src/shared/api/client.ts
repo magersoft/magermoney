@@ -133,6 +133,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** The field of the request the refusal is about, when it is about one. */
+    readonly field?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -178,7 +180,7 @@ export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promis
   if (!res.ok) {
     const parsed = ErrorDtoSchema.safeParse(body);
     throw parsed.success
-      ? new ApiError(res.status, parsed.data.code, parsed.data.message)
+      ? new ApiError(res.status, parsed.data.code, parsed.data.message, parsed.data.field)
       : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
   }
 

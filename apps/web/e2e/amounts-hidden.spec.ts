@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures/local';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
 
 /**
@@ -20,13 +20,22 @@ const watch = (page: Page) =>
     const spoken = ['aria-label', 'aria-valuetext', 'aria-description', 'title', 'alt', 'value'];
     const look = () => {
       if (seen.amountSeen) return;
-      const text = [document.title, document.body?.textContent ?? ''];
+      const text = [document.title];
+      // One line for each block: a sign that ends one row does not stand before the next.
+      const lines = new Map<Element | null, string>();
+      const nodes = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+      while (nodes.nextNode()) {
+        const node = nodes.currentNode as Text;
+        const block = node.parentElement!.closest('li, button, p, div, label, option, body');
+        lines.set(block, (lines.get(block) ?? '') + node.data);
+      }
+      text.push(...lines.values());
       for (const el of document.querySelectorAll(spoken.map((a) => `[${a}]`).join()))
         text.push(...spoken.map((a) => el.getAttribute(a) ?? ''));
       for (const el of document.querySelectorAll('input, textarea'))
         text.push((el as HTMLInputElement).value);
-      // The known one, however it is printed, and anything a currency sign stands before.
-      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d/.test(t));
+      // The known one, however it is printed, and any number next to a currency sign.
+      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽]/.test(t));
     };
     new MutationObserver(look).observe(document, {
       subtree: true,
@@ -98,21 +107,100 @@ async function closeMonths(userId: string, accountId: string) {
       ].map(([base, value]) => ({ snapshot_id: id, user_id: userId, base, value_in_usd: value })),
     ),
   );
-  return first(1).slice(0, 7);
+  return { month: first(1).slice(0, 7), id: months[1]!.id };
 }
 
-test('a cold start never shows an amount that was hidden before it', async ({ page, person }) => {
-  const account = await person.createAccount('Hidden amounts account');
-  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
-  const month = await closeMonths(person.id, account.id);
-  const row = page.getByRole('link', { name: account.name });
+/** A second account and money moved to it, with the amount in the note as well. */
+async function moveMoney(
+  api: (method: string, path: string, body?: unknown) => Promise<Response>,
+  fromAccountId: string,
+) {
+  const { id: toAccountId } = await (
+    await api('POST', '/accounts', {
+      name: 'Second pocket',
+      bank: 'PWA test provider',
+      country: 'PT',
+      currency: 'USD',
+      kind: 'cash',
+      note: `Держать ${AMOUNT}`,
+      openingBalance: { amount: '1' },
+    })
+  ).json();
+  const moved = await api('POST', '/transfers', {
+    fromAccountId,
+    toAccountId,
+    amountSent: '7.34',
+    note: `Было ${AMOUNT}`,
+  });
+  return { toAccountId: toAccountId as string, id: (await moved.json()).id as string };
+}
+
+/** One of each thing the Plan is made of, every one of them with the amount in it. */
+async function makePlan(person: Person) {
+  const add = async (path: string, body: object) =>
+    ((await (await person.api('POST', path, body)).json()) as { id: string }).id;
+  const since = { currency: 'USD', activeFrom: '2026-01-01' };
+  const source = await add('/income-sources', {
+    ...since,
+    name: 'Hidden source',
+    grossAmount: '734.29',
+    payDays: [10],
+  });
+  await add('/inflows', {
+    incomeSourceId: source,
+    amount: '734.29',
+    currency: 'USD',
+    receivedOn: '2026-01-10',
+    note: `Пришло ${AMOUNT}`,
+  });
+  const expense = await add('/expenses', {
+    ...since,
+    name: 'Hidden expense',
+    categoryName: 'Hidden category',
+    amount: '734.29',
+    period: 'monthly',
+    isEssential: true,
+  });
+  const budget = await add('/budgets', { ...since, name: 'Hidden budget', monthlyLimit: '734.29' });
+  return { source, expense, budget };
+}
+
+/** A goal the account pays for, and a thing that was bought for more than it is worth. */
+async function makeSavings(person: Person, accountId: string) {
+  const add = async (path: string, body: object) =>
+    ((await (await person.api('POST', path, body)).json()) as { id: string }).id;
+  const goal = await add('/goals', {
+    name: 'Hidden goal',
+    targetAmount: '1734.5',
+    currency: 'USD',
+    targetDate: '2030-05-01',
+  });
+  await person.api('PATCH', `/accounts/${accountId}`, { goalId: goal });
+  const asset = await add('/assets', {
+    name: 'Hidden asset',
+    currency: 'USD',
+    countsInTotal: true,
+    acquiredOn: '2024-03-02',
+    purchasePrice: '2734.5',
+  });
+  await add(`/assets/${asset}/valuations`, { value: '734.29', valuedOn: '2026-01-10' });
+  return { goal, asset };
+}
+
+interface Screen {
+  path: string;
+  /** Where the amount is. */
+  holds: Locator;
+  relief?: boolean;
+  /** A sum inside a line of text is only the mask; a figure of its own says it in words too. */
+  plain?: boolean;
+  /** The attribute of its button that says it, where no text does. */
+  said?: string;
+}
+
+/** Opens each screen cold, first with the amounts shown and then hidden, and watches every frame of it. */
+async function walk(page: Page, person: Person, screens: Screen[]) {
   const stage = page.locator('[data-slot="relief-stage"]');
-  const screens = [
-    { path: '/accounts', holds: row },
-    { path: '/', holds: page.getByTestId('capital-total'), relief: true },
-    { path: `/accounts/${account.id}`, holds: page.getByTestId('account-card'), relief: true },
-    { path: `/results/${month}`, holds: page.getByTestId('month-change'), relief: true },
-  ];
   await watch(page);
   await page.goto('/sign-in');
   await person.openSession(page);
@@ -120,21 +208,18 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
   // The watcher does see the amounts of each screen while they are shown, or the rest proves nothing.
   for (const { path, holds, relief } of screens) {
     await page.goto(path);
-    await expect(holds).toContainText(/\d/);
+    await expect(holds).toBeVisible();
     if (relief) await expect(stage).not.toHaveAttribute('data-masked');
-    await expect.poll(() => amountSeen(page)).toBe(true);
+    await expect.poll(() => amountSeen(page), path).toBe(true);
   }
 
-  await page.goto('/settings');
-  const setting = page.getByTestId('settings-hide-amounts');
-  await setting.focus();
-  await page.keyboard.press('Space');
-  await expect(setting).toBeChecked();
-  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  await hideInSettings(page);
 
-  for (const { path, holds, relief } of screens) {
+  for (const { path, holds, relief, plain, said } of screens) {
     await page.goto(path);
-    await expect(holds).toContainText('Сумма скрыта');
+    if (said) await expect(holds.getByRole('button').first()).toHaveAttribute(said, /Сумма скрыта/);
+    else await expect(holds).toContainText('••••');
+    if (!plain && !said) await expect(holds).toContainText('Сумма скрыта');
     if (relief) {
       await expect(stage).toHaveAttribute('data-masked', 'true');
       await expect(stage.locator('input')).toHaveCount(0);
@@ -145,6 +230,248 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
     await page.waitForLoadState('networkidle');
     expect(await amountSeen(page), path).toBe(false);
   }
+}
+
+async function hideInSettings(page: Page) {
+  await page.goto('/settings');
+  const setting = page.getByTestId('settings-hide-amounts');
+  await setting.focus();
+  await page.keyboard.press('Space');
+  await expect(setting).toBeChecked();
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+}
+
+test('a cold start never shows an amount that was hidden before it', async ({ page, person }) => {
+  const account = await person.createAccount('Hidden amounts account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const { month } = await closeMonths(person.id, account.id);
+  const transfer = await moveMoney(person.api, account.id);
+  await walk(page, person, [
+    { path: '/accounts', holds: page.getByRole('link', { name: account.name }) },
+    { path: '/', holds: page.getByTestId('capital-total'), relief: true },
+    { path: `/accounts/${account.id}`, holds: page.getByTestId('account-card'), relief: true },
+    { path: `/results/${month}`, holds: page.getByTestId('month-change'), relief: true },
+    { path: '/transfers', holds: page.getByTestId(`transfer-${transfer.id}`) },
+    { path: `/accounts/${transfer.toAccountId}/edit`, holds: page.getByTestId('account-form') },
+    { path: '/settings/rates', holds: page.getByTestId('rate-row-EUR'), said: 'aria-label' },
+  ]);
+});
+
+test('a cold start of the Plan and its forms never shows a hidden amount', async ({
+  page,
+  person,
+}) => {
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const { source, expense, budget } = await makePlan(person);
+  await walk(page, person, [
+    { path: '/plan', holds: page.getByTestId('income-net') },
+    { path: '/plan?tab=expenses', holds: page.getByTestId('expenses-planned') },
+    { path: '/plan?tab=budgets', holds: page.getByTestId('budgets-total') },
+    { path: `/plan/income/${source}`, holds: page.getByTestId('source-net-monthly'), plain: true },
+    { path: `/plan/income/${source}/edit`, holds: page.getByTestId('source-form') },
+    { path: `/plan/expenses/${expense}/edit`, holds: page.getByTestId('expense-form') },
+    { path: `/plan/budgets/${budget}/edit`, holds: page.getByTestId('budget-form') },
+  ]);
+});
+
+test('a cold start of goals, assets and closed months never shows a hidden amount', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Hidden savings account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const { id } = await closeMonths(person.id, account.id);
+  const { goal, asset } = await makeSavings(person, account.id);
+  await walk(page, person, [
+    { path: '/goals', holds: page.getByTestId(`goal-card-${goal}`) },
+    { path: `/goals/${goal}`, holds: page.getByTestId(`goal-card-${goal}`) },
+    { path: `/goals/${goal}/edit`, holds: page.getByTestId('goal-form') },
+    { path: '/goals?tab=assets', holds: page.getByTestId(`asset-row-${asset}`) },
+    { path: `/assets/${asset}`, holds: page.getByTestId(`asset-row-${asset}`) },
+    { path: `/assets/${asset}/edit`, holds: page.getByTestId('asset-form') },
+    { path: '/goals?tab=results', holds: page.getByTestId('results-segment') },
+    { path: `/close?retake=${id}`, holds: page.getByTestId(`close-account-${account.id}`) },
+    { path: `/close?retake=${id}&step=result`, holds: page.getByTestId('close-now') },
+  ]);
+});
+
+test('another language and going back keep the mask, and a retake waits until the amounts are shown', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Retake account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const { id, month } = await closeMonths(person.id, account.id);
+  const comment = async () =>
+    (
+      (await (await person.api('GET', '/snapshots')).json()) as { id: string; comment: string }[]
+    ).find((s) => s.id === id)!.comment;
+  const kept = await comment();
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await hideInSettings(page);
+  await page.getByRole('combobox').first().click();
+  // A page load right after the choice would cut its saving short, and open in Russian.
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/me' && r.ok(),
+  );
+  await page.getByRole('option', { name: 'English' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await saved;
+
+  await page.goto('/goals?tab=results');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  const results = page.getByTestId('results-segment');
+  const masked = async (holds: Locator) => {
+    await expect(holds).toContainText('••••');
+    expect(await page.locator('body').textContent()).not.toContain(AMOUNT);
+  };
+  await masked(results);
+  await expect(page.getByTestId('results-bar')).toHaveCount(0);
+  await page.getByTestId('results-month').first().click();
+  await expect(page).toHaveURL(new RegExp(`/results/${month}$`));
+  await masked(page.getByTestId('month-change'));
+  await page.goBack();
+  await masked(results);
+  await page.goForward();
+  await masked(page.getByTestId('month-change'));
+
+  await page.getByTestId('month-retake').click();
+  await page.getByTestId('close-next').click();
+  await masked(page.getByTestId('close-now'));
+  await expect(page.getByTestId('close-comment')).toHaveCount(0);
+  const comments = page.getByRole('button', { name: 'Why retake' });
+  await comments.click();
+  await page.getByTestId('reveal-amounts').getByRole('button').first().click();
+  await expect(comments).toBeFocused();
+  await page.goBack();
+  await masked(page.getByTestId(`close-account-${account.id}`));
+  await page.goForward();
+
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (!['GET', 'OPTIONS', 'HEAD'].includes(request.method())) writes.push(request.url());
+  });
+  const submit = page.getByTestId('close-submit');
+  const question = page.getByTestId('reveal-amounts');
+  await submit.click();
+  await question.getByRole('button').first().click();
+  await expect(question).toBeHidden();
+  await masked(page.getByTestId('close-now'));
+  await submit.click();
+  await question.getByRole('button').last().click();
+  await expect(question).toBeHidden();
+  await expect(page.getByTestId('close-now')).toContainText(AMOUNT);
+  await expect(page.getByTestId('close-comment')).toHaveValue(kept);
+  // The answer only shows the amounts: what was asked for has to be pressed again.
+  expect(writes).toEqual([]);
+  await page.getByTestId('close-comment').fill('Second look');
+  await submit.click();
+  await expect(page).toHaveURL(new RegExp(`/results/${month}$`));
+  expect(writes).toHaveLength(1);
+  expect(await comment()).toBe('Second look');
+});
+
+/** The relief's scene, with every frame asked of WebGL counted from before the first script of the page. */
+async function scene(page: Page) {
+  await page.addInitScript(() => {
+    const seen = window as unknown as { draws: number };
+    seen.draws = 0;
+    const gl = WebGL2RenderingContext.prototype as unknown as Record<string, () => unknown>;
+    for (const name of Object.getOwnPropertyNames(gl).filter((key) => key.startsWith('draw'))) {
+      const draw = Object.getOwnPropertyDescriptor(gl, name)?.value as (...a: unknown[]) => unknown;
+      if (typeof draw !== 'function') continue;
+      gl[name] = function (this: unknown, ...args: unknown[]) {
+        seen.draws += 1;
+        return draw.apply(this, args);
+      };
+    }
+  });
+  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
+  const stage = page.locator('[data-slot="relief-stage"]');
+  /** The canvas once a second has gone by with nothing drawn on it. */
+  const picture = async () => {
+    await expect(stage).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
+    let last = -1;
+    await expect
+      .poll(
+        async () => {
+          const before = last;
+          last = await draws();
+          return last === before;
+        },
+        { intervals: [1000], timeout: 20_000 },
+      )
+      .toBe(true);
+    expect(last).toBeGreaterThan(0);
+    return (await stage.screenshot({ animations: 'disabled' })).toString('base64');
+  };
+  return { stage, picture };
+}
+
+test('the scene of hidden amounts is one still picture, whatever they are and however it was reached', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Scene account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  await closeMonths(person.id, account.id);
+  const { stage, picture } = await scene(page);
+  const same = async (what: string, wanted: string) =>
+    expect((await picture()) === wanted, what).toBe(true);
+
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const rich = await picture();
+  const eye = page.getByTestId('home-hide-amounts');
+  await eye.click();
+  await expect(stage).toHaveAttribute('data-masked', 'true');
+  const hidden = await picture();
+  expect(hidden === rich).toBe(false);
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+
+  await page.reload();
+  await same('after a cold start', hidden);
+  await person.api('POST', `/accounts/${account.id}/balances`, { amount: '3' });
+  await page.reload();
+  await same('with next to nothing left', hidden);
+
+  await eye.click();
+  await expect(stage).not.toHaveAttribute('data-masked');
+  expect((await picture()) === rich).toBe(false);
+});
+
+test('the scene of a closed month keeps nothing of the amounts it is given while they are hidden', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Month scene account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const { id, month } = await closeMonths(person.id, account.id);
+  const { stage, picture } = await scene(page);
+  const lose = async () => {
+    const { error } = await client('E2E_SUPABASE_SERVICE_ROLE_KEY')
+      .from('snapshot_balances')
+      .update({ amount: '9' })
+      .eq('snapshot_id', id)
+      .eq('user_id', person.id);
+    if (error) throw new Error('Could not change the month');
+  };
+
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/results/${month}`);
+  const shown = await picture();
+  await hideInSettings(page);
+  await page.goto(`/results/${month}`);
+  await expect(stage).toHaveAttribute('data-masked', 'true');
+  const gained = await picture();
+  expect(gained === shown).toBe(false);
+  await lose();
+  await page.reload();
+  await expect(stage).toHaveAttribute('data-masked', 'true');
+  expect((await picture()) === gained).toBe(true);
 });
 
 test('pressing the eye moves nothing on Home', async ({ page, person }) => {
@@ -231,6 +558,248 @@ test('hiding in one window hides the other, whose reveal and draft are its own',
   await field.click();
   await reveal.click();
   await expect(amount).toHaveValue('55');
+});
+
+test('a transfer open in another window hides with its note, and comes back where it was left', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const account = await person.createAccount('Moving account');
+  const { id } = await moveMoney(person.api, account.id);
+  const sent = async () => (await (await person.api('GET', '/transfers')).json()).length;
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const eye = page.getByTestId('home-hide-amounts');
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+
+  const other = await otherTab('/transfers');
+  await other.getByTestId(`transfer-${id}`).press('Enter');
+  const form = other.getByTestId('transfer-form');
+  const note = form.locator('[data-slot="note-row"] input');
+  await note.fill(`Стало ${AMOUNT}`);
+  await expect(note).toBeFocused();
+
+  await eye.focus();
+  await page.keyboard.press('Enter');
+  await expect(form.locator('[data-slot="hidden-field"]')).toHaveCount(3);
+  // The sheet, the list under it, and what a person would copy from either.
+  const readable = () =>
+    other.evaluate(() => {
+      getSelection()!.selectAllChildren(document.body);
+      const copied = getSelection()!.toString();
+      getSelection()!.removeAllRanges();
+      const typed = [...document.querySelectorAll('input, textarea')].map(
+        (el) => (el as HTMLInputElement).value,
+      );
+      return [copied, document.body.textContent, ...typed].join(' ');
+    });
+  expect(await readable()).not.toMatch(/734|7[.,]34/);
+  await expect(note).toHaveCount(0);
+  const stand = form.locator('[data-slot="note-row"] [data-slot="hidden-field"]');
+  await expect(stand).toBeFocused();
+
+  // Deleting and saving ask first; keeping amounts hidden changes nothing.
+  const prompt = other.getByTestId('reveal-amounts');
+  for (const button of [
+    form.getByTestId('transfer-delete'),
+    form.locator('[data-slot="quick-action-confirm"]'),
+  ]) {
+    await button.press('Enter');
+    await prompt.getByRole('button', { name: 'Оставить скрытыми' }).press('Enter');
+    await expect(prompt).toHaveCount(0);
+    await expect(button).toBeFocused();
+  }
+  expect(await sent()).toBe(1);
+
+  await stand.press('Enter');
+  await prompt.getByRole('button', { name: 'Показать' }).press('Enter');
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue(`Стало ${AMOUNT}`);
+  await form.getByTestId('transfer-delete').press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect.poll(sent).toBe(0);
+});
+
+test('an Enter held on «show» saves and deletes nothing, and a refusal over amounts goes with them', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const account = await person.createAccount('Held key account');
+  const { id } = await moveMoney(person.api, account.id);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const eye = page.getByTestId('home-hide-amounts');
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+
+  const other = await otherTab('/transfers');
+  const writes: string[] = [];
+  other.on('request', (request) => {
+    if (/\/transfers\//.test(request.url()) && !['GET', 'OPTIONS'].includes(request.method()))
+      writes.push(request.method());
+  });
+  await other.getByTestId(`transfer-${id}`).press('Enter');
+  const form = other.getByTestId('transfer-form');
+  const amount = form.locator('[data-slot="quick-action-amount"] input');
+  const save = form.locator('[data-slot="quick-action-confirm"]');
+  const prompt = other.getByTestId('reveal-amounts');
+
+  for (const button of [form.getByTestId('transfer-delete'), save]) {
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    // The other window hears of it twice: at once, and when it is on the device.
+    await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+    await expect(amount).toHaveCount(0);
+    await button.press('Enter');
+    await expect(prompt.getByRole('button', { name: 'Оставить скрытыми' })).toBeFocused();
+    await prompt.getByRole('button', { name: 'Показать' }).focus();
+    // The second and later ones are the keyboard's own repeats.
+    for (let i = 0; i < 25; i++) {
+      await other.keyboard.down('Enter');
+      await other.waitForTimeout(40);
+    }
+    await other.keyboard.up('Enter');
+    await expect(prompt).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(amount).toBeVisible();
+    expect(writes).toEqual([]);
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+  }
+
+  await amount.fill('99999999');
+  await save.press('Enter');
+  const toast = other.locator('[data-sonner-toast]');
+  await expect(toast).toContainText('не хватает');
+  await eye.click();
+  await expect(toast).toContainText('Не принято из-за суммы');
+  expect(await other.evaluate(() => document.documentElement.outerHTML)).not.toContain(
+    'не хватает',
+  );
+});
+
+test('the focus stays on something live when the button that asked is off', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Empty amount account');
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  await page.getByTestId('home-hide-amounts').click();
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  await page.goto(`/accounts/${account.id}`);
+  await page.getByTestId('account-record').click();
+  await page.locator('[data-slot="quick-action-confirm"]').press('Enter');
+  await page.getByTestId('reveal-amounts').getByRole('button', { name: 'Показать' }).press('Enter');
+  await expect(page.locator('[data-slot="quick-action-confirm"]')).toBeDisabled();
+  await expect(page.locator('[data-slot="quick-action-amount"] input')).toBeFocused();
+});
+
+test('an account that kept a whole card number is renamed offline and shortened', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  const account = await person.createAccount('Old card account');
+  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
+  // From before the contract refused it. The number is the published test one.
+  const { error } = await admin
+    .from('accounts')
+    .update({ kind: 'card', card_type: 'debit', card_network: 'Visa 4111 1111 1111 1111' })
+    .eq('id', account.id)
+    .eq('user_id', person.id);
+  if (error) throw new Error('Could not seed the card');
+  const saved = async () => {
+    const all = await (await person.api('GET', '/accounts')).json();
+    return all.find((a: { id: string }) => a.id === account.id);
+  };
+  const whole = () =>
+    page.evaluate(() =>
+      [
+        document.body.innerHTML,
+        ...[...document.querySelectorAll('input')].map((input) => input.value),
+      ].some((text) => text.replace(/\s/g, '').includes('411111111111')),
+    );
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/accounts/${account.id}`);
+  await expect(page.getByTestId('account-card')).toContainText('Visa •• 1111');
+  expect(await whole()).toBe(false);
+
+  await page.goto(`/accounts/${account.id}/edit`);
+  const network = page.getByTestId('form-card-network');
+  await expect(network).toHaveValue('Visa •• 1111');
+  await whileOffline(async () => {
+    await page.getByTestId('form-name').fill('Renamed card');
+    await page.getByTestId('form-submit').click();
+    await expect(page.getByTestId('account-form')).toHaveCount(0);
+  });
+  await expect.poll(async () => (await saved()).name, { timeout: 15_000 }).toBe('Renamed card');
+  await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
+
+  await page.goto(`/accounts/${account.id}/edit`);
+  await expect(network).toHaveValue('Visa •• 1111');
+  await network.focus();
+  await page.keyboard.press('End');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Backspace');
+  await expect(network).toHaveValue('Visa');
+
+  // A number from the keyboard stays whole in its field, where it cannot be saved, until it is erased.
+  await page.keyboard.type(' 4111 1111 1111 1111');
+  await expect(network).toHaveValue('Visa 4111 1111 1111 1111');
+  await expect(network).toHaveAttribute('aria-invalid', 'true');
+  await page.getByTestId('form-submit').click();
+  await expect(network).toBeFocused();
+  expect((await saved()).cardNetwork).toContain('1111 1111');
+  await page.keyboard.press('End');
+  for (let i = 0; i < 20; i++) await page.keyboard.press('Backspace');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByTestId('form-submit').click();
+  await expect.poll(async () => (await saved()).cardNetwork).toBe('Visa');
+});
+
+test('a deletion that amounts were hidden under gives the focus back to its button', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const made = await person.api('POST', '/goals', {
+    name: 'Trip',
+    targetAmount: '1000',
+    currency: 'USD',
+  });
+  const goal = (await made.json()) as { id: string };
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  const remove = page.getByTestId('goal-delete');
+  const confirm = page.getByTestId('goal-delete-confirm');
+  const question = page.getByTestId('reveal-amounts');
+  const other = await otherTab('/');
+  const eye = other.getByTestId('home-hide-amounts');
+
+  for (const answer of ['Оставить скрытыми', 'Показать']) {
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+    // Shown again elsewhere, a tab stays hidden: each round starts from a new page.
+    await page.goto(`/goals/${goal.id}`);
+    await expect(remove).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('••••');
+    await remove.click();
+    await expect(confirm).toBeVisible();
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('main')).toContainText('••••');
+    await confirm.click();
+    await question.getByRole('button', { name: answer, exact: true }).click();
+    await expect(question).toBeHidden();
+    await expect(remove).toBeFocused();
+    await eye.click();
+  }
+  // Neither answer deleted it: the call fails the test when there is no such goal.
+  await person.api('GET', `/goals/${goal.id}`);
 });
 
 /** Leaves the tab and comes back to it, the way switching to another app does. */

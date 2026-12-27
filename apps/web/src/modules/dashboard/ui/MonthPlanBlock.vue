@@ -32,7 +32,8 @@ const scale = computed(() => plan.remainder.currency.scale);
 const value = computed(() => Math.abs(plan.remainder.amount.toNumber()));
 const max = computed(() => plan.netIncome.amount.toNumber());
 const over = computed(() => !amountsHidden() && plan.remainder.isNegative());
-const noIncome = computed(() => plan.netIncome.isZero());
+/* Hidden, an income of nothing is an amount like any other. */
+const noIncome = computed(() => !amountsHidden() && plan.netIncome.isZero());
 
 const lockup = (m: Money) => ({
   amount: m.round().toString(),

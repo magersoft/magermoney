@@ -12,7 +12,16 @@ import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
-import { Button, Input, MoneyInput, Skeleton, useToast, type AmountLocale } from '@magermoney/ui';
+import {
+  Button,
+  Input,
+  MoneyInput,
+  Skeleton,
+  amountsHidden,
+  revealFirst,
+  useToast,
+  type AmountLocale,
+} from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import { Decimal, isMarkEmoji, type MarkColor } from '@magermoney/domain';
@@ -75,6 +84,7 @@ const amountInvalid = computed(() => draftInvalid.value || (submitted.value && !
 usePageTitle(() => (editingId.value ? t('goals.form.editTitle') : t('goals.form.newTitle')));
 
 async function submit() {
+  if (!revealFirst()) return;
   submitted.value = true;
   if (nameInvalid.value || amountInvalid.value || isPending.value) return;
   const targetAmount = form.targetAmount;
@@ -95,7 +105,7 @@ async function submit() {
     toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
     await router.replace({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 </script>
@@ -152,11 +162,11 @@ async function submit() {
           :currency="form.currency"
           :locale="uiLocale"
           data-testid="goal-target"
-          :aria-invalid="amountInvalid"
+          :aria-invalid="amountInvalid && !amountsHidden()"
           class="min-h-11"
           @invalid-change="draftInvalid = $event"
         />
-        <span v-if="amountInvalid" class="text-destructive text-xs">{{
+        <span v-if="amountInvalid && !amountsHidden()" class="text-destructive text-xs">{{
           draftInvalid ? t('money.checkAmount', { scale }) : t('goals.form.targetPositive')
         }}</span>
       </label>

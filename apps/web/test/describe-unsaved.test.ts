@@ -241,6 +241,21 @@ describe('an unsaved write, as the list tells it', () => {
     });
   });
 
+  it('puts an edit made in an account’s form right there, and only such an edit', () => {
+    const edit = (input: object, over = { status: 400 as number | null, code: 'VALIDATION' }) =>
+      describeUnsaved(
+        unsaved(['accounts', 'update'], { ownerId: OWNER, id: ALFA, input }, over),
+        lookups,
+      );
+    const renamed = { name: 'Альфа 2', cardNetwork: 'Visa 4111 1111 1111 1234' };
+    const row = edit(renamed, { status: 400, code: 'full_card_number' });
+    expect(row.fix).toEqual({ form: 'account', accountId: ALFA });
+    expect(row.reasonKey).toBe('errors.fullCardNumber');
+    expect(JSON.stringify(row)).not.toContain('4111 1111');
+    expect(edit(renamed, { status: null, code: 'network' }).fix).toBeNull();
+    expect(edit({ isPinned: true }).fix).toBeNull();
+  });
+
   it('names an account change by the account', () => {
     const write = unsaved(['accounts', 'update'], {
       ownerId: OWNER,

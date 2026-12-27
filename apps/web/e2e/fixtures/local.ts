@@ -5,7 +5,7 @@ import { localEnvironment } from '../support/environment';
 
 type Environment = ReturnType<typeof localEnvironment>;
 
-type Person = Awaited<ReturnType<typeof createTrackedLocalUser>>['user'] & {
+export type Person = Awaited<ReturnType<typeof createTrackedLocalUser>>['user'] & {
   session: () => Promise<Session>;
   openSession: (page: Page) => Promise<void>;
   api: (method: string, path: string, body?: unknown) => Promise<Response>;

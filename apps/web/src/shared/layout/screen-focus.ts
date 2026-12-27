@@ -69,7 +69,7 @@ function linkTo(href: string, main: Element): HTMLAnchorElement | undefined {
 }
 
 /** Focus for an element that is not a control: from code only, and without scrolling to it. */
-function focusQuietly(el: HTMLElement): void {
+export function focusQuietly(el: HTMLElement): void {
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
   el.focus({ preventScroll: true });
 }

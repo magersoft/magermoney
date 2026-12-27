@@ -16,7 +16,7 @@
  * which step this is — because a progress bar is a picture, and a picture is
  * not an announcement.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMoney } from '@/shared/money/format';
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
@@ -27,6 +27,8 @@ import {
   InputRow,
   MoneyInput,
   ProgressRule,
+  amountsHidden,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
@@ -64,7 +66,11 @@ const { create, isPending } = useCreateBudget();
 const step = ref<BudgetStep>('period');
 const draft = ref(emptyDraft(todayIso(), displayCurrency.value));
 const custom = ref('');
-const failed = ref('');
+/** What went wrong; the words are put together where it is shown. */
+const failure = shallowRef<unknown>();
+const failed = computed(() =>
+  failure.value === undefined ? '' : t(errorKeyFor(failure.value, 'budgets.form.saveFailed')),
+);
 
 /* The currency list and the profile arrive in either order; the draft follows
  * the display currency until the person reaches the step that claims it. */
@@ -76,10 +82,13 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const index = computed(() => BUDGET_STEPS.indexOf(step.value));
 const isLast = computed(() => step.value === 'confirm');
 const invalidLimits = ref<Record<string, boolean>>({});
+/* Hidden, a step with amounts in it does not say what they lack: it asks to show them when pressed. */
+const unseen = computed(() => amountsHidden() && ['limits', 'confirm'].includes(step.value));
 const canAdvance = computed(
   () =>
-    isStepComplete(draft.value, step.value) &&
-    (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id])),
+    unseen.value ||
+    (isStepComplete(draft.value, step.value) &&
+      (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id]))),
 );
 const scale = computed(
   () => currencies.value.find((c) => c.code === draft.value.currency)?.scale ?? 2,
@@ -122,20 +131,20 @@ function back() {
   step.value = previousStep(step.value);
 }
 async function forward() {
-  if (!canAdvance.value) return;
+  if ((unseen.value && !revealFirst()) || !canAdvance.value) return;
   if (!isLast.value) {
     step.value = nextStep(step.value);
     return;
   }
-  failed.value = '';
+  failure.value = undefined;
   try {
     /* One after another rather than at once: each is its own budget, and the
      * first failure says which of them did not make it. */
     for (const input of budgetInputs(draft.value)) await create(input);
     emit('done');
   } catch (e) {
-    failed.value = t(errorKeyFor(e, 'budgets.form.saveFailed'));
-    toast(failed.value);
+    failure.value = e;
+    toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
   }
 }
 </script>
@@ -318,6 +327,7 @@ async function forward() {
         :value="index + 1"
         :max="BUDGET_STEPS.length"
         :label="t('budgets.wizard.stepOf', { step: index + 1, total: BUDGET_STEPS.length })"
+        counts
         data-testid="budget-progress"
       />
     </footer>

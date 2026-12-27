@@ -29,8 +29,8 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { ref, type HTMLAttributes } from 'vue';
-import { revealFirst } from '../../lib/amount-privacy';
+import { nextTick, ref, watch, type HTMLAttributes } from 'vue';
+import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import MoneyInput from '../money-input/MoneyInput.vue';
@@ -102,6 +102,16 @@ const emit = defineEmits<{
  */
 defineOptions({ inheritAttrs: false });
 const amountInvalid = ref(false);
+
+/* The quick amounts go when amounts are hidden; a finger or a Tab left on one of them goes to the amount beside it. */
+watch(amountsHidden, (hidden) => {
+  const at = document.activeElement;
+  if (!hidden || !at?.closest('[data-slot="quick-amount-grid"]')) return;
+  const amount = at
+    .closest('[data-slot="quick-action-sheet"]')
+    ?.querySelector('[data-slot="quick-action-amount"]');
+  void nextTick(() => amount?.querySelector<HTMLElement>('input, button')?.focus());
+});
 
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
 const swipe = useSwipeDismiss(() => emit('update:open', false));
@@ -268,12 +278,16 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
             data-slot="quick-action-footer"
             class="bg-surface-raised sticky bottom-0 -mx-4 mt-auto px-4 pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
           >
-            <!-- The button the sheet exists for is a 48px target, never the 32px default. -->
+            <!--
+              The button the sheet exists for is a 48px target, never the 32px default.
+              Whether it is off can hang on the amount, so while amounts are hidden it is
+              always on: a press then only asks to show them.
+            -->
             <Button
               data-slot="quick-action-confirm"
               size="lg"
               class="min-h-12 w-full"
-              :disabled="props.confirmDisabled || amountInvalid"
+              :disabled="!amountsHidden() && (props.confirmDisabled || amountInvalid)"
               @click="revealFirst() && emit('confirm')"
             >
               {{ props.confirmLabel }}

@@ -9,9 +9,17 @@
  * The choices are native `<select>`s rather than a rebuilt listbox. In a row
  * that is all a select has to be — the row carries the label and the height,
  * and the platform carries the keyboard, the wheel and the screen reader.
+ *
+ * While amounts are hidden the note and the opening balance are out of sight,
+ * and the form never sends what the person cannot see. An untouched note is
+ * left out of the request, so a name or a colour is saved without a question;
+ * one that was changed, or an opening balance, asks to show amounts first.
+ *
+ * `?unsaved=<id>` opens it on an edit the server refused (`UnsavedSheet`).
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { CARD_TEXT_MAX, FULL_CARD_NUMBER, type AccountDto } from '@magermoney/contracts';
 import { Skeleton } from '@magermoney/ui';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -20,18 +28,24 @@ import {
   ACCOUNT_COLORWAYS,
   ACCOUNT_KINDS,
   CARD_TYPES,
+  holdsCardNumber,
+  maskCardNumber,
   type AccountColorway,
 } from '@magermoney/domain';
 import {
   AccountColorPicker,
   Button,
   CountrySelect,
+  HiddenField,
   MoneyInput,
+  revealFirst,
+  useHiddenField,
   useToast,
   type AccountCardItem,
   type AmountLocale,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
+import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useCountryOptions } from '@/shared/countries/options';
@@ -41,6 +55,7 @@ import { accountReference, cardExpiry } from '../domain/account-card';
 import { useDisplayCurrency } from '@/modules/rates';
 import { ACCOUNTS_KEY, useAccount } from '../application/use-accounts';
 import { useCreateAccount, useUpdateAccount } from '../application/use-account-mutations';
+import { useRefusedEdit } from '../application/use-refused-edit';
 import FormFieldRow from './FormFieldRow.vue';
 import FormSwitchRow from './FormSwitchRow.vue';
 
@@ -56,6 +71,7 @@ const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] })
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = useAccount(() => editingId.value ?? '');
 const found = computed(() => editingId.value === null || existing.value !== undefined);
+const { edit: refusedEdit, letGo } = useRefusedEdit(() => route.query.unsaved, editingId);
 const { create, isPending: creating } = useCreateAccount();
 const { update, isPending: updating } = useUpdateAccount();
 
@@ -78,26 +94,29 @@ const form = reactive({
 });
 /** The field is the person's, or the edited account's, from the first time either sets it. */
 const currencyPicked = ref(false);
+/** An account as the fields of the form. A whole card number saved before it was refused shows its last four digits. */
+const fieldsOf = (a: AccountDto) => ({
+  name: a.name,
+  bank: a.bank,
+  country: a.country,
+  currency: a.currency,
+  kind: a.kind,
+  isSpending: a.isSpending,
+  cardType: a.cardType ?? 'debit',
+  cardNetwork: maskCardNumber(a.cardNetwork ?? ''),
+  cardTier: maskCardNumber(a.cardTier ?? ''),
+  cardLast4: a.cardLast4 ?? '',
+  cardExpires: a.cardExpires ?? '',
+  note: a.note ?? '',
+  colorway: a.colorway,
+});
+const saved = computed(() => existing.value && fieldsOf(existing.value));
 watch(
-  existing,
-  (a) => {
+  [existing, () => route.query.unsaved],
+  ([a]) => {
     if (!a) return;
     currencyPicked.value = true;
-    Object.assign(form, {
-      name: a.name,
-      bank: a.bank,
-      country: a.country,
-      currency: a.currency,
-      kind: a.kind,
-      isSpending: a.isSpending,
-      cardType: a.cardType ?? 'debit',
-      cardNetwork: a.cardNetwork ?? '',
-      cardTier: a.cardTier ?? '',
-      cardLast4: a.cardLast4 ?? '',
-      cardExpires: a.cardExpires ?? '',
-      note: a.note ?? '',
-      colorway: a.colorway,
-    });
+    Object.assign(form, fieldsOf({ ...a, ...refusedEdit.value }));
   },
   { immediate: true },
 );
@@ -156,8 +175,8 @@ const preview = computed<AccountCardItem>(() => {
     scale: scale.value,
     colorway: form.colorway,
     isCard: isCardKind,
-    network: isCardKind ? form.cardNetwork : null,
-    last4: isCardKind ? form.cardLast4 : null,
+    network: isCardKind ? maskCardNumber(form.cardNetwork) : null,
+    last4: isCardKind ? form.cardLast4.slice(-4) : null,
     expires: isCardKind ? cardExpiry(form.cardExpires || null) : null,
     reference: isCardKind
       ? null
@@ -188,6 +207,58 @@ watch(
   (country) => country && (countryMissing.value = false),
 );
 
+const { hidden, focus: focusNote } = useHiddenField(useTemplateRef<HTMLElement>('noteField'));
+
+/*
+ * A card is known by its last four digits, and no field of it saves a whole
+ * number. The field keeps what was typed or pasted and says why it will not do:
+ * cut short, a number would lose its end and be saved as a stump of itself.
+ * The network and the tier are names and may have digits in them; what counts
+ * as a number there is the contract's own rule.
+ */
+const CARD_FIELDS = ['cardNetwork', 'cardTier', 'cardLast4'] as const;
+type CardField = (typeof CARD_FIELDS)[number];
+function typeCard(field: CardField, event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (field === 'cardLast4') input.value = input.value.replace(/\D/g, '');
+  form[field] = input.value;
+  if (refusedByServer.value?.field === field) refusedByServer.value = undefined;
+}
+const isWhole = (field: CardField) =>
+  field === 'cardLast4' ? form.cardLast4.length > 4 : holdsCardNumber(form[field]);
+
+/** What the server would not take in one field of the card, until that field is changed. */
+const refusedByServer = ref<{ field: CardField; key: string }>();
+const refusalOf = (field: CardField): string | undefined => {
+  if (isWhole(field)) return 'accounts.form.cardNumberRefused';
+  return refusedByServer.value?.field === field ? refusedByServer.value.key : undefined;
+};
+const refusedId = useId();
+const refusal = (field: CardField) =>
+  refusalOf(field)
+    ? { 'aria-invalid': true, 'aria-describedby': `${refusedId}-${field}` }
+    : undefined;
+
+const formElement = useTemplateRef<HTMLFormElement>('formElement');
+const toRefused = () =>
+  void nextTick(() => formElement.value?.querySelector<HTMLElement>('[aria-invalid]')?.focus());
+/** A refusal over one field of the card is said at that field, and leads to it. */
+function atItsField(e: unknown): boolean {
+  const field = e instanceof ApiError && CARD_FIELDS.find((f) => f === e.field);
+  if (!field) return false;
+  refusedByServer.value = {
+    field,
+    key: `accounts.form.${e.code === FULL_CARD_NUMBER ? 'cardNumberRefused' : 'cardFieldRefused'}`,
+  };
+  toRefused();
+  return true;
+}
+
+const noteChanged = computed(() => form.note.trim() !== (saved.value?.note ?? '').trim());
+/** Text that is as it was saved is not sent: it may be older than what the contract takes now. */
+const cardText = (field: 'cardNetwork' | 'cardTier') =>
+  saved.value && form[field] === saved.value[field] ? {} : { [field]: form[field] || null };
+
 function payload() {
   const base = {
     name: form.name,
@@ -196,14 +267,14 @@ function payload() {
     currency: form.currency,
     kind: form.kind,
     isSpending: form.isSpending,
-    note: form.note.trim() || null,
+    ...(hidden.value ? {} : { note: form.note.trim() || null }),
     colorway: form.colorway,
   };
   const card = isCard.value
     ? {
         cardType: form.cardType,
-        cardNetwork: form.cardNetwork || null,
-        cardTier: form.cardTier || null,
+        ...cardText('cardNetwork'),
+        ...cardText('cardTier'),
         cardLast4: form.cardLast4 || null,
         cardExpires: form.cardExpires || null,
       }
@@ -223,7 +294,7 @@ const complete = computed(
     form.bank.trim() !== '' &&
     Boolean(form.country) &&
     form.currency !== '' &&
-    !openingInvalid.value,
+    (hidden.value || !openingInvalid.value),
 );
 
 const submitLabel = computed(() =>
@@ -254,12 +325,16 @@ usePageAction(() =>
 );
 
 async function submit() {
+  if (isCard.value && CARD_FIELDS.some(isWhole)) return toRefused();
+  const unseen = noteChanged.value || form.openingBalance !== '' || openingInvalid.value;
+  if (unseen && !revealFirst()) return;
   if (!form.country) {
     countryMissing.value = true;
     return;
   }
   /* Only before the currency list has arrived: there is nothing to send yet. */
   if (form.currency === '' || openingInvalid.value) return;
+  refusedByServer.value = undefined;
   try {
     if (editingId.value) {
       const full = payload();
@@ -271,6 +346,7 @@ async function submit() {
       const outcome = await update(editingId.value, currencyLocked.value ? withoutCurrency : full);
       // Kept on the device until there is a connection: the account shows it already.
       if (outcome === 'parked') toast(t('offline.saved'));
+      letGo();
       await router.replace(`/accounts/${editingId.value}`);
     } else {
       const created = await create({
@@ -280,7 +356,7 @@ async function submit() {
       await router.replace(`/accounts/${created.id}`);
     }
   } catch (e) {
-    toast(t(errorKeyFor(e, 'accounts.form.saveFailed')));
+    if (!atItsField(e)) toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
 </script>
@@ -297,7 +373,13 @@ async function submit() {
   <p v-else-if="!found" class="mt-10 text-center text-sm text-muted-foreground">
     {{ t('readState.accountNotFound') }}
   </p>
-  <form v-else class="flex flex-col gap-6 pb-8" data-testid="account-form" @submit.prevent="submit">
+  <form
+    v-else
+    ref="formElement"
+    class="flex flex-col gap-6 pb-8"
+    data-testid="account-form"
+    @submit.prevent="submit"
+  >
     <!--
       The bar says this on a phone, so the screen does not say it twice. A wide
       window's bar carries the tab links instead, and the heading comes back —
@@ -370,20 +452,61 @@ async function submit() {
         </select>
       </FormFieldRow>
       <FormFieldRow :label="t('accounts.form.cardNetwork')">
-        <input v-model="form.cardNetwork" :class="CONTROL" />
-      </FormFieldRow>
-      <FormFieldRow :label="t('accounts.form.cardTier')">
-        <input v-model="form.cardTier" :class="CONTROL" />
-      </FormFieldRow>
-      <FormFieldRow :label="t('accounts.form.cardLast4')">
         <input
-          v-model="form.cardLast4"
-          inputmode="numeric"
-          maxlength="4"
-          pattern="\d{4}"
+          :value="form.cardNetwork"
+          v-bind="refusal('cardNetwork')"
+          :maxlength="CARD_TEXT_MAX"
+          data-testid="form-card-network"
           :class="CONTROL"
+          @input="typeCard('cardNetwork', $event)"
         />
       </FormFieldRow>
+      <p
+        v-if="refusalOf('cardNetwork')"
+        :id="`${refusedId}-cardNetwork`"
+        role="alert"
+        class="text-negative px-3 text-xs"
+      >
+        {{ t(refusalOf('cardNetwork')!) }}
+      </p>
+      <FormFieldRow :label="t('accounts.form.cardTier')">
+        <input
+          :value="form.cardTier"
+          v-bind="refusal('cardTier')"
+          :maxlength="CARD_TEXT_MAX"
+          data-testid="form-card-tier"
+          :class="CONTROL"
+          @input="typeCard('cardTier', $event)"
+        />
+      </FormFieldRow>
+      <p
+        v-if="refusalOf('cardTier')"
+        :id="`${refusedId}-cardTier`"
+        role="alert"
+        class="text-negative px-3 text-xs"
+      >
+        {{ t(refusalOf('cardTier')!) }}
+      </p>
+      <FormFieldRow :label="t('accounts.form.cardLast4')">
+        <input
+          :value="form.cardLast4"
+          v-bind="refusal('cardLast4')"
+          inputmode="numeric"
+          autocomplete="off"
+          pattern="\d{4}"
+          data-testid="form-card-last4"
+          :class="CONTROL"
+          @input="typeCard('cardLast4', $event)"
+        />
+      </FormFieldRow>
+      <p
+        v-if="refusalOf('cardLast4')"
+        :id="`${refusedId}-cardLast4`"
+        role="alert"
+        class="text-negative px-3 text-xs"
+      >
+        {{ t(refusalOf('cardLast4')!) }}
+      </p>
       <FormFieldRow :label="t('accounts.form.cardExpires')">
         <input v-model="form.cardExpires" type="date" :class="CONTROL" />
       </FormFieldRow>
@@ -415,7 +538,14 @@ async function submit() {
 
     <div class="flex flex-col gap-2">
       <FormFieldRow :label="t('accounts.form.note')" class="items-start">
-        <textarea v-model="form.note" rows="2" :class="[CONTROL, 'resize-none']" />
+        <HiddenField v-if="hidden" ref="noteField" :class="CONTROL" :on-revealed="focusNote" />
+        <textarea
+          v-else
+          ref="noteField"
+          v-model="form.note"
+          rows="2"
+          :class="[CONTROL, 'resize-none']"
+        />
       </FormFieldRow>
 
       <FormFieldRow
@@ -444,7 +574,7 @@ async function submit() {
       type="submit"
       size="lg"
       class="h-12 w-full rounded-xl text-base"
-      :disabled="busy || openingInvalid"
+      :disabled="busy || (!hidden && openingInvalid)"
       data-testid="form-submit"
     >
       {{ submitLabel }}

@@ -13,6 +13,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import RatesPage from '../src/modules/rates/ui/RatesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
+import { said } from './fixtures/toasts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -246,7 +247,7 @@ describe('RatesPage', () => {
         .get('[data-testid="rate-row-EUR"] button[aria-label="Remove manual rate"]')
         .trigger('click');
 
-      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      await vi.waitFor(() => expect(said(toast)).toContain(notSaved), { timeout: 3000 });
       w.unmount();
     }, 10000);
 
@@ -267,7 +268,7 @@ describe('RatesPage', () => {
       await field.setValue('1.2');
       await body.get('form').trigger('submit');
 
-      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      await vi.waitFor(() => expect(said(toast)).toContain(notSaved), { timeout: 3000 });
       expect(body.find('[data-testid="manual-save"]').exists()).toBe(true);
       w.unmount();
     }, 10000);

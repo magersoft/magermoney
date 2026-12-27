@@ -16,7 +16,13 @@
 import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatOwnMoney } from '@/shared/money/format';
-import { AmountLockup, MarkDisc, ProgressRule, type AmountLocale } from '@magermoney/ui';
+import {
+  AmountLockup,
+  MarkDisc,
+  ProgressRule,
+  amountsHidden,
+  type AmountLocale,
+} from '@magermoney/ui';
 import type { AccountDto } from '@magermoney/contracts';
 import type { Goal, GoalProgress } from '@magermoney/domain';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
@@ -41,7 +47,8 @@ const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
-const achieved = computed(() => props.goal.achievedAt !== null);
+/* Reached, a pace and a day to reach it by are all worked out from amounts, so hidden none of them is said. */
+const achieved = computed(() => props.goal.achievedAt !== null && !amountsHidden());
 const percent = computed(() =>
   props.progress ? Math.round(props.progress.ratio * 100) : undefined,
 );
@@ -113,7 +120,7 @@ const forecastLine = computed(() => {
     </p>
 
     <p
-      v-if="!progressUnavailable || achieved"
+      v-if="(!progressUnavailable || achieved) && !amountsHidden()"
       class="text-sm"
       :data-testid="`goal-forecast-${goal.id}`"
     >

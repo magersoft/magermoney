@@ -27,6 +27,8 @@ import {
   Button,
   RowGroup,
   Skeleton,
+  amountsHidden,
+  revealFirst,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -86,7 +88,8 @@ usePageAction(() => ({
  */
 const sincePurchase = computed(() => {
   const a = asset.value;
-  if (!a?.value || !a.purchasePrice) return null;
+  /* Gained or lost is an amount too. */
+  if (amountsHidden() || !a?.value || !a.purchasePrice) return null;
   const diff = a.value.subtract(a.purchasePrice);
   if (diff.isErr()) return null;
   const moved = diff.value;
@@ -101,21 +104,22 @@ const sincePurchase = computed(() => {
  * and every list and total leaves them out from then on.
  */
 async function deleteAsset() {
-  if (!asset.value) return;
+  if (!revealFirst() || !asset.value) return;
   try {
     await archive(asset.value.id);
     toast.success(t('assets.deleted'));
     await router.replace({ name: 'savings', query: { tab: 'assets' } });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 
 async function dropValuation(valuationId: string) {
+  if (!revealFirst()) return;
   try {
     await remove(valuationId);
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 </script>
@@ -233,7 +237,7 @@ async function dropValuation(valuationId: string) {
           class="min-h-11 rounded-xl px-4"
           :disabled="deleting"
           data-testid="asset-delete"
-          @click="confirmDelete = true"
+          @click="confirmDelete = revealFirst()"
         >
           {{ t('assets.delete') }}
         </Button>

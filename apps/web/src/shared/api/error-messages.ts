@@ -6,6 +6,7 @@
  * message of the screen that asked.
  */
 
+import { amountsHidden } from '@magermoney/ui';
 import { ApiError, isNetworkFailure } from './client';
 
 /** Codes from `apps/api/src/shared/errors` and `packages/domain`, in the order the spec lists them. */
@@ -43,16 +44,28 @@ const KEY_BY_CODE: Record<string, string> = {
   month_not_closable: 'errors.monthNotClosable',
   month_already_closed: 'errors.monthAlreadyClosed',
   no_accounts: 'errors.noAccounts',
+  full_card_number: 'errors.fullCardNumber',
   CURRENCY_IN_USE: 'errors.currencyInUse',
   LAST_CURRENCY: 'errors.lastCurrency',
   snapshot_not_retakeable: 'errors.snapshotNotRetakeable',
 };
+
+/** Refusals that say how one amount compares with another. */
+const ABOUT_AMOUNTS = new Set([
+  'INSUFFICIENT_FUNDS',
+  'TRANSFER_INVALID',
+  'credited_mismatch',
+  'non_positive_amount',
+]);
 
 /**
  * The i18n key for a failure, or `fallbackKey` when it is not one the UI has
  * words for. A request that never left the device saved nothing, and says so:
  * a write with no place in the offline queue fails that way at once with no
  * connection, while its form is still open on what was typed.
+ *
+ * The answer changes when amounts are hidden, so keep the failure and ask where
+ * the words are shown: `toast(() => t(errorKeyFor(e, …)))`, or a `computed`.
  */
 export function errorKeyFor(e: unknown, fallbackKey: string): string {
   if (isNetworkFailure(e)) return 'offline.notSaved';
@@ -60,7 +73,11 @@ export function errorKeyFor(e: unknown, fallbackKey: string): string {
   return errorKeyForCode(e.code, fallbackKey);
 }
 
-/** The same, for a failure kept by its code alone (a write refused while nobody was watching). */
+/**
+ * The same, for a failure kept by its code alone (a write refused while nobody
+ * was watching). While amounts are hidden a refusal over them names no reason.
+ */
 export function errorKeyForCode(code: string, fallbackKey: string): string {
+  if (amountsHidden() && ABOUT_AMOUNTS.has(code)) return 'errors.amountsHidden';
   return KEY_BY_CODE[code] ?? fallbackKey;
 }

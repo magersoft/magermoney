@@ -30,6 +30,7 @@ import {
   Button,
   RowGroup,
   Skeleton,
+  revealFirst,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -91,11 +92,12 @@ usePageAction(() => ({
 }));
 
 async function release(accountId: string) {
+  if (!revealFirst()) return;
   try {
     const outcome = await update(accountId, { goalId: null });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 
@@ -111,13 +113,13 @@ const deleteBody = computed(() =>
 );
 
 async function deleteGoal() {
-  if (!goal.value) return;
+  if (!revealFirst() || !goal.value) return;
   try {
     await archive(goal.value.id);
     toast.success(t('goals.deleted'));
     await router.replace({ name: 'savings' });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 </script>
@@ -235,7 +237,7 @@ async function deleteGoal() {
           class="min-h-11 rounded-xl px-4"
           :disabled="deleting"
           data-testid="goal-delete"
-          @click="confirmDelete = true"
+          @click="confirmDelete = revealFirst()"
         >
           {{ t('goals.delete') }}
         </Button>

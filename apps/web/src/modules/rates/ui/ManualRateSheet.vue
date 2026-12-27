@@ -10,6 +10,8 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  amountsHidden,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { AppCurrencySelect } from '@/modules/currencies';
@@ -45,20 +47,22 @@ const { table } = useRates();
  * `|` inside a bound attribute as a (deprecated) filter pipe.
  */
 const uiLocale = computed(() => locale.value as MoneyLocale);
-const apiValue = computed(
-  () =>
-    table.value?.rateOf(base.value).match(
-      (v) => formatRate(v, uiLocale.value),
-      () => null,
-    ) ?? null,
+const apiValue = computed(() =>
+  amountsHidden()
+    ? null
+    : (table.value?.rateOf(base.value).match(
+        (v) => formatRate(v, uiLocale.value),
+        () => null,
+      ) ?? null),
 );
 async function submit() {
+  if (!revealFirst()) return;
   if (invalid.value || value.value === '') return;
   try {
     await set({ base: base.value, date: date.value, value: value.value });
     emit('update:open', false);
   } catch (e) {
-    toast(t(errorKeyFor(e, 'rates.failed')));
+    toast(() => t(errorKeyFor(e, 'rates.failed')));
   }
 }
 </script>
@@ -105,7 +109,7 @@ async function submit() {
           type="submit"
           size="lg"
           class="w-full"
-          :disabled="invalid || isPending || value === ''"
+          :disabled="!amountsHidden() && (invalid || isPending || value === '')"
           data-testid="manual-save"
         >
           {{ t('rates.save') }}
