@@ -15,6 +15,13 @@ const IDLE = 300_000;
 const AWAY = 60_000;
 export const interactions = ['keydown', 'pointerdown', 'wheel', 'touchstart'];
 
+// A device may sleep through monotonic time. Wall time alone can move backwards.
+const now = () => ({ wall: Date.now(), monotonic: performance.now() });
+function elapsed(start: ReturnType<typeof now>) {
+  const wall = Date.now() - start.wall;
+  return wall < 0 ? Infinity : Math.max(wall, performance.now() - start.monotonic);
+}
+
 /** One instance per tab. The credential module owns verification, never the grant. */
 export function createPrivacy(
   storage: PrivacyStorage,
@@ -36,8 +43,8 @@ export function createPrivacy(
   let maskAction = 0;
   let verification = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let idleDeadline = 0;
-  let awayDeadline = Infinity;
+  let lastInput = now();
+  let hiddenSince = now();
 
   function cancel() {
     verification++;
@@ -55,7 +62,10 @@ export function createPrivacy(
   function checkDeadline() {
     clearTimeout(timer);
     if (!granted.value) return;
-    const remaining = Math.min(idleDeadline, awayDeadline) - Date.now();
+    const remaining = Math.min(
+      IDLE - elapsed(lastInput),
+      away.value ? AWAY - elapsed(hiddenSince) : Infinity,
+    );
     if (remaining <= 0) revoke();
     else timer = setTimeout(checkDeadline, remaining);
   }
@@ -63,8 +73,8 @@ export function createPrivacy(
   function interact(event: Pick<Event, 'type' | 'isTrusted'>) {
     if (!granted.value || covered.value || !event.isTrusted || !interactions.includes(event.type))
       return;
-    if (Date.now() >= idleDeadline) return revoke();
-    idleDeadline = Date.now() + IDLE;
+    if (elapsed(lastInput) >= IDLE) return revoke();
+    lastInput = now();
     checkDeadline();
   }
 
@@ -72,7 +82,7 @@ export function createPrivacy(
     if (away.value) return;
     away.value = true;
     cancel();
-    awayDeadline = Date.now() + AWAY;
+    hiddenSince = now();
     checkDeadline();
   }
 
@@ -155,7 +165,6 @@ export function createPrivacy(
     checking.value = true;
     checkDeadline();
     away.value = false;
-    awayDeadline = Infinity;
     return restore('resume');
   }
 
@@ -167,7 +176,7 @@ export function createPrivacy(
     // Even a frozen peer may have changed the binding while the prompt was open.
     await restore('verification');
     if (attempt !== verification || checking.value || away.value) return false;
-    idleDeadline = Date.now() + IDLE;
+    lastInput = now();
     granted.value = true;
     checkDeadline();
     return true;
