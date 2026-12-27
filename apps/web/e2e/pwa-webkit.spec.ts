@@ -98,6 +98,7 @@ test('a stranded install starts again on the next launch and keeps the unsent en
 
   // Register from a frame and take it away while the worker is starting. The
   // page keeps the frame's document, so WebKit loses the confirmation every time.
+  // The script stays the same to the end: a changed one would heal by itself.
   await context.route('**/sw.js', async (route) => {
     const answer = await route.fetch();
     const wait = 'for (const start = Date.now(); Date.now() - start < 3000; );\n';
@@ -143,7 +144,6 @@ test('a stranded install starts again on the next launch and keeps the unsent en
     await page.waitForTimeout(1500);
     await page.close();
   });
-  await context.unroute('**/sw.js');
   expect(await rows()).toBe(initial);
   await new Promise((resolve) => setTimeout(resolve, 15_000));
 

@@ -191,17 +191,31 @@ Chromium does not wait for the page and is unaffected.
   there, two trips to the server. `sw/sw.ts` is now the entire worker and
   must not import anything at run time. Its address stays `/sw.js`.
 - Before registering, `clearStrandedInstall` looks for an install with no
-  waiting or active worker behind it. If it neither moves on nor saves a file
-  for ten seconds, the app unregisters it and registers afresh. Nothing is
-  reloaded, and the query cache with the queue is not touched. A slow
-  install that did save nothing for ten seconds starts again from the files
-  it has.
+  waiting or active worker behind it and calls `registration.update()`. The
+  browser does the jobs of one scope in turn, so while an install lives the
+  answer does not come. If it comes and the same worker is still `installing`,
+  the browser has given the install up: the app unregisters it and registers
+  afresh. Nothing is reloaded, and the query cache with the queue is not
+  touched.
+- Time and silence are not evidence. A slow file, a busy worker or a phone
+  locked for an hour all look stranded to a timer, and an `unregister` queued
+  behind a live install runs just after it became the working version. Asking
+  the worker does not help either: a silent one may be alive. Whatever is
+  unclear is left for the next launch: no connection (`update` is refused, and
+  registering again would fail too), another worker in the slot, another
+  window already looking (`navigator.locks`), or no locks at all.
+- When `unregister` is sent the queue is free and the worker is dead, so no
+  live install can finish in between. What remains is a release found by
+  another window in that same instant. It would be dropped too and registered
+  again at once.
 - A blocked queue cannot be helped from the page. In the same session the app
   works online and tries again on the next launch.
 - An install stranded during an update is left alone. The active worker still
   opens the app offline, and unregistering would take that away. The next
   release or a new browser process replaces it. The browser's own checks after
   a navigation do not wait for a page; only our hourly `update()` does.
+- No test covers `cleanupOutdatedCaches()`. It matters only when a future
+  Workbox renames its cache; check it by hand on such an upgrade.
 
 ## Considered options
 

@@ -27,6 +27,7 @@ clientsClaim();
 
 // Only the precached shell. Private answers never pass through here.
 precacheAndRoute(self.__WB_MANIFEST);
+// Untested: does nothing until a Workbox upgrade renames the cache (ADR 0021).
 cleanupOutdatedCaches();
 // The dev server precaches nothing, and binding to a missing page would throw.
 if (import.meta.env.PROD) {
