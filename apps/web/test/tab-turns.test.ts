@@ -897,3 +897,40 @@ it('retires a restored card on return after missing word of a successful retry',
   await settle();
   expect(unsavedWrites(b.qc)).toHaveLength(0);
 });
+
+it.each([false, true])(
+  'cannot retry an obsolete card even before hearing from the other tab (refused: %s)',
+  async (refused) => {
+    let attempts = 0;
+    const a = await openTab('a', OWNER, __APP_VERSION__, {
+      fetch: async (path, init) => {
+        if (++attempts === 1 || refused) return refusal();
+        return apiFor('a').fetch(path, init);
+      },
+    });
+    void write(a.qc, EDIT_BALANCE_KEY, correction('1'));
+    await settle();
+    await goOnline();
+    const b = await openTab('b');
+    const [card] = unsavedWrites(b.qc);
+    channel.missesWord('b');
+    await vi.advanceTimersByTimeAsync(10);
+    const retry = retryUnsaved(a.qc, card!.id).catch(() => 'refused');
+    await settle();
+    expect(await retry).toBe(refused ? 'refused' : 'sent');
+    expect(unsavedWrites(b.qc)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10);
+    let done = false;
+    void retryUnsaved(b.qc, card!.id).then(() => {
+      done = true;
+    });
+    await settle();
+    expect(sent.filter((request) => request.tab === 'b')).toHaveLength(0);
+    expect(done).toBe(true);
+    expect(storedWrites()).toHaveLength(0);
+    a.close();
+    b.close();
+    const c = await openTab('c');
+    expect(unsavedWrites(c.qc)).toHaveLength(refused ? 1 : 0);
+  },
+);
