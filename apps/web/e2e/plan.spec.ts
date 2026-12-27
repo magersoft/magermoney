@@ -1,0 +1,141 @@
+import type { Page } from '@playwright/test';
+import { expect, test, type Person } from './fixtures/local';
+
+/**
+ * The Plan as the audit read it: two expenses are in sight on a phone without
+ * scrolling (P-2), and there is one way to add on every filled segment (P-5).
+ */
+async function fill(person: Person) {
+  const since = { currency: 'EUR', activeFrom: '2026-01-01' };
+  await person.api('POST', '/income-sources', {
+    ...since,
+    name: 'Plan salary',
+    grossAmount: '3000.00',
+    payDays: [10],
+  });
+  const expenses = [
+    ['Аренда квартиры', 'Жильё', 900, 1],
+    ['Электричество', 'Жильё', 80, 14],
+    ['Интернет', 'Связь', 32, 8],
+    ['Спортзал', 'Здоровье', 35, 2],
+    ['Музыка', 'Подписки', 11, 18],
+  ] as const;
+  for (const [name, categoryName, amount, billingDay] of expenses)
+    await person.api('POST', '/expenses', {
+      ...since,
+      name,
+      categoryName,
+      amount: `${amount}.00`,
+      period: 'monthly',
+      isEssential: true,
+      billingDay,
+    });
+  await person.api('POST', '/budgets', { ...since, name: 'Plan food', monthlyLimit: '400.00' });
+  await person.api('POST', '/goals', {
+    name: 'Plan goal',
+    targetAmount: '5000.00',
+    currency: 'EUR',
+  });
+  await person.api('POST', '/assets', {
+    name: 'Plan asset',
+    currency: 'EUR',
+    countsInTotal: true,
+    acquiredOn: '2026-03-02',
+    purchasePrice: '900.00',
+  });
+}
+
+const rows = (page: Page) => page.locator('[data-testid^="expense-row-"]');
+/** Every visible control that adds, whatever it is called; the pill's «+» records what happened. */
+const adds = (page: Page) =>
+  page
+    .locator('header, main')
+    .getByRole('button', { name: /^Добавить/ })
+    .or(page.locator('header, main').getByRole('link', { name: /^Добавить/ }));
+
+test('two charges are in sight on a phone, and no name is cut in large text', async ({
+  page,
+  person,
+}) => {
+  await fill(person);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/');
+  await person.openSession(page);
+  await page.goto('/plan?tab=expenses');
+  await expect(rows(page)).toHaveCount(5);
+  const pill = await page.locator('nav').last().boundingBox();
+  const second = await rows(page).nth(1).boundingBox();
+  expect(second!.y + second!.height).toBeLessThanOrEqual(pill!.y);
+
+  /* The shares are behind the filter, not beside it, and choosing one is the filter. */
+  await expect(page.getByTestId('expenses-shares')).toHaveCount(0);
+  await page.getByTestId('expenses-filter').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /^Жильё/ }).focus();
+  await page.keyboard.press('Space');
+  await expect(rows(page)).toHaveCount(2);
+
+  await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+  const cut = () =>
+    page
+      .locator('[data-slot="transaction-row-title"], [data-slot="transaction-row-category"]')
+      .evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth + 1).length);
+  await expect.poll(cut).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
+for (const width of [390, 1440])
+  test(`one way to add on every filled segment at ${width}`, async ({ page, person }) => {
+    await fill(person);
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await person.openSession(page);
+    const screens = {
+      '/plan?tab=income': ['Доходы', 'Расходы', 'Бюджеты'],
+      '/goals?tab=goals': ['Цели', 'Активы'],
+    };
+    const opened = {
+      Доходы: '/plan/income/new',
+      Расходы: '/plan/expenses/new',
+      Бюджеты: '/plan/budgets/new',
+      Цели: '/goals/new',
+      Активы: '/assets/new',
+    } as Record<string, string>;
+    for (const [path, tabs] of Object.entries(screens)) {
+      await page.goto(path);
+      for (const tab of tabs) {
+        await page.getByRole('tab', { name: tab }).click();
+        await expect(
+          page
+            .getByRole('tabpanel')
+            .getByText(/^Plan |^Аренда/)
+            .first(),
+        ).toBeVisible();
+        await expect(adds(page), tab).toHaveCount(1);
+        await adds(page).click();
+        await expect(page, tab).toHaveURL(new RegExp(opened[tab]!));
+        await page.goBack();
+      }
+    }
+  });
+
+test('an empty segment has one way in, and it is in the middle', async ({ page, person }) => {
+  await page.goto('/');
+  await person.openSession(page);
+  for (const path of [
+    '/plan?tab=income',
+    '/plan?tab=expenses',
+    '/plan?tab=budgets',
+    '/goals?tab=goals',
+    '/goals?tab=assets',
+  ]) {
+    await page.goto(path);
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.locator('[data-testid$="-empty"]')).toBeVisible();
+    await expect(page.locator('header').getByRole('button', { name: /^Добавить/ })).toHaveCount(0);
+    await expect(
+      panel.locator('a[href$="/new"], button').filter({ visible: true }),
+      path,
+    ).toHaveCount(1);
+  }
+});
