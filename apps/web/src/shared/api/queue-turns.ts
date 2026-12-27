@@ -142,7 +142,7 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
   const turn = async (queue: string): Promise<void> => {
     const me = signedIn();
     if (me === null || !canSend()) return;
-    const around = await withinQueueDeadline(tab.around());
+    const around = await withinQueueDeadline(() => tab.around());
     const isTheirs = (w: StoredWrite) => ownerOf(w.state.variables) === me;
     const { taken, others, owner, sentIds } = await shared.look(
       queue,
@@ -214,14 +214,17 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       try {
         do {
           again = false;
-          await round();
+          try {
+            await round();
+          } catch (error) {
+            // A signal during the failed turn still gets its turn after unlock.
+            // By its name alone: what the writes carry is the person's money.
+            console.error(
+              'Could not take a turn at sending the writes',
+              error instanceof Error ? error.name : 'unknown',
+            );
+          }
         } while (again && !stopped);
-      } catch (error) {
-        // By its name alone: what the writes carry is the person's money.
-        console.error(
-          'Could not take a turn at sending the writes',
-          error instanceof Error ? error.name : 'unknown',
-        );
       } finally {
         running = false;
       }
