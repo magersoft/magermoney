@@ -355,38 +355,38 @@ describe('what the Plan writes', () => {
     expect(writes).toHaveLength(1);
   });
 
-  it('writes new budgets only once their limits are shown, and says nothing of a missing one', async () => {
+  it('writes a new budget only once its limit is shown, and says nothing of a missing one', async () => {
     const hidden = amountsSwitch(false, ask);
     await open(BudgetFormPage, '/plan/budgets/new');
-    const next = () => find('budget-next') as HTMLButtonElement;
-    await press(next());
-    await press(next());
     await press('budget-chip-groceries');
-    await press('budget-chip-dining');
-    await press(next());
-    await type('[data-testid=budget-limit-groceries] input', '7654321');
-    expect(next().disabled).toBe(true);
+    await type('[data-testid=budget-limit] input', '7654321');
 
     hidden.value = true;
     await flushPromises();
     expect(leaks(document, ['7654321'])).toEqual([]);
-    expect(next().disabled).toBe(false);
-    await press(next());
+    /* A field drawn anew has new ids, and nothing else. */
+    const page = () => document.querySelector('form')!.innerHTML.replace(/\bv-\d+/g, 'v');
+    const filled = page();
+    await press('form-submit');
     expect(asked).toBe(1);
-    expect(find('budget-step-limits')).not.toBeNull();
-    /* How far along the steps are is no amount: it stays. */
-    expect(find('budget-progress')!.getAttribute('aria-valuenow')).toBe('80');
+    expect(writes).toEqual([]);
+
+    /* With no limit at all the page is the same: that it is missing is a fact about it. */
+    hidden.value = false;
+    await flushPromises();
+    await type('[data-testid=budget-limit] input', '');
+    hidden.value = true;
+    await flushPromises();
+    expect(page()).toBe(filled);
+    await press('form-submit');
+    expect(asked).toBe(2);
+    expect(find('budget-limit')!.textContent).not.toContain(ru.budgets.form.limitRequired);
+    expect(writes).toEqual([]);
 
     hidden.value = false;
     await flushPromises();
-    await type('[data-testid=budget-limit-dining] input', '80');
-    await press(next());
-    expect(find('budget-summary')!.textContent).toMatch(/\d/);
-    hidden.value = true;
-    await flushPromises();
-    expect(find('budget-summary')!.textContent).not.toMatch(/\d/);
-    await press(next());
-    expect(asked).toBe(2);
-    expect(writes).toEqual([]);
+    await type('[data-testid=budget-limit] input', '80');
+    await press('form-submit');
+    expect(writes).toHaveLength(1);
   });
 });

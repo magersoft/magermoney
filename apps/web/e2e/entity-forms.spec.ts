@@ -51,6 +51,19 @@ const forms = [
     },
   },
   {
+    list: '/budgets',
+    create: '/plan/budgets/new',
+    name: 'budget-name',
+    missing: 2,
+    /* The suggestions between them are one stop, whatever their number. */
+    async fill(page: Page) {
+      await page.keyboard.type('Alpha');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('12,5');
+    },
+  },
+  {
     list: '/goals',
     create: '/goals/new',
     name: 'goal-name',
@@ -496,7 +509,7 @@ test('every form fits a small phone with text twice as large', async ({ page, pe
   await largeText(page);
   await page.goto('/sign-in');
   await person.openSession(page);
-  const paths = [...forms.map((f) => f.create), '/plan/budgets/new', ...Object.values(edits)];
+  const paths = [...forms.map((f) => f.create), ...Object.values(edits)];
   for (const path of paths) {
     await page.goto(path);
     const label = page.locator('main [data-slot="field-row-label"]');
@@ -515,7 +528,7 @@ test('every form fits a small phone with text twice as large', async ({ page, pe
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
     expect(cut, path).toBe(0);
     /* The buttons under the form too: their words must stay inside them. */
-    const last = page.getByTestId(path === '/plan/budgets/new' ? 'budget-next' : 'form-submit');
+    const last = page.getByTestId('form-submit');
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport({ ratio: 1 });
   }

@@ -39,10 +39,8 @@ const forgotPin = (page: Page) =>
   });
 
 /** From the Plan's own link: a new page would close the lock, and Back would load another. */
-async function fillWizard(page: Page) {
+async function fillForm(page: Page) {
   await page.getByTestId('budgets-add').first().click();
-  await page.getByTestId('budget-next').click();
-  await page.getByTestId('budget-next').click();
   await page.getByTestId('budget-chip-groceries').click();
   await expect(page.getByTestId('budget-chip-groceries')).toHaveAttribute('aria-pressed', 'true');
 }
@@ -51,7 +49,7 @@ const unlock = async (page: Page) => {
   await expect(lockScreen(page)).toHaveCount(0);
 };
 
-test('a session that ends under a half-filled wizard leads to sign-in, locked or not', async ({
+test('a session that ends under a half-filled form leads to sign-in, locked or not', async ({
   page,
   person,
 }) => {
@@ -64,7 +62,7 @@ test('a session that ends under a half-filled wizard leads to sign-in, locked or
       await closed(page);
       await unlock(page);
     }
-    await fillWizard(page);
+    await fillForm(page);
     if (how === 'closed' || how === 'forgotten') {
       expect(await deviceLock(page, 'lockNow')).toBe('ok');
       await closed(page);
@@ -89,7 +87,7 @@ test('a question that opens behind the lock hides it from no one, and waits for 
   await setPin(page);
   await closed(page);
   await unlock(page);
-  await fillWizard(page);
+  await fillForm(page);
   expect(await deviceLock(page, 'lockNow')).toBe('ok');
   await closed(page);
   await page.evaluate(() => history.back());

@@ -1,7 +1,6 @@
 /**
- * The categories a variable budget is usually about (reference slide 16). Not
- * data: a starting palette, so the third step of the wizard is a row of chips
- * to tap rather than an empty field to fill in eight times.
+ * The categories a variable budget is usually about. Not data: suggestions
+ * under the field, so that the usual one is a tap and not a word to type.
  *
  * Only the key and the emoji live here; the name is a locale string, because
  * every word a person reads does (`budgets.palette.<key>`). Anything the
@@ -23,5 +22,11 @@ export const BUDGET_PALETTE: readonly PaletteCategory[] = [
   { key: 'gifts', emoji: '🎁' },
 ] as const;
 
-/** The id a category typed in carries, so it can never collide with a palette key. */
-export const customId = (name: string): string => `custom:${name.trim().toLowerCase()}`;
+/** One of them, in the person's language. */
+export interface SuggestedCategory extends PaletteCategory {
+  name: string;
+}
+
+/** Whether what is in the field is this category, tapped or typed out. */
+export const isCategory = (category: SuggestedCategory, typed: string): boolean =>
+  category.name.toLowerCase() === typed.trim().toLowerCase();

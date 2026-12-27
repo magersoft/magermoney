@@ -7,7 +7,6 @@ import {
 } from '@magermoney/domain';
 import { COUNTRY_CODES } from '@magermoney/ui';
 import { ACCOUNT_KIND_KEYS } from '../src/modules/accounts/domain/labels';
-import { BUDGET_STEPS } from '../src/modules/budgets/application/budget-draft';
 import { BUDGET_PALETTE } from '../src/modules/budgets/domain/palette';
 import { FORECAST_KEYS } from '../src/modules/goals/ui/forecast-labels';
 import { LOCALES } from '../src/modules/profile/domain/profile';
@@ -48,10 +47,6 @@ export const dynamicTranslationKeys = [
   ...Object.entries(families).flatMap(([prefix, values]) =>
     values.map((value) => `${prefix}.${value}`),
   ),
-  ...BUDGET_STEPS.flatMap((step) => [
-    `budgets.wizard.${step}.title`,
-    `budgets.wizard.${step}.body`,
-  ]),
   ...Object.values(ACCOUNT_KIND_KEYS),
   ...Object.values(FORECAST_KEYS),
   ...Object.values(KIND_KEYS),

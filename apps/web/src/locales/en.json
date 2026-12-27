@@ -648,37 +648,6 @@
       "home": "Home",
       "gifts": "Gifts"
     },
-    "wizard": {
-      "stepOf": "Step {step} of {total}",
-      "next": "Next",
-      "back": "Back",
-      "add": "Add",
-      "own": "Your own",
-      "ownHint": "A nanny, say",
-      "open": "no end date",
-      "create": "Create {n} budget | Create {n} budgets",
-      "period": {
-        "title": "Starting when",
-        "body": "The budgets count from this date. An end date is optional."
-      },
-      "currency": {
-        "title": "In which currency",
-        "body": "Every limit in this pass will be in it."
-      },
-      "categories": {
-        "title": "What you spend on",
-        "body": "Pick the categories. Each one becomes its own budget."
-      },
-      "limits": {
-        "title": "How much a month",
-        "body": "A ceiling for each category."
-      },
-      "confirm": {
-        "title": "Does this look right?",
-        "body": "Check it over and create them.",
-        "period": "From {from} · {to}"
-      }
-    },
     "ended": {
       "show": "Ended · {n}",
       "hide": "Hide ended"
@@ -694,12 +663,14 @@
     "form": {
       "createTitle": "New budget",
       "editTitle": "Edit budget",
-      "name": "Name",
+      "name": "Category",
+      "nameHint": "Nanny, for example",
+      "suggested": "Common categories",
       "limit": "Monthly limit",
       "currency": "Currency",
       "activeFrom": "Start date",
       "activeTo": "End date",
-      "create": "Create",
+      "create": "Create budget",
       "save": "Save",
       "endToday": "End today",
       "delete": "Delete",
@@ -708,7 +679,7 @@
       "cancel": "Cancel",
       "saveFailed": "Could not save",
       "notFound": "This budget is gone. It was probably deleted.",
-      "nameRequired": "Give the budget a name",
+      "nameRequired": "Name the category",
       "limitRequired": "Enter a limit above zero"
     },
     "inMonth": "Limits for the month"

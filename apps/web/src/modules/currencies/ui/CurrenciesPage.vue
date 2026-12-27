@@ -4,7 +4,7 @@
  *
  * The catalogue holds a couple of hundred; this screen is the short list they
  * picked out of it, and the one place to add to it or take something off. Every
- * other screen (the account form, the budget wizard, the rates list) offers
+ * other screen (the account form, the budget form, the rates list) offers
  * exactly what is here.
  *
  * The currencies amounts are shown in sit at the top, in the order the switch
