@@ -124,6 +124,79 @@ describe('a tab’s grant', () => {
     vi.useRealTimers();
   });
 
+  it.each(['background', 'idle', 'interaction'])(
+    'closes on a clock rollback during %s',
+    async (mode) => {
+      const { a } = await lockedDevice();
+      if (mode === 'background') a.background();
+      vi.setSystemTime(Date.now() - 3_600_000);
+      if (mode === 'interaction') a.interact(trusted);
+      else {
+        vi.advanceTimersByTime(mode === 'background' ? 60_000 : 300_000);
+        await a.resume();
+      }
+      expect(a.locked.value).toBe(true);
+    },
+  );
+
+  it.each([60_000, 300_000])(
+    'honours the monotonic deadline when wall time lags at %i',
+    async (limit) => {
+      const { a } = await lockedDevice();
+      if (limit === 60_000) a.background();
+      vi.advanceTimersByTime(limit - 1);
+      vi.setSystemTime(Date.now() - 1000);
+      vi.advanceTimersByTime(1);
+      await a.resume();
+      expect(a.locked.value).toBe(true);
+    },
+  );
+
+  it('offers retry after a stuck first read and ignores its eventual answer', async () => {
+    const { storage, tab } = device();
+    const first = Promise.withResolvers<unknown>();
+    vi.mocked(storage.get).mockReturnValueOnce(first.promise);
+    const a = tab();
+    const starting = a.setSession(alice);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(a.covered.value).toBe(true);
+    expect(a.failed.value).toBe(true);
+    await a.resume();
+    expect(a.failed.value).toBe(false);
+    expect(a.covered.value).toBe(false);
+    first.resolve(enrolled);
+    await starting;
+    expect(a.enabled.value).toBe(false);
+    expect(a.covered.value).toBe(false);
+  });
+
+  it('revokes both live grants and reports a failed manual lock without inventing a revision', async () => {
+    const { a, rows, tab, storage } = await lockedDevice();
+    const peer = tab();
+    await peer.setSession(alice);
+    expect(await peer.unlock(valid)).toBe(true);
+    peer.revealHere();
+    expect(a.failed.value).toBe(false);
+    vi.spyOn(storage, 'update').mockRejectedValueOnce(new Error('quota'));
+    expect(await a.lockNow()).toBe(false);
+    expect(a.failed.value).toBe(true);
+    expect(a.locked.value).toBe(true);
+    expect(peer.locked.value).toBe(true);
+    expect(rows.get(alice.owner)).toEqual(enrolled);
+    expect(await peer.unlock(valid)).toBe(true);
+    expect(peer.masked.value).toBe(true);
+  });
+
+  it('requires a new check on every wake without session continuity', async () => {
+    const { a } = await lockedDevice();
+    a.read.mockResolvedValue({ ...alice, sessionId: null });
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+    expect(await a.unlock(valid)).toBe(true);
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+  });
+
   it('resets the five-minute deadline only for trusted input in a visible tab', async () => {
     const { a } = await lockedDevice();
     vi.advanceTimersByTime(299_999);
@@ -371,4 +444,47 @@ it('a failed provider read leaves a retry path and never opens a locked view', a
   await a.resume();
   expect(a.locked.value).toBe(true);
   expect(a.failed.value).toBe(false);
+});
+
+it('rejects a hidden preference without a hide generation on wake', async () => {
+  const { rows, tab } = device();
+  const a = tab();
+  await a.setSession(alice);
+  expect(a.masked.value).toBe(false);
+  rows.set(alice.owner, { ...enrolled, binding: null, revision: 0, hideGeneration: 0 });
+  await a.resume();
+  expect(a.masked.value).toBe(true);
+  expect(a.failed.value).toBe(true);
+});
+
+it.each(['owner', 'hide'])('ignores a reveal that completed after a new %s', async (change) => {
+  const { storage, tab, rows } = device();
+  const a = tab();
+  await a.setSession(alice);
+  await a.saveMask(true);
+  const pending = Promise.withResolvers<void>();
+  vi.spyOn(storage, 'update').mockImplementationOnce(async (owner, update) => {
+    rows.set(owner, update(rows.get(owner)));
+    await pending.promise;
+  });
+  const result = a.saveMask(false);
+  if (change === 'owner') {
+    rows.set(bob.owner, { ...enrolled, owner: bob.owner, binding: null, revision: 0 });
+    await a.setSession(bob);
+  } else await a.saveMask(true);
+  pending.resolve();
+  expect(await result).toBe(false);
+  expect(a.masked.value).toBe(true);
+});
+
+it('a late manual lock failure does not mark the new owner’s state as failed', async () => {
+  const { a, storage } = await lockedDevice();
+  const pending = Promise.withResolvers<void>();
+  vi.spyOn(storage, 'update').mockReturnValueOnce(pending.promise);
+  const result = a.lockNow();
+  await a.setSession(bob);
+  pending.reject(new Error('quota'));
+  expect(await result).toBe(false);
+  expect(a.failed.value).toBe(false);
+  expect(a.covered.value).toBe(false);
 });

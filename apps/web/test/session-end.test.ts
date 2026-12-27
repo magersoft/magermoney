@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope } from 'vue';
+import { dehydrate, onlineManager } from '@tanstack/vue-query';
+import { sharedWithOtherTabs } from '../src/shared/api/other-tabs.js';
 import { createPinia, setActivePinia } from 'pinia';
 import type { AuthChangeEvent } from '@supabase/supabase-js';
 
@@ -12,6 +15,7 @@ type Listener = (event: AuthChangeEvent, session: unknown) => void;
 const auth = vi.hoisted(() => ({
   listener: undefined as ((event: string, session: unknown) => void) | undefined,
   session: null as unknown,
+  getSession: vi.fn<() => Promise<{ data: { session: unknown } }>>(),
 }));
 const signOut = vi.fn(async () => {
   auth.listener?.('SIGNED_OUT', null);
@@ -21,7 +25,9 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     auth: {
       signOut,
-      getSession: async () => ({ data: { session: auth.session } }),
+      getSession: auth.getSession.mockImplementation(async () => ({
+        data: { session: auth.session },
+      })),
       onAuthStateChange: (listener: Listener) => {
         auth.listener = listener as (event: string, session: unknown) => void;
         return { data: { subscription: { unsubscribe: () => undefined } } };
@@ -230,6 +236,130 @@ describe('privacy follows the provider without taking over session or queue clea
     expect(await privacy.unlock(async () => true)).toBe(true);
     return { privacy, rows };
   }
+
+  it('a delayed wake cannot reclaim the new owner’s parked write in memory or on the device', async () => {
+    const { bindCacheToSession } = await import('../src/app/session-cache.js');
+    const { privacy } = await start();
+    const scope = effectScope();
+    const store = useSessionStore();
+    const previous = auth.session;
+    const pending = Promise.withResolvers<{ data: { session: unknown } }>();
+    let disk: string | undefined;
+    const { persister } = sharedWithOtherTabs({
+      get: async () => disk,
+      update: async (_, change) => {
+        disk = change(disk);
+      },
+      del: async () => {
+        disk = undefined;
+      },
+    });
+    const save = async () => {
+      await persister.persistClient({
+        buster: 'test',
+        timestamp: Date.now(),
+        clientState: dehydrate(queryClient),
+      });
+      return (await persister.restoreClient())?.clientState.mutations.length;
+    };
+    try {
+      queryClient.clear();
+      onlineManager.setOnline(false);
+      await scope.run(() =>
+        bindCacheToSession(queryClient, () => store.user?.id ?? null, Promise.resolve()),
+      );
+      auth.getSession.mockReturnValueOnce(pending.promise);
+      const waking = privacy.resume();
+      auth.session = identity('another', 'two', 2);
+      auth.listener?.('SIGNED_IN', auth.session);
+      const write = queryClient.getMutationCache().build(queryClient, {
+        mutationKey: ['write'],
+        networkMode: 'online',
+        mutationFn: async () => undefined,
+      });
+      void write.execute({ ownerId: 'another' });
+      await vi.waitFor(() => expect(write.state.isPaused).toBe(true));
+      expect(await save()).toBe(1);
+      pending.resolve({ data: { session: previous } });
+      await waking;
+      expect.soft(store.user?.id).toBe('another');
+      expect.soft(queryClient.getMutationCache().getAll()).toHaveLength(1);
+      expect(await save()).toBe(1);
+    } finally {
+      scope.stop();
+      privacy.dispose();
+      queryClient.clear();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it.each(['sign-out', 'newer wake'])('ignores a wake that finished after %s', async (event) => {
+    const { privacy } = await start();
+    try {
+      const pending = Promise.withResolvers<{ data: { session: unknown } }>();
+      auth.getSession.mockReturnValueOnce(pending.promise);
+      const waking = privacy.resume();
+      if (event === 'sign-out') await useSession().signOut();
+      else await privacy.resume();
+      pending.resolve({
+        data: { session: event === 'sign-out' ? auth.session : identity('old', 'old', 1) },
+      });
+      await waking;
+      expect(useSessionStore().user?.id).toBe(event === 'sign-out' ? undefined : OWNER);
+    } finally {
+      privacy.dispose();
+    }
+  });
+
+  it('accepts a fresh check without a session id but does not carry it over a wake', async () => {
+    const { privacy } = await start();
+    try {
+      auth.session = signedInAs(OWNER);
+      auth.listener?.('SIGNED_IN', auth.session);
+      await privacy.resume();
+      expect(privacy.locked.value).toBe(true);
+      expect(await privacy.unlock(async () => true)).toBe(true);
+      expect(privacy.covered.value).toBe(false);
+      await privacy.resume();
+      expect(privacy.locked.value).toBe(true);
+    } finally {
+      privacy.dispose();
+    }
+  });
+
+  it.each(['constructor', 'postMessage'])(
+    'uses storage if BroadcastChannel fails in %s',
+    async (where) => {
+      vi.stubGlobal(
+        'BroadcastChannel',
+        class {
+          constructor() {
+            if (where === 'constructor') throw new Error('blocked');
+          }
+          postMessage() {
+            throw new Error('closed');
+          }
+          close() {}
+        },
+      );
+      try {
+        const { privacy, rows } = await start();
+        try {
+          expect(await privacy.saveMask(true)).toBe(true);
+          expect(await privacy.lockNow()).toBe(true);
+          expect(rows.get(OWNER)).toMatchObject({ revision: 2, hidden: true, hideGeneration: 2 });
+          expect(await privacy.unlock(async () => true)).toBe(true);
+          rows.set(OWNER, { ...binding, revision: 3 });
+          await privacy.resume();
+          expect(privacy.locked.value).toBe(true);
+        } finally {
+          privacy.dispose();
+        }
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it('distinguishes a refreshed token, a missed new session, and a direct switch', async () => {
     const { privacy } = await start();
