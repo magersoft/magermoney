@@ -128,7 +128,9 @@ const CHECKED = 'ring-ink ring-offset-background ring-2 ring-offset-2';
         </SheetTitle>
       </div>
 
-      <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pt-2 pb-6">
+      <div
+        class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      >
         <ProfileAvatar
           class="shadow-card size-24 self-center text-4xl"
           data-testid="avatar-preview"

@@ -17,17 +17,16 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe.each<[string, Component, Record<string, unknown>, string, string, string]>([
+describe.each<[string, Component, Record<string, unknown>, string, string]>([
   [
     'a valuation',
     ValuationSheet,
-    { assetId: '33333333-3333-4333-8333-333333333333', scale: 2 },
-    'valuation-value',
+    { assetId: '33333333-3333-4333-8333-333333333333', currency: 'EUR', scale: 2 },
     'valuation-date',
     'valuedOn',
   ],
-  ['a rate', ManualRateSheet, { base: 'EUR' }, 'manual-value', 'manual-date', 'date'],
-])('the date of %s', (_, sheet, props, amount, date, sentAs) => {
+  ['a rate', ManualRateSheet, { base: 'EUR' }, 'manual-date', 'date'],
+])('the date of %s', (_, sheet, props, date, sentAs) => {
   it('is asked for in the field when it is empty or half written', async () => {
     const writes: string[] = [];
     const { wrapper } = await mountAt(
@@ -42,12 +41,23 @@ describe.each<[string, Component, Record<string, unknown>, string, string, strin
     );
     await wrapper.setProps({ open: true } as never);
     await settle();
+    const amount = () => body().get('[data-slot="quick-action-amount"] input');
     const save = async () => {
-      await body().get('form').trigger('submit');
+      await body().get('[data-slot="quick-action-confirm"]').trigger('click');
       await settle();
     };
     const input = () => at(date).get('input');
-    await at(amount).setValue('5');
+    /* The press marks everything wrong at once, and the cursor goes to the first of it. */
+    await input().setValue('');
+    await save();
+    expect(amount().attributes('aria-invalid')).toBe('true');
+    expect(input().attributes('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(amount().element);
+    await wrapper.setProps({ open: false } as never);
+    await wrapper.setProps({ open: true } as never);
+    await settle();
+    expect(amount().attributes('aria-invalid')).toBeUndefined();
+    await amount().setValue('5');
     expect((input().element as HTMLInputElement).value).not.toBe('');
 
     await input().setValue('');
@@ -62,7 +72,9 @@ describe.each<[string, Component, Record<string, unknown>, string, string, strin
     expect(writes).toEqual([]);
 
     finishWriting(input().element, '2026-12-03');
-    await save();
+    await settle();
+    await input().trigger('keydown', { key: 'Enter' });
+    await settle();
     expect(writes).toHaveLength(1);
     expect(writes[0]).toContain(`"${sentAs}":"2026-12-03"`);
     wrapper.unmount();

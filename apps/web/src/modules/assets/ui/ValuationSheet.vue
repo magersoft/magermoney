@@ -7,29 +7,22 @@
  * same thing back when the date is already taken, rather than leaving the
  * refusal to look like a failure.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
-  Button,
   InputRow,
-  MoneyInput,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  amountsHidden,
-  askUnfinished,
-  revealFirst,
+  QuickActionSheet,
+  useSheetStart,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
 import { Decimal } from '@magermoney/domain';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useFormCheck } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
 
-const props = defineProps<{ open: boolean; assetId: string; scale: number }>();
+const props = defineProps<{ open: boolean; assetId: string; currency: string; scale: number }>();
 const emit = defineEmits<{ 'update:open': [boolean] }>();
 
 const { t, locale } = useI18n();
@@ -37,31 +30,37 @@ const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { add, isPending } = useAddValuation(props.assetId);
 
-const form = reactive({ value: '', valuedOn: todayIso() });
-const draftInvalid = ref(false);
+const value = ref('');
+const valuedOn = ref(todayIso());
+const valueInvalid = ref(false);
 const dateUnfinished = ref(false);
-const submitted = ref(false);
 
-watch(
+/** Nothing is marked before the press, and the press marks everything that is wrong (Q-6). */
+const { errors, check, forget } = useFormCheck({
+  value: () => {
+    if (valueInvalid.value) return t('money.checkAmount', { scale: props.scale });
+    return value.value !== '' && new Decimal(value.value).gt(0)
+      ? undefined
+      : t('assets.worthPositive');
+  },
+  date: () => {
+    if (dateUnfinished.value) return t('form.dateUnfinished');
+    return valuedOn.value === '' ? t('form.dateRequired') : undefined;
+  },
+});
+useSheetStart(
   () => props.open,
-  (open) => {
-    if (!open) return;
-    form.value = '';
-    form.valuedOn = todayIso();
-    submitted.value = false;
+  () => {
+    value.value = '';
+    valuedOn.value = todayIso();
+    forget();
   },
 );
 
-const hasAmount = computed(() => form.value !== '' && new Decimal(form.value).gt(0));
-const invalid = computed(() => draftInvalid.value || (submitted.value && !hasAmount.value));
-
-async function submit(event: Event) {
-  if (!revealFirst()) return;
-  submitted.value = true;
-  askUnfinished(event.currentTarget as HTMLFormElement);
-  if (invalid.value || dateUnfinished.value || form.valuedOn === '' || isPending.value) return;
+async function submit() {
+  if (!check() || isPending.value) return;
   try {
-    await add({ value: form.value, valuedOn: form.valuedOn });
+    await add({ value: value.value, valuedOn: valuedOn.value });
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
   } catch (e) {
@@ -71,52 +70,39 @@ async function submit(event: Event) {
 </script>
 
 <template>
-  <Sheet :open="open" @update:open="(v) => emit('update:open', v)">
-    <SheetContent side="bottom" :close-label="t('sheet.close')" data-testid="valuation-sheet">
-      <SheetHeader>
-        <SheetTitle>{{ t('assets.revalue') }}</SheetTitle>
-        <SheetDescription>{{ t('assets.revalueHint') }}</SheetDescription>
-      </SheetHeader>
-
-      <form class="flex flex-col gap-4 pt-2" novalidate @submit.prevent="submit">
-        <label class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium">{{ t('assets.worth') }}</span>
-          <MoneyInput
-            v-model="form.value"
-            :scale="scale"
-            :locale="uiLocale"
-            data-testid="valuation-value"
-            :aria-invalid="invalid && !amountsHidden()"
-            class="min-h-11"
-            @invalid-change="draftInvalid = $event"
-          />
-          <span v-if="invalid && !amountsHidden()" class="text-destructive text-xs">
-            {{ draftInvalid ? t('money.checkAmount', { scale }) : t('assets.worthPositive') }}
-          </span>
-        </label>
-
-        <InputRow
-          v-model="form.valuedOn"
-          :label="t('assets.valuedOnLabel')"
-          required
-          type="date"
-          :empty-text="t('form.dateEmpty')"
-          :invalid-text="t('form.dateUnfinished')"
-          :error="submitted && form.valuedOn === '' ? t('form.dateRequired') : undefined"
-          data-testid="valuation-date"
-          @invalid-change="dateUnfinished = $event"
-        />
-
-        <Button
-          type="submit"
-          class="min-h-11 rounded-xl px-5"
-          :disabled="isPending"
-          :aria-busy="isPending ? 'true' : undefined"
-          data-testid="valuation-save"
-        >
-          {{ t('assets.form.save') }}
-        </Button>
-      </form>
-    </SheetContent>
-  </Sheet>
+  <QuickActionSheet
+    :open="props.open"
+    :title="t('assets.revalue')"
+    :description="t('assets.revalueHint')"
+    :amount="value"
+    :amount-label="t('assets.worth')"
+    :amount-error="errors.value"
+    :amount-invalid-text="t('money.checkAmount', { scale: props.scale })"
+    :code="props.currency"
+    :scale="props.scale"
+    :locale="uiLocale"
+    :confirm-label="t('assets.form.save')"
+    :close-label="t('sheet.close')"
+    :busy="isPending"
+    enter-saves
+    data-testid="valuation-sheet"
+    @update:open="emit('update:open', $event)"
+    @update:amount="value = $event"
+    @amount-invalid-change="valueInvalid = $event"
+    @confirm="submit"
+  >
+    <template #fields>
+      <InputRow
+        v-model="valuedOn"
+        :label="t('assets.valuedOnLabel')"
+        required
+        type="date"
+        :empty-text="t('form.dateEmpty')"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.date"
+        data-testid="valuation-date"
+        @invalid-change="dateUnfinished = $event"
+      />
+    </template>
+  </QuickActionSheet>
 </template>
