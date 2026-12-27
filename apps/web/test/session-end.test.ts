@@ -260,7 +260,7 @@ describe('privacy follows the provider without taking over session or queue clea
       let passedToken = false;
       const session = auth.session as { access_token: string };
       useSessionStore().$onAction(({ args }) => {
-        if (args.includes(session.access_token)) passedToken = true;
+        if (args.some((arg) => arg === session.access_token)) passedToken = true;
       });
       const write = queryClient.getMutationCache().getAll()[0];
       expect(write).toBeDefined();
