@@ -7,9 +7,10 @@
  * At an end the button stays and says it is off: one that vanished or was
  * `disabled` would drop the focus of whoever is pressing it.
  */
-import { nextTick, ref } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
+import { amountsHidden } from '@magermoney/ui';
 
 const { at, count, says } = defineProps<{
   /** The month being read among `count` of them; the last one is now. */
@@ -22,6 +23,8 @@ const emit = defineEmits<{ read: [month: number] }>();
 const { t } = useI18n();
 
 const said = ref('');
+/* It named an amount, and it stays in the page after it was read out. */
+watch(amountsHidden, () => (said.value = ''));
 async function step(by: -1 | 1) {
   const to = at + by;
   if (to < 0 || to >= count) return;

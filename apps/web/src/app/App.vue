@@ -17,7 +17,6 @@
  * string it lets through, so they answer the setting themselves.
  */
 import { computed, inject } from 'vue';
-import { PRIVACY_KEY } from '@/shared/privacy';
 import StorageError from './StorageError.vue';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
@@ -26,6 +25,7 @@ import { Toaster } from '@magermoney/ui';
 import { useDocumentTitle } from '@/shared/layout/document-title';
 import { providePageBar } from '@/shared/layout/page-bar';
 import { useScreenFocus } from '@/shared/layout/screen-focus';
+import { usePrivacy } from '@/shared/privacy';
 import { useTheme } from '@/app/theme';
 import AccountApp from '@/app/AccountApp.vue';
 import { SHOWN_ACCOUNT_KEY } from '@/app/follow-session';
@@ -39,7 +39,7 @@ import { SHOWN_ACCOUNT_KEY } from '@/app/follow-session';
 useTheme();
 const route = useRoute();
 
-const privacy = inject(PRIVACY_KEY, null);
+const privacy = usePrivacy();
 const shown = inject(SHOWN_ACCOUNT_KEY, null);
 if (!shown) throw new Error('No shown account provided. Did startRouting run?');
 
@@ -56,7 +56,8 @@ useScreenFocus();
  * shell renders these same places instead of opening its own.
  */
 const bar = providePageBar();
-useDocumentTitle(() => bar.title.value);
+/* An account's name is the person's own text. Hidden, the tab is called by its route. */
+useDocumentTitle(() => (privacy.locked.value || privacy.hidden.value ? null : bar.title.value));
 
 const bare = computed(() => Boolean(route.meta.public));
 </script>
@@ -71,7 +72,7 @@ const bare = computed(() => Boolean(route.meta.public));
       <RouterView />
     </main>
     <StorageError
-      v-else-if="privacy?.locked.value && privacy.failed.value"
+      v-else-if="privacy.locked.value && privacy.failed.value"
       :retry-privacy="privacy.resume"
     />
     <AccountApp v-else-if="shown" :key="shown" />

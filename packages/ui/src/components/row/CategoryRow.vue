@@ -17,6 +17,7 @@ import { computed } from 'vue';
 import { Primitive, type PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { ChevronRightIcon, TriangleAlertIcon } from '@lucide/vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
 import type { AmountLocale } from '../amount-lockup/format-amount';
@@ -58,12 +59,14 @@ const props = withDefaults(defineProps<Props>(), {
 
 /* A budget of nothing is a budget nobody set, not a division by zero. */
 const share = computed(() => {
-  if (!(props.limitValue > 0)) return 0;
+  if (!(props.limitValue > 0) || amountsHidden()) return 0;
   const value = props.spentValue / props.limitValue;
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 });
 
-const over = computed(() => props.limitValue > 0 && props.spentValue > props.limitValue);
+const over = computed(
+  () => !amountsHidden() && props.limitValue > 0 && props.spentValue > props.limitValue,
+);
 
 /* Only when it differs: a screen in one currency should not be shouting it. */
 const showCode = computed(

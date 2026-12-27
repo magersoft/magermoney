@@ -27,6 +27,7 @@ import {
   useIntersectionObserver,
   usePreferredReducedMotion,
 } from '@vueuse/core';
+import { amountsHidden } from '@magermoney/ui';
 import { useDark } from '@/shared/theme';
 import type { ReliefEngine, ReliefMove } from './engine';
 import {
@@ -51,8 +52,6 @@ const props = withDefaults(
     reading?: number | null;
     /** One currency taken out of the pile, to stand on zero by itself. */
     only?: string | null;
-    /** Amounts are hidden: every month alike, so the picture tells nothing. */
-    masked?: boolean;
     /** The picture of one month, not a way to choose another. */
     fixed?: boolean;
     /** The month being read was closed a moment ago: it comes up into its place, once. */
@@ -68,7 +67,6 @@ const props = withDefaults(
   {
     reading: null,
     only: null,
-    masked: false,
     fixed: false,
     rise: false,
     ticks: () => [],
@@ -86,11 +84,17 @@ const dark = useDark();
 const motion = usePreferredReducedMotion();
 const visibility = useDocumentVisibility();
 const onScreen = ref(false);
-useIntersectionObserver(host, ([entry]) => (onScreen.value = entry?.isIntersecting ?? false));
+/* The last word counts: a stage that left and came back within a frame is reported in one go. */
+useIntersectionObserver(
+  host,
+  (entries) => (onScreen.value = entries.at(-1)?.isIntersecting ?? false),
+);
 
-const shown = computed(() => (props.masked ? maskRelief(props.body) : props.body));
-const only = computed(() => (props.masked ? null : props.only));
-const focus = computed(() => (props.masked ? null : props.reading));
+/** Amounts are hidden: every month alike, so neither picture is ever handed a number. */
+const masked = computed(amountsHidden);
+const shown = computed(() => (masked.value ? maskRelief(props.body) : props.body));
+const only = computed(() => (masked.value ? null : props.only));
+const focus = computed(() => (masked.value ? null : props.reading));
 /* The labels grow with the reader's text, up to twice; the stage does not, so they take room from it. */
 const line = ref(14);
 onMounted(() => {
@@ -173,8 +177,8 @@ async function light() {
   host.value.append(engine.canvas);
   fit();
   show('rest');
-  if (waiting.value && !props.masked) show('rise');
-  else if (!props.masked && !props.fixed && props.reading === null && claimFirstLook())
+  if (waiting.value && !masked.value) show('rise');
+  else if (!masked.value && !props.fixed && props.reading === null && claimFirstLook())
     show('arrive');
   waiting.value = false;
   /* Drawn before the swap, so the drawing never gives way to an empty canvas. */
@@ -211,7 +215,7 @@ watch([width, height], () => {
 watch([layers, echo, focus, dark], () => show('settle'));
 /* Hidden is hidden from the next frame on: nothing of the amounts may be seen settling. */
 watch(
-  () => props.masked,
+  masked,
   () => {
     if (!engine) return;
     engine.clear();
@@ -243,7 +247,7 @@ const read = (event: PointerEvent) => {
   if (month !== props.reading) emit('read', month);
 };
 function down(event: PointerEvent) {
-  if (event.button !== 0 || !event.isPrimary || props.masked || props.fixed) return;
+  if (event.button !== 0 || !event.isPrimary || masked.value || props.fixed) return;
   /* A mouse does not scroll the page by dragging, so there is nothing to wait for. */
   const reading = event.pointerType === 'mouse';
   touch = {
