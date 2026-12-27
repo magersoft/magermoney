@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { formatDay } from '@/shared/dates/format';
 import { Money, type Currency } from '@magermoney/domain';
 import { toCurrency, useCurrencies } from '@/modules/currencies';
-import { formatMoney, type MoneyLocale } from '@/shared/money/format';
+import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
 import { useConvertToDisplay } from '../application/convert-to-display';
 
 const props = defineProps<{
@@ -32,21 +32,12 @@ const known = computed(() => {
   return dto ? toCurrency(dto) : fallbackCurrency(props.currency);
 });
 
-const target = computed(() => {
-  const dto = currencies.value.find((c) => c.code === current.value);
-  return dto ? toCurrency(dto) : fallbackCurrency(current.value);
-});
-
 const converted = computed(() => convertToDisplay(Money.of(props.amount, known.value)));
 
 const shown = computed(() =>
   converted.value.match(
     (money) => ({
-      text: formatMoney(money.round().toString(), target.value.code, locale.value as MoneyLocale, {
-        kind: target.value.kind,
-        scale: target.value.scale,
-        symbol: target.value.symbol ?? null,
-      }),
+      text: formatOwnMoney(money, locale.value as MoneyLocale),
       title: undefined as string | undefined,
     }),
     () => ({
@@ -71,7 +62,10 @@ const shown = computed(() =>
         >{{ shown.text }}</span
       >
     </Transition>
-    <span class="font-mono text-[0.6em] uppercase tracking-[0.08em] text-muted-foreground">
+    <span
+      v-if="!shown.text.includes(current)"
+      class="font-mono text-[0.6em] uppercase tracking-[0.08em] text-muted-foreground"
+    >
       {{ current }}
     </span>
   </span>

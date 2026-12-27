@@ -24,6 +24,11 @@ describe('formatMoney', () => {
     expect(fmt('12', 'USD', 'ru', { showCode: true })).toBe('12,00 $ USD');
   });
 
+  it('keeps codes for currencies whose usual symbol is the code itself', () => {
+    expect(fmt('100', 'SEK', 'ru')).toBe('100,00 kr SEK');
+    expect(fmt('100', 'NOK', 'en')).toBe('kr100.00 NOK');
+  });
+
   it('keeps a mask through a language change, including the sign and separators', () => {
     expect(fmt('-1234.5', 'EUR', 'ru', { hide: true })).toBe('•••• €');
     expect(fmt('-1234.5', 'EUR', 'en', { hide: true })).toBe('€••••');

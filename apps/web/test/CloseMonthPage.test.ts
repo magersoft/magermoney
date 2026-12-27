@@ -10,7 +10,7 @@ import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
-import { cur, json, mountAt } from './fixtures/income-mount.js';
+import { cur, json, mountAt, profile } from './fixtures/income-mount.js';
 import {
   ACC_EUR,
   ACC_OLD,
@@ -186,6 +186,30 @@ describe('CloseMonthPage — the balances', () => {
 });
 
 describe('CloseMonthPage — the result', () => {
+  it('keeps the same wallet fraction in the closing total when reporting in BTC', async () => {
+    const { wrapper } = await open(
+      '/close?step=result',
+      {
+        snapshots: [],
+        accounts: [{ ...accountsNow[0], currency: 'BTC', balance: '0.18450001' }],
+        rates: [{ base: 'BTC', quote: 'USD', value: '60000', date: '2026-12-15', source: 'api' }],
+      },
+      (path) => {
+        if (path === '/me')
+          return json({ ...profile, defaultCurrency: 'BTC', reportingCurrencies: ['BTC'] });
+        if (path === '/me/currencies')
+          return json([
+            cur('USD'),
+            { ...cur('BTC'), kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+          ]);
+      },
+    );
+    expect(wrapper.get('[data-testid="close-now"] [data-slot="amount-fraction"]').text()).toBe(
+      ',18450001',
+    );
+    wrapper.unmount();
+  });
+
   it('shows capital then and now, what was saved, the rates line, and the money that came and went beside the plan', async () => {
     const { wrapper } = await open('/close?step=result', november);
     const figure = (id: string) => digits(wrapper.get(`[data-testid="close-${id}"]`).text());

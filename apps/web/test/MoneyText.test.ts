@@ -17,7 +17,7 @@ const profile: ProfileDto = {
   displayName: null,
   locale: 'en',
   defaultCurrency: 'USD',
-  reportingCurrencies: ['USD', 'EUR', 'KZT'],
+  reportingCurrencies: ['USD', 'EUR', 'KZT', 'CAD'],
   onboardingCompletedAt: null,
   avatarEmoji: null,
   avatarColor: null,
@@ -35,6 +35,7 @@ const currency = (code: string, kind: CurrencyDto['kind'] = 'fiat'): CurrencyDto
 });
 
 const rates: RateDto[] = [
+  { base: 'CAD', quote: 'USD', value: '0.8', date: '2026-09-11', source: 'api' },
   { base: 'EUR', quote: 'USD', value: '1.16', date: '2026-09-11', source: 'api' },
 ];
 
@@ -45,7 +46,7 @@ function mountMoneyText(amount = '100') {
   queryClient.setQueryData(['me'], profile);
   queryClient.setQueryData(
     ['currencies', 'connected'],
-    [currency('USD'), currency('EUR'), currency('KZT')],
+    [currency('USD'), currency('EUR'), currency('KZT'), currency('CAD')],
   );
   queryClient.setQueryData(['rates', null], rates);
 
@@ -72,6 +73,15 @@ describe('MoneyText', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('$116.00');
+  });
+
+  it('identifies an ambiguous dollar exactly once', async () => {
+    const wrapper = mountMoneyText();
+    await flushPromises();
+    useDisplayCurrency().set('CAD');
+    await flushPromises();
+    expect(wrapper.text().match(/CAD/g)).toHaveLength(1);
+    wrapper.unmount();
   });
 
   it('keeps the original decimal and chosen display currency when switching languages', async () => {

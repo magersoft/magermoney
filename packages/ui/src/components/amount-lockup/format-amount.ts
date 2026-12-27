@@ -39,7 +39,7 @@ export interface AmountLockupParts {
   integer: string;
   /** Decimal separator included — it is set small along with the digits. */
   fraction: string | null;
-  /** The trailing code, only when asked for and not already leading. */
+  /** Qualifies a shared symbol, never repeated when the code already leads. */
   code: string | null;
 }
 
@@ -113,9 +113,10 @@ export function formatAmountLockup(
   const negative = parts.some((part) => part.type === 'minusSign');
   // Where Intl normally qualifies the symbol (CA$ vs $), keep the compact
   // glyph but qualify it with the code. A caller can mark both sides of a pair.
-  const standard =
-    symbol && options.symbol === undefined ? currencySymbol(code, locale, 'symbol') : null;
-  const showCode = options.showCode || (standard && standard !== symbol);
+  // For kr, the standard form is the code itself (no symbol).
+  const showCode =
+    options.showCode ||
+    (options.symbol === undefined && symbol && currencySymbol(code, locale, 'symbol') !== symbol);
   return {
     locale,
     sign: zero ? '' : negative ? MINUS : options.signed ? '+' : '',
