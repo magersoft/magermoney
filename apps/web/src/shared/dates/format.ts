@@ -70,6 +70,18 @@ export const formatMonthOf = (isoDate: string, locale: DateLocale): string => {
   return year === String(new Date().getFullYear()) ? name : `${name} ${year}`;
 };
 
+/** The month and always its year, after «около» / "around": «ноября 2028», "November 2028". */
+export const formatMonthOfYear = (isoDate: string, locale: DateLocale): string => {
+  const year = isoDate.slice(0, 4);
+  if (locale === 'en') return `${formatMonthName(isoDate, locale)} ${year}`;
+  const day = new Intl.DateTimeFormat(intl(locale), {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(isoDate));
+  return `${day.replace(/^\d+\s/, '')} ${year}`;
+};
+
 /** When in the day it happened: «14:32». */
 export const formatTime = (iso: string, locale: DateLocale): string =>
   new Intl.DateTimeFormat(intl(locale), {

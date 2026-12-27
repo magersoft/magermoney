@@ -38,7 +38,7 @@ it('localizes both sides of a transfer without losing the wallet fraction', asyn
   );
   await flushPromises();
   const text = wrapper.get(`[data-testid="transfer-${id}"]`).text().replace(/\s/g, ' ');
-  expect(text).toContain('−2 345,67 €');
-  expect(text).toContain('+0,12345678 BTC');
+  expect(text).toContain('−€ 2 345,67');
+  expect(text).toContain('+BTC 0,12345678');
   wrapper.unmount();
 });

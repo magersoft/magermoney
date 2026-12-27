@@ -88,9 +88,12 @@ export function scaleEnd(value: number, most: number): { amount: string; scale: 
  */
 const CLEAR = 1.08;
 
-/** The scale a body needs: every month on it, today included. */
-export function reliefScale(months: readonly ReliefMonth[]): { limit: number; depth: number } {
-  let up = 0;
+/** The scale a body needs: every month on it, today included, and the level they are measured against. */
+export function reliefScale(
+  months: readonly ReliefMonth[],
+  level = 0,
+): { limit: number; depth: number } {
+  let up = level;
   let down = 0;
   for (const m of months) {
     let above = 0;

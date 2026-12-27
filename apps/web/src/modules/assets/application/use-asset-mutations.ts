@@ -5,7 +5,8 @@ import type {
   UpdateValuationInput,
   ValuationInput,
 } from '@magermoney/contracts';
-import { putInList } from '@/shared/api/answered';
+import { archiveInList, dropFromList, putInList } from '@/shared/api/answered';
+import { useDeletion } from '@/shared/api/deletion';
 import { intentKey } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -49,11 +50,12 @@ export function useUpdateAsset() {
  * and total leaves it out from then on.
  */
 export function useArchiveAsset() {
-  const { update, isPending } = useUpdateAsset();
-  return {
-    archive: (id: string) => update(id, { archivedAt: new Date().toISOString() }),
-    isPending,
-  };
+  const api = assetsApi(useApi());
+  const { remove: archive, isPending } = useDeletion(
+    (id) => api.update(id, { archivedAt: new Date().toISOString() }),
+    { drop: (qc, id) => archiveInList(qc, ASSETS_KEY, id), lists: [ASSETS_KEY] },
+  );
+  return { archive, isPending };
 }
 
 /**
@@ -96,10 +98,8 @@ export function useUpdateValuation(assetId: string) {
 
 export function useDeleteValuation(assetId: string) {
   const api = assetsApi(useApi());
-  const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: api.removeValuation,
-    onSettled: invalidateBoth(qc, assetId),
+  return useDeletion(api.removeValuation, {
+    drop: (qc, id) => dropFromList(qc, valuationsKey(assetId), id),
+    lists: [valuationsKey(assetId), ASSETS_KEY],
   });
-  return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
 }

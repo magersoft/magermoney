@@ -155,10 +155,10 @@ export function spokenAmount(parts: AmountLockupParts): string {
 }
 
 /**
- * The lockup as one string, for a label that has no room for its spans: an end
- * of a scale, a second line of a row. It keeps the order the lockup has on
- * screen, symbol first in both languages, so the amounts of one screen never
- * read two ways round. A sentence and a screen reader take `plainAmount`.
+ * The lockup as one string, for an amount that has no room for its spans: an
+ * end of a scale, a second line of a row, a sentence. It keeps the order the
+ * lockup has on screen, symbol first in both languages, so the amounts of one
+ * screen never read two ways round. Only a screen reader takes `plainAmount`.
  */
 export function lockupLabel(parts: AmountLockupParts): string {
   const tail = parts.code ? `\u00a0${parts.code}` : '';

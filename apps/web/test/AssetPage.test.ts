@@ -59,7 +59,7 @@ it('formats both the difference and original price in the purchase comparison', 
   );
   await settle();
   expect(wrapper.text().replace(/\s/g, ' ')).toContain(
-    'На 2 100,00 $ дешевле, чем при покупке за 32 100,00 $',
+    'На $ 2 100,00 дешевле, чем при покупке за $ 32 100,00',
   );
   wrapper.unmount();
 });
@@ -143,6 +143,85 @@ describe('deleting an asset', () => {
     const heading = wrapper.get('main h1');
     expect(heading.text()).toBe(name);
     expect(heading.classes().includes('sr-only')).toBe(hidden);
+    wrapper.unmount();
+  });
+});
+
+describe('deleting on the screen of an asset', () => {
+  const V = ['55555555-5555-4555-8555-555555555551', '55555555-5555-4555-8555-555555555552'];
+  const open = async (over: object = {}, count = 2) => {
+    const writes: string[] = [];
+    const rows = [
+      { id: V[0], assetId: ID, value: '30000', valuedOn: '2025-09-01' },
+      { id: V[1], assetId: ID, value: '32000', valuedOn: '2025-01-15' },
+    ].slice(0, count);
+    const mounted = await mountAt(
+      AssetPage,
+      `/assets/${ID}`,
+      apiOf((p, init) => {
+        if (init?.method && init.method !== 'GET') {
+          writes.push(`${init.method} ${p}`);
+          return new Response(null, { status: 204 });
+        }
+        if (p === '/assets') return json([assetDto(over)]);
+        if (p === `/assets/${ID}/valuations`) return json(rows);
+        return undefined;
+      }),
+    );
+    await settle();
+    return { ...mounted, writes };
+  };
+
+  it('begins with a safe action and ends with the delete', async () => {
+    const { wrapper } = await open();
+    const buttons = wrapper.findAll('button').map((b) => b.attributes('data-testid'));
+    expect(buttons[0]).toBe('asset-revalue-open');
+    expect(buttons.at(-1)).toBe('asset-delete');
+    wrapper.unmount();
+  });
+
+  it.each([
+    [{}, '«Всего денег» станет меньше'],
+    [{ countsInTotal: false }, '«Всего денег» не изменится'],
+    [{ value: null, valuedOn: null }, '«Всего денег» не изменится'],
+  ])('says what goes with an asset that is %j', async (over, words) => {
+    const { wrapper, writes } = await open(over);
+    await wrapper.get('[data-testid="asset-delete"]').trigger('click');
+    await flushPromises();
+    expect(body().get('[role="alertdialog"]').text()).toContain(words);
+    await body().get('[data-testid="asset-delete-cancel"]').trigger('click');
+    await settle();
+    expect(writes).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('asks before it drops a valuation, and keeps it when told to', async () => {
+    const { wrapper, writes } = await open();
+    const says = async (id: string) => {
+      await wrapper.get(`[data-testid="valuation-remove-${id}"]`).trigger('click');
+      await flushPromises();
+      return body().get('[role="alertdialog"]').text();
+    };
+    expect(await says(V[1]!)).toContain('Стоимость актива не изменится');
+    await body().get('[data-testid="valuation-remove-cancel"]').trigger('click');
+    await settle();
+    expect(writes).toEqual([]);
+    expect(body().find('[role="alertdialog"]').exists()).toBe(false);
+
+    const latest = await says(V[0]!);
+    expect(latest).toContain('Удалить оценку от 1 сентября 2025?');
+    expect(latest).toContain('Стоимостью актива снова станет оценка от 15 января 2025');
+    await body().get('[data-testid="valuation-remove-confirm"]').trigger('click');
+    await settle();
+    expect(writes).toEqual([expect.stringContaining(`${V[0]}`)]);
+    wrapper.unmount();
+  });
+
+  it('says an asset is left without a value when its only valuation goes', async () => {
+    const { wrapper } = await open({}, 1);
+    await wrapper.get(`[data-testid="valuation-remove-${V[0]}"]`).trigger('click');
+    await flushPromises();
+    expect(body().get('[role="alertdialog"]').text()).toContain('Актив останется без оценки');
     wrapper.unmount();
   });
 });

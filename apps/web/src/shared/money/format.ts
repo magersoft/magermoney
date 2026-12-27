@@ -12,7 +12,6 @@ import {
   amountsHidden,
   formatAmountLockup,
   lockupLabel,
-  plainAmount,
   spokenAmount,
 } from '@magermoney/ui';
 
@@ -31,15 +30,17 @@ export interface FormatMoneyOptions {
   symbol?: string | null;
   showCode?: boolean;
   signed?: boolean;
-  /** For an `aria-label`: a hidden amount is said in words, not in bullets. */
-  spoken?: boolean;
   /**
-   * `text` is the order of a sentence. `label` keeps the lockup's own, symbol
-   * first, for a caption that stands among lockups.
+   * For what is heard and never seen, an `aria-label`: the order of the
+   * language («15 000 $»), and a hidden amount in words, not in bullets.
    */
-  order?: 'text' | 'label';
+  spoken?: boolean;
 }
 
+/**
+ * Symbol first in both languages, as in the lockup, in a sentence as well: an
+ * amount never reads two ways round on one screen (docs/design/direction.md).
+ */
 export function formatMoney(
   amount: string,
   code: string,
@@ -61,8 +62,7 @@ export function formatMoney(
     showCode: opts.showCode,
     symbol: iso ? (opts.symbol ?? undefined) : null,
   });
-  if (opts.spoken) return spokenAmount(parts);
-  return opts.order === 'label' ? lockupLabel(parts) : plainAmount(parts);
+  return opts.spoken ? spokenAmount(parts) : lockupLabel(parts);
 }
 
 // The catalogue goes up to 18 places. A rate can exceed both that scale
@@ -73,13 +73,22 @@ function compactRate(rate: Decimal, locale: MoneyLocale, realised = false): stri
   return locale === 'ru' ? text.replace('.', ',') : text;
 }
 
-export function formatQuote(quote: Money, locale: MoneyLocale): string {
+/** The price of one unit, to six digits; `spoken` as in `formatMoney`. */
+export function formatQuote(
+  quote: Money,
+  locale: MoneyLocale,
+  { spoken = false }: Pick<FormatMoneyOptions, 'spoken'> = {},
+): string {
   const price = quote.amount.toSignificantDigits(6);
   const compact = compactRate(price, locale);
-  if (compact && !amountsHidden()) return `${compact} ${quote.currency.code}`;
+  if (compact && !amountsHidden())
+    return (spoken ? [compact, quote.currency.code] : [quote.currency.code, compact]).join(
+      '\u00a0',
+    );
   return formatMoney(price.toFixed(), quote.currency.code, locale, {
     ...quote.currency,
     scale: price.decimalPlaces(),
+    spoken,
   });
 }
 
@@ -96,6 +105,10 @@ export function formatRate(rate: Decimal, locale: MoneyLocale, realised = false)
 }
 
 /** An amount in running text, still in its own currency. */
-export function formatOwnMoney(money: Money, locale: MoneyLocale): string {
-  return formatMoney(money.toString(), money.currency.code, locale, money.currency);
+export function formatOwnMoney(
+  money: Money,
+  locale: MoneyLocale,
+  opts: Pick<FormatMoneyOptions, 'spoken'> = {},
+): string {
+  return formatMoney(money.toString(), money.currency.code, locale, { ...money.currency, ...opts });
 }
