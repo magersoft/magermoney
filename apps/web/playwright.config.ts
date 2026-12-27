@@ -56,6 +56,9 @@ export default defineConfig({
       : [
           {
             name: 'webkit',
+            // WebKit's date field takes no keys on Linux, so a date is never half written
+            // there. Chromium runs these scenarios everywhere, WebKit on a Mac.
+            grepInvert: process.platform === 'linux' ? /@half-written-date/ : [],
             testMatch: [
               '**/pwa-webkit.spec.ts',
               '**/pwa-slow-install.spec.ts',
