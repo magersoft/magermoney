@@ -59,3 +59,24 @@ it.each([false, true])(
     client.clear();
   },
 );
+
+it('stops startup before a session can claim unread data', async () => {
+  vi.stubGlobal('indexedDB', {
+    open: () => {
+      throw new DOMException('Denied', 'SecurityError');
+    },
+  });
+  const { cacheRestored, clientPersister } = await import('../src/app/query');
+  const client = new QueryClient();
+  const claim = vi.fn();
+  const gate = cacheRestored.then(claim);
+  const [stop, ready] = clientPersister(client);
+  try {
+    await expect(gate).rejects.toThrow('Device cache unavailable');
+    await ready;
+    expect(claim).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    client.clear();
+  }
+});
