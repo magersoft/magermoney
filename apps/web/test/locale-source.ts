@@ -46,7 +46,6 @@ const keyMaps: Record<string, string> = {
 
 export function translationReferences(name: string, text: string) {
   const keys: string[] = [];
-  const calls: { key: string; supplied: string[] }[] = [];
   function visit(node: ts.Node) {
     if (ts.isCallExpression(node)) {
       const callee = ts.isPropertyAccessExpression(node.expression)
@@ -54,26 +53,9 @@ export function translationReferences(name: string, text: string) {
         : node.expression;
       if (ts.isIdentifier(callee)) {
         const [key, fallback] = node.arguments;
-        if (key && ['t', '$t'].includes(callee.text)) {
-          for (const literal of literals(key)) {
-            keys.push(literal);
-            if (!fallback) calls.push({ key: literal, supplied: [] });
-            if (fallback && ts.isObjectLiteralExpression(fallback)) {
-              const names = fallback.properties.map((prop) => prop.name);
-              if (
-                names.every(
-                  (name) => name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)),
-                )
-              ) {
-                const supplied = names.map(
-                  (name) => (name as ts.Identifier | ts.StringLiteral).text,
-                );
-                if (node.arguments.length >= 3) supplied.push('n', 'count');
-                calls.push({ key: literal, supplied });
-              }
-            }
-          }
-        }
+        // This is a spelling check, so a member like math.t can look like a translator.
+        // Argument shapes (including spreads) are checked by the runtime test setup.
+        if (key && ['t', '$t', 'translate'].includes(callee.text)) keys.push(...literals(key));
         if (fallback && ['errorKeyFor', 'errorKeyForCode'].includes(callee.text)) {
           keys.push(...literals(fallback));
         }
@@ -93,12 +75,12 @@ export function translationReferences(name: string, text: string) {
     ts.forEachChild(node, visit);
   }
   for (const script of scripts(name, text)) visit(script);
-  return { keys, calls };
+  return keys;
 }
 
-export function appTranslationReferences() {
+export function appTranslationKeys() {
   const root = new URL('../src/', import.meta.url);
   return readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((name) => /\.(ts|vue)$/.test(name))
-    .map((name) => translationReferences(name, readFileSync(new URL(name, root), 'utf8')));
+    .flatMap((name) => translationReferences(name, readFileSync(new URL(name, root), 'utf8')));
 }

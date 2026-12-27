@@ -9,6 +9,7 @@ import { COUNTRY_CODES } from '@magermoney/ui';
 import { ACCOUNT_KIND_KEYS } from '../src/modules/accounts/domain/labels';
 import { BUDGET_STEPS } from '../src/modules/budgets/application/budget-draft';
 import { BUDGET_PALETTE } from '../src/modules/budgets/domain/palette';
+import { FORECAST_KEYS } from '../src/modules/goals/ui/forecast-labels';
 import { LOCALES } from '../src/modules/profile/domain/profile';
 import { goneKey, KIND_KEYS } from '../src/modules/unsaved/ui/labels';
 import { NAV } from '../src/shared/layout/nav';
@@ -32,7 +33,6 @@ const families = {
   'expenses.period': EXPENSE_PERIODS,
   'dashboard.upcoming': ['payout', 'expense'],
   'income.groups': ['scheduled', 'irregular'],
-  'goals.forecast': ['achieved', 'not_enough_history', 'not_advancing', 'too_far'],
   'budgets.palette': BUDGET_PALETTE.map(({ key }) => key),
   'plan.tabs': plan,
   'plan.add': plan,
@@ -53,6 +53,7 @@ export const dynamicTranslationKeys = [
     `budgets.wizard.${step}.body`,
   ]),
   ...Object.values(ACCOUNT_KIND_KEYS),
+  ...Object.values(FORECAST_KEYS),
   ...Object.values(KIND_KEYS),
   ...Object.keys(KIND_KEYS).map((kind) => goneKey(kind as UnsavedKind)),
   ...NAV.map(({ label }) => label),

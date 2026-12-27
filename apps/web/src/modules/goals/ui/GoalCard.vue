@@ -19,6 +19,7 @@ import { AmountLockup, MarkDisc, ProgressRule, type AmountLocale } from '@magerm
 import type { AccountDto } from '@magermoney/contracts';
 import type { Goal, GoalProgress } from '@magermoney/domain';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { FORECAST_KEYS } from './forecast-labels';
 import { useGoalForecast } from '../application/use-goal-forecast';
 
 const props = defineProps<{
@@ -43,12 +44,12 @@ const percent = computed(() => Math.round((props.progress?.ratio ?? 0) * 100));
 
 /** One line, always filled: a date, or the reason there is none. */
 const forecastLine = computed(() => {
-  if (achieved.value) return t('goals.forecast.achieved');
+  if (achieved.value) return t(FORECAST_KEYS.achieved);
   const f = forecast.value;
   if (!f) return t('goals.forecast.pending');
   return f.kind === 'date'
     ? t('goals.forecast.on', { date: formatDay(f.on, uiLocale.value) })
-    : t(`goals.forecast.${f.reason}`);
+    : t(FORECAST_KEYS[f.reason]);
 });
 </script>
 

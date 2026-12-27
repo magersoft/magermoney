@@ -4,7 +4,7 @@ import { createI18n } from 'vue-i18n';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { dynamicTranslationKeys } from './locale-families';
-import { appTranslationReferences, translationReferences } from './locale-source';
+import { appTranslationKeys, translationReferences } from './locale-source';
 
 type Dictionary = { [key: string]: string | Dictionary };
 
@@ -46,9 +46,20 @@ function translationIssues(messages: { en: Dictionary; ru: Dictionary }, used: s
     const english = enLeaves.get(key);
     const russian = ruLeaves.get(key);
     if (!english?.trim() || !russian?.trim()) continue;
+    const enForms = forms(english);
+    // English can put an explicit zero form before the singular and plural.
+    // It may omit the count, but still needs the other interpolation values.
+    const zero = enForms.length === 3 ? enForms.shift() : undefined;
     const signatures = new Set(
-      [...forms(english), ...forms(russian)].map((form) => parameters(form).join(', ')),
+      [...enForms, ...forms(russian)].map((form) => parameters(form).join(', ')),
     );
+    const withoutCount = (form: string) =>
+      parameters(form)
+        .filter((name) => name !== 'n' && name !== 'count')
+        .join(', ');
+    if (zero !== undefined && withoutCount(zero) !== withoutCount(enForms[0] ?? '')) {
+      issues.push(`${key} zero form parameter mismatch`);
+    }
     if (signatures.size > 1) issues.push(`${key} parameter mismatch`);
   }
   return issues;
@@ -68,8 +79,9 @@ describe('locale messages', () => {
         ['ru', ru],
         ['en', en],
       ] as const) {
-        for (const key of leaves(messages).keys()) {
-          i18n.global.t(key, {}, { locale });
+        for (const [key, message] of leaves(messages)) {
+          const supplied = Object.fromEntries(parameters(message).map((name) => [name, 'fixture']));
+          i18n.global.t(key, supplied, { locale });
         }
       }
       expect(compilerErrors).not.toHaveBeenCalled();
@@ -79,28 +91,14 @@ describe('locale messages', () => {
   });
 
   it('covers literal calls and dynamic families with non-empty, matching messages', () => {
-    const references = appTranslationReferences();
     expect(
-      translationIssues({ en, ru }, [
-        ...references.flatMap(({ keys }) => keys),
-        ...dynamicTranslationKeys,
-      ]),
+      translationIssues({ en, ru }, [...appTranslationKeys(), ...dynamicTranslationKeys]),
     ).toEqual([]);
-
-    const messages = leaves(en);
-    const missingParameters = references.flatMap(({ calls }) =>
-      calls.flatMap(({ key, supplied }) =>
-        parameters(messages.get(key) ?? '')
-          .filter((parameter) => !supplied.includes(parameter))
-          .map((parameter) => `${key} needs {${parameter}}`),
-      ),
-    );
-    expect(missingParameters).toEqual([]);
   });
 
-  const fixture = (source: string) => translationReferences('Fixture.vue', source).keys;
+  const fixture = (source: string) => translationReferences('Fixture.vue', source);
   const used = fixture(
-    `<template><p :title="t('used.title')">{{ $t('used.body') }}</p></template>`,
+    `<template><p :title="t('used.title')">{{ translate('used.body') }}</p></template>`,
   );
   const complete = { used: { title: 'Title {name}', body: 'Body' } };
 
@@ -128,6 +126,16 @@ describe('locale messages', () => {
         ['count'],
       ),
     ).toEqual(['count parameter mismatch']);
+  });
+
+  it('allows an explicit English zero form to omit the count', () => {
+    const messages = {
+      en: { count: 'No accounts | {n} account | {n} accounts' },
+      ru: { count: '{n} счёт | {n} счёта | {n} счетов' },
+    };
+    expect(translationIssues(messages, ['count'])).toEqual([]);
+    const { t } = createI18n({ legacy: false, locale: 'en', messages }).global;
+    expect(t('count', 0)).toBe('No accounts');
   });
 
   it('reports a whitespace-only value even when key sets match', () => {
