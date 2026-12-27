@@ -12,6 +12,8 @@ amount switch, masked cards, Russian by default and English throughout
 This phase finishes the PWA. Capacitor, TestFlight, visual direction and
 scene design have their own work. The defaults and protocols below are
 engineering decisions for this phase. They do not imply release approval.
+Decision 26 still requires a separately authorized deployment before
+calling the phase shipped.
 
 ### What ships in the source at 044b59f
 
@@ -47,7 +49,7 @@ Use the existing session and cache claim first (ADR 0011, 0014–0017).
 Public sign-in and callback stay public. Resolve §4 before private content,
 then §3 before any amounts. A fresh signed-in Home entry, including a cold
 start, is the automatic entry point. Honour a safe internal deep link first
-and defer the check to the first ordinary Home visit. After an account
+and defer the check to the first ordinary Home visit. After a direct account
 switch, discard the previous destination and start at the new owner's Home.
 Never interrupt a form or a return from session lapse with a late answer.
 
@@ -68,7 +70,8 @@ by id. A non-null timestamp always wins. Otherwise:
 
 Evidence includes any Account (even archived), Balance entry, Transfer,
 Income source (even ended), Inflow, Expense, custom Expense category,
-Budget, Goal, Asset or Snapshot (legacy alone suffices). Include children
+Budget, Goal, Asset, user-owned manual Rate or Snapshot (legacy alone
+suffices). Test a Rates-only import separately. Include children
 through their parent. Ignore profile defaults, connected currencies, shared
 Rates, catalogue and system seeds. Test fresh-user triggers. No backfill,
 import change or migration required. Retries and two tabs keep the first
@@ -79,10 +82,13 @@ writes, since those can be the only copy of their work.
 Use online-only writes (ADR 0012). On unknown status, offline, timeout
 (4 seconds) or service failure, let Home work with available data. Retry on
 next Home entry with connectivity. No late takeover. Keep login handling
-for 401. Discard results from another session, destination or generation.
+for 401. A 401 alone never establishes lapse (ADR 0015). Discard results
+from another session, destination or generation.
 Recheck on a resumed invitation before showing it again. A finish in
-another tab dismisses an idle invitation. If a form is dirty, let its
-owner save or cancel it first. Reconcile from the server on focus.
+another tab dismisses an idle invitation. After the first interaction
+the run is active. Neither a peer's check after a save nor its finish
+interrupts an active run. Reconcile saved entities on focus without
+replacing a dirty draft.
 
 ### 2.2 One step at a time
 
@@ -209,7 +215,8 @@ elsewhere. Each installation still opts in separately.
 - Forgotten PIN with passkey allows a new PIN after fresh verification.
   With neither method, offer online recovery via a fresh magic link for
   the same account. Use a dedicated short-lived recovery transaction
-  (ten minutes, one use), isolated PKCE exchange and server-confirmed
+  (ten minutes, one use), isolated PKCE exchange at a dedicated public
+  recovery callback and server-confirmed
   subject. Do not install a different session into the running app.
   Only the initiating browser with the pending intent can set a new PIN.
   Discard the old passkey binding. A refresh, existing session, ordinary
@@ -227,6 +234,10 @@ and [verifier costs](https://cheatsheetseries.owasp.org/cheatsheets/Password_Sto
    owner change start closed if enrolled. Unknown or corrupt lock state
    fails closed with retry and recovery. No sensitive first frame. A known
    absent binding means off. Never persist an unlocked flag.
+   Bind grants to the owner and the provider session identity, stable
+   across token refresh. Re-read it before resume. A new session for the
+   same owner invalidates the grant even if a frozen tab missed sign-out.
+   If continuity cannot be proven, require verification again.
 2. Lock this tab after five minutes without trusted interaction or one
    minute continuously hidden, whichever comes first. Cover immediately on
    hidden/pagehide. Check elapsed time, session, persisted revision and
@@ -257,12 +268,21 @@ visibility and open-form rules still govern who sends. An offline unlock
 can show only previously cached answers under a still recognized session.
 Otherwise show offline unavailability or sign-in. No new network authority.
 
+Exclude private API reads from the shared service-worker response cache.
+Use only the claimed query cache for private offline answers. Best-effort
+bucket deletion cannot isolate a late response. Exercise a failed deletion,
+a delayed response for A after B signs in and B's offline reopen. Do not
+let an older controlling worker serve private answers during the upgrade.
+
 A lapse goes straight to public sign-in with safe redirect and waiting
 count (ADR 0015). Drop grants and drafts, keep the binding, parked writes,
 pending ids and Unsaved writes. Same-owner sign-in restores routing behind
 the gate. A different owner gets a fresh keyed app after the normal cache
-purge (ADR 0011, 0017). Never apply the previous owner's lock, routes,
-mask or late results. Explicit sign-out retains the existing loss warning
+purge (ADR 0011, 0017). Preserve ADR 0017's distinction. A direct switch
+goes Home. After lapse through sign-in the safe redirect can still lead
+the next owner to the same route, with only their data or a missing-record
+state. Never apply the previous owner's lock, drafts, mask or late results.
+Explicit sign-out retains the existing loss warning
 and cross-tab cleanup. It clears grants and financial caches, keeps only
 the separate local privacy preferences and credential binding for next
 time. Protect these records from release busters and query-cache expiry.
@@ -322,6 +342,8 @@ Virtual authenticators cover automation, not hardware compatibility.
    refusal, recover the Unsaved write, lapse and return, switch owner and
    cancel a destructive sign-out. Upgrade while replay is in flight and
    check a draft and prior-release queue (TASK-106, ADR 0008–0018).
+   Separately close the original tab and restore the transferred write.
+   A refusal must never restore the old release's optimistic snapshot.
 5. Toggle privacy mid-sheet and mid-transition in both languages. Inspect
    document, accessible tree, tab, graphics and scene inputs before and
    after reload. Test reduced motion, keyboard navigation and unavailable
