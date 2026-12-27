@@ -75,7 +75,12 @@ watch(displayCurrency, (code) => {
 const uiLocale = computed(() => locale.value as DateLocale);
 const index = computed(() => BUDGET_STEPS.indexOf(step.value));
 const isLast = computed(() => step.value === 'confirm');
-const canAdvance = computed(() => isStepComplete(draft.value, step.value));
+const invalidLimits = ref<Record<string, boolean>>({});
+const canAdvance = computed(
+  () =>
+    isStepComplete(draft.value, step.value) &&
+    (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id])),
+);
 const scale = computed(
   () => currencies.value.find((c) => c.code === draft.value.currency)?.scale ?? 2,
 );
@@ -238,6 +243,7 @@ async function forward() {
             :locale="uiLocale"
             class="h-auto w-28 border-0 bg-transparent p-0 text-right text-sm font-medium focus-visible:ring-0"
             :data-testid="`budget-limit-${c.id}`"
+            @invalid-change="invalidLimits[c.id] = $event"
             @update:model-value="draft.limits[c.id] = $event"
           />
           <span class="text-muted-foreground font-mono text-xs">{{ draft.currency }}</span>
