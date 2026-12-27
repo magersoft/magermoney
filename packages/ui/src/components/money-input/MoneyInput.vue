@@ -101,6 +101,7 @@ const look = computed(() =>
     autocomplete="off"
     :aria-invalid="invalid ? 'true' : undefined"
     data-slot="money-input"
+    :style="{ '--typed': text.length }"
     :class="look"
     @input="onInput"
     @blur="onBlur"

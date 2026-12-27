@@ -149,6 +149,13 @@ const marks = computed(() =>
       }),
 );
 
+/*
+ * As large as the sheet's amount is, or as much smaller as it takes for all that
+ * is typed to fit (`--typed`, from the field): 0.62 em is the widest digit with
+ * room for the cursor. 16px at the least, or a phone zooms the page to the field.
+ */
+const FITTED = 'text-[length:max(16px,min(1.5rem,calc(100cqw/(max(var(--typed,1),1)*0.62))))]';
+
 /* The screen marks what is wrong; the cursor goes to the first of it. */
 async function press(event: MouseEvent) {
   /* Shown from here with nothing typed, the next thing to do is to type. */
@@ -172,7 +179,7 @@ function focusAmount() {
 }
 defineExpose({ focusAmount });
 
-const { under, room, whole } = useSheetRoom(() => props.open, panel);
+const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, panel);
 
 /*
  * Changing the kind of operation puts another sheet in this one's place. What
@@ -181,10 +188,15 @@ const { under, room, whole } = useSheetRoom(() => props.open, panel);
  */
 const switching = useSheetSwitch();
 const cameBy = shallowRef<'keys' | 'touch'>();
+/** Not closing but giving way to the next kind: that sheet takes the focus itself. */
+const gaveWay = ref(false);
+/** The kinds say what is written, so in a tight place they stand in for the name. */
+const inLine = computed(() => tight.value && props.types.length > 0);
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
+    gaveWay.value = false;
     cameBy.value = switching.by;
     switching.by = undefined;
   },
@@ -193,6 +205,7 @@ watch(
 const byKeys = ref(false);
 function changeType(type: string) {
   if (type === props.type) return;
+  gaveWay.value = true;
   switching.by = byKeys.value ? 'keys' : 'touch';
   emit('update:type', type);
 }
@@ -209,8 +222,7 @@ function takeFocus(event: Event) {
   else focusAmount();
 }
 function giveFocusBack(event: Event) {
-  /* Not closing but giving way to the next kind: that sheet takes the focus itself. */
-  if (switching.by) return event.preventDefault();
+  if (gaveWay.value) return event.preventDefault();
   if (!switching.opener?.isConnected) return;
   event.preventDefault();
   switching.opener.focus();
@@ -280,6 +292,8 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
         <Motion
           data-slot="quick-action-sheet"
           :data-whole="whole ? '' : undefined"
+          :data-keyboard="keyboard ? '' : undefined"
+          :data-tight="inLine ? '' : undefined"
           :style="{
             '--sheet-under': `${under}px`,
             '--sheet-room': room === undefined ? '92dvh' : `${room}px`,
@@ -298,45 +312,64 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
         >
           <div
             data-slot="quick-action-body"
-            class="flex min-h-0 flex-1 scroll-py-4 flex-col gap-4 overflow-y-auto overscroll-contain p-4 group-data-whole/sheet:overflow-visible *:shrink-0"
+            class="flex min-h-0 flex-1 scroll-py-4 flex-col gap-4 overflow-y-auto overscroll-contain p-4 group-data-tight/sheet:gap-2 group-data-tight/sheet:pt-2 group-data-whole/sheet:overflow-visible *:shrink-0"
           >
             <div
               data-slot="sheet-grip"
               aria-hidden="true"
-              class="bg-muted-foreground/30 mx-auto -mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full"
+              class="bg-muted-foreground/30 mx-auto -mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full group-data-tight/sheet:hidden"
             />
-            <header class="-mb-3 flex items-start justify-between gap-3">
-              <DialogTitle class="text-base font-medium">
-                {{ props.title }}
-              </DialogTitle>
-              <button
-                type="button"
-                data-slot="quick-action-close"
-                :aria-label="props.closeLabel"
-                class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
-                @click="emit('update:open', false)"
-              >
-                <XIcon aria-hidden="true" class="size-5" />
-              </button>
-            </header>
-            <DialogDescription v-if="props.description" class="text-muted-foreground text-sm">
-              {{ props.description }}
-            </DialogDescription>
-
             <!--
               The kind first: it says what the amount below is. It is part of
-              writing the operation down, not a menu in front of it.
+              writing the operation down, not a menu in front of it. On a small
+              phone with the keys up the kinds are one line that moves sideways,
+              with the way out at its end: the fields need the room. A press on a
+              kind leaves the cursor where it is, or the keys would go down under
+              the finger and the kind with them.
             -->
-            <SegmentedControl
-              v-if="props.types.length > 0"
-              wrap
-              :model-value="props.type"
-              :options="[...props.types]"
-              :aria-label="props.typeLabel"
-              @keydown.capture="byKeys = true"
-              @pointerdown.capture="byKeys = false"
-              @update:model-value="changeType"
-            />
+            <div
+              data-slot="quick-action-top"
+              class="flex flex-col gap-4 group-data-tight/sheet:flex-row group-data-tight/sheet:flex-wrap group-data-tight/sheet:items-center group-data-tight/sheet:gap-2"
+            >
+              <header
+                class="-mb-3 flex items-start justify-between gap-3 group-data-tight/sheet:order-1 group-data-tight/sheet:mb-0 group-data-tight/sheet:pt-2"
+              >
+                <DialogTitle
+                  class="min-w-0 text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
+                >
+                  {{ props.title }}
+                </DialogTitle>
+                <button
+                  type="button"
+                  data-slot="quick-action-close"
+                  :aria-label="props.closeLabel"
+                  class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
+                  @click="emit('update:open', false)"
+                >
+                  <XIcon aria-hidden="true" class="size-5" />
+                </button>
+              </header>
+              <DialogDescription
+                v-if="props.description"
+                class="text-muted-foreground text-sm group-data-tight/sheet:order-2 group-data-tight/sheet:basis-full"
+              >
+                {{ props.description }}
+              </DialogDescription>
+
+              <SegmentedControl
+                v-if="props.types.length > 0"
+                :wrap="!inLine"
+                :scroll="inLine"
+                class="group-data-tight/sheet:min-w-0 group-data-tight/sheet:flex-1"
+                :model-value="props.type"
+                :options="[...props.types]"
+                :aria-label="props.typeLabel"
+                @mousedown.prevent
+                @keydown.capture="byKeys = true"
+                @pointerdown.capture="byKeys = false"
+                @update:model-value="changeType"
+              />
+            </div>
 
             <!--
               The largest thing in the sheet, and visible while it is empty: the
@@ -359,37 +392,46 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
                   The two places beside the field are there from the start: a
                   sign arriving among bare siblings makes Vue move the input,
                   and a moved input loses the cursor and the phone's keys.
+
+                  What stands after the amount goes under it where the two do not
+                  fit side by side, and a long amount is set smaller: the number
+                  is checked against what was meant, so all of it is in sight.
                 -->
-                <span class="flex items-center gap-2">
-                  <span class="contents">
-                    <span
-                      v-if="marks"
-                      data-slot="amount-lead"
-                      aria-hidden="true"
-                      :class="
-                        marks.lead.kind === 'symbol'
-                          ? 'text-2xl leading-none font-semibold'
-                          : 'text-muted-foreground font-mono text-sm font-medium tracking-[0.06em]'
-                      "
-                      >{{ marks.lead.text }}</span
-                    >
+                <span class="flex flex-wrap items-center gap-x-2">
+                  <span class="flex min-w-0 grow basis-24 items-center gap-2">
+                    <span class="contents">
+                      <span
+                        v-if="marks"
+                        data-slot="amount-lead"
+                        aria-hidden="true"
+                        :class="
+                          marks.lead.kind === 'symbol'
+                            ? 'text-2xl leading-none font-semibold'
+                            : 'text-muted-foreground font-mono text-sm font-medium tracking-[0.06em]'
+                        "
+                        >{{ marks.lead.text }}</span
+                      >
+                    </span>
+                    <span class="@container min-w-0 flex-1">
+                      <MoneyInput
+                        v-bind="control"
+                        :model-value="props.amount"
+                        :currency="props.code"
+                        :scale="props.scale"
+                        :locale="props.locale"
+                        :allow-negative="props.allowNegative"
+                        :class="
+                          cn(
+                            FIELD_CONTROL,
+                            'h-11 rounded-none leading-none font-semibold focus-visible:ring-0',
+                            FITTED,
+                          )
+                        "
+                        @invalid-change="judge"
+                        @update:model-value="emit('update:amount', $event)"
+                      />
+                    </span>
                   </span>
-                  <MoneyInput
-                    v-bind="control"
-                    :model-value="props.amount"
-                    :currency="props.code"
-                    :scale="props.scale"
-                    :locale="props.locale"
-                    :allow-negative="props.allowNegative"
-                    :class="
-                      cn(
-                        FIELD_CONTROL,
-                        'h-11 rounded-none text-2xl leading-none font-semibold focus-visible:ring-0',
-                      )
-                    "
-                    @invalid-change="judge"
-                    @update:model-value="emit('update:amount', $event)"
-                  />
                   <span class="contents">
                     <!--
                     Which currencies are on offer, what they are called and in
@@ -399,7 +441,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
                     <span
                       v-if="$slots.currency"
                       data-slot="quick-action-currency"
-                      class="flex shrink-0 items-center"
+                      class="flex max-w-full shrink-0 items-center"
                     >
                       <slot name="currency" />
                     </span>
@@ -414,7 +456,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
                       v-else-if="!props.code && props.codeHint"
                       data-slot="amount-code-hint"
                       aria-hidden="true"
-                      class="text-muted-foreground shrink-0 text-sm"
+                      class="text-muted-foreground max-w-full text-sm"
                       >{{ props.codeHint }}</span
                     >
                   </span>

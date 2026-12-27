@@ -6,6 +6,8 @@ const ABOVE = 8;
 const SHARE = 0.92;
 /** The most of the sheet its button may hold before there is no room to write above it. */
 const BUTTON_SHARE = 0.4;
+/** In `rem`: with less than this over the keyboard, the name and the kinds share one line. */
+const TIGHT = 26;
 
 /**
  * Where a sheet at the bottom of the screen has to stand while the keyboard is
@@ -16,15 +18,24 @@ const BUTTON_SHARE = 0.4;
  * `under` is how much of the screen is covered from below, `room` is how tall
  * the sheet may be. `whole` is for a small phone with large text: once the
  * button would take more than its share of that, it goes back into the flow and
- * the sheet scrolls as one.
+ * the sheet scrolls as one. `keyboard` and `tight` are for what stands over the
+ * fields: with the keys up it gives its room to them.
  */
 export function useSheetRoom(
   open: () => boolean,
   panel: () => HTMLElement | null,
-): { under: Ref<number>; room: Ref<number | undefined>; whole: Ref<boolean> } {
+): {
+  under: Ref<number>;
+  room: Ref<number | undefined>;
+  whole: Ref<boolean>;
+  keyboard: Ref<boolean>;
+  tight: Ref<boolean>;
+} {
   const under = ref(0);
   const room = ref<number>();
   const whole = ref(false);
+  const keyboard = ref(false);
+  const tight = ref(false);
   let release: (() => void) | undefined;
   let toShow = false;
 
@@ -53,6 +64,9 @@ export function useSheetRoom(
     const visible = window.innerHeight - covered - (covered && screen ? screen.offsetTop : 0);
     const limit = covered ? visible - ABOVE : visible * SHARE;
     room.value = covered ? limit : undefined;
+    keyboard.value = covered > 0;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    tight.value = covered > 0 && limit < TIGHT * rem;
     const footer = panel()?.querySelector<HTMLElement>('[data-slot="quick-action-footer"]');
     whole.value = (footer?.offsetHeight ?? 0) > limit * BUTTON_SHARE;
     if (!moved) return;
@@ -85,5 +99,5 @@ export function useSheetRoom(
 
   watch(open, (now) => (now ? hold() : release?.()), { immediate: true });
   onScopeDispose(() => release?.());
-  return { under, room, whole };
+  return { under, room, whole, keyboard, tight };
 }
