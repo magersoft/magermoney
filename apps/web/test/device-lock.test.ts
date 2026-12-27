@@ -66,9 +66,13 @@ it('enrols only matching six-digit strings and persists just a salted Web Crypto
 it('fails closed without Web Crypto and sanitizes provider exceptions', async () => {
   const { tab, record } = device();
   const { pin } = await tab();
+  expect(pin.supported()).toBe(true);
+  const subtle = crypto.subtle;
   vi.stubGlobal('crypto', undefined);
-  expect(await pin.enroll(code, code)).toEqual(err('unavailable'));
+  expect(pin.supported()).toBe(false);
+  expect(await pin.enroll(code, code)).toEqual(err('crypto-unavailable'));
   vi.stubGlobal('crypto', {
+    subtle,
     getRandomValues() {
       throw new Error(code);
     },
@@ -145,7 +149,10 @@ it('rejects unreadable bindings, unsupported costs and a missing provider withou
   const valid = binding.pin;
   for (const patch of [
     { version: 2 },
-    { iterations: 1 },
+    { iterations: 599_999 },
+    { iterations: 600_000.5 },
+    { iterations: 1_200_001 },
+    { iterations: '600000' },
     { salt: new Uint8Array(1) },
     { digest: [] },
   ]) {
@@ -160,8 +167,9 @@ it('rejects unreadable bindings, unsupported costs and a missing provider withou
   expect(await pin.unlock(code)).toEqual(err('unavailable'));
   binding.failures = 0;
   await privacy.resume();
-  vi.stubGlobal('crypto', undefined);
-  expect(await pin.unlock(code)).toEqual(err('unavailable'));
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues });
+  expect(pin.supported()).toBe(false);
+  expect(await pin.unlock(code)).toEqual(err('crypto-unavailable'));
   expect(privacy.covered.value).toBe(true);
 });
 
@@ -479,4 +487,27 @@ it('keeps the PIN out of console messages, stored records, signals and results',
     v instanceof Uint8Array ? String.fromCharCode(...v) : v,
   );
   for (const input of [code, other]) expect(text.includes(input)).toBe(false);
+});
+
+it('checks an existing verifier at its stored cost, independent of the enrolment default', async () => {
+  const { tab, storage } = device();
+  const salt = new Uint8Array(16);
+  const iterations = 600_001;
+  const digest = new Uint8Array(pbkdf2Sync(code, salt, iterations, 32, 'sha256'));
+  await storage.update(session.owner, () => ({
+    ...recordOf(session.owner, undefined),
+    revision: 1,
+    binding: { pin: { version: 1, iterations, salt, digest }, failures: 0, retryAt: 0 },
+  }));
+  const { pin } = await tab();
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+});
+
+it('refuses a change of only the work factor under the same revision', async () => {
+  const { pin, record, privacy } = await enrolled();
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  Object.assign(record().binding!.pin, { iterations: 1_200_000 });
+  await privacy.resume();
+  expect(privacy.failed.value).toBe(true);
+  expect(privacy.covered.value).toBe(true);
 });

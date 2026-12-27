@@ -1,10 +1,16 @@
 import { err, ok, type Result } from 'neverthrow';
 import { privacyStorage, type Privacy } from '@/shared/privacy';
-import { derive, newPin } from '../infrastructure/web-crypto';
+import { derive, newPin, supported } from '../infrastructure/web-crypto';
 
 export type PinResult<T = void> = Result<
   T,
-  'invalid' | 'mismatch' | 'unavailable' | 'stale' | 'wrong' | { retryAfterMs: number }
+  | 'invalid'
+  | 'mismatch'
+  | 'crypto-unavailable'
+  | 'unavailable'
+  | 'stale'
+  | 'wrong'
+  | { retryAfterMs: number }
 >;
 
 const pause = 30_000;
@@ -37,6 +43,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
   }
 
   async function enroll(pin: string, repeat: string): Promise<PinResult> {
+    if (!supported()) return err('crypto-unavailable');
     if (!digits(pin) || !digits(repeat)) return err('invalid');
     if (pin !== repeat) return err('mismatch');
     const target = privacy.credentialTarget();
@@ -92,6 +99,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
   }
 
   async function verify(pin: string, action: Action): Promise<PinResult> {
+    if (!supported()) return err('crypto-unavailable');
     if (!digits(pin)) return err('invalid');
     const target = privacy.credentialTarget();
     if (!target) return err('stale');
@@ -99,7 +107,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       const before = await read(target);
       const wait = waitLeft(target.owner, before.retryAt);
       if (wait > 0) return err({ retryAfterMs: wait });
-      const digest = await derive(pin, before.pin.salt);
+      const digest = await derive(pin, before.pin.salt, before.pin.iterations);
       const matches = equalBytes(digest, before.pin.digest);
       const replacement =
         matches && action.kind === 'change' ? await newPin(action.next) : undefined;
@@ -162,7 +170,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     return verify(current, { kind: 'disable' });
   }
 
-  return { enroll, remaining, unlock, change, disable };
+  return { supported, enroll, remaining, unlock, change, disable };
 }
 
 class Stale extends Error {}
