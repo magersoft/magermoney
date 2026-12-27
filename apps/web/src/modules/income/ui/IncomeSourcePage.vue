@@ -88,7 +88,12 @@ usePageAction(() =>
 const net = computed(() => (source.value ? netMonthly(source.value) : undefined));
 const { current } = useDisplayCurrency();
 const days = computed(() => payDaysLabel(dto.value?.payDays ?? []));
-const isCurrent = computed(() => dto.value?.activeTo == null || dto.value.activeTo >= todayIso());
+/** Only what has started and is not over can be ended today. */
+const isCurrent = computed(() => {
+  const today = todayIso();
+  const { activeFrom, activeTo } = dto.value ?? { activeFrom: today, activeTo: null };
+  return activeFrom <= today && (activeTo == null || activeTo >= today);
+});
 const accountName = (accountId: string | null) =>
   accounts.value.find((a) => a.id === accountId)?.name;
 const confirmDelete = ref(false);

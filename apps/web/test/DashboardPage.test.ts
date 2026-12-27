@@ -1120,6 +1120,17 @@ describe('DashboardPage', () => {
     );
   });
 
+  it('says when a first income starts, and does not ask for one that is there', async () => {
+    const waiting = { ...sourceDto, activeFrom: '2099-01-01' };
+    const w = mountPage({ sources: [waiting], inflows: [], expenses: [] });
+    await flushPromises();
+    expect(w.find('[data-testid="dash-plan-empty"]').exists()).toBe(false);
+    expect(w.get('[data-testid="dash-plan-rule"]').text().replace(/\s/g, ' ')).toBe(
+      'Доход начнётся 1 января 2099, тогда появится и остаток',
+    );
+    w.unmount();
+  });
+
   /*
    * Home has no data of its own, so "refresh" is every module it composes at
    * once: the test asserts the gesture reaches all of them rather than the one

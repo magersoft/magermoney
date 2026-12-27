@@ -11,7 +11,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { daysBetween, monthPlan, type PlanItemRef } from '@magermoney/domain';
-import { Skeleton } from '@magermoney/ui';
+import { Skeleton, amountsHidden } from '@magermoney/ui';
 import { BUDGETS_KEY, useBudgets } from '@/modules/budgets';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import { EXPENSES_KEY, useExpenses } from '@/modules/expenses';
@@ -68,7 +68,9 @@ const LONG = 35;
 const since = computed(() => {
   const last = snapshots.value.at(-1)?.takenOn;
   const days = last ? daysBetween(last, today) : 0;
-  return days > LONG ? days : null;
+  /* With no income there is no remainder to say it of. Hidden, that would be told by the missing line. */
+  const none = !amountsHidden() && plan.value?.netIncome.isZero();
+  return days > LONG && !none ? days : null;
 });
 </script>
 

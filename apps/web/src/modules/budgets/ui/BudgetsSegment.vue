@@ -13,7 +13,8 @@
  * A budget may be kept in a currency that is not the base one, so each row
  * carries its own; the total is converted and therefore needs the footnote
  * saying at which rates and for which day. A budget the rates cannot price is
- * named under the total and stands last.
+ * named under the total and stands last. One that has not started is in a group
+ * of its own with its day: the total is today's and does not count it.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -170,6 +171,31 @@ const rows = computed<Budget[]>(() => {
               </template>
             </TransactionRow>
           </Motion>
+        </RowGroup>
+
+        <RowGroup
+          v-if="model.later.length > 0"
+          :title="t('plan.later')"
+          data-testid="budgets-later"
+        >
+          <li v-for="b in model.later" :key="b.id">
+            <TransactionRow
+              :as="RouterLink"
+              :href="`/plan/budgets/${b.id}/edit`"
+              :title="b.name"
+              :category="t('plan.startsOn', { date: formatDay(b.activeFrom, uiLocale) })"
+              :amount="limit(b)"
+              :code="b.monthlyLimit.currency.code"
+              :scale="b.monthlyLimit.currency.scale"
+              :locale="amountLocale"
+              :show-code="b.monthlyLimit.currency.code !== current"
+              :data-testid="`budget-row-${b.id}`"
+            >
+              <template v-if="b.icon" #icon>
+                {{ b.icon }}
+              </template>
+            </TransactionRow>
+          </li>
         </RowGroup>
 
         <div v-if="model.ended.length > 0" class="flex flex-col gap-2">

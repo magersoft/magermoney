@@ -113,10 +113,19 @@ describe('BudgetsSegment', () => {
     wrapper.unmount();
   });
 
-  it('keeps a budget that has not started yet in the list', async () => {
-    const { wrapper } = await mountSegment([budget(A, { activeFrom: '2099-01-01' })]);
+  it('keeps a budget that has not started in a group of its own, with its day, and out of the total', async () => {
+    const { wrapper } = await mountSegment([
+      budget(A, { name: 'Отпуск', monthlyLimit: '600', activeFrom: '2099-01-01' }),
+      budget(B, { currency: 'EUR' }),
+    ]);
     await flushPromises();
-    expect(wrapper.find(`[data-testid="budget-row-${A}"]`).exists()).toBe(true);
+    expect(norm(wrapper.get('[data-testid="budgets-total"]').text())).toContain('€100,00');
+    const later = wrapper.get('[data-testid="budgets-later"]');
+    expect(later.text()).toContain('Начнутся позже');
+    expect(norm(later.get(`[data-testid="budget-row-${A}"]`).text())).toContain(
+      'Начнётся 1 января 2099',
+    );
+    expect(later.find(`[data-testid="budget-row-${B}"]`).exists()).toBe(false);
     wrapper.unmount();
   });
 

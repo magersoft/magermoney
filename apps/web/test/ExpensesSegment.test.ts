@@ -255,17 +255,131 @@ describe('ExpensesSegment', () => {
   it('pages to another month and back, and stands what is left by the current one only', async () => {
     const w = mountSegment([exp(A, { activeFrom: '2099-01-01' })]);
     await flushPromises();
-    expect(w.find('[data-testid="expenses-empty-month"]').exists()).toBe(true);
-    expect(w.get('button[aria-controls="upcoming-expenses"]').text()).toContain('Начнутся позже');
+    expect(text(w, 'expenses-empty-month')).toBe('Сейчас ни один расход не действует.');
+    expect(w.find('[data-testid="expenses-month-note"]').exists()).toBe(false);
     expect(w.find('[data-testid="left"]').exists()).toBe(true);
 
     const now = w.get('h2').text();
     await w.get('[data-testid="expenses-month-prev"]').trigger('click');
     expect(w.get('h2').text()).not.toBe(now);
     expect(w.find('[data-testid="left"]').exists()).toBe(false);
+    /* The sum is that month's now, by a rule of its own, and says which. */
+    expect(text(w, 'expenses-month-note')).toBe('Всё, что действует в этом месяце хотя бы день');
+    expect(w.get('button[aria-controls="upcoming-expenses"]').text()).toBe('Начнутся позже · 1');
+    expect(w.find(`[data-testid="expense-row-${A}"]`).exists()).toBe(false);
     await w.get('[data-testid="expenses-month-current"]').trigger('click');
     expect(w.get('h2').text()).toBe(now);
     expect(w.find('[data-testid="left"]').exists()).toBe(true);
+  });
+
+  describe('on 1 March', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-01T09:00:00') }));
+    afterEach(() => vi.useRealTimers());
+    const under = (w: ReturnType<typeof mountSegment>, id: string) =>
+      w.get(`[data-testid="expense-row-${id}"] [data-slot="transaction-row-category"]`).text();
+
+    it('keeps what starts later out of the sum, in a group that says when it starts and is charged', async () => {
+      const w = mountSegment([
+        exp(A, { name: 'Flat', amount: '800', billingDay: 5 }),
+        exp(B, { name: 'Internet', amount: '40', billingDay: 5, activeFrom: '2026-03-14' }),
+        exp(C, { name: 'Pool', billingDay: 1, activeFrom: '2026-04-01' }),
+      ]);
+      await flushPromises();
+      expect(text(w, 'expenses-planned')).toContain('800,00');
+      expect(w.find('[data-testid="expenses-done"]').exists()).toBe(false);
+      expect(w.findAll('[data-testid="expenses-days"] [data-testid^="expense-row-"]')).toHaveLength(
+        1,
+      );
+      const later = w.get('[data-testid="expenses-later"]');
+      expect(later.text()).toContain('Начнутся позже');
+      expect(later.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
+      expect(under(w, B)).toBe('Начнётся 14 марта · первое списание 5 апреля');
+      expect(under(w, C)).toBe('Начнётся и спишется 1 апреля');
+    });
+
+    it('says «not charged again» only of what ends before its day, and until when', async () => {
+      const w = mountSegment([
+        exp(A, { name: 'Gym', billingDay: 20, activeTo: '2026-03-10' }),
+        exp(B, {
+          name: 'Domain',
+          period: 'yearly',
+          billingDay: 15,
+          billingMonth: 6,
+          activeTo: '2026-05-01',
+        }),
+      ]);
+      await flushPromises();
+      expect(w.get('[data-testid="expenses-done"]').text()).toContain('Больше не спишутся');
+      expect(under(w, A)).toBe('Housing · до 10 марта');
+      expect(under(w, B)).toBe('Housing · до 1 мая');
+      expect(w.text()).not.toContain('Раз в год');
+    });
+
+    it('dates the first charge of what begins in another month after its day', async () => {
+      const w = mountSegment([exp(A, { billingDay: 1, activeFrom: '2026-04-02' })]);
+      await flushPromises();
+      await w.get('[data-testid="expenses-month-next"]').trigger('click');
+      expect(text(w, 'expenses-planned')).toContain('100,00');
+      expect(w.get('[data-testid="expenses-first"]').text()).toContain('Спишутся позже');
+      expect(under(w, A)).toBe('Housing · первое списание 1 мая');
+      expect(w.find('[data-testid="expenses-done"]').exists()).toBe(false);
+    });
+
+    it.each([390, 1440])('lets a category go in a month that has none of it, at %i', async (px) => {
+      width(px);
+      const w = mountSegment(
+        [
+          exp(A, { name: 'Rent', billingDay: 5 }),
+          exp(B, { name: 'Bread', billingDay: 6, categoryId: FOOD, activeTo: '2026-03-20' }),
+        ],
+        200,
+        [FOOD],
+      );
+      await flushPromises();
+      if (px < 1024) await w.get('[data-testid="expenses-filter"]').trigger('click');
+      await w.get(`[data-testid="expenses-share-${FOOD}"]`).trigger('click');
+      await flushPromises();
+      expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(1);
+      await w.get('[data-testid="expenses-month-next"]').trigger('click');
+      await flushPromises();
+      expect(under(w, A)).toBe('Housing');
+      expect(w.find('[data-testid="expenses-filter-reset"]').exists()).toBe(false);
+      expect(w.find('[data-testid="expenses-empty-month"]').exists()).toBe(false);
+      /* The other one is in both months, and stays picked. */
+      await w.get('[data-testid="expenses-month-prev"]').trigger('click');
+      await flushPromises();
+      expect(w.findAll('[data-testid="expenses-days"] [data-testid^="expense-row-"]')).toHaveLength(
+        2,
+      );
+      if (px < 1024) await w.get('[data-testid="expenses-filter"]').trigger('click');
+      await w.get(`[data-testid="expenses-share-${CAT}"]`).trigger('click');
+      await w.get('[data-testid="expenses-month-next"]').trigger('click');
+      await flushPromises();
+      expect(w.find('[data-testid="expenses-filter-reset"]').exists()).toBe(true);
+    });
+  });
+
+  it('names the category picked over the list of a wide window, and lets it go from there', async () => {
+    width(1440);
+    const w = mountSegment(
+      [exp(A, { name: 'Rent' }), exp(B, { name: 'Bread', categoryId: FOOD })],
+      200,
+      [FOOD],
+    );
+    await flushPromises();
+    expect(w.find('[data-testid="expenses-filter-reset"]').exists()).toBe(false);
+    const share = w.get(`[data-testid="expenses-share-${FOOD}"]`);
+    await share.trigger('click');
+    const reset = w.get('[data-testid="expenses-filter-reset"]');
+    expect(reset.text()).toBe('Food');
+    expect(reset.attributes('aria-label')).toBe('Food. Показать все категории');
+    await reset.trigger('click');
+    await flushPromises();
+    expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
+    expect(w.find('[data-testid="expenses-filter-reset"]').exists()).toBe(false);
+    /* The button is gone, and the focus is not lost with it. */
+    expect(document.activeElement).toBe(share.element);
+    w.unmount();
   });
 
   it('says the list did not load instead of showing an empty plan', async () => {

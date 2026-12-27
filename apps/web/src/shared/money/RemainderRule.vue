@@ -8,7 +8,7 @@
  * The bar is the number beside it: what is left, as a part of the income. When
  * the plan costs more than the income, it is what is missing, in red, and the
  * words say so too. Without an income there is nothing to be left of: no figure, no
- * bar, only what to do about it.
+ * bar, only what to do about it, or the day it starts when there is one waiting.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,6 +20,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import type { Money, MonthPlan } from '@magermoney/domain';
+import { formatDay, type DateLocale } from '../dates/format';
 
 const { plan, testPrefix } = defineProps<{ plan: MonthPlan; testPrefix: string }>();
 
@@ -35,6 +36,15 @@ const max = computed(() => plan.netIncome.amount.toNumber());
 const over = computed(() => !amountsHidden() && plan.remainder.isNegative());
 /* Hidden, an income of nothing is an amount like any other. */
 const noIncome = computed(() => !amountsHidden() && plan.netIncome.isZero());
+/** Why there is none. «Add one» is said only to whoever has not. */
+const why = computed(() => {
+  if (plan.unconvertible.some((r) => r.kind === 'source')) return t('plan.remainder.noRate');
+  return plan.incomeFrom
+    ? t('plan.remainder.incomeFrom', {
+        date: formatDay(plan.incomeFrom, locale.value as DateLocale),
+      })
+    : t('plan.remainder.noIncome');
+});
 const says = computed(() => t(over.value ? 'plan.remainder.over' : 'plan.remainder.left'));
 
 const lockup = (m: Money) => ({
@@ -73,7 +83,7 @@ const lockup = (m: Money) => ({
       :data-testid="`${testPrefix}-caption`"
     >
       <template v-if="noIncome">
-        {{ t('plan.remainder.noIncome') }}
+        {{ why }}
       </template>
       <i18n-t v-else keypath="plan.remainder.caption" scope="global">
         <template #outgo>

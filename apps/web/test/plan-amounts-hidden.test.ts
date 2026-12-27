@@ -13,6 +13,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 import { amountsSwitch, screen } from './fixtures/hidden-amounts.js';
+import { novemberClosed } from './fixtures/snapshots.js';
 
 /**
  * TASK-118: the Plan and its forms while amounts are hidden. What gives an
@@ -62,11 +63,13 @@ function plan(first: string, second: string, tax: string) {
     ...over,
   });
   const ended = { activeTo: '2021-01-01' };
+  const later = { activeFrom: '2099-01-01' };
   return {
     '/income-sources': [
       source(sourceDto.id, 'Salary', first),
       source(uuid(5), 'Letting', second, { isPrimary: false }),
       source(uuid(6), 'Old job', first, { isPrimary: false, ...ended }),
+      source(uuid(7), 'New job', second, { isPrimary: false, ...later }),
     ],
     '/inflows': [{ ...inflowDto, amount: first, note: `Пришло ${first}` }],
     '/expense-categories': [
@@ -77,12 +80,14 @@ function plan(first: string, second: string, tax: string) {
       expense(RENT, 'Rent', HOME, first, { isEssential: true }),
       expense(uuid(7), 'Cinema', FUN, second, { period: 'yearly', billingMonth: 4 }),
       expense(uuid(8), 'Old rent', HOME, second, ended),
-      expense(uuid(9), 'New rent', HOME, first, { activeFrom: '2099-01-01' }),
+      expense(uuid(9), 'New rent', HOME, first, later),
     ],
     '/budgets': [
       budget(FOOD, 'Food', first),
       budget(uuid(5), 'Taxi', second),
       budget(uuid(6), 'Old', first, ended),
+      budget(uuid(7), 'Holiday', second, later),
+      budget(uuid(8), 'Camp', first, later),
     ],
   } as Record<string, unknown>;
 }
@@ -162,12 +167,7 @@ const width = (px: number) =>
 /** The line of the categories opens on a phone; beside the list it stands open. */
 const SCREENS: [string, Component, string, (() => Promise<void>)?, number?][] = [
   ['the income', PlanPage, '/plan', () => disclose('income-ended-toggle')],
-  [
-    'the expenses',
-    PlanPage,
-    '/plan?tab=expenses',
-    () => disclose('expenses-ended-toggle', 'expenses-upcoming-toggle'),
-  ],
+  ['the expenses', PlanPage, '/plan?tab=expenses', () => disclose('expenses-ended-toggle')],
   ['the expenses on a phone', PlanPage, '/plan?tab=expenses', () => press('expenses-filter'), 390],
   [
     'the expenses of one category',
@@ -211,6 +211,30 @@ describe.each(['ru', 'en'] as const)('the Plan while amounts are hidden (%s)', (
       expect((await read(nothing)).screen).toBe(hidden.screen);
     },
   );
+
+  it('does not say that there is no income, nor why, by a line that comes or goes', async () => {
+    const waiting = (gross: string, activeFrom: string) => ({
+      ...richer,
+      '/snapshots': [{ ...novemberClosed, takenOn: '2021-01-01' }],
+      '/income-sources': [
+        { ...sourceDto, grossAmount: gross, activeFrom: '2020-01-01' },
+        { ...sourceDto, id: uuid(5), isPrimary: false, grossAmount: '100', activeFrom },
+      ],
+    });
+    const read = async (gross: string) => {
+      await open(PlanPage, '/plan?tab=expenses', waiting(gross, '2099-01-01'), locale);
+      const seen = find('plan-remainder')!.outerHTML;
+      close();
+      return seen;
+    };
+    amountsSwitch(false);
+    expect(await read('0')).not.toContain('plan-remainder-long');
+    expect(await read('500')).toContain('plan-remainder-long');
+    amountsSwitch(true);
+    const hidden = await read('0');
+    expect(hidden).toContain('plan-remainder-long');
+    expect(await read('500')).toBe(hidden);
+  });
 
   it('keeps the names, the days and the counts, and stays hidden from one segment to the next', async () => {
     amountsSwitch(true);

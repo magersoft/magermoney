@@ -86,19 +86,19 @@ const linkAttrs = computed(() => {
       <slot name="icon" />
     </span>
 
-    <!-- The title gives when the row is too narrow, and in enlarged text the amount goes under it; it is never cut.
-         With no room for even a word beside the date, the name takes more lines instead of losing its end. -->
+    <!-- The title gives when the row is too narrow, and in enlarged text the amount goes under it. On a phone, or
+         in large text on any window, the name and what is said under it take more lines instead of losing their end. -->
     <span class="@container flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
       <span class="flex min-w-0 flex-[1_1_4rem] flex-col">
         <span
           data-slot="transaction-row-title"
-          class="truncate text-sm font-medium hyphens-auto @max-[9rem]:break-words @max-[9rem]:whitespace-normal"
+          class="truncate text-sm font-medium hyphens-auto @max-[20rem]:break-words @max-[20rem]:whitespace-normal"
           >{{ props.title }}</span
         >
         <span
           v-if="props.category"
           data-slot="transaction-row-category"
-          class="text-muted-foreground truncate text-xs hyphens-auto @max-[9rem]:break-words @max-[9rem]:whitespace-normal"
+          class="text-muted-foreground truncate text-xs hyphens-auto @max-[20rem]:break-words @max-[20rem]:whitespace-normal"
           >{{ props.category }}</span
         >
       </span>

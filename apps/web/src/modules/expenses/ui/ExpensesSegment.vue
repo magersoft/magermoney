@@ -5,13 +5,17 @@
  *
  * The month is the whole frame. A fixed obligation has an active period, so
  * what a month costs is the obligations that were live in it, and paging back
- * is how a plan that has changed is read as it stood. Nothing falls off the
- * edge: what has no day, what is charged once a year, what ended and what
- * starts later are lists of their own under the days, not omissions.
+ * is how a plan that has changed is read as it stood. The current month is the
+ * plan of today: what is active now is what the total counts, because it stands
+ * beside what is left of today's plan. Nothing falls off the edge: what has no
+ * day, what is charged once a year, what ended and what starts later are lists
+ * of their own under the days, not omissions.
  *
  * The categories are said once, in the line of the list's name. It opens into the
  * share of each, and a share is the filter: picking one keeps its expenses. A
- * wide window has the room to leave it open beside the list.
+ * wide window has the room to leave it open beside the list. The name picked
+ * stands over the list with the way out of it, and a month without that
+ * category lets it go.
  *
  * What is left of the income belongs to the Plan, which knows the other two
  * ledgers; it comes in through the `remainder` slot. It is worked out for today
@@ -40,7 +44,7 @@ import { ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rate
 import DayRail from '@/shared/dates/DayRail.vue';
 import { formatDay, formatMonthName, type DateLocale } from '@/shared/dates/format';
 import { groupExpenses } from '../application/expense-groups';
-import { scheduleExpenses } from '../application/expense-schedule';
+import { scheduleExpenses, type DatedExpense } from '../application/expense-schedule';
 import { useExpenseCategories } from '../application/use-expense-categories';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import CategoryShares from './CategoryShares.vue';
@@ -107,12 +111,25 @@ const pickedName = computed(() => (categoryId.value ? categoryOf(categoryId.valu
 const canFilter = computed(
   () => (model.value?.groups.length ?? 0) > 1 || categoryId.value !== null,
 );
+/* Kept on a category that is not there, the list would be empty and nothing would say why. */
+watch(model, (now) => {
+  if (now && !now.groups.some((g) => g.category.id === categoryId.value)) categoryId.value = null;
+});
 const sharesOpen = ref(false);
 const toggle = useTemplateRef<HTMLButtonElement>('toggle');
-/** On a phone the line closes over the answer, and the focus stays on the line. */
+const shares = useTemplateRef<HTMLElement>('shares');
+/**
+ * On a phone the line closes over the answer, and the focus stays on the line.
+ * On a wide window it goes to the share that was picked: the button that let it
+ * go is no longer there.
+ */
 async function pick(id: string | null) {
+  const picked = shares.value?.querySelector<HTMLElement>('[aria-pressed="true"]');
   categoryId.value = id;
-  if (wide.value) return;
+  if (wide.value) {
+    if (id === null) picked?.focus();
+    return;
+  }
   sharesOpen.value = false;
   await nextTick();
   toggle.value?.focus();
@@ -122,13 +139,13 @@ const kept = (e: Expense) => categoryId.value === null || e.categoryId === categ
 const schedule = computed(() =>
   scheduleExpenses(
     (model.value?.groups ?? []).flatMap((g) => g.rows).filter((r) => kept(r.expense)),
-    (model.value?.upcoming ?? []).filter(kept),
+    (model.value?.upcoming ?? []).filter((r) => kept(r.expense)),
     { today, month: month.value },
   ),
 );
 const nothing = computed(() => {
-  const { days, yearly, undated, done } = schedule.value;
-  return days.length + yearly.length + undated.length + done.length === 0;
+  const { days, yearly, undated, first, done } = schedule.value;
+  return days.length + yearly.length + undated.length + first.length + done.length === 0;
 });
 const listTitle = computed(() =>
   isNow.value ? t('expenses.list.next') : t('expenses.list.month', { month: monthName.value }),
@@ -136,7 +153,9 @@ const listTitle = computed(() =>
 /** Only rendered while open: a collapsed list must not answer a row query. */
 const ended = computed(() => (model.value?.ended ?? []).filter(kept));
 const endedShown = computed(() => (showEnded.value ? ended.value : []));
-const upcomingShown = computed(() => (showUpcoming.value ? schedule.value.later : []));
+/** By today's plan it is the next thing to know; by another month's it is only the rest of the plan. */
+const laterOpen = computed(() => isNow.value || showUpcoming.value);
+const laterShown = computed(() => (laterOpen.value ? schedule.value.later : []));
 
 function stepMonth(by: -1 | 1) {
   month.value =
@@ -145,13 +164,20 @@ function stepMonth(by: -1 | 1) {
       : firstOfMonth(addDays(lastOfMonth(month.value), 1));
 }
 
-/** What the plan says of an expense under its name. One that has not begun says when it does. */
-const about = (e: Expense) =>
-  isNow.value && e.activeFrom > lastOfMonth(today)
-    ? [startsOn(e)]
-    : [categoryOf(e.categoryId), e.isEssential ? t('expenses.essential') : undefined];
-const startsOn = (e: Expense) =>
-  t('expenses.startsOn', { date: formatDay(e.activeFrom, uiLocale.value) });
+/** What the plan says of an expense under its name. */
+const about = (e: Expense) => [
+  categoryOf(e.categoryId),
+  e.isEssential ? t('expenses.essential') : undefined,
+];
+const day = (date: string) => formatDay(date, uiLocale.value);
+/** When it enters the total, and when it is first charged, which may be weeks apart. */
+const starts = ({ expense: { activeFrom }, next }: DatedExpense) =>
+  next === activeFrom
+    ? [t('expenses.startsCharged', { date: day(next) })]
+    : [
+        t('plan.startsOn', { date: day(activeFrom) }),
+        next ? t('expenses.firstCharge', { date: day(next) }) : undefined,
+      ];
 
 const STEP =
   'grid size-[44px] place-items-center rounded-full outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none';
@@ -248,6 +274,13 @@ const STEP =
               <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
             </p>
           </div>
+          <p
+            v-if="!isNow"
+            class="mt-1 text-xs text-muted-foreground"
+            data-testid="expenses-month-note"
+          >
+            {{ t('expenses.monthNote') }}
+          </p>
           <p v-if="model.unconvertible.length > 0" class="mt-1 text-xs text-muted-foreground">
             {{ t('expenses.unconvertible', { names: unconvertibleNames }) }}
           </p>
@@ -267,6 +300,7 @@ const STEP =
 
         <section
           v-if="canFilter && wide"
+          ref="shares"
           class="flex flex-col gap-2"
           :aria-label="t('expenses.filter.title')"
         >
@@ -285,7 +319,7 @@ const STEP =
 
       <div class="flex min-w-0 flex-col gap-5">
         <section
-          v-if="schedule.days.length > 0 || (canFilter && !wide)"
+          v-if="schedule.days.length > 0 || (wide ? categoryId : canFilter)"
           class="flex flex-col lg:gap-2"
           :aria-labelledby="schedule.days.length > 0 ? 'expenses-list-title' : undefined"
         >
@@ -325,6 +359,17 @@ const STEP =
                 <XIcon aria-hidden="true" class="size-[18px]" />
               </button>
             </div>
+            <button
+              v-else-if="wide && categoryId"
+              type="button"
+              class="-me-2 ms-auto flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-2 text-start text-sm font-medium wrap-anywhere text-accent-foreground outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ring"
+              :aria-label="`${pickedName}. ${t('expenses.filter.reset')}`"
+              data-testid="expenses-filter-reset"
+              @click="pick(null)"
+            >
+              {{ pickedName }}
+              <XIcon aria-hidden="true" class="size-[18px] shrink-0" />
+            </button>
           </div>
           <CategoryShares
             v-if="sharesOpen && !wide"
@@ -354,7 +399,7 @@ const STEP =
           data-testid="expenses-empty-month"
         >
           <p class="text-sm font-medium">
-            {{ categoryId ? t('expenses.emptyCategory') : t('expenses.emptyMonthBody') }}
+            {{ isNow ? t('expenses.emptyNow') : t('expenses.emptyMonthBody') }}
           </p>
         </div>
 
@@ -377,14 +422,45 @@ const STEP =
           </li>
         </RowGroup>
 
-        <RowGroup v-if="schedule.done.length > 0" :title="t('expenses.list.done')">
+        <RowGroup
+          v-if="schedule.first.length > 0"
+          :title="t('expenses.list.first')"
+          data-testid="expenses-first"
+        >
+          <li v-for="{ next, ...r } in schedule.first" :key="r.expense.id">
+            <ExpenseRow
+              v-bind="r"
+              :about="[
+                categoryOf(r.expense.categoryId),
+                next ? t('expenses.firstCharge', { date: day(next) }) : undefined,
+              ]"
+              :display="current"
+            />
+          </li>
+        </RowGroup>
+
+        <RowGroup
+          v-if="schedule.done.length > 0"
+          :title="t('expenses.list.done')"
+          data-testid="expenses-done"
+        >
           <li v-for="r in schedule.done" :key="r.expense.id">
-            <ExpenseRow v-bind="r" :about="about(r.expense)" :display="current" />
+            <ExpenseRow
+              v-bind="r"
+              :about="[
+                categoryOf(r.expense.categoryId),
+                r.expense.activeTo
+                  ? t('expenses.until', { date: day(r.expense.activeTo) })
+                  : undefined,
+              ]"
+              :display="current"
+            />
           </li>
         </RowGroup>
 
         <div v-if="schedule.later.length > 0" class="flex flex-col gap-2">
           <Button
+            v-if="!isNow"
             variant="ghost"
             size="sm"
             class="min-h-11 self-start px-2"
@@ -399,9 +475,19 @@ const STEP =
                 : t('expenses.upcoming.show', { n: schedule.later.length })
             }}
           </Button>
-          <RowGroup v-show="showUpcoming" id="upcoming-expenses">
-            <li v-for="e in upcomingShown" :key="e.id">
-              <ExpenseRow :expense="e" :about="[startsOn(e)]" :display="current" />
+          <RowGroup
+            v-show="laterOpen"
+            id="upcoming-expenses"
+            :title="isNow ? t('plan.later') : undefined"
+            data-testid="expenses-later"
+          >
+            <li v-for="r in laterShown" :key="r.expense.id">
+              <ExpenseRow
+                :expense="r.expense"
+                :monthly="r.monthly"
+                :about="starts(r)"
+                :display="current"
+              />
             </li>
           </RowGroup>
         </div>

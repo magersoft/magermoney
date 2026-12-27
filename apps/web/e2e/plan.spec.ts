@@ -84,6 +84,58 @@ test('two charges are in sight on a phone, and no name is cut in large text', as
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
+for (const [width, text] of [
+  [320, '100%'],
+  [320, '200%'],
+  [1440, '200%'],
+] as const)
+  test(`nothing in a row is cut and the open tab is whole at ${width}, text ${text}`, async ({
+    page,
+    person,
+  }) => {
+    await fill(person);
+    const rent = { currency: 'EUR', activeFrom: '2026-01-01', name: 'Сдаю квартиру на набережной' };
+    await person.api('POST', '/income-sources', { ...rent, grossAmount: '900.00', payDays: [5] });
+    await person.api('POST', '/expenses', {
+      ...rent,
+      name: 'Страховка квартиры',
+      categoryName: 'Жильё',
+      amount: '540.00',
+      period: 'yearly',
+      isEssential: true,
+      billingDay: 15,
+      billingMonth: ((new Date().getMonth() + 5) % 12) + 1,
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript((size) => {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.fontSize = size;
+      });
+    }, text);
+    await page.goto('/');
+    await person.openSession(page);
+    for (const [tab, rowsOf] of [
+      ['income', 2],
+      ['expenses', 6],
+      ['budgets', 1],
+    ] as const) {
+      await page.goto(`/plan?tab=${tab}`);
+      const lines = page.locator(
+        '[data-slot="transaction-row-title"], [data-slot="transaction-row-category"]',
+      );
+      await expect(page.locator('[data-slot="transaction-row"]')).toHaveCount(rowsOf);
+      await page.evaluate(() => document.fonts.ready);
+      expect(
+        await lines.evaluateAll((all) =>
+          all.filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.textContent),
+        ),
+        tab,
+      ).toEqual([]);
+      await expect(page.getByTestId(`tab-${tab}`), tab).toBeInViewport({ ratio: 0.99 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    }
+  });
+
 for (const width of [390, 1440])
   test(`one way to add on every filled segment at ${width}`, async ({ page, person }) => {
     await fill(person);

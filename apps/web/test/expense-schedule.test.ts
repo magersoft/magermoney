@@ -21,14 +21,15 @@ const row = (name: string, over: Partial<Expense> = {}) => {
 };
 type Row = ReturnType<typeof row>;
 const names = (rows: readonly { expense: Expense }[]) => rows.map((r) => r.expense.name);
-const read = (rows: Row[], today = '2026-12-27', month = today, starting: Expense[] = []) => {
+const read = (rows: Row[], today = '2026-12-27', month = today, starting: Row[] = []) => {
   const s = scheduleExpenses(rows, starting, { today, month });
   return {
     days: s.days.map((d) => [d.date, ...names(d.rows)]),
     yearly: s.yearly.map((y) => [y.expense.name, y.next]),
     undated: names(s.undated),
+    first: s.first.map((f) => [f.expense.name, f.next]),
     done: names(s.done),
-    later: s.later.map((e) => e.name),
+    later: s.later.map((l) => [l.expense.name, l.next]),
   };
 };
 
@@ -73,12 +74,47 @@ describe('scheduleExpenses', () => {
     expect(got).toMatchObject({ days: [], undated: ['Cash'], done: ['Old gym'] });
   });
 
-  it('has an expense that starts within the month ahead on its first day, and leaves the rest for later', () => {
-    const soon = row('New rent', { billingDay: 1, activeFrom: '2027-01-01' }).expense;
-    const far = row('School', { billingDay: 1, activeFrom: '2027-09-01' }).expense;
-    const got = read([], '2026-12-27', '2026-12-27', [soon, far]);
-    expect(got.days).toEqual([['2027-01-01', 'New rent']]);
-    expect(got.later).toEqual(['School']);
+  it('keeps what has not started apart, each with the day it is first charged', () => {
+    const got = read([], '2026-03-01', '2026-03-01', [
+      row('Tax', { period: 'yearly', billingDay: 1, billingMonth: 3, activeFrom: '2026-03-02' }),
+      row('Internet', { billingDay: 5, activeFrom: '2026-03-14' }),
+      row('Cash', { activeFrom: '2026-04-01' }),
+      row('School', { billingDay: 1, activeFrom: '2026-09-01' }),
+    ]);
+    expect(got).toMatchObject({ days: [], first: [], done: [] });
+    expect(got.later).toEqual([
+      ['Tax', '2027-03-01'],
+      ['Internet', '2026-04-05'],
+      ['Cash', null],
+      ['School', '2026-09-01'],
+    ]);
+  });
+
+  it('says of a yearly one that ends before its day that it is not charged again', () => {
+    const got = read([
+      row('Domain', { period: 'yearly', billingDay: 15, billingMonth: 6, activeTo: '2027-03-01' }),
+      row('Club', { period: 'yearly', activeTo: '2027-03-01' }),
+      row('Half known', { period: 'yearly', billingDay: 4, activeTo: '2027-03-01' }),
+    ]);
+    expect(got.done).toEqual(['Domain']);
+    expect(got.yearly).toEqual([
+      ['Club', null],
+      ['Half known', null],
+    ]);
+  });
+
+  it('dates a yearly one from the month being read, once that is ahead', () => {
+    const insurance = row('Insurance', { period: 'yearly', billingDay: 15, billingMonth: 3 });
+    const late = row('Tax', {
+      period: 'yearly',
+      billingDay: 1,
+      billingMonth: 7,
+      activeFrom: '2027-07-02',
+    });
+    expect(read([insurance], '2026-12-27', '2027-07-01').yearly).toEqual([
+      ['Insurance', '2028-03-15'],
+    ]);
+    expect(read([late], '2026-12-27', '2027-07-01').yearly).toEqual([['Tax', '2028-07-01']]);
   });
 
   it('reads another month by its own days, past or coming', () => {
@@ -88,8 +124,10 @@ describe('scheduleExpenses', () => {
       row('Insurance', { period: 'yearly', billingDay: 15, billingMonth: 3 }),
       row('Tax', { period: 'yearly', billingDay: 10, billingMonth: 11 }),
       row('Late start', { billingDay: 3, activeFrom: '2026-11-20' }),
+      row('Trial', { billingDay: 3, activeFrom: '2026-11-20', activeTo: '2026-11-30' }),
+      row('Old gym', { billingDay: 20, activeTo: '2026-11-10' }),
     ];
-    const later = row('School', { billingDay: 1, activeFrom: '2026-12-01' }).expense;
+    const later = row('School', { billingDay: 1, activeFrom: '2026-12-01' });
     const got = read(rows, '2026-12-27', '2026-11-01', [later]);
     expect(got.days).toEqual([
       ['2026-11-01', 'Rent'],
@@ -97,7 +135,9 @@ describe('scheduleExpenses', () => {
       ['2026-11-30', 'Hosting'],
     ]);
     expect(got.yearly).toEqual([['Insurance', '2027-03-15']]);
-    expect(got.done).toEqual(['Late start']);
-    expect(got.later).toEqual(['School']);
+    /* Begun after its day: charged for the first time next month, and not for the last. */
+    expect(got.first).toEqual([['Late start', '2026-12-03']]);
+    expect(got.done).toEqual(['Old gym', 'Trial']);
+    expect(got.later).toEqual([['School', '2026-12-01']]);
   });
 });

@@ -12,9 +12,9 @@
  * for which day — without it the number is a guess presented as a fact
  * (docs/design/direction.md).
  *
- * A source counts as ended once its `activeTo` is behind today; one that starts
- * next month is already listed — it is part of the plan, just not of this
- * month's numbers.
+ * The figures are today's. A source that has not started stands in a group of
+ * its own with its day and is in no figure; one counts as ended once its
+ * `activeTo` is behind today.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -164,6 +164,23 @@ const schedule = (payDays: number[]) => {
             </li>
           </RowGroup>
         </Motion>
+
+        <RowGroup v-if="model.later.length > 0" :title="t('plan.later')" data-testid="income-later">
+          <li v-for="{ source, net } in model.later" :key="source.id">
+            <TransactionRow
+              :as="RouterLink"
+              :href="`/plan/income/${source.id}`"
+              :title="source.name"
+              :category="t('plan.startsOn', { date: formatDay(source.activeFrom, uiLocale) })"
+              :amount="net.toString()"
+              :code="net.currency.code"
+              :scale="net.currency.scale"
+              :locale="amountLocale"
+              :show-code="net.currency.code !== current"
+              :data-testid="`source-row-${source.id}`"
+            />
+          </li>
+        </RowGroup>
 
         <div v-if="model.ended.length > 0" class="flex flex-col gap-2">
           <Button

@@ -141,7 +141,7 @@ describe('one way to add on the open screen', () => {
     const ended = (FILLED['/expenses'] as object[]).map((e) => ({ ...e, activeTo: '2021-01-01' }));
     await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/expenses': ended });
     expect([bar().length, inside().length]).toEqual([1, 0]);
-    expect(norm('expenses-empty-month')).toBe('В этом месяце ничего не списывается.');
+    expect(norm('expenses-empty-month')).toBe('Сейчас ни один расход не действует.');
   });
 });
 
@@ -162,7 +162,55 @@ describe('what the plan leaves', () => {
 
   it('is no figure without an income, only what to do about it', async () => {
     await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/income-sources': [] });
-    expect(norm('plan-remainder-rule')).toBe('Добавьте источник дохода, чтобы видеть остаток');
+    expect(norm('plan-remainder-rule')).toBe('Добавьте доход, чтобы видеть остаток');
+  });
+
+  const only = (over: object) => ({
+    ...FILLED,
+    '/income-sources': (FILLED['/income-sources'] as object[]).map((s) => ({ ...s, ...over })),
+  });
+  it('says when the income starts instead of asking to add one that is there', async () => {
+    const data = only({ activeFrom: '2027-01-01' });
+    await open(PlanPage, '/plan', data);
+    expect(norm('plan-remainder-rule')).toBe(
+      'Доход начнётся 1 января 2027, тогда появится и остаток',
+    );
+    expect(norm('income-later')).toContain('Начнётся 1 января 2027');
+    w!.unmount();
+    document.body.innerHTML = '';
+    await open(PlanPage, '/plan', only({ currency: 'BTC' }));
+    expect(norm('plan-remainder-rule')).toBe('У дохода нет курса, остаток не посчитать');
+  });
+
+  it('names what it could not count of the other two ledgers, and not of its own', async () => {
+    const coin = (at: string) =>
+      (FILLED[at] as { id: string }[]).map((e) => ({
+        ...e,
+        id: e.id.replace(/^./, '9'),
+        name: `Coin ${at}`,
+        currency: 'BTC',
+      }));
+    const data = Object.fromEntries(
+      Object.entries(FILLED).map(([at, list]) => [
+        at,
+        ['/income-sources', '/expenses', '/budgets'].includes(at) ? [...list, ...coin(at)] : list,
+      ]),
+    );
+    const said: Record<string, string | undefined> = {};
+    for (const tab of ['income', 'expenses', 'budgets']) {
+      await open(PlanPage, `/plan?tab=${tab}`, data);
+      said[tab] = norm('plan-remainder');
+      w!.unmount();
+      document.body.innerHTML = '';
+    }
+    w = undefined;
+    const named = (tab: string) =>
+      ['/income-sources', '/expenses', '/budgets'].filter((at) =>
+        said[tab]!.includes(`Coin ${at}`),
+      );
+    expect(named('income')).toEqual(['/expenses', '/budgets']);
+    expect(named('expenses')).toEqual(['/income-sources', '/budgets']);
+    expect(named('budgets')).toEqual(['/income-sources', '/expenses']);
   });
 
   it('says how long it has been since the last close once that is more than a month', async () => {
@@ -175,6 +223,12 @@ describe('what the plan leaves', () => {
     w!.unmount();
     document.body.innerHTML = '';
     await open(PlanPage, '/plan?tab=expenses', closed('2026-11-22'));
+    expect(norm('plan-remainder-rule')).toBeTruthy();
+    expect(norm('plan-remainder-long')).toBeUndefined();
+    w!.unmount();
+    document.body.innerHTML = '';
+    /* Nothing is left of no income, so there is nothing to say it of. */
+    await open(PlanPage, '/plan?tab=expenses', { ...closed('2026-11-13'), '/income-sources': [] });
     expect(norm('plan-remainder-rule')).toBeTruthy();
     expect(norm('plan-remainder-long')).toBeUndefined();
   });
