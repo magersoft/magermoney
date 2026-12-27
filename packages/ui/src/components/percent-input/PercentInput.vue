@@ -7,9 +7,11 @@
  * What a field hands its control (an id, the description) goes to the input, not
  * to the span that holds the sign beside it.
  */
-import { ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { cn } from '../../lib/utils';
 import { FIELD_CONTROL } from '../field-row/shell';
+import HiddenField from '../hidden-field/HiddenField.vue';
+import { useHiddenField } from '../hidden-field/use-hidden-field';
 import { fractionToPercent, percentToFraction } from './percent';
 
 defineOptions({ inheritAttrs: false });
@@ -59,11 +61,27 @@ function onInput(e: Event) {
 function onBlur() {
   if (!invalid.value) text.value = show(props.modelValue);
 }
+
+const { hidden, focus } = useHiddenField(useTemplateRef<HTMLElement>('field'));
+const look = computed(() =>
+  props.bare
+    ? cn(FIELD_CONTROL, 'pr-6 font-mono tabular-nums')
+    : 'h-11 w-full rounded-lg border border-border bg-background pl-3 pr-8 font-mono text-base tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
+);
 </script>
 
 <template>
   <span :class="cn('relative block', props.class)">
+    <HiddenField
+      v-if="hidden"
+      v-bind="$attrs"
+      ref="field"
+      :class="cn(look, props.bare ? 'pr-0' : 'pr-3')"
+      :on-revealed="focus"
+    />
     <input
+      v-else
+      ref="field"
       v-bind="$attrs"
       :value="text"
       type="text"
@@ -71,15 +89,12 @@ function onBlur() {
       autocomplete="off"
       :aria-invalid="invalid || $attrs['aria-invalid'] ? 'true' : undefined"
       data-slot="percent-input"
-      :class="
-        props.bare
-          ? cn(FIELD_CONTROL, 'pr-6 font-mono tabular-nums')
-          : 'h-11 w-full rounded-lg border border-border bg-background pl-3 pr-8 font-mono text-base tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20'
-      "
+      :class="look"
       @input="onInput"
       @blur="onBlur"
     />
     <span
+      v-if="!hidden"
       :class="
         cn(
           'pointer-events-none absolute inset-y-0 right-3 flex items-center font-mono text-sm text-muted-foreground',

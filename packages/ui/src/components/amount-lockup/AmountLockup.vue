@@ -17,8 +17,9 @@
  * also the only case that shows a plus.
  */
 import { computed } from 'vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
-import { formatAmountLockup, plainAmount, type AmountLocale } from './format-amount';
+import { formatAmountLockup, spokenAmount, type AmountLocale } from './format-amount';
 
 const props = withDefaults(
   defineProps<{
@@ -70,7 +71,7 @@ const MONO = 'font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em]'
     data-slot="amount-lockup"
     :class="cn('inline-flex items-baseline font-semibold', tone, props.class)"
   >
-    <span class="sr-only">{{ plainAmount(parts) }}</span>
+    <span class="sr-only">{{ spokenAmount(parts) }}</span>
     <span aria-hidden="true" class="inline-flex items-baseline gap-[0.15em]">
       <!-- The sign hugs the symbol; the gap belongs between symbol and digits. -->
       <span class="inline-flex items-baseline">
@@ -80,6 +81,13 @@ const MONO = 'font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em]'
         }}</span>
       </span>
       <span class="inline-flex items-baseline">
+        <!-- The mask has no fraction, and its line is as tall as one that has: an empty character
+             that our own face has, or another font's height would come with it. -->
+        <span
+          v-if="amountsHidden() && props.scale > 0"
+          class="text-[max(0.6em,0.6875rem)]"
+          v-text="'\uFEFF'"
+        />
         <span data-slot="amount-integer">{{ parts.integer }}</span>
         <span
           v-if="parts.fraction"

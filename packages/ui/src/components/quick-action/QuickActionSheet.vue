@@ -30,6 +30,7 @@ import {
   DialogTitle,
 } from 'reka-ui';
 import { ref, type HTMLAttributes } from 'vue';
+import { revealFirst } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import MoneyInput from '../money-input/MoneyInput.vue';
@@ -273,7 +274,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               size="lg"
               class="min-h-12 w-full"
               :disabled="props.confirmDisabled || amountInvalid"
-              @click="emit('confirm')"
+              @click="revealFirst() && emit('confirm')"
             >
               {{ props.confirmLabel }}
             </Button>

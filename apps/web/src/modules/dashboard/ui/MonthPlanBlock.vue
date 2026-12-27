@@ -11,7 +11,13 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { AmountLockup, HeroAmount, ProgressRule, type AmountLocale } from '@magermoney/ui';
+import {
+  AmountLockup,
+  HeroAmount,
+  ProgressRule,
+  amountsHidden,
+  type AmountLocale,
+} from '@magermoney/ui';
 import type { Money, MonthPlan } from '@magermoney/domain';
 
 const { plan } = defineProps<{ plan: MonthPlan; empty: boolean }>();
@@ -25,7 +31,7 @@ const scale = computed(() => plan.remainder.currency.scale);
 /** Drawing only: the bar's fill. Amounts stay decimal everywhere else (ADR 0001). */
 const value = computed(() => Math.abs(plan.remainder.amount.toNumber()));
 const max = computed(() => plan.netIncome.amount.toNumber());
-const over = computed(() => plan.remainder.isNegative());
+const over = computed(() => !amountsHidden() && plan.remainder.isNegative());
 const noIncome = computed(() => plan.netIncome.isZero());
 
 const lockup = (m: Money) => ({
@@ -62,8 +68,10 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
       <h2 class="text-sm text-muted-foreground">
         {{ t('dashboard.plan.title') }}
       </h2>
-      <div data-testid="dash-plan-rule" :data-over="over" class="flex flex-col gap-3">
-        <p class="flex flex-wrap items-baseline gap-x-2">
+      <!-- Too narrow for a long amount and its words on one line, it is two for a short or a hidden one as
+           well: what is below does not move with the amounts. -->
+      <div data-testid="dash-plan-rule" :data-over="over" class="@container flex flex-col gap-3">
+        <p class="flex flex-col gap-x-2 @xs:flex-row @xs:flex-wrap @xs:items-baseline">
           <HeroAmount
             inline
             class="[--hero-size:var(--text-xl)]"
@@ -85,7 +93,7 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
           :label="over ? t('dashboard.budget.over') : t('dashboard.budget.remainder')"
         />
         <p
-          class="text-[min(var(--text-sm),7.5vw)] text-muted-foreground"
+          class="min-h-[2lh] text-[min(var(--text-sm),7.5vw)] text-muted-foreground @xs:min-h-0"
           data-testid="dash-plan-caption"
         >
           <template v-if="noIncome">

@@ -19,6 +19,11 @@
  * Deleting the entry asks first, the way deleting an expense does: the entry
  * does not come back, and the account's balance falls back to the one before
  * it, so a stray tap would quietly change capital.
+ *
+ * It is also the example of a form while amounts are hidden (TASK-116). The
+ * amount's field and Save look after themselves. What this sheet adds is its
+ * own: a change says which way the money went, so it is not worked out at all;
+ * a note is free text and may hold a sum; deleting asks to show amounts first.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -32,9 +37,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  amountsHidden,
   Button,
   InputRow,
   QuickActionSheet,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
@@ -144,7 +151,7 @@ const money = (value: string) =>
     symbol: currency.value?.symbol,
   });
 const change = computed(() => {
-  const diff = balanceChange(before.value, amount.value);
+  const diff = amountsHidden() ? null : balanceChange(before.value, amount.value);
   if (diff === null) return null;
   if (/^-?0(\.0+)?$/.test(diff)) return { tone: 'none', text: t('accounts.balance.unchanged') };
   const negative = diff.startsWith('-');
@@ -189,7 +196,7 @@ async function submit() {
   }
 }
 async function del() {
-  if (!props.entry) return;
+  if (!props.entry || !revealFirst()) return;
   try {
     const outcome = await remove(props.accountId, props.entry.id);
     emit('update:open', false);
@@ -268,6 +275,7 @@ async function del() {
         @update:model-value="setDate"
       />
       <InputRow
+        v-if="!amountsHidden()"
         v-model="note"
         :label="t('accounts.balance.note')"
         :placeholder="t('accounts.balance.notePlaceholder')"
@@ -282,7 +290,7 @@ async function del() {
         variant="ghost"
         class="text-destructive min-h-11"
         data-testid="balance-delete"
-        @click="confirmDelete = true"
+        @click="confirmDelete = revealFirst()"
       >
         {{ t('accounts.balance.delete') }}
       </Button>

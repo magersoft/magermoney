@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { h } from 'vue';
 import {
   CountrySelect,
   CurrencySelect,
+  bindAmountPrivacy,
   FieldPair,
   FieldRow,
   FormField,
@@ -277,6 +278,44 @@ describe('the pickers in a form', () => {
     expect(w.get('[data-testid="currency-value"]').text()).toBe('EUR');
     expect(textById(w, w.get('button').attributes('aria-labelledby')!)).toBe('Поле EUR');
     expect([...shellOf(w).classList]).toEqual(expect.arrayContaining(['bg-surface', 'min-h-14']));
+  });
+});
+
+describe('an amount field while amounts are hidden', () => {
+  let release = () => {};
+  const hide = (ask = vi.fn()) => {
+    release = bindAmountPrivacy({
+      hidden: () => true,
+      label: () => 'Сумма скрыта',
+      reveal: () => 'Показать суммы',
+      ask,
+    });
+    return ask;
+  };
+  afterEach(() => release());
+
+  it.each(['MoneyRow', 'PercentRow'])(
+    '%s keeps its label and says both what is hidden and its own hint',
+    (name) => {
+      hide();
+      const w = rows[name]!({ modelValue: '0.37', hint: 'Подсказка', required: true });
+      const button = w.get('[data-slot="hidden-field"]');
+      expect(w.find('input').exists()).toBe(false);
+      expect(w.html()).not.toContain('37');
+      expect(w.get('label').attributes('for')).toBe(button.attributes('id'));
+      expect(textById(w, button.attributes('aria-describedby')!)).toBe(
+        'Сумма скрыта. Показать суммы Подсказка',
+      );
+      /* A button is neither required nor invalid; the field it stands for is. */
+      expect(button.attributes('aria-required')).toBeUndefined();
+    },
+  );
+
+  it.each(['MoneyRow', 'PercentRow'])('%s says no press while it is locked', async (name) => {
+    const ask = hide();
+    const w = rows[name]!({ disabled: true });
+    await w.get('[data-slot="hidden-field"]').trigger('click');
+    expect(ask).not.toHaveBeenCalled();
   });
 });
 

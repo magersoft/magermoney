@@ -1,10 +1,20 @@
 /**
  * Display formatting for amounts. Never arithmetic: the exact value lives in
  * `Money` (decimal end to end, ADR 0001) and only reaches here to be shown.
+ *
+ * While the person hides amounts, everything here answers with one mask. Call
+ * these in a render or a `computed` and the screen follows by itself.
  */
 
 import type { Decimal, Money } from '@magermoney/domain';
-import { formatAmountLockup, lockupLabel, plainAmount } from '@magermoney/ui';
+import {
+  AMOUNT_MASK,
+  amountsHidden,
+  formatAmountLockup,
+  lockupLabel,
+  plainAmount,
+  spokenAmount,
+} from '@magermoney/ui';
 
 export type MoneyLocale = 'ru' | 'en';
 
@@ -21,13 +31,13 @@ export interface FormatMoneyOptions {
   symbol?: string | null;
   showCode?: boolean;
   signed?: boolean;
+  /** For an `aria-label`: a hidden amount is said in words, not in bullets. */
+  spoken?: boolean;
   /**
    * `text` is the order of a sentence. `label` keeps the lockup's own, symbol
    * first, for a caption that stands among lockups.
    */
   order?: 'text' | 'label';
-  /** Replaces the digits with a mask, keeping the currency legible. */
-  hide?: boolean;
 }
 
 export function formatMoney(
@@ -43,7 +53,7 @@ export function formatMoney(
       ? new Intl.NumberFormat(locale, { style: 'currency', currency: code }).resolvedOptions()
           .maximumFractionDigits
       : 2);
-  const parts = formatAmountLockup(opts.hide ? '0' : amount, {
+  const parts = formatAmountLockup(amount, {
     code,
     locale,
     scale,
@@ -51,8 +61,8 @@ export function formatMoney(
     showCode: opts.showCode,
     symbol: iso ? (opts.symbol ?? undefined) : null,
   });
-  const shown = opts.hide ? { ...parts, integer: '••••', fraction: null } : parts;
-  return opts.order === 'label' ? lockupLabel(shown) : plainAmount(shown);
+  if (opts.spoken) return spokenAmount(parts);
+  return opts.order === 'label' ? lockupLabel(parts) : plainAmount(parts);
 }
 
 // The catalogue goes up to 18 places. A rate can exceed both that scale
@@ -66,7 +76,7 @@ function compactRate(rate: Decimal, locale: MoneyLocale, realised = false): stri
 export function formatQuote(quote: Money, locale: MoneyLocale): string {
   const price = quote.amount.toSignificantDigits(6);
   const compact = compactRate(price, locale);
-  if (compact) return `${compact} ${quote.currency.code}`;
+  if (compact && !amountsHidden()) return `${compact} ${quote.currency.code}`;
   return formatMoney(price.toFixed(), quote.currency.code, locale, {
     ...quote.currency,
     scale: price.decimalPlaces(),
@@ -75,6 +85,7 @@ export function formatQuote(quote: Money, locale: MoneyLocale): string {
 
 /** A price per unit can be much smaller than the quote currency's smallest coin. */
 export function formatRate(rate: Decimal, locale: MoneyLocale, realised = false): string {
+  if (amountsHidden()) return AMOUNT_MASK;
   const compact = compactRate(rate.toSignificantDigits(realised ? 4 : 6), locale, realised);
   if (compact) return compact;
   return new Intl.NumberFormat(locale, {

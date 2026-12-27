@@ -56,6 +56,7 @@ import {
   Skeleton,
   StatTile,
   TransactionRow,
+  amountsHidden,
   formatAmountLockup,
   lockupLabel,
   useToast,
@@ -264,8 +265,10 @@ function naming(m: AccountMovement): { title: string; category?: string } {
   const from = t(ORIGIN_KEYS[m.origin]);
   const transferId = entryOf(m.id)?.transferId;
   const other = transferId ? otherSide.value.get(transferId) : undefined;
-  if (other) return { title: other, category: m.note ?? from };
-  return m.note ? { title: m.note, category: from } : { title: from };
+  /* The owner's own words may hold an amount, so they are hidden with the amounts. */
+  const note = amountsHidden() ? null : m.note;
+  if (other) return { title: other, category: note ?? from };
+  return note ? { title: note, category: from } : { title: from };
 }
 
 /** Newest first, so the head of the journal is the entry that may still be edited. */
@@ -628,7 +631,7 @@ async function del() {
           </section>
 
           <!-- What the card is known by stands in the head; here is only what the owner wrote. -->
-          <section v-if="account.note" class="flex flex-col gap-2">
+          <section v-if="account.note && !amountsHidden()" class="flex flex-col gap-2">
             <h2 class="text-base font-medium">
               {{ t('accounts.detail.note') }}
             </h2>

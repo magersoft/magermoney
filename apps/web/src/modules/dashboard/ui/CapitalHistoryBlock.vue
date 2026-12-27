@@ -16,7 +16,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useEventListener } from '@vueuse/core';
 import { ChevronDownIcon } from '@lucide/vue';
-import { AmountLockup, type AmountLocale } from '@magermoney/ui';
+import { AmountLockup, amountsHidden, hiddenAmountLabel, type AmountLocale } from '@magermoney/ui';
 import { firstDayOf, lastDayOf, type Money } from '@magermoney/domain';
 import { capitalTint, useCapitalRelief, type CapitalMonth } from '@/modules/snapshots';
 import {
@@ -49,11 +49,14 @@ const relief = useCapitalRelief(
 const { order, body, ends, ticks } = relief;
 
 const monthName = (m: CapitalMonth) => formatMonth(firstDayOf(m.month), dateLocale.value);
+/** More or less is an amount too: hidden, every change is told in the same words. */
 const direction = computed(() => {
+  if (amountsHidden()) return 'hidden';
   const { change } = month.value;
   if (!change || change.round().isZero()) return 'same';
   return change.isNegative() ? 'less' : 'more';
 });
+const TONE = { more: 'text-positive', less: 'text-negative', same: '', hidden: '' };
 const when = computed(() => {
   const m = month.value;
   if (m.against)
@@ -96,6 +99,8 @@ const says = computed(() => {
   const m = month.value;
   if (!m.total)
     return t('dashboard.capital.monthNone', { month: monthName(m), why: nothing.value });
+  if (amountsHidden())
+    return t('dashboard.capital.monthNone', { month: monthName(m), why: hiddenAmountLabel() });
   const own = (amount: Money) => formatOwnMoney(amount, locale.value as MoneyLocale);
   return t('dashboard.capital.monthSays', {
     month: reading.value === null ? t('dashboard.capital.toNow') : monthName(m),
@@ -132,6 +137,11 @@ const percent = computed(
     }),
 );
 const held = computed(() => {
+  /* The largest first; hidden, the order and the shares would tell the amounts, so it is by name. */
+  if (amountsHidden())
+    return [...(month.value.held ?? [])]
+      .sort((a, b) => a.code.localeCompare(b.code))
+      .map((p) => ({ ...p, share: 0, percent: '' }));
   const parts = [...(month.value.held ?? [])].sort((a, b) =>
     b.value.amount.comparedTo(a.value.amount),
   );
@@ -165,9 +175,11 @@ const dot = (code: string | null) => {
     <slot name="lead" />
 
     <template v-if="month && hasMoney">
+      <!-- On a phone the change is two lines, the amount and since when, however long the amount is: so
+           neither another month nor hiding the amounts moves what is below. -->
       <div
         class="flex min-w-0 flex-col gap-1"
-        :class="hasParts ? 'min-h-45' : 'min-h-28'"
+        :class="hasParts ? 'min-h-49 min-[26rem]:min-h-45' : 'min-h-35 min-[26rem]:min-h-28'"
         data-testid="history-reading"
       >
         <div class="flex min-h-11 items-center justify-between gap-x-2">
@@ -215,15 +227,15 @@ const dot = (code: string | null) => {
             <i18n-t :keypath="`dashboard.capital.${direction}`" tag="span" scope="global">
               <template #amount>
                 <AmountLockup
-                  class="font-medium"
-                  :class="direction === 'more' ? 'text-positive' : 'text-negative'"
+                  class="leading-none font-medium"
+                  :class="TONE[direction]"
                   :amount="month.change!.round().amount.abs().toFixed()"
                   :code="month.change!.currency.code"
                   :scale="month.change!.currency.scale"
                   :locale="amountLocale"
                 />
               </template> </i18n-t
-            ><span class="text-muted-foreground">{{ ` ${when}` }}</span>
+            ><span class="block text-muted-foreground min-[26rem]:inline">{{ ` ${when}` }}</span>
           </template>
         </p>
         <ReasonBars v-if="why" class="mt-1" :reasons="why.reasons" :scale="why.scale">
