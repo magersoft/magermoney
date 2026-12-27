@@ -608,3 +608,22 @@ describe('private answers in the shared snapshot', () => {
     },
   );
 });
+
+it('carries a new invalidation to the newer stored data until a refetch', async () => {
+  const key = ['transfers', 'all'];
+  const first = await openTab();
+  first.qc.setQueryData(key, ['first']);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  const second = await openTab();
+  second.qc.setQueryData(key, ['second']);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  await first.qc.invalidateQueries({ queryKey: key });
+  await vi.advanceTimersByTimeAsync(SECOND);
+  expect(storedQuery(key)).toEqual(['second']);
+  expect((await openTab()).qc.getQueryState(key)?.isInvalidated).toBe(true);
+  second.qc.setQueryData(key, ['after write']);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  first.qc.setQueryData(['goals'], []);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  expect((await openTab()).qc.getQueryState(key)?.isInvalidated).toBe(false);
+});
