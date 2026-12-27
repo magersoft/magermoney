@@ -17,6 +17,9 @@ interface Told {
   /** Closing balances from July on, the last one now; null is nobody wrote it down. */
   euro: (string | null)[];
   dollar: (string | null)[];
+  /** What the second account is in, and whether it is put away. */
+  second?: string;
+  archived?: boolean;
 }
 const STARTS = 7;
 const steady: Told = {
@@ -85,6 +88,7 @@ async function open(
       goalId: GOAL,
       balance: held.at(-1),
       balanceRecordedAt: held.at(-1) === null ? null : '2026-12-10T09:00:00.000Z',
+      archivedAt: id === DOLLAR && told.archived ? '2026-11-20T09:00:00.000Z' : null,
     });
   const opened = await mountAt(
     at === '/goals' ? SavingsPage : GoalPage,
@@ -106,7 +110,10 @@ async function open(
           },
         ]);
       if (p === '/accounts')
-        return json([account(EURO, 'EUR', told.euro), account(DOLLAR, 'USD', told.dollar)]);
+        return json([
+          account(EURO, 'EUR', told.euro),
+          account(DOLLAR, told.second ?? 'USD', told.dollar),
+        ]);
       if (p.includes('/balances')) {
         if (!journals) return json({ error: { code: 'internal', message: 'no' } }, 500);
         return json(p.includes(EURO) ? journalOf(EURO, told.euro) : journalOf(DOLLAR, told.dollar));
@@ -148,10 +155,7 @@ describe('a goal on its own screen', () => {
     // Until June 1 there are 17 months and 17 days of the 31 of the next: 4 400 / 17.548 = 250.74.
     expect(
       w!.findAll('[data-testid="goal-verdict"] p').map((p) => p.text().replace(/\s/g, ' ')),
-    ).toEqual([
-      'Успеваете к сроку',
-      'Достаточно откладывать € 250,74 в месяц. Сейчас выходит € 400,00.',
-    ]);
+    ).toEqual(['Успеваете к сроку', 'Достаточно откладывать € 251 в месяц. Сейчас выходит € 400.']);
     expect(text('goal-funded')).toContain('3 600');
     expect(text('goal-of')).toBe('из € 8 000,00, осталось € 4 400,00');
     expect(text('goal-deadline')).toBe(
@@ -221,6 +225,48 @@ describe('a goal on its own screen', () => {
     expect(w!.get('ul').text()).toContain('Остаток не указан');
     expect(text('goal-verdict')).toBe('Не можем посчитать, успеваете ли');
   });
+
+  it('does not call it reached over a debt with no rate, and names the rate as the reason', async () => {
+    const debt: Told = {
+      target: '2000',
+      euro: ['1000', '1400', '1800', '2000', '2100', '2100'],
+      dollar: ['-900', '-900', '-900', '-900', '-900', '-900'],
+      second: 'RUB',
+    };
+    await open(debt);
+    expect(text('goal-verdict')).toBe('Не можем посчитать, успеваете ли');
+    expect(w!.get('[data-testid="goal-verdict"]').attributes('data-tone')).toBe('plain');
+    expect(text('goal-left-out-noRate')).toContain('Без счёта «Acc RUB»: для RUB нет курса');
+    expect(text('goal-relief-reading')).toContain('Не для всех счетов есть курс.');
+    expect(w!.text()).not.toContain('Не у всех счетов был остаток');
+    close();
+    await open({ ...debt, dollar: debt.dollar.map(() => '900') });
+    expect(text('goal-verdict')).toBe('Цель достигнута, сверху € 100,00');
+  });
+
+  it('keeps an account in the archive linked and out of every number, and says so by its name', async () => {
+    await open({ ...steady, archived: true });
+    expect(text('goal-funded')).toContain('2 600');
+    // 5 400 to go at the same 400 a month: thirteen and a half.
+    expect(text('goal-deadline')).toContain('около января 2028');
+    expect(text('goal-left-out-archived')).toBe('Счёт «Acc USD» в архиве и в цель не входит');
+    expect(text(`goal-archived-${DOLLAR}`)).toContain('в архиве, не учтён');
+    expect(w!.find(`[data-testid="goal-archived-${EURO}"]`).exists()).toBe(false);
+    expect(w!.find(`[data-testid="goal-release-${DOLLAR}"]`).exists()).toBe(true);
+    expect(w!.text()).not.toContain('Не у всех счетов');
+  });
+
+  it.each([
+    ['on time', 'lucide-circle-check', 'text-positive'],
+    ['late', 'lucide-triangle-alert', 'text-warning'],
+    ['reached', 'lucide-circle-check', 'text-positive'],
+    ['one account without a balance', null, null],
+  ])('repeats the verdict in the icon: %s', async (state, icon, tint) => {
+    await open(STATES[state]!);
+    const drawn = w!.findAll('[data-testid="goal-verdict"] svg').map((svg) => svg.classes());
+    expect(drawn).toHaveLength(icon ? 1 : 0);
+    if (icon) expect(drawn[0]).toEqual(expect.arrayContaining([icon, tint]));
+  });
 });
 
 /** A thousand times as much: an amount has to be long to be told from any other digits on a page. */
@@ -240,7 +286,7 @@ describe.each(['ru', 'en'] as const)('a goal while amounts are hidden (%s)', (lo
       await open(thousands(told), { at, locale });
       const seen = {
         screen: screen(),
-        found: leaks(document, ['3600000', '4400000', '8000000', '2600000', '250736']),
+        found: leaks(document, ['3600000', '4400000', '8000000', '2600000', '250737']),
       };
       const words = w!.find('[data-testid="goal-verdict"]').exists();
       close();

@@ -11,7 +11,7 @@ import {
 } from './calendar.js';
 import type { Currency } from './currency.js';
 import { exact, exactSum } from './exact.js';
-import type { Goal, GoalProgress } from './goal.js';
+import { goalReached, type Goal, type GoalProgress } from './goal.js';
 import { Money } from './money.js';
 import type { IsoDate } from './rate.js';
 import type { RateTable } from './rate-table.js';
@@ -29,6 +29,8 @@ export interface FundedMonth {
   total: Money | null;
   /** Every Account is in `total`. Only such months are compared with each other. */
   complete: boolean;
+  /** Some Account had a balance by then and has no rate today, so it is not in `total`. */
+  unpriced: boolean;
   /** `total` by the currency the money is in. */
   held: { code: string; value: Money }[];
 }
@@ -47,11 +49,15 @@ export function fundedMonths(
     const end = lastDayOf(month);
     const parts = new Map<string, Decimal[]>();
     let known = 0;
+    let unpriced = false;
     for (const { currency: own, entries } of journals) {
       const standing = entries.findLast((e) => e.day <= end);
       if (!standing) continue;
       const value = table.convert(Money.of(standing.amount, own), currency.code);
-      if (value.isErr()) continue;
+      if (value.isErr()) {
+        unpriced = true;
+        continue;
+      }
       known += 1;
       parts.set(own.code, [...(parts.get(own.code) ?? []), value.value.amount]);
     }
@@ -63,6 +69,7 @@ export function fundedMonths(
       month,
       total: known > 0 ? Money.of(exactSum([...parts.values()].flat()), currency) : null,
       complete: known === journals.length,
+      unpriced,
       held,
     };
   });
@@ -158,8 +165,12 @@ function forecastOf(left: Decimal, pace: GoalPace, today: IsoDate): GoalForecast
   return { kind: 'date', on: addDays(at, days.toNumber()) };
 }
 
+/** Whole units are plenty to go by, and nobody puts aside cents. A whole coin can be a fortune. */
 const roundTo = (amount: Decimal, currency: Currency, rounding: Decimal.Rounding) =>
-  Money.of(amount.toDecimalPlaces(currency.scale, rounding), currency);
+  Money.of(
+    amount.toDecimalPlaces(currency.kind === 'fiat' ? 0 : currency.scale, rounding),
+    currency,
+  );
 
 /**
  * Whether a Goal gets there by the day its owner wants, and what it takes.
@@ -176,7 +187,7 @@ const roundTo = (amount: Decimal, currency: Currency, rounding: Decimal.Rounding
 export function goalOutlook(
   goal: Goal,
   progress: GoalProgress,
-  /** How many Accounts fund it. */
+  /** How many Accounts fund it, the archived ones apart. */
   linked: number,
   pace: GoalPace | null,
   today: IsoDate,
@@ -184,8 +195,7 @@ export function goalOutlook(
   const { currency } = goal.target;
   const { remaining, unconvertible, unwritten } = progress;
   const counted = unconvertible.length === 0 && unwritten.length === 0;
-  /* Rates leave tails: a part of a cent is not something to save up for. */
-  if (remaining.round().isZero())
+  if (goalReached(progress))
     return {
       kind: 'reached',
       over: Money.of(

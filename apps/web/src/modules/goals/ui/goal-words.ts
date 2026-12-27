@@ -1,7 +1,7 @@
 import type { ComposerTranslation } from 'vue-i18n';
 import type { GoalForecast, GoalOutlook, Money } from '@magermoney/domain';
 import { formatDay, formatMonthOfYear, type DateLocale } from '@/shared/dates/format';
-import { formatOwnMoney } from '@/shared/money/format';
+import { formatMoney, formatOwnMoney } from '@/shared/money/format';
 
 /** What a goal's outlook is in words. The first line is the answer, the rest is what to do about it. */
 export interface GoalWords {
@@ -40,6 +40,12 @@ export function goalWords(
   locale: DateLocale,
 ): GoalWords {
   const money = (m: Money) => formatOwnMoney(m, locale);
+  /** What to put aside a month, and what is: whole units where the outlook made them so. */
+  const monthlyOf = (m: Money) =>
+    formatMoney(m.toString(), m.currency.code, locale, {
+      ...m.currency,
+      scale: m.amount.isInteger() ? 0 : m.currency.scale,
+    });
   const plain = (verdict: string, advice: string | null = null): GoalWords => ({
     tone: 'plain',
     verdict,
@@ -87,8 +93,8 @@ export function goalWords(
   if (deadline === null)
     return plain(
       forecastWords(),
-      forecast.kind === 'date' && monthly
-        ? t('goals.outlook.monthly', { monthly: money(monthly) })
+      forecast.kind === 'date' && monthly?.amount.gt(0)
+        ? t('goals.outlook.monthly', { monthly: monthlyOf(monthly) })
         : null,
     );
   if (deadline.state === 'passed')
@@ -98,7 +104,7 @@ export function goalWords(
     };
 
   const { state, lateBy, lastMonth } = deadline;
-  const needed = money(deadline.needed);
+  const needed = lastMonth ? money(deadline.needed) : monthlyOf(deadline.needed);
   if (state === 'unclear') {
     const save = t(lastMonth ? 'goals.outlook.lastMonth' : 'goals.outlook.save', { needed });
     if (waiting) return plain(forecastWords(), save);
@@ -111,7 +117,7 @@ export function goalWords(
     : monthly?.amount.gt(0)
       ? t(state === 'onTime' ? 'goals.outlook.enough' : 'goals.outlook.more', {
           needed,
-          monthly: money(monthly),
+          monthly: monthlyOf(monthly),
         })
       : t('goals.outlook.save', { needed });
   if (state === 'onTime')

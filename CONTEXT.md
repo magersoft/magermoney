@@ -87,7 +87,7 @@ _Avoid_: Expenses total, costs
 ### Where it is going
 
 **Goal**:
-Something being saved for: a target amount, a target date, a share of monthly savings, and the Accounts that fund it. An Account funds at most one Goal; the funded amount is the sum of those Accounts' balances in the Goal's currency.
+Something being saved for: a target amount, a target date, a share of monthly savings, and the Accounts that fund it. An Account funds at most one Goal; the funded amount is the sum of those Accounts' balances in the Goal's currency. An archived Account stays linked and is not counted, the same as in total capital.
 _Avoid_: Category, savings category, bucket
 
 **Goal pace**:

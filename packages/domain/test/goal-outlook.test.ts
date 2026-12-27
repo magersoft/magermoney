@@ -11,6 +11,7 @@ import {
   goalOutlook,
   goalPace,
   goalProgress,
+  goalReached,
   monthsUntil,
   type Account,
   type Goal,
@@ -65,6 +66,7 @@ const closed = (...totals: string[]) =>
     month,
     total: Money.of(totals[i]!, EUR),
     complete: true,
+    unpriced: false,
     held: [],
   }));
 
@@ -165,7 +167,20 @@ describe('fundedMonths', () => {
       upToNovember(1),
     );
     expect(november!.total?.toString()).toBe('100');
-    expect(november!.complete).toBe(false);
+    expect(november).toMatchObject({ complete: false, unpriced: true });
+  });
+
+  it('tells a balance nobody wrote from one with no rate, month by month', () => {
+    const months = fundedMonths(
+      EUR,
+      [{ currency: c('BTC'), entries: [entry('2026-11-10', '1')] }],
+      table,
+      upToNovember(2),
+    );
+    expect(months).toMatchObject([
+      { total: null, complete: false, unpriced: false },
+      { total: null, complete: false, unpriced: true },
+    ]);
   });
 });
 
@@ -215,8 +230,8 @@ describe('goalOutlook', () => {
     const thirds = goalOf('2000', { targetDate: '2027-03-27' });
     const o = outlook(thirds, '1000', ['0', '100', '200', '1000']);
     expect(ahead(o).state).toBe('onTime');
-    expect(ahead(o).needed.toString()).toBe('333.34');
-    expect(underway(o).monthly?.toString()).toBe('333.34');
+    expect(ahead(o).needed.toString()).toBe('334');
+    expect(underway(o).monthly?.toString()).toBe('334');
     expect(underway(o).forecast).toEqual({ kind: 'date', on: '2027-03-27' });
   });
 
@@ -235,7 +250,7 @@ describe('goalOutlook', () => {
   it('never shows the same amount as needed and as not enough', () => {
     const o = outlook(goalOf('8400.01', { targetDate: '2027-12-27' }), '0', ['0', '700']);
     expect(ahead(o).state).toBe('late');
-    expect(ahead(o).needed.toString()).toBe('700.01');
+    expect(ahead(o).needed.toString()).toBe('701');
     expect(underway(o).monthly?.toString()).toBe('700');
   });
 
@@ -353,13 +368,52 @@ describe('goalOutlook', () => {
     expect(once).toMatchObject({ kind: 'wasReached', short: null });
   });
 
+  it('does not call a goal reached over a debt it cannot count', () => {
+    const goal = goalOf('2000');
+    const with_ = (other: string, over: Partial<Goal> = {}) => {
+      const g = { ...goal, ...over };
+      const progress = goalProgress(g, [account('a', '2100'), account('b', other, 'BTC')], table);
+      return { reached: goalReached(progress), said: goalOutlook(g, progress, 2, null, TODAY) };
+    };
+    expect(with_('-1')).toMatchObject({
+      reached: false,
+      said: { kind: 'unknown', unconvertible: [{ id: 'b' }] },
+    });
+    /* More money, however much, only adds to what is there. */
+    expect(with_('1')).toMatchObject({ reached: true, said: { kind: 'reached' } });
+    expect(with_('0')).toMatchObject({ reached: true, said: { kind: 'reached' } });
+    const at = '2026-11-05T10:00:00.000Z';
+    expect(with_('-1', { achievedAt: at }).said).toEqual({ kind: 'wasReached', at, short: null });
+  });
+
+  it('is late by the nearest month', () => {
+    /* 100 a month, wanted in a month: what is over it is the lateness, 31 days to the month. */
+    const by = (left: string) =>
+      ahead(outlook(goalOf(left, { targetDate: '2027-01-27' }), '0', ['0', '100'])).lateBy;
+    expect(['200', '240', '260', '340', '360'].map(by)).toEqual([1, 1, 2, 2, 3]);
+  });
+
   it('counts a debt on the accounts as more to save', () => {
     const o = outlook(goalOf('1000', { targetDate: '2027-12-27' }), '-200', ['-400', '-200']);
     expect(ahead(o).needed.toString()).toBe('100');
     expect(ahead(o).state).toBe('onTime');
   });
 
-  it('rounds what is needed up at the scale of the currency', () => {
+  it('advises whole units, and both amounts so that they compare as the exact ones do', () => {
+    const goal = (days: IsoDate) => goalOf('1000', { targetDate: days });
+    const late = outlook(goal('2027-06-27'), '0', ['0', '166.50']);
+    expect([ahead(late).state, `${ahead(late).needed}`, `${underway(late).monthly}`]).toEqual([
+      'late',
+      '167',
+      '166',
+    ]);
+    const onTime = outlook(goal('2027-06-27'), '0', ['0', '166.80']);
+    expect([ahead(onTime).state, `${ahead(onTime).needed}`, `${underway(onTime).monthly}`]).toEqual(
+      ['onTime', '167', '167'],
+    );
+  });
+
+  it('rounds what is needed up at the scale of a coin, where a whole one is a fortune', () => {
     const btc = { ...goalOf('1'), target: Money.of('1', c('BTC')), targetDate: '2027-03-27' };
     const o = goalOutlook(btc, goalProgress(btc, [], table), 0, null, TODAY);
     expect(ahead(o).needed.toString()).toBe('0.33333334');
@@ -407,7 +461,7 @@ describe('goalOutlook properties', () => {
     );
   });
 
-  it('needs no less than gets there and no more than a cent over', () => {
+  it('needs no less than gets there and no more than a unit over', () => {
     fc.assert(
       fc.property(day, fc.integer({ min: 32, max: 9000 }), cents, (start, span, left) => {
         const today = from(start);
@@ -423,7 +477,7 @@ describe('goalOutlook properties', () => {
         const share = daysBetween(at, target) / daysBetween(at, addMonthsToDay(today, whole + 1));
         const saved = (monthly: number) => monthly * (whole + share);
         expect(saved(needed.amount.toNumber())).toBeGreaterThanOrEqual(left / 100 - 1e-6);
-        expect(saved(needed.amount.toNumber() - 0.01)).toBeLessThan(left / 100 + 1e-6);
+        expect(saved(needed.amount.toNumber() - 1)).toBeLessThan(left / 100 + 1e-6);
       }),
     );
   });

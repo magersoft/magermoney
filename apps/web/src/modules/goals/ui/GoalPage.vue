@@ -188,12 +188,10 @@ async function deleteGoal() {
 
         <RowGroup v-else :aria-label="t('goals.funding')">
           <li v-for="a in linked" :key="a.id" class="min-w-0">
+            <!-- The amount is under the name in every row: beside the button only a short one would fit. -->
             <div class="flex min-h-11 flex-wrap items-center gap-x-3 px-4 py-3">
-              <div class="flex min-w-0 flex-[1_1_8rem] flex-col">
+              <div class="flex min-w-0 flex-[1_1_8rem] flex-col gap-0.5">
                 <span class="text-sm font-medium wrap-anywhere">{{ a.name }}</span>
-                <span class="text-muted-foreground text-xs">{{ a.bank }}</span>
-              </div>
-              <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-x-2">
                 <span
                   v-if="a.balance === null && !amountsHidden()"
                   class="text-muted-foreground text-sm"
@@ -205,19 +203,25 @@ async function deleteGoal() {
                   :code="a.currency"
                   :scale="scaleOf(a.currency)"
                   :locale="amountLocale"
-                  class="text-sm"
+                  class="self-start text-sm"
                 />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  class="min-h-11 px-2"
-                  :data-testid="`goal-release-${a.id}`"
-                  :aria-label="t('goals.releaseNamed', { name: a.name })"
-                  @click="release(a.id)"
-                >
-                  {{ t('goals.release') }}
-                </Button>
+                <span class="text-muted-foreground text-xs">
+                  {{ a.bank }}
+                  <span v-if="a.archivedAt" :data-testid="`goal-archived-${a.id}`"
+                    >· {{ t('goals.inArchive') }}</span
+                  >
+                </span>
               </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="-me-2 ms-auto min-h-11 px-2"
+                :data-testid="`goal-release-${a.id}`"
+                :aria-label="t('goals.releaseNamed', { name: a.name })"
+                @click="release(a.id)"
+              >
+                {{ t('goals.release') }}
+              </Button>
             </div>
           </li>
         </RowGroup>

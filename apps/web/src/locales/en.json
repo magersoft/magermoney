@@ -403,10 +403,10 @@
       "openRates": "Open rates",
       "by": "Wanted by {date}",
       "byAndAbout": "Wanted by {date}. At this pace you get there around {month}.",
-      "left": "{left} left",
       "setDate": "Set a date to see if you'll make it",
       "basis": "The pace covers {from} to {to}. The forecast holds if you keep saving like this.",
-      "basisOne": "The pace covers one month: {month}. The forecast holds if you keep saving like this."
+      "basisOne": "The pace covers one month: {month}. The forecast holds if you keep saving like this.",
+      "archived": "{names} is archived and does not count towards the goal | {names} are archived and do not count towards the goal"
     },
     "relief": {
       "title": "The goal's accounts by month",
@@ -420,7 +420,9 @@
       "of": "of {target}",
       "says": "{month}. {what}",
       "ofLeft": "of {target}, {left} left",
-      "began": "The month began with {from}"
+      "began": "The month began with {from}",
+      "partRate": "Some accounts have no rate.",
+      "unpriced": "No rate, so there is no total"
     },
     "empty": {
       "title": "No goals yet",
@@ -468,7 +470,8 @@
     "cancel": "Cancel",
     "deleteFailed": "The goal was not deleted, nothing has changed. Try again.",
     "releaseFailed": "The account is still linked. Try again.",
-    "linkFailed": "The account was not linked. Try again."
+    "linkFailed": "The account was not linked. Try again.",
+    "inArchive": "archived, not counted"
   },
   "assets": {
     "title": "Assets",

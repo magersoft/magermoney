@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { amountsSwitch, screen } from './fixtures/hidden-amounts.js';
 
 const GOAL_ID = '11111111-1111-4111-8111-111111111111';
 /* Account ids are uuids in the contract, so a short stub fails the client parse. */
@@ -25,6 +26,7 @@ const goalDto = (over: object = {}) => ({
 
 const TODAY = new Date('2026-12-15T09:00:00.000Z');
 beforeEach(() => {
+  amountsSwitch(false);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TODAY);
 });
@@ -77,23 +79,17 @@ describe('GoalsSegment', () => {
     // 7 000 left at 2 000 over three months: 10.5 months, and 24 to go.
     expect(
       card.findAll('[data-testid="goal-verdict"] p').map((p) => p.text().replace(/\s/g, ' ')),
-    ).toEqual([
-      'Успеваете к сроку',
-      'Достаточно откладывать $ 291,67 в месяц. Сейчас выходит $ 666,67.',
-    ]);
+    ).toEqual(['Успеваете к сроку', 'Достаточно откладывать $ 292 в месяц. Сейчас выходит $ 667.']);
     expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
       'Собрано $ 3 000,00 из $ 10 000,00',
     );
     expect(card.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('30');
-    expect(wrapper.get(`[data-testid="goal-left-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
-      'Осталось $ 7 000,00',
-    );
     // The deadline to the day, the forecast to the month.
     expect(wrapper.get(`[data-testid="goal-deadline-${GOAL_ID}"]`).text()).toBe(
       'Срок 15 декабря 2028. С таким темпом соберёте около октября 2027.',
     );
     const text = card.text();
-    const order = ['Успеваете', 'Собрано', 'Осталось', 'Срок'].map((w) => text.indexOf(w));
+    const order = ['Успеваете', 'Собрано', 'Срок'].map((w) => text.indexOf(w));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     wrapper.unmount();
   });
@@ -167,7 +163,7 @@ describe('GoalsSegment', () => {
     );
     await settle();
     expect(wrapper.get('[data-testid="goal-verdict"]').text()).toContain(
-      'Сейчас выходит $\u00a0666,67',
+      'Сейчас выходит $\u00a0667 ',
     );
     wrapper.unmount();
   });
@@ -182,7 +178,6 @@ describe('GoalsSegment', () => {
     const verdict = wrapper.get('[data-testid="goal-verdict"]');
     expect(verdict.text().replace(/\s/g, ' ')).toBe('Цель достигнута, сверху $ 2 000,00');
     expect(verdict.attributes('data-tone')).toBe('good');
-    expect(wrapper.find(`[data-testid="goal-left-${GOAL_ID}"]`).exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -206,7 +201,6 @@ describe('GoalsSegment', () => {
     expect(wrapper.get('[data-testid="goal-verdict"]').text()).toBe(
       'Не можем посчитать, успеваете ли',
     );
-    expect(wrapper.find(`[data-testid="goal-left-${GOAL_ID}"]`).exists()).toBe(false);
     expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
       'Собрано $ 1 000,00 из $ 10 000,00',
     );
@@ -221,6 +215,88 @@ describe('GoalsSegment', () => {
     await settle();
     expect(wrapper.find(`[data-testid="goal-of-${GOAL_ID}"]`).exists()).toBe(false);
     expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says a late goal is late once, and not the month beside it', async () => {
+    const { wrapper } = await mountWith(
+      [goalDto({ targetDate: '2027-06-15' })],
+      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '3000' })],
+    );
+    await settle();
+    const card = wrapper.get(`[data-testid="goal-card-${GOAL_ID}"]`);
+    expect(card.text().replace(/\s/g, ' ')).toContain('Опоздаете примерно на 5 месяцев');
+    expect(card.text()).not.toContain('соберёте');
+    expect(card.get(`[data-testid="goal-deadline-${GOAL_ID}"]`).text()).toBe('Срок 15 июня 2027');
+    expect(card.text()).not.toContain('Осталось');
+    wrapper.unmount();
+  });
+
+  describe('with a goal that is reached', () => {
+    const DONE = '66666666-6666-4666-8666-666666666666';
+    const LATER = '77777777-7777-4777-8777-777777777777';
+    const three = (done: string) =>
+      mountWith(
+        [
+          goalDto({ id: DONE, name: 'Ноутбук', targetAmount: '1800', targetDate: '2027-01-15' }),
+          goalDto({ id: LATER, name: 'Без срока' }),
+          goalDto({ targetDate: '2028-12-15' }),
+        ],
+        [
+          acc(ACC_B, 'USD', { goalId: DONE, balance: done }),
+          acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '3000' }),
+        ],
+      );
+    const names = (w: { findAll: (s: string) => { text: () => string }[] }) =>
+      w.findAll('h3').map((h) => h.text());
+
+    it('keeps it under the ones still to save for, and in one line', async () => {
+      const { wrapper } = await three('2100');
+      await settle();
+      expect(names(wrapper)).toEqual(['Машина', 'Без срока', 'Ноутбук']);
+      const card = wrapper.get(`[data-testid="goal-card-${DONE}"]`);
+      expect(card.findAll('p').map((p) => p.text().replace(/\s/g, ' '))).toEqual([
+        'Цель достигнута, сверху $ 300,00',
+      ]);
+      expect(card.find('[role="progressbar"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('keeps the order of the dates and one kind of card while amounts are hidden', async () => {
+      amountsSwitch(true);
+      const seen: string[] = [];
+      for (const balance of ['2100', '100']) {
+        const { wrapper } = await three(balance);
+        await settle();
+        expect(names(wrapper)).toEqual(['Ноутбук', 'Машина', 'Без срока']);
+        seen.push(screen());
+        wrapper.unmount();
+        document.body.innerHTML = '';
+      }
+      expect(seen[1]).toBe(seen[0]);
+    });
+  });
+
+  it('counts no money in the archive, and says which account that is', async () => {
+    const { wrapper } = await mountWith(
+      [goalDto({ targetAmount: '3000' })],
+      [
+        acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '2600' }),
+        acc(ACC_B, 'USD', {
+          goalId: GOAL_ID,
+          name: 'Старый',
+          balance: '500',
+          archivedAt: '2026-11-01T00:00:00.000Z',
+        }),
+      ],
+    );
+    await settle();
+    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
+      'Собрано $ 2 600,00 из $ 3 000,00',
+    );
+    expect(wrapper.get('[data-testid="goal-left-out-archived"]').text()).toBe(
+      'Счёт «Старый» в архиве и в цель не входит',
+    );
     wrapper.unmount();
   });
 

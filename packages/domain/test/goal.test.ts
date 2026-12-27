@@ -87,6 +87,24 @@ describe('goalProgress', () => {
     expect(p.unwritten.map((a) => a.id)).toEqual(['n']);
   });
 
+  it('leaves out what is in the archive, whatever is wrong with it, and names it', () => {
+    const old = { archived: true };
+    const p = goalProgress(
+      goal,
+      [
+        account({ balance: Money.of('1000', c('EUR')) }),
+        account({ id: 'old', balance: Money.of('700', c('EUR')), ...old }),
+        account({ id: 'coin', balance: Money.of('1', c('BTC')), ...old }),
+        account({ id: 'blank', balance: Money.of('0', c('EUR')), ...old }),
+      ],
+      table,
+      ['blank'],
+    );
+    expect(p.funded.toString()).toBe('1000');
+    expect(p.archived.map((a) => a.id)).toEqual(['old', 'coin', 'blank']);
+    expect([...p.unconvertible, ...p.unwritten]).toEqual([]);
+  });
+
   it('clamps an overfunded goal at zero remaining and ratio 1', () => {
     const p = goalProgress(goal, [account({ balance: Money.of(new Decimal(12_000), EUR) })], table);
     expect(p.remaining.amount.toString()).toBe('0');

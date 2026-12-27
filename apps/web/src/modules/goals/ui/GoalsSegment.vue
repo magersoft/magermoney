@@ -10,8 +10,9 @@
  * the error state comes first: "no goals yet" would be a lie about the plan
  * rather than about the request.
  *
- * The nearest deadline stands first, goals without one last. The order says
- * nothing of the amounts, so it is the same while they are hidden.
+ * The nearest deadline stands first, goals without one last, and under them
+ * all the ones that are reached: nothing is left to do about those. That they
+ * are is told by amounts, so while they are hidden the dates alone decide.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -19,7 +20,8 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
-import { Button, Skeleton, listStagger } from '@magermoney/ui';
+import { Button, Skeleton, amountsHidden, listStagger } from '@magermoney/ui';
+import { goalReached, type GoalProgress } from '@magermoney/domain';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import { ratesKey, useRates } from '@/modules/rates';
@@ -54,11 +56,19 @@ const isEmpty = computed(() => state.value === 'ready' && active.value.length ==
  * would be one request per goal for the same list.
  */
 const progressById = computed(() => {
-  if (!accounts.isLoaded.value) return new Map();
+  if (!accounts.isLoaded.value) return new Map<string, GoalProgress | undefined>();
   const table = rates.table.value;
   return new Map(
     active.value.map((g) => [g.id, progressOf(g, accounts.accounts.value, table, registry.value)]),
   );
+});
+const listed = computed(() => {
+  if (amountsHidden()) return active.value;
+  const done = (id: string) => {
+    const progress = progressById.value.get(id);
+    return Number(progress !== undefined && goalReached(progress));
+  };
+  return [...active.value].sort((a, b) => done(a.id) - done(b.id));
 });
 const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goalId === goalId);
 </script>
@@ -110,7 +120,7 @@ const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goa
         @retry="retryProgress"
       />
       <ul class="flex list-none flex-col gap-3 p-0">
-        <Motion v-for="(g, i) in active" :key="g.id" as="li" v-bind="listStagger(i)">
+        <Motion v-for="(g, i) in listed" :key="g.id" as="li" v-bind="listStagger(i)">
           <RouterLink
             :to="{ name: 'goal', params: { id: g.id } }"
             class="block rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"

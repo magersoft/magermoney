@@ -30,8 +30,19 @@ const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
 const rates = useRates();
-const { outlook, pace, measured, months, retry, words, deadline, left, uncounted, leftOut } =
-  useGoalStory(toRef(props, 'goal'), toRef(props, 'progress'), toRef(props, 'linked'));
+const {
+  counted,
+  outlook,
+  pace,
+  measured,
+  months,
+  retry,
+  words,
+  deadline,
+  left,
+  uncounted,
+  leftOut,
+} = useGoalStory(toRef(props, 'goal'), toRef(props, 'progress'), toRef(props, 'linked'));
 
 const underway = computed(() =>
   !amountsHidden() && outlook.value?.kind === 'underway' ? outlook.value : null,
@@ -50,7 +61,7 @@ const basis = computed(() => {
 });
 /** Whether any of the money had to be converted, and by rates of which day. */
 const ratesOf = computed(() => {
-  const codes = props.linked.map((a) => a.currency);
+  const codes = counted.value.map((a) => a.currency);
   return codes.some((code) => code !== props.goal.target.currency.code)
     ? oldestRate(rates.rows.value, [...codes, props.goal.target.currency.code])
     : null;
@@ -62,7 +73,7 @@ const drawn = computed(
 
 <template>
   <div class="flex flex-col gap-5" data-testid="goal-summary">
-    <GoalVerdict v-if="words" :words="words" large />
+    <GoalVerdict v-if="words" :words="words" size="lg" />
     <p v-else-if="!progress && !progressUnavailable" class="text-muted-foreground text-sm">
       {{ t('goals.progressPending') }}
     </p>
@@ -99,7 +110,7 @@ const drawn = computed(
         </i18n-t>
       </template>
       <p v-if="deadline" class="text-muted-foreground text-sm" data-testid="goal-deadline">
-        {{ deadline }}
+        {{ deadline.whole }}
       </p>
       <RouterLink
         v-else-if="underway"

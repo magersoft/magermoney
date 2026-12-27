@@ -101,7 +101,8 @@ const reading = (spoken: boolean): { key: string; amounts: Record<string, string
     return { key: 'goals.relief.began', amounts: { from: own(before) } };
   if (amountsHidden())
     return { key: 'goals.relief.held', amounts: { held: own(before), left: own(before) } };
-  if (!month?.total) return { key: 'goals.relief.blank', amounts: {} };
+  if (!month?.total)
+    return { key: `goals.relief.${month?.unpriced ? 'unpriced' : 'blank'}`, amounts: {} };
   const left = goal.target.subtract(month.total);
   const short = left.isOk() && left.value.round().amount.gt(0) ? left.value : null;
   return short
@@ -109,10 +110,12 @@ const reading = (spoken: boolean): { key: string; amounts: Record<string, string
     : { key: 'goals.relief.done', amounts: { held: own(month.total) } };
 };
 const what = computed(() => reading(false));
-/** Some account had no balance yet at the end of that month, so the amount is not all of it. */
-const partly = computed(
-  () => !amountsHidden() && picked.value?.total != null && !picked.value.complete,
-);
+/** Why the amount is not all of it: an account with no rate, or one with no balance yet by then. */
+const part = computed(() => {
+  const month = picked.value;
+  if (amountsHidden() || !month?.total || month.complete) return null;
+  return t(month.unpriced ? 'goals.relief.partRate' : 'goals.relief.part');
+});
 const name = computed(() =>
   picked.value ? formatMonth(firstDayOf(picked.value.month), dateLocale.value) : '',
 );
@@ -122,7 +125,7 @@ const says = computed(() => {
     month: name.value,
     what: amountsHidden()
       ? hiddenAmountLabel()
-      : `${t(key, amounts)}${partly.value ? `. ${t('goals.relief.part')}` : ''}`,
+      : `${t(key, amounts)}${part.value ? `. ${part.value}` : ''}`,
   });
 });
 </script>
@@ -155,7 +158,7 @@ const says = computed(() => {
               <AmountText :text="text" :code="goal.target.currency.code" />
             </template>
           </i18n-t>
-          <span v-if="partly">. {{ t('goals.relief.part') }}</span>
+          <span v-if="part">. {{ part }}</span>
         </p>
       </div>
       <MonthSteps class="-me-3" :at="at" :count="shown.length" :says="says" @read="at = $event" />

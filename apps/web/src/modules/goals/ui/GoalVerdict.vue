@@ -6,18 +6,18 @@
 import { CircleCheckIcon, TriangleAlertIcon } from '@lucide/vue';
 import type { GoalWords } from './goal-words';
 
-const { words, large = false } = defineProps<{ words: GoalWords; large?: boolean }>();
+const { words, size = 'md' } = defineProps<{ words: GoalWords; size?: 'sm' | 'md' | 'lg' }>();
+const TEXT = {
+  sm: 'text-sm',
+  md: 'text-lg leading-snug',
+  lg: 'text-xl leading-snug tracking-[-0.01em] md:text-2xl',
+};
 const ICONS = { good: CircleCheckIcon, bad: TriangleAlertIcon, plain: null };
 </script>
 
 <template>
-  <div class="flex flex-col gap-1" data-testid="goal-verdict" :data-tone="words.tone">
-    <p
-      class="flex flex-wrap items-start gap-x-2 font-semibold text-pretty"
-      :class="
-        large ? 'text-xl leading-snug tracking-[-0.01em] md:text-2xl' : 'text-lg leading-snug'
-      "
-    >
+  <div class="@container flex flex-col gap-1" data-testid="goal-verdict" :data-tone="words.tone">
+    <p class="flex flex-wrap items-start gap-x-2 font-semibold text-pretty" :class="TEXT[size]">
       <!-- As high as one line of the text, whatever its size, so the icon stands in the middle of the first. -->
       <span v-if="ICONS[words.tone]" class="flex h-[1lh] shrink-0 items-center">
         <component
@@ -27,10 +27,16 @@ const ICONS = { good: CircleCheckIcon, bad: TriangleAlertIcon, plain: null };
           :class="words.tone === 'good' ? 'text-positive' : 'text-warning'"
         />
       </span>
-      <!-- Enlarged on a narrow phone the icon takes a line of its own, and the words the whole width. -->
-      <span class="min-w-0 flex-[1_1_8em] wrap-anywhere hyphens-auto">{{ words.verdict }}</span>
+      <!--
+        Enlarged on a narrow phone the icon takes a line of its own, and the words the whole width.
+        Only there may a word be cut, where it is wider than the line; anywhere else a line ends
+        between words.
+      -->
+      <span class="min-w-0 flex-[1_1_8em] wrap-break-word @max-[12rem]:hyphens-auto">{{
+        words.verdict
+      }}</span>
     </p>
-    <p v-if="words.advice" class="text-pretty" :class="large ? 'text-base' : 'text-sm'">
+    <p v-if="words.advice" class="text-pretty" :class="size === 'lg' ? 'text-base' : 'text-sm'">
       {{ words.advice }}
     </p>
   </div>

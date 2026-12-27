@@ -3,7 +3,8 @@
  * One goal in the list. A person opens the list to learn one thing, whether
  * they are on time, so that stands first and in words, with what it takes
  * under it. Then how much there is of how much, with the bar of that very
- * amount, and the date its owner set.
+ * amount, and the date its owner set. A goal that is reached asks for nothing,
+ * so it says only that.
  */
 import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -25,13 +26,13 @@ const props = defineProps<{
 
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
-const { words, deadline, left, uncounted, leftOut } = useGoalStory(
+const { counted, words, reached, deadline, uncounted, leftOut } = useGoalStory(
   toRef(props, 'goal'),
   toRef(props, 'progress'),
   toRef(props, 'linked'),
 );
 const percent = computed(() =>
-  props.progress && props.linked.length > 0 && !uncounted.value
+  props.progress && counted.value.length > 0 && !uncounted.value
     ? Math.round(props.progress.ratio * 100)
     : null,
 );
@@ -44,17 +45,23 @@ const percent = computed(() =>
   >
     <header class="flex min-w-0 items-center gap-3">
       <MarkDisc :emoji="goal.icon" :color="goal.color" :name="goal.name" class="size-9" />
-      <h3 class="min-w-0 text-base font-medium break-words">
-        {{ goal.name }}
-      </h3>
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <h3 class="text-base font-medium wrap-break-word">
+          {{ goal.name }}
+        </h3>
+        <GoalVerdict v-if="words && reached" :words="words" size="sm" />
+      </div>
     </header>
 
-    <GoalVerdict v-if="words" :words="words" />
-    <p v-else-if="!progress && !progressUnavailable" class="text-muted-foreground text-sm">
+    <GoalVerdict v-if="words && !reached" :words="words" />
+    <p
+      v-else-if="!words && !progress && !progressUnavailable"
+      class="text-muted-foreground text-sm"
+    >
       {{ t('goals.progressPending') }}
     </p>
 
-    <div v-if="progress && !uncounted" class="flex flex-col gap-2">
+    <div v-if="progress && !uncounted && !reached" class="flex flex-col gap-2">
       <i18n-t
         keypath="goals.fundedOf"
         tag="p"
@@ -81,17 +88,15 @@ const percent = computed(() =>
         :max="100"
         :label="t('goals.progressLabel', { name: goal.name, percent })"
       />
-      <p v-if="left" class="text-sm tabular-nums" :data-testid="`goal-left-${goal.id}`">
-        {{ t('goals.outlook.left', { left }) }}
-      </p>
     </div>
 
+    <!-- Said to be late, it has said when: the month would be the same thing again. -->
     <p
-      v-if="deadline"
+      v-if="deadline && !reached"
       class="text-muted-foreground text-sm"
       :data-testid="`goal-deadline-${goal.id}`"
     >
-      {{ deadline }}
+      {{ words?.tone === 'bad' ? deadline.day : deadline.whole }}
     </p>
     <p
       v-for="note in leftOut"

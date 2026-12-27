@@ -13,8 +13,9 @@ import { goalWords, type GoalWords } from './goal-words';
  * cannot say different things.
  *
  * Hidden, only what no amount decides is left: the name, the date its owner
- * set and which account has no rate. Whether it is on time, how much is left
- * and which account has no balance are all told by amounts.
+ * set and which account has no rate or is in the archive. Whether it is on
+ * time, how much is left and which account has no balance are all told by
+ * amounts.
  */
 export function useGoalStory(
   goal: Ref<Goal>,
@@ -23,17 +24,26 @@ export function useGoalStory(
 ) {
   const { t, locale } = useI18n();
   const dates = computed(() => locale.value as DateLocale);
-  const { outlook, pace, measured, months, retry } = useGoalOutlook(goal, progress, linked);
+  /** The accounts the goal is made of: one in the archive stays linked and is not among them. */
+  const counted = computed(() => linked.value.filter((a) => a.archivedAt === null));
+  const { outlook, pace, measured, months, retry } = useGoalOutlook(goal, progress, counted);
 
   const words: ComputedRef<GoalWords | null> = computed(() =>
     amountsHidden() || !outlook.value ? null : goalWords(outlook.value, pace.value, t, dates.value),
   );
+  /** Hidden it is not known to be reached, like everything the amounts decide. */
+  const reached = computed(() => !amountsHidden() && outlook.value?.kind === 'reached');
   /** «Срок 1 июня 2028», and beside it when the pace gets there. */
   const deadline = computed(() => {
     if (!goal.value.targetDate) return null;
     const date = formatDay(goal.value.targetDate, dates.value);
     const month = words.value?.about;
-    return month ? t('goals.outlook.byAndAbout', { date, month }) : t('goals.outlook.by', { date });
+    return {
+      day: t('goals.outlook.by', { date }),
+      whole: month
+        ? t('goals.outlook.byAndAbout', { date, month })
+        : t('goals.outlook.by', { date }),
+    };
   });
   /** What is still to go, unless the words above have named that very amount. */
   const left = computed(() => {
@@ -45,11 +55,11 @@ export function useGoalStory(
   /** Not one of the accounts could be counted, so there is no amount to show and no bar of it. */
   const uncounted = computed(() => {
     const p = progress.value;
-    if (!p || linked.value.length === 0) return false;
+    if (!p || counted.value.length === 0) return false;
     const missing = new Set(
       [...p.unconvertible, ...(amountsHidden() ? [] : p.unwritten)].map((a) => a.id),
     );
-    return missing.size === linked.value.length;
+    return missing.size === counted.value.length;
   });
 
   const names = (accounts: readonly { name: string }[]) =>
@@ -58,7 +68,12 @@ export function useGoalStory(
   const leftOut = computed(() => {
     const p = progress.value;
     if (!p) return [];
-    const notes: { id: 'noRate' | 'unwritten'; text: string }[] = [];
+    const notes: { id: 'archived' | 'noRate' | 'unwritten'; text: string }[] = [];
+    if (p.archived.length > 0)
+      notes.push({
+        id: 'archived',
+        text: t('goals.outlook.archived', { names: names(p.archived) }, p.archived.length),
+      });
     if (p.unconvertible.length > 0)
       notes.push({
         id: 'noRate',
@@ -79,5 +94,18 @@ export function useGoalStory(
     return notes;
   });
 
-  return { outlook, pace, measured, months, retry, words, deadline, left, uncounted, leftOut };
+  return {
+    counted,
+    outlook,
+    pace,
+    measured,
+    months,
+    retry,
+    words,
+    reached,
+    deadline,
+    left,
+    uncounted,
+    leftOut,
+  };
 }

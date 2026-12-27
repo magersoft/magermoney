@@ -28,22 +28,26 @@ export interface GoalProgress {
   unconvertible: Account[];
   /** Linked accounts nobody has written a balance for. Nothing is known of their money, so it is not zero either. */
   unwritten: Account[];
+  /** Linked accounts in the archive. Out of `funded`, as they are out of what is on the accounts. */
+  archived: Account[];
 }
 
 /**
  * What a Goal holds: the balances of the Accounts linked to it, converted into
  * the Goal's currency. The conversion can fail for a currency with no rate
  * today — that Account is reported rather than silently dropped, exactly as
- * `totalCapital` reports it.
+ * `totalCapital` reports it. An archived Account stays linked and counts for
+ * nothing: a Goal never holds money that is not on the accounts.
  */
 export function goalProgress(
   goal: Goal,
-  linked: readonly Account[],
+  accounts: readonly Account[],
   table: RateTable,
   /** Which of them have no balance yet: an Account carries zero then, and cannot say so itself. */
   unwritten: readonly string[] = [],
 ): GoalProgress {
   const currency = goal.target.currency;
+  const linked = accounts.filter((a) => !a.archived);
   let funded = Money.zero(currency);
   const unconvertible: Account[] = [];
   for (const a of linked) {
@@ -65,5 +69,14 @@ export function goalProgress(
     ratio: Math.max(0, ratio),
     unconvertible,
     unwritten: linked.filter((a) => unwritten.includes(a.id)),
+    archived: accounts.filter((a) => a.archived),
   };
 }
+
+/**
+ * Whether the target is all there. An Account without a Rate can only add to
+ * it, unless it is a debt: how much that takes back is not known.
+ */
+export const goalReached = ({ remaining, unconvertible }: GoalProgress): boolean =>
+  /* Rates leave tails: a part of a cent is not something to save up for. */
+  remaining.round().isZero() && !unconvertible.some((a) => a.balance.amount.lt(0));

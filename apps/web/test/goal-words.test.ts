@@ -88,14 +88,14 @@ afterEach(() => vi.useRealTimers());
 const held = [account('3000')];
 describe('what a goal says of itself', () => {
   it.each([
-    // 5000 / 500 = 10 months → October 2027; 5000 / 12 = 416.67
+    // 5000 / 500 = 10 months → October 2027; 5000 / 12 = 416.67, so 417
     [
       'ru',
       '2500',
       '2027-12-15',
       'good',
       'Успеваете к сроку',
-      'Достаточно откладывать € 416,67 в месяц. Сейчас выходит € 500,00.',
+      'Достаточно откладывать € 417 в месяц. Сейчас выходит € 500.',
       'октября 2027',
     ],
     [
@@ -104,17 +104,17 @@ describe('what a goal says of itself', () => {
       '2027-12-15',
       'good',
       "You're on time",
-      '€ 416.67 a month is enough. You now save € 500.00.',
+      '€ 417 a month is enough. You now save € 500.',
       'October 2027',
     ],
-    // 5000 / 200 = 25 months → January 2029, 19 after June 2027; 5000 / 6 = 833.34
+    // 5000 / 200 = 25 months → January 2029, 19 after June 2027; 5000 / 6 = 833.34, so 834
     [
       'ru',
       '1000',
       '2027-06-15',
       'bad',
       'Опоздаете примерно на 1 год и 7 месяцев',
-      'Чтобы успеть, откладывайте € 833,34 в месяц. Сейчас выходит € 200,00.',
+      'Чтобы успеть, откладывайте € 834 в месяц. Сейчас выходит € 200.',
       'января 2029',
     ],
     [
@@ -123,7 +123,7 @@ describe('what a goal says of itself', () => {
       '2027-06-15',
       'bad',
       "You'll be about 1 year and 7 months late",
-      'To make it, save € 833.34 a month. You now save € 200.00.',
+      'To make it, save € 834 a month. You now save € 200.',
       'January 2029',
     ],
     // ten months against eight
@@ -133,7 +133,7 @@ describe('what a goal says of itself', () => {
       '2027-08-15',
       'bad',
       'Опоздаете примерно на 2 месяца',
-      'Чтобы успеть, откладывайте € 625,00 в месяц. Сейчас выходит € 500,00.',
+      'Чтобы успеть, откладывайте € 625 в месяц. Сейчас выходит € 500.',
       'октября 2027',
     ],
     [
@@ -142,7 +142,7 @@ describe('what a goal says of itself', () => {
       '2027-10-05',
       'bad',
       'Опоздаете меньше чем на месяц',
-      'Чтобы успеть, откладывайте € 517,25 в месяц. Сейчас выходит € 500,00.',
+      'Чтобы успеть, откладывайте € 518 в месяц. Сейчас выходит € 500.',
       'октября 2027',
     ],
     // 25 months against one: two years to the month
@@ -152,7 +152,7 @@ describe('what a goal says of itself', () => {
       '2027-01-15',
       'bad',
       'Опоздаете примерно на 2 года',
-      'Чтобы успеть, откладывайте € 5 000,00 в месяц. Сейчас выходит € 200,00.',
+      'Чтобы успеть, откладывайте € 5 000 в месяц. Сейчас выходит € 200.',
       'января 2029',
     ],
   ] as const)(
@@ -169,7 +169,7 @@ describe('what a goal says of itself', () => {
 
   it('names no month where none can be reckoned, and still says what it takes', () => {
     const by = goal({ targetDate: '2027-12-15' });
-    const save = 'Чтобы успеть, откладывайте € 416,67 в месяц.';
+    const save = 'Чтобы успеть, откладывайте € 417 в месяц.';
     expect(say(by, held, null)).toMatchObject({
       tone: 'plain',
       verdict: 'Пока рано судить, успеваете ли',
@@ -196,7 +196,7 @@ describe('what a goal says of itself', () => {
     expect(say(goal(), held, pace('2500'))).toEqual({
       tone: 'plain',
       verdict: 'С таким темпом соберёте около октября 2027',
-      advice: 'Сейчас выходит € 500,00 в месяц.',
+      advice: 'Сейчас выходит € 500 в месяц.',
       about: null,
     });
     expect(say(goal(), held, pace('-5')).verdict).toBe(
