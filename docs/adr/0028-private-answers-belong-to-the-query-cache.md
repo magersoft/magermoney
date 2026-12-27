@@ -20,6 +20,20 @@ last response put the private data back.
   answer stale. A failed initial read supplies no data. With nothing saved,
   the screen offers retry and distinguishes network failure from a server
   error (TASK-131).
+- A tab merges answers by query hash inside the IndexedDB transaction
+  (supersedes the answer replacement rule of ADR 0016). Only answers for
+  the same owner and release within the snapshot age limit can join it.
+  The latest `dataUpdatedAt` wins. A new local invalidation also marks a
+  newer stored answer stale. At equal timestamps invalidation wins. Tracking
+  the versions the tab restored or last committed distinguishes an unseen
+  key from a removal. The queue retains its own merge rules.
+- The first answer for a new key starts a 50 ms batch. This lets a screen
+  survive a quick full navigation without a separate full write for each
+  answer on Home. Repeated reads keep the one-second interval. Flush a new
+  invalidation immediately so a navigation after a write cannot mistake the
+  previous answer for fresh data. Queue changes and page exit still trigger
+  an immediate flush (ADR 0013). Closing before a transaction commits can
+  still lose the newest answers.
 - Before a GET on a controlled page the client asks **its controller** over
   a MessageChannel whether it handles only the shell. The new worker imports
   `shell-only.js` to answer. Concurrent reads share the check. A missing
