@@ -7,7 +7,9 @@
 import { inject, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+import { useQueryClient } from '@tanstack/vue-query';
 import { Button } from '@magermoney/ui';
+import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { safeRedirect } from '../domain/redirect';
 import { exchangeCallback } from '../application/exchange-callback';
 import { PIN_RESET_KEY } from '../application/pin-reset';
@@ -18,10 +20,13 @@ const router = useRouter();
 
 const failed = ref(false);
 const pinReset = inject(PIN_RESET_KEY, null);
+const cache = useQueryClient();
 
 onMounted(async () => {
   const url = new URL(location.href);
   const resetId = url.searchParams.get('reset');
+  // Asked first: the new session claims the cache as it arrives.
+  const previous = cache.getQueryData<string>(CACHE_OWNER_KEY);
   const result = await exchangeCallback(url);
   if (result.isErr()) {
     if (resetId) void pinReset?.cancel(resetId);
@@ -31,7 +36,9 @@ onMounted(async () => {
   // Not awaited: the lock stays shut until the device has answered, and the
   // gate shows how that went (`state`), so a stalled disk cannot hold this page.
   void pinReset?.settle(resetId, result.value);
-  await router.replace(safeRedirect(route.query.redirect) ?? '/');
+  // The address is a screen of whoever the lapse took from it. Someone else starts at home (ADR 0017).
+  const theirs = !previous || !result.value || previous === result.value.owner;
+  await router.replace((theirs && safeRedirect(route.query.redirect)) || '/');
 });
 </script>
 

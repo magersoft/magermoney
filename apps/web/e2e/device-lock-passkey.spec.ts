@@ -4,12 +4,29 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
 import { storageState } from './support/demo-user';
-import { closed, deviceLock, PIN, seen, setPin, watch } from './support/device-lock';
+import { closed, deviceLock, lockScreen, PIN, seen, setPin, watch } from './support/device-lock';
 
 /** Chromium alone has a stand-in for the key a device keeps. The rest is in `device-lock.spec.ts`. */
 
 /** The opening balance of the fixture's account. */
 const AMOUNT = '734';
+
+/** A key kept by the device itself. */
+async function authenticator(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return { cdp, authenticatorId };
+}
 
 test('with every window closed and no network, the PIN and the passkey both open it', async ({
   playwright,
@@ -25,22 +42,6 @@ test('with every window closed and no network, the PIN and the passkey both open
       offline,
       viewport: { width: 390, height: 844 },
     });
-  /** A key kept by the device itself. */
-  const authenticator = async (page: Page) => {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('WebAuthn.enable');
-    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
-    return { cdp, authenticatorId };
-  };
   let context = await start(false);
   try {
     let page = context.pages()[0] ?? (await context.newPage());
@@ -109,3 +110,84 @@ test('with every window closed and no network, the PIN and the passkey both open
     rmSync(profile, { recursive: true, force: true });
   }
 });
+
+for (const locale of ['ru', 'en'])
+  test(`the passkey is added, used, replaced and removed by keyboard, in ${locale}`, async ({
+    page,
+    environment,
+    person,
+  }) => {
+    await person.api('GET', '/me');
+    await person.api('PATCH', '/me', { locale });
+    const origin = environment.web.replace('//127.0.0.1:', '//localhost:');
+    await page.goto(`${origin}/sign-in`);
+    await page.evaluate(
+      ({ name, value }) => localStorage.setItem(name, value),
+      storageState(await person.session()).origins[0]!.localStorage[0]!,
+    );
+    const { cdp, authenticatorId } = await authenticator(page);
+    const keys = async () =>
+      (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials.length;
+    const field = page.locator('[data-slot="pin-field"] input');
+    const row = (name: string) => page.getByTestId(`lock-row-${name}`).locator('> button');
+    const press = async (id: string) => {
+      await page.getByTestId(id).focus();
+      await page.keyboard.press('Enter');
+    };
+    /** One press on the closed screen, with no digit typed. */
+    const open = async () => {
+      await closed(page);
+      await press('lock-passkey');
+      await expect(lockScreen(page)).toHaveCount(0);
+      await expect(page.getByTestId('lock-notice')).toBeFocused();
+    };
+    /** The focus is led from the PIN to each button, so nothing is looked for. */
+    const add = async (pin: string) => {
+      await field.focus();
+      await page.keyboard.type(pin);
+      await expect(page.getByTestId('key-create')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('key-try')).toBeFocused();
+      await page.keyboard.press('Enter');
+    };
+
+    await page.goto(`${origin}/settings/lock`);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    await setPin(page);
+    await closed(page);
+    await field.focus();
+    await page.keyboard.type(PIN);
+    await row('device').focus();
+    await page.keyboard.press('Enter');
+    await add(PIN);
+    await open();
+    expect(await keys()).toBe(1);
+
+    await row('device').focus();
+    await page.keyboard.press('Enter');
+    await press('key-replace');
+    await add(PIN);
+    await open();
+
+    // The forgotten PIN is changed by the device's check alone, with no sign-in.
+    const next = '246801';
+    await row('change').focus();
+    await page.keyboard.press('Enter');
+    await press('change-by');
+    await expect(field.first()).toBeFocused();
+    for (const digits of [next, next]) await page.keyboard.type(digits);
+    await page.keyboard.press('Enter');
+    await open();
+
+    await row('device').focus();
+    await page.keyboard.press('Enter');
+    await press('key-remove');
+    await expect(field).toBeFocused();
+    await page.keyboard.type(next);
+    await page.keyboard.press('Enter');
+    await closed(page);
+    await expect(page.getByTestId('lock-passkey')).toHaveCount(0);
+    await field.focus();
+    await page.keyboard.type(next);
+    await expect(page.getByTestId('lock-notice')).toBeFocused();
+  });

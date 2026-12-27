@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import PinResetDone from './PinResetDone.vue';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
 import AppShell from '@/shared/layout/AppShell.vue';
@@ -83,6 +84,7 @@ const quickOpen = ref(false);
     -->
     <template #notice>
       <UpdateNotice />
+      <PinResetDone />
       <UnsavedNotice />
     </template>
     <RouterView />

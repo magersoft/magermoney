@@ -121,6 +121,18 @@ _Avoid_: Expenses (those are the planned recurring obligations)
 A write the person made without a connection that the server refused when it was finally sent. The account might have been deleted meanwhile, or a newer balance might have arrived from another device. The device keeps it until the person retries it, puts it right in its own form (creates only), or removes it. A card above every screen counts these writes. Only the person who made a write sees it (ADR 0010).
 _Avoid_: Failed write, error, conflict. A write that is merely waiting for a connection, or for its owner to sign in again after the session lapsed (ADR 0011), is parked, not unsaved.
 
+**Device lock**:
+What closes the screen of this app on one device until the person proves it is them: a PIN, and a Passkey if there is one. It belongs to one person in one browser or installed app. It hides the screen; it does not encrypt anything and is not a sign-in (ADR 0024). On screen «Блокировка экрана».
+_Avoid_: Password, encryption, session
+
+**PIN**:
+The six digits that open the Device lock. The device keeps only a way to check them. Forgotten, it is taken off by an ordinary sign-in to the same account.
+_Avoid_: Code, password
+
+**Passkey**:
+The key that lets the device's own check (Face ID, a fingerprint, Windows Hello) open the Device lock with one press. An addition to the PIN, never instead of it. On screen it goes by the name of that check, never «passkey».
+_Avoid_: Biometrics (the app never sees them)
+
 ### Views (not stored)
 
 **Dashboard**:
