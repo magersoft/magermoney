@@ -14,6 +14,8 @@ const drawn = vi.hoisted(() => ({
   frames: 0,
   cut: 0,
   refuse: false,
+  lost: false,
+  wiped: false,
   scene: null as Scene | null,
 }));
 vi.mock('three', async (load) => {
@@ -33,7 +35,14 @@ vi.mock('three', async (load) => {
     compileAsync() {
       return Promise.resolve();
     }
+    getContext() {
+      return { isContextLost: () => drawn.lost };
+    }
+    clear() {
+      drawn.wiped = true;
+    }
     render(scene: Scene) {
+      drawn.wiped = false;
       if (drawn.refuse) this.debug.onShaderError?.();
       drawn.frames += 1;
       drawn.scene = scene;
@@ -121,6 +130,8 @@ async function make() {
 beforeEach(() => {
   queue = [];
   drawn.refuse = false;
+  drawn.lost = false;
+  drawn.wiped = false;
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
   vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => queue.push(run));
   vi.stubGlobal('cancelAnimationFrame', () => (queue = []));
@@ -141,6 +152,31 @@ describe('the engine', () => {
     engine.draw();
 
     expect(drawn.cut).toBe(0);
+  });
+
+  it('leaves nothing on the canvas and no frame to come once it is cleared', async () => {
+    const engine = (await make())!;
+    engine.show(frame(body(120)), 'arrive');
+    settle(3);
+    expect(queue).toHaveLength(1);
+    expect(drawn.wiped).toBe(false);
+
+    engine.clear();
+    expect(queue).toHaveLength(0);
+    expect(drawn.wiped).toBe(true);
+    /* Coming back on screen with nothing given to it is no reason to draw. */
+    engine.setAwake(false);
+    engine.setAwake(true);
+    engine.draw();
+    expect(queue).toHaveLength(0);
+    expect(drawn.wiped).toBe(true);
+  });
+
+  it('says while the browser has its context, whoever holds it', async () => {
+    const engine = (await make())!;
+    expect(engine.lost).toBe(false);
+    drawn.lost = true;
+    expect(engine.lost).toBe(true);
   });
 
   it('is not lent where the driver refuses its shaders', async () => {
