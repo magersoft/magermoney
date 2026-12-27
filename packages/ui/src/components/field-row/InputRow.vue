@@ -76,9 +76,17 @@ function judge(value: boolean) {
 const halfWritten = (e: Event) => (e.target as HTMLInputElement).validity.badInput;
 /* The person has moved on, or `askUnfinished` has asked: what is there is what is meant. */
 const settle = (e: Event) => judge(halfWritten(e));
-/* Chromium says nothing on `input` while the value stays empty, so the keys are watched too. */
 function putRight(e: Event) {
   if (!halfWritten(e)) judge(false);
+}
+/*
+ * Chromium says nothing on `input` while the value stays empty, so the keys are
+ * watched too: a form that follows its record has to know that the person is
+ * writing here, or an answer from the server would write over them.
+ */
+function keyed(e: Event) {
+  putRight(e);
+  if (halfWritten(e)) emit('update:modelValue', '');
 }
 function typed(e: Event) {
   const control = e.target as HTMLInputElement | HTMLTextAreaElement;
@@ -154,7 +162,7 @@ const error = computed(() => (unfinished.value && props.invalidText) || props.er
           )
         "
         @input="typed"
-        @keyup="putRight"
+        @keyup="keyed"
         @blur="settle"
         @invalid="settle"
       />

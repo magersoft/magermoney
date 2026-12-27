@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
+import { halfWrite } from '@magermoney/ui/test/half-written';
 import { leaks } from '@magermoney/ui/test/leaks';
 import ru from '../src/locales/ru.json';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
@@ -110,6 +111,7 @@ const FORMS: Form[] = [
         cardType: 'debit',
         cardNetwork: 'Visa',
         cardLast4: '1111',
+        cardExpires: '2028-02-29',
         note: 'Старая',
       }),
       name: 'Счёт',
@@ -120,6 +122,7 @@ const FORMS: Form[] = [
       currency('form-currency'),
       flag('form-spending', 'isSpending'),
       text('form-card-last4', 'cardLast4', ['2222', '2222'], ['3333', '3333']),
+      date('form-card-expires', 'cardExpires', '2029-03-31', '2029-04-30'),
       text('form-note', 'note', ['Новая', 'Новая'], ['Моя', 'Моя']),
     ],
     linked: [
@@ -332,10 +335,10 @@ interface Setup {
   answer?: (body: Record<string, unknown>) => Response | Promise<Response>;
   /** What is in the cache when the form opens; without it, the list as the server has it. */
   cached?: Record<string, unknown>;
-  /** The list no longer answers after the first write. */
-  unreadable?: boolean;
+  /** What the list answers after the first write; without it, what the server has. */
+  after?: () => Response | Promise<Response>;
 }
-async function open(form: Form, { answer, cached, unreadable = false }: Setup = {}) {
+async function open(form: Form, { answer, cached, after }: Setup = {}) {
   let row: Record<string, unknown> | undefined = form.row;
   const writes: Record<string, unknown>[] = [];
   const client = new QueryClient({
@@ -344,14 +347,21 @@ async function open(form: Form, { answer, cached, unreadable = false }: Setup = 
   if (cached) client.setQueryData([form.list.slice(1)], [cached]);
   const routes = apiOf((path, init) => {
     if (init?.method && init.method !== 'GET') return undefined;
-    if (path.split('?')[0] === form.list)
-      return unreadable && writes.length > 0 ? refused() : json(row ? [row] : []);
+    if (path.split('?')[0] === form.list) return json(row ? [row] : []);
     if (path.startsWith('/expense-categories'))
       return json([category(HOME, 'Жильё'), category(DACHA, 'Дача')]);
     return undefined;
   });
   const fetch: Fetch = async (path, init) => {
-    if (!init?.method || init.method === 'GET') return routes(path, init);
+    if (!init?.method || init.method === 'GET')
+      return after && writes.length > 0 && path.split('?')[0] === form.list
+        ? after()
+        : routes(path, init);
+    if (init.method === 'DELETE') {
+      writes.push({});
+      row = undefined;
+      return new Response(null, { status: 204 });
+    }
     const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
     writes.push(body);
     const answered = await answer?.(body);
@@ -476,6 +486,16 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
     await settle();
   });
 
+  it('does not follow what changes after a refusal either', async () => {
+    const { elsewhere, submit } = await open(form, { answer: refused });
+    const before = form.fields.map(shown);
+    await rename(form, 'Моё');
+    await submit();
+    await elsewhere(changedElsewhere(form));
+    expect(form.fields.map(shown)).toEqual(before);
+    expect(nameOf(form)).toBe('Моё');
+  });
+
   it('sends nothing when nothing was touched, and still leaves the form', async () => {
     const { router, submit, writes } = await open(form);
     await submit();
@@ -510,9 +530,11 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
 
   it('keeps what was typed when it is deleted, says so and cannot be saved', async () => {
     const { elsewhere, router, submit, writes } = await open(form);
+    const before = form.fields.map(shown);
     await rename(form, 'Моё');
     await elsewhere(undefined);
     expect(nameOf(form)).toBe('Моё');
+    expect(form.fields.map(shown)).toEqual(before);
     expect(page().text()).toContain(ru.form.gone);
     expect(at('form-submit').attributes('disabled')).toBeDefined();
     expect(has('budget-delete') || has('expense-delete')).toBe(false);
@@ -534,7 +556,7 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
 describe.each(FORMS)('$thing whose list could not be read again after a save', (form) => {
   it('opens its form on what was saved', async () => {
     const field = form.fields[0]!;
-    const { submit, reopen, writes } = await open(form, { unreadable: true });
+    const { submit, reopen, writes } = await open(form, { after: refused });
     await write(field, field.mine);
     await submit();
     expect(writes).toHaveLength(1);
@@ -551,6 +573,74 @@ describe.each(FORMS)('$thing opened from an old list in the cache', (form) => {
     await open(form, { cached: { ...form.row, ...changedElsewhere(form) } });
     for (const field of form.fields)
       expect([field.testId, shown(field)]).not.toEqual([field.testId, field.shows]);
+  });
+});
+
+/*
+ * What cannot be read never reaches the form's values, so the record could write
+ * right over it.
+ */
+describe.each(FORMS)('$thing with a field that cannot be read', (form) => {
+  const amounts = form.fields.filter((f) => f.shows === '250');
+  const optional = form.fields.filter((f) =>
+    ['activeTo', 'targetDate', 'acquiredOn', 'purchasePrice', 'cardExpires'].includes(f.key),
+  );
+  const unreadable = [
+    ...amounts.map((f) => ({ ...f, was: form.row[f.key] })),
+    ...optional.map((f) => ({ ...f, was: null })),
+  ];
+  it.each(unreadable)('leaves $testId as it was typed over «$was»', async (field) => {
+    const { elsewhere, submit, writes } = await open({
+      ...form,
+      row: { ...form.row, [field.key]: field.was },
+    });
+    const input = control(field.testId).element as HTMLInputElement;
+    const isAmount = amounts.some((f) => f.key === field.key) || field.key === 'purchasePrice';
+    if (isAmount) await control(field.testId).setValue('abc');
+    else halfWrite(input, field.was === null ? 'keyup' : 'input');
+    await settle();
+    await elsewhere(changedElsewhere(form));
+    expect(shown(field)).toBe(isAmount ? 'abc' : '');
+    /* The currency beside it is the one it was typed in. */
+    if (isAmount) expect(shown(form.fields.find((f) => f.kind === 'currency')!)).toBe('USD');
+    await submit();
+    expect(writes).toEqual([]);
+    expect(page().find('form [aria-invalid="true"]').exists()).toBe(true);
+  });
+});
+
+describe.each([
+  { form: FORMS[2]!, button: 'expense-delete' },
+  { form: FORMS[3]!, button: 'budget-delete' },
+])('$form.thing deleted from its own form', ({ form, button }) => {
+  const remove = async () => {
+    await at(button).trigger('click');
+    await settle();
+    await at(`${button}-confirm`).trigger('click');
+    await settle();
+  };
+
+  it('is not there any more even if the list could not be read again', async () => {
+    const { reopen, writes } = await open(form, { after: refused });
+    await remove();
+    expect(writes).toHaveLength(1);
+    await reopen();
+    expect(page().find('form').exists()).toBe(false);
+  });
+
+  it('does not say on the way out that it was not found', async () => {
+    let answer!: (list: Response) => void;
+    const { router } = await open(form, {
+      after: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const before = shown(form.fields[0]!);
+    await remove();
+    expect(router.currentRoute.value.path).toBe(form.edit);
+    expect(shown(form.fields[0]!)).toBe(before);
+    expect(page().text()).not.toContain(ru.form.gone);
+    answer(json([]));
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/plan');
   });
 });
 

@@ -280,6 +280,14 @@ for (const text of ['plain', 'twice as large'] as const) {
   });
 }
 
+/** An answer from the cache is good for a minute; then coming back to the app reads it again. */
+async function comeBack(page: Page) {
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  );
+}
+
 test('a save from an open form does not undo what was saved from another device', async ({
   page,
   person,
@@ -331,14 +339,37 @@ test('a save from an open form does not undo what was saved from another device'
     await expect(field(page, id)).toHaveValue(shown);
     await field(page, name).fill('Gamma');
     await elsewhere(key === 'bank' ? 'Later' : '75');
-    // An answer from the cache is good for a minute; then coming back to the app reads it again.
-    await page.clock.fastForward(61_000);
-    await page.evaluate(() =>
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
-    );
+    await comeBack(page);
     await expect(field(page, id), list).toHaveValue(key === 'bank' ? 'Later' : '75');
     await expect(field(page, name)).toHaveValue('Gamma');
   }
+});
+
+test('a date being typed is not written over by one from another device', async ({
+  page,
+  person,
+}) => {
+  const { goal } = await oneOfEach(person);
+  const elsewhere = (change: object) =>
+    person.api('PATCH', `/goals/${goal.split('/').at(-2)}`, change);
+  await elsewhere({ targetDate: null });
+  await page.clock.install();
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(goal);
+  await expect(field(page, 'goal-name')).toHaveValue('Alpha');
+  const date = field(page, 'goal-date');
+  const held = () =>
+    date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput] as const);
+  await date.focus();
+  await page.keyboard.press('0');
+  await page.keyboard.press('3');
+  expect(await held()).toEqual(['', true]);
+
+  await elsewhere({ name: 'Theirs', targetDate: '2031-05-05' });
+  await comeBack(page);
+  await expect(field(page, 'goal-name')).toHaveValue('Theirs');
+  expect(await held()).toEqual(['', true]);
 });
 
 test('a form with something written asks before a tab or Back takes it away', async ({

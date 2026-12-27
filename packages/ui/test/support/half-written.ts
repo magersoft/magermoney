@@ -3,9 +3,9 @@
  * only `validity.badInput` knows that something is there. The test DOM has no
  * parts to a date, so the state is put on the control. `event` is what the
  * browser says of it: Chromium says `input` when a whole date loses a part, and
- * nothing at all while an empty one is being filled in.
+ * while an empty one is being filled in there is only the `keyup`.
  */
-export function halfWrite(input: Element, event?: 'input'): void {
+export function halfWrite(input: Element, event?: 'input' | 'keyup'): void {
   (input as HTMLInputElement).value = '';
   Object.defineProperty(input, 'validity', {
     configurable: true,

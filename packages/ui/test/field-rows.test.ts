@@ -89,6 +89,14 @@ describe('InputRow with a date left half written', () => {
     expect(w.emitted('invalid-change')).toEqual([[true]]);
   });
 
+  it('lets the form know from the first key that the person is writing here', async () => {
+    const w = mountDate({ modelValue: '' });
+    halfWrite(w.get('input').element, 'keyup');
+    await w.vm.$nextTick();
+    expect(w.emitted('update:modelValue')).toEqual([['']]);
+    expect(wrong(w)).toBeUndefined();
+  });
+
   it('says so when the button is pressed with the cursor still in the field', async () => {
     const w = mountDate({ modelValue: '' });
     halfWrite(w.get('input').element);
