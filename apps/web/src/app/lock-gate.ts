@@ -1,21 +1,13 @@
-import {
-  inject,
-  provide,
-  readonly,
-  ref,
-  shallowRef,
-  type Component,
-  type InjectionKey,
-  type Ref,
-  type ShallowRef,
-} from 'vue';
+import { inject, provide, readonly, ref, shallowRef, type Component, type InjectionKey } from 'vue';
+import type { Ref, ShallowRef } from 'vue';
 import { retryingImport } from '@/shared/layout/lazy-component';
 import type { Privacy } from '@/shared/privacy';
+import { createAttempt } from '@/shared/privacy/attempt';
 
 type DeviceLock = ReturnType<(typeof import('@/modules/device-lock'))['createDeviceLock']>;
 
 /**
- * What the lock screen gives the ways to open it (TASK-121): PIN, passkey,
+ * What the lock screen gives the ways to open it (`UnlockMethods`): PIN, passkey,
  * "Forgot PIN". They are one component, provided under `UNLOCK_METHODS_KEY`,
  * and it stays mounted for as long as the lock is shut, also while the lock is
  * read again. The screen itself owns the retry of a failed read and the cancel
@@ -53,8 +45,7 @@ export function provideLockGate(privacy: Privacy) {
   const lock = shallowRef<DeviceLock | null>(null);
   /** How many times in a row the module did not load. */
   const missing = ref(0);
-  const busy = ref(false);
-  let latest = 0;
+  const { busy, slow, run, stop } = createAttempt(privacy);
   const fetchLock = retryingImport(() => import('@/modules/device-lock'), 'createDeviceLock');
 
   /** Its code is fetched only by those who have a lock, and is precached for everyone (ADR 0024). */
@@ -69,27 +60,6 @@ export function provideLockGate(privacy: Privacy) {
     }
   }
 
-  async function attempt<T>(check: () => Promise<T>): Promise<T | undefined> {
-    const mine = ++latest;
-    busy.value = true;
-    try {
-      const answer = await check();
-      return mine === latest ? answer : undefined;
-    } catch (error) {
-      if (mine === latest) throw error;
-      return undefined;
-    } finally {
-      if (mine === latest) busy.value = false;
-    }
-  }
-
-  /** `privacy.cancel` withdraws the answer. A stalled IndexedDB may never give one, so nobody waits for it. */
-  function cancel() {
-    latest++;
-    busy.value = false;
-    privacy.cancel();
-  }
-
-  provide(LOCK_GATE_KEY, { failed: privacy.failed, lock, busy: readonly(busy), attempt });
-  return { load, missing: readonly(missing), busy: readonly(busy), cancel };
+  provide(LOCK_GATE_KEY, { failed: privacy.failed, lock, busy, attempt: run });
+  return { load, missing: readonly(missing), busy, slow, cancel: stop };
 }

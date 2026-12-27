@@ -20,8 +20,8 @@ import {
 
 /**
  * The closed screen in the built PWA (ADR 0024), in Chromium and WebKit. The PIN
- * is real: PBKDF2, IndexedDB and the module people get. Only its buttons are
- * not there yet, so the checks press on the module itself.
+ * is real: PBKDF2, IndexedDB and the module people get. The checks ask that
+ * module itself; its buttons are in `device-lock-controls.spec.ts`.
  */
 
 /** The opening balance of the fixture's account. */

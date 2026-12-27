@@ -228,13 +228,17 @@ it('carries the request through Google too', async () => {
 });
 
 it('another account gets its own app and an empty phone, the lock stays for its owner', async () => {
-  const { qc, privacy, reset, sent, forgot, link, open } = await atTheGate();
+  const { router, qc, privacy, reset, sent, forgot, link, open } = await atTheGate();
   await forgot();
   const url = await link();
+  expect(url.searchParams.get('redirect')).toBe('/accounts?view=all');
   server.exchangeCodeForSession.mockImplementation(async () => signIn(OTHER, 'theirs'));
   await open(url);
 
   await vi.waitFor(() => expect(qc.getQueryData(CACHE_OWNER_KEY)).toBe(OTHER));
+  // The address in the link is the previous person's screen (ADR 0017).
+  await vi.waitFor(() => expect(router.currentRoute.value.name).not.toBe('auth-callback'));
+  expect(router.currentRoute.value.fullPath).toBe('/');
   await vi.waitFor(() => expect(privacy.covered.value).toBe(false));
   expect(qc.getMutationCache().getAll()).toEqual([]);
   expect(qc.getQueryData(UNSAVED_KEY)).toEqual([]);
