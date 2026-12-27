@@ -517,6 +517,42 @@ describe('a tab’s grant', () => {
     expect(a.locked.value).toBe(true);
   });
 
+  // Sleep stops the monotonic clock, so a timer set before it is still far from done.
+  it.each([
+    ['forward', 300_000],
+    ['back', -3_600_000],
+  ])('closes a window that stayed on screen once the clock jumps %s', async (_, jump) => {
+    const { a } = await lockedDevice();
+    vi.advanceTimersByTime(10_000);
+    expect(a.closed.value).toBe(false);
+    vi.setSystemTime(Date.now() + jump);
+    vi.advanceTimersByTime(2000);
+    expect(a.closed.value).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('counts the time asleep and the time awake as one', async () => {
+    const { a } = await lockedDevice();
+    vi.setSystemTime(Date.now() + 290_000);
+    vi.advanceTimersByTime(9999);
+    expect(a.closed.value).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(a.closed.value).toBe(true);
+  });
+
+  it('watches the clock only over an open PIN on screen', async () => {
+    const plain = device().tab();
+    await plain.setSession(alice);
+    expect(vi.getTimerCount()).toBe(0);
+    const { a } = await lockedDevice();
+    expect(vi.getTimerCount()).toBe(1);
+    a.background();
+    const wakes = vi.spyOn(globalThis, 'setTimeout');
+    vi.advanceTimersByTime(59_999);
+    expect(wakes).not.toHaveBeenCalled();
+    wakes.mockRestore();
+  });
+
   it('commits revocation before telling peers, drops temporary reveals and catches missed locks', async () => {
     const { a, rows, tab } = await lockedDevice();
     const peer = tab(),

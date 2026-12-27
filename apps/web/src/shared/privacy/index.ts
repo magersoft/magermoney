@@ -17,6 +17,8 @@ export type PrivacySignal =
 
 const IDLE = 300_000;
 const AWAY = 60_000;
+/** How often an open window compares clocks: a timer stands still while the computer sleeps. */
+const LOOK = 2000;
 /** How long one read may take, and how long a device that failed one is left alone. */
 const READ = 4000;
 const AGAIN = 5000;
@@ -108,7 +110,8 @@ export function createPrivacy(
     temporary.value = false;
   }
 
-  // Check before accepting input too: a suspended tab can miss the timeout.
+  // Check before accepting input too: a suspended tab can miss the timeout. A window
+  // on screen looks at the clock in short steps, as waking brings it no event at all.
   function checkDeadline() {
     clearTimeout(timer);
     if (!granted.value) return;
@@ -117,7 +120,7 @@ export function createPrivacy(
       away.value ? AWAY - elapsed(hiddenSince) : Infinity,
     );
     if (remaining <= 0) revoke();
-    else timer = setTimeout(checkDeadline, remaining);
+    else timer = setTimeout(checkDeadline, away.value ? remaining : Math.min(remaining, LOOK));
   }
 
   function interact(event: Pick<Event, 'type' | 'isTrusted'>) {
