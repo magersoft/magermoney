@@ -22,7 +22,9 @@ export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
  *   left open would show answers nobody may fetch any more, and a form saved on
  *   it would wait for a session with its button spinning (ADR 0015). The form
  *   goes with the screen; its write is held on the device and goes out after
- *   sign-in (ADR 0011), and the sign-in screen says so.
+ *   sign-in (ADR 0011), and the sign-in screen says so. With nobody signed in
+ *   the app is off the page by the next tick (`privacy.closed`), and its route
+ *   guards with it: a form's "leave without saving?" has nobody to answer it.
  * - Someone signed in while sign-in is open, as happens when the e-mailed link
  *   opens in another tab: this one goes back where it was headed too.
  * - Someone else's session turned up where this tab's person was, with nobody
@@ -33,7 +35,8 @@ export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
  *   left open. So the whole app goes, and is built again for the new person on
  *   their home (ADR 0017). The screen changed without anyone touching it, so
  *   a toast says whose account is here now: the new person learns why, and the
- *   previous one, back at the tab, that it is no longer theirs.
+ *   previous one, back at the tab, that it is no longer theirs. Behind a lock
+ *   it waits: until it opens, the screen does not say whose it is.
  *
  * Not on the person's own sign-out: the screen that did it goes to sign-in
  * itself, with nothing to come back to. Not off a public screen either: sign-in
@@ -45,7 +48,11 @@ export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
  *
  * Returns whose app the screen is built for (`SHOWN_ACCOUNT_KEY`).
  */
-export function followSession(router: Router, session: Session): Readonly<Ref<string | null>> {
+export function followSession(
+  router: Router,
+  session: Session,
+  closed: Readonly<Ref<boolean>> = ref(false),
+): Readonly<Ref<string | null>> {
   const shown = ref<string | null>(session.user.value?.id ?? null);
   const { toast } = useToast();
   const { t } = i18n.global;
@@ -54,6 +61,7 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
     const here = router.currentRoute.value;
     if (!lapsed || here.meta.public) return;
     const owner = shown.value;
+    await nextTick();
     await router.replace({ name: 'sign-in', query: { redirect: here.fullPath } });
 
     // A session can return on either side of the auth guard. Sign-in may
@@ -96,7 +104,16 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
       if (session.user.value?.id !== now) return;
       shown.value = now;
       const email = session.user.value.email;
-      toast(email ? t('auth.switched', { email }) : t('auth.switchedNoEmail'));
+      const stop = watch(
+        [closed, session.user],
+        ([shut, user]) => {
+          if (shut && user?.id === now) return;
+          queueMicrotask(() => stop());
+          if (user?.id === now)
+            toast(email ? t('auth.switched', { email }) : t('auth.switchedNoEmail'));
+        },
+        { immediate: true },
+      );
     },
   );
 

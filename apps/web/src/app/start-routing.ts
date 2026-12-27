@@ -1,4 +1,4 @@
-import { computed, type App, type Ref } from 'vue';
+import type { App, Ref } from 'vue';
 import type { Router } from 'vue-router';
 import { authGuard, type Session } from '@/modules/auth';
 import { followSession, SHOWN_ACCOUNT_KEY } from './follow-session';
@@ -25,16 +25,12 @@ export function startRouting(
   app: App,
   router: Router,
   session: Session,
-  locked?: Readonly<Ref<boolean>>,
+  closed?: Readonly<Ref<boolean>>,
 ): Promise<void> {
   router.beforeEach(authGuard(session));
   app.use(router);
-  const shown = followSession(router, session);
-  // Keep the account subtree unmounted until the device lock has been read
-  // and, when configured, unlocked. Routing and queue replay stay independent.
-  app.provide(
-    SHOWN_ACCOUNT_KEY,
-    computed(() => (locked?.value ? null : shown.value)),
-  );
+  // Whose app it is does not depend on the lock: `App.vue` keeps it off the page
+  // while the lock is shut, and routing and the queue go on without it.
+  app.provide(SHOWN_ACCOUNT_KEY, followSession(router, session, closed));
   return router.isReady();
 }

@@ -24,6 +24,12 @@
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
   },
+  "lock": {
+    "title": "Screen locked",
+    "checking": "Checking…",
+    "cancel": "Cancel the check",
+    "unavailable": "The PIN check did not load. Try again."
+  },
   "privacyUnavailable": {
     "title": "Couldn’t check the app lock",
     "status": "Your data is hidden. Try again. Clearing app data could erase unsent entries."

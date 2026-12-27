@@ -239,10 +239,11 @@ describe.each(['ru', 'en'] as const)('hiding amounts in the app shell (%s)', (lo
   it('starts a cold tab with nothing to read, then shows what the person left shown', async () => {
     const privacy = await privacyDevice().tab(OWNER, { read: false });
     await open(privacy, { locale });
-    expect(get('[data-testid="capital-total"]').textContent).toContain('••••');
+    // Not known yet whether there is a PIN: nothing of the account is on the page.
+    expect(document.querySelector('[data-testid="capital-total"]')).toBeNull();
     expect(leaks(document, amounts)).toEqual([]);
     await privacy.signIn();
-    await nextTick();
+    await settle();
     expect(leaks(document, [BALANCE])).not.toEqual([]);
   });
 

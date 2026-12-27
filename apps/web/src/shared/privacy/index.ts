@@ -39,6 +39,11 @@ export function createPrivacy(
   const away = ref(false);
   const locked = computed(() => !row.value || (row.value.binding !== null && !granted.value));
   const covered = computed(() => checking.value || away.value || locked.value);
+  /**
+   * Nothing of the account may be in the document. A device known to have no
+   * lock stays open while it is read again: there is nothing to verify.
+   */
+  const closed = computed(() => locked.value || (row.value?.binding !== null && covered.value));
   const hidden = ref<boolean>();
   const temporary = ref(false);
   /** What the person chose, whatever the lock and the background do meanwhile. */
@@ -446,6 +451,7 @@ export function createPrivacy(
 
   return {
     covered,
+    closed,
     locked,
     masked,
     hidden: chosen,

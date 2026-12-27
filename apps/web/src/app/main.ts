@@ -103,7 +103,7 @@ const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored
 // owner must not redirect the original URL to sign-in, even on a late reply.
 void session.whenReady();
 const routing = cacheRestored.then(() =>
-  startRouting(app, router, session, privacy.locked).catch((error: unknown) => {
+  startRouting(app, router, session, privacy.closed).catch((error: unknown) => {
     console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
   }),
 );

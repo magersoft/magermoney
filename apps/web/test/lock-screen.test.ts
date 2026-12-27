@@ -1,0 +1,582 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
+import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { flushPromises } from '@vue/test-utils';
+import { Sheet, SheetContent, SheetTitle, useToast } from '@magermoney/ui';
+import { PRIVACY_KEY, type PrivacyRecord } from '@/shared/privacy';
+import { usePageTitle } from '@/shared/layout/page-bar';
+import { privacyDevice } from './fixtures/privacy-tab';
+import { testBinding } from './fixtures/privacy';
+import ru from '../src/locales/ru.json';
+
+/**
+ * TASK-120: with a PIN, nothing of the account is in the document until it is
+ * verified, and a form open behind the lock is still there afterwards. The app
+ * is real from `App.vue` down, and so are the session store, the routing and
+ * the page events; the SDK, the device's storage and the way to open are not.
+ */
+
+type Listener = (event: string, session: unknown) => void;
+const device = vi.hoisted(() => ({
+  session: null as { access_token: string; user: { id: string; email: string } } | null,
+  listener: undefined as Listener | undefined,
+}));
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    auth: {
+      getSession: async () => ({ data: { session: device.session }, error: null }),
+      onAuthStateChange: (listener: Listener) => {
+        device.listener = listener;
+        return { data: { subscription: { unsubscribe: () => undefined } } };
+      },
+    },
+  }),
+}));
+
+const { default: AppRoot } = await import('../src/app/App.vue');
+const { i18n } = await import('../src/app/i18n.js');
+const { bindPrivacy } = await import('../src/app/privacy.js');
+const { startRouting } = await import('../src/app/start-routing.js');
+const { UNLOCK_METHODS_KEY, useLockGate } = await import('../src/app/lock-gate.js');
+const { useSession } = await import('../src/modules/auth/index.js');
+const { API_KEY, OWNER_KEY } = await import('../src/shared/api/use-api.js');
+
+const A = '99999999-9999-4999-8999-999999999999';
+const B = '88888888-8888-4888-8888-888888888888';
+const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=+$/, '');
+let issued = 0;
+/** What the SDK reports; a refreshed token keeps the session's own id. */
+function sessionOf(id: string, sessionId = `of-${id}`) {
+  const claims = { sub: id, session_id: sessionId, exp: 4102444800, n: ++issued };
+  return {
+    access_token: ['x', encode(claims), 'x'].join('.'),
+    user: { id, email: id === A ? 'anna@example.com' : 'boris@example.com' },
+  };
+}
+const says = (event: string, session: typeof device.session) => {
+  device.session = session;
+  device.listener?.(event, session);
+};
+
+/** Everything a screen can put in front of a person, and in more places than the page. */
+const mounted = vi.fn();
+const saved = vi.fn();
+const Screen = defineComponent({
+  setup() {
+    mounted();
+    usePageTitle('Вклад Анны');
+    const draft = ref('');
+    const sheet = ref(false);
+    const result = ref('');
+    return () => [
+      h('h1', 'Вклад Анны'),
+      h('canvas'),
+      h('button', { id: 'open', onClick: () => (sheet.value = true) }, 'Записать'),
+      h(
+        'button',
+        { id: 'save', onClick: async () => (result.value = `Сохранено ${await saved()}`) },
+        'Сохранить',
+      ),
+      h('output', result.value),
+      h(
+        Sheet,
+        { open: sheet.value, 'onUpdate:open': (open: boolean) => (sheet.value = open) },
+        () =>
+          h(SheetContent, { 'aria-describedby': undefined }, () => [
+            h(SheetTitle, () => 'Новый остаток'),
+            h('input', {
+              id: 'draft',
+              value: draft.value,
+              onInput: (e: Event) => (draft.value = (e.target as HTMLInputElement).value),
+            }),
+          ]),
+      ),
+    ];
+  },
+});
+
+let app: App | undefined;
+let store: ReturnType<typeof privacyDevice>;
+let privacy: ReturnType<typeof bindPrivacy>;
+let router: Router;
+
+const pin = (owner: string, over: Partial<PrivacyRecord> = {}) =>
+  store.rows.set(owner, {
+    version: 1,
+    owner,
+    hidden: false,
+    hideGeneration: 0,
+    revision: 1,
+    binding: testBinding(),
+    ...over,
+  });
+
+async function open({ at = '/accounts', methods }: { at?: string; methods?: Component } = {}) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const session = useSession();
+  const history = createMemoryHistory();
+  history.replace(at);
+  const page = (path: string, name: string) => ({ path, name, component: Screen });
+  router = createRouter({
+    history,
+    routes: [
+      page('/', 'home'),
+      page('/accounts', 'accounts'),
+      page('/settings', 'settings'),
+      page('/plan', 'plan'),
+      page('/goals', 'goals'),
+      {
+        path: '/sign-in',
+        name: 'sign-in',
+        component: { render: () => h('p', 'sign-in') },
+        meta: { public: true },
+      },
+    ],
+  });
+  app = createApp(AppRoot);
+  app.use(pinia).use(i18n).use(VueQueryPlugin, { queryClient: new QueryClient() });
+  app.provide(API_KEY, { fetch: async () => Response.json([]) });
+  app.provide(OWNER_KEY, () => session.user.value?.id ?? null);
+  privacy = bindPrivacy(session, store.storage);
+  app.provide(PRIVACY_KEY, privacy);
+  if (methods) app.provide(UNLOCK_METHODS_KEY, methods);
+  await startRouting(app, router, session, privacy.closed);
+  const host = document.createElement('div');
+  host.id = 'app';
+  document.body.append(host);
+  app.mount(host);
+  await settle();
+}
+
+const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await flushPromises();
+};
+const unlock = async () => {
+  expect(await privacy.unlock(async () => true)).toBe(true);
+  await settle();
+};
+/** The page is hidden or shown the way a browser says it. */
+function turn(state: 'hidden' | 'visible') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+/** Nothing of the account is left anywhere a person, a reader or a focus could find it. */
+function expectClosed() {
+  expect(document.documentElement.outerHTML).not.toMatch(/Анн|Записать|Новый остаток|anna@/);
+  expect(document.title).toBe('Magermoney');
+  expect($('canvas')).toBeNull();
+  expect($('[data-sonner-toaster], [role="dialog"], nav, #draft')).toBeNull();
+  const focused = document.activeElement;
+  expect(focused === document.body || focused?.closest('[data-slot="lock-screen"]')).toBeTruthy();
+}
+async function typeDraft() {
+  $('#open')!.click();
+  await settle();
+  const input = $<HTMLInputElement>('#draft')!;
+  input.value = 'черновик Анны';
+  input.dispatchEvent(new Event('input'));
+  input.focus();
+  input.setSelectionRange(3, 5);
+  await settle();
+}
+const draftIsBack = () => {
+  const input = $<HTMLInputElement>('#draft')!;
+  expect(input.value).toBe('черновик Анны');
+  expect(document.activeElement).toBe(input);
+  expect([input.selectionStart, input.selectionEnd]).toEqual([3, 5]);
+};
+
+beforeEach(() => {
+  store = privacyDevice();
+  device.session = sessionOf(A);
+  mounted.mockClear();
+  turn('visible');
+});
+afterEach(async () => {
+  app?.unmount();
+  privacy.dispose();
+  app = undefined;
+  useToast().toast.dismiss();
+  await settle();
+  document.body.innerHTML = '';
+  document.body.removeAttribute('style');
+  vi.useRealTimers();
+});
+
+describe('a cold start', () => {
+  it('builds nothing of the account until the PIN is checked, and then the screen asked for', async () => {
+    pin(A);
+    await open({ at: '/settings' });
+    expectClosed();
+    expect(mounted).not.toHaveBeenCalled();
+    expect($('[data-slot="lock-screen"] h1')?.textContent).toBe(ru.lock.title);
+
+    await unlock();
+    expect(router.currentRoute.value.path).toBe('/settings');
+    expect(mounted).toHaveBeenCalledOnce();
+    expect($('[data-slot="lock-screen"]')).toBeNull();
+    expect(document.title).toContain('Вклад Анны');
+    expect(document.activeElement?.textContent).toBe('Вклад Анны');
+  });
+
+  it('says nothing of a lock until it is known that there is one', async () => {
+    let answer!: (row: unknown) => void;
+    vi.spyOn(store.storage, 'get').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await open();
+    expectClosed();
+    expect(document.body.textContent?.trim()).toBe('');
+
+    answer(undefined);
+    await settle();
+    expect($('canvas')).not.toBeNull();
+    // A cold start without a lock is a page load, and the browser starts it at the top.
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('tells nothing about whose the data is or whether there is any', async () => {
+    pin(A);
+    await open();
+    expect($('[data-slot="lock-screen"]')!.textContent).not.toMatch(/\d|@|запис/i);
+  });
+});
+
+describe('a warm lock', () => {
+  const ways: [string, () => void | Promise<void>][] = [
+    ['the page is hidden', () => turn('hidden')],
+    [
+      'the page goes to the back-forward cache',
+      () => void window.dispatchEvent(new Event('pagehide')),
+    ],
+    ['the person locks it by hand', () => void privacy.lockNow()],
+    ['the lock changes in another tab', () => privacy.receive({ owner: A, kind: 'lock' })],
+  ];
+  it.each(ways)(
+    'takes the account off the page at once when %s, with a sheet open',
+    async (_, act) => {
+      pin(A);
+      await open();
+      await unlock();
+      await typeDraft();
+      expect(document.body.textContent).toContain('Новый остаток');
+
+      await act();
+      // One microtask turn, before anything can be drawn: no reading, no animation.
+      await nextTick();
+      expectClosed();
+    },
+  );
+
+  it.each(ways)('gives the draft, the sheet and the focus back after %s', async (_, act) => {
+    pin(A);
+    await open();
+    await unlock();
+    await typeDraft();
+    await act();
+    await settle();
+    turn('visible');
+    window.dispatchEvent(new Event('pageshow'));
+    await settle();
+    if (privacy.locked.value) await unlock();
+
+    draftIsBack();
+    expect(mounted).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the sheet when the person presses Escape or taps on the lock screen', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    await typeDraft();
+    await privacy.lockNow();
+    await settle();
+    const screen = $('[data-slot="lock-screen"]')!;
+    // An open sheet switches the pointer off for the rest of the page. The lock is not the rest.
+    expect(screen.className).toContain('pointer-events-auto!');
+    const escape = () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    // It covers the whole page, so only a key can still land on the body.
+    document.body.dispatchEvent(escape());
+    await settle();
+    for (const event of [
+      escape(),
+      new PointerEvent('pointerdown', { bubbles: true }),
+      new FocusEvent('focusin', { bubbles: true }),
+    ]) {
+      screen.firstElementChild!.dispatchEvent(event);
+      await settle();
+    }
+    await unlock();
+    draftIsBack();
+  });
+
+  it('closes on time, although the page was asleep, and an answer that was late does not open it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    const wait = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+    };
+    pin(A);
+    const opening = open();
+    await wait(1);
+    await opening;
+    expect(await privacy.unlock(async () => true)).toBe(true);
+    await wait(299_999);
+    expect($('canvas')).not.toBeNull();
+    await wait(1);
+    expectClosed();
+
+    expect(await privacy.unlock(async () => true)).toBe(true);
+    await wait(0);
+    turn('hidden');
+    // Timers stood still with the page: only the clock moved.
+    vi.setSystemTime(Date.now() + 60_000);
+    let late!: (ok: boolean) => void;
+    turn('visible');
+    await wait(1);
+    expectClosed();
+    const checking = privacy.unlock(() => new Promise((resolve) => (late = resolve)));
+    privacy.cancel();
+    late(true);
+    expect(await checking).toBe(false);
+    await wait(1);
+    expectClosed();
+  });
+
+  it('does not blink for a person without a PIN', async () => {
+    await open();
+    await typeDraft();
+    const input = $('#draft');
+    const seen = vi.fn();
+    new MutationObserver((records) => records.forEach((r) => r.removedNodes.forEach(seen))).observe(
+      document.body,
+      { childList: true },
+    );
+    for (const act of [
+      () => turn('hidden'),
+      () => turn('visible'),
+      () => window.dispatchEvent(new Event('focus')),
+      () => window.dispatchEvent(new Event('pageshow')),
+    ]) {
+      act();
+      await nextTick();
+      expect($('#draft')).toBe(input);
+      await settle();
+    }
+    expect(seen).not.toHaveBeenCalled();
+    draftIsBack();
+  });
+});
+
+describe('what comes while the screen is closed', () => {
+  it('drops passing messages and keeps the one that waits to be read', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    const { toast } = useToast();
+    toast('Записали 734');
+    toast('Прочитайте потом', { duration: Infinity });
+    await settle();
+    expect(document.body.textContent).toContain('Записали 734');
+    await privacy.lockNow();
+    toast('Ещё одно', { duration: Infinity });
+    await settle();
+    expect(document.body.textContent).not.toMatch(/Записали|Прочитайте|Ещё/);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    await unlock();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Прочитайте потом'));
+    expect(document.body.textContent).toContain('Ещё одно');
+    expect(document.body.textContent).not.toContain('Записали 734');
+  });
+
+  it.each([
+    ['set', undefined, 2],
+    ['taken off', testBinding(), 2],
+  ])('hands a form its result when the PIN is %s under it', async (_how, binding, revision) => {
+    if (binding) pin(A, { binding });
+    await open();
+    if (binding) await unlock();
+    let done!: (value: string) => void;
+    saved.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
+    $('#save')!.click();
+    pin(A, { revision, binding: binding ? null : testBinding() });
+    const reading = privacy.bindingChanged(A, revision);
+    await nextTick();
+    expectClosed();
+    done('да');
+    await reading;
+    await settle();
+    if (!binding) {
+      expectClosed();
+      await unlock();
+    }
+    expect($('output')?.textContent).toBe('Сохранено да');
+    expect(mounted).toHaveBeenCalledOnce();
+  });
+
+  it('stays closed with a way to retry when the PIN was set and cannot be read back', async () => {
+    await open();
+    await typeDraft();
+    const get = vi.spyOn(store.storage, 'get').mockRejectedValue(new Error('disk'));
+    pin(A, { revision: 2 });
+    await privacy.bindingChanged(A, 2);
+    await settle();
+    expect([privacy.covered.value, privacy.failed.value, privacy.enabled.value]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expectClosed();
+    const retry = () =>
+      [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Повторить'))!;
+    expect($('[role="alert"]')?.textContent).toContain(ru.privacyUnavailable.title);
+    retry().click();
+    await settle();
+    expectClosed();
+
+    get.mockRestore();
+    retry().click();
+    await settle();
+    expectClosed();
+    expect($('[role="alert"]')).toBeNull();
+    await unlock();
+    draftIsBack();
+  });
+});
+
+describe('the session under a closed screen', () => {
+  it('stays open through a token refresh and closes for a new sign-in of the same person', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    await typeDraft();
+    says('TOKEN_REFRESHED', sessionOf(A));
+    await settle();
+    draftIsBack();
+    says('SIGNED_IN', sessionOf(A, 'another'));
+    await nextTick();
+    expectClosed();
+  });
+
+  it('goes to sign-in when it lapses, without asking about the draft, and comes back to the lock', async () => {
+    pin(A);
+    await open({ at: '/settings' });
+    await unlock();
+    await typeDraft();
+    await privacy.lockNow();
+    // A form's own "leave without saving?" has nobody to ask.
+    const leaving = vi.fn();
+    const stop = router.beforeEach((to) => {
+      if ($('#draft') || mounted.mock.calls.length > 1) leaving(to.path);
+    });
+    says('SIGNED_OUT', null);
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('sign-in'));
+    await settle();
+    expect(document.body.textContent).toContain('sign-in');
+    expect(router.currentRoute.value.query.redirect).toBe('/settings');
+    stop();
+
+    says('SIGNED_IN', sessionOf(A, 'another'));
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/settings'));
+    await settle();
+    expectClosed();
+    await unlock();
+    // The draft went with the session (ADR 0015).
+    expect($('#draft')).toBeNull();
+    expect(mounted).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the next person their own lock and Home, and tells them only after it opens', async () => {
+    pin(A);
+    pin(B);
+    await open({ at: '/settings' });
+    await unlock();
+    await typeDraft();
+    await privacy.lockNow();
+    says('SIGNED_IN', sessionOf(B));
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'));
+    await settle();
+    expectClosed();
+    expect(document.body.textContent).not.toContain('boris@');
+
+    await unlock();
+    expect($('#draft')).toBeNull();
+    expect(mounted).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Теперь здесь аккаунт boris@example.com.'),
+    );
+  });
+
+  it('opens at once for the next person without a PIN', async () => {
+    pin(A);
+    await open({ at: '/settings' });
+    says('SIGNED_IN', sessionOf(B));
+    await vi.waitFor(() => expect($('canvas')).not.toBeNull());
+    expect(router.currentRoute.value.path).toBe('/');
+  });
+});
+
+describe('a check that hangs', () => {
+  /** Stands for the buttons of TASK-121: what they get, and what they show. */
+  let started: ((ok: boolean) => void)[];
+  let told: unknown[];
+  const Methods = defineComponent({
+    setup() {
+      const gate = useLockGate();
+      const press = async () =>
+        told.push(
+          await gate.attempt(() => privacy.unlock(() => new Promise((done) => started.push(done)))),
+        );
+      return () => h('button', { id: 'pin', disabled: gate.busy.value, onClick: press }, 'PIN');
+    },
+  });
+  beforeEach(() => {
+    started = [];
+    told = [];
+  });
+
+  it('can be cancelled and tried again, and the late answer changes nothing', async () => {
+    pin(A);
+    await open({ methods: Methods });
+    const press = async () => {
+      $('#pin')!.click();
+      await settle();
+    };
+    expect($('[data-testid="lock-cancel"]')).toBeNull();
+    await press();
+    expectClosed();
+    expect($<HTMLButtonElement>('#pin')!.disabled).toBe(true);
+    $('[data-testid="lock-cancel"]')!.click();
+    await settle();
+    expect($('[data-testid="lock-cancel"]')).toBeNull();
+
+    await press();
+    started[0]!(true);
+    await settle();
+    expectClosed();
+    // The second check is still on, and the first one said nothing of its own.
+    expect($('[data-testid="lock-cancel"]')).not.toBeNull();
+    expect(told).toEqual([undefined]);
+
+    started[1]!(true);
+    await settle();
+    expect(told).toEqual([undefined, true]);
+    expect($('canvas')).not.toBeNull();
+  });
+
+  it('keeps the same buttons while the lock is read again', async () => {
+    pin(A);
+    await open({ methods: Methods });
+    const before = $('#pin');
+    turn('hidden');
+    await settle();
+    turn('visible');
+    await nextTick();
+    expect($('#pin')).toBe(before);
+    await settle();
+    expect($('#pin')).toBe(before);
+  });
+});
