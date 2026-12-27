@@ -31,9 +31,15 @@ export interface PrivacyRecord {
   owner: string;
   hidden: boolean;
   hideGeneration: number;
+  /** Which hide made that generation. An older release raises the number and leaves this behind. */
+  lastHide?: { id: string; generation: number };
   revision: number;
   binding: Binding | null;
 }
+
+/** The name of the last hide, if the record says it for certain. */
+export const lastHide = ({ lastHide: last, hideGeneration }: PrivacyRecord) =>
+  last?.generation === hideGeneration ? last.id : undefined;
 
 export function counter(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
