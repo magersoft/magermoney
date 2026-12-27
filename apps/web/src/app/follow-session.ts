@@ -22,9 +22,9 @@ export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
  *   left open would show answers nobody may fetch any more, and a form saved on
  *   it would wait for a session with its button spinning (ADR 0015). The form
  *   goes with the screen; its write is held on the device and goes out after
- *   sign-in (ADR 0011), and the sign-in screen says so. With nobody signed in
- *   the app is off the page by the next tick (`privacy.closed`), and its route
- *   guards with it: a form's "leave without saving?" has nobody to answer it.
+ *   sign-in (ADR 0011), and the sign-in screen says so. The app goes before the
+ *   move, not with it: a form's "leave without saving?" is a guard on the router
+ *   that only unmounting takes off, and there is nobody to answer it.
  *   "Forgot PIN" ends the session the same way, and its number goes along so
  *   that only a sign-in begun here can take the lock off (ADR 0024).
  * - Someone signed in while sign-in is open, as happens when the e-mailed link
@@ -57,14 +57,18 @@ export function followSession(
   takeResetId?: () => string | undefined,
 ): Readonly<Ref<string | null>> {
   const shown = ref<string | null>(session.user.value?.id ?? null);
+  /** Whose screen is at this address. It outlives `shown`, which is empty between two apps. */
+  let owner = shown.value;
+  const show = (id: string) => (shown.value = owner = id);
   const { toast } = useToast();
   const { t } = i18n.global;
 
   watch(session.lapsed, async (lapsed) => {
     const here = router.currentRoute.value;
     if (!lapsed || here.meta.public) return;
-    const owner = shown.value;
+    const left = owner;
     const reset = takeResetId?.();
+    shown.value = null;
     await nextTick();
     await router.replace({
       name: 'sign-in',
@@ -76,8 +80,8 @@ export function followSession(
     const returned = session.user.value?.id;
     const landed = router.currentRoute.value;
     if (!returned) return;
-    if (landed.name === 'sign-in') void router.replace(returned === owner ? here.fullPath : '/');
-    else if (returned !== owner && landed.fullPath === here.fullPath && landed.path !== '/')
+    if (landed.name === 'sign-in') void router.replace(returned === left ? here.fullPath : '/');
+    else if (returned !== left && landed.fullPath === here.fullPath && landed.path !== '/')
       void router.replace('/');
   });
 
@@ -94,11 +98,8 @@ export function followSession(
       if (now === null) return;
       // A lapse can briefly clear the session while the old screen is
       // still here. A different owner needs a new app even across that gap.
-      if (
-        (before === null && (!shown.value || shown.value === now)) ||
-        router.currentRoute.value.meta.public
-      ) {
-        shown.value = now;
+      if ((before === null && (!owner || owner === now)) || router.currentRoute.value.meta.public) {
+        show(now);
         return;
       }
       // The previous person's app goes first, and its route guards with it: a
@@ -109,7 +110,7 @@ export function followSession(
       if (router.currentRoute.value.path !== '/') await router.replace('/');
       // Someone else again in the meantime: their own turn builds their app.
       if (session.user.value?.id !== now) return;
-      shown.value = now;
+      show(now);
       const email = session.user.value.email;
       const stop = watch(
         [closed, session.user],
