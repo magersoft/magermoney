@@ -66,7 +66,7 @@ const lockup = (money: Money) => ({
         <span class="block text-base leading-6 break-words">{{ row.name }}</span>
         <span class="block text-sm text-muted-foreground">
           <span v-if="row.pinned" data-slot="account-pinned">
-            <StarIcon aria-hidden="true" class="me-1 inline size-3.5 fill-current align-[-0.1em]" />
+            <StarIcon aria-hidden="true" class="inline size-3.5 fill-current align-[-0.1em]" />
             <span class="sr-only">{{ t('accounts.pinned') }}</span>
           </span>
           {{ about }}

@@ -409,7 +409,7 @@ describe('AccountsPage', () => {
     expect(document.body.textContent).toContain(ru.accounts.filter.title);
   });
 
-  it('narrows the stack, the count and the total to several currencies at once', async () => {
+  it('narrows the list, the count and the total to several currencies at once', async () => {
     const w = mountPage(THREE());
     await flushPromises();
     await openFilters(w);
