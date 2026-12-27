@@ -6,7 +6,7 @@
  *
  * A saved source goes to its own screen.
  */
-import { computed, reactive, shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Decimal, Money, netMonthly } from '@magermoney/domain';
 import {
@@ -48,19 +48,25 @@ const { create, isPending: creating } = useCreateIncomeSource();
 const { update, isPending: updating } = useUpdateIncomeSource();
 
 const NO_ACCOUNT = '';
-const draft = useDraft({
-  name: '',
-  grossAmount: '',
-  currency: '',
-  taxRate: '0',
-  commissionRate: '0',
-  payDays: [] as number[],
-  isPrimary: false,
-  activeFrom: todayIso() as string,
-  activeTo: '',
-  defaultAccountId: NO_ACCOUNT,
-});
-const { form } = draft;
+const draft = useDraft(
+  {
+    name: '',
+    grossAmount: '',
+    currency: '',
+    taxRate: '0',
+    commissionRate: '0',
+    payDays: [] as number[],
+    isPrimary: false,
+    activeFrom: todayIso() as string,
+    activeTo: '',
+    defaultAccountId: NO_ACCOUNT,
+  },
+  [
+    ['grossAmount', 'currency'],
+    ['activeFrom', 'activeTo'],
+  ],
+);
+const { form, invalid } = draft;
 draft.fillFrom(
   () => existing.value,
   (s) => ({
@@ -96,20 +102,18 @@ const accountOptions = computed(() => [
     .map((a) => ({ value: a.id, label: `${a.name} · ${a.currency}` })),
 ]);
 
-const invalid = reactive({ gross: false, tax: false, commission: false });
-const unfinished = reactive({ from: false, to: false });
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('income.form.nameRequired') : undefined),
-  gross: () => (invalid.gross ? t('money.checkAmount', { scale: scale.value }) : undefined),
+  gross: () => (invalid.grossAmount ? t('money.checkAmount', { scale: scale.value }) : undefined),
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
-  tax: () => (invalid.tax ? t('errors.rateOutOfRange') : undefined),
-  commission: () => (invalid.commission ? t('errors.rateOutOfRange') : undefined),
+  tax: () => (invalid.taxRate ? t('errors.rateOutOfRange') : undefined),
+  commission: () => (invalid.commissionRate ? t('errors.rateOutOfRange') : undefined),
   activeFrom: () => {
-    if (unfinished.from) return t('form.dateUnfinished');
+    if (invalid.activeFrom) return t('form.dateUnfinished');
     return form.activeFrom === '' ? t('form.dateRequired') : undefined;
   },
   activeTo: () => {
-    if (unfinished.to) return t('form.dateUnfinished');
+    if (invalid.activeTo) return t('form.dateUnfinished');
     return form.activeTo !== '' && form.activeTo < form.activeFrom
       ? t('errors.activePeriodInvalid')
       : undefined;
@@ -118,7 +122,8 @@ const { errors, check } = useFormCheck({
 
 /** Not worked out from what is not an amount; `netText` never asks for it while amounts are hidden. */
 const net = computed(() => {
-  if (form.grossAmount === '' || Object.values(invalid).includes(true)) return null;
+  if (form.grossAmount === '' || invalid.grossAmount || invalid.taxRate || invalid.commissionRate)
+    return null;
   const currency = registry.value
     .get(form.currency)
     .unwrapOr({ code: form.currency, kind: 'fiat' as const, scale: scale.value });
@@ -152,11 +157,11 @@ async function submit() {
     defaultAccountId: form.defaultAccountId || null,
   };
   try {
-    const { grossAmount, ...details } = input;
-    const saved = editingId.value
-      ? await update(editingId.value, grossAmount === existing.value?.grossAmount ? details : input)
-      : await create(input);
-    await draft.leave(`/plan/income/${saved.id}`);
+    const id = editingId.value;
+    const saved = id
+      ? await draft.sendTouched(input, (touched) => update(id, touched))
+      : await draft.send(() => create(input));
+    await draft.leave(`/plan/income/${saved?.id ?? id}`);
   } catch (e) {
     failure.value = e;
   }
@@ -198,7 +203,7 @@ async function submit() {
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.gross"
           data-testid="source-gross"
-          @invalid-change="invalid.gross = $event"
+          @invalid-change="invalid.grossAmount = $event"
         />
         <AppCurrencySelect
           variant="pair"
@@ -216,7 +221,7 @@ async function submit() {
         :invalid-text="t('errors.rateOutOfRange')"
         :error="errors.tax"
         data-testid="source-tax"
-        @invalid-change="invalid.tax = $event"
+        @invalid-change="invalid.taxRate = $event"
       />
       <PercentRow
         v-model="form.commissionRate"
@@ -225,7 +230,7 @@ async function submit() {
         :invalid-text="t('errors.rateOutOfRange')"
         :error="errors.commission"
         data-testid="source-commission"
-        @invalid-change="invalid.commission = $event"
+        @invalid-change="invalid.commissionRate = $event"
       />
       <p class="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-1" aria-live="polite">
         <span class="text-muted-foreground text-sm">{{ t('income.form.net') }}</span>
@@ -246,7 +251,7 @@ async function submit() {
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.activeFrom"
         data-testid="source-active-from"
-        @invalid-change="unfinished.from = $event"
+        @invalid-change="invalid.activeFrom = $event"
       />
       <InputRow
         v-model="form.activeTo"
@@ -257,7 +262,7 @@ async function submit() {
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.activeTo"
         data-testid="source-active-to"
-        @invalid-change="unfinished.to = $event"
+        @invalid-change="invalid.activeTo = $event"
       />
       <SwitchRow
         v-model="form.isPrimary"

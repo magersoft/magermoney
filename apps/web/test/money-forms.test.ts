@@ -88,7 +88,7 @@ describe.each([
     },
   );
 
-  it('allows a rename after returning an untouched legacy amount to its saved currency', async () => {
+  it('sends a legacy amount as it is stored once its currency was changed and put back', async () => {
     const { fetch, writes } = recording('12.3456', 'EUR');
     const { wrapper } = await mountAt(component, `/${kind}s/${id}/edit`, fetch);
     await flushPromises();
@@ -102,9 +102,8 @@ describe.each([
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(writes).toEqual([
-      { method: 'PATCH', body: expect.objectContaining({ name: 'Renamed', currency: 'EUR' }) },
+      { method: 'PATCH', body: { name: 'Renamed', currency: 'EUR', [key]: '12.3456' } },
     ]);
-    expect(writes[0]?.body).not.toHaveProperty(key);
     wrapper.unmount();
   });
 

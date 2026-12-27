@@ -7,7 +7,7 @@
  * asked here is what the thing is, what currency it is thought of in, whether
  * it counts towards the capital, and — if it is known — what it cost.
  */
-import { computed, ref, shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   FieldPair,
@@ -39,18 +39,21 @@ const {
   state,
   retry,
   retrying,
-} = useEdited(ASSETS_KEY, (id) => dtos.value.find((a) => a.id === id));
+} = useEdited(ASSETS_KEY, (id) => dtos.value.find((a) => a.id === id && a.archivedAt === null));
 
-const draft = useDraft({
-  name: '',
-  icon: null as string | null,
-  color: null as MarkColor | null,
-  currency: '',
-  countsInTotal: false,
-  acquiredOn: '',
-  purchasePrice: '',
-});
-const { form } = draft;
+const draft = useDraft(
+  {
+    name: '',
+    icon: null as string | null,
+    color: null as MarkColor | null,
+    currency: '',
+    countsInTotal: false,
+    acquiredOn: '',
+    purchasePrice: '',
+  },
+  [['purchasePrice', 'currency']],
+);
+const { form, invalid } = draft;
 draft.fillFrom(
   () => existing.value,
   (a) => ({
@@ -73,16 +76,14 @@ function pickCurrency(code: string) {
 }
 const currencies = useCurrencies();
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
-const priceInvalid = ref(false);
-const dateUnfinished = ref(false);
 
 const isPending = computed(() => creating.value || updating.value);
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('assets.form.nameRequired') : undefined),
-  price: () => (priceInvalid.value ? t('money.checkAmount', { scale: scale.value }) : undefined),
+  price: () => (invalid.purchasePrice ? t('money.checkAmount', { scale: scale.value }) : undefined),
   /* Only before the currency list has arrived: there is nothing to send yet. */
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
-  date: () => (dateUnfinished.value ? t('form.dateUnfinished') : undefined),
+  date: () => (invalid.acquiredOn ? t('form.dateUnfinished') : undefined),
 });
 
 /** Why the server refused the last save. */
@@ -90,7 +91,6 @@ const failure = shallowRef<unknown>();
 async function submit() {
   failure.value = undefined;
   if (!check()) return;
-  const purchasePrice = form.purchasePrice || null;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
@@ -98,16 +98,15 @@ async function submit() {
     currency: form.currency,
     countsInTotal: form.countsInTotal,
     acquiredOn: form.acquiredOn === '' ? null : form.acquiredOn,
+    purchasePrice: form.purchasePrice || null,
   };
   try {
-    const saved = editingId.value
-      ? await update(editingId.value, {
-          ...input,
-          ...(purchasePrice === existing.value?.purchasePrice ? {} : { purchasePrice }),
-        })
-      : await create({ ...input, purchasePrice });
-    toast.success(editingId.value ? t('assets.form.saved') : t('assets.form.created'));
-    await draft.leave({ name: 'asset', params: { id: saved.id } });
+    const id = editingId.value;
+    const saved = id
+      ? await draft.sendTouched(input, (touched) => update(id, touched))
+      : await draft.send(() => create(input));
+    toast.success(id ? t('assets.form.saved') : t('assets.form.created'));
+    await draft.leave({ name: 'asset', params: { id: saved?.id ?? id } });
   } catch (e) {
     failure.value = e;
   }
@@ -160,7 +159,7 @@ async function submit() {
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.price"
           data-testid="asset-price"
-          @invalid-change="priceInvalid = $event"
+          @invalid-change="invalid.purchasePrice = $event"
         />
         <AppCurrencySelect
           variant="pair"
@@ -179,7 +178,7 @@ async function submit() {
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.date"
         data-testid="asset-acquired"
-        @invalid-change="dateUnfinished = $event"
+        @invalid-change="invalid.acquiredOn = $event"
       />
       <SwitchRow
         v-model="form.countsInTotal"

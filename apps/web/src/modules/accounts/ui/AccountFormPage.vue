@@ -13,11 +13,11 @@
  * While amounts are hidden the note and the opening balance are out of sight,
  * and the form never sends what the person cannot see. An untouched note is
  * left out of the request, so a name or a colour is saved without a question;
- * one that was changed, or an opening balance, asks to show amounts first.
+ * one that was touched, or an opening balance, asks to show amounts first.
  *
  * `?unsaved=<id>` opens it on an edit the server refused (`UnsavedSheet`).
  */
-import { computed, reactive, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { CARD_TEXT_MAX, FULL_CARD_NUMBER, type AccountDto } from '@magermoney/contracts';
@@ -33,7 +33,6 @@ import {
 } from '@magermoney/domain';
 import {
   AccountColorPicker,
-  amountsHidden,
   CountrySelect,
   FieldPair,
   InputRow,
@@ -76,24 +75,27 @@ const { create, isPending: creating } = useCreateAccount();
 const { update, isPending: updating } = useUpdateAccount();
 const { edit: refusedEdit, letGo } = useRefusedEdit(() => route.query.unsaved, editingId);
 
-const draft = useDraft({
-  name: '',
-  bank: '',
-  country: null as string | null,
-  currency: '',
-  kind: 'bank_account' as (typeof ACCOUNT_KINDS)[number],
-  isSpending: false,
-  cardType: 'debit' as (typeof CARD_TYPES)[number],
-  cardNetwork: '',
-  cardTier: '',
-  cardLast4: '',
-  cardExpires: '',
-  note: '',
-  openingBalance: '',
-  /* Null is a colour too: the one the account's currency gives it. */
-  colorway: null as AccountColorway | null,
-});
-const { form } = draft;
+const draft = useDraft(
+  {
+    name: '',
+    bank: '',
+    country: null as string | null,
+    currency: '',
+    kind: 'bank_account' as (typeof ACCOUNT_KINDS)[number],
+    isSpending: false,
+    cardType: 'debit' as (typeof CARD_TYPES)[number],
+    cardNetwork: '',
+    cardTier: '',
+    cardLast4: '',
+    cardExpires: '',
+    note: '',
+    openingBalance: '',
+    /* Null is a colour too: the one the account's currency gives it. */
+    colorway: null as AccountColorway | null,
+  },
+  [['kind', 'cardType', 'cardNetwork', 'cardTier', 'cardLast4', 'cardExpires']],
+);
+const { form, invalid } = draft;
 /** An account as the fields of the form. A whole card number saved before it was refused shows its last four digits. */
 const fieldsOf = (a: AccountDto) => ({
   name: a.name,
@@ -129,6 +131,14 @@ const currencyPicked = useNewRecordCurrency(
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
 const currencyLocked = computed(
   () => existing.value?.balance !== null && existing.value !== undefined,
+);
+/* Settled from another device while the form is open: what was picked here is no answer now. */
+watch(
+  () => currencyLocked.value && draft.touched('currency'),
+  (settled) => {
+    if (settled) draft.release('currency');
+  },
+  { immediate: true },
 );
 const isCard = computed(() => form.kind === 'card');
 const busy = computed(() => creating.value || updating.value);
@@ -205,7 +215,6 @@ function cardProblem(field: CardField): string | undefined {
     : undefined;
 }
 
-const invalid = reactive({ opening: false, cardExpires: false });
 /**
  * Only a credit card may owe (CONTEXT.md). The field takes a minus for any kind and the
  * form refuses it with the reason: one typed for a credit card stays in the field when the
@@ -219,7 +228,7 @@ const { errors, check } = useFormCheck({
   /* Only before the currency list has arrived: there is nothing to send yet. */
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
   opening: () => {
-    if (invalid.opening) return t('money.checkAmount', { scale: scale.value });
+    if (invalid.openingBalance) return t('money.checkAmount', { scale: scale.value });
     if (form.openingBalance === '' || owes.value) return undefined;
     return new Decimal(form.openingBalance).isNegative()
       ? t('accounts.form.openingNegative')
@@ -251,11 +260,17 @@ function atItsField(e: unknown): boolean {
 
 /** Whether this save sends what is out of sight while amounts are hidden. */
 const sendsHidden = computed(
-  () => draft.changed('note') || form.openingBalance !== '' || invalid.opening,
+  () => draft.touched('note') || form.openingBalance !== '' || invalid.openingBalance === true,
 );
-/** Text that is as it was opened is not sent: it may be older than what the contract takes now. */
-const cardText = (field: 'cardNetwork' | 'cardTier') =>
-  editingId.value && !draft.changed(field) ? {} : { [field]: form[field] || null };
+/**
+ * Saved before the contract refused such text, and shown without the number in
+ * it: as long as nobody changed it, it stays on the server as it is.
+ */
+const cardText = (field: 'cardNetwork' | 'cardTier') => {
+  const kept = existing.value?.[field] ?? '';
+  const refusable = holdsCardNumber(kept) || kept.trim().length > CARD_TEXT_MAX;
+  return refusable && !draft.changed(field) ? {} : { [field]: form[field] || null };
+};
 
 function payload() {
   const base = {
@@ -265,7 +280,7 @@ function payload() {
     currency: form.currency,
     kind: form.kind,
     isSpending: form.isSpending,
-    ...(amountsHidden() ? {} : { note: form.note.trim() || null }),
+    note: form.note.trim() || null,
     colorway: form.colorway,
   };
   const card = isCard.value
@@ -285,23 +300,20 @@ async function submit() {
   refusedCard.value = undefined;
   if (!check()) return;
   try {
-    if (editingId.value) {
-      const full = payload();
-      // The API refuses a currency change once the account has balances; the
-      // form already knows that (`currencyLocked`), so it just omits the
-      // field rather than round-tripping the rejection.
-      const { currency, ...withoutCurrency } = full;
-      void currency;
-      const outcome = await update(editingId.value, currencyLocked.value ? withoutCurrency : full);
+    const id = editingId.value;
+    if (id) {
+      const outcome = await draft.sendTouched(payload(), (touched) => update(id, touched));
       // Kept on the device until there is a connection: the account shows it already.
       if (outcome === 'parked') toast(t('offline.saved'));
       letGo();
-      await draft.leave(`/accounts/${editingId.value}`);
+      await draft.leave(`/accounts/${id}`);
     } else {
-      const created = await create({
-        ...payload(),
-        ...(form.openingBalance ? { openingBalance: { amount: form.openingBalance } } : {}),
-      });
+      const created = await draft.send(() =>
+        create({
+          ...payload(),
+          ...(form.openingBalance ? { openingBalance: { amount: form.openingBalance } } : {}),
+        }),
+      );
       await draft.leave(`/accounts/${created.id}`);
     }
   } catch (e) {
@@ -382,7 +394,7 @@ async function submit() {
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.opening"
           data-testid="form-opening"
-          @invalid-change="invalid.opening = $event"
+          @invalid-change="invalid.openingBalance = $event"
         />
         <AppCurrencySelect
           variant="pair"

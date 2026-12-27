@@ -144,6 +144,7 @@ describe.each(forms)('$path while amounts are hidden', ({ path, list, screen, ro
       }),
     );
     await flushPromises();
+    await wrapper.get('form [data-testid$="-name"] input').setValue('Моё');
     await wrapper.get('form').trigger('submit');
     await vi.waitFor(() =>
       expect(wrapper.get('form [role="alert"]').text()).toBe(ru.errors.insufficientFunds),

@@ -121,8 +121,7 @@ describe('IncomeSourceFormPage', () => {
       await field('source-name').setValue('Updated');
       await save();
       await flushPromises();
-      expect(patches[0]).toMatchObject({ name: 'Updated', currency: 'USD' });
-      expect(patches[0]).not.toHaveProperty('grossAmount');
+      expect(patches[0]).toEqual({ name: 'Updated' });
     } finally {
       wrapper.unmount();
     }

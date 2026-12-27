@@ -15,6 +15,9 @@
  *
  * With no connection a save that cannot wait for one is not offered, and the
  * line above the button says why (Q-6). What is typed stays where it is.
+ *
+ * So it does when the record is deleted from another device: the form cannot be
+ * saved any more, but what was written in it is not taken away in mid-word.
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -25,6 +28,7 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import type { ScreenState } from '@/shared/query/screen-state';
 import LeaveGuard from './LeaveGuard.vue';
+import type { FormDraft } from './use-draft';
 
 defineOptions({ inheritAttrs: false });
 
@@ -34,8 +38,8 @@ const props = withDefaults(
     title: string;
     /** What the button does, with the thing it does it to: «Создать счёт». */
     submitLabel: string;
-    /** From `useDraft`: whether there is something here to lose. */
-    draft?: { readonly unsaved: { readonly value: boolean } } | undefined;
+    /** From `useDraft`: whether there is something here to lose, and whether it is being saved. */
+    draft?: FormDraft | undefined;
     /**
      * Whether the save sends an amount or a note. While they are hidden it then
      * starts by showing them; only a form that leaves them out says otherwise.
@@ -84,13 +88,32 @@ usePageTitle(() => props.title);
 const form = useTemplateRef<HTMLFormElement>('form');
 const { t } = useI18n();
 const online = useOnline();
-const held = computed(() => !online.value && !props.keptOffline);
+/** The record was here and is not any more, and there is something of the person's over it. */
+const filled = ref(false);
+watch(
+  () => props.state === 'ready',
+  (ready) => (filled.value ||= ready),
+  { immediate: true },
+);
+const orphaned = computed(
+  () => props.state === 'missing' && filled.value && props.draft?.unsaved.value === true,
+);
+const shown = computed(() => (orphaned.value ? 'ready' : props.state));
+const held = computed(() => orphaned.value || (!online.value && !props.keptOffline));
 const heldId = useId();
 const errorId = useId();
 /* A save refused for want of a connection has just said the same thing. */
-const reason = computed(() =>
-  held.value && props.error !== t('offline.notSaved') ? t('form.offline') : '',
-);
+const reason = computed(() => {
+  if (orphaned.value) return t('form.gone');
+  return held.value && props.error !== t('offline.notSaved') ? t('form.offline') : '';
+});
+
+/** A date half written is known only to its control, so the fields are asked first. */
+function somethingToLose(): boolean {
+  if (!props.draft) return false;
+  askUnfinished(form.value);
+  return props.draft.unsaved.value;
+}
 
 async function press() {
   if (props.busy || held.value || (props.sendsHidden && !revealFirst())) return;
@@ -137,18 +160,18 @@ watch(
       {{ props.title }}
     </h1>
 
-    <template v-if="props.state === 'missing'">
+    <template v-if="shown === 'missing'">
       <p class="text-muted-foreground text-sm">
         {{ props.missing }}
       </p>
       <slot name="missing" />
     </template>
-    <div v-else-if="props.state === 'loading'" class="flex flex-col gap-2">
+    <div v-else-if="shown === 'loading'" class="flex flex-col gap-2">
       <Skeleton v-for="n in 4" :key="n" class="h-14 w-full rounded-lg" />
     </div>
     <ReadProblem
-      v-else-if="props.state !== 'ready'"
-      :state="props.state"
+      v-else-if="shown !== 'ready'"
+      :state="shown"
       :title="props.problem"
       :pending="props.retrying"
       @retry="emit('retry')"
@@ -198,12 +221,16 @@ watch(
       </form>
       <!-- With large text a word is wider than a small phone: the button grows instead. -->
       <div
-        v-if="$slots.after"
+        v-if="$slots.after && !orphaned"
         class="border-line flex flex-col gap-2 border-t pt-4 [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:whitespace-normal"
       >
         <slot name="after" />
       </div>
-      <LeaveGuard :when="() => props.draft?.unsaved.value === true" />
+      <LeaveGuard
+        :when="somethingToLose"
+        :sending="() => props.draft?.sending.value === true"
+        @away="props.draft?.away($event)"
+      />
     </div>
   </section>
 </template>

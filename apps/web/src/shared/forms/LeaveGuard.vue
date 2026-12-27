@@ -12,10 +12,13 @@
  * question is asked over them all the same. After «stay» the person is back in
  * the place they were in.
  *
+ * A save already on its way is another matter: what was typed may well be saved,
+ * and the question says so.
+ *
  * Never in the way of the session. A screen without one goes to sign-in at once
  * (ADR 0015), and nobody is there to answer.
  */
-import { onScopeDispose, ref } from 'vue';
+import { computed, onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useAskedFrom } from '@/shared/layout/asked-from';
@@ -31,7 +34,15 @@ import {
 } from '@magermoney/ui';
 
 /** A getter: a save and the move after it happen in one go, before a prop would arrive. */
-const props = defineProps<{ when: () => boolean }>();
+const props = defineProps<{
+  when: () => boolean;
+  /** Whether what is written here is being saved at this moment. */
+  sending?: () => boolean;
+}>();
+const emit = defineEmits<{
+  /** The person is on the way to another screen; `false` if they did not get there. */
+  away: [now: boolean];
+}>();
 
 const { t } = useI18n();
 const router = useRouter();
@@ -39,6 +50,11 @@ const router = useRouter();
 const { remember, goBack } = useAskedFrom();
 
 const asking = ref(false);
+const words = computed(() =>
+  props.sending?.()
+    ? { title: t('form.leaveSendingTitle'), body: t('form.leaveSendingBody') }
+    : { title: t('form.leaveTitle'), body: t('form.leaveBody') },
+);
 /* A new dialog each time stands over whatever has been opened since the form was. */
 const asked = ref(0);
 /** The move the question is about, made again once the answer is «leave». */
@@ -51,6 +67,14 @@ function answer(go: boolean): void {
   if (!go || !move) return;
   leaving = true;
   move();
+}
+
+/** The address the person is let through to. */
+let through: string | undefined;
+function letThrough(to: string): true {
+  through = to;
+  emit('away', true);
+  return true;
 }
 
 /*
@@ -68,22 +92,27 @@ onScopeDispose(
   router.beforeEach((to, from) => {
     const back = steps;
     steps = undefined;
-    if (leaving) return true;
+    if (leaving) return letThrough(to.fullPath);
     const open = asking.value;
     answer(false);
-    if (!props.when() || to.meta.public || to.path === from.path) return true;
+    if (to.path === from.path) return true;
+    if (!props.when() || to.meta.public) return letThrough(to.fullPath);
     /* Back is what a phone closes a question with. */
     if (open && back) return false;
     remember();
     asked.value++;
     asking.value = true;
-    leave = () => (back ? router.go(back) : void router.push(to.fullPath));
+    /* In place of the form: the way back from there must not lead into an empty one. */
+    leave = () => (back ? router.go(back) : void router.replace(to.fullPath));
     return false;
   }),
 );
 onScopeDispose(
-  router.afterEach(() => {
+  router.afterEach((to, _from, failure) => {
     leaving = false;
+    /* A question asked before this one may have refused the move, and its steps went with it. */
+    steps = undefined;
+    if (failure && to.fullPath === through) emit('away', false);
   }),
 );
 
@@ -103,8 +132,8 @@ function closed(event: Event): void {
   <AlertDialog :key="asked" :open="asking">
     <AlertDialogContent @close-auto-focus="closed" @escape-key-down="answer(false)">
       <AlertDialogHeader>
-        <AlertDialogTitle>{{ t('form.leaveTitle') }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ t('form.leaveBody') }}</AlertDialogDescription>
+        <AlertDialogTitle>{{ words.title }}</AlertDialogTitle>
+        <AlertDialogDescription>{{ words.body }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel class="min-h-11" data-testid="form-stay" @click="answer(false)">

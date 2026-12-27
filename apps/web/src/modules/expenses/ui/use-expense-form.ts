@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue';
+import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ExpenseDto, ExpenseInput } from '@magermoney/contracts';
 import { Decimal, type ExpensePeriod } from '@magermoney/domain';
@@ -21,26 +21,39 @@ export const NO_MONTH = '0';
  * id, anything else sends `categoryName` and the API creates it in the same
  * transaction. That is why the field suggests rather than restricts.
  */
-export function useExpenseForm(existing: () => ExpenseDto | undefined = () => undefined) {
+export function useExpenseForm(edited?: {
+  id: ComputedRef<string | null>;
+  record: ComputedRef<ExpenseDto | undefined>;
+}) {
+  /** By the address, not by the record: one that was deleted is not a new one. */
+  const editingId = () => edited?.id.value ?? null;
+  const existing = () => edited?.record.value;
   const { t, locale } = useI18n();
   const currencies = useCurrencies();
   const { categories } = useExpenseCategories();
   const { create, isPending: creating } = useCreateExpense();
   const { update, isPending: updating } = useUpdateExpense();
 
-  const draft = useDraft({
-    name: '',
-    amount: '',
-    currency: '',
-    period: 'monthly' as ExpensePeriod,
-    billingDay: null as number | null,
-    billingMonth: NO_MONTH,
-    category: '',
-    isEssential: false,
-    activeFrom: todayIso() as string,
-    activeTo: '',
-  });
-  const { form } = draft;
+  const draft = useDraft(
+    {
+      name: '',
+      amount: '',
+      currency: '',
+      period: 'monthly' as ExpensePeriod,
+      billingDay: null as number | null,
+      billingMonth: NO_MONTH,
+      category: '',
+      isEssential: false,
+      activeFrom: todayIso() as string,
+      activeTo: '',
+    },
+    [
+      ['amount', 'currency'],
+      ['period', 'billingDay', 'billingMonth'],
+      ['activeFrom', 'activeTo'],
+    ],
+  );
+  const { form, invalid } = draft;
   draft.fillFrom(existing, (e) => ({
     name: e.name,
     amount: e.amount,
@@ -53,15 +66,13 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
     activeTo: e.activeTo ?? '',
   }));
   /* The row knows its category by id; the name comes with a list of its own, which may be late. */
-  draft.fillFrom(
-    () => {
-      const id = existing()?.categoryId;
-      return categories.value.find((c) => c.id === id);
-    },
-    (category) => (form.category === '' ? { category: category.name } : {}),
-  );
+  draft.follow(() => {
+    const id = existing()?.categoryId;
+    const found = categories.value.find((c) => c.id === id);
+    return found && { category: found.name };
+  });
   const currencyPicked = useNewRecordCurrency(
-    () => existing() === undefined,
+    () => editingId() === null,
     (code) => draft.put({ currency: code }),
   );
   function pickCurrency(code: string) {
@@ -72,12 +83,10 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
   const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
   const amountLocale = computed(() => locale.value as AmountLocale);
 
-  const amountInvalid = ref(false);
-  const unfinished = reactive({ from: false, to: false });
   const { errors, check } = useFormCheck({
     name: () => (form.name.trim() === '' ? t('expenses.form.nameRequired') : undefined),
     amount: () => {
-      if (amountInvalid.value) return t('money.checkAmount', { scale: scale.value });
+      if (invalid.amount) return t('money.checkAmount', { scale: scale.value });
       return form.amount !== '' && new Decimal(form.amount).greaterThan(0)
         ? undefined
         : t('expenses.form.amountRequired');
@@ -85,22 +94,23 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
     currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
     category: () => (form.category.trim() === '' ? t('expenses.form.categoryRequired') : undefined),
     activeFrom: () => {
-      if (unfinished.from) return t('form.dateUnfinished');
+      if (invalid.activeFrom) return t('form.dateUnfinished');
       return form.activeFrom === '' ? t('form.dateRequired') : undefined;
     },
     activeTo: () => {
-      if (unfinished.to) return t('form.dateUnfinished');
+      if (invalid.activeTo) return t('form.dateUnfinished');
       return form.activeTo !== '' && form.activeTo < form.activeFrom
         ? t('errors.activePeriodInvalid')
         : undefined;
     },
   });
 
-  function payload(): ExpenseInput {
+  /** By the names of the form's fields: the category is one of them, and two in the request. */
+  function answers() {
     const name = form.category.trim();
     const known = categories.value.find((c) => c.name.toLowerCase() === name.toLowerCase());
     return {
-      ...(known ? { categoryId: known.id } : { categoryName: name }),
+      category: known ? { categoryId: known.id } : { categoryName: name },
       name: form.name.trim(),
       amount: form.amount,
       currency: form.currency,
@@ -118,27 +128,28 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
 
   /** Sends what `check` let through; a refusal is the caller's to show. */
   async function save(): Promise<void> {
-    const input = payload();
-    const edited = existing();
-    if (!edited) {
-      await create(input);
+    const id = editingId();
+    if (id !== null) {
+      await draft.sendTouched(answers(), ({ category, ...rest }) =>
+        update(id, { ...rest, ...category }),
+      );
       return;
     }
-    const { amount, ...details } = input;
-    await update(edited.id, amount === edited.amount ? details : input);
+    const { category, ...rest } = answers();
+    const input: ExpenseInput = { ...rest, ...category };
+    await draft.send(() => create(input));
   }
 
   return {
     draft,
     form,
+    invalid,
     errors,
     check,
     save,
     pickCurrency,
     scale,
     amountLocale,
-    amountInvalid,
-    unfinished,
     categories,
     busy: computed(() => creating.value || updating.value),
   };

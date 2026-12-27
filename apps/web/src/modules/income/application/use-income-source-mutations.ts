@@ -1,9 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type {
-  IncomeSourceDto,
-  IncomeSourceInput,
-  UpdateIncomeSourceInput,
-} from '@magermoney/contracts';
+import type { IncomeSourceInput, UpdateIncomeSourceInput } from '@magermoney/contracts';
+import { dropFromList, putInList } from '@/shared/api/answered';
 import { intentKey } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -21,8 +18,7 @@ export function useCreateIncomeSource() {
   const m = useMutation({
     mutationFn: ({ input, idempotencyKey }: { input: IncomeSourceInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
-    onSuccess: (dto) =>
-      qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) => [...(list ?? []), dto]),
+    onSuccess: (source) => putInList(qc, INCOME_SOURCES_KEY, source),
     onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
   const intent = intentKey();
@@ -39,10 +35,7 @@ export function useUpdateIncomeSource() {
   const m = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateIncomeSourceInput }) =>
       api.update(id, input),
-    onSuccess: (dto) =>
-      qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
-        (list ?? []).map((s) => (s.id === dto.id ? dto : s)),
-      ),
+    onSuccess: (source) => putInList(qc, INCOME_SOURCES_KEY, source),
     onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
   return {
@@ -56,10 +49,7 @@ export function useDeleteIncomeSource() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: api.remove,
-    onSuccess: (_v, id) =>
-      qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
-        (list ?? []).filter((s) => s.id !== id),
-      ),
+    onSuccess: (_answer, id) => dropFromList(qc, INCOME_SOURCES_KEY, id),
     onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
   return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };

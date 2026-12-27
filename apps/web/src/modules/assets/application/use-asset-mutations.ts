@@ -5,6 +5,7 @@ import type {
   UpdateValuationInput,
   ValuationInput,
 } from '@magermoney/contracts';
+import { putInList } from '@/shared/api/answered';
 import { intentKey } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -17,6 +18,7 @@ export function useCreateAsset() {
   const m = useMutation({
     mutationFn: ({ input, idempotencyKey }: { input: AssetInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
+    onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset),
     onSettled: () => refreshed(qc, ASSETS_KEY),
   });
   const intent = intentKey();
@@ -32,6 +34,7 @@ export function useUpdateAsset() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateAssetInput }) => api.update(id, input),
+    onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset),
     onSettled: () => refreshed(qc, ASSETS_KEY),
   });
   return {

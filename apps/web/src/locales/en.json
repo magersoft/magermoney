@@ -1520,8 +1520,11 @@
     "dateUnfinished": "Finish the date: day, month and year",
     "dateTimeUnfinished": "Finish the date and time",
     "offline": "No connection. You can save once it is back, and what you typed will stay here.",
+    "gone": "This record has been deleted, so the changes can no longer be saved.",
     "leaveTitle": "Leave without saving?",
     "leaveBody": "What you entered will not be saved.",
+    "leaveSendingTitle": "Leave before it is saved?",
+    "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
     "leave": "Leave",
     "stay": "Stay"
   }

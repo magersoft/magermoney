@@ -95,22 +95,24 @@ describe('choosing the mark in the goal form', () => {
     wrapper.unmount();
   });
 
-  it('keeps the mark a goal already has, and sends none for a goal that has none', async () => {
+  it('shows the mark a goal already has, and leaves it on the server as it is', async () => {
     const marked = recording('/goals', goalDto, [goalDto({ icon: '🏖️', color: 'pink' })]);
     const a = await mountAt(GoalFormPage, `/goals/${GOAL_ID}/edit`, marked.fetch);
     await settle();
     expect(a.wrapper.get('[data-testid="mark-open"] [data-slot="mark-disc"]').text()).toBe('🏖️');
+    await a.wrapper.get('[data-testid="goal-name"] input').setValue('Море');
     await a.wrapper.get('[data-testid="goal-form"]').trigger('submit');
     await settle();
-    expect(marked.writes[0]?.body).toMatchObject({ icon: '🏖️', color: 'pink' });
+    expect(marked.writes[0]?.body).toEqual({ name: 'Море' });
     a.wrapper.unmount();
 
     const plain = recording('/goals', goalDto, [goalDto()]);
     const b = await mountAt(GoalFormPage, `/goals/${GOAL_ID}/edit`, plain.fetch);
     await settle();
+    await pick(b.wrapper, '🚗', 'teal');
     await b.wrapper.get('[data-testid="goal-form"]').trigger('submit');
     await settle();
-    expect(plain.writes[0]?.body).toMatchObject({ icon: null, color: null });
+    expect(plain.writes[0]?.body).toEqual({ icon: '🚗', color: 'teal' });
     b.wrapper.unmount();
   });
 

@@ -1,0 +1,580 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
+import type { Component } from 'vue';
+import { leaks } from '@magermoney/ui/test/leaks';
+import ru from '../src/locales/ru.json';
+import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
+import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
+import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
+import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
+import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
+import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
+import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { pickCurrency } from './fixtures/currency-picker.js';
+import { amountsSwitch, wholePage } from './fixtures/hidden-amounts.js';
+import { sourceDto } from './fixtures/income.js';
+import { acc, apiOf, json, mountAt, type Fetch } from './fixtures/income-mount.js';
+
+/**
+ * A form stands open over a record that goes on changing: the list came from
+ * the cache and the server's answer is on its way, or somebody wrote to it from
+ * another device. What the person did not touch follows the record and is never
+ * sent; what they touched is theirs. Asked of all six forms at once.
+ */
+
+vi.mock('@magermoney/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magermoney/ui')>();
+  const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
+  return { ...actual, useToast: () => ({ toast }) };
+});
+
+const ID = '11111111-1111-4111-8111-111111111111';
+const HOME = '22222222-2222-4222-8222-222222222222';
+const DACHA = '33333333-3333-4333-8333-333333333333';
+const category = (id: string, name: string) => ({
+  id,
+  name,
+  icon: null,
+  color: null,
+  sortOrder: 0,
+  archivedAt: null,
+});
+const thing = { id: ID, icon: null, color: null, archivedAt: null, currency: 'USD' };
+
+type Kind = 'text' | 'select' | 'switch' | 'currency';
+interface Field {
+  testId: string;
+  kind: Kind;
+  /** The key of the request. */
+  key: string;
+  /** What the record has after it changed elsewhere, and how the field shows it. */
+  elsewhere: unknown;
+  shows: string;
+  /** What the person makes of it, and how that is sent. */
+  mine: string;
+  sent: unknown;
+}
+interface Form {
+  thing: string;
+  screen: Component;
+  list: string;
+  edit: string;
+  row: Record<string, unknown> & { name: string };
+  name: string;
+  fields: Field[];
+  /** Fields that are one answer: a touch of the first keeps and sends them all. */
+  linked: { touch: string; keeps: Record<string, unknown> }[];
+}
+
+const text = (
+  testId: string,
+  key: string,
+  [elsewhere, shows]: [unknown, string],
+  [mine, sent]: [string, unknown],
+): Field => ({ testId, kind: 'text', key, elsewhere, shows, mine, sent });
+const amount = (testId: string, key: string) => text(testId, key, ['250', '250'], ['120', '120']);
+const date = (testId: string, key: string, elsewhere: string, mine: string) =>
+  text(testId, key, [elsewhere, elsewhere], [mine, mine]);
+const currency = (testId: string): Field => ({
+  testId,
+  kind: 'currency',
+  key: 'currency',
+  elsewhere: 'EUR',
+  shows: 'EUR',
+  mine: 'RUB',
+  sent: 'RUB',
+});
+const flag = (testId: string, key: string): Field => ({
+  testId,
+  kind: 'switch',
+  key,
+  elsewhere: true,
+  shows: 'true',
+  mine: 'true',
+  sent: true,
+});
+
+const FORMS: Form[] = [
+  {
+    thing: 'an account',
+    screen: AccountFormPage,
+    list: '/accounts',
+    edit: `/accounts/${ID}/edit`,
+    row: {
+      ...acc(ID, 'USD', {
+        isSpending: false,
+        balance: null,
+        balanceRecordedAt: null,
+        kind: 'card',
+        cardType: 'debit',
+        cardNetwork: 'Visa',
+        cardLast4: '1111',
+        note: 'Старая',
+      }),
+      name: 'Счёт',
+    },
+    name: 'form-name',
+    fields: [
+      text('form-bank', 'bank', ['Другой', 'Другой'], ['Мой банк', 'Мой банк']),
+      currency('form-currency'),
+      flag('form-spending', 'isSpending'),
+      text('form-card-last4', 'cardLast4', ['2222', '2222'], ['3333', '3333']),
+      text('form-note', 'note', ['Новая', 'Новая'], ['Моя', 'Моя']),
+    ],
+    linked: [
+      {
+        touch: 'form-card-last4',
+        keeps: { kind: 'card', cardType: 'debit', cardNetwork: 'Visa', cardLast4: '3333' },
+      },
+    ],
+  },
+  {
+    thing: 'an income source',
+    screen: IncomeSourceFormPage,
+    list: '/income-sources',
+    edit: `/plan/income/${ID}/edit`,
+    row: {
+      ...sourceDto,
+      id: ID,
+      name: 'Работа',
+      grossAmount: '100',
+      currency: 'USD',
+      isPrimary: false,
+      activeFrom: '2026-01-01',
+      activeTo: '2027-02-28',
+    },
+    name: 'source-name',
+    fields: [
+      amount('source-gross', 'grossAmount'),
+      currency('source-currency'),
+      text('source-tax', 'taxRate', ['0.2', '20'], ['7', '0.07']),
+      flag('source-primary', 'isPrimary'),
+      date('source-active-from', 'activeFrom', '2026-03-03', '2026-04-04'),
+      date('source-active-to', 'activeTo', '2028-03-03', '2028-04-04'),
+    ],
+    linked: [
+      { touch: 'source-gross', keeps: { grossAmount: '120', currency: 'USD' } },
+      { touch: 'source-currency', keeps: { grossAmount: '100', currency: 'RUB' } },
+      {
+        touch: 'source-active-to',
+        keeps: { activeFrom: '2026-01-01', activeTo: '2028-04-04' },
+      },
+    ],
+  },
+  {
+    thing: 'an expense',
+    screen: ExpenseFormPage,
+    list: '/expenses',
+    edit: `/plan/expenses/${ID}/edit`,
+    row: {
+      id: ID,
+      categoryId: HOME,
+      name: 'Аренда',
+      amount: '100',
+      currency: 'USD',
+      period: 'yearly',
+      billingDay: 5,
+      billingMonth: 3,
+      isEssential: false,
+      activeFrom: '2026-01-01',
+      activeTo: '2027-02-28',
+    },
+    name: 'expense-name',
+    fields: [
+      amount('expense-amount', 'amount'),
+      currency('expense-currency'),
+      {
+        ...text('expense-category', 'categoryId', [DACHA, 'Дача'], ['Дача', DACHA]),
+      },
+      {
+        testId: 'expense-billing-month',
+        kind: 'select',
+        key: 'billingMonth',
+        elsewhere: 7,
+        shows: '7',
+        mine: '9',
+        sent: 9,
+      },
+      flag('expense-essential', 'isEssential'),
+      date('expense-active-from', 'activeFrom', '2026-03-03', '2026-04-04'),
+      date('expense-active-to', 'activeTo', '2028-03-03', '2028-04-04'),
+    ],
+    linked: [
+      { touch: 'expense-amount', keeps: { amount: '120', currency: 'USD' } },
+      { touch: 'expense-currency', keeps: { amount: '100', currency: 'RUB' } },
+      {
+        touch: 'expense-billing-month',
+        keeps: { period: 'yearly', billingDay: 5, billingMonth: 9 },
+      },
+      {
+        touch: 'expense-active-to',
+        keeps: { activeFrom: '2026-01-01', activeTo: '2028-04-04' },
+      },
+    ],
+  },
+  {
+    thing: 'a budget',
+    screen: BudgetFormPage,
+    list: '/budgets',
+    edit: `/plan/budgets/${ID}/edit`,
+    row: {
+      id: ID,
+      name: 'Еда',
+      icon: null,
+      monthlyLimit: '100',
+      currency: 'USD',
+      activeFrom: '2026-01-01',
+      activeTo: '2027-02-28',
+    },
+    name: 'budget-name',
+    fields: [
+      amount('budget-limit', 'monthlyLimit'),
+      currency('budget-currency'),
+      date('budget-active-from', 'activeFrom', '2026-03-03', '2026-04-04'),
+      date('budget-active-to', 'activeTo', '2028-03-03', '2028-04-04'),
+    ],
+    linked: [
+      { touch: 'budget-limit', keeps: { monthlyLimit: '120', currency: 'USD' } },
+      { touch: 'budget-currency', keeps: { monthlyLimit: '100', currency: 'RUB' } },
+      {
+        touch: 'budget-active-to',
+        keeps: { activeFrom: '2026-01-01', activeTo: '2028-04-04' },
+      },
+    ],
+  },
+  {
+    thing: 'a goal',
+    screen: GoalFormPage,
+    list: '/goals',
+    edit: `/goals/${ID}/edit`,
+    row: {
+      ...thing,
+      name: 'Машина',
+      targetAmount: '100',
+      targetDate: '2027-02-28',
+      achievedAt: null,
+      sortOrder: 0,
+    },
+    name: 'goal-name',
+    fields: [
+      amount('goal-target', 'targetAmount'),
+      currency('goal-currency'),
+      date('goal-date', 'targetDate', '2028-03-03', '2028-04-04'),
+    ],
+    linked: [
+      { touch: 'goal-target', keeps: { targetAmount: '120', currency: 'USD' } },
+      { touch: 'goal-currency', keeps: { targetAmount: '100', currency: 'RUB' } },
+    ],
+  },
+  {
+    thing: 'an asset',
+    screen: AssetFormPage,
+    list: '/assets',
+    edit: `/assets/${ID}/edit`,
+    row: {
+      ...thing,
+      name: 'Часы',
+      countsInTotal: false,
+      acquiredOn: '2025-02-28',
+      purchasePrice: '100',
+      value: null,
+      valuedOn: null,
+    },
+    name: 'asset-name',
+    fields: [
+      amount('asset-price', 'purchasePrice'),
+      currency('asset-currency'),
+      flag('asset-counts', 'countsInTotal'),
+      date('asset-acquired', 'acquiredOn', '2025-03-03', '2025-04-04'),
+    ],
+    linked: [
+      { touch: 'asset-price', keeps: { purchasePrice: '120', currency: 'USD' } },
+      { touch: 'asset-currency', keeps: { purchasePrice: '100', currency: 'RUB' } },
+    ],
+  },
+];
+
+const page = () => new DOMWrapper(document.body);
+const has = (id: string) => page().find(`[data-testid="${id}"]`).exists();
+const at = (id: string) => page().get(`[data-testid="${id}"]`);
+const control = (id: string) => at(id).get('input, textarea, select');
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await flushPromises();
+};
+/** What a field says, whatever it is made of. */
+function shown({ testId, kind }: Field): string {
+  if (kind === 'currency') return at(testId).get('[data-testid="currency-value"]').text();
+  if (kind === 'switch') return String(toggle(testId).attributes('aria-checked'));
+  return (control(testId).element as HTMLInputElement).value;
+}
+const toggle = (id: string) => {
+  const row = at(id);
+  return row.attributes('role') === 'switch' ? row : row.get('[role="switch"]');
+};
+async function write({ testId, kind }: Field, value: string) {
+  if (kind === 'currency') await pickCurrency(at(testId).element, value);
+  else if (kind === 'switch') await toggle(testId).trigger('click');
+  else await control(testId).setValue(value);
+  await settle();
+}
+const rename = (form: Form, name: string) => control(form.name).setValue(name);
+const nameOf = (form: Form) => (control(form.name).element as HTMLInputElement).value;
+const fieldOf = (form: Form, testId: string) => form.fields.find((f) => f.testId === testId)!;
+const changedElsewhere = (form: Form) => ({
+  name: 'С другого устройства',
+  ...Object.fromEntries(form.fields.map((f) => [f.key, f.elsewhere])),
+});
+const refused = () => json({ error: { code: 'internal', message: '' } }, 500);
+
+let mounted: VueWrapper | undefined;
+interface Setup {
+  answer?: (body: Record<string, unknown>) => Response | Promise<Response>;
+  /** What is in the cache when the form opens; without it, the list as the server has it. */
+  cached?: Record<string, unknown>;
+  /** The list no longer answers after the first write. */
+  unreadable?: boolean;
+}
+async function open(form: Form, { answer, cached, unreadable = false }: Setup = {}) {
+  let row: Record<string, unknown> | undefined = form.row;
+  const writes: Record<string, unknown>[] = [];
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  if (cached) client.setQueryData([form.list.slice(1)], [cached]);
+  const routes = apiOf((path, init) => {
+    if (init?.method && init.method !== 'GET') return undefined;
+    if (path.split('?')[0] === form.list)
+      return unreadable && writes.length > 0 ? refused() : json(row ? [row] : []);
+    if (path.startsWith('/expense-categories'))
+      return json([category(HOME, 'Жильё'), category(DACHA, 'Дача')]);
+    return undefined;
+  });
+  const fetch: Fetch = async (path, init) => {
+    if (!init?.method || init.method === 'GET') return routes(path, init);
+    const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+    writes.push(body);
+    const answered = await answer?.(body);
+    if (answered) return answered;
+    row = { ...row, ...body };
+    return json({ ...row, id: ID });
+  };
+  /** The form as it opens on what is in the cache by now. */
+  const mountForm = async () => {
+    mounted?.unmount();
+    const { wrapper, router } = await mountAt(form.screen, form.edit, fetch, {}, false, client);
+    mounted = wrapper;
+    await settle();
+    return router;
+  };
+  const router = await mountForm();
+  /** The record as the server has it now, and the list read again. */
+  const elsewhere = async (over: Record<string, unknown> | undefined) => {
+    row = over === undefined ? undefined : { ...row, ...over };
+    await client.invalidateQueries();
+    await settle();
+  };
+  const submit = async () => {
+    await page().get('form').trigger('submit');
+    await settle();
+  };
+  return { router, writes, elsewhere, submit, reopen: mountForm };
+}
+
+beforeEach(() => resetDisplayCurrency());
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+  amountsSwitch();
+  document.body.innerHTML = '';
+});
+
+describe.each(FORMS)('$thing that changes elsewhere while its form is open', (form) => {
+  it('is followed by every field nobody touched, and none of them is sent', async () => {
+    const { elsewhere, submit, writes } = await open(form);
+    await rename(form, 'Моё');
+    await elsewhere(changedElsewhere(form));
+
+    expect(nameOf(form)).toBe('Моё');
+    for (const field of form.fields)
+      expect([field.testId, shown(field)]).toEqual([field.testId, field.shows]);
+    await submit();
+    expect(writes).toEqual([{ name: 'Моё' }]);
+  });
+
+  it('is not put back to what it was by a save that comes before the news', async () => {
+    const { submit, writes } = await open(form);
+    await rename(form, 'Моё');
+    await submit();
+    expect(writes).toEqual([{ name: 'Моё' }]);
+  });
+
+  it.each(form.fields)('leaves $testId alone once it was touched, and sends it', async (field) => {
+    const { elsewhere, submit, writes } = await open(form);
+    await write(field, field.mine);
+    await elsewhere(changedElsewhere(form));
+    expect(shown(field)).toBe(field.mine);
+    expect(nameOf(form)).toBe('С другого устройства');
+    await submit();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ [field.key]: field.sent });
+    expect(writes[0]).not.toHaveProperty('name');
+  });
+
+  it.each(form.fields)(
+    'knows $testId was touched even if it was put back by hand',
+    async (field) => {
+      const { elsewhere, submit, writes } = await open(form);
+      const before = shown(field);
+      await write(field, field.mine);
+      await write(field, before);
+      expect(shown(field)).toBe(before);
+      await elsewhere(changedElsewhere(form));
+      expect(shown(field)).toBe(before);
+      await submit();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toHaveProperty(field.key);
+      expect(writes[0]![field.key]).not.toEqual(field.elsewhere);
+    },
+  );
+
+  it.each(form.linked)(
+    'keeps what belongs together with $touch as it was seen',
+    async ({ touch, keeps }) => {
+      const { elsewhere, submit, writes } = await open(form);
+      const field = fieldOf(form, touch);
+      await write(field, field.mine);
+      await elsewhere(changedElsewhere(form));
+      await submit();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatchObject(keeps);
+    },
+  );
+
+  it('does not move under a save in flight, nor after it is refused', async () => {
+    let refuse!: () => void;
+    const { elsewhere, submit, writes } = await open(form, {
+      answer: () => new Promise((resolve) => (refuse = () => resolve(refused()))),
+    });
+    const before = form.fields.map(shown);
+    await rename(form, 'Моё');
+    await submit();
+    await elsewhere(changedElsewhere(form));
+    expect(form.fields.map(shown)).toEqual(before);
+    expect(nameOf(form)).toBe('Моё');
+
+    refuse();
+    await settle();
+    expect(page().find('form [role="alert"]').exists()).toBe(true);
+    expect(form.fields.map(shown)).toEqual(before);
+    expect(nameOf(form)).toBe('Моё');
+
+    void submit();
+    await settle();
+    expect(writes).toEqual([{ name: 'Моё' }, { name: 'Моё' }]);
+    refuse();
+    await settle();
+  });
+
+  it('sends nothing when nothing was touched, and still leaves the form', async () => {
+    const { router, submit, writes } = await open(form);
+    await submit();
+    expect(writes).toEqual([]);
+    expect(router.currentRoute.value.path).not.toBe(form.edit);
+  });
+
+  it('asks about leaving only over what is not on the record already', async () => {
+    const { elsewhere, router } = await open(form);
+    await rename(form, 'Моё');
+    await elsewhere({ name: 'Моё' });
+    await router.push('/settings');
+    expect(router.currentRoute.value.path).toBe('/settings');
+  });
+
+  it('is followed in silence while amounts are hidden', async () => {
+    const hidden = amountsSwitch();
+    const { elsewhere } = await open(form);
+    hidden.value = true;
+    await settle();
+    const amounts = Object.fromEntries(
+      form.fields.filter((f) => f.shows === '250').map((f) => [f.key, '7654321']),
+    );
+    const before = wholePage();
+    await elsewhere({ ...amounts, ...(form.list === '/accounts' ? { note: '7654321' } : {}) });
+    expect(leaks(document, ['7654321'])).toEqual([]);
+    expect(wholePage()).toBe(before);
+    hidden.value = false;
+    await settle();
+    expect(leaks(document, ['7654321'])).not.toEqual([]);
+  });
+
+  it('keeps what was typed when it is deleted, says so and cannot be saved', async () => {
+    const { elsewhere, router, submit, writes } = await open(form);
+    await rename(form, 'Моё');
+    await elsewhere(undefined);
+    expect(nameOf(form)).toBe('Моё');
+    expect(page().text()).toContain(ru.form.gone);
+    expect(at('form-submit').attributes('disabled')).toBeDefined();
+    expect(has('budget-delete') || has('expense-delete')).toBe(false);
+    await submit();
+    expect(writes).toEqual([]);
+    void router.push('/settings');
+    await settle();
+    expect(has('form-leave')).toBe(true);
+  });
+
+  it('gives way to «not found» when it is deleted and nothing was typed', async () => {
+    const { elsewhere } = await open(form);
+    await elsewhere(undefined);
+    expect(page().find('form').exists()).toBe(false);
+  });
+});
+
+/* One device is enough: the answer to the last save came, the list after it did not. */
+describe.each(FORMS)('$thing whose list could not be read again after a save', (form) => {
+  it('opens its form on what was saved', async () => {
+    const field = form.fields[0]!;
+    const { submit, reopen, writes } = await open(form, { unreadable: true });
+    await write(field, field.mine);
+    await submit();
+    expect(writes).toHaveLength(1);
+    await reopen();
+    expect(shown(field)).toBe(field.mine);
+    await rename(form, 'Моё');
+    await submit();
+    expect(writes[1]).toEqual({ name: 'Моё' });
+  });
+});
+
+describe.each(FORMS)('$thing opened from an old list in the cache', (form) => {
+  it('shows what the server has once it answers', async () => {
+    await open(form, { cached: { ...form.row, ...changedElsewhere(form) } });
+    for (const field of form.fields)
+      expect([field.testId, shown(field)]).not.toEqual([field.testId, field.shows]);
+  });
+});
+
+describe('an account whose currency is settled elsewhere', () => {
+  const form = FORMS[0]!;
+  it('goes back to the currency it has, and does not send the one picked', async () => {
+    const { elsewhere, submit, writes } = await open(form);
+    const field = fieldOf(form, 'form-currency');
+    await write(field, 'RUB');
+    await rename(form, 'Моё');
+    await elsewhere({ balance: '5', balanceRecordedAt: '2026-09-01T00:00:00.000Z' });
+    expect(shown(field)).toBe('USD');
+    await submit();
+    expect(writes).toEqual([{ name: 'Моё' }]);
+  });
+});
+
+describe.each(FORMS.filter((f) => ['/goals', '/assets'].includes(f.list)))(
+  '$thing archived elsewhere',
+  (form) => {
+    it('is as good as deleted: nothing shows it again', async () => {
+      const { elsewhere } = await open(form);
+      await elsewhere({ archivedAt: '2026-09-01T00:00:00.000Z' });
+      expect(page().find('form').exists()).toBe(false);
+    });
+  },
+);

@@ -7,7 +7,7 @@
  * What the goal holds is not here, and cannot be: it is the accounts linked to
  * it, which are chosen on the goal's own screen once it exists (ADR 0003).
  */
-import { computed, ref, shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { FieldPair, InputRow, MoneyRow, useToast, type AmountLocale } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
@@ -32,17 +32,20 @@ const {
   state,
   retry,
   retrying,
-} = useEdited(GOALS_KEY, (id) => dtos.value.find((g) => g.id === id));
+} = useEdited(GOALS_KEY, (id) => dtos.value.find((g) => g.id === id && g.archivedAt === null));
 
-const draft = useDraft({
-  name: '',
-  icon: null as string | null,
-  color: null as MarkColor | null,
-  targetAmount: '',
-  currency: '',
-  targetDate: '',
-});
-const { form } = draft;
+const draft = useDraft(
+  {
+    name: '',
+    icon: null as string | null,
+    color: null as MarkColor | null,
+    targetAmount: '',
+    currency: '',
+    targetDate: '',
+  },
+  [['targetAmount', 'currency']],
+);
+const { form, invalid } = draft;
 draft.fillFrom(
   () => existing.value,
   (g) => ({
@@ -65,21 +68,19 @@ function pickCurrency(code: string) {
 }
 const currencies = useCurrencies();
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
-const targetInvalid = ref(false);
-const dateUnfinished = ref(false);
 
 const isPending = computed(() => creating.value || updating.value);
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('goals.form.nameRequired') : undefined),
   target: () => {
-    if (targetInvalid.value) return t('money.checkAmount', { scale: scale.value });
+    if (invalid.targetAmount) return t('money.checkAmount', { scale: scale.value });
     return form.targetAmount !== '' && new Decimal(form.targetAmount).gt(0)
       ? undefined
       : t('goals.form.targetPositive');
   },
   /* Only before the currency list has arrived: there is nothing to send yet. */
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
-  date: () => (dateUnfinished.value ? t('form.dateUnfinished') : undefined),
+  date: () => (invalid.targetDate ? t('form.dateUnfinished') : undefined),
 });
 
 /** Why the server refused the last save. */
@@ -87,23 +88,21 @@ const failure = shallowRef<unknown>();
 async function submit() {
   failure.value = undefined;
   if (!check()) return;
-  const targetAmount = form.targetAmount;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
     color: form.color,
+    targetAmount: form.targetAmount,
     currency: form.currency,
     targetDate: form.targetDate === '' ? null : form.targetDate,
   };
   try {
-    const saved = editingId.value
-      ? await update(editingId.value, {
-          ...input,
-          ...(targetAmount === existing.value?.targetAmount ? {} : { targetAmount }),
-        })
-      : await create({ ...input, targetAmount });
-    toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
-    await draft.leave({ name: 'goal', params: { id: saved.id } });
+    const id = editingId.value;
+    const saved = id
+      ? await draft.sendTouched(input, (touched) => update(id, touched))
+      : await draft.send(() => create(input));
+    toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
+    await draft.leave({ name: 'goal', params: { id: saved?.id ?? id } });
   } catch (e) {
     failure.value = e;
   }
@@ -156,7 +155,7 @@ async function submit() {
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.target"
           data-testid="goal-target"
-          @invalid-change="targetInvalid = $event"
+          @invalid-change="invalid.targetAmount = $event"
         />
         <AppCurrencySelect
           variant="pair"
@@ -175,7 +174,7 @@ async function submit() {
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.date"
         data-testid="goal-date"
-        @invalid-change="dateUnfinished = $event"
+        @invalid-change="invalid.targetDate = $event"
       />
     </FormSection>
   </EntityForm>

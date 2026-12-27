@@ -40,8 +40,8 @@ const {
   retry,
   retrying,
 } = useEdited(EXPENSES_KEY, (id) => dtos.value.find((e) => e.id === id));
-const expense = useExpenseForm(() => existing.value);
-const { form, errors, scale, amountLocale, amountInvalid, busy: saving } = expense;
+const expense = useExpenseForm({ id: editingId, record: existing });
+const { form, invalid, errors, scale, amountLocale, busy: saving } = expense;
 const { update, isPending: ending } = useUpdateExpense();
 const { remove, isPending: removing } = useDeleteExpense();
 /* Only a save turns the button; anything under way holds them all. */
@@ -66,10 +66,18 @@ function endToday() {
   void run(() => update(editingId.value!, { activeTo: todayIso() }));
 }
 const confirmDelete = ref(false);
+/** Deleted from here: the screen is on its way out and does not say «not found» first. */
+const deleted = ref(false);
 /* Asked again at the answer: amounts may have been hidden while the question stood open. */
 function del() {
   if (!revealFirst()) return;
-  void run(() => remove(editingId.value!));
+  void run(async () => {
+    deleted.value = true;
+    await remove(editingId.value!).catch((e: unknown) => {
+      deleted.value = false;
+      throw e;
+    });
+  });
 }
 </script>
 
@@ -80,7 +88,7 @@ function del() {
     :draft="expense.draft"
     :busy="saving"
     :error="failure ? t(errorKeyFor(failure, 'expenses.form.saveFailed')) : undefined"
-    :state="state"
+    :state="deleted ? 'ready' : state"
     :retrying="retrying"
     :problem="t('expenses.error.title')"
     :missing="t('expenses.form.notFound')"
@@ -108,7 +116,7 @@ function del() {
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.amount"
           data-testid="expense-amount"
-          @invalid-change="amountInvalid = $event"
+          @invalid-change="invalid.amount = $event"
         />
         <AppCurrencySelect
           variant="pair"

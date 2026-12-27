@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto, CreateAccountInput, UpdateAccountInput } from '@magermoney/contracts';
+import { dropFromList, putInList } from '@/shared/api/answered';
 import { intentKey } from '@/shared/api/idempotency';
 import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
 import { refreshed } from '@/shared/api/refreshed';
@@ -12,9 +13,6 @@ import {
   type UpdateAccountVars,
 } from './mutation-defaults';
 
-const replaceIn = (list: AccountDto[] | undefined, dto: AccountDto) =>
-  (list ?? []).map((a) => (a.id === dto.id ? dto : a));
-
 export function useCreateAccount() {
   const api = accountsApi(useApi());
   const qc = useQueryClient();
@@ -26,8 +24,7 @@ export function useCreateAccount() {
       input: CreateAccountInput;
       idempotencyKey: string;
     }) => api.create(input, idempotencyKey),
-    onSuccess: (dto) =>
-      qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) => [...(list ?? []), dto]),
+    onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account),
     onSettled: () => refreshed(qc, ACCOUNTS_KEY),
   });
   const intent = intentKey();
@@ -64,7 +61,7 @@ export function useArchiveAccount() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) => api.archive(id, archived),
-    onSuccess: (dto) => qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) => replaceIn(list, dto)),
+    onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account),
     onSettled: () => refreshed(qc, ACCOUNTS_KEY),
   });
   return {
@@ -78,10 +75,7 @@ export function useDeleteAccount() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: api.remove,
-    onSuccess: (_v, id) =>
-      qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
-        (list ?? []).filter((a) => a.id !== id),
-      ),
+    onSuccess: (_answer, id) => dropFromList(qc, ACCOUNTS_KEY, id),
     onSettled: () => refreshed(qc, ACCOUNTS_KEY),
   });
   return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };

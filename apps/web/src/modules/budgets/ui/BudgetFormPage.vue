@@ -11,7 +11,7 @@
  * Leaving a half-filled wizard asks first, by the same `LeaveGuard` that is in
  * every form.
  */
-import { computed, reactive, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Decimal } from '@magermoney/domain';
 import {
@@ -60,20 +60,28 @@ const {
   retrying,
 } = useEdited(BUDGETS_KEY, (id) => dtos.value.find((b) => b.id === id));
 const confirmDelete = ref(false);
+/** Deleted from here: the screen is on its way out and does not say «not found» first. */
+const deleted = ref(false);
 
 /* The wizard says when it is carrying something; until it does, leaving is free. */
 const dirty = ref(false);
 /** Set while the wizard's own «done» is navigating, so its exit is not questioned. */
 const finished = ref(false);
 
-const draft = useDraft({
-  name: '',
-  monthlyLimit: '',
-  currency: 'EUR',
-  activeFrom: todayIso() as string,
-  activeTo: '',
-});
-const { form } = draft;
+const draft = useDraft(
+  {
+    name: '',
+    monthlyLimit: '',
+    currency: 'EUR',
+    activeFrom: todayIso() as string,
+    activeTo: '',
+  },
+  [
+    ['monthlyLimit', 'currency'],
+    ['activeFrom', 'activeTo'],
+  ],
+);
+const { form, invalid } = draft;
 draft.fillFrom(
   () => existing.value,
   (b) => ({
@@ -87,22 +95,20 @@ draft.fillFrom(
 
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
 const amountLocale = computed(() => locale.value as AmountLocale);
-const limitInvalid = ref(false);
-const unfinished = reactive({ from: false, to: false });
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('budgets.form.nameRequired') : undefined),
   limit: () => {
-    if (limitInvalid.value) return t('money.checkAmount', { scale: scale.value });
+    if (invalid.monthlyLimit) return t('money.checkAmount', { scale: scale.value });
     return form.monthlyLimit !== '' && new Decimal(form.monthlyLimit).greaterThan(0)
       ? undefined
       : t('budgets.form.limitRequired');
   },
   activeFrom: () => {
-    if (unfinished.from) return t('form.dateUnfinished');
+    if (invalid.activeFrom) return t('form.dateUnfinished');
     return form.activeFrom === '' ? t('form.dateRequired') : undefined;
   },
   activeTo: () => {
-    if (unfinished.to) return t('form.dateUnfinished');
+    if (invalid.activeTo) return t('form.dateUnfinished');
     return form.activeTo !== '' && form.activeTo < form.activeFrom
       ? t('errors.activePeriodInvalid')
       : undefined;
@@ -133,15 +139,16 @@ async function submit() {
   if (busy.value || !check()) return;
   saving.value = true;
   await run(() =>
-    update(editingId.value!, {
-      name: form.name.trim(),
-      ...(form.monthlyLimit === existing.value?.monthlyLimit
-        ? {}
-        : { monthlyLimit: form.monthlyLimit }),
-      currency: form.currency,
-      activeFrom: form.activeFrom,
-      activeTo: form.activeTo || null,
-    }),
+    draft.sendTouched(
+      {
+        name: form.name.trim(),
+        monthlyLimit: form.monthlyLimit,
+        currency: form.currency,
+        activeFrom: form.activeFrom,
+        activeTo: form.activeTo || null,
+      },
+      (touched) => update(editingId.value!, touched),
+    ),
   );
   saving.value = false;
 }
@@ -152,7 +159,13 @@ function endToday() {
 /* Asked again at the answer: amounts may have been hidden while the question stood open. */
 function del() {
   if (!revealFirst()) return;
-  void run(() => remove(editingId.value!));
+  void run(async () => {
+    deleted.value = true;
+    await remove(editingId.value!).catch((e: unknown) => {
+      deleted.value = false;
+      throw e;
+    });
+  });
 }
 </script>
 
@@ -173,7 +186,7 @@ function del() {
       :draft="draft"
       :busy="saving"
       :error="failure ? t(errorKeyFor(failure, 'budgets.form.saveFailed')) : undefined"
-      :state="state"
+      :state="deleted ? 'ready' : state"
       :retrying="retrying"
       :problem="t('budgets.error.title')"
       :missing="t('budgets.form.notFound')"
@@ -201,7 +214,7 @@ function del() {
             :invalid-text="t('money.checkAmount', { scale })"
             :error="errors.limit"
             data-testid="budget-limit"
-            @invalid-change="limitInvalid = $event"
+            @invalid-change="invalid.monthlyLimit = $event"
           />
           <AppCurrencySelect
             v-model="form.currency"
@@ -219,7 +232,7 @@ function del() {
           :invalid-text="t('form.dateUnfinished')"
           :error="errors.activeFrom"
           data-testid="budget-active-from"
-          @invalid-change="unfinished.from = $event"
+          @invalid-change="invalid.activeFrom = $event"
         />
         <InputRow
           v-model="form.activeTo"
@@ -230,7 +243,7 @@ function del() {
           :invalid-text="t('form.dateUnfinished')"
           :error="errors.activeTo"
           data-testid="budget-active-to"
-          @invalid-change="unfinished.to = $event"
+          @invalid-change="invalid.activeTo = $event"
         />
       </FormSection>
 

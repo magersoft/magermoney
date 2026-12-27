@@ -1,68 +1,179 @@
-import { computed, reactive, ref, watch, type ComputedRef } from 'vue';
+import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue';
 import { useRouter, type RouteLocationRaw } from 'vue-router';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 /**
- * What a form is holding, and what it opened with. The difference between the
- * two is what the person wrote, and it is theirs: nothing that arrives later —
- * a refetch, the rollback of a refused save, a slow list — writes over it.
+ * What a form is holding: the record it is open on, with what the person wrote
+ * over it. A field nobody touched follows the record, which goes on changing
+ * under the form: the list came from the cache and the answer is on its way, or
+ * somebody saved from another device. A field that was touched is the person's,
+ * and nothing that arrives later writes over it.
  *
- *   const draft = useDraft({ name: '', currency: '' });
+ *   const draft = useDraft({ name: '', amount: '', currency: '' }, [['amount', 'currency']]);
  *   const { form } = draft;
- *   draft.fillFrom(record, (r) => ({ name: r.name, currency: r.currency }));
+ *   draft.fillFrom(record, (r) => ({ name: r.name, amount: r.amount, currency: r.currency }));
+ *
+ * Touched is what a person did, not how the values compare: `form` is written by
+ * the fields alone, so every write to it is a touch, the one that puts the old
+ * value back as well. What the app writes goes through `put` and `fillFrom`.
+ *
+ * `linked` names the fields that are one answer in several boxes. A touch of one
+ * keeps them all and sends them all, as they stood in front of the person: an
+ * amount never ends up in a currency it was not seen in.
  *
  * `EntityForm` takes the draft and asks before it is left behind; a save that
  * went through leaves by `leave`, which does not ask.
  */
-export function useDraft<T extends object>(blank: T) {
+export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[][] = []) {
+  type Field = keyof T;
   const router = useRouter();
-  const form = reactive(copy(blank)) as T;
-  const opened = reactive(copy(blank)) as T;
+  const state = reactive(copy(blank)) as T;
+  /** The record as it is now, under what is written over it. */
+  const under = reactive(copy(blank)) as T;
+  const theirs = reactive(new Set<Field>()) as Set<Field>;
+  const unread = reactive({}) as Partial<Record<Field, boolean>>;
   const saved = ref(false);
+  const sending = ref(false);
+  /** From the first save on: a rollback or a late answer must not change what the refusal is about. */
+  let held = false;
 
-  /** What the app writes into the form: a record, a default. Not the person's, so nothing to lose. */
+  const together = (field: Field) => linked.find((fields) => fields.includes(field)) ?? [field];
+  const touch = (field: Field) => together(field).forEach((f) => theirs.add(f));
+  const touched = (field: Field): boolean => theirs.has(field);
+
+  const form = new Proxy(state, {
+    set(target, field, value) {
+      touch(field as Field);
+      return Reflect.set(target, field, value);
+    },
+  });
+  /**
+   * What is typed and cannot be read, by its field: «abc» for an amount, a date
+   * with no year. It never reaches `form`, but it is the person's all the same.
+   */
+  const invalid = new Proxy(unread, {
+    set(target, field, value) {
+      if (value) touch(field as Field);
+      return Reflect.set(target, field, value);
+    },
+  });
+
+  /** What the app writes into the form itself: a default. Not the person's, so nothing to lose. */
   function put(values: Partial<T>): void {
-    Object.assign(form, copy(values));
-    Object.assign(opened, copy(values));
+    if (held) return;
+    Object.assign(state, copy(values));
+    Object.assign(under, copy(values));
   }
 
-  /**
-   * Fills the form from the record it is open on, once for each record. The
-   * record goes on changing under it: an optimistic save writes to it and a
-   * refusal takes that back, and then the form must still hold what the person
-   * wrote, because that is what they will send again.
-   */
-  function fillFrom<R extends { id: string }>(
-    record: () => R | undefined,
-    values: (record: R) => Partial<T>,
-  ): void {
-    let filled: string | undefined;
+  /** The person's value of this field is no longer an answer: back to the record's. */
+  function release(field: Field): void {
+    for (const f of together(field)) {
+      theirs.delete(f);
+      state[f] = copy(under[f]);
+    }
+  }
+
+  /** Keeps the fields nobody touched as this says, for as long as the form is open. */
+  function follow(values: () => Partial<T> | undefined): void {
     watch(
-      record,
-      (found) => {
-        if (!found || found.id === filled) return;
-        filled = found.id;
-        put(values(found));
+      values,
+      (now) => {
+        if (!now || held) return;
+        Object.assign(under, copy(now));
+        for (const field of Object.keys(now) as Field[])
+          if (!touched(field)) state[field] = copy(under[field]);
       },
       { immediate: true },
     );
   }
 
-  /** Something here is the person's and has not been saved. */
+  function startOver(): void {
+    held = false;
+    theirs.clear();
+    for (const field of Object.keys(unread) as Field[]) delete unread[field];
+  }
+
+  /** Follows the record the form is open on. Another record starts the form over. */
+  function fillFrom<R extends { id: string }>(
+    record: () => R | undefined,
+    values: (record: R) => Partial<T>,
+  ): void {
+    let open: string | undefined;
+    follow(() => {
+      const found = record();
+      if (!found) return undefined;
+      if (open !== undefined && open !== found.id) startOver();
+      open = found.id;
+      return values(found);
+    });
+  }
+
+  /** Something here is the person's and is not on the record. */
   const unsaved: ComputedRef<boolean> = computed(
-    () => !saved.value && JSON.stringify(form) !== JSON.stringify(opened),
+    () =>
+      !saved.value &&
+      (Object.values(unread).includes(true) || JSON.stringify(state) !== JSON.stringify(under)),
   );
 
-  /** Whether this field is not as it was opened. */
-  const changed = (field: keyof T): boolean =>
-    JSON.stringify(form[field]) !== JSON.stringify(opened[field]);
+  /** Whether this field is not as the record has it. */
+  const changed = (field: Field): boolean =>
+    JSON.stringify(state[field]) !== JSON.stringify(under[field]);
+
+  /** Every save goes through here: while it is on its way nothing in the form moves. */
+  async function send<R>(write: () => Promise<R>): Promise<R> {
+    held = true;
+    sending.value = true;
+    try {
+      return await write();
+    } finally {
+      sending.value = false;
+    }
+  }
+
+  /**
+   * Saves a change of the record: `input` is all of it, by the names of the
+   * fields, and only what was touched is written. Nothing touched, nothing to write.
+   */
+  async function sendTouched<I extends { [K in Field]?: unknown }, R>(
+    input: I,
+    write: (touched: Partial<I>) => Promise<R>,
+  ): Promise<R | undefined> {
+    const mine = Object.fromEntries(
+      Object.entries(input).filter(([field]) => touched(field as Field)),
+    ) as Partial<I>;
+    return Object.keys(mine).length === 0 ? undefined : send(() => write(mine));
+  }
+
+  /* The person may have gone before the answer came; it must not bring them back. */
+  let gone = false;
+  let going = false;
+  onScopeDispose(() => (gone = true));
 
   /** Where a save that went through takes the person. */
   async function leave(to: RouteLocationRaw): Promise<void> {
     saved.value = true;
-    await router.replace(to);
+    if (!gone && !going) await router.replace(to);
   }
 
-  return { form, put, fillFrom, unsaved, changed, leave };
+  return {
+    form,
+    invalid,
+    put,
+    release,
+    follow,
+    fillFrom,
+    unsaved,
+    sending,
+    touched,
+    changed,
+    send,
+    sendTouched,
+    leave,
+    /** From `LeaveGuard`: the person is on the way to another screen, or did not get there. */
+    away: (now: boolean) => void (going = now),
+  };
 }
+
+/** What `EntityForm` needs of a draft. */
+export type FormDraft = Pick<ReturnType<typeof useDraft>, 'unsaved' | 'sending' | 'away'>;
