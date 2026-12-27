@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { ExpenseInput, UpdateExpenseInput } from '@magermoney/contracts';
 import { intentKey } from '@/shared/api/idempotency';
+import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { expensesApi } from '../infrastructure/expenses-api';
 import { EXPENSE_CATEGORIES_KEY } from './use-expense-categories';
@@ -9,11 +10,7 @@ import { EXPENSES_KEY } from './use-expenses';
 /** A save may have created a category on the fly, so both lists are refreshed. */
 function useRefresh() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: EXPENSES_KEY }),
-      qc.invalidateQueries({ queryKey: EXPENSE_CATEGORIES_KEY }),
-    ]);
+  return () => refreshed(qc, EXPENSES_KEY, EXPENSE_CATEGORIES_KEY);
 }
 
 export function useCreateExpense() {

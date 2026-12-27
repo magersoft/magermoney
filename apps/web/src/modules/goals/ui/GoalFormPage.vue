@@ -7,24 +7,21 @@
  * What the goal holds is not here, and cannot be: it is the accounts linked to
  * it, which are chosen on the goal's own screen once it exists (ADR 0003).
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import { FieldPair, InputRow, MoneyRow, useToast, type AmountLocale } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
-import { useDisplayCurrency } from '@/modules/rates';
+import { useNewRecordCurrency } from '@/modules/rates';
 import { Decimal, isMarkEmoji, type MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
-import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
+import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
 import { useCreateGoal, useUpdateGoal } from '../application/use-goal-mutations';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 
-const router = useRouter();
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
-const { current } = useDisplayCurrency();
 const { dtos } = useGoals();
 const { create, isPending: creating } = useCreateGoal();
 const { update, isPending: updating } = useUpdateGoal();
@@ -37,42 +34,52 @@ const {
   retrying,
 } = useEdited(GOALS_KEY, (id) => dtos.value.find((g) => g.id === id));
 
-const form = reactive({
+const draft = useDraft({
   name: '',
   icon: null as string | null,
   color: null as MarkColor | null,
   targetAmount: '',
-  currency: current.value,
+  currency: '',
   targetDate: '',
 });
+const { form } = draft;
+draft.fillFrom(
+  () => existing.value,
+  (g) => ({
+    name: g.name,
+    /* An icon from before the emoji rule would be refused on save; it reads as none. */
+    icon: g.icon !== null && isMarkEmoji(g.icon) ? g.icon : null,
+    color: g.color,
+    targetAmount: g.targetAmount,
+    currency: g.currency,
+    targetDate: g.targetDate ?? '',
+  }),
+);
+const currencyPicked = useNewRecordCurrency(
+  () => editingId.value === null,
+  (code) => draft.put({ currency: code }),
+);
+function pickCurrency(code: string) {
+  form.currency = code;
+  currencyPicked();
+}
 const currencies = useCurrencies();
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
-const draftInvalid = ref(false);
-
-watch(
-  existing,
-  (g) => {
-    if (!g) return;
-    form.name = g.name;
-    /* An icon from before the emoji rule would be refused on save; it reads as none. */
-    form.icon = g.icon !== null && isMarkEmoji(g.icon) ? g.icon : null;
-    form.color = g.color;
-    form.targetAmount = g.targetAmount;
-    form.currency = g.currency;
-    form.targetDate = g.targetDate ?? '';
-  },
-  { immediate: true },
-);
+const targetInvalid = ref(false);
+const dateUnfinished = ref(false);
 
 const isPending = computed(() => creating.value || updating.value);
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('goals.form.nameRequired') : undefined),
   target: () => {
-    if (draftInvalid.value) return t('money.checkAmount', { scale: scale.value });
+    if (targetInvalid.value) return t('money.checkAmount', { scale: scale.value });
     return form.targetAmount !== '' && new Decimal(form.targetAmount).gt(0)
       ? undefined
       : t('goals.form.targetPositive');
   },
+  /* Only before the currency list has arrived: there is nothing to send yet. */
+  currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
+  date: () => (dateUnfinished.value ? t('form.dateUnfinished') : undefined),
 });
 
 /** Why the server refused the last save. */
@@ -96,7 +103,7 @@ async function submit() {
         })
       : await create({ ...input, targetAmount });
     toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
-    await router.replace({ name: 'goal', params: { id: saved.id } });
+    await draft.leave({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
     failure.value = t(errorKeyFor(e, 'goals.form.saveFailed'));
   }
@@ -107,6 +114,7 @@ async function submit() {
   <EntityForm
     :title="editingId ? t('goals.form.editTitle') : t('goals.form.newTitle')"
     :submit-label="editingId ? t('goals.form.save') : t('goals.form.create')"
+    :draft="draft"
     :busy="isPending"
     :error="failure"
     :state="state"
@@ -148,13 +156,15 @@ async function submit() {
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.target"
           data-testid="goal-target"
-          @invalid-change="draftInvalid = $event"
+          @invalid-change="targetInvalid = $event"
         />
         <AppCurrencySelect
-          v-model="form.currency"
           variant="pair"
+          :model-value="form.currency"
           :label="t('goals.form.currency')"
+          :error="errors.currency"
           data-testid="goal-currency"
+          @pick="pickCurrency"
         />
       </FieldPair>
       <InputRow
@@ -162,7 +172,10 @@ async function submit() {
         :label="t('goals.form.by')"
         :optional="t('form.optional')"
         type="date"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.date"
         data-testid="goal-date"
+        @invalid-change="dateUnfinished = $event"
       />
     </FormSection>
   </EntityForm>

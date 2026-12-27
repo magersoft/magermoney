@@ -509,7 +509,6 @@
       "noAccount": "None",
       "create": "Create source",
       "save": "Save",
-      "cancel": "Cancel",
       "nameRequired": "Give it a name",
       "saveFailed": "Couldn't save. Try again."
     }
@@ -621,10 +620,6 @@
       "ownHint": "A nanny, say",
       "open": "no end date",
       "create": "Create {n} budget | Create {n} budgets",
-      "leaveTitle": "Leave the wizard?",
-      "leaveBody": "The categories and limits you picked will not be kept.",
-      "leave": "Leave",
-      "stay": "Stay",
       "period": {
         "title": "Starting when",
         "body": "The budgets count from this date. An end date is optional."
@@ -860,6 +855,7 @@
       "cardExpires": "Expires",
       "note": "Note",
       "openingBalance": "Current balance",
+      "openingNegative": "Only a credit card can be below zero",
       "save": "Save",
       "create": "Create account",
       "saveFailed": "That did not save. Try again.",
@@ -1108,6 +1104,7 @@
     "close": "Close",
     "source": "From",
     "newSource": "New source…",
+    "newSourceOffline": "No connection. A new source can be saved once it is back. An inflow from a source in the list can be saved now.",
     "newName": "Source name",
     "newCurrency": "Source currency",
     "amount": "Amount received",
@@ -1515,6 +1512,13 @@
   "form": {
     "optional": "optional",
     "dateRequired": "Pick a date",
-    "currencyRequired": "Pick a currency"
+    "currencyRequired": "Pick a currency",
+    "dateUnfinished": "Finish the date: day, month and year",
+    "dateTimeUnfinished": "Finish the date and time",
+    "offline": "No connection. You can save once it is back, and what you typed will stay here.",
+    "leaveTitle": "Leave without saving?",
+    "leaveBody": "What you entered will not be saved.",
+    "leave": "Leave",
+    "stay": "Stay"
   }
 }

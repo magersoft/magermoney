@@ -11,14 +11,20 @@
  * saving: this only says when it was asked for.
  *
  * There is no «Cancel». The back button of the bar leaves, and leaving writes
- * nothing.
+ * nothing: with something written, it asks first (`LeaveGuard`).
+ *
+ * With no connection a save that cannot wait for one is not offered, and the
+ * line above the button says why (Q-6). What is typed stays where it is.
  */
-import { nextTick, ref, useTemplateRef, watch } from 'vue';
-import { Button, revealFirst, Skeleton } from '@magermoney/ui';
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { askUnfinished, Button, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import { LoaderCircleIcon } from '@lucide/vue';
+import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import type { ScreenState } from '@/shared/query/screen-state';
+import LeaveGuard from './LeaveGuard.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -28,6 +34,10 @@ const props = withDefaults(
     title: string;
     /** What the button does, with the thing it does it to: «Создать счёт». */
     submitLabel: string;
+    /** From `useDraft`: whether there is something here to lose. */
+    draft?: { readonly unsaved: { readonly value: boolean } } | undefined;
+    /** With no connection the save waits on the device (ADR 0012), so the button stays. */
+    keptOffline?: boolean;
     /** A save is in flight. The word stays, the button is held. */
     busy?: boolean;
     /** Why the save failed, in the person's language; empty while nothing has. */
@@ -41,6 +51,8 @@ const props = withDefaults(
     missing?: string;
   }>(),
   {
+    draft: undefined,
+    keptOffline: false,
     busy: false,
     error: undefined,
     state: 'ready',
@@ -61,13 +73,23 @@ defineSlots<{
 usePageTitle(() => props.title);
 
 const form = useTemplateRef<HTMLFormElement>('form');
+const { t } = useI18n();
+const online = useOnline();
+const held = computed(() => !online.value && !props.keptOffline);
+const heldId = useId();
+const errorId = useId();
+/* A save refused for want of a connection has just said the same thing. */
+const reason = computed(() =>
+  held.value && props.error !== t('offline.notSaved') ? t('form.offline') : '',
+);
 
 async function press() {
-  if (props.busy || !revealFirst()) return;
+  if (props.busy || held.value || !revealFirst()) return;
+  askUnfinished(form.value);
   emit('submit');
   /* The screen has marked what is wrong by now, if anything is. */
   await nextTick();
-  form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  focusFirstInvalid(form.value);
 }
 
 /*
@@ -130,14 +152,24 @@ watch(
         <slot />
 
         <div class="flex flex-col gap-3">
-          <p v-if="props.error" role="alert" class="text-destructive text-sm">
+          <p v-if="props.error" :id="errorId" role="alert" class="text-destructive text-sm">
             {{ props.error }}
+          </p>
+          <!-- Always there, so that a screen reader hears it fill in. -->
+          <p
+            :id="heldId"
+            role="status"
+            class="text-ink text-sm empty:-mb-3"
+            data-testid="form-offline"
+          >
+            {{ reason }}
           </p>
           <Button
             type="submit"
             size="lg"
-            class="min-h-12 w-full rounded-xl text-base whitespace-normal"
-            :disabled="props.busy"
+            class="h-auto min-h-12 w-full rounded-xl text-base whitespace-normal"
+            :disabled="props.busy || held"
+            :aria-describedby="held ? (reason ? heldId : errorId) : undefined"
             :aria-busy="props.busy ? 'true' : undefined"
             data-testid="form-submit"
           >
@@ -150,9 +182,14 @@ watch(
           </Button>
         </div>
       </form>
-      <div v-if="$slots.after" class="border-line flex flex-col gap-2 border-t pt-4">
+      <!-- With large text a word is wider than a small phone: the button grows instead. -->
+      <div
+        v-if="$slots.after"
+        class="border-line flex flex-col gap-2 border-t pt-4 [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:whitespace-normal"
+      >
         <slot name="after" />
       </div>
+      <LeaveGuard :when="() => props.draft?.unsaved.value === true" />
     </div>
   </section>
 </template>

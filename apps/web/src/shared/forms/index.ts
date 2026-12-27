@@ -5,5 +5,7 @@
  */
 export { default as EntityForm } from './EntityForm.vue';
 export { default as FormSection } from './FormSection.vue';
+export { default as LeaveGuard } from './LeaveGuard.vue';
+export { useDraft } from './use-draft';
 export { useFormCheck, type Problem } from './use-form-check';
 export { useEdited } from './use-edited';

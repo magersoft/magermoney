@@ -6,9 +6,8 @@
  *
  * A saved source goes to its own screen.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import { Decimal, Money, netMonthly } from '@magermoney/domain';
 import {
   amountsHidden,
@@ -23,9 +22,9 @@ import {
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency } from '@/modules/rates';
+import { todayIso, useNewRecordCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
+import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
 import { formatOwnMoney } from '@/shared/money/format';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
 import {
@@ -33,7 +32,6 @@ import {
   useUpdateIncomeSource,
 } from '../application/use-income-source-mutations';
 
-const router = useRouter();
 const { t, locale } = useI18n();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
@@ -50,7 +48,7 @@ const { create, isPending: creating } = useCreateIncomeSource();
 const { update, isPending: updating } = useUpdateIncomeSource();
 
 const NO_ACCOUNT = '';
-const form = reactive({
+const draft = useDraft({
   name: '',
   grossAmount: '',
   currency: '',
@@ -58,51 +56,34 @@ const form = reactive({
   commissionRate: '0',
   payDays: [] as number[],
   isPrimary: false,
-  activeFrom: todayIso(),
+  activeFrom: todayIso() as string,
   activeTo: '',
   defaultAccountId: NO_ACCOUNT,
 });
-/** The field is the person's, or the edited row's, from the first time either sets it. */
-const currencyPicked = ref(false);
-watch(
-  existing,
-  (s) => {
-    if (!s) return;
-    currencyPicked.value = true;
-    Object.assign(form, {
-      name: s.name,
-      grossAmount: s.grossAmount,
-      currency: s.currency,
-      taxRate: s.taxRate,
-      commissionRate: s.commissionRate,
-      payDays: [...s.payDays],
-      isPrimary: s.isPrimary,
-      activeFrom: s.activeFrom,
-      activeTo: s.activeTo ?? '',
-      defaultAccountId: s.defaultAccountId ?? NO_ACCOUNT,
-    });
-  },
-  { immediate: true },
+const { form } = draft;
+draft.fillFrom(
+  () => existing.value,
+  (s) => ({
+    name: s.name,
+    grossAmount: s.grossAmount,
+    currency: s.currency,
+    taxRate: s.taxRate,
+    commissionRate: s.commissionRate,
+    payDays: s.payDays,
+    isPrimary: s.isPrimary,
+    activeFrom: s.activeFrom,
+    activeTo: s.activeTo ?? '',
+    defaultAccountId: s.defaultAccountId ?? NO_ACCOUNT,
+  }),
 );
-
-/** The same default-currency rule every form in the app follows. */
-const { current: displayCurrency } = useDisplayCurrency();
-const defaultCurrency = computed(() => {
-  const list = currencies.value.map((c) => c.code);
-  if (list.length === 0) return '';
-  return list.includes(displayCurrency.value) ? displayCurrency.value : list[0]!;
-});
-watch(
-  defaultCurrency,
-  (code) => {
-    if (code !== '' && !currencyPicked.value) form.currency = code;
-  },
-  { immediate: true },
+const currencyPicked = useNewRecordCurrency(
+  () => editingId.value === null,
+  (code) => draft.put({ currency: code }),
 );
 
 function pickCurrency(code: string) {
   form.currency = code;
-  currencyPicked.value = true;
+  currencyPicked();
 }
 
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -116,17 +97,23 @@ const accountOptions = computed(() => [
 ]);
 
 const invalid = reactive({ gross: false, tax: false, commission: false });
+const unfinished = reactive({ from: false, to: false });
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('income.form.nameRequired') : undefined),
   gross: () => (invalid.gross ? t('money.checkAmount', { scale: scale.value }) : undefined),
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
   tax: () => (invalid.tax ? t('errors.rateOutOfRange') : undefined),
   commission: () => (invalid.commission ? t('errors.rateOutOfRange') : undefined),
-  activeFrom: () => (form.activeFrom === '' ? t('form.dateRequired') : undefined),
-  activeTo: () =>
-    form.activeTo !== '' && form.activeTo < form.activeFrom
+  activeFrom: () => {
+    if (unfinished.from) return t('form.dateUnfinished');
+    return form.activeFrom === '' ? t('form.dateRequired') : undefined;
+  },
+  activeTo: () => {
+    if (unfinished.to) return t('form.dateUnfinished');
+    return form.activeTo !== '' && form.activeTo < form.activeFrom
       ? t('errors.activePeriodInvalid')
-      : undefined,
+      : undefined;
+  },
 });
 
 /** Not worked out from what is not an amount, nor while amounts are hidden. */
@@ -166,7 +153,7 @@ async function submit() {
     const saved = editingId.value
       ? await update(editingId.value, grossAmount === existing.value?.grossAmount ? details : input)
       : await create(input);
-    await router.replace(`/plan/income/${saved.id}`);
+    await draft.leave(`/plan/income/${saved.id}`);
   } catch (e) {
     failure.value = t(errorKeyFor(e, 'income.form.saveFailed'));
   }
@@ -177,6 +164,7 @@ async function submit() {
   <EntityForm
     :title="editingId ? t('income.form.editTitle') : t('income.form.createTitle')"
     :submit-label="editingId ? t('income.form.save') : t('income.form.create')"
+    :draft="draft"
     :busy="busy"
     :error="failure"
     :state="state"
@@ -215,7 +203,7 @@ async function submit() {
           :label="t('income.form.currency')"
           :error="errors.currency"
           data-testid="source-currency"
-          @update:model-value="pickCurrency"
+          @pick="pickCurrency"
         />
       </FieldPair>
       <PercentRow
@@ -256,8 +244,10 @@ async function submit() {
         :label="t('income.form.activeFrom')"
         required
         type="date"
+        :invalid-text="t('form.dateUnfinished')"
         :error="errors.activeFrom"
         data-testid="source-active-from"
+        @invalid-change="unfinished.from = $event"
       />
       <InputRow
         v-model="form.activeTo"
@@ -265,8 +255,10 @@ async function submit() {
         :optional="t('form.optional')"
         type="date"
         :min="form.activeFrom"
+        :invalid-text="t('form.dateUnfinished')"
         :error="errors.activeTo"
         data-testid="source-active-to"
+        @invalid-change="unfinished.to = $event"
       />
       <SwitchRow
         v-model="form.isPrimary"

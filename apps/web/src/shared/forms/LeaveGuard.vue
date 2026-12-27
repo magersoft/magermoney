@@ -1,0 +1,75 @@
+<script setup lang="ts">
+/**
+ * Asks before a form with something written in it is left behind: by a tab, by
+ * the way back, by the browser's own Back. One question for every form, so that
+ * leaving never means one thing here and another there.
+ *
+ * It is on the router rather than in the component: `onBeforeRouteLeave` only
+ * fires for the component the route itself resolved to, and the screens here are
+ * reached through an async wrapper.
+ *
+ * Never in the way of the session. A screen without one goes to sign-in at once
+ * (ADR 0015), and nobody is there to answer.
+ */
+import { onScopeDispose, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@magermoney/ui';
+
+/** A getter: a save and the move after it happen in one go, before a prop would arrive. */
+const props = defineProps<{ when: () => boolean }>();
+
+const { t } = useI18n();
+const router = useRouter();
+
+const asking = ref(false);
+let decide: ((go: boolean) => void) | undefined;
+/* The router waits for an answer, whichever way the question goes away. */
+function answer(go: boolean): void {
+  asking.value = false;
+  decide?.(go);
+  decide = undefined;
+}
+
+const stop = router.beforeEach((to, from) => {
+  answer(false);
+  if (!props.when() || to.meta.public || to.path === from.path) return true;
+  return new Promise<boolean>((resolve) => {
+    decide = resolve;
+    asking.value = true;
+  });
+});
+onScopeDispose(() => {
+  stop();
+  answer(false);
+});
+</script>
+
+<template>
+  <!-- Escape is an answer too, and there is no other way out but the two buttons. -->
+  <AlertDialog :open="asking">
+    <AlertDialogContent @escape-key-down="answer(false)">
+      <AlertDialogHeader>
+        <AlertDialogTitle>{{ t('form.leaveTitle') }}</AlertDialogTitle>
+        <AlertDialogDescription>{{ t('form.leaveBody') }}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel data-testid="form-stay" @click="answer(false)">
+          {{ t('form.stay') }}
+        </AlertDialogCancel>
+        <AlertDialogAction data-testid="form-leave" @click="answer(true)">
+          {{ t('form.leave') }}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+</template>

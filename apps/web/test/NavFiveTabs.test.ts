@@ -14,7 +14,13 @@ describe('the fifth tab', () => {
     expect(isCurrent(goals, '/plan')).toBe(false);
   });
 
-  it('sends the back button of an asset screen to the tab', () => {
-    expect(backTarget('/assets/abc')).toBe('/goals');
+  /* A direct link has no screen behind it, so the way back has to name the segment itself. */
+  it('sends the back button to the segment the screen belongs to', () => {
+    expect(backTarget('/assets/abc')).toBe('/goals?tab=assets');
+    expect(backTarget('/assets/new')).toBe('/goals?tab=assets');
+    expect(backTarget('/goals/abc')).toBe('/goals');
+    expect(backTarget('/plan/expenses/abc/edit')).toBe('/plan?tab=expenses');
+    expect(backTarget('/plan/budgets/abc/edit')).toBe('/plan?tab=budgets');
+    expect(backTarget('/plan/budgets/new')).toBe('/plan?tab=budgets');
   });
 });

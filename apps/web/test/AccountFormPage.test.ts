@@ -13,6 +13,7 @@ import {
   resetDisplayCurrency,
   useDisplayCurrency,
 } from '../src/modules/rates/application/use-display-currency.js';
+import { pickCountry } from './fixtures/country-picker.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -124,22 +125,6 @@ async function mountForm(
     attachTo: document.body,
   });
   return { w, fetch, router };
-}
-
-/** Opens the country row, types, and takes the country by its code. */
-async function pickCountry(
-  w: Awaited<ReturnType<typeof mountForm>>['w'],
-  query: string,
-  code: string,
-) {
-  await w.get('[data-testid="country-trigger"]').trigger('click');
-  await flushPromises();
-  const search = document.querySelector<HTMLInputElement>('[data-slot="combobox-input"]')!;
-  search.value = query;
-  search.dispatchEvent(new Event('input'));
-  await flushPromises();
-  document.querySelector<HTMLElement>(`[data-testid="country-option-${code}"]`)!.click();
-  await flushPromises();
 }
 
 /** The value the currency row shows, which is what the form will send. */
@@ -410,26 +395,6 @@ describe('AccountFormPage', () => {
       });
       await flushPromises();
       expect(router.currentRoute.value.path).toBe(`/accounts/${created.id}`);
-    }, 10000);
-
-    /* A new account is not kept anywhere: the form says so and keeps what was typed. */
-    it('says a new account was not saved, and keeps what was typed', async () => {
-      const { w, router } = await mountForm(undefined, false, { offline: true });
-      await flushPromises();
-      onlineManager.setOnline(false);
-
-      await w.get('[data-testid="form-name"] input').setValue('Карман');
-      await w.get('[data-testid="form-bank"] input').setValue('Bank');
-      await pickCountry(w, 'Росс', 'RU');
-      await w.get('[data-testid="account-form"]').trigger('submit');
-
-      await vi.waitFor(() => expect(w.find('[role="alert"]').text()).toBe(ru.offline.notSaved), {
-        timeout: 3000,
-      });
-      expect(router.currentRoute.value.path).toBe('/accounts/new');
-      expect((w.get('[data-testid="form-name"] input').element as HTMLInputElement).value).toBe(
-        'Карман',
-      );
     }, 10000);
   });
 });

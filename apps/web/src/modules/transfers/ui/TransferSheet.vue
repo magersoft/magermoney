@@ -94,6 +94,7 @@ const showErrors = ref(false);
  * actually touched the field; otherwise the server stamps the real time.
  */
 const dateTouched = ref(false);
+const dateUnfinished = ref(false);
 /** The draft's own instant, which the minute-precision field cannot hold. */
 const draftAt = ref<string>();
 /**
@@ -197,6 +198,8 @@ const canSubmit = computed(
     from.value !== to.value &&
     sent.value !== '' &&
     !secondaryInvalid.value &&
+    !dateUnfinished.value &&
+    occurredAt.value !== '' &&
     (!cross.value || received.value !== ''),
 );
 /* Said on the field it is about, and only once the sheet is asked to send. */
@@ -208,6 +211,10 @@ const toError = computed(() => {
   if (!to.value) return t('transfers.toRequired');
   return to.value === from.value ? t('transfers.sameAccount') : undefined;
 });
+
+const dateError = computed(() =>
+  showErrors.value && occurredAt.value === '' ? t('form.dateRequired') : undefined,
+);
 
 function amounts() {
   if (cross.value) return { amountSent: sent.value, amountReceived: received.value };
@@ -382,7 +389,10 @@ async function del() {
         v-model="occurredAt"
         :label="t('transfers.occurredAt')"
         type="datetime-local"
+        :invalid-text="t('form.dateTimeUnfinished')"
+        :error="dateError"
         data-testid="transfer-occurred-at"
+        @invalid-change="dateUnfinished = $event"
         @update:model-value="dateTouched = true"
       />
       <InputRow v-model="note" :label="t('transfers.note')" maxlength="200" />

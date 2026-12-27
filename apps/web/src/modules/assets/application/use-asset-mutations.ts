@@ -6,6 +6,7 @@ import type {
   ValuationInput,
 } from '@magermoney/contracts';
 import { intentKey } from '@/shared/api/idempotency';
+import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { assetsApi } from '../infrastructure/assets-api';
 import { ASSETS_KEY, valuationsKey } from './use-assets';
@@ -16,7 +17,7 @@ export function useCreateAsset() {
   const m = useMutation({
     mutationFn: ({ input, idempotencyKey }: { input: AssetInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
-    onSettled: () => qc.invalidateQueries({ queryKey: ASSETS_KEY }),
+    onSettled: () => refreshed(qc, ASSETS_KEY),
   });
   const intent = intentKey();
   return {
@@ -31,7 +32,7 @@ export function useUpdateAsset() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateAssetInput }) => api.update(id, input),
-    onSettled: () => qc.invalidateQueries({ queryKey: ASSETS_KEY }),
+    onSettled: () => refreshed(qc, ASSETS_KEY),
   });
   return {
     update: (id: string, input: UpdateAssetInput) => m.mutateAsync({ id, input }),
@@ -57,10 +58,7 @@ export function useArchiveAsset() {
  * that reads its last row are stale afterwards.
  */
 function invalidateBoth(qc: ReturnType<typeof useQueryClient>, assetId: string) {
-  return async () => {
-    await qc.invalidateQueries({ queryKey: valuationsKey(assetId) });
-    await qc.invalidateQueries({ queryKey: ASSETS_KEY });
-  };
+  return () => refreshed(qc, valuationsKey(assetId), ASSETS_KEY);
 }
 
 export function useAddValuation(assetId: string) {

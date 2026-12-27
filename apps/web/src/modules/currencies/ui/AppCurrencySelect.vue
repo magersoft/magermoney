@@ -40,6 +40,8 @@ const props = withDefaults(
 );
 
 const model = defineModel<string>({ required: true });
+/** Taken from the list by a person, even if it was the chosen one already. */
+const emit = defineEmits<{ pick: [code: string] }>();
 
 const { t } = useI18n();
 const connected = useCurrencies();
@@ -65,5 +67,6 @@ const options = useCurrencyOptions(shown);
     :error="props.error"
     :hint="props.hint"
     :disabled="props.disabled"
+    @pick="emit('pick', $event)"
   />
 </template>

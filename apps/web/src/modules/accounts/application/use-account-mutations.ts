@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto, CreateAccountInput, UpdateAccountInput } from '@magermoney/contracts';
 import { intentKey } from '@/shared/api/idempotency';
 import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
+import { refreshed } from '@/shared/api/refreshed';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { accountsApi } from '../infrastructure/accounts-api';
 import { ACCOUNTS_KEY } from './use-accounts';
@@ -27,7 +28,7 @@ export function useCreateAccount() {
     }) => api.create(input, idempotencyKey),
     onSuccess: (dto) =>
       qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) => [...(list ?? []), dto]),
-    onSettled: () => qc.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+    onSettled: () => refreshed(qc, ACCOUNTS_KEY),
   });
   const intent = intentKey();
   return {
@@ -64,7 +65,7 @@ export function useArchiveAccount() {
   const m = useMutation({
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) => api.archive(id, archived),
     onSuccess: (dto) => qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) => replaceIn(list, dto)),
-    onSettled: () => qc.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+    onSettled: () => refreshed(qc, ACCOUNTS_KEY),
   });
   return {
     setArchived: (id: string, archived: boolean) => m.mutateAsync({ id, archived }),
@@ -81,7 +82,7 @@ export function useDeleteAccount() {
       qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
         (list ?? []).filter((a) => a.id !== id),
       ),
-    onSettled: () => qc.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+    onSettled: () => refreshed(qc, ACCOUNTS_KEY),
   });
   return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
 }

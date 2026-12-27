@@ -7,7 +7,7 @@ import { InputRow, SelectRow, SwitchRow } from '@magermoney/ui';
 import { NO_MONTH, type ExpenseForm } from './use-expense-form';
 
 const props = defineProps<{ expense: ExpenseForm }>();
-const { form, errors, categories, amountLocale } = props.expense;
+const { form, errors, unfinished, categories, amountLocale } = props.expense;
 
 const { t } = useI18n();
 const listId = useId();
@@ -60,8 +60,10 @@ const monthOptions = computed(() => [
     :label="t('expenses.form.activeFrom')"
     required
     type="date"
+    :invalid-text="t('form.dateUnfinished')"
     :error="errors.activeFrom"
     data-testid="expense-active-from"
+    @invalid-change="unfinished.from = $event"
   />
   <InputRow
     v-model="form.activeTo"
@@ -69,8 +71,10 @@ const monthOptions = computed(() => [
     :optional="t('form.optional')"
     type="date"
     :min="form.activeFrom"
+    :invalid-text="t('form.dateUnfinished')"
     :error="errors.activeTo"
     data-testid="expense-active-to"
+    @invalid-change="unfinished.to = $event"
   />
 
   <SwitchRow

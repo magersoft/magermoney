@@ -124,9 +124,9 @@ describe('BudgetFormPage — the wizard', () => {
     void router.push('/plan');
     await flushPromises();
     const body = new DOMWrapper(document.body);
-    expect(body.find('[data-testid="budget-leave"]').exists()).toBe(true);
+    expect(body.find('[data-testid="form-leave"]').exists()).toBe(true);
     expect(router.currentRoute.value.path).toBe('/plan/budgets/new');
-    await body.get('[data-testid="budget-leave"]').trigger('click');
+    await body.get('[data-testid="form-leave"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.path).toBe('/plan');
     wrapper.unmount();

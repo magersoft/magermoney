@@ -8,12 +8,11 @@
  * and a limit, so it stays the plain form it always was — five steps to change
  * one number would be a ceremony, not a help.
  *
- * Leaving a half-filled wizard asks first, and the ask is on the navigation
- * itself, so the browser's own Back is covered as well as the button.
+ * Leaving a half-filled wizard asks first, by the same `LeaveGuard` that is in
+ * every form.
  */
-import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import { Decimal } from '@magermoney/domain';
 import {
   AlertDialog,
@@ -34,12 +33,18 @@ import {
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
+import {
+  EntityForm,
+  FormSection,
+  LeaveGuard,
+  useDraft,
+  useEdited,
+  useFormCheck,
+} from '@/shared/forms';
 import { useDeleteBudget, useUpdateBudget } from '../application/use-budget-mutations';
 import { BUDGETS_KEY, useBudgets } from '../application/use-budgets';
 import BudgetWizard from './BudgetWizard.vue';
 
-const router = useRouter();
 const { t, locale } = useI18n();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
@@ -58,36 +63,32 @@ const confirmDelete = ref(false);
 
 /* The wizard says when it is carrying something; until it does, leaving is free. */
 const dirty = ref(false);
-const confirmLeave = ref(false);
-const leaving = ref<((go: boolean) => void) | null>(null);
 /** Set while the wizard's own «done» is navigating, so its exit is not questioned. */
 const finished = ref(false);
 
-const form = reactive({
+const draft = useDraft({
   name: '',
   monthlyLimit: '',
   currency: 'EUR',
-  activeFrom: todayIso(),
+  activeFrom: todayIso() as string,
   activeTo: '',
 });
-watch(
-  existing,
-  (b) => {
-    if (!b) return;
-    Object.assign(form, {
-      name: b.name,
-      monthlyLimit: b.monthlyLimit,
-      currency: b.currency,
-      activeFrom: b.activeFrom,
-      activeTo: b.activeTo ?? '',
-    });
-  },
-  { immediate: true },
+const { form } = draft;
+draft.fillFrom(
+  () => existing.value,
+  (b) => ({
+    name: b.name,
+    monthlyLimit: b.monthlyLimit,
+    currency: b.currency,
+    activeFrom: b.activeFrom,
+    activeTo: b.activeTo ?? '',
+  }),
 );
 
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const limitInvalid = ref(false);
+const unfinished = reactive({ from: false, to: false });
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('budgets.form.nameRequired') : undefined),
   limit: () => {
@@ -96,39 +97,19 @@ const { errors, check } = useFormCheck({
       ? undefined
       : t('budgets.form.limitRequired');
   },
-  activeFrom: () => (form.activeFrom === '' ? t('form.dateRequired') : undefined),
-  activeTo: () =>
-    form.activeTo !== '' && form.activeTo < form.activeFrom
+  activeFrom: () => {
+    if (unfinished.from) return t('form.dateUnfinished');
+    return form.activeFrom === '' ? t('form.dateRequired') : undefined;
+  },
+  activeTo: () => {
+    if (unfinished.to) return t('form.dateUnfinished');
+    return form.activeTo !== '' && form.activeTo < form.activeFrom
       ? t('errors.activePeriodInvalid')
-      : undefined,
+      : undefined;
+  },
 });
-const back = () => router.replace({ name: 'plan', query: { tab: 'budgets' } });
+const back = () => draft.leave({ name: 'plan', query: { tab: 'budgets' } });
 
-/*
- * On the router rather than in the component: `onBeforeRouteLeave` only fires
- * for the component the route itself resolved to, and this one is reached
- * through the async wrapper every routed screen here uses. A global guard,
- * dropped when the screen goes, holds for every way out — the button, the
- * navigation, the browser's own Back.
- */
-const stopGuard = router.beforeEach((_to, _from, next) => {
-  if (editingId.value !== null || finished.value || !dirty.value) {
-    next();
-    return;
-  }
-  leaving.value = (go: boolean) => next(go ? undefined : false);
-  confirmLeave.value = true;
-});
-onUnmounted(stopGuard);
-/* Vue Router wants an answer either way: a guard left unanswered freezes the app. */
-function answer(go: boolean) {
-  confirmLeave.value = false;
-  const decide = leaving.value;
-  leaving.value = null;
-  decide?.(go);
-}
-const leave = () => answer(true);
-const stay = () => answer(false);
 async function wizardDone() {
   finished.value = true;
   await back();
@@ -172,8 +153,7 @@ const del = () => void run(() => remove(editingId.value!));
 </script>
 
 <template>
-  <!-- One root: the page is a wizard, a form or a sentence, and the leave
-       dialog stands beside whichever it is. -->
+  <!-- One root: the page is a wizard with its leave question beside it, or a form. -->
   <div class="contents">
     <BudgetWizard
       v-if="editingId === null"
@@ -186,6 +166,7 @@ const del = () => void run(() => remove(editingId.value!));
       v-else
       :title="t('budgets.form.editTitle')"
       :submit-label="t('budgets.form.save')"
+      :draft="draft"
       :busy="saving"
       :error="failure"
       :state="state"
@@ -231,8 +212,10 @@ const del = () => void run(() => remove(editingId.value!));
           :label="t('budgets.form.activeFrom')"
           required
           type="date"
+          :invalid-text="t('form.dateUnfinished')"
           :error="errors.activeFrom"
           data-testid="budget-active-from"
+          @invalid-change="unfinished.from = $event"
         />
         <InputRow
           v-model="form.activeTo"
@@ -240,8 +223,10 @@ const del = () => void run(() => remove(editingId.value!));
           :optional="t('form.optional')"
           type="date"
           :min="form.activeFrom"
+          :invalid-text="t('form.dateUnfinished')"
           :error="errors.activeTo"
           data-testid="budget-active-to"
+          @invalid-change="unfinished.to = $event"
         />
       </FormSection>
 
@@ -295,21 +280,6 @@ const del = () => void run(() => remove(editingId.value!));
       </template>
     </EntityForm>
 
-    <AlertDialog v-model:open="confirmLeave">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{{ t('budgets.wizard.leaveTitle') }}</AlertDialogTitle>
-          <AlertDialogDescription>{{ t('budgets.wizard.leaveBody') }}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel data-testid="budget-stay" @click="stay">
-            {{ t('budgets.wizard.stay') }}
-          </AlertDialogCancel>
-          <AlertDialogAction data-testid="budget-leave" @click="leave">
-            {{ t('budgets.wizard.leave') }}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <LeaveGuard v-if="editingId === null" :when="() => dirty && !finished" />
   </div>
 </template>

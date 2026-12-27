@@ -1,0 +1,535 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { onlineManager, QueryClient } from '@tanstack/vue-query';
+import type { Component } from 'vue';
+import { finishWriting, halfWrite } from '@magermoney/ui/test/half-written';
+import ru from '../src/locales/ru.json';
+import { defaultQueryOptions } from '../src/app/query.js';
+import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
+import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
+import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
+import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
+import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
+import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
+import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { pickCountry } from './fixtures/country-picker.js';
+import { pickCurrency } from './fixtures/currency-picker.js';
+import { sourceDto } from './fixtures/income.js';
+import { acc, apiOf, json, mountAt, profile } from './fixtures/income-mount.js';
+
+/**
+ * What every form of an entity keeps to, asked of all six at once: what is
+ * typed is never written over or lost, a date with a part missing is never sent
+ * as an empty one, and a save that does not go through says so in words.
+ */
+
+vi.mock('@magermoney/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magermoney/ui')>();
+  const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
+  return { ...actual, useToast: () => ({ toast }) };
+});
+
+const ID = '11111111-1111-4111-8111-111111111111';
+const CATEGORY = '22222222-2222-4222-8222-222222222222';
+const thing = { id: ID, icon: null, color: null, archivedAt: null, currency: 'USD' };
+const period = { activeFrom: '2026-01-01', activeTo: null };
+const category = {
+  id: CATEGORY,
+  name: 'Жильё',
+  icon: null,
+  color: null,
+  sortOrder: 0,
+  archivedAt: null,
+};
+
+type Page = Pick<DOMWrapper<Element>, 'get' | 'find'>;
+const page = (): Page => new DOMWrapper(document.body);
+const field = (id: string) => page().get(`[data-testid="${id}"] input`);
+const valueOf = (id: string) => (field(id).element as HTMLInputElement).value;
+const type = (id: string, value: string) => field(id).setValue(value);
+
+interface Form {
+  thing: string;
+  screen: Component;
+  list: string;
+  edit: string;
+  row: { id: string; name: string };
+  form: string;
+  name: string;
+  currency: string;
+  /** Every date on it, by its test id, and what an empty one is sent as. */
+  dates: [testId: string, sentAs: string, whenEmpty: null | 'refused'][];
+  /** Absent where a new one is written in a wizard. */
+  fresh?: { path: string; fill: () => Promise<unknown> };
+}
+
+const FORMS: Form[] = [
+  {
+    thing: 'an account',
+    screen: AccountFormPage,
+    list: '/accounts',
+    edit: `/accounts/${ID}/edit`,
+    row: acc(ID, 'USD', {
+      kind: 'card',
+      cardType: 'debit',
+      cardExpires: '2028-02-29',
+    }) as Form['row'],
+    form: 'account-form',
+    name: 'form-name',
+    currency: 'form-currency',
+    dates: [['form-card-expires', 'cardExpires', null]],
+    fresh: {
+      path: '/accounts/new',
+      fill: async () => {
+        await type('form-name', 'Моё');
+        await type('form-bank', 'Банк');
+        await pickCountry(page() as DOMWrapper<Element>, 'Росс', 'RU');
+      },
+    },
+  },
+  {
+    thing: 'an income source',
+    screen: IncomeSourceFormPage,
+    list: '/income-sources',
+    edit: `/plan/income/${ID}/edit`,
+    row: { ...sourceDto, id: ID, activeTo: '2027-02-28' } as Form['row'],
+    form: 'source-form',
+    name: 'source-name',
+    currency: 'source-currency',
+    dates: [
+      ['source-active-from', 'activeFrom', 'refused'],
+      ['source-active-to', 'activeTo', null],
+    ],
+    fresh: { path: '/plan/income/new', fill: () => type('source-name', 'Моё') },
+  },
+  {
+    thing: 'an expense',
+    screen: ExpenseFormPage,
+    list: '/expenses',
+    edit: `/plan/expenses/${ID}/edit`,
+    row: {
+      ...period,
+      id: ID,
+      categoryId: CATEGORY,
+      name: 'Аренда',
+      amount: '1400',
+      currency: 'USD',
+      period: 'monthly',
+      billingDay: null,
+      billingMonth: null,
+      isEssential: false,
+      activeTo: '2027-02-28',
+    } as Form['row'],
+    form: 'expense-form',
+    name: 'expense-name',
+    currency: 'expense-currency',
+    dates: [
+      ['expense-active-from', 'activeFrom', 'refused'],
+      ['expense-active-to', 'activeTo', null],
+    ],
+    fresh: {
+      path: '/plan/expenses/new',
+      fill: async () => {
+        await type('expense-name', 'Моё');
+        await type('expense-amount', '25');
+        await type('expense-category', 'Жильё');
+      },
+    },
+  },
+  {
+    thing: 'a budget',
+    screen: BudgetFormPage,
+    list: '/budgets',
+    edit: `/plan/budgets/${ID}/edit`,
+    row: {
+      ...period,
+      id: ID,
+      name: 'Еда',
+      icon: null,
+      monthlyLimit: '1000',
+      currency: 'USD',
+      activeTo: '2027-02-28',
+    } as Form['row'],
+    form: 'budget-form',
+    name: 'budget-name',
+    currency: 'budget-currency',
+    dates: [
+      ['budget-active-from', 'activeFrom', 'refused'],
+      ['budget-active-to', 'activeTo', null],
+    ],
+  },
+  {
+    thing: 'a goal',
+    screen: GoalFormPage,
+    list: '/goals',
+    edit: `/goals/${ID}/edit`,
+    row: {
+      ...thing,
+      name: 'Машина',
+      targetAmount: '10000',
+      targetDate: '2027-02-28',
+      achievedAt: null,
+      sortOrder: 0,
+    } as Form['row'],
+    form: 'goal-form',
+    name: 'goal-name',
+    currency: 'goal-currency',
+    dates: [['goal-date', 'targetDate', null]],
+    fresh: {
+      path: '/goals/new',
+      fill: async () => {
+        await type('goal-name', 'Моё');
+        await type('goal-target', '500');
+      },
+    },
+  },
+  {
+    thing: 'an asset',
+    screen: AssetFormPage,
+    list: '/assets',
+    edit: `/assets/${ID}/edit`,
+    row: {
+      ...thing,
+      name: 'Часы',
+      countsInTotal: false,
+      acquiredOn: '2025-02-28',
+      purchasePrice: null,
+      value: null,
+      valuedOn: null,
+    } as Form['row'],
+    form: 'asset-form',
+    name: 'asset-name',
+    currency: 'asset-currency',
+    dates: [['asset-acquired', 'acquiredOn', null]],
+    fresh: { path: '/assets/new', fill: () => type('asset-name', 'Моё') },
+  },
+];
+const NEW = FORMS.filter((f): f is Form & { fresh: NonNullable<Form['fresh']> } => !!f.fresh);
+
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await flushPromises();
+};
+const submit = async (form: Form) => {
+  await page().get(`[data-testid="${form.form}"]`).trigger('submit');
+  await settle();
+};
+const alert = () => page().find('form [role="alert"]');
+
+interface Setup {
+  /** What the server says to each write, in turn; then it accepts. */
+  answers?: (() => Response)[];
+  routes?: (path: string, init?: RequestInit) => Response | Promise<Response> | undefined;
+  client?: QueryClient;
+}
+let mounted: VueWrapper | undefined;
+async function open(form: Form, at: string, { answers = [], routes, client }: Setup = {}) {
+  const writes: Record<string, unknown>[] = [];
+  let row: object = form.row;
+  const base = apiOf((path, init) => {
+    if (init?.method && init.method !== 'GET') {
+      const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+      writes.push(body);
+      const answer = answers.shift();
+      return answer ? answer() : json({ ...form.row, ...body, id: ID });
+    }
+    if (path.split('?')[0] === form.list) return json([row]);
+    if (path.startsWith('/expense-categories')) return json([category]);
+    return undefined;
+  });
+  const { wrapper, router } = await mountAt(
+    form.screen,
+    at,
+    async (path, init) => (await routes?.(path, init)) ?? base(path, init),
+    {},
+    false,
+    client,
+  );
+  mounted = wrapper;
+  await settle();
+  return { wrapper, router, writes, changeRecord: (over: object) => (row = { ...row, ...over }) };
+}
+
+beforeEach(() => resetDisplayCurrency());
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+  onlineManager.setOnline(true);
+  document.body.innerHTML = '';
+});
+
+describe.each(
+  FORMS.flatMap((form) => form.dates.map(([id, key, empty]) => ({ form, id, key, empty }))),
+)('the date $id half written', ({ form, id, key, empty }) => {
+  it('stops the save and is marked, instead of being sent as no date', async () => {
+    const { writes } = await open(form, form.edit);
+    expect(valueOf(id)).not.toBe('');
+    halfWrite(field(id).element, 'input');
+    await submit(form);
+
+    expect(writes).toEqual([]);
+    expect(field(id).attributes('aria-invalid')).toBe('true');
+    expect(page().get(`[data-testid="${id}"]`).text()).toContain(ru.form.dateUnfinished);
+    expect(document.activeElement).toBe(field(id).element);
+  });
+
+  it('is let off once it is finished', async () => {
+    const { writes } = await open(form, form.edit);
+    halfWrite(field(id).element, 'input');
+    await submit(form);
+    finishWriting(field(id).element, '2026-05-04');
+    await settle();
+    expect(field(id).attributes('aria-invalid')).toBeUndefined();
+    await submit(form);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ [key]: '2026-05-04' });
+  });
+
+  it('is no date once it is emptied for good', async () => {
+    const { writes } = await open(form, form.edit);
+    halfWrite(field(id).element, 'input');
+    await submit(form);
+    finishWriting(field(id).element, '');
+    await settle();
+    await submit(form);
+    if (empty === 'refused') {
+      expect(writes).toEqual([]);
+      expect(page().get(`[data-testid="${id}"]`).text()).toContain(ru.form.dateRequired);
+    } else {
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatchObject({ [key]: null });
+    }
+  });
+});
+
+describe.each(FORMS)('a change to $thing', (form) => {
+  const refused = () => json({ error: { code: 'internal', message: '' } }, 500);
+
+  it('is still there after the server refuses it, and is what goes out again', async () => {
+    const { writes, router } = await open(form, form.edit, { answers: [refused] });
+    await type(form.name, 'Моё название');
+    await submit(form);
+
+    expect(writes).toHaveLength(1);
+    expect(alert().text()).not.toBe('');
+    expect(valueOf(form.name)).toBe('Моё название');
+    expect(router.currentRoute.value.path).toBe(form.edit);
+
+    await submit(form);
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toMatchObject({ name: 'Моё название' });
+    expect(router.currentRoute.value.path).not.toBe(form.edit);
+  });
+
+  it('is not written over by an answer that arrives while it is typed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { changeRecord } = await open(form, form.edit, { client });
+    await type(form.name, 'Моё название');
+    changeRecord({ name: 'С другого устройства' });
+    await client.invalidateQueries();
+    await settle();
+    expect(valueOf(form.name)).toBe('Моё название');
+  });
+});
+
+describe.each(NEW)('a new record: $thing', (form) => {
+  it('says why the server refused it, keeps what was typed and sends it again', async () => {
+    const { writes, router } = await open(form, form.fresh.path, {
+      answers: [() => json({ error: { code: 'internal', message: '' } }, 500)],
+    });
+    await form.fresh.fill();
+    await submit(form);
+    expect(writes).toHaveLength(1);
+    expect(alert().text()).not.toBe('');
+    expect(valueOf(form.name)).toBe('Моё');
+    expect(router.currentRoute.value.path).toBe(form.fresh.path);
+
+    await submit(form);
+    expect(writes[1]).toMatchObject({ name: 'Моё' });
+    expect(router.currentRoute.value.path).not.toBe(form.fresh.path);
+  });
+});
+
+describe('an expense whose categories are late', () => {
+  const form = FORMS.find((f) => f.list === '/expenses')!;
+  it('keeps the name being typed, and still gets its category', async () => {
+    let arrive!: (r: Response) => void;
+    const late = new Promise<Response>((resolve) => (arrive = resolve));
+    await open(form, form.edit, {
+      routes: (path) => (path.startsWith('/expense-categories') ? late : undefined),
+    });
+    await type(form.name, 'Моё название');
+    arrive(json([category]));
+    await settle();
+    expect(valueOf(form.name)).toBe('Моё название');
+    expect(valueOf('expense-category')).toBe('Жильё');
+  });
+
+  it('keeps a category typed before they came', async () => {
+    let arrive!: (r: Response) => void;
+    const late = new Promise<Response>((resolve) => (arrive = resolve));
+    await open(form, form.edit, {
+      routes: (path) => (path.startsWith('/expense-categories') ? late : undefined),
+    });
+    await type('expense-category', 'Дача');
+    arrive(json([category]));
+    await settle();
+    expect(valueOf('expense-category')).toBe('Дача');
+  });
+});
+
+describe('with no connection', () => {
+  const button = () => page().get('[data-testid="form-submit"]');
+  const why = () => page().get('[data-testid="form-offline"]');
+  /** Everything but a change to an account, which waits on the device (ADR 0012). */
+  const HELD = [
+    ...NEW.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
+    ...FORMS.filter((f) => f.list !== '/accounts').map((form) => ({
+      what: `changed: ${form.thing}`,
+      form,
+      at: form.edit,
+    })),
+  ];
+
+  it.each(HELD)('says beside the button why it cannot be saved — $what', async ({ form, at }) => {
+    const { writes } = await open(form, at);
+    if (at === form.edit) await type(form.name, 'Моё');
+    else await form.fresh!.fill();
+    expect(why().text()).toBe('');
+
+    onlineManager.setOnline(false);
+    await settle();
+    expect(why().text()).toBe(ru.form.offline);
+    expect(button().attributes('disabled')).toBeDefined();
+    expect(button().attributes('aria-describedby')).toBe(why().attributes('id'));
+    await submit(form);
+    expect(writes).toEqual([]);
+    expect(valueOf(form.name)).toBe('Моё');
+
+    onlineManager.setOnline(true);
+    await settle();
+    expect(why().text()).toBe('');
+    await submit(form);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ name: 'Моё' });
+  });
+
+  it('leaves the button of an account being changed alone: that one waits on the device', async () => {
+    const form = FORMS[0]!;
+    await open(form, form.edit);
+    onlineManager.setOnline(false);
+    await settle();
+    expect(why().text()).toBe('');
+    expect(button().attributes('disabled')).toBeUndefined();
+  });
+
+  /*
+   * With the app's own query policy: a refetch started without a network pauses
+   * until there is one, and the save used to wait for it with its button turning.
+   */
+  it.each(HELD)('does not hang when the connection goes mid-save — $what', async ({ form, at }) => {
+    const client = new QueryClient({ defaultOptions: defaultQueryOptions });
+    await open(form, at, {
+      client,
+      routes: (_path, init) => {
+        if (init?.method && init.method !== 'GET') onlineManager.setOnline(false);
+        if (!onlineManager.isOnline()) throw new TypeError('Failed to fetch');
+        return undefined;
+      },
+    });
+    if (at === form.edit) await type(form.name, 'Моё');
+    else await form.fresh!.fill();
+    await submit(form);
+    await vi.waitFor(() => expect(alert().text()).toBe(ru.offline.notSaved), { timeout: 3000 });
+    expect(button().attributes('aria-busy')).toBeUndefined();
+    /* Said once: the reason beside the button would only repeat it. */
+    expect(why().text()).toBe('');
+    expect(button().attributes('aria-describedby')).toBe(alert().attributes('id'));
+    expect(valueOf(form.name)).toBe('Моё');
+  });
+});
+
+describe.each(NEW)('the currency of a new record: $thing', (form) => {
+  const shown = () =>
+    page().get(`[data-testid="${form.currency}"] [data-testid="currency-value"]`).text();
+  const withLateProfile = async () => {
+    let arrive!: () => void;
+    const late = new Promise<Response>((resolve) => (arrive = () => resolve(json(profile))));
+    await open(form, form.fresh.path, { routes: (path) => (path === '/me' ? late : undefined) });
+    return async () => {
+      arrive();
+      await settle();
+    };
+  };
+
+  it('is the one of the profile, however late the profile is', async () => {
+    const profileArrives = await withLateProfile();
+    await profileArrives();
+    expect(shown()).toBe('EUR');
+  });
+
+  it.each(['RUB', 'USD'])('stays %s once a person has picked it', async (code) => {
+    const profileArrives = await withLateProfile();
+    /* USD is what stands there before the profile: picking it is a choice all the same. */
+    await pickCurrency(page().get(`[data-testid="${form.currency}"]`).element, code);
+    await profileArrives();
+    expect(shown()).toBe(code);
+  });
+});
+
+describe('leaving a form with something written in it', () => {
+  const asked = () => page().find('[data-testid="form-leave"]').exists();
+  const cases = [
+    ...NEW.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
+    ...FORMS.map((form) => ({ what: `changed: ${form.thing}`, form, at: form.edit })),
+  ];
+
+  it.each(cases)('asks first, and stays or goes as answered — $what', async ({ form, at }) => {
+    const { router } = await open(form, at);
+    await type(form.name, 'Моё');
+
+    void router.push('/settings');
+    await settle();
+    expect(asked()).toBe(true);
+    await page().get('[data-testid="form-stay"]').trigger('click');
+    await settle();
+    expect(router.currentRoute.value.path).toBe(at);
+    expect(asked()).toBe(false);
+    expect(valueOf(form.name)).toBe('Моё');
+
+    void router.push('/settings');
+    await settle();
+    await page().get('[data-testid="form-leave"]').trigger('click');
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/settings');
+  });
+
+  it.each(cases)('says nothing when nothing was written — $what', async ({ form, at }) => {
+    const { router } = await open(form, at);
+    await type(form.name, 'Моё');
+    await type(form.name, at === form.edit ? form.row.name : '');
+    await router.push('/settings');
+    expect(router.currentRoute.value.path).toBe('/settings');
+  });
+
+  const goal = FORMS.find((f) => f.list === '/goals')!;
+  it('stays on Escape', async () => {
+    const { router } = await open(goal, goal.edit);
+    await type(goal.name, 'Моё');
+    void router.push('/settings');
+    await settle();
+    document
+      .querySelector('[role="alertdialog"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(asked()).toBe(false);
+    expect(router.currentRoute.value.path).toBe(goal.edit);
+  });
+
+  it('never stands between a person and signing in again', async () => {
+    const { router } = await open(goal, goal.edit);
+    router.addRoute({ path: '/public', component: { template: '<i />' }, meta: { public: true } });
+    await type(goal.name, 'Моё');
+    await router.push('/public');
+    expect(router.currentRoute.value.path).toBe('/public');
+  });
+});

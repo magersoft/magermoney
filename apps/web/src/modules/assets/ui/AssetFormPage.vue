@@ -7,9 +7,8 @@
  * asked here is what the thing is, what currency it is thought of in, whether
  * it counts towards the capital, and — if it is known — what it cost.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import {
   FieldPair,
   InputRow,
@@ -19,19 +18,17 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
-import { useDisplayCurrency } from '@/modules/rates';
+import { useNewRecordCurrency } from '@/modules/rates';
 import type { MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
-import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
+import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
 import { useCreateAsset, useUpdateAsset } from '../application/use-asset-mutations';
 import { ASSETS_KEY, useAssets } from '../application/use-assets';
 
-const router = useRouter();
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
-const { current } = useDisplayCurrency();
 const { dtos } = useAssets();
 const { create, isPending: creating } = useCreateAsset();
 const { update, isPending: updating } = useUpdateAsset();
@@ -44,38 +41,48 @@ const {
   retrying,
 } = useEdited(ASSETS_KEY, (id) => dtos.value.find((a) => a.id === id));
 
-const form = reactive({
+const draft = useDraft({
   name: '',
   icon: null as string | null,
   color: null as MarkColor | null,
-  currency: current.value,
+  currency: '',
   countsInTotal: false,
   acquiredOn: '',
   purchasePrice: '',
 });
+const { form } = draft;
+draft.fillFrom(
+  () => existing.value,
+  (a) => ({
+    name: a.name,
+    icon: a.icon,
+    color: a.color,
+    currency: a.currency,
+    countsInTotal: a.countsInTotal,
+    acquiredOn: a.acquiredOn ?? '',
+    purchasePrice: a.purchasePrice ?? '',
+  }),
+);
+const currencyPicked = useNewRecordCurrency(
+  () => editingId.value === null,
+  (code) => draft.put({ currency: code }),
+);
+function pickCurrency(code: string) {
+  form.currency = code;
+  currencyPicked();
+}
 const currencies = useCurrencies();
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
-const draftInvalid = ref(false);
-
-watch(
-  existing,
-  (a) => {
-    if (!a) return;
-    form.name = a.name;
-    form.icon = a.icon;
-    form.color = a.color;
-    form.currency = a.currency;
-    form.countsInTotal = a.countsInTotal;
-    form.acquiredOn = a.acquiredOn ?? '';
-    form.purchasePrice = a.purchasePrice ?? '';
-  },
-  { immediate: true },
-);
+const priceInvalid = ref(false);
+const dateUnfinished = ref(false);
 
 const isPending = computed(() => creating.value || updating.value);
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('assets.form.nameRequired') : undefined),
-  price: () => (draftInvalid.value ? t('money.checkAmount', { scale: scale.value }) : undefined),
+  price: () => (priceInvalid.value ? t('money.checkAmount', { scale: scale.value }) : undefined),
+  /* Only before the currency list has arrived: there is nothing to send yet. */
+  currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
+  date: () => (dateUnfinished.value ? t('form.dateUnfinished') : undefined),
 });
 
 /** Why the server refused the last save. */
@@ -100,7 +107,7 @@ async function submit() {
         })
       : await create({ ...input, purchasePrice });
     toast.success(editingId.value ? t('assets.form.saved') : t('assets.form.created'));
-    await router.replace({ name: 'asset', params: { id: saved.id } });
+    await draft.leave({ name: 'asset', params: { id: saved.id } });
   } catch (e) {
     failure.value = t(errorKeyFor(e, 'assets.form.saveFailed'));
   }
@@ -111,6 +118,7 @@ async function submit() {
   <EntityForm
     :title="editingId ? t('assets.form.editTitle') : t('assets.form.newTitle')"
     :submit-label="editingId ? t('assets.form.save') : t('assets.form.create')"
+    :draft="draft"
     :busy="isPending"
     :error="failure"
     :state="state"
@@ -152,13 +160,15 @@ async function submit() {
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.price"
           data-testid="asset-price"
-          @invalid-change="draftInvalid = $event"
+          @invalid-change="priceInvalid = $event"
         />
         <AppCurrencySelect
-          v-model="form.currency"
           variant="pair"
+          :model-value="form.currency"
           :label="t('assets.form.currency')"
+          :error="errors.currency"
           data-testid="asset-currency"
+          @pick="pickCurrency"
         />
       </FieldPair>
       <InputRow
@@ -166,7 +176,10 @@ async function submit() {
         :label="t('assets.form.acquired')"
         :optional="t('form.optional')"
         type="date"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.date"
         data-testid="asset-acquired"
+        @invalid-change="dateUnfinished = $event"
       />
       <SwitchRow
         v-model="form.countsInTotal"

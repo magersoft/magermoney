@@ -120,6 +120,12 @@ const props = withDefaults(
  * With `multiple`, the codes chosen, in the order they were picked.
  */
 const model = defineModel<string | string[]>({ required: true });
+/**
+ * A person took this currency from the list, even if it was the chosen one
+ * already: the model says nothing then, and a form whose currency still follows
+ * a default has to stop following it.
+ */
+const emit = defineEmits<{ pick: [code: string] }>();
 
 const open = ref(false);
 const query = ref('');
@@ -329,6 +335,7 @@ function onOpen(value: boolean) {
             :disabled="unavailable.has(currency.code)"
             :data-testid="`currency-option-${currency.code}`"
             class="gap-3 px-2 py-2 pointer-coarse:min-h-11"
+            @select="emit('pick', currency.code)"
           >
             <CurrencyIcon :code="currency.code" :kind="currency.kind" :size="20" />
             <span class="min-w-0 flex-1 truncate">{{ currency.name }}</span>

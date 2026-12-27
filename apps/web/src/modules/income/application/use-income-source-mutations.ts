@@ -5,6 +5,7 @@ import type {
   UpdateIncomeSourceInput,
 } from '@magermoney/contracts';
 import { intentKey } from '@/shared/api/idempotency';
+import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { incomeSourcesApi } from '../infrastructure/income-sources-api';
 import { INCOME_SOURCES_KEY } from './use-income-sources';
@@ -22,7 +23,7 @@ export function useCreateIncomeSource() {
       api.create(input, idempotencyKey),
     onSuccess: (dto) =>
       qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) => [...(list ?? []), dto]),
-    onSettled: () => qc.invalidateQueries({ queryKey: INCOME_SOURCES_KEY }),
+    onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
   const intent = intentKey();
   return {
@@ -42,7 +43,7 @@ export function useUpdateIncomeSource() {
       qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
         (list ?? []).map((s) => (s.id === dto.id ? dto : s)),
       ),
-    onSettled: () => qc.invalidateQueries({ queryKey: INCOME_SOURCES_KEY }),
+    onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
   return {
     update: (id: string, input: UpdateIncomeSourceInput) => m.mutateAsync({ id, input }),
@@ -59,7 +60,7 @@ export function useDeleteIncomeSource() {
       qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
         (list ?? []).filter((s) => s.id !== id),
       ),
-    onSettled: () => qc.invalidateQueries({ queryKey: INCOME_SOURCES_KEY }),
+    onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
   return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
 }

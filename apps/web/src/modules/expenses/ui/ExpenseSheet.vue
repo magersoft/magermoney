@@ -14,6 +14,7 @@ import {
   type SegmentedOption,
 } from '@magermoney/ui';
 import { AppCurrencySelect } from '@/modules/currencies';
+import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import ExpenseFields from './ExpenseFields.vue';
 import { useExpenseForm } from './use-expense-form';
@@ -36,6 +37,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const { toast } = useToast();
+const online = useOnline();
 const expense = useExpenseForm();
 const { form, errors, scale, amountLocale, busy } = expense;
 
@@ -67,6 +69,7 @@ async function submit() {
     :confirm-label="t('expenses.form.create')"
     :close-label="t('expenses.form.cancel')"
     :confirm-disabled="busy"
+    :held-by="online ? undefined : t('form.offline')"
     data-testid="expense-form"
     @update:open="emit('update:open', $event)"
     @update:amount="form.amount = $event"
@@ -79,7 +82,7 @@ async function submit() {
         :model-value="form.currency"
         :label="t('expenses.form.currency')"
         data-testid="expense-currency"
-        @update:model-value="expense.pickCurrency"
+        @pick="expense.pickCurrency"
       />
     </template>
 

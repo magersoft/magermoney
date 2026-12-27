@@ -16,13 +16,22 @@
  * which step this is — because a progress bar is a picture, and a picture is
  * not an announcement.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMoney } from '@/shared/money/format';
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
-import { Button, CategoryChip, InputRow, MoneyRow, ProgressRule, useToast } from '@magermoney/ui';
+import {
+  askUnfinished,
+  Button,
+  CategoryChip,
+  InputRow,
+  MoneyRow,
+  ProgressRule,
+  useToast,
+} from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
+import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { BUDGET_PALETTE, customId } from '../domain/palette';
@@ -68,9 +77,17 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const index = computed(() => BUDGET_STEPS.indexOf(step.value));
 const isLast = computed(() => step.value === 'confirm');
 const invalidLimits = ref<Record<string, boolean>>({});
+const unfinished = reactive({ from: false, to: false });
+const root = useTemplateRef<HTMLElement>('root');
+/** Budgets are written only online: held at the last step, with the reason beside the button. */
+const online = useOnline();
+const held = computed(() => isLast.value && !online.value);
+const heldId = useId();
 const canAdvance = computed(
   () =>
     isStepComplete(draft.value, step.value) &&
+    !unfinished.from &&
+    !unfinished.to &&
     (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id])),
 );
 const scale = computed(
@@ -114,7 +131,8 @@ function back() {
   step.value = previousStep(step.value);
 }
 async function forward() {
-  if (!canAdvance.value) return;
+  askUnfinished(root.value);
+  if (!canAdvance.value || held.value) return;
   if (!isLast.value) {
     step.value = nextStep(step.value);
     return;
@@ -134,6 +152,7 @@ async function forward() {
 
 <template>
   <section
+    ref="root"
     class="flex min-h-[70vh] w-full max-w-lg flex-col gap-5 pb-8"
     data-testid="budget-wizard"
   >
@@ -160,7 +179,9 @@ async function forward() {
           v-model="draft.activeFrom"
           :label="t('budgets.form.activeFrom')"
           type="date"
+          :invalid-text="t('form.dateUnfinished')"
           data-testid="budget-active-from"
+          @invalid-change="unfinished.from = $event"
         />
         <InputRow
           v-model="draft.activeTo"
@@ -168,7 +189,9 @@ async function forward() {
           :optional="t('form.optional')"
           type="date"
           :min="draft.activeFrom"
+          :invalid-text="t('form.dateUnfinished')"
           data-testid="budget-active-to"
+          @invalid-change="unfinished.to = $event"
         />
       </template>
 
@@ -279,6 +302,14 @@ async function forward() {
       arrow on the right, and the progress of the steps under both.
     -->
     <footer class="flex flex-col gap-3">
+      <p
+        :id="heldId"
+        role="status"
+        class="text-ink text-sm empty:-mb-3"
+        data-testid="budget-offline"
+      >
+        {{ held ? t('form.offline') : '' }}
+      </p>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <Button
           type="button"
@@ -294,7 +325,8 @@ async function forward() {
           type="button"
           size="lg"
           class="min-h-12 rounded-full px-6"
-          :disabled="!canAdvance || isPending"
+          :disabled="!canAdvance || held || isPending"
+          :aria-describedby="held ? heldId : undefined"
           data-testid="budget-next"
           @click="forward"
         >

@@ -269,3 +269,15 @@ describe('CurrencySelect, several at once', () => {
     expect(chips(w)).toEqual([]);
   });
 });
+
+describe('taking a currency from the list', () => {
+  /* The model does not change then, and a form that follows a default has to know. */
+  it.each(['EUR', 'USD'])('says so for %s, the chosen one included', async (code) => {
+    const w = mountIt({ modelValue: 'EUR' });
+    await openAndType(w);
+    document.querySelector<HTMLElement>(`[data-testid="currency-option-${code}"]`)!.click();
+    await flushPromises();
+    expect(w.emitted('pick')).toEqual([[code]]);
+    w.unmount();
+  });
+});

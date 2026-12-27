@@ -94,9 +94,21 @@ export const isCurrent = (item: NavItem, path: string): boolean =>
 export const isRoot = (path: string): boolean => NAV.some((item) => item.to === path);
 
 /**
+ * A section of several segments opens on its first; a record of another one
+ * goes back to the list it is in.
+ */
+const SEGMENTS: readonly (readonly [owns: string, to: string])[] = [
+  ['/plan/expenses/', '/plan?tab=expenses'],
+  ['/plan/budgets/', '/plan?tab=budgets'],
+  ['/assets/', '/goals?tab=assets'],
+];
+
+/**
  * Where "back" goes when there is no history to step through: a screen opened
  * from a link, a notification or a reloaded tab still owes the person a way
  * out, and the tab that owns the path is the one they would have come from.
  */
 export const backTarget = (path: string): string =>
-  NAV.find((item) => item.owns.some((p) => path === p || path.startsWith(`${p}/`)))?.to ?? '/';
+  SEGMENTS.find(([owns]) => path.startsWith(owns))?.[1] ??
+  NAV.find((item) => item.owns.some((p) => path === p || path.startsWith(`${p}/`)))?.to ??
+  '/';

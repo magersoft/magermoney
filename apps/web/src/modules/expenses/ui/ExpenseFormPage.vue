@@ -6,7 +6,6 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +31,6 @@ import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import ExpenseFields from './ExpenseFields.vue';
 import { useExpenseForm } from './use-expense-form';
 
-const router = useRouter();
 const { t } = useI18n();
 const { dtos } = useExpenses();
 const {
@@ -55,7 +53,7 @@ async function run(action: () => Promise<unknown>) {
   failure.value = '';
   try {
     await action();
-    await router.replace({ name: 'plan', query: { tab: 'expenses' } });
+    await expense.draft.leave({ name: 'plan', query: { tab: 'expenses' } });
   } catch (e) {
     failure.value = t(errorKeyFor(e, 'expenses.form.saveFailed'));
   }
@@ -75,6 +73,7 @@ const del = () => void run(() => remove(editingId.value!));
   <EntityForm
     :title="editingId ? t('expenses.form.editTitle') : t('expenses.form.createTitle')"
     :submit-label="editingId ? t('expenses.form.save') : t('expenses.form.create')"
+    :draft="expense.draft"
     :busy="saving"
     :error="failure"
     :state="state"
@@ -113,7 +112,7 @@ const del = () => void run(() => remove(editingId.value!));
           :label="t('expenses.form.currency')"
           :error="errors.currency"
           data-testid="expense-currency"
-          @update:model-value="expense.pickCurrency"
+          @pick="expense.pickCurrency"
         />
       </FieldPair>
       <ExpenseFields :expense="expense" />

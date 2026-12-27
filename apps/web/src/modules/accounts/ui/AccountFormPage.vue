@@ -10,13 +10,14 @@
  * account's own screen. A switch buried in an editor would be a second way to
  * say the same thing, and the slower of the two.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import {
   ACCOUNT_COLORWAYS,
   ACCOUNT_KINDS,
   CARD_TYPES,
+  Decimal,
+  mayGoNegative,
   type AccountColorway,
 } from '@magermoney/domain';
 import {
@@ -35,19 +36,18 @@ import {
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useCountryOptions } from '@/shared/countries/options';
-import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
+import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 import { accountReference, cardExpiry } from '../domain/account-card';
-import { useDisplayCurrency } from '@/modules/rates';
+import { useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { ACCOUNTS_KEY, useAccounts } from '../application/use-accounts';
 import { useCreateAccount, useUpdateAccount } from '../application/use-account-mutations';
 
-const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const currencies = useCurrencies();
 /* The report currencies first: the ones this person already thinks in. */
-const { current: displayCurrency, options: reportingCurrencies } = useDisplayCurrency();
+const { options: reportingCurrencies } = useDisplayCurrency();
 const countries = useCountryOptions();
 const { accounts } = useAccounts();
 const {
@@ -60,7 +60,7 @@ const {
 const { create, isPending: creating } = useCreateAccount();
 const { update, isPending: updating } = useUpdateAccount();
 
-const form = reactive({
+const draft = useDraft({
   name: '',
   bank: '',
   country: null as string | null,
@@ -77,51 +77,28 @@ const form = reactive({
   /* Null is a colour too: the one the account's currency gives it. */
   colorway: null as AccountColorway | null,
 });
-/** The field is the person's, or the edited account's, from the first time either sets it. */
-const currencyPicked = ref(false);
-watch(
-  existing,
-  (a) => {
-    if (!a) return;
-    currencyPicked.value = true;
-    Object.assign(form, {
-      name: a.name,
-      bank: a.bank,
-      country: a.country,
-      currency: a.currency,
-      kind: a.kind,
-      isSpending: a.isSpending,
-      cardType: a.cardType ?? 'debit',
-      cardNetwork: a.cardNetwork ?? '',
-      cardTier: a.cardTier ?? '',
-      cardLast4: a.cardLast4 ?? '',
-      cardExpires: a.cardExpires ?? '',
-      note: a.note ?? '',
-      colorway: a.colorway,
-    });
-  },
-  { immediate: true },
+const { form } = draft;
+draft.fillFrom(
+  () => existing.value,
+  (a) => ({
+    name: a.name,
+    bank: a.bank,
+    country: a.country,
+    currency: a.currency,
+    kind: a.kind,
+    isSpending: a.isSpending,
+    cardType: a.cardType ?? 'debit',
+    cardNetwork: a.cardNetwork ?? '',
+    cardTier: a.cardTier ?? '',
+    cardLast4: a.cardLast4 ?? '',
+    cardExpires: a.cardExpires ?? '',
+    note: a.note ?? '',
+    colorway: a.colorway,
+  }),
 );
-
-/**
- * A new account opens in the currency the screens already report in; if that
- * one is not connected, the first of the list does. The currency list and the
- * profile behind the display currency arrive in either order, so the default
- * keeps following them until the field is claimed — by the account being
- * edited or by the person — and never after. The expense and income forms
- * follow the same rule.
- */
-const defaultCurrency = computed(() => {
-  const codes = currencies.value.map((c) => c.code);
-  if (codes.length === 0) return '';
-  return codes.includes(displayCurrency.value) ? displayCurrency.value : codes[0]!;
-});
-watch(
-  defaultCurrency,
-  (code) => {
-    if (code !== '' && !currencyPicked.value) form.currency = code;
-  },
-  { immediate: true },
+const currencyPicked = useNewRecordCurrency(
+  () => editingId.value === null,
+  (code) => draft.put({ currency: code }),
 );
 
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
@@ -167,7 +144,7 @@ const colorLabels = computed(() =>
 
 function pickCurrency(code: string) {
   form.currency = code;
-  currencyPicked.value = true;
+  currencyPicked();
 }
 const kinds = computed(() =>
   ACCOUNT_KINDS.map((k) => ({ value: k, label: t(ACCOUNT_KIND_KEYS[k]) })),
@@ -176,19 +153,28 @@ const cardTypes = computed(() =>
   CARD_TYPES.map((c) => ({ value: c, label: t(`accounts.cardType.${c}`) })),
 );
 
-const openingInvalid = ref(false);
+const invalid = reactive({ opening: false, cardExpires: false });
+/** A minus typed for a credit card must not follow the account to a kind that cannot owe. */
+const owes = computed(() => mayGoNegative({ kind: form.kind, cardType: form.cardType }));
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('accounts.form.nameRequired') : undefined),
   bank: () => (form.bank.trim() === '' ? t('accounts.form.bankRequired') : undefined),
   country: () => (form.country ? undefined : t('accounts.form.countryRequired')),
   /* Only before the currency list has arrived: there is nothing to send yet. */
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
-  opening: () =>
-    openingInvalid.value ? t('money.checkAmount', { scale: scale.value }) : undefined,
+  opening: () => {
+    if (invalid.opening) return t('money.checkAmount', { scale: scale.value });
+    /* Nothing is told of an amount that is hidden, its sign included. */
+    if (amountsHidden() || form.openingBalance === '' || owes.value) return undefined;
+    return new Decimal(form.openingBalance).isNegative()
+      ? t('accounts.form.openingNegative')
+      : undefined;
+  },
   cardLast4: () =>
     isCard.value && form.cardLast4 !== '' && !/^\d{4}$/.test(form.cardLast4)
       ? t('accounts.form.cardLast4Invalid')
       : undefined,
+  cardExpires: () => (invalid.cardExpires ? t('form.dateUnfinished') : undefined),
 });
 /** Why the server refused the last save. */
 const failure = ref('');
@@ -230,13 +216,13 @@ async function submit() {
       const outcome = await update(editingId.value, currencyLocked.value ? withoutCurrency : full);
       // Kept on the device until there is a connection: the account shows it already.
       if (outcome === 'parked') toast(t('offline.saved'));
-      await router.replace(`/accounts/${editingId.value}`);
+      await draft.leave(`/accounts/${editingId.value}`);
     } else {
       const created = await create({
         ...payload(),
         ...(form.openingBalance ? { openingBalance: { amount: form.openingBalance } } : {}),
       });
-      await router.replace(`/accounts/${created.id}`);
+      await draft.leave(`/accounts/${created.id}`);
     }
   } catch (e) {
     failure.value = t(errorKeyFor(e, 'accounts.form.saveFailed'));
@@ -248,6 +234,8 @@ async function submit() {
   <EntityForm
     :title="editingId ? t('accounts.form.editTitle') : t('accounts.form.createTitle')"
     :submit-label="editingId ? t('accounts.form.save') : t('accounts.form.create')"
+    :draft="draft"
+    :kept-offline="editingId !== null"
     :busy="busy"
     :error="failure"
     :state="state"
@@ -308,11 +296,11 @@ async function submit() {
           :currency="form.currency"
           :scale="scale"
           :locale="amountLocale"
-          :allow-negative="isCard && form.cardType === 'credit'"
+          :allow-negative="owes"
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.opening"
           data-testid="form-opening"
-          @invalid-change="openingInvalid = $event"
+          @invalid-change="invalid.opening = $event"
         />
         <AppCurrencySelect
           variant="pair"
@@ -321,7 +309,7 @@ async function submit() {
           :frequent="reportingCurrencies"
           :error="errors.currency"
           data-testid="form-currency"
-          @update:model-value="pickCurrency"
+          @pick="pickCurrency"
         />
       </FieldPair>
       <AppCurrencySelect
@@ -333,7 +321,7 @@ async function submit() {
         :disabled="currencyLocked"
         :error="errors.currency"
         data-testid="form-currency"
-        @update:model-value="pickCurrency"
+        @pick="pickCurrency"
       />
 
       <SwitchRow
@@ -371,6 +359,10 @@ async function submit() {
         :label="t('accounts.form.cardExpires')"
         :optional="t('form.optional')"
         type="date"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.cardExpires"
+        data-testid="form-card-expires"
+        @invalid-change="invalid.cardExpires = $event"
       />
     </FormSection>
 

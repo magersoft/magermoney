@@ -22,6 +22,7 @@ export {
   useDisplayCurrency,
   type DisplayCurrency,
 } from './application/use-display-currency';
+export { useNewRecordCurrency } from './application/use-new-record-currency';
 export { default as CurrencySwitch } from './ui/CurrencySwitch.vue';
 export { default as MoneyText } from './ui/MoneyText.vue';
 /** Routed screen, async: the shell imports this barrel statically for `CurrencySwitch` and `MoneyText`. */

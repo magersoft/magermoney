@@ -29,6 +29,7 @@ import {
 import { useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import type { DateLocale } from '@/shared/dates/format';
 import { useIncomeSources } from '../application/use-income-sources';
@@ -69,6 +70,7 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
+const online = useOnline();
 const { dtos: sources } = useIncomeSources();
 const { accounts } = useAccounts();
 const currencies = useCurrencies();
@@ -87,6 +89,9 @@ const amount = ref('');
 const receivedOn = ref(todayIso());
 /** The server's "today" is the truth for an untouched date; the field's default is only what the person sees. */
 const dateTouched = ref(false);
+const dateUnfinished = ref(false);
+/** Emptied and sent: said on the press, not while the date is being written anew. */
+const dateMissing = ref(false);
 const accountId = ref(NO_ACCOUNT);
 const credited = ref('');
 const usdRate = ref('');
@@ -129,6 +134,7 @@ let priming = false;
 function pickDate(value: string) {
   receivedOn.value = value;
   dateTouched.value = true;
+  dateMissing.value = false;
 }
 
 /** A draft read as the fields an inflow fills; what it left out is left empty, not defaulted. */
@@ -152,6 +158,7 @@ function reset() {
   newName.value = '';
   amount.value = i?.amount ?? '';
   receivedOn.value = i?.receivedOn ?? todayIso();
+  dateMissing.value = false;
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i
     ? (i.accountId ?? NO_ACCOUNT)
@@ -235,6 +242,7 @@ const canSubmit = computed(
     new Decimal(amount.value).gt(0) &&
     (isNew.value ? newName.value.trim() !== '' : source.value !== '') &&
     !rateInvalid.value &&
+    !dateUnfinished.value &&
     (!cross.value || (credited.value !== '' && !creditInvalid.value)),
 );
 
@@ -257,6 +265,8 @@ async function resolveSourceId(): Promise<string> {
 
 async function submit() {
   if (!canSubmit.value) return;
+  dateMissing.value = receivedOn.value === '';
+  if (dateMissing.value) return;
   try {
     const credit = account.value
       ? { accountId: account.value.id, ...(cross.value ? { creditedAmount: credited.value } : {}) }
@@ -337,6 +347,7 @@ async function del() {
     :confirm-label="inflow ? t('inflows.update') : t('inflows.save')"
     :close-label="t('inflows.close')"
     :confirm-disabled="!canSubmit || busy"
+    :held-by="isNew && !online ? t('inflows.newSourceOffline') : undefined"
     data-testid="inflow-form"
     @update:open="emit('update:open', $event)"
     @update:amount="amount = $event"
@@ -384,7 +395,10 @@ async function del() {
         :label="t('inflows.date')"
         type="date"
         :max="today"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="dateMissing ? t('form.dateRequired') : undefined"
         data-testid="inflow-date"
+        @invalid-change="dateUnfinished = $event"
         @update:model-value="pickDate"
       />
 

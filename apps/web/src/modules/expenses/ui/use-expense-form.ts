@@ -1,11 +1,11 @@
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ExpenseDto, ExpenseInput } from '@magermoney/contracts';
 import { Decimal, type ExpensePeriod } from '@magermoney/domain';
 import type { AmountLocale } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency } from '@/modules/rates';
-import { useFormCheck } from '@/shared/forms';
+import { todayIso, useNewRecordCurrency } from '@/modules/rates';
+import { useDraft, useFormCheck } from '@/shared/forms';
 import { useExpenseCategories } from '../application/use-expense-categories';
 import { useCreateExpense, useUpdateExpense } from '../application/use-expense-mutations';
 
@@ -28,7 +28,7 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
   const { create, isPending: creating } = useCreateExpense();
   const { update, isPending: updating } = useUpdateExpense();
 
-  const form = reactive({
+  const draft = useDraft({
     name: '',
     amount: '',
     currency: '',
@@ -37,61 +37,43 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
     billingMonth: NO_MONTH,
     category: '',
     isEssential: false,
-    activeFrom: todayIso(),
+    activeFrom: todayIso() as string,
     activeTo: '',
   });
-  /** The field is the person's, or the edited row's, from the first time either sets it. */
-  const currencyPicked = ref(false);
-  watch(
-    [existing, categories],
-    ([e, cats]) => {
-      if (!e) return;
-      currencyPicked.value = true;
-      Object.assign(form, {
-        name: e.name,
-        amount: e.amount,
-        currency: e.currency,
-        period: e.period,
-        billingDay: e.billingDay,
-        billingMonth: e.billingMonth === null ? NO_MONTH : String(e.billingMonth),
-        category: cats.find((c) => c.id === e.categoryId)?.name ?? form.category,
-        isEssential: e.isEssential,
-        activeFrom: e.activeFrom,
-        activeTo: e.activeTo ?? '',
-      });
+  const { form } = draft;
+  draft.fillFrom(existing, (e) => ({
+    name: e.name,
+    amount: e.amount,
+    currency: e.currency,
+    period: e.period,
+    billingDay: e.billingDay,
+    billingMonth: e.billingMonth === null ? NO_MONTH : String(e.billingMonth),
+    isEssential: e.isEssential,
+    activeFrom: e.activeFrom,
+    activeTo: e.activeTo ?? '',
+  }));
+  /* The row knows its category by id; the name comes with a list of its own, which may be late. */
+  draft.fillFrom(
+    () => {
+      const id = existing()?.categoryId;
+      return categories.value.find((c) => c.id === id);
     },
-    { immediate: true },
+    (category) => (form.category === '' ? { category: category.name } : {}),
   );
-
-  /**
-   * A new row opens in the currency the screens already report in; if that one is
-   * not offered the first of the list does. The currency list and the profile
-   * behind the display currency arrive in either order, so the default keeps
-   * following them until the field is claimed — by the row being edited or by the
-   * person — and never after.
-   */
-  const { current: displayCurrency } = useDisplayCurrency();
-  const defaultCurrency = computed(() => {
-    const codes = currencies.value.map((c) => c.code);
-    if (codes.length === 0) return '';
-    return codes.includes(displayCurrency.value) ? displayCurrency.value : codes[0]!;
-  });
-  watch(
-    defaultCurrency,
-    (code) => {
-      if (code !== '' && !currencyPicked.value) form.currency = code;
-    },
-    { immediate: true },
+  const currencyPicked = useNewRecordCurrency(
+    () => existing() === undefined,
+    (code) => draft.put({ currency: code }),
   );
   function pickCurrency(code: string) {
     form.currency = code;
-    currencyPicked.value = true;
+    currencyPicked();
   }
 
   const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
   const amountLocale = computed(() => locale.value as AmountLocale);
 
   const amountInvalid = ref(false);
+  const unfinished = reactive({ from: false, to: false });
   const { errors, check } = useFormCheck({
     name: () => (form.name.trim() === '' ? t('expenses.form.nameRequired') : undefined),
     amount: () => {
@@ -102,11 +84,16 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
     },
     currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
     category: () => (form.category.trim() === '' ? t('expenses.form.categoryRequired') : undefined),
-    activeFrom: () => (form.activeFrom === '' ? t('form.dateRequired') : undefined),
-    activeTo: () =>
-      form.activeTo !== '' && form.activeTo < form.activeFrom
+    activeFrom: () => {
+      if (unfinished.from) return t('form.dateUnfinished');
+      return form.activeFrom === '' ? t('form.dateRequired') : undefined;
+    },
+    activeTo: () => {
+      if (unfinished.to) return t('form.dateUnfinished');
+      return form.activeTo !== '' && form.activeTo < form.activeFrom
         ? t('errors.activePeriodInvalid')
-        : undefined,
+        : undefined;
+    },
   });
 
   function payload(): ExpenseInput {
@@ -142,6 +129,7 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
   }
 
   return {
+    draft,
     form,
     errors,
     check,
@@ -150,6 +138,7 @@ export function useExpenseForm(existing: () => ExpenseDto | undefined = () => un
     scale,
     amountLocale,
     amountInvalid,
+    unfinished,
     categories,
     busy: computed(() => creating.value || updating.value),
   };
