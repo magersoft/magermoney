@@ -36,6 +36,7 @@ import {
   RowGroup,
   Skeleton,
   TransactionRow,
+  amountsHidden,
   listStagger,
   type AmountLocale,
   type DonutSegment,
@@ -90,9 +91,9 @@ const unconvertibleNames = computed(() => model.value?.unconvertible.map((e) => 
 const endedShown = computed(() => (showEnded.value ? (model.value?.ended ?? []) : []));
 const upcomingShown = computed(() => (showUpcoming.value ? (model.value?.upcoming ?? []) : []));
 
-/** Biggest slice first: the ring is read from the thing that costs most. */
+/** Biggest slice first: the ring is read from the thing that costs most. Hidden, there is no ring to order. */
 const segments = computed<DonutSegment[]>(() =>
-  [...(model.value?.groups ?? [])]
+  [...((!amountsHidden() && model.value?.groups) || [])]
     .sort((a, b) => b.total.amount.comparedTo(a.total.amount))
     .map((g) => ({
       id: g.category.id,

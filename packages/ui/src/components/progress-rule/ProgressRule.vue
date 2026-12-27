@@ -17,8 +17,15 @@ import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 
 const props = withDefaults(
-  defineProps<{ value: number; max: number; label?: string; class?: string }>(),
-  { label: undefined, class: '' },
+  defineProps<{
+    value: number;
+    max: number;
+    label?: string;
+    /** It counts steps, not money, so it stays while amounts are hidden. */
+    counts?: boolean;
+    class?: string;
+  }>(),
+  { label: undefined, counts: false, class: '' },
 );
 
 const percent = computed(() => {
@@ -29,7 +36,7 @@ const percent = computed(() => {
 
 <template>
   <div
-    v-if="amountsHidden()"
+    v-if="amountsHidden() && !counts"
     data-slot="progress-rule"
     aria-hidden="true"
     :class="cn('h-0.5 w-full rounded-full bg-border', props.class)"

@@ -30,7 +30,7 @@ import {
   DialogTitle,
 } from 'reka-ui';
 import { ref, type HTMLAttributes } from 'vue';
-import { revealFirst } from '../../lib/amount-privacy';
+import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import MoneyInput from '../money-input/MoneyInput.vue';
@@ -273,7 +273,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               data-slot="quick-action-confirm"
               size="lg"
               class="min-h-12 w-full"
-              :disabled="props.confirmDisabled || amountInvalid"
+              :disabled="props.confirmDisabled || (amountInvalid && !amountsHidden())"
               @click="revealFirst() && emit('confirm')"
             >
               {{ props.confirmLabel }}

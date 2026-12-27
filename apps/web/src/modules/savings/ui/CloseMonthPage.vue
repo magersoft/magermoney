@@ -44,7 +44,7 @@ import {
   type Snapshot,
   type YearMonth,
 } from '@magermoney/domain';
-import { Button, Skeleton, fadeUp, useToast } from '@magermoney/ui';
+import { Button, Skeleton, amountsHidden, fadeUp, revealFirst, useToast } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { todayIso } from '@/modules/rates';
 import {
@@ -176,7 +176,8 @@ const canSubmit = computed(
     online.value &&
     preview.preview.value !== null &&
     preview.unpricedPlan.value === null &&
-    (!retakeId.value || trimmed.value !== ''),
+    /* A reason that is off the page is not missed by the button: pressing it asks to show the amounts. */
+    (!retakeId.value || trimmed.value !== '' || amountsHidden()),
 );
 
 /*
@@ -187,6 +188,7 @@ const canSubmit = computed(
 const ALREADY_CLOSED = 'month_already_closed';
 
 async function submit() {
+  if (!revealFirst()) return;
   const m = month.value;
   if (!m || !canSubmit.value) return;
   pinned.value = m;

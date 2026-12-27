@@ -145,9 +145,13 @@ const debts = computed(() =>
     >
       {{ t('dashboard.assetsUnconvertible', { names: assetNames }) }}
     </p>
-    <p v-if="owed.length > 0" class="text-sm text-muted-foreground" data-testid="dash-owed">
-      <!-- That there is a debt is an amount too, so hidden the line is only kept its place. -->
-      {{ amountsHidden() ? '\u00a0' : t('dashboard.capital.owed', { amounts: debts }) }}
+    <!-- That there is a debt is an amount too, and so is a place kept empty for it. -->
+    <p
+      v-if="owed.length > 0 && !amountsHidden()"
+      class="text-sm text-muted-foreground"
+      data-testid="dash-owed"
+    >
+      {{ t('dashboard.capital.owed', { amounts: debts }) }}
     </p>
   </section>
 </template>
