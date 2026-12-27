@@ -5,4 +5,4 @@ export { useProfileLanguage } from './application/use-profile-language';
 export { default as ProfileAvatar } from './ui/ProfileAvatar.vue';
 export { default as SettingsPage } from './ui/SettingsPage.vue';
 
-export { PROFILE_KEY } from './application/mutation-defaults';
+export { PROFILE_KEY, refreshProfile } from './application/mutation-defaults';

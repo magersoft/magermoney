@@ -8,6 +8,7 @@ import {
   registerProfileMutations,
   UPDATE_PROFILE_KEY,
   type UpdateProfileVars,
+  withQueuedWrites,
 } from './mutation-defaults';
 
 /**
@@ -25,7 +26,10 @@ export function useProfile() {
   const ownerId = useOwnerId();
   registerProfileMutations(qc, useApi(), ownerId);
 
-  const query = useQuery({ queryKey: PROFILE_KEY, queryFn: api.get });
+  const query = useQuery({
+    queryKey: PROFILE_KEY,
+    queryFn: async () => withQueuedWrites(qc, ownerId(), await api.get()),
+  });
   const mutation = useMutation<ProfileDto, Error, UpdateProfileVars>({
     mutationKey: UPDATE_PROFILE_KEY,
   });
