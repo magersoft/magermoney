@@ -85,12 +85,12 @@ function mountRatesPage(
 
 describe('RatesPage', () => {
   it.each([
-    ['0.' + '0'.repeat(17) + '1', '$0.' + '0'.repeat(17) + '1'],
-    ['0.' + '0'.repeat(18) + '1', '1e-19 USD'],
-    ['0.' + '0'.repeat(99) + '1', '1e-100 USD'],
-    ['0.' + '0'.repeat(100) + '1', '1e-101 USD'],
-    ['0.' + '0'.repeat(400) + '12345678', '1.23457e-401 USD'],
-    ['1' + '0'.repeat(400), '1e+400 USD'],
+    ['0.' + '0'.repeat(17) + '1', '$\u00a00.' + '0'.repeat(17) + '1'],
+    ['0.' + '0'.repeat(18) + '1', 'USD\u00a01e-19'],
+    ['0.' + '0'.repeat(99) + '1', 'USD\u00a01e-100'],
+    ['0.' + '0'.repeat(100) + '1', 'USD\u00a01e-101'],
+    ['0.' + '0'.repeat(400) + '12345678', 'USD\u00a01.23457e-401'],
+    ['1' + '0'.repeat(400), 'USD\u00a01e+400'],
   ])(
     'keeps extreme manual rates and their neighbours readable (case %#)',
     async (value, expected) => {
@@ -101,7 +101,7 @@ describe('RatesPage', () => {
       ]);
       await flushPromises();
       expect(w.get('[data-testid="rate-row-BTC"] button').text()).toBe(expected);
-      expect(w.get('[data-testid="rate-row-EUR"] button').text()).toBe('$1.16');
+      expect(w.get('[data-testid="rate-row-EUR"] button').text()).toBe('$\u00a01.16');
       w.unmount();
     },
   );
@@ -134,13 +134,13 @@ describe('RatesPage', () => {
     await flushPromises();
 
     const tiny = w.get('[data-testid="rate-row-KZT"] button');
-    expect(tiny.text()).toBe('$0.0000000123457');
-    expect(tiny.attributes('aria-label')).toBe('1 KZT = $0.0000000123457');
+    expect(tiny.text()).toBe('$\u00a00.0000000123457');
+    expect(tiny.attributes('aria-label')).toBe('1 KZT = $\u00a00.0000000123457');
     const row = w.get('[data-testid="rate-row-EUR"]');
     expect(row.text()).toContain('manual');
 
     // The rate itself is a button too: without a label it is read out as just a number.
-    expect(row.get('button[aria-label="1 EUR = $1.16"]').text()).toBe('$1.16');
+    expect(row.get('button[aria-label="1 EUR = $\u00a01.16"]').text()).toBe('$\u00a01.16');
 
     await row.get('button[aria-label="Remove manual rate"]').trigger('click');
     await flushPromises();
@@ -258,7 +258,7 @@ describe('RatesPage', () => {
       onlineManager.setOnline(false);
 
       await w
-        .get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR = $1.16"]')
+        .get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR = $\u00a01.16"]')
         .trigger('click');
       await flushPromises();
       const body = new DOMWrapper(document.body);

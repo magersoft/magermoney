@@ -69,7 +69,6 @@ const level = computed(() => ({
     amount: formatMoney(goal.target.toString(), goal.target.currency.code, amountLocale.value, {
       kind: goal.target.currency.kind,
       scale: Math.min(goal.target.amount.decimalPlaces(), goal.target.currency.scale),
-      order: 'label',
     }),
   }),
 }));
@@ -94,9 +93,9 @@ const change = computed(() => {
  * What is there now and what is left stand above the picture already, so this
  * month says what it began with, as the account's does.
  */
-const what = computed((): { key: string; amounts: Record<string, string> } => {
+const reading = (spoken: boolean): { key: string; amounts: Record<string, string> } => {
   const month = picked.value;
-  const own = (m: Money) => formatOwnMoney(m, amountLocale.value);
+  const own = (m: Money) => formatOwnMoney(m, amountLocale.value, { spoken });
   const before = months[at.value]?.total ?? goal.target;
   if (isNow.value && change.value !== null)
     return { key: 'goals.relief.began', amounts: { from: own(before) } };
@@ -108,7 +107,8 @@ const what = computed((): { key: string; amounts: Record<string, string> } => {
   return short
     ? { key: 'goals.relief.held', amounts: { held: own(month.total), left: own(short) } }
     : { key: 'goals.relief.done', amounts: { held: own(month.total) } };
-});
+};
+const what = computed(() => reading(false));
 /** Some account had no balance yet at the end of that month, so the amount is not all of it. */
 const partly = computed(
   () => !amountsHidden() && picked.value?.total != null && !picked.value.complete,
@@ -116,14 +116,15 @@ const partly = computed(
 const name = computed(() =>
   picked.value ? formatMonth(firstDayOf(picked.value.month), dateLocale.value) : '',
 );
-const says = computed(() =>
-  t('goals.relief.says', {
+const says = computed(() => {
+  const { key, amounts } = reading(true);
+  return t('goals.relief.says', {
     month: name.value,
     what: amountsHidden()
       ? hiddenAmountLabel()
-      : `${t(what.value.key, what.value.amounts)}${partly.value ? `. ${t('goals.relief.part')}` : ''}`,
-  }),
-);
+      : `${t(key, amounts)}${partly.value ? `. ${t('goals.relief.part')}` : ''}`,
+  });
+});
 </script>
 
 <template>

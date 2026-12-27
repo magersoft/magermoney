@@ -150,10 +150,10 @@ describe('a goal on its own screen', () => {
       w!.findAll('[data-testid="goal-verdict"] p').map((p) => p.text().replace(/\s/g, ' ')),
     ).toEqual([
       'Успеваете к сроку',
-      'Достаточно откладывать 250,74 € в месяц. Сейчас выходит 400,00 €.',
+      'Достаточно откладывать € 250,74 в месяц. Сейчас выходит € 400,00.',
     ]);
     expect(text('goal-funded')).toContain('3 600');
-    expect(text('goal-of')).toBe('из 8 000,00 €, осталось 4 400,00 €');
+    expect(text('goal-of')).toBe('из € 8 000,00, осталось € 4 400,00');
     expect(text('goal-deadline')).toBe(
       'Срок 1 июня 2028. С таким темпом соберёте около ноября 2027.',
     );
@@ -176,10 +176,10 @@ describe('a goal on its own screen', () => {
     expect(top('.relief-level')).toBeLessThan(top('.relief-zero'));
 
     expect(text('goal-relief-reading')).toContain('Декабрь 2026');
-    expect(text('goal-relief-reading')).toContain('В начале месяца было 3 600,00 €');
+    expect(text('goal-relief-reading')).toContain('В начале месяца было € 3 600,00');
     await w!.get('[data-testid="month-prev"]').trigger('click');
     expect(text('goal-relief-reading')).toContain('Ноябрь 2026');
-    expect(text('goal-relief-reading')).toContain('На счетах цели 3 600,00 €, осталось 4 400,00 €');
+    expect(text('goal-relief-reading')).toContain('На счетах цели € 3 600,00, осталось € 4 400,00');
     expect(text('goal-relief-change')).toContain('400');
     for (let i = 0; i < 5; i++) await w!.get('[data-testid="month-prev"]').trigger('click');
     expect(text('goal-relief-reading')).toContain('Июнь 2026');
@@ -190,7 +190,7 @@ describe('a goal on its own screen', () => {
   it('raises the months over the line once there is more than the goal', async () => {
     await open(STATES.reached!);
     const stage = w!.get('[data-slot="relief-stage"]');
-    expect(text('goal-verdict')).toContain('Цель достигнута, сверху 2 100,00 €');
+    expect(text('goal-verdict')).toContain('Цель достигнута, сверху € 2 100,00');
     expect(stage.text().replace(/\s/g, ' ')).toContain('€ 4 000');
   });
 
@@ -203,8 +203,8 @@ describe('a goal on its own screen', () => {
 
   it('names what is missing once when the date has passed', async () => {
     await open(steady, { targetDate: '2026-11-01' });
-    expect(text('goal-verdict')).toContain('Срок прошёл, не хватает 4 400,00 €');
-    expect(text('goal-of')).toBe('из 8 000,00 €');
+    expect(text('goal-verdict')).toContain('Срок прошёл, не хватает € 4 400,00');
+    expect(text('goal-of')).toBe('из € 8 000,00');
     expect(text('goal-deadline')).toBe('Срок 1 ноября');
   });
 

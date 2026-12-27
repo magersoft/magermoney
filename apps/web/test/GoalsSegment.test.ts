@@ -79,14 +79,14 @@ describe('GoalsSegment', () => {
       card.findAll('[data-testid="goal-verdict"] p').map((p) => p.text().replace(/\s/g, ' ')),
     ).toEqual([
       'Успеваете к сроку',
-      'Достаточно откладывать 291,67 $ в месяц. Сейчас выходит 666,67 $.',
+      'Достаточно откладывать $ 291,67 в месяц. Сейчас выходит $ 666,67.',
     ]);
     expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
-      'Собрано 3 000,00 $ из 10 000,00 $',
+      'Собрано $ 3 000,00 из $ 10 000,00',
     );
     expect(card.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('30');
     expect(wrapper.get(`[data-testid="goal-left-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
-      'Осталось 7 000,00 $',
+      'Осталось $ 7 000,00',
     );
     // The deadline to the day, the forecast to the month.
     expect(wrapper.get(`[data-testid="goal-deadline-${GOAL_ID}"]`).text()).toBe(
@@ -166,7 +166,9 @@ describe('GoalsSegment', () => {
       ],
     );
     await settle();
-    expect(wrapper.get('[data-testid="goal-verdict"]').text()).toContain('Сейчас выходит 666,67');
+    expect(wrapper.get('[data-testid="goal-verdict"]').text()).toContain(
+      'Сейчас выходит $\u00a0666,67',
+    );
     wrapper.unmount();
   });
 
@@ -178,7 +180,7 @@ describe('GoalsSegment', () => {
     await settle();
 
     const verdict = wrapper.get('[data-testid="goal-verdict"]');
-    expect(verdict.text().replace(/\s/g, ' ')).toBe('Цель достигнута, сверху 2 000,00 $');
+    expect(verdict.text().replace(/\s/g, ' ')).toBe('Цель достигнута, сверху $ 2 000,00');
     expect(verdict.attributes('data-tone')).toBe('good');
     expect(wrapper.find(`[data-testid="goal-left-${GOAL_ID}"]`).exists()).toBe(false);
     wrapper.unmount();
@@ -206,7 +208,7 @@ describe('GoalsSegment', () => {
     );
     expect(wrapper.find(`[data-testid="goal-left-${GOAL_ID}"]`).exists()).toBe(false);
     expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
-      'Собрано 1 000,00 $ из 10 000,00 $',
+      'Собрано $ 1 000,00 из $ 10 000,00',
     );
     wrapper.unmount();
   });

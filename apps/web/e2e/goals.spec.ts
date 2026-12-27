@@ -72,7 +72,7 @@ test('says whether a goal is on time, what it takes and around which month it ge
   // The list leaves first: its cards have verdicts of their own.
   await expect(card).toHaveCount(0);
   const verdict = await plain(page, 'goal-verdict');
-  expect(verdict).toContain('Сейчас выходит 500,00 $');
+  expect(verdict).toContain('Сейчас выходит $ 500,00');
   /* Worked out apart from the app: 3 000 over the months and the part of one that are left. */
   const needed = Number(
     /откладывать ([\d ]+,\d\d)/.exec(verdict)![1]!.replace(/ /g, '').replace(',', '.'),

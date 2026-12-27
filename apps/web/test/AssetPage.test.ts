@@ -59,7 +59,7 @@ it('formats both the difference and original price in the purchase comparison', 
   );
   await settle();
   expect(wrapper.text().replace(/\s/g, ' ')).toContain(
-    'На 2 100,00 $ дешевле, чем при покупке за 32 100,00 $',
+    'На $ 2 100,00 дешевле, чем при покупке за $ 32 100,00',
   );
   wrapper.unmount();
 });

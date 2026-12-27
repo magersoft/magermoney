@@ -27,11 +27,11 @@ describe('IncomeSourcePage', () => {
     await flushPromises();
     expect(wrapper.get('[data-testid="source-title"]').text()).toBe('Salary');
     expect(wrapper.get('[data-testid="source-net-monthly"]').text().replace(/\s/g, ' ')).toBe(
-      '765,00 $',
+      '$ 765,00',
     );
-    expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: 1 000,00 $');
+    expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: $ 1 000,00');
     const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
-    expect(row.text().replace(/\s/g, ' ')).toContain('500,00 $');
+    expect(row.text().replace(/\s/g, ' ')).toContain('$ 500,00');
     expect(row.get('[data-amount]').text()).toContain('€');
     useDisplayCurrency().set('USD');
     await flushPromises();
