@@ -318,6 +318,32 @@ describe('opening with the device’s own check', () => {
       expect(privacy.locked.value).toBe(false);
     });
 
+    it('gives the focus back to the button it asks to press again, and takes it from nobody', async () => {
+      await open({ key: true });
+      const ask = async () => {
+        await press('lock-passkey');
+        // Gone with the wait, as the focus of a button that is switched off is in a browser.
+        $('lock-cancel')!.focus();
+        fresh(false);
+      };
+      await ask();
+      arrive();
+      await settle();
+      expect(said()).toBe(ru.lock.keyReady);
+      expect(document.activeElement).toBe($('lock-passkey'));
+
+      app!.unmount();
+      document.body.innerHTML = '';
+      file.arrives = new Promise((resolve) => (arrive = resolve));
+      await open({ key: true });
+      await ask();
+      pin()!.focus();
+      arrive();
+      await settle();
+      expect(said()).toBe(ru.lock.keyReady);
+      expect(document.activeElement).toBe(pin());
+    });
+
     it('asks nothing when it was called off, or the PIN has taken over', async () => {
       await open({ key: true });
       await press('lock-passkey');
@@ -338,6 +364,18 @@ describe('opening with the device’s own check', () => {
       expect(said()).toBe(ru.lock.reloadHelps);
       expect(page()).not.toContain(ru.lock.checking);
     });
+  });
+
+  it('does not let the wait for its code end the PIN check that took over', async () => {
+    lock.passkeys.mockReturnValue(new Promise(() => undefined));
+    lock.unlock.mockImplementation(async () => {
+      await privacy.unlock(async () => false);
+      return err('wrong');
+    });
+    await open({ key: true });
+    await press('lock-passkey');
+    await type('111111');
+    expect(said()).toBe(ru.lock.wrong);
   });
 
   it('lets the PIN take over from a question nobody answers', async () => {
@@ -364,6 +402,8 @@ describe('a PIN typed before its check has loaded', () => {
     expect(lock.unlock).not.toHaveBeenCalled();
     expect(page()).toContain(ru.lock.checking);
     expect(pin()!.getAttribute('aria-disabled')).toBe('true');
+    // The file is usually here in a moment, and a reload would cost the draft.
+    expect($('lock-reload')).toBeNull();
 
     arrive();
     await settle();
@@ -412,6 +452,21 @@ describe('a PIN typed before its check has loaded', () => {
     expect(said()).toBe('');
     expect(privacy.locked.value).toBe(false);
   });
+
+  it('offers one reload, not two, when the file failed twice and then hangs', async () => {
+    file.arrives = Promise.reject(new TypeError('Failed to fetch'));
+    await open();
+    await type('135790');
+    expect(said()).toBe(ru.lock.reloadHelps);
+    file.arrives = new Promise(() => undefined);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    pin()!.value = '135790';
+    pin()!.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.useRealTimers();
+    expect(page()).toContain(ru.lock.loading);
+    expect(document.querySelectorAll('[data-testid="lock-reload"]')).toHaveLength(1);
+  });
 });
 
 describe('a device that does not answer', () => {
@@ -429,6 +484,8 @@ describe('a device that does not answer', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     vi.useRealTimers();
     expect(page()).toContain(ru.lock.slow);
+    // The code is here, so a new page has nothing to bring.
+    expect($('lock-reload')).toBeNull();
     expect(pin()!.getAttribute('aria-disabled')).toBe('true');
     await press('lock-cancel');
     expect(page()).not.toContain(ru.lock.slow);

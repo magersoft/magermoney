@@ -11,7 +11,7 @@ import {
 import type { Ref, ShallowRef } from 'vue';
 import { retryingImport } from '@/shared/layout/lazy-component';
 import type { Privacy } from '@/shared/privacy';
-import { createAttempt } from '@/shared/privacy/attempt';
+import { createAttempt, type Hold } from '@/shared/privacy/attempt';
 
 type DeviceLock = ReturnType<(typeof import('@/modules/device-lock'))['createDeviceLock']>;
 
@@ -36,8 +36,9 @@ export interface LockGate {
    * Runs one check. Called from the press itself, because WebAuthn asks for the
    * gesture. `undefined` when the check was cancelled or another one has begun:
    * then there is nothing to show, its answer is no longer about this screen.
+   * What a check waits for before it asks goes through `hold`.
    */
-  attempt<T>(check: (current: () => boolean) => Promise<T>): Promise<T | undefined>;
+  attempt<T>(check: (hold: Hold) => Promise<T>): Promise<T | undefined>;
   /** The PIN module as soon as it is here, asked for again if it did not load. `null`: not this time. */
   ready(): Promise<DeviceLock | null>;
 }

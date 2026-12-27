@@ -30,7 +30,7 @@ const { t } = useI18n();
     <Button
       type="button"
       variant="outline"
-      class="h-auto min-h-11 whitespace-normal"
+      class="h-auto min-h-11 max-w-full whitespace-normal"
       data-testid="lock-cancel"
       @click="emit('cancel')"
     >

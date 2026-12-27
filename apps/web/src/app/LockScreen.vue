@@ -137,7 +137,7 @@ async function retry() {
                   v-if="missing > 1 && !failed"
                   type="button"
                   variant="outline"
-                  class="min-h-11"
+                  class="h-auto min-h-11 max-w-full whitespace-normal"
                   data-testid="lock-reload"
                   @click="pageReloader.reload()"
                 >
@@ -152,7 +152,7 @@ async function retry() {
               v-if="busy && slow && !loaded && missing < 2"
               type="button"
               variant="outline"
-              class="min-h-11 self-start"
+              class="h-auto min-h-11 max-w-full self-start whitespace-normal"
               data-testid="lock-reload"
               @click="pageReloader.reload()"
             >

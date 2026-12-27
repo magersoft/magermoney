@@ -6,7 +6,7 @@
  * The device's check is never asked for by the screen itself. WebAuthn wants a
  * press, and Safari refuses a question that came without one.
  */
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { FingerprintPattern, ScanFace } from '@lucide/vue';
 import { Button } from '@magermoney/ui';
@@ -64,12 +64,12 @@ const crypto = computed(() => gate.lock.value?.supported() ?? true);
 async function openByPin() {
   if (pin.value.length < PIN_LENGTH || checkingPin.value || pause.on.value) return;
   method.value = 'pin';
-  const digits = pin.value;
   // Typed before the module came, the PIN waits for it as a part of the check: the person
-  // sees that it is on, that it is slow, and can call it off.
-  const answer = await gate.attempt<PinResult | undefined>(async (current) => {
-    const lock = await gate.ready();
-    return lock && current() ? lock.unlock(digits) : undefined;
+  // sees that it is on, that it is slow, and can call it off. It stays in the field alone,
+  // so that whatever ends the wait erases it; and the check itself is held for the same.
+  const answer = await gate.attempt<PinResult | undefined>(async (hold) => {
+    const lock = await hold(gate.ready());
+    return lock ? hold(lock.unlock(pin.value)) : undefined;
   });
   // Damage comes first: the screen itself says what to do about it.
   if (!answer || gate.failed.value || answer.isOk()) return;
@@ -112,14 +112,14 @@ async function openByPasskey() {
   pin.value = '';
   method.value = 'passkey';
   const answer = await gate.attempt<PasskeyResult | 'keyNotLoaded' | 'keyReady' | undefined>(
-    async (current) => {
+    async (hold) => {
       // Nothing is awaited before this one: Safari gives the question to a press only.
       if (passkeys.value) return passkeys.value.unlock();
+      const keys = await hold(
+        gate.ready().then((lock) => lock && loadPasskeys().catch(() => 'keyNotLoaded' as const)),
+      );
       // Without the module it is the screen itself that says so.
-      if (!(await gate.ready())) return;
-      const keys = await loadPasskeys().catch(() => null);
-      if (!keys) return 'keyNotLoaded';
-      if (!current()) return;
+      if (!keys || keys === 'keyNotLoaded') return keys ?? undefined;
       // The press is remembered for as long as the browser counts it, and then asked for again.
       return navigator.userActivation?.isActive === false ? 'keyReady' : keys.unlock();
     },
@@ -128,6 +128,10 @@ async function openByPasskey() {
   if (typeof answer === 'string') problem.value = answer;
   else if (answer.isErr() && typeof answer.error === 'string' && answer.error in PROBLEMS)
     problem.value = PROBLEMS[answer.error as keyof typeof PROBLEMS];
+  if (!problem.value) return;
+  // The button was off for the check and let the focus go. It is the one to press again.
+  await nextTick();
+  if (document.activeElement === document.body) passkeyButton.value?.focus({ preventScroll: true });
 }
 
 onMounted(() => {
