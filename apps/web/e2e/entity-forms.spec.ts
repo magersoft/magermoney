@@ -213,41 +213,42 @@ const largeText = (page: Page) =>
     }),
   );
 
-test('a date with a part taken out stops the save instead of going out empty', async ({
-  page,
-  person,
-}) => {
-  const edit = await oneOfEach(person);
-  let writes = 0;
-  page.on('request', (r) => {
-    if (r.method() === 'PATCH') writes += 1;
-  });
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  for (const [path, id] of [
-    [edit.goal, 'goal-date'],
-    [edit.asset, 'asset-acquired'],
-    [edit.source, 'source-active-from'],
-    [edit.expense, 'expense-active-from'],
-    [edit.budget, 'budget-active-from'],
-  ] as const) {
-    await page.goto(path);
-    const date = field(page, id);
-    await expect(date).not.toHaveValue('');
-    await date.focus();
-    await page.keyboard.press('Backspace');
-    /* What the whole of this is about: the browser itself says there is a date and no value. */
-    expect(
-      await date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput]),
-      path,
-    ).toEqual(['', true]);
-    await page.getByTestId('form-submit').click();
-    await expect(date, path).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.getByTestId(id), path).toContainText('Допишите дату');
-    await expect(date, path).toBeFocused();
-  }
-  expect(writes).toBe(0);
-});
+test(
+  'a date with a part taken out stops the save instead of going out empty',
+  { tag: '@half-written-date' },
+  async ({ page, person }) => {
+    const edit = await oneOfEach(person);
+    let writes = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') writes += 1;
+    });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    for (const [path, id] of [
+      [edit.goal, 'goal-date'],
+      [edit.asset, 'asset-acquired'],
+      [edit.source, 'source-active-from'],
+      [edit.expense, 'expense-active-from'],
+      [edit.budget, 'budget-active-from'],
+    ] as const) {
+      await page.goto(path);
+      const date = field(page, id);
+      await expect(date).not.toHaveValue('');
+      await date.focus();
+      await page.keyboard.press('Backspace');
+      /* What the whole of this is about: the browser itself says there is a date and no value. */
+      expect(
+        await date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput]),
+        path,
+      ).toEqual(['', true]);
+      await page.getByTestId('form-submit').click();
+      await expect(date, path).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByTestId(id), path).toContainText('Допишите дату');
+      await expect(date, path).toBeFocused();
+    }
+    expect(writes).toBe(0);
+  },
+);
 
 for (const text of ['plain', 'twice as large'] as const) {
   test(`the first wrong field stands clear of the bar over a keyboard, text ${text}`, async ({
@@ -345,32 +346,33 @@ test('a save from an open form does not undo what was saved from another device'
   }
 });
 
-test('a date being typed is not written over by one from another device', async ({
-  page,
-  person,
-}) => {
-  const { goal } = await oneOfEach(person);
-  const elsewhere = (change: object) =>
-    person.api('PATCH', `/goals/${goal.split('/').at(-2)}`, change);
-  await elsewhere({ targetDate: null });
-  await page.clock.install();
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  await page.goto(goal);
-  await expect(field(page, 'goal-name')).toHaveValue('Alpha');
-  const date = field(page, 'goal-date');
-  const held = () =>
-    date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput] as const);
-  await date.focus();
-  await page.keyboard.press('0');
-  await page.keyboard.press('3');
-  expect(await held()).toEqual(['', true]);
+test(
+  'a date being typed is not written over by one from another device',
+  { tag: '@half-written-date' },
+  async ({ page, person }) => {
+    const { goal } = await oneOfEach(person);
+    const elsewhere = (change: object) =>
+      person.api('PATCH', `/goals/${goal.split('/').at(-2)}`, change);
+    await elsewhere({ targetDate: null });
+    await page.clock.install();
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto(goal);
+    await expect(field(page, 'goal-name')).toHaveValue('Alpha');
+    const date = field(page, 'goal-date');
+    const held = () =>
+      date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput] as const);
+    await date.focus();
+    await page.keyboard.press('0');
+    await page.keyboard.press('3');
+    expect(await held()).toEqual(['', true]);
 
-  await elsewhere({ name: 'Theirs', targetDate: '2031-05-05' });
-  await comeBack(page);
-  await expect(field(page, 'goal-name')).toHaveValue('Theirs');
-  expect(await held()).toEqual(['', true]);
-});
+    await elsewhere({ name: 'Theirs', targetDate: '2031-05-05' });
+    await comeBack(page);
+    await expect(field(page, 'goal-name')).toHaveValue('Theirs');
+    expect(await held()).toEqual(['', true]);
+  },
+);
 
 test('a form with something written asks before a tab or Back takes it away', async ({
   page,

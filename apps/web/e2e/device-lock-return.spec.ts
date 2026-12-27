@@ -27,16 +27,10 @@ const endSession = (page: Page) =>
     channel.close();
   });
 
-/** "Forgot PIN" has no button yet (TASK-121), so its own action is called. */
-const forgotPin = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.querySelector('#app') as unknown as {
-      __vue_app__: { _context: { provides: Record<symbol, { start(): unknown }> } };
-    };
-    const provided = root.__vue_app__._context.provides;
-    const key = Object.getOwnPropertySymbols(provided).find((s) => s.description === 'pin-reset')!;
-    void provided[key]!.start();
-  });
+async function forgotPin(page: Page) {
+  await page.getByTestId('lock-forgot').click();
+  await page.getByTestId('reset-start').click();
+}
 
 /** From the Plan's own link: a new page would close the lock, and Back would load another. */
 async function fillWizard(page: Page) {
