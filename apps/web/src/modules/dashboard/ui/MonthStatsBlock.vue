@@ -55,11 +55,15 @@ const before = (amount: Money, day: IsoDate, signed = false) =>
     ),
     month: monthIn(day),
   });
-/* A month that had nothing gets no line. Hidden, the missing line would say so, so it is always there. */
+/*
+ * A month that had nothing says nothing, but keeps the place of the line. Hidden
+ * the line is always there, as a missing one would tell; and a line that came
+ * with the mask would move the screen under the eye that was pressed.
+ */
 const lastMonth = ({ amount, previous }: { amount: Money; previous: Money | null }) =>
   previous || amountsHidden()
     ? before(previous ?? amount, addDays(firstOfMonth(today), -1))
-    : undefined;
+    : '\u00a0';
 const savedLabel = computed(() =>
   !stats.saved
     ? ''

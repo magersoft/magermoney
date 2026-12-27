@@ -1348,19 +1348,23 @@ describe('Home while amounts are hidden', () => {
       const w = mountPage(data);
       await flushPromises();
       const all = page(w);
-      const notes = w.findAll('[data-slot="stat-tile-note"]').length;
+      const notes = w.findAll('[data-slot="stat-tile-note"]').map((note) => note.text());
       w.unmount();
       return { all, notes };
     };
 
     amountsSwitch(false);
     const shown = await tiles(aMonth('1000', {}));
-    expect(shown.notes).toBeGreaterThan((await tiles(lastMonths.neither)).notes);
+    const blank = await tiles(lastMonths.neither);
+    expect(shown.notes[0]).toContain('в августе');
+    expect(blank.notes[0]).toBe('');
 
     amountsSwitch(true);
     const usual = await tiles(aMonth('1000', {}));
     for (const [what, data] of Object.entries(lastMonths))
       expect(await tiles(data), what).toEqual(usual);
+    /* The line keeps its place while there is nothing to say, so hiding moves nothing. */
+    expect(blank.notes).toHaveLength(usual.notes.length);
   });
 
   it('takes back what it had said aloud, the bars and the shares in the same render', async () => {

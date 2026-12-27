@@ -270,10 +270,16 @@ test('another language and going back keep the mask, and a retake waits until th
   await person.openSession(page);
   await hideInSettings(page);
   await page.getByRole('combobox').first().click();
+  // A page load right after the choice would cut its saving short, and open in Russian.
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/me' && r.ok(),
+  );
   await page.getByRole('option', { name: 'English' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await saved;
 
   await page.goto('/goals?tab=results');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const results = page.getByTestId('results-segment');
   const masked = async (holds: Locator) => {
     await expect(holds).toContainText('••••');
