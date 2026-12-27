@@ -101,7 +101,7 @@ async function refreshHome() {
             :per-day="model.payday.perDay"
           />
           <!-- Beside the capital's name, over the block and not in it: the block is a link. -->
-          <AmountsToggle class="absolute -top-3.5 right-0" data-testid="home-hide-amounts" />
+          <AmountsToggle class="absolute -top-3.5 -right-3" data-testid="home-hide-amounts" />
         </Motion>
         <Motion v-bind="listStagger(1)">
           <AccountsStripBlock :capital="model.capital" :base-code="current" />

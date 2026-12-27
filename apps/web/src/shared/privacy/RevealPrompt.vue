@@ -29,7 +29,10 @@ const privacy = usePrivacy();
 const { readable } = useAmountsSwitch();
 
 const asking = ref(false);
+/* A dialog keeps the place in the body it was mounted at, and this one is mounted before any sheet. A new one each time stands over the sheet that asked. */
+const asked = ref(0);
 let afterwards: (() => void) | undefined;
+let answered: (() => void) | undefined;
 
 onScopeDispose(
   bindAmountPrivacy({
@@ -38,6 +41,7 @@ onScopeDispose(
     reveal: () => t('privacy.show'),
     ask(then) {
       afterwards = then;
+      asked.value++;
       asking.value = true;
     },
   }),
@@ -49,16 +53,23 @@ watch(privacy.masked, (masked) => {
 });
 
 async function reveal() {
-  const then = afterwards;
-  if (!(await readable())) return;
-  privacy.revealHere();
-  then?.();
+  answered = afterwards;
+  if (await readable()) privacy.revealHere();
+  else answered = undefined;
+}
+
+/* The closing dialog hands the focus back last, so this is where the field that asked takes it. Safari never focused the button that was pressed, and would leave it on the sheet. */
+function closed(event: Event) {
+  if (!answered) return;
+  event.preventDefault();
+  answered();
+  answered = undefined;
 }
 </script>
 
 <template>
-  <AlertDialog v-model:open="asking">
-    <AlertDialogContent data-testid="reveal-amounts">
+  <AlertDialog :key="asked" v-model:open="asking">
+    <AlertDialogContent data-testid="reveal-amounts" @close-auto-focus="closed">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ t('privacy.prompt.title') }}</AlertDialogTitle>
         <AlertDialogDescription>{{ t('privacy.prompt.body') }}</AlertDialogDescription>

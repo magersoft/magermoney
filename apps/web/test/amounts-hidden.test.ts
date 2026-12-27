@@ -337,6 +337,11 @@ describe('a form that is being filled in', () => {
     get('[data-slot="hidden-field"]').click();
     await flushPromises();
     expect(get('[role="alertdialog"]').textContent).toContain(ru.privacy.prompt.title);
+    // Over the sheet that asked: both sit in the body on one layer, so the later one is on top.
+    expect(
+      get('[data-slot="quick-action-sheet"]').compareDocumentPosition(get('[role="alertdialog"]')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     button(ru.privacy.prompt.keep).click();
     await flushPromises();
     expect(privacy.masked.value).toBe(true);
