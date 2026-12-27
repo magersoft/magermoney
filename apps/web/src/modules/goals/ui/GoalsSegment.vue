@@ -10,7 +10,7 @@
  * the error state comes first: "no goals yet" would be a lie about the plan
  * rather than about the request.
  */
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -23,6 +23,9 @@ import { ratesKey, useRates } from '@/modules/rates';
 import { progressOf } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 import GoalCard from './GoalCard.vue';
+
+/** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
+const emit = defineEmits<{ empty: [empty: boolean] }>();
 
 const { t } = useI18n();
 const { goals } = useGoals();
@@ -38,6 +41,7 @@ const {
 
 const active = computed(() => goals.value.filter((g) => g.archivedAt === null));
 const isEmpty = computed(() => state.value === 'ready' && active.value.length === 0);
+watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 
 /**
  * Progress for every goal at once, from one accounts query — a per-card query
@@ -114,14 +118,6 @@ const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goa
           </RouterLink>
         </Motion>
       </ul>
-
-      <div>
-        <Button as-child variant="outline" class="min-h-11 rounded-xl px-4">
-          <RouterLink :to="{ name: 'goal-new' }" data-testid="goals-add">
-            {{ t('goals.add') }}
-          </RouterLink>
-        </Button>
-      </div>
     </template>
   </section>
 </template>

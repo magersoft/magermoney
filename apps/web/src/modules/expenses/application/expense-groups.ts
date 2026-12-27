@@ -22,6 +22,8 @@ export interface ExpenseGroup {
   rows: ExpenseRowModel[];
   /** Monthly total of the group in the display currency. */
   total: Money;
+  /** At least one of its expenses has a rate. Without any the total is a zero nobody counted. */
+  priced: boolean;
 }
 export interface ExpenseGroups {
   groups: ExpenseGroup[];
@@ -74,12 +76,13 @@ export function groupExpenses(
 
   for (const expense of [...current].sort((a, b) => a.name.localeCompare(b.name))) {
     const category = categories.find((c) => c.id === expense.categoryId) ?? UNKNOWN;
-    const group = byCategory.get(category.id) ?? { category, rows: [], total: zero };
+    const group = byCategory.get(category.id) ?? { category, rows: [], total: zero, priced: false };
     const monthly = monthlyAmount(expense);
     group.rows.push({ expense, monthly });
     const converted = table.convert(monthly, display);
     if (converted.isErr()) unconvertible.push(expense);
     else {
+      group.priced = true;
       group.total = group.total.add(converted.value)._unsafeUnwrap();
       planned = planned.add(converted.value)._unsafeUnwrap();
       if (expense.isEssential) essential = essential.add(converted.value)._unsafeUnwrap();

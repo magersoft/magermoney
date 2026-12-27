@@ -145,19 +145,37 @@ beforeEach(() => {
 });
 afterEach(() => {
   close();
+  width(1024);
   vi.restoreAllMocks();
 });
 
 const disclose = async (...ids: string[]) => {
   for (const id of ids) await press(id);
 };
-const SCREENS: [string, Component, string, (() => Promise<void>)?][] = [
+/** happy-dom is a wide window until it is told otherwise. */
+const width = (px: number) =>
+  (
+    window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+  ).happyDOM.setViewport({ width: px });
+/** The line of the categories opens on a phone; beside the list it stands open. */
+const SCREENS: [string, Component, string, (() => Promise<void>)?, number?][] = [
   ['the income', PlanPage, '/plan', () => disclose('income-ended-toggle')],
   [
     'the expenses',
     PlanPage,
     '/plan?tab=expenses',
     () => disclose('expenses-ended-toggle', 'expenses-upcoming-toggle'),
+  ],
+  ['the expenses on a phone', PlanPage, '/plan?tab=expenses', () => press('expenses-filter'), 390],
+  [
+    'the expenses of one category',
+    PlanPage,
+    '/plan?tab=expenses',
+    async () => {
+      await press('expenses-filter');
+      await press(`expenses-share-${FUN}`);
+    },
+    390,
   ],
   ['the budgets', PlanPage, '/plan?tab=budgets', () => disclose('budgets-ended-toggle')],
   ['one source with its receipts', IncomeSourcePage, SOURCE],
@@ -167,26 +185,30 @@ const SCREENS: [string, Component, string, (() => Promise<void>)?][] = [
 ];
 
 describe.each(['ru', 'en'] as const)('the Plan while amounts are hidden (%s)', (locale) => {
-  it.each(SCREENS)('%s is one page whatever the amounts are', async (_, component, at, then) => {
-    const read = async (data: Record<string, unknown>) => {
-      await open(component, at, data, locale);
-      await then?.();
-      const seen = { screen: screen(), found: leaks(document, KNOWN) };
-      close();
-      return seen;
-    };
-    amountsSwitch(false);
-    const shown = await read(richer);
-    expect(shown.found).not.toEqual([]);
-    expect((await read(poorer)).screen).not.toBe(shown.screen);
+  it.each(SCREENS)(
+    '%s is one page whatever the amounts are',
+    async (_, component, at, then, px) => {
+      if (px) width(px);
+      const read = async (data: Record<string, unknown>) => {
+        await open(component, at, data, locale);
+        await then?.();
+        const seen = { screen: screen(), found: leaks(document, KNOWN) };
+        close();
+        return seen;
+      };
+      amountsSwitch(false);
+      const shown = await read(richer);
+      expect(shown.found).not.toEqual([]);
+      expect((await read(poorer)).screen).not.toBe(shown.screen);
 
-    amountsSwitch(true);
-    const hidden = await read(richer);
-    expect(hidden.found).toEqual([]);
-    expect(hidden.screen).toContain('••••');
-    expect((await read(poorer)).screen).toBe(hidden.screen);
-    expect((await read(nothing)).screen).toBe(hidden.screen);
-  });
+      amountsSwitch(true);
+      const hidden = await read(richer);
+      expect(hidden.found).toEqual([]);
+      expect(hidden.screen).toContain('••••');
+      expect((await read(poorer)).screen).toBe(hidden.screen);
+      expect((await read(nothing)).screen).toBe(hidden.screen);
+    },
+  );
 
   it('keeps the names, the days and the counts, and stays hidden from one segment to the next', async () => {
     amountsSwitch(true);

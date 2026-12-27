@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
@@ -62,14 +62,17 @@ const json = (body: unknown) =>
     headers: { 'content-type': 'application/json' },
   });
 
-function mountSegment(expenses: unknown[], expensesStatus = 200) {
+function mountSegment(expenses: unknown[], expensesStatus = 200, more: string[] = []) {
   resetDisplayCurrency();
   const fetch = vi.fn(async (path: string) => {
     if (path === '/me') return json(profile);
     if (path === '/me/currencies') return json(currencies);
     if (path.startsWith('/rates')) return json(rates);
     if (path === '/expense-categories')
-      return json([{ id: CAT, name: 'Housing', icon: null, sortOrder: 0 }]);
+      return json([
+        { id: CAT, name: 'Housing', icon: null, sortOrder: 0 },
+        ...more.map((id) => ({ id, name: 'Food', icon: null, sortOrder: 1 })),
+      ]);
     return new Response(JSON.stringify(expenses), {
       status: expensesStatus,
       headers: { 'content-type': 'application/json' },
@@ -84,6 +87,8 @@ function mountSegment(expenses: unknown[], expensesStatus = 200) {
     ],
   });
   return mount(ExpensesSegment, {
+    attachTo: document.body,
+    slots: { remainder: '<p data-testid="left" />' },
     global: {
       plugins: [
         [
@@ -99,10 +104,25 @@ function mountSegment(expenses: unknown[], expensesStatus = 200) {
   });
 }
 
+/** happy-dom is a wide window until it is told otherwise. */
+const width = (px: number) =>
+  (
+    window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+  ).happyDOM.setViewport({ width: px });
+beforeEach(() => width(390));
+afterEach(() => {
+  width(1024);
+  document.body.innerHTML = '';
+});
+
 describe('ExpensesSegment', () => {
   const A = '11111111-1111-4111-8111-111111111111';
   const B = '33333333-3333-4333-8333-333333333333';
   const C = '44444444-4444-4444-8444-444444444444';
+
+  const text = (w: ReturnType<typeof mountSegment>, id: string) =>
+    w.get(`[data-testid="${id}"]`).text().replace(/\s/g, ' ');
+  const FOOD = '55555555-5555-4555-8555-555555555555';
 
   it('shows a row per expense live this month, the planned total and the essential total', async () => {
     const w = mountSegment([
@@ -112,17 +132,15 @@ describe('ExpensesSegment', () => {
     ]);
     await flushPromises();
     expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
-    expect(w.get('[data-testid="expenses-planned"]').text()).toContain('110');
-    expect(w.get('[data-testid="expenses-essential"]').text()).toContain('100');
-    expect(w.text().replace(/\s/g, ' ')).toContain('Обязательные: 100,00 $');
-    expect(w.get(`[data-testid="expense-row-${B}"]`).text().replace(/\s/g, ' ')).toContain(
-      '120,00 $',
-    );
-    expect(w.text()).toContain('Housing');
-    expect(w.get(`[data-testid="expense-row-${B}"]`).text()).toContain('год');
+    expect(text(w, 'expenses-planned')).toContain('110');
+    expect(text(w, 'expenses-essential')).toContain('100');
+    /* The row says what will be charged, and under it what the total counts of it. */
+    expect(text(w, `expense-row-${B}`)).toMatch(/120,00.*10,00.* в месяц/);
+    expect(text(w, `expense-row-${A}`)).toContain('Housing · обязательный');
     expect(w.get(`[data-testid="expense-row-${A}"]`).attributes('href')).toBe(
       `/plan/expenses/${A}/edit`,
     );
+    expect(text(w, 'expenses-rate-note')).toContain('Курсы на');
 
     const toggle = w.get('button[aria-controls="ended-expenses"]');
     expect(toggle.attributes('aria-expanded')).toBe('false');
@@ -130,45 +148,124 @@ describe('ExpensesSegment', () => {
     expect(w.find(`[data-testid="expense-row-${C}"]`).exists()).toBe(true);
   });
 
-  it('splits the month by category in the ring and states the day its rates come from', async () => {
-    const w = mountSegment([exp(A, {})]);
+  it('lists what is charged next, day by day, over what has no day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T09:00:00') });
+    const w = mountSegment([
+      exp(A, { name: 'Rent', billingDay: 1 }),
+      exp(B, { name: 'Cloud', billingDay: 28 }),
+      exp(C, { name: 'Cash' }),
+    ]);
     await flushPromises();
-    const donut = w.get('[data-testid="expenses-donut"]');
-    expect(donut.findAll('[data-slot="donut-arc"]')).toHaveLength(1);
-    expect(donut.get('[data-slot="donut-legend"]').text()).toContain('Housing');
-    expect(w.get('[data-testid="expenses-rate-note"]').text()).toContain('Курсы на');
+    expect(w.get('h2').text()).toBe('Расходы за декабрь');
+    expect(
+      w.findAll('[data-testid="expenses-days"] time').map((t) => t.attributes('datetime')),
+    ).toEqual(['2026-12-28', '2027-01-01']);
+    expect(
+      w.findAll('[data-testid^="expense-row-"]').map((r) => r.attributes('data-testid')),
+    ).toEqual([B, A, C].map((id) => `expense-row-${id}`));
+    vi.useRealTimers();
   });
 
-  it('narrows the list to the category picked in the ring, and says so with a chip that drops it', async () => {
-    const w = mountSegment([exp(A, {})]);
+  it('says the shares of the categories once: in one line that opens, and in no ring', async () => {
+    const w = mountSegment(
+      [exp(A, { name: 'Rent' }), exp(B, { name: 'Bread', categoryId: FOOD, amount: '300' })],
+      200,
+      [FOOD],
+    );
     await flushPromises();
-    /* With nothing filtered the row is nothing at all, not an empty row. */
-    expect(w.find('[data-testid="expenses-filters"]').exists()).toBe(false);
+    expect(w.find('[data-slot="donut"]').exists()).toBe(false);
+    expect(w.find('[data-testid="expenses-shares"]').exists()).toBe(false);
+    const line = w.get('[data-testid="expenses-filter"]');
+    expect(line.text()).toBe('Все категории');
+    expect(line.attributes('aria-expanded')).toBe('false');
 
-    await w.get('[data-slot="donut-legend-chip"]').trigger('click');
-    await flushPromises();
-    const chips = w.get('[data-testid="expenses-filters"]');
-    expect(chips.text()).toContain('Housing');
-    expect(w.findAll('[data-testid^="expense-group-"]')).toHaveLength(1);
-
-    await chips.get('button[data-slot="filter-chip-remove"]').trigger('click');
-    await flushPromises();
-    expect(w.find('[data-testid="expenses-filters"]').exists()).toBe(false);
+    await line.trigger('click');
+    const shares = w.findAll('[data-testid="expenses-shares"] button');
+    /* Largest first, each a part of the whole month. */
+    expect(shares.map((b) => b.text().replace(/\s/g, ' '))).toEqual([
+      expect.stringMatching(/^Food 300,00/),
+      expect.stringMatching(/^Housing 100,00/),
+    ]);
+    expect(
+      shares.map((b) => b.get('[data-slot="progress-rule"]').attributes('aria-valuenow')),
+    ).toEqual(['75', '25']);
   });
 
-  it('pages to another month, chips the month it landed on and holds what starts later apart', async () => {
+  it('keeps the list to the category picked, says which in the line, and lets it go', async () => {
+    const w = mountSegment(
+      [exp(A, { name: 'Rent' }), exp(B, { name: 'Bread', categoryId: FOOD })],
+      200,
+      [FOOD],
+    );
+    await flushPromises();
+    await w.get('[data-testid="expenses-filter"]').trigger('click');
+    await w.get(`[data-testid="expenses-share-${FOOD}"]`).trigger('click');
+    await flushPromises();
+    expect(
+      w.findAll('[data-testid^="expense-row-"]').map((r) => r.attributes('data-testid')),
+    ).toEqual([`expense-row-${B}`]);
+    expect(text(w, 'expenses-filter')).toContain('Food');
+    expect(w.find('[data-testid="expenses-shares"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(w.get('[data-testid="expenses-filter"]').element);
+
+    await w.get('[data-testid="expenses-filter-reset"]').trigger('click');
+    await flushPromises();
+    expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
+    expect(w.find('[data-testid="expenses-filter-reset"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(w.get('[data-testid="expenses-filter"]').element);
+    w.unmount();
+  });
+
+  it('leaves the shares open beside the list on a wide window, and a second press lets go', async () => {
+    width(1440);
+    const w = mountSegment(
+      [exp(A, { name: 'Rent' }), exp(B, { name: 'Bread', categoryId: FOOD })],
+      200,
+      [FOOD],
+    );
+    await flushPromises();
+    expect(w.find('[data-testid="expenses-filter"]').exists()).toBe(false);
+    const share = () => w.get(`[data-testid="expenses-share-${FOOD}"]`);
+    await share().trigger('click');
+    expect(share().attributes('aria-pressed')).toBe('true');
+    expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(1);
+    await share().trigger('click');
+    expect(share().attributes('aria-pressed')).toBe('false');
+    expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
+  });
+
+  it('says there is no rate for a category instead of a zero', async () => {
+    width(1440);
+    const w = mountSegment(
+      [exp(A, { name: 'Rent' }), exp(B, { name: 'Coin', categoryId: FOOD, currency: 'BTC' })],
+      200,
+      [FOOD],
+    );
+    await flushPromises();
+    expect(text(w, `expenses-share-${FOOD}`)).toBe('Food нет курса');
+    expect(w.text()).toContain('Нет курса для: Coin');
+  });
+
+  it('offers no choice of one category', async () => {
+    const w = mountSegment([exp(A, {})]);
+    await flushPromises();
+    expect(w.find('[data-testid="expenses-filter"]').exists()).toBe(false);
+  });
+
+  it('pages to another month and back, and stands what is left by the current one only', async () => {
     const w = mountSegment([exp(A, { activeFrom: '2099-01-01' })]);
     await flushPromises();
-    expect(w.findAll('[data-testid^="expense-group-"]')).toHaveLength(0);
     expect(w.find('[data-testid="expenses-empty-month"]').exists()).toBe(true);
     expect(w.get('button[aria-controls="upcoming-expenses"]').text()).toContain('Начнутся позже');
+    expect(w.find('[data-testid="left"]').exists()).toBe(true);
 
-    await w.get('[data-slot="donut-prev"]').trigger('click');
-    await flushPromises();
-    expect(w.get('[data-testid="expenses-filters"]').text()).toContain('2026');
-    await w.get('[data-testid="expenses-reset-filters"]').trigger('click');
-    await flushPromises();
-    expect(w.find('[data-testid="expenses-filters"]').exists()).toBe(false);
+    const now = w.get('h2').text();
+    await w.get('[data-testid="expenses-month-prev"]').trigger('click');
+    expect(w.get('h2').text()).not.toBe(now);
+    expect(w.find('[data-testid="left"]').exists()).toBe(false);
+    await w.get('[data-testid="expenses-month-current"]').trigger('click');
+    expect(w.get('h2').text()).toBe(now);
+    expect(w.find('[data-testid="left"]').exists()).toBe(true);
   });
 
   it('says the list did not load instead of showing an empty plan', async () => {

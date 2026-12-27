@@ -71,12 +71,6 @@
       "before": "{amount} in {month}",
       "changed": "Change in {month}"
     },
-    "budget": {
-      "remainder": "left after spending",
-      "caption": "Planned {outgo} of {income}",
-      "over": "The plan spends more than it earns",
-      "noIncome": "Add an income source to see what is left"
-    },
     "capital": {
       "total": "Total money",
       "under": "<1%",
@@ -169,6 +163,14 @@
       "income": "Add income source",
       "expenses": "Add expense",
       "budgets": "Add budget"
+    },
+    "remainder": {
+      "left": "left after spending",
+      "caption": "Expenses and budgets {outgo} of the income {income}",
+      "over": "The plan spends more than it earns",
+      "noIncome": "Add an income source to see what is left",
+      "failed": "Could not work out what is left",
+      "long": "A plan for a month; the last close was {days} ago"
     }
   },
   "savings": {
@@ -545,29 +547,20 @@
   "expenses": {
     "title": "Expenses",
     "add": "Add expense",
-    "perMonth": "/ mo",
+    "perMonth": "{amount} a month",
     "yearly": "{amount} a year",
     "essential": "essential",
-    "planned": "Per month",
     "essentialTotal": "of which essential",
     "unconvertible": "No rate for: {names}. Left out of the total.",
-    "byCategory": "Expenses by category",
-    "filters": "Active filters",
-    "essentialOf": "Essential: {amount}",
-    "emptyMonth": "Nothing is charged this month",
     "emptyMonthBody": "Nothing is charged this month.",
     "emptyCategory": "Nothing in this category this month.",
-    "resetFilters": "Clear filters",
     "rateDate": "Rates for {date}",
     "startsOn": "Starts {date}",
     "endedOn": "Ended {date}",
     "month": {
       "prev": "Previous month",
       "next": "Next month",
-      "remove": "Clear filter: {period}"
-    },
-    "category": {
-      "remove": "Clear filter: {name}"
+      "current": "Back to this month"
     },
     "upcoming": {
       "show": "Starting later · {n}",
@@ -616,17 +609,27 @@
       "categoryRequired": "Pick a category or type a new one",
       "amountRequired": "Enter an amount above zero",
       "notFound": "This expense is gone. It was probably deleted."
+    },
+    "inMonth": "Expenses for {month}",
+    "noRate": "no rate",
+    "filter": {
+      "title": "By category",
+      "all": "All categories",
+      "reset": "Show all categories"
+    },
+    "list": {
+      "next": "Next charges",
+      "month": "Charges in {month}",
+      "yearly": "Once a year",
+      "undated": "No billing day",
+      "done": "No more charges"
     }
   },
   "budgets": {
     "title": "Budgets",
     "add": "Add budget",
-    "perMonth": "/ mo",
-    "total": "Limits per month",
     "unconvertible": "No rate for: {names}. Left out of the total.",
-    "monthly": "This month's budget",
     "categories": "Budget categories",
-    "byCategory": "Limits by category",
     "noLimits": "No limits yet",
     "rateDate": "Rates for {date}",
     "endedOn": "Ended {date}",
@@ -704,7 +707,8 @@
       "cancel": "Cancel",
       "saveFailed": "Could not save",
       "notFound": "This budget is gone. It was probably deleted."
-    }
+    },
+    "inMonth": "Limits for the month"
   },
   "theme": {
     "system": "system",

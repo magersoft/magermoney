@@ -16,7 +16,7 @@
  * next month is already listed — it is part of the plan, just not of this
  * month's numbers.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -24,8 +24,8 @@ import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { netMonthly } from '@magermoney/domain';
 import {
-  AmountLockup,
   Button,
+  HeroAmount,
   RowGroup,
   Skeleton,
   TransactionRow,
@@ -38,6 +38,10 @@ import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
 import { groupIncome } from '../application/income-groups';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
+
+/** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
+const emit = defineEmits<{ empty: [empty: boolean] }>();
+defineSlots<{ remainder?: () => unknown }>();
 
 const { t, locale } = useI18n();
 const { dtos, isLoaded } = useIncomeSources();
@@ -52,6 +56,7 @@ const model = computed(() =>
   groupIncome(dtos.value, rates.table.value, registry.value, current.value, todayIso()),
 );
 const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
+watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 const { state, retry, retrying, refreshFailed } = useReadRegion({
   keys: () => [INCOME_SOURCES_KEY, ratesKey(), CURRENCIES_KEY],
   ready: () => isLoaded.value && (isEmpty.value || model.value !== undefined),
@@ -67,10 +72,6 @@ const schedule = (payDays: number[]) => {
 
 <template>
   <section class="flex flex-col gap-5" data-testid="income-segment">
-    <h2 class="sr-only">
-      {{ t('income.title') }}
-    </h2>
-
     <ReadProblem
       v-if="hasReadProblem(state)"
       :state="state"
@@ -100,112 +101,108 @@ const schedule = (payDays: number[]) => {
       </Button>
     </div>
 
-    <template v-else-if="model">
-      <Motion
-        v-for="(g, i) in model.groups"
-        :key="g.kind"
-        as="div"
-        v-bind="listStagger(i)"
-        :data-testid="`income-group-${g.kind}`"
-      >
-        <RowGroup
-          :title="t(`income.groups.${g.kind}`)"
-          :amount="g.total.toString()"
-          :code="g.total.currency.code"
-          :scale="g.total.currency.scale"
-          :locale="amountLocale"
-        >
-          <li v-for="{ source, net } in g.rows" :key="source.id">
-            <TransactionRow
-              :as="RouterLink"
-              :href="`/plan/income/${source.id}`"
-              :title="source.name"
-              :category="
-                source.isPrimary
-                  ? `${t('income.primary')} · ${schedule(source.payDays)}`
-                  : schedule(source.payDays)
-              "
-              :amount="net.toString()"
-              :code="net.currency.code"
-              :scale="net.currency.scale"
-              :locale="amountLocale"
-              :show-code="net.currency.code !== current"
-              :data-testid="`source-row-${source.id}`"
-            />
-          </li>
-        </RowGroup>
-      </Motion>
-
-      <div class="flex flex-col gap-1">
-        <div class="flex items-baseline justify-between gap-3 px-2">
-          <span class="text-sm font-medium">{{ t('income.netTotal') }}</span>
-          <AmountLockup
+    <div
+      v-else-if="model"
+      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+    >
+      <div class="flex min-w-0 flex-col gap-4 lg:sticky lg:gap-5 lg:top-20">
+        <div>
+          <h2 class="-mb-2 flex min-h-11 items-center text-sm text-muted-foreground">
+            {{ t('income.netTotal') }}
+          </h2>
+          <HeroAmount
+            class="[--hero-size:3rem] lg:[--hero-size:3.5rem]"
             data-testid="income-net"
             :amount="model.net.toString()"
             :code="model.net.currency.code"
             :scale="model.net.currency.scale"
             :locale="amountLocale"
-            class="text-base"
           />
+          <p class="mt-1 text-xs text-muted-foreground" data-testid="income-rate-note">
+            {{ t('income.rateDate', { date: formatDay(rates.date.value, uiLocale) }) }}
+            <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
+          </p>
+          <p v-if="model.unconvertible.length > 0" class="mt-1 text-xs text-muted-foreground">
+            {{ t('income.unconvertible', { names: unconvertibleNames }) }}
+          </p>
         </div>
-        <p class="text-muted-foreground px-2 text-xs" data-testid="income-rate-note">
-          {{ t('income.rateDate', { date: formatDay(rates.date.value, uiLocale) }) }}
-          <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
-        </p>
-        <p v-if="model.unconvertible.length > 0" class="text-muted-foreground px-2 text-xs">
-          {{ t('income.unconvertible', { names: unconvertibleNames }) }}
-        </p>
+        <slot name="remainder" />
       </div>
 
-      <div>
-        <Button
-          as-child
-          variant="outline"
-          class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal"
+      <div class="flex min-w-0 flex-col gap-5">
+        <Motion
+          v-for="(g, i) in model.groups"
+          :key="g.kind"
+          as="div"
+          v-bind="listStagger(i)"
+          :data-testid="`income-group-${g.kind}`"
         >
-          <RouterLink to="/plan/income/new" data-testid="income-add">
-            {{ t('income.add') }}
-          </RouterLink>
-        </Button>
-      </div>
+          <RowGroup
+            :title="t(`income.groups.${g.kind}`)"
+            :amount="g.total.toString()"
+            :code="g.total.currency.code"
+            :scale="g.total.currency.scale"
+            :locale="amountLocale"
+          >
+            <li v-for="{ source, net } in g.rows" :key="source.id">
+              <TransactionRow
+                :as="RouterLink"
+                :href="`/plan/income/${source.id}`"
+                :title="source.name"
+                :category="
+                  source.isPrimary
+                    ? `${t('income.primary')} · ${schedule(source.payDays)}`
+                    : schedule(source.payDays)
+                "
+                :amount="net.toString()"
+                :code="net.currency.code"
+                :scale="net.currency.scale"
+                :locale="amountLocale"
+                :show-code="net.currency.code !== current"
+                :data-testid="`source-row-${source.id}`"
+              />
+            </li>
+          </RowGroup>
+        </Motion>
 
-      <div v-if="model.ended.length > 0" class="flex flex-col gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          class="min-h-11 self-start px-2"
-          :aria-expanded="showEnded"
-          aria-controls="ended-income"
-          data-testid="income-ended-toggle"
-          @click="showEnded = !showEnded"
-        >
-          {{
-            showEnded ? t('income.ended.hide') : t('income.ended.show', { n: model.ended.length })
-          }}
-        </Button>
-        <RowGroup v-show="showEnded" id="ended-income" :aria-label="t('income.ended.hide')">
-          <li v-for="s in endedShown" :key="s.id">
-            <TransactionRow
-              :as="RouterLink"
-              :href="`/plan/income/${s.id}`"
-              :title="s.name"
-              :category="
-                t('income.periodEnded', {
-                  from: formatDay(s.activeFrom, uiLocale),
-                  to: formatDay(s.activeTo ?? s.activeFrom, uiLocale),
-                })
-              "
-              :amount="netMonthly(s).toString()"
-              :code="netMonthly(s).currency.code"
-              :scale="netMonthly(s).currency.scale"
-              :locale="amountLocale"
-              :show-code="netMonthly(s).currency.code !== current"
-              class="opacity-70"
-              :data-testid="`source-row-${s.id}`"
-            />
-          </li>
-        </RowGroup>
+        <div v-if="model.ended.length > 0" class="flex flex-col gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            class="min-h-11 self-start px-2"
+            :aria-expanded="showEnded"
+            aria-controls="ended-income"
+            data-testid="income-ended-toggle"
+            @click="showEnded = !showEnded"
+          >
+            {{
+              showEnded ? t('income.ended.hide') : t('income.ended.show', { n: model.ended.length })
+            }}
+          </Button>
+          <RowGroup v-show="showEnded" id="ended-income" :aria-label="t('income.ended.hide')">
+            <li v-for="s in endedShown" :key="s.id">
+              <TransactionRow
+                :as="RouterLink"
+                :href="`/plan/income/${s.id}`"
+                :title="s.name"
+                :category="
+                  t('income.periodEnded', {
+                    from: formatDay(s.activeFrom, uiLocale),
+                    to: formatDay(s.activeTo ?? s.activeFrom, uiLocale),
+                  })
+                "
+                :amount="netMonthly(s).toString()"
+                :code="netMonthly(s).currency.code"
+                :scale="netMonthly(s).currency.scale"
+                :locale="amountLocale"
+                :show-code="netMonthly(s).currency.code !== current"
+                class="opacity-70"
+                :data-testid="`source-row-${s.id}`"
+              />
+            </li>
+          </RowGroup>
+        </div>
       </div>
-    </template>
+    </div>
   </section>
 </template>
