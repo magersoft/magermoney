@@ -68,7 +68,7 @@
   },
   "connection": {
     "offline": "No network.",
-    "unreachable": "The server isn’t responding.",
+    "unreachable": "Server not responding.",
     "old": "The data hasn’t been updated for a while.",
     "asOf": "Data as of {when}"
   },

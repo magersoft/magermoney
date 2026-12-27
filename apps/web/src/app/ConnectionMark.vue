@@ -39,8 +39,6 @@ const when = computed(() => {
         `${t(`connection.${mark.state}`)} `
       }}</span>
     </span>
-    <span v-if="when" class="inline-block" data-testid="connection-at">{{
-      t('connection.asOf', { when })
-    }}</span>
+    <span v-if="when" data-testid="connection-at">{{ t('connection.asOf', { when }) }}</span>
   </p>
 </template>
