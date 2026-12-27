@@ -22,7 +22,7 @@ export interface DeviceStore {
 export type DehydratedWrite = DehydratedState['mutations'][number];
 type AnyMutation = Mutation<unknown, Error, unknown, unknown>;
 /** What tells one write from another, stored or in memory. */
-type WriteParts = Pick<DehydratedWrite, 'mutationKey' | 'scope'> & {
+type WriteParts = Pick<DehydratedWrite, 'mutationKey' | 'scope' | 'meta'> & {
   state: Pick<DehydratedWrite['state'], 'submittedAt' | 'variables'>;
 };
 type DehydratedQuery = DehydratedState['queries'][number];
@@ -40,14 +40,18 @@ export type StoredWrite = DehydratedWrite & { holder?: string; waitedFor?: true 
  * What tells one write from another across tabs. TanStack does not store a
  * mutation's id, so it is what the write is: its key, its queue, when it was
  * made and what it sends. Not its snapshot (`context`), which a carried write
- * loses (`acrossReleases`). Never logged: the variables hold amounts.
+ * loses (`acrossReleases`). A manual retry has its own stable attempt id:
+ * TanStack sets submittedAt again once onMutate returns its snapshot.
+ * Never logged: the variables hold amounts.
  */
-export const writeId = ({ mutationKey, scope, state }: WriteParts): string =>
-  JSON.stringify([mutationKey, scope?.id, state.submittedAt, state.variables]);
+export const writeId = ({ mutationKey, scope, state, meta }: WriteParts): string =>
+  typeof meta?.retryAttempt === 'string'
+    ? meta.retryAttempt
+    : JSON.stringify([mutationKey, scope?.id, state.submittedAt, state.variables]);
 
 /** The same, for a write in a tab's memory: what it is stored as. */
 export const writeIdOf = ({ options, state }: Pick<AnyMutation, 'options' | 'state'>): string =>
-  writeId({ mutationKey: options.mutationKey, scope: options.scope, state });
+  writeId({ mutationKey: options.mutationKey, scope: options.scope, meta: options.meta, state });
 
 /** An optimistic snapshot belongs to the answers its tab patched (ADR 0009). */
 const withoutSnapshot = (write: StoredWrite): StoredWrite => ({

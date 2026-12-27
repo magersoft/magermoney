@@ -323,7 +323,7 @@ export function retryUnsaved(qc: QueryClient, id: string): Promise<WriteOutcome>
   if (!write) return Promise.resolve('sent');
   const mutation = qc.getMutationCache().build<unknown, Error, unknown, unknown>(qc, {
     mutationKey: write.mutationKey,
-    meta: { retryOf: { id: write.id, madeAt: write.madeAt } },
+    meta: { retryOf: { id: write.id, madeAt: write.madeAt }, retryAttempt: crypto.randomUUID() },
   });
   unattended.add(mutation);
   const isPaused = ref(false);
