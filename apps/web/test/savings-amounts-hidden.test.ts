@@ -342,9 +342,11 @@ describe('what is hidden while it is open', () => {
       await open(component, at);
       await type(field, '1,2,3');
       expect(text()).toContain(words);
+      expect(find(field)!.getAttribute('aria-invalid')).toBe('true');
       hidden.value = true;
       await flushPromises();
       expect(text()).not.toContain(words);
+      expect(find(field)!.getAttribute('aria-invalid')).not.toBe('true');
       await submit(find(form)!);
       close();
     }
@@ -357,15 +359,37 @@ describe('what is hidden while it is open', () => {
     await open(CloseMonthPage, '/close?step=result', world(gained, true));
     const draft = `Премия ${LONG}. `.repeat(20);
     await type('close-comment', draft);
+    find('close-comment')!.focus();
     hidden.value = true;
     await flushPromises();
     expect(find('close-comment')).toBeNull();
+    /* The label stays and names what stands in for the field, which has the focus the field had. */
+    const standIn = document.querySelector<HTMLButtonElement>('[data-slot=hidden-field]')!;
+    expect(document.activeElement).toBe(standIn);
+    expect(standIn.labels[0]!.textContent).toContain('Комментарий');
     expect(leaks(document, KNOWN)).toEqual([]);
     /* How much room is left says how long the comment is. */
     expect(document.querySelector('[aria-live=polite].tabular-nums')).toBeNull();
     hidden.value = false;
     await flushPromises();
     expect((find('close-comment') as HTMLTextAreaElement).value).toBe(draft);
+    expect(document.activeElement).toBe(find('close-comment'));
+  });
+
+  it('has one place for the comment of a close, whether there is one or not', async () => {
+    const hidden = amountsSwitch(false);
+    const seen: string[] = [];
+    for (const comment of ['', 'Премия', `Премия ${LONG}. `.repeat(20)]) {
+      hidden.value = false;
+      await open(CloseMonthPage, '/close?step=result', world(gained, true));
+      await type('close-comment', comment);
+      hidden.value = true;
+      await flushPromises();
+      seen.push(text());
+      close();
+    }
+    expect(seen[0]).toContain('Комментарий');
+    expect(new Set(seen).size).toBe(1);
   });
 
   it.each([
@@ -455,9 +479,11 @@ describe('what savings write', () => {
     await submit(find('valuation-sheet')!);
     const wrong = 'Оценка должна быть больше нуля';
     expect(text()).toContain(wrong);
+    expect(find('valuation-value')!.getAttribute('aria-invalid')).toBe('true');
     hidden.value = true;
     await flushPromises();
     expect(text()).not.toContain(wrong);
+    expect(find('valuation-value')!.getAttribute('aria-invalid')).not.toBe('true');
     await submit(find('valuation-sheet')!);
     expect(asked).toBe(1);
     expect(writes).toEqual([]);

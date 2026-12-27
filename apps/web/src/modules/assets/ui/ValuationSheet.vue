@@ -83,7 +83,7 @@ async function submit() {
             :scale="scale"
             :locale="uiLocale"
             data-testid="valuation-value"
-            :aria-invalid="invalid"
+            :aria-invalid="invalid && !amountsHidden()"
             class="min-h-11"
             @invalid-change="draftInvalid = $event"
           />

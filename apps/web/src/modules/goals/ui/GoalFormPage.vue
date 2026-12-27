@@ -162,7 +162,7 @@ async function submit() {
           :currency="form.currency"
           :locale="uiLocale"
           data-testid="goal-target"
-          :aria-invalid="amountInvalid"
+          :aria-invalid="amountInvalid && !amountsHidden()"
           class="min-h-11"
           @invalid-change="draftInvalid = $event"
         />

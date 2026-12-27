@@ -293,6 +293,10 @@ test('another language and going back keep the mask, and a retake waits until th
   await page.getByTestId('close-next').click();
   await masked(page.getByTestId('close-now'));
   await expect(page.getByTestId('close-comment')).toHaveCount(0);
+  const comments = page.getByRole('button', { name: 'Why retake' });
+  await comments.click();
+  await page.getByTestId('reveal-amounts').getByRole('button').first().click();
+  await expect(comments).toBeFocused();
   await page.goBack();
   await masked(page.getByTestId(`close-account-${account.id}`));
   await page.goForward();
@@ -507,6 +511,46 @@ test('hiding in one window hides the other, whose reveal and draft are its own',
   await field.click();
   await reveal.click();
   await expect(amount).toHaveValue('55');
+});
+
+test('a deletion that amounts were hidden under gives the focus back to its button', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const made = await person.api('POST', '/goals', {
+    name: 'Trip',
+    targetAmount: '1000',
+    currency: 'USD',
+  });
+  const goal = (await made.json()) as { id: string };
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  const remove = page.getByTestId('goal-delete');
+  const confirm = page.getByTestId('goal-delete-confirm');
+  const question = page.getByTestId('reveal-amounts');
+  const other = await otherTab('/');
+  const eye = other.getByTestId('home-hide-amounts');
+
+  for (const answer of ['Оставить скрытыми', 'Показать']) {
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+    // Shown again elsewhere, a tab stays hidden: each round starts from a new page.
+    await page.goto(`/goals/${goal.id}`);
+    await expect(remove).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('••••');
+    await remove.click();
+    await expect(confirm).toBeVisible();
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('main')).toContainText('••••');
+    await confirm.click();
+    await question.getByRole('button', { name: answer, exact: true }).click();
+    await expect(question).toBeHidden();
+    await expect(remove).toBeFocused();
+    await eye.click();
+  }
+  // Neither answer deleted it: the call fails the test when there is no such goal.
+  await person.api('GET', `/goals/${goal.id}`);
 });
 
 /** Leaves the tab and comes back to it, the way switching to another app does. */

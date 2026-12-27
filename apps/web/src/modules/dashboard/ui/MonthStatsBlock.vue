@@ -17,7 +17,13 @@ import { computed, markRaw } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { addDays, firstDayOf, firstOfMonth, type IsoDate, type Money } from '@magermoney/domain';
-import { StatTile, formatAmountLockup, lockupLabel, type AmountLocale } from '@magermoney/ui';
+import {
+  StatTile,
+  amountsHidden,
+  formatAmountLockup,
+  lockupLabel,
+  type AmountLocale,
+} from '@magermoney/ui';
 import { todayIso } from '@/modules/rates';
 import { formatMonthIn, formatMonthName, type DateLocale } from '@/shared/dates/format';
 import type { DashboardModel } from '../application/build-dashboard';
@@ -49,8 +55,11 @@ const before = (amount: Money, day: IsoDate, signed = false) =>
     ),
     month: monthIn(day),
   });
-const lastMonth = (previous: Money | null) =>
-  previous ? before(previous, addDays(firstOfMonth(today), -1)) : undefined;
+/* A month that had nothing gets no line. Hidden, the missing line would say so, so it is always there. */
+const lastMonth = ({ amount, previous }: { amount: Money; previous: Money | null }) =>
+  previous || amountsHidden()
+    ? before(previous ?? amount, addDays(firstOfMonth(today), -1))
+    : undefined;
 const savedLabel = computed(() =>
   !stats.saved
     ? ''
@@ -79,7 +88,7 @@ const link = markRaw(RouterLink);
         :code="stats.income.amount.currency.code"
         :scale="stats.income.amount.currency.scale"
         :locale="amountLocale"
-        :note="lastMonth(stats.income.previous)"
+        :note="lastMonth(stats.income)"
       />
 
       <StatTile
@@ -106,7 +115,7 @@ const link = markRaw(RouterLink);
         :code="stats.outgo.amount.currency.code"
         :scale="stats.outgo.amount.currency.scale"
         :locale="amountLocale"
-        :note="lastMonth(stats.outgo.previous)"
+        :note="lastMonth(stats.outgo)"
       />
     </div>
 

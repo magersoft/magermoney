@@ -1322,6 +1322,47 @@ describe('Home while amounts are hidden', () => {
     },
   );
 
+  /* A month with nothing in it is a note less while amounts are shown: hidden, that would say the amount. */
+  it.each([
+    ['a closed month', richer.snapshots],
+    ['no month closed', []],
+  ])('does not tell what last month had, or that it had nothing (%s)', async (_, snapshots) => {
+    const aMonth = (inflow: string | null, expense: object) => ({
+      ...richer,
+      snapshots,
+      inflows: [
+        richer.inflows[0]!,
+        ...(inflow === null ? [] : [{ ...lastMonthInflowDto, amount: inflow }]),
+      ],
+      expenses: [{ ...expenseDto, ...expense }],
+    });
+    const lastMonths = {
+      'other amounts': aMonth('4321.5', { amount: '77' }),
+      'an income of nought': aMonth('0', {}),
+      'no income': aMonth(null, {}),
+      'a plan of nought': aMonth('1000', { amount: '0' }),
+      'no plan yet': aMonth('1000', { activeFrom: '2026-09-01' }),
+      neither: aMonth(null, { activeFrom: '2026-09-01' }),
+    };
+    const tiles = async (data: ReturnType<typeof aMonth>) => {
+      const w = mountPage(data);
+      await flushPromises();
+      const all = page(w);
+      const notes = w.findAll('[data-slot="stat-tile-note"]').length;
+      w.unmount();
+      return { all, notes };
+    };
+
+    amountsSwitch(false);
+    const shown = await tiles(aMonth('1000', {}));
+    expect(shown.notes).toBeGreaterThan((await tiles(lastMonths.neither)).notes);
+
+    amountsSwitch(true);
+    const usual = await tiles(aMonth('1000', {}));
+    for (const [what, data] of Object.entries(lastMonths))
+      expect(await tiles(data), what).toEqual(usual);
+  });
+
   it('takes back what it had said aloud, the bars and the shares in the same render', async () => {
     const hidden = amountsSwitch(false);
     const w = mountPage(richer);
