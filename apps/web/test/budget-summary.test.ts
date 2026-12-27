@@ -38,16 +38,22 @@ describe('summariseBudgets', () => {
     expect(s.ended.map((x) => x.id)).toEqual(['d']);
   });
 
-  it('keeps a budget that has not started yet in the current list', () => {
+  it('keeps a budget that has not started apart, the nearest first, and out of the total', () => {
     const s = summariseBudgets(
-      [b({ id: 'later', name: 'Holiday', activeFrom: '2026-12-01' })],
+      [
+        b({ id: 'far', name: 'Camp', activeFrom: '2027-06-01' }),
+        b({ id: 'later', name: 'Holiday', activeFrom: '2026-09-18', currency: 'BTC' }),
+        b({ id: 'today', name: 'Taxi', activeFrom: '2026-09-17' }),
+      ],
       table,
       reg,
       'USD',
       '2026-09-17',
     )!;
-    expect(s.active.map((x) => x.id)).toEqual(['later']);
+    expect(s.active.map((x) => x.id)).toEqual(['today']);
+    expect(s.later.map((x) => x.id)).toEqual(['later', 'far']);
     expect(s.ended).toEqual([]);
+    expect(s.unconvertible).toEqual([]);
     expect(s.total.round().toString()).toBe('1200');
   });
 

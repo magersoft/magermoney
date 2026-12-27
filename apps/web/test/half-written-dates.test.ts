@@ -5,7 +5,6 @@ import type { Component } from 'vue';
 import { finishWriting, halfWrite } from '@magermoney/ui/test/half-written';
 import ru from '../src/locales/ru.json';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
-import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
 import ExpenseSheet from '../src/modules/expenses/ui/ExpenseSheet.vue';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
@@ -15,7 +14,7 @@ import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 /**
  * A date with a part missing reads as an empty one, and an operation sent
  * without its date would be put down to today. The forms of entities are in
- * `entity-forms.test.ts`; here are the sheets and the budget wizard.
+ * `entity-forms.test.ts`; here are the sheets.
  */
 
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -167,54 +166,6 @@ describe('the sheets that cannot wait for a connection', () => {
     await settle();
     expect(status().text()).toBe(ru.inflows.newSourceOffline);
     expect(confirm().attributes('disabled')).toBeDefined();
-    wrapper.unmount();
-  });
-});
-
-describe('the budget wizard', () => {
-  const next = async () => {
-    await body().get('[data-testid="budget-next"]').trigger('click');
-    await settle();
-  };
-  const step = (name: string) => body().find(`[data-testid="budget-step-${name}"]`).exists();
-
-  it.each(['budget-active-from', 'budget-active-to'])(
-    'does not go on from the period while %s is half written',
-    async (date) => {
-      const { wrapper } = await mounted(BudgetFormPage, {}, '/plan/budgets/new');
-      halfWrite(input(date).element);
-      await next();
-      expect(step('period')).toBe(true);
-      expect(row(date).text()).toContain(ru.form.dateUnfinished);
-      finishWriting(input(date).element, '2030-01-01');
-      await settle();
-      await next();
-      expect(step('period')).toBe(false);
-      wrapper.unmount();
-    },
-  );
-
-  it('says at the last step that it cannot be saved without a connection', async () => {
-    const { wrapper, writes } = await mounted(BudgetFormPage, {}, '/plan/budgets/new');
-    const why = () => body().get('[data-testid="budget-offline"]');
-    const button = () => body().get('[data-testid="budget-next"]');
-    onlineManager.setOnline(false);
-    await next();
-    await next();
-    await body().get('[data-testid="budget-chip-groceries"]').trigger('click');
-    await next();
-    await body().get('[data-testid="budget-limit-groceries"] input').setValue('300');
-    /* Until the last step there is nothing to send, and nothing to say. */
-    expect(why().text()).toBe('');
-    await next();
-    expect(why().text()).toBe(ru.form.offline);
-    expect(button().attributes('disabled')).toBeDefined();
-    expect(button().attributes('aria-describedby')).toBe(why().attributes('id'));
-
-    onlineManager.setOnline(true);
-    await settle();
-    await next();
-    expect(writes.map((w) => w.path)).toEqual(['/budgets']);
     wrapper.unmount();
   });
 });

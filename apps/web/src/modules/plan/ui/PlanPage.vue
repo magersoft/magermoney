@@ -10,9 +10,10 @@
  *
  * The data stays where it is. The Plan owns no query of its own: it composes
  * three siblings through their public barrels, and each of them decides what
- * its own month, filters and empty screen are.
+ * its own month, filters and empty screen are. What only the three together
+ * know, the money the plan leaves, goes into whichever is open.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -22,6 +23,7 @@ import { BudgetsSegment } from '@/modules/budgets';
 import { ExpensesSegment } from '@/modules/expenses';
 import { IncomeSegment } from '@/modules/income';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import PlanRemainder from './PlanRemainder.vue';
 
 const TABS = ['income', 'expenses', 'budgets'] as const;
 type Tab = (typeof TABS)[number];
@@ -47,28 +49,38 @@ function openTab(value: string) {
 }
 const tabs = computed(() => TABS.map((value) => ({ value, label: t(`plan.tabs.${value}`) })));
 
+/** The open ledger has nothing in it. Its panel says so as it arrives, and every tab brings its own. */
+const empty = ref(false);
+
 /*
  * Adding is this screen's action, and what it adds is whichever ledger is open
  * — so the bar says "Add" and the open tab says the rest. A screen reader gets
  * the whole phrase, because it lands on the button without the tab strip above
  * it.
+ *
+ * There is one way to add on the screen (P-5). A ledger with nothing in it has
+ * it in the middle, where it names the first step, and then the bar has none.
  */
 usePageTitle(() => t('plan.title'));
 
-usePageAction(() => ({
-  label: t('action.add'),
-  icon: PlusIcon,
-  ariaLabel: t(`plan.add.${tab.value}`),
-  onSelect: () => void router.push({ name: ADD_ROUTE[tab.value] }),
-  testid: 'plan-add',
-}));
+usePageAction(() =>
+  empty.value
+    ? null
+    : {
+        label: t('action.add'),
+        icon: PlusIcon,
+        ariaLabel: t(`plan.add.${tab.value}`),
+        onSelect: () => void router.push({ name: ADD_ROUTE[tab.value] }),
+        testid: 'plan-add',
+      },
+);
 </script>
 
 <template>
   <section class="flex flex-col gap-4 pb-8">
-    <header class="pt-1">
-      <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
-      <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
+    <!-- The bar carries this on a phone, and there it takes no line; a wide window's bar carries the links. -->
+    <header class="pt-1 max-md:sr-only">
+      <h1 class="text-2xl font-semibold tracking-[-0.01em]">
         {{ t('plan.title') }}
       </h1>
     </header>
@@ -94,13 +106,25 @@ usePageAction(() => ({
       role="tabpanel"
       tabindex="0"
       :aria-labelledby="`tab-${tab}`"
-      class="rounded-xl outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+      class="rounded-xl outline-offset-4 max-md:-mt-2 focus-visible:outline-2 focus-visible:outline-ring"
       :data-testid="`plan-segment-${tab}`"
       v-bind="fadeUp"
     >
-      <IncomeSegment v-if="tab === 'income'" />
-      <ExpensesSegment v-else-if="tab === 'expenses'" />
-      <BudgetsSegment v-else />
+      <IncomeSegment v-if="tab === 'income'" @empty="empty = $event">
+        <template #remainder>
+          <PlanRemainder of="source" />
+        </template>
+      </IncomeSegment>
+      <ExpensesSegment v-else-if="tab === 'expenses'" @empty="empty = $event">
+        <template #remainder>
+          <PlanRemainder of="expense" />
+        </template>
+      </ExpensesSegment>
+      <BudgetsSegment v-else @empty="empty = $event">
+        <template #remainder>
+          <PlanRemainder of="budget" />
+        </template>
+      </BudgetsSegment>
     </Motion>
   </section>
 </template>
