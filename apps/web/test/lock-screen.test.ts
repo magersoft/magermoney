@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue';
+import { createApp, defineComponent, h, nextTick, ref, watch, type App, type Component } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, onBeforeRouteLeave, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
@@ -35,6 +35,17 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
+/** The file of the PIN module: gone while `missing`, as after a deploy or on a bad connection. */
+const chunk = vi.hoisted(() => ({ missing: false }));
+vi.mock('../src/shared/layout/lazy-component.js', async (actual) => {
+  const real = await actual<typeof import('../src/shared/layout/lazy-component.js')>();
+  const retryingImport: typeof real.retryingImport = (importer, name) => {
+    const load = real.retryingImport(importer, name);
+    return () => (chunk.missing ? Promise.reject(new TypeError('Failed to fetch')) : load());
+  };
+  return { ...real, retryingImport };
+});
+
 const { default: AppRoot } = await import('../src/app/App.vue');
 const { i18n } = await import('../src/app/i18n.js');
 const { bindPrivacy } = await import('../src/app/privacy.js');
@@ -42,6 +53,8 @@ const { startRouting } = await import('../src/app/start-routing.js');
 const { createDeviceLock } = await import('../src/modules/device-lock/index.js');
 const { UNLOCK_METHODS_KEY, useLockGate } = await import('../src/app/lock-gate.js');
 const { useSession } = await import('../src/modules/auth/index.js');
+const { BudgetFormPage } = await import('../src/modules/budgets/index.js');
+const { pageReloader } = await import('../src/shared/layout/route-fallback.js');
 const { API_KEY, OWNER_KEY } = await import('../src/shared/api/use-api.js');
 
 const A = '99999999-9999-4999-8999-999999999999';
@@ -77,6 +90,7 @@ const Screen = defineComponent({
     const amount = ref('');
     const sheet = ref(false);
     const result = ref('');
+    const note = ref('');
     return () => [
       h('h1', 'Вклад Анны'),
       h('canvas'),
@@ -87,6 +101,11 @@ const Screen = defineComponent({
         'Сохранить',
       ),
       h('output', result.value),
+      h('input', {
+        id: 'note',
+        value: note.value,
+        onInput: (e: Event) => (note.value = (e.target as HTMLInputElement).value),
+      }),
       h(
         Sheet,
         { open: sheet.value, 'onUpdate:open': (open: boolean) => (sheet.value = open) },
@@ -126,7 +145,12 @@ const pin = (owner: string, over: Partial<PrivacyRecord> = {}) =>
     ...over,
   });
 
-async function open({ at = '/accounts', methods }: { at?: string; methods?: Component } = {}) {
+interface Opening {
+  at?: string;
+  methods?: Component;
+  takeResetId?: () => string | undefined;
+}
+async function open({ at = '/accounts', methods, takeResetId }: Opening = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSession();
@@ -141,6 +165,7 @@ async function open({ at = '/accounts', methods }: { at?: string; methods?: Comp
       page('/settings', 'settings'),
       page('/plan', 'plan'),
       page('/goals', 'goals'),
+      { path: '/plan/budgets/new', name: 'budget-new', component: BudgetFormPage },
       {
         path: '/sign-in',
         name: 'sign-in',
@@ -156,7 +181,7 @@ async function open({ at = '/accounts', methods }: { at?: string; methods?: Comp
   privacy = bindPrivacy(session, store.storage);
   app.provide(PRIVACY_KEY, privacy);
   if (methods) app.provide(UNLOCK_METHODS_KEY, methods);
-  await startRouting(app, router, session, privacy.closed);
+  await startRouting(app, router, session, privacy.closed, takeResetId);
   const host = document.createElement('div');
   host.id = 'app';
   document.body.append(host);
@@ -197,6 +222,15 @@ async function typeDraft() {
   input.setSelectionRange(3, 5);
   await settle();
 }
+/** The real wizard with a category picked: leaving it asks, through a guard of its own on the router. */
+async function fillWizard() {
+  await vi.waitFor(() => expect($('[data-testid="budget-next"]')).not.toBeNull());
+  for (const at of ['budget-next', 'budget-next', 'budget-chip-groceries']) {
+    $(`[data-testid="${at}"]`)!.click();
+    await settle();
+  }
+  expect($('[data-testid="budget-chip-groceries"]')?.getAttribute('aria-pressed')).toBe('true');
+}
 const draftIsBack = () => {
   const input = $<HTMLInputElement>('#draft')!;
   expect(input.value).toBe('черновик Анны');
@@ -211,6 +245,7 @@ beforeEach(() => {
   api.mockClear();
   askToLeave.mockClear();
   asksToLeave.value = false;
+  chunk.missing = false;
   turn('visible');
 });
 afterEach(async () => {
@@ -239,7 +274,8 @@ describe('a cold start', () => {
     expect(mounted).toHaveBeenCalledOnce();
     expect(api.mock.calls.map(([path]) => path)).toContain('/me');
     expect($('[data-slot="lock-screen"]')).toBeNull();
-    expect(document.title).toContain('Вклад Анны');
+    // The browser keeps every title in its history, where no lock covers it.
+    expect(document.title).toBe('Magermoney');
     expect(document.activeElement?.textContent).toBe('Вклад Анны');
   });
 
@@ -425,7 +461,128 @@ describe('a warm lock', () => {
   });
 });
 
+describe('a window that stayed on screen', () => {
+  const focus = () => void window.dispatchEvent(new Event('focus'));
+
+  it('stays as it is when focus comes back to it, passing messages included', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    await typeDraft();
+    useToast().toast('Записали 734');
+    await settle();
+    const input = $('#draft');
+    const reading = vi.spyOn(store.storage, 'get');
+    focus();
+    // The press that brought the person back lands right after the event.
+    expect($('#draft')).toBe(input);
+    await nextTick();
+    expect($('#draft')).toBe(input);
+    await settle();
+    expect(reading).toHaveBeenCalled();
+    draftIsBack();
+    expect(document.body.textContent).toContain('Записали 734');
+  });
+
+  it('closes on focus for a lock changed in another tab that it never heard of', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    pin(A, { revision: 2 });
+    focus();
+    await settle();
+    expectClosed();
+  });
+
+  it('closes in the event itself once the idle limit has passed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    pin(A);
+    const opening = open();
+    await vi.advanceTimersByTimeAsync(1);
+    await opening;
+    expect(await privacy.unlock(async () => true)).toBe(true);
+    // The computer slept: no timer ran and nothing said the page was hidden.
+    vi.setSystemTime(Date.now() + 300_000);
+    vi.spyOn(store.storage, 'get').mockReturnValue(new Promise(() => {}));
+    focus();
+    await nextTick();
+    expectClosed();
+  });
+});
+
 describe('what comes while the screen is closed', () => {
+  it('leaves the lock to a reader when a question opens behind it, and shows the question afterwards', async () => {
+    pin(A);
+    await open({ at: '/plan' });
+    await unlock();
+    await router.push('/plan/budgets/new');
+    await settle();
+    await fillWizard();
+    await privacy.lockNow();
+    await settle();
+    router.back();
+    await settle();
+    expectClosed();
+    const screen = $('[data-slot="lock-screen"]')!;
+    expect(screen.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(document.activeElement?.closest('[data-slot="lock-screen"]')).toBe(screen);
+
+    await unlock();
+    const question = $('[role="alertdialog"]')!;
+    expect(question.closest('[aria-hidden="true"]')).toBeNull();
+    expect(question.contains(document.activeElement)).toBe(true);
+    $('[data-testid="budget-stay"]')!.click();
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/plan/budgets/new');
+    expect($('[data-testid="budget-chip-groceries"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('gives the page its scroll and the field its cursor after a PIN', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    const field = $<HTMLInputElement>('#note')!;
+    field.value = 'записка';
+    field.focus();
+    field.setSelectionRange(2, 4);
+    const scrolled = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(400);
+    const page = vi.fn();
+    vi.spyOn(window, 'scrollTo').mockImplementation(((_x: number, y: number) =>
+      page(y, $('canvas') !== null)) as typeof window.scrollTo);
+    await privacy.lockNow();
+    await settle();
+    scrolled.mockRestore();
+    await unlock();
+    // A page that is not there yet has no height to scroll.
+    expect(page.mock.calls).toEqual([[400, true]]);
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 4]);
+  });
+
+  it('keeps the sheets off the page when it closes again before it was drawn', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    await typeDraft();
+    turn('hidden');
+    await settle();
+    const stop = watch(
+      privacy.closed,
+      (shut) => {
+        if (shut) return;
+        stop();
+        turn('hidden');
+      },
+      { flush: 'sync' },
+    );
+    turn('visible');
+    await settle();
+    expectClosed();
+    turn('visible');
+    await settle();
+    draftIsBack();
+  });
+
   it('drops passing messages and keeps the one that waits to be read', async () => {
     pin(A);
     await open();
@@ -513,6 +670,28 @@ describe('what comes while the screen is closed', () => {
 });
 
 describe('the session under a closed screen', () => {
+  it.each(['without a PIN', 'open', 'closed', 'forgotten'])(
+    'takes a half-filled budget wizard to sign-in when it ends: %s',
+    async (how) => {
+      if (how !== 'without a PIN') pin(A);
+      const ids = how === 'forgotten' ? ['intent'] : [];
+      await open({ at: '/plan/budgets/new', takeResetId: () => ids.pop() });
+      if (how !== 'without a PIN') await unlock();
+      await fillWizard();
+      if (how === 'closed' || how === 'forgotten') await privacy.lockNow();
+      await settle();
+      says('SIGNED_OUT', null);
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('sign-in'));
+      await settle();
+      expect(document.body.textContent).toContain('sign-in');
+      expect($('[role="alertdialog"]')).toBeNull();
+      expect(router.currentRoute.value.query).toEqual({
+        redirect: '/plan/budgets/new',
+        ...(how === 'forgotten' && { reset: 'intent' }),
+      });
+    },
+  );
+
   it('stays open through a token refresh and closes for a new sign-in of the same person', async () => {
     pin(A);
     await open();
@@ -582,6 +761,41 @@ describe('the session under a closed screen', () => {
     says('SIGNED_IN', sessionOf(B));
     await vi.waitFor(() => expect($('canvas')).not.toBeNull());
     expect(router.currentRoute.value.path).toBe('/');
+  });
+});
+
+describe('the PIN module that did not load', () => {
+  it('says so, tries again, and only offers a reload that would cost the draft', async () => {
+    const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+    chunk.missing = true;
+    let lock: unknown;
+    const Methods = defineComponent({
+      setup() {
+        const gate = useLockGate();
+        return () => ((lock = gate.lock.value), h('i'));
+      },
+    });
+    pin(A);
+    await open({ methods: Methods });
+    const alert = () => $('[data-slot="lock-screen"] [role="alert"]');
+    expect(alert()?.textContent?.trim()).toBe(ru.lock.unavailable);
+    expect($('[data-testid="lock-reload"]')).toBeNull();
+    const retry = async () => {
+      $('[data-testid="lock-retry"]')!.click();
+      await settle();
+    };
+    await retry();
+    expect(alert()?.textContent?.trim()).toBe(ru.lock.reloadHelps);
+    expect(reload).not.toHaveBeenCalled();
+    $('[data-testid="lock-reload"]')!.click();
+    expect(reload).toHaveBeenCalledOnce();
+
+    expect(lock).toBeNull();
+    chunk.missing = false;
+    await retry();
+    expect(alert()).toBeNull();
+    expect(lock).toBeTruthy();
+    reload.mockRestore();
   });
 });
 
@@ -697,6 +911,15 @@ describe('a check that hangs', () => {
     await settle();
     expectClosed();
     expect(told).toEqual([undefined]);
+  });
+
+  it('leaves the focus where the PIN is typed when the app moves behind the lock', async () => {
+    pin(A);
+    await open({ methods: Methods });
+    $('#pin')!.focus();
+    await router.push('/goals');
+    await settle();
+    expect(document.activeElement).toBe($('#pin'));
   });
 
   it('keeps the same buttons while the lock is read again', async () => {

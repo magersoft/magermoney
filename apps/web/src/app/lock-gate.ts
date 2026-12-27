@@ -9,6 +9,7 @@ import {
   type Ref,
   type ShallowRef,
 } from 'vue';
+import { retryingImport } from '@/shared/layout/lazy-component';
 import type { Privacy } from '@/shared/privacy';
 
 type DeviceLock = ReturnType<(typeof import('@/modules/device-lock'))['createDeviceLock']>;
@@ -23,7 +24,10 @@ type DeviceLock = ReturnType<(typeof import('@/modules/device-lock'))['createDev
 export interface LockGate {
   /** The lock could not be read: offer recovery first, whatever a check has answered. */
   failed: Readonly<Ref<boolean>>;
-  /** The PIN module, once it has loaded. A passkey needs it before the press, not after. */
+  /**
+   * The PIN module once it has loaded, `null` before that and for as long as it
+   * fails to. A passkey needs it before the press, not after.
+   */
   lock: Readonly<ShallowRef<DeviceLock | null>>;
   /** A check is on its way. */
   busy: Readonly<Ref<boolean>>;
@@ -47,19 +51,21 @@ export function useLockGate(): LockGate {
 /** For the lock screen alone. */
 export function provideLockGate(privacy: Privacy) {
   const lock = shallowRef<DeviceLock | null>(null);
-  const missing = ref(false);
+  /** How many times in a row the module did not load. */
+  const missing = ref(0);
   const busy = ref(false);
   let latest = 0;
+  const fetchLock = retryingImport(() => import('@/modules/device-lock'), 'createDeviceLock');
 
   /** Its code is fetched only by those who have a lock, and is precached for everyone (ADR 0024). */
   async function load() {
     if (lock.value) return;
-    missing.value = false;
     try {
-      const { createDeviceLock } = await import('@/modules/device-lock');
+      const { createDeviceLock } = await fetchLock();
       lock.value ??= createDeviceLock(privacy);
+      missing.value = 0;
     } catch {
-      missing.value = true;
+      missing.value++;
     }
   }
 

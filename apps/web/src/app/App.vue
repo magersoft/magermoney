@@ -80,9 +80,14 @@ const layer = usePrivateLayer(closed, () => asked, arrive);
  * shell renders these same places instead of opening its own.
  */
 const bar = providePageBar();
-/* An account's name is the person's own text. Hidden, the tab is called by its route. */
+/*
+ * An account's name is the person's own text. Hidden, the tab is called by its
+ * route, and with a PIN always: the browser keeps titles in its history, and the
+ * menu of its Back button shows them over a closed screen.
+ */
 useDocumentTitle(
-  () => (privacy.locked.value || privacy.hidden.value ? null : bar.title.value),
+  () =>
+    privacy.locked.value || privacy.enabled.value || privacy.hidden.value ? null : bar.title.value,
   closed,
 );
 </script>

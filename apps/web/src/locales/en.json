@@ -28,7 +28,8 @@
     "title": "Screen locked",
     "checking": "Checking…",
     "cancel": "Cancel the check",
-    "unavailable": "The PIN check did not load. Try again."
+    "unavailable": "The PIN check did not load. Try again.",
+    "reloadHelps": "The PIN check did not load again. Check your connection and retry. If that doesn’t help, reload the page. Anything you haven’t saved will be lost."
   },
   "privacyUnavailable": {
     "title": "Couldn’t check the app lock",

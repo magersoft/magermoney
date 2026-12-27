@@ -10,11 +10,17 @@
  * Sheets left open behind it still listen on the document, and would take a tap
  * or Escape here for one outside them and close, with the draft inside. The
  * layer attribute is how reka-ui tells a layer over a sheet from the page.
+ *
+ * One of them can also open while the lock is shut: Back over a half-filled form,
+ * an answer that arrived. A modal hides the rest of the body from a reader, and
+ * the rest is this screen. It passes over live regions, so this one says it is
+ * one, and `off` keeps it as quiet as it was.
  */
 import { computed, inject, nextTick, onScopeDispose, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { LockKeyhole } from '@lucide/vue';
 import { Button, ConfigProvider } from '@magermoney/ui';
+import { pageReloader } from '@/shared/layout/route-fallback';
 import { usePrivacy } from '@/shared/privacy';
 import { provideLockGate, UNLOCK_METHODS_KEY } from './lock-gate';
 
@@ -70,6 +76,7 @@ async function retry() {
       <div
         data-slot="lock-screen"
         data-dismissable-layer
+        aria-live="off"
         class="fixed inset-0 z-50 overflow-y-auto bg-background text-foreground pointer-events-auto!"
       >
         <main
@@ -93,7 +100,7 @@ async function retry() {
             </h1>
             <component :is="methods" v-if="methods" />
             <p v-if="missing && !failed" role="alert">
-              {{ t('lock.unavailable') }}
+              {{ t(missing > 1 ? 'lock.reloadHelps' : 'lock.unavailable') }}
             </p>
             <div v-if="busy" class="flex flex-wrap items-center justify-between gap-3">
               <p role="status">
@@ -118,6 +125,17 @@ async function retry() {
               @click="retry"
             >
               {{ t('readState.retry') }}
+            </Button>
+            <!-- A file a deploy took away comes back only with a new page. Never by itself: a draft may wait behind the lock. -->
+            <Button
+              v-if="missing > 1 && !failed"
+              type="button"
+              variant="outline"
+              class="min-h-11 self-start"
+              data-testid="lock-reload"
+              @click="pageReloader.reload()"
+            >
+              {{ t('route.reload') }}
             </Button>
           </template>
         </main>
