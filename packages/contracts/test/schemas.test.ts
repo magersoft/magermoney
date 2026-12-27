@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DecimalString,
   ManualRateInputSchema,
+  OnboardingDtoSchema,
   ProfileDtoSchema,
   UpdateProfileInputSchema,
 } from '../src/index.js';
@@ -75,5 +76,18 @@ describe('contracts', () => {
       expect(ProfileDtoSchema.safeParse(dto).success).toBe(true);
       expect(ProfileDtoSchema.safeParse({ ...dto, avatarEmoji: undefined }).success).toBe(false);
     });
+  });
+});
+
+describe('onboarding', () => {
+  it('requires an ISO instant exactly when done', () => {
+    const instant = '2026-12-27T09:00:00.000Z';
+    const accepts = (state: string, onboardingCompletedAt: string | null) =>
+      OnboardingDtoSchema.safeParse({ state, onboardingCompletedAt }).success;
+    expect(accepts('offer', null)).toBe(true);
+    expect(accepts('offer', instant)).toBe(false);
+    expect(accepts('done', instant)).toBe(true);
+    expect(accepts('done', null)).toBe(false);
+    expect(accepts('done', '2026-12-27')).toBe(false);
   });
 });
