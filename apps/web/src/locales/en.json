@@ -753,6 +753,9 @@
       "hide": "Hide archived"
     },
     "noBalance": "No balance recorded",
+    "noRate": "No rate",
+    "noProvider": "No provider",
+    "credit": "Credit card",
     "kind": {
       "bank_account": "Account",
       "card": "Card",
@@ -765,7 +768,6 @@
       "debit": "debit",
       "credit": "credit"
     },
-    "spending": "Spending",
     "pinned": "On Home",
     "colorway": {
       "default": "Currency colour ({code})",

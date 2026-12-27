@@ -17,8 +17,8 @@ import { useAccounts } from './use-accounts';
  * to, and what the filter sheet can offer.
  *
  * The total is summed again from what is shown rather than taken from the
- * summary, because a figure over a filtered stack that still counts the hidden
- * cards is the screen contradicting itself. With nothing filtered the two are
+ * summary, because a figure over a filtered list that still counts the accounts
+ * left out is the screen contradicting itself. With nothing filtered the two are
  * the same sum.
  */
 export function useFilteredAccounts(
@@ -36,8 +36,8 @@ export function useFilteredAccounts(
   const { current } = useDisplayCurrency();
 
   /*
-   * The groups are flattened: on this screen the bank is a detail of the
-   * account, and the stack reads as one wallet. The summary's order survives.
+   * Flat, in the summary's order: a filter asks about accounts, and the list
+   * gathers what is left by provider again (`account-list.ts`).
    */
   const filterable = computed<FilterableAccount[]>(() => {
     const expires = new Map(dtos.value.map((d) => [d.id, d.cardExpires]));

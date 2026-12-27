@@ -12,11 +12,8 @@
  * never hold more of a card than that, and for everything else the foot says
  * where the money is kept instead.
  *
- * What the card says is ordered by what a covered card still has to answer. In
- * the stack every card but the last is overlapped from below, so the name, the
- * mark and the balance sit in the band that stays visible, and the foot — the
- * identity line — is the part that may be covered. Reading a stack is «which
- * account, how much»; reading one card is everything.
+ * What the card says is ordered by what is asked of it first: which account and
+ * how much, on top; what the account is known by, at the foot.
  *
  * All the type is ink. A balance is never coloured (docs/design/direction.md),
  * and a second, quieter tone would not clear AA on the tint anyway. The sheen
@@ -42,7 +39,7 @@ interface Props extends PrimitiveProps {
   /** The base currency. An account held in anything else gets marked. */
   baseCode?: string;
   locale?: AmountLocale;
-  /** `sm` is the strip's tile, `md` the stack's wallet card. */
+  /** `sm` is the strip's tile, `md` a card on its own. */
   size?: 'sm' | 'md';
   class?: HTMLAttributes['class'];
 }

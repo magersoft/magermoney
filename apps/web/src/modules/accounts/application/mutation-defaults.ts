@@ -120,7 +120,7 @@ export function registerAccountMutations(
       return apiAs(ownerId).update(id, input);
     },
     /*
-     * The edit shows on every card at once — the stack, the strip, the account's
+     * The edit shows on every card at once — the list, the strip, the account's
      * own screen all read this one list — and stays shown while the PATCH is on
      * its way, or parked. Merged into the cached account rather than replacing
      * it, because the input is a patch: the fields it leaves out keep their
