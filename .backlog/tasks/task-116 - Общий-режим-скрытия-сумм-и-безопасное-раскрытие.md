@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:29:47Z'
-updated_date: '2026-12-27T14:37:37Z'
+updated_date: '2026-12-27T14:58:39Z'
 labels:
   - phase-6
   - after-design
@@ -31,13 +31,10 @@ ordinal: 114000
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
-
 <!-- AC:BEGIN -->
-
-- [ ] #1 Главная и настройки меняют одно состояние, не занимают второе действие панели и доступны с клавиатуры. Проверены обе локали в AppShell, холодный старт и вторая вкладка.
-- [ ] #2 Маска постоянна для разных знаков и длины. Тесты текста, атрибутов, доступных имён, заголовка, порталов и уходящего элемента не находят исходное значение.
-- [ ] #3 Скрытие при вводе убирает поле из DOM и блокирует финансовые действия. Отмена и временное раскрытие сохраняют черновик только в памяти. Повторное скрытие отзывает раскрытие.
-
+- [x] #1 Главная и настройки меняют одно состояние, не занимают второе действие панели и доступны с клавиатуры. Проверены обе локали в AppShell, холодный старт и вторая вкладка.
+- [x] #2 Маска постоянна для разных знаков и длины. Тесты текста, атрибутов, доступных имён, заголовка, порталов и уходящего элемента не находят исходное значение.
+- [x] #3 Скрытие при вводе убирает поле из DOM и блокирует финансовые действия. Отмена и временное раскрытие сохраняют черновик только в памяти. Повторное скрытие отзывает раскрытие.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -50,3 +47,14 @@ ordinal: 114000
 5. ESLint rules plus fixtures catch an amount printed past the formatter; a DOM scanner is the test helper for TASK-117-119.
 6. e2e in Chromium and WebKit: cold start, second tab.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Mask lives in formatAmountLockup; shared/privacy stays the only state. Use: MoneyText/AmountLockup/shared/money for text, MoneyInput/PercentInput for fields, v-if="!amountsHidden()" for notes, revealFirst() before a financial action, AmountFigure around charts; example RecordBalanceSheet.vue. Lint: magermoney/no-raw-amount.
+AC1: test/amounts-hidden.test.ts (RU and EN in AppShell), e2e/amounts-hidden.spec.ts in Chromium and WebKit (cold start, second window, keyboard).
+AC2: packages/ui/test/amount-privacy.test.ts, amounts-hidden, MoneyText: identical hidden DOM for different signs and lengths, leak scan of text, attributes, fields, title, portals, leaving element.
+AC3: amounts-hidden, RecordBalanceSheet.test.ts, second e2e scenario.
+Results: web 1510, ui 705 tests passed; eslint, vue-tsc, boundaries-check (6), build clean; Playwright 7 of 7.
+Not checked: a real iPhone, screen readers. Screens of TASK-117-119 are not walked. Awaiting independent review.
+<!-- SECTION:NOTES:END -->
