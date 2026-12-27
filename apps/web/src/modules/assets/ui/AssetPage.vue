@@ -9,6 +9,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatOwnMoney } from '@/shared/money/format';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   AlertDialog,
@@ -74,9 +75,8 @@ const sincePurchase = computed(() => {
   if (diff.isErr()) return null;
   const moved = diff.value;
   return t(moved.isNegative() ? 'assets.lostSince' : 'assets.gainedSince', {
-    amount: moved.isNegative() ? moved.multiply(-1).round().toString() : moved.round().toString(),
-    code: a.value.currency.code,
-    price: a.purchasePrice.round().toString(),
+    amount: formatOwnMoney(moved.isNegative() ? moved.multiply('-1') : moved, amountLocale.value),
+    price: formatOwnMoney(a.purchasePrice, amountLocale.value),
   });
 });
 

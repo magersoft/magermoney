@@ -18,6 +18,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatMoney } from '@/shared/money/format';
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
 import {
   Button,
@@ -256,9 +257,9 @@ async function forward() {
             <span class="truncate text-sm">
               <span v-if="c.emoji" aria-hidden="true">{{ c.emoji }} </span>{{ c.name }}
             </span>
-            <span class="font-mono text-sm tabular-nums"
-              >{{ draft.limits[c.id] }} {{ draft.currency }}</span
-            >
+            <span class="font-mono text-sm tabular-nums">{{
+              formatMoney(draft.limits[c.id] ?? '0', draft.currency, uiLocale, { scale })
+            }}</span>
           </li>
         </ul>
         <p class="text-muted-foreground text-sm">

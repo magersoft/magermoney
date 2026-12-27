@@ -11,7 +11,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatRate } from '@/shared/money/format';
+import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { Motion } from 'motion-v';
 import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
@@ -111,7 +111,12 @@ const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
     value: a.id,
-    label: `${a.name} · ${a.balance ?? '0'} ${a.currency}`,
+    label: `${a.name} · ${formatMoney(
+      a.balance ?? '0',
+      a.currency,
+      uiLocale.value,
+      currencies.value.find((c) => c.code === a.currency),
+    )}`,
   })),
 ]);
 
@@ -205,7 +210,7 @@ const hint = computed(() => {
   return rates.table.value
     .convert(Money.of(amount.value, currencyOf(currencyCode.value)), account.value.currency)
     .match(
-      (m) => m.round().toString(),
+      (m) => formatOwnMoney(m, uiLocale.value),
       () => null,
     );
 });
@@ -397,7 +402,7 @@ async function del() {
           />
         </label>
         <span v-if="hint" data-testid="inflow-hint" class="text-muted-foreground px-3 text-xs">
-          {{ t('inflows.hint', { amount: `${hint} ${account?.currency}` }) }}
+          {{ t('inflows.hint', { amount: hint }) }}
         </span>
         <span v-if="realised" data-testid="inflow-rate" class="text-muted-foreground px-3 text-xs">
           {{ t('inflows.rate', { from: currencyCode, to: account?.currency, rate: realised }) }}

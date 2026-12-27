@@ -55,8 +55,9 @@ describe('GoalsSegment', () => {
     await flushPromises();
 
     expect(wrapper.get(`[data-testid="goal-remaining-${GOAL_ID}"]`).text()).toContain('7');
-    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text()).toContain('3000');
-    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text()).toContain('10000');
+    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
+      'Собрано 3 000,00 $ из 10 000,00 $',
+    );
     expect(wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text().length).toBeGreaterThan(
       0,
     );

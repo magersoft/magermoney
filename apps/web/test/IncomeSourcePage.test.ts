@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt, type Fetch } from './fixtures/income-mount.js';
@@ -24,8 +25,18 @@ describe('IncomeSourcePage', () => {
     );
     await flushPromises();
     expect(wrapper.get('[data-testid="source-title"]').text()).toBe('Salary');
-    expect(wrapper.get('[data-testid="source-net-monthly"]').text()).toContain('765.00');
-    expect(wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`).text()).toContain('500');
+    expect(wrapper.get('[data-testid="source-net-monthly"]').text().replace(/\s/g, ' ')).toBe(
+      '765,00 $',
+    );
+    expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: 1 000,00 $');
+    const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
+    expect(row.text().replace(/\s/g, ' ')).toContain('500,00 $');
+    expect(row.get('[data-amount]').text()).toContain('€');
+    useDisplayCurrency().set('USD');
+    await flushPromises();
+    expect(row.find('[data-amount]').exists()).toBe(false);
+    expect(row.text().match(/500,00/g)).toHaveLength(1);
+    useDisplayCurrency().set('EUR');
     expect(paths).toContain(`/inflows?limit=200&sourceId=${sourceDto.id}`);
     wrapper.unmount();
   });

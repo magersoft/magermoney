@@ -72,7 +72,9 @@ describe('IncomeSourceFormPage', () => {
     await sheet().get('[data-testid="day-25"]').trigger('click');
     await sheet().get('[data-testid="day-10"]').trigger('click');
     // 1000 × 0.85 × 0.9
-    expect(sheet().get('[data-testid="source-net"]').text()).toContain('765.00');
+    expect(sheet().get('[data-testid="source-net"]').text().replace(/\s/g, ' ')).toContain(
+      '765,00 €',
+    );
     await confirm().trigger('click');
     await flushPromises();
     expect(body).toMatchObject({

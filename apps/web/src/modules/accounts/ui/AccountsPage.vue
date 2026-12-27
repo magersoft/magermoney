@@ -100,7 +100,8 @@ const cards = computed<AccountCardItem[]>(() =>
  */
 const chips = computed<FilterChipItem[]>(() => {
   const f = filter.value;
-  const money = (amount: string) => formatMoney(amount, baseCode.value, amountLocale.value);
+  const money = (amount: string) =>
+    formatMoney(amount, baseCode.value, amountLocale.value, { scale: displayScale.value });
   const labelled = [
     ...f.currencies.map((code) => ({ id: `currencies:${code}`, label: code })),
     ...f.countries.map((code) => ({ id: `countries:${code}`, label: t(`country.${code}`) })),

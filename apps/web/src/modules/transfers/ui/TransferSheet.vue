@@ -13,7 +13,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatRate } from '@/shared/money/format';
+import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
 import { Money, deriveTransfer } from '@magermoney/domain';
 import {
@@ -151,7 +151,15 @@ const cross = computed(() =>
   Boolean(fromAcc.value && toAcc.value && fromAcc.value.currency !== toAcc.value.currency),
 );
 const label = (a: (typeof accounts.value)[number]) =>
-  t('transfers.option', { name: a.name, balance: a.balance ?? '0', currency: a.currency });
+  t('transfers.option', {
+    name: a.name,
+    balance: formatMoney(
+      a.balance ?? '0',
+      a.currency,
+      uiLocale.value,
+      currencies.value.find((c) => c.code === a.currency),
+    ),
+  });
 const fromOptions = computed(() => active.value.map((a) => ({ value: a.id, label: label(a) })));
 const toOptions = computed(() =>
   active.value.filter((a) => a.id !== from.value).map((a) => ({ value: a.id, label: label(a) })),
@@ -163,7 +171,7 @@ const hint = computed(() => {
   const fromCur = registry.value.get(fromAcc.value.currency);
   if (fromCur.isErr()) return null;
   return rates.table.value.convert(Money.of(sent.value, fromCur.value), toAcc.value.currency).match(
-    (m) => m.round().toString(),
+    (m) => formatOwnMoney(m, uiLocale.value),
     () => null,
   );
 });
@@ -350,7 +358,7 @@ async function del() {
       </label>
 
       <p v-if="hint" data-testid="transfer-hint" class="text-muted-foreground px-3 text-xs">
-        {{ t('transfers.hint', { amount: `${hint} ${toAcc?.currency}` }) }}
+        {{ t('transfers.hint', { amount: hint }) }}
       </p>
       <p v-if="realised" class="text-muted-foreground px-3 text-xs">
         {{ t('transfers.rate', { from: fromAcc?.currency, to: toAcc?.currency, rate: realised }) }}

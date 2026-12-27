@@ -256,7 +256,7 @@
     "reachedLabel": "Собрано",
     "progressLabel": "{name}: собрано {percent} %",
     "progressPending": "Считаем по курсам на сегодня",
-    "fundedOf": "Собрано {funded} из {target} {code}",
+    "fundedOf": "Собрано {funded} из {target}",
     "unconvertible": "Без сегодняшнего курса: {names}",
     "forecast": {
       "on": "При нынешнем темпе: {date}",
@@ -359,8 +359,8 @@
       "created": "Актив создан",
       "missing": "Такого актива нет."
     },
-    "gainedSince": "На {amount} {code} дороже, чем при покупке за {price}",
-    "lostSince": "На {amount} {code} дешевле, чем при покупке за {price}",
+    "gainedSince": "На {amount} дороже, чем при покупке за {price}",
+    "lostSince": "На {amount} дешевле, чем при покупке за {price}",
     "delete": "Удалить актив",
     "deleteTitle": "Удалить «{name}»?",
     "deleteBody": "Он пропадёт из списка и из капитала. Историю оценок вы больше не увидите. Вернуть актив потом не получится.",
@@ -984,7 +984,7 @@
     "delete": "Удалить перевод",
     "empty": "Переводов ещё не было",
     "failed": "Не удалось перевести. Попробуйте ещё раз.",
-    "option": "{name} · {balance} {currency}",
+    "option": "{name} · {balance}",
     "row": "{from} → {to}"
   },
   "inflows": {

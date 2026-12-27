@@ -15,6 +15,7 @@
  */
 import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatOwnMoney } from '@/shared/money/format';
 import { AmountLockup, MarkDisc, ProgressRule, type AmountLocale } from '@magermoney/ui';
 import type { AccountDto } from '@magermoney/contracts';
 import type { Goal, GoalProgress } from '@magermoney/domain';
@@ -100,9 +101,8 @@ const forecastLine = computed(() => {
     <p v-if="progress" class="text-muted-foreground text-xs" :data-testid="`goal-of-${goal.id}`">
       {{
         t('goals.fundedOf', {
-          funded: progress.funded.round().toString(),
-          target: goal.target.round().toString(),
-          code: goal.target.currency.code,
+          funded: formatOwnMoney(progress.funded, amountLocale),
+          target: formatOwnMoney(goal.target, amountLocale),
         })
       }}
     </p>
