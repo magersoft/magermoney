@@ -95,6 +95,30 @@ describe('GoalsSegment', () => {
     wrapper.unmount();
   });
 
+  it('explains when a rising balance puts the goal beyond the forecast horizon', async () => {
+    const now = new Date();
+    const slowJournal = journal.map((entry, index) => ({
+      ...entry,
+      id:
+        index === 0
+          ? '33333333-aaaa-4444-8111-111111111111'
+          : '33333333-aaaa-4444-8111-111111111112',
+      amount: index === 0 ? '1001' : '1000',
+      recordedAt: new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (index === 0 ? 1 : 6), 1),
+      ).toISOString(),
+    }));
+    const { wrapper } = await mountWith(
+      [goalDto()],
+      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '1001' })],
+      slowJournal,
+    );
+    await flushPromises();
+
+    expect(wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text()).toContain('50');
+    wrapper.unmount();
+  });
+
   it('calls a goal reached rather than forecasting one that is already closed', async () => {
     const { wrapper } = await mountWith(
       [goalDto({ achievedAt: '2026-09-01T00:00:00.000Z' })],
