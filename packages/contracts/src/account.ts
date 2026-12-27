@@ -29,6 +29,12 @@ export const AccountDtoSchema = z
     archivedAt: z.iso.datetime().nullable(),
     balance: DecimalString.nullable(),
     balanceRecordedAt: z.iso.datetime().nullable(),
+    /**
+     * When the owner last wrote the balance down, or null if they never have. A
+     * Transfer or an Inflow moves the balance and `balanceRecordedAt`, not this.
+     * Absent from a list saved on a device before the API sent it.
+     */
+    balanceDeclaredAt: z.iso.datetime().nullable().optional(),
     /** The Goal this Account funds, or null. An Account funds at most one. */
     goalId: z.uuid().nullable(),
   })
