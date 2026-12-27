@@ -12,30 +12,34 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
-import { Button, RouteError, Skeleton, listStagger } from '@magermoney/ui';
+import { Button, Skeleton, listStagger } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { progressOf } from '../application/use-goal-progress';
-import { useGoals } from '../application/use-goals';
+import { GOALS_KEY, useGoals } from '../application/use-goals';
 import GoalCard from './GoalCard.vue';
 
 const { t } = useI18n();
-const { goals, isLoading, isError, refetch } = useGoals();
+const { goals } = useGoals();
+const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const accounts = useAccounts();
 const rates = useRates();
 const registry = useCurrencyRegistry();
 
 const active = computed(() => goals.value.filter((g) => g.archivedAt === null));
-const isEmpty = computed(() => !isLoading.value && !isError.value && active.value.length === 0);
+const isEmpty = computed(() => state.value === 'ready' && active.value.length === 0);
 
 /**
  * Progress for every goal at once, from one accounts query — a per-card query
  * would be one request per goal for the same list.
  */
 const progressById = computed(() => {
+  if (!accounts.isLoaded.value) return new Map();
   const table = rates.table.value;
   return new Map(
     active.value.map((g) => [g.id, progressOf(g, accounts.accounts.value, table, registry.value)]),
@@ -50,15 +54,16 @@ const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goa
       {{ t('goals.title') }}
     </h2>
 
-    <div v-if="isError" data-testid="goals-error">
-      <RouteError
+    <div v-if="hasReadProblem(state)" data-testid="goals-error">
+      <ReadProblem
+        :state="state"
         :title="t('goals.error.title')"
-        :action-label="t('goals.error.retry')"
-        @retry="refetch"
+        :pending="retrying"
+        @retry="retry"
       />
     </div>
 
-    <div v-else-if="isLoading" class="flex flex-col gap-3">
+    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
       <Skeleton class="h-40 w-full rounded-xl" />
       <Skeleton class="h-40 w-full rounded-xl" />
     </div>

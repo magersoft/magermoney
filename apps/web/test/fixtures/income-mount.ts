@@ -113,6 +113,8 @@ export async function mountAt<C extends Component>(
       { path: '/plan/income/new', component: blank },
       { path: '/plan/income/:id', component: blank },
       { path: '/plan/income/:id/edit', component: blank },
+      { path: '/plan/expenses/new', name: 'expense-new', component: blank },
+      { path: '/plan/expenses/:id/edit', name: 'expense-edit', component: blank },
       { path: '/plan/budgets/new', name: 'budget-new', component: blank },
       { path: '/plan/budgets/:id/edit', name: 'budget-edit', component: blank },
       { path: '/goals', name: 'savings', component: blank },

@@ -252,7 +252,7 @@ function mountPage(
     ],
   });
   const pinia = createPinia();
-  useSessionStore(pinia).follow({ id: profile.id, email: 'greeting-sentinel@example.test' });
+  useSessionStore(pinia).follow({ id: profile.id, email: 'greeting-sentinel@example.test' }, null);
   return mount(DashboardPage, {
     global: {
       plugins: [
@@ -451,7 +451,7 @@ describe('DashboardPage', () => {
       inFlight = (path) => path.startsWith('/income-sources');
       const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
       await flushPromises();
-      expect(w.find('[data-testid="dash-stat-income"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(true);
       expect(reminder(w).exists()).toBe(false);
     });
 

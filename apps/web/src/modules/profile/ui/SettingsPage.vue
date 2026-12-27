@@ -10,7 +10,10 @@
  * disc is the way into choosing it — it wears a pencil so that it says so.
  */
 import { computed, ref, watch } from 'vue';
+import { PROFILE_KEY } from '../application/mutation-defaults';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRouter } from 'vue-router';
 import {
   AlertDialog,
@@ -28,15 +31,12 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  RouteError,
   Skeleton,
   useToast,
 } from '@magermoney/ui';
 import { useSession } from '@/modules/auth';
 import { CurrencySwitch } from '@/modules/rates';
 import { usePageTitle } from '@/shared/layout/page-bar';
-import { useScreenState } from '@/shared/query/screen-state';
-import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { THEMES, useTheme, type Theme } from '@/shared/theme';
 import { ApiError } from '@/shared/api/client';
 import { LOCALES, type Locale } from '../domain/profile';
@@ -50,12 +50,8 @@ const { toast } = useToast();
 const router = useRouter();
 const session = useSession();
 const { theme, set: setTheme } = useTheme();
-const { profile, isError, update } = useProfile();
-const state = useScreenState({
-  ready: () => !!profile.value,
-  failed: () => isError.value && !profile.value,
-});
-const { refresh: retry } = useScreenRefresh();
+const { profile, update } = useProfile();
+const { state, retry, retrying } = useReadRegion({ keys: () => [PROFILE_KEY] });
 
 const displayName = ref('');
 const saving = ref(false);
@@ -141,18 +137,11 @@ async function signOut(): Promise<void> {
       {{ t('settings.title') }}
     </h1>
 
-    <RouteError
-      v-if="state === 'failed' || state === 'offline' || state === 'missing'"
-      :title="
-        t(
-          state === 'offline'
-            ? 'readState.offline'
-            : state === 'missing'
-              ? 'readState.missing'
-              : 'readState.settings',
-        )
-      "
-      :action-label="t('readState.retry')"
+    <ReadProblem
+      v-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('readState.settings')"
+      :pending="retrying"
       @retry="retry"
     />
     <template v-else-if="state === 'loading'">

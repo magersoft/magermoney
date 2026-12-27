@@ -18,6 +18,7 @@
  */
 import { computed, markRaw, ref, useTemplateRef } from 'vue';
 import { SlidersHorizontalIcon } from '@lucide/vue';
+import { ACCOUNTS_KEY } from '../application/use-accounts';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 import {
@@ -33,13 +34,13 @@ import {
   type AmountLocale,
   type FilterChipItem,
 } from '@magermoney/ui';
-import { useCurrencies } from '@/modules/currencies';
-import { useDisplayCurrency, useRefreshRates } from '@/modules/rates';
+import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
+import { ratesKey, useDisplayCurrency, useRefreshRates } from '@/modules/rates';
 import { formatMoney } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
-import { useScreenState } from '@/shared/query/screen-state';
+import { useReadRegion } from '@/shared/query/screen-state';
 import { useCapitalSummary } from '../application/use-capital-summary';
 import { useAccountCards } from '../application/use-account-cards';
 import { useFilteredAccounts } from '../application/use-filtered-accounts';
@@ -50,11 +51,11 @@ import AccountRow from './AccountRow.vue';
 
 const { t, locale } = useI18n();
 const router = useRouter();
-const { summary, rateDate, hasRates, isError } = useCapitalSummary();
+const { summary, rateDate, hasRates } = useCapitalSummary();
 /* The skeleton is only for a stack that is on its way; anything else says why it is not. */
-const state = useScreenState({
+const { state, retry, retrying, refreshFailed } = useReadRegion({
+  keys: () => [ACCOUNTS_KEY, ratesKey(), CURRENCIES_KEY],
   ready: () => summary.value !== undefined,
-  failed: () => isError.value,
 });
 const { current: baseCode } = useDisplayCurrency();
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -173,7 +174,6 @@ async function refreshAccounts() {
   if (!(await refresh())) toast(t('rates.refreshFailed'));
 }
 /* Another try reloads everything on screen, the currency list under the rates included. */
-const { refresh: retry } = useScreenRefresh();
 </script>
 
 <template>
@@ -246,6 +246,7 @@ const { refresh: retry } = useScreenRefresh();
           data-testid="accounts-rate-note"
         >
           {{ t('accounts.rateDate', { date: rateDate }) }}
+          <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </p>
         <p
           v-if="summary && unconvertible.length > 0"
@@ -284,7 +285,8 @@ const { refresh: retry } = useScreenRefresh();
       <div v-if="state === 'failed'" data-testid="accounts-error">
         <RouteError
           :title="t('accounts.error.title')"
-          :action-label="t('accounts.error.retry')"
+          :action-label="t(retrying ? 'readState.retrying' : 'accounts.error.retry')"
+          :pending="retrying"
           @retry="retry"
         />
       </div>
@@ -293,7 +295,8 @@ const { refresh: retry } = useScreenRefresh();
         <ScreenNotice
           :title="t('accounts.offline.title')"
           :body="t('accounts.offline.body')"
-          :action-label="t('accounts.offline.retry')"
+          :action-label="t(retrying ? 'readState.retrying' : 'accounts.offline.retry')"
+          :pending="retrying"
           @action="retry"
         />
       </div>

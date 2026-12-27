@@ -1,5 +1,10 @@
 {
   "readState": {
+    "inflows": "Could not load inflows",
+    "valuations": "Could not load valuations",
+    "refreshFailed": "Could not refresh data",
+
+    "retrying": "Retrying…",
     "retry": "Retry",
     "offline": "Cannot reach the server",
     "missing": "Some data is still missing",

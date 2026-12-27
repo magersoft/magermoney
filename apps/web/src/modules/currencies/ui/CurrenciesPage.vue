@@ -20,21 +20,15 @@
  */
 import { computed, ref } from 'vue';
 import { StarIcon } from '@lucide/vue';
+import { CURRENCIES_KEY, CATALOGUE_KEY } from '../application/query-keys';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { MAX_REPORTING_CURRENCIES } from '@magermoney/contracts';
-import {
-  Button,
-  CurrencyIcon,
-  CurrencySelect,
-  RouteError,
-  Skeleton,
-  useToast,
-} from '@magermoney/ui';
-import { useProfile } from '@/modules/profile';
+import { Button, CurrencyIcon, CurrencySelect, Skeleton, useToast } from '@magermoney/ui';
+import { PROFILE_KEY, useProfile } from '@/modules/profile';
 import { ApiError } from '@/shared/api/client';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
-import { useScreenState } from '@/shared/query/screen-state';
-import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import {
   addToSwitch,
@@ -55,32 +49,19 @@ import { useDragReorder } from './use-drag-reorder';
 const { t } = useI18n();
 const { toast } = useToast();
 
-const {
-  currencies: connected,
-  isLoaded: connectedLoaded,
-  isError: connectedFailed,
-} = useCurrencyList();
+const { currencies: connected } = useCurrencyList();
 const { connect, disconnect, isPending } = useConnectedCurrencies();
-const { profile, update, isError: profileFailed } = useProfile();
+const { profile, update } = useProfile();
 
 /*
  * The catalogue is a couple of hundred rows and no other screen wants it — but
  * this one exists to add a currency out of it, so it is fetched on arrival
  * rather than gated behind opening the picker.
  */
-const {
-  currencies: catalogue,
-  isLoaded: catalogueLoaded,
-  isError: catalogueFailed,
-} = useCurrencyCatalogue();
-const state = useScreenState({
-  ready: () => connectedLoaded.value && catalogueLoaded.value && !!profile.value,
-  failed: () =>
-    (connectedFailed.value && !connectedLoaded.value) ||
-    (catalogueFailed.value && !catalogueLoaded.value) ||
-    (profileFailed.value && !profile.value),
+const { currencies: catalogue } = useCurrencyCatalogue();
+const { state, retry, retrying } = useReadRegion({
+  keys: () => [CURRENCIES_KEY, CATALOGUE_KEY, PROFILE_KEY],
 });
-const { refresh: retry } = useScreenRefresh();
 const catalogueOptions = useCurrencyOptions(catalogue);
 const options = useCurrencyOptions(connected);
 
@@ -195,18 +176,11 @@ const {
       {{ t('currencies.hint') }}
     </p>
 
-    <RouteError
-      v-if="state === 'failed' || state === 'offline' || state === 'missing'"
-      :title="
-        t(
-          state === 'offline'
-            ? 'readState.offline'
-            : state === 'missing'
-              ? 'readState.missing'
-              : 'readState.currencies',
-        )
-      "
-      :action-label="t('readState.retry')"
+    <ReadProblem
+      v-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('readState.currencies')"
+      :pending="retrying"
       @retry="retry"
     />
     <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />

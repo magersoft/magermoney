@@ -2,15 +2,15 @@
 /** Every transfer, newest first; tap one to change or remove it while it still can be. */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
-import { RouteError, Skeleton } from '@magermoney/ui';
+import { Skeleton } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { formatDateTime } from '@/shared/dates/format';
 import { usePageTitle } from '@/shared/layout/page-bar';
-import { useScreenState } from '@/shared/query/screen-state';
-import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
-import { useTransfers } from '../application/use-transfers';
+import { transfersKey, useTransfers } from '../application/use-transfers';
 import TransferSheet from './TransferSheet.vue';
 
 const route = useRoute();
@@ -18,9 +18,8 @@ const { t, locale } = useI18n();
 const accountId = computed(() =>
   typeof route.query.accountId === 'string' ? route.query.accountId : undefined,
 );
-const { transfers, isLoaded, isError } = useTransfers(accountId);
-const state = useScreenState({ ready: () => isLoaded.value, failed: () => isError.value });
-const { refresh: retry } = useScreenRefresh();
+const { transfers } = useTransfers(accountId);
+const { state, retry, retrying } = useReadRegion({ keys: () => [transfersKey(accountId.value)] });
 const { accounts } = useAccounts();
 const nameOf = (id: string) => accounts.value.find((a) => a.id === id)?.name ?? '?';
 const currencyOf = (id: string) => accounts.value.find((a) => a.id === id)?.currency ?? '';
@@ -40,18 +39,11 @@ function edit(tr: TransferDto) {
     <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
       {{ t('transfers.title') }}
     </h1>
-    <RouteError
-      v-if="state === 'failed' || state === 'offline' || state === 'missing'"
-      :title="
-        t(
-          state === 'offline'
-            ? 'readState.offline'
-            : state === 'missing'
-              ? 'readState.missing'
-              : 'readState.transfers',
-        )
-      "
-      :action-label="t('readState.retry')"
+    <ReadProblem
+      v-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('readState.transfers')"
+      :pending="retrying"
       @retry="retry"
     />
     <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />

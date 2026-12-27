@@ -2,39 +2,28 @@
 /** What one unit of each reporting currency is worth in the display currency today, and which of those numbers were typed by hand. */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  Badge,
-  Button,
-  CurrencyIcon,
-  PullToRefresh,
-  RouteError,
-  Skeleton,
-  useToast,
-} from '@magermoney/ui';
-import { toCurrency, useCurrencyList } from '@/modules/currencies';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { Badge, Button, CurrencyIcon, PullToRefresh, Skeleton, useToast } from '@magermoney/ui';
+import { CURRENCIES_KEY, toCurrency, useCurrencyList } from '@/modules/currencies';
 import { Money } from '@magermoney/domain';
 import { formatMoney, type MoneyLocale } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
-import { useScreenState } from '@/shared/query/screen-state';
-import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useDisplayCurrency } from '../application/use-display-currency';
-import { useRates } from '../application/use-rates';
+import { ratesKey, useRates } from '../application/use-rates';
 import { useManualRate } from '../application/use-manual-rate';
 import { useRefreshRates } from '../application/use-refresh-rates';
 import ManualRateSheet from './ManualRateSheet.vue';
 
 const { t, locale } = useI18n();
 const { toast } = useToast();
-const { currencies, isLoaded: currenciesLoaded, isError: currenciesFailed } = useCurrencyList();
-const state = useScreenState({
-  ready: () => isLoaded.value && currenciesLoaded.value,
-  failed: () =>
-    (isError.value && !isLoaded.value) || (currenciesFailed.value && !currenciesLoaded.value),
+const { currencies } = useCurrencyList();
+const { state, retry, retrying, refreshFailed } = useReadRegion({
+  keys: () => [ratesKey(), CURRENCIES_KEY],
 });
-const { refresh: retry } = useScreenRefresh();
 const { current } = useDisplayCurrency();
-const { table, date, rows, isLoaded, isError } = useRates();
+const { table, date, rows } = useRates();
 
 usePageTitle(() => t('rates.title'));
 
@@ -114,6 +103,7 @@ async function removeManual(code: string) {
     </h1>
     <p v-if="state === 'ready' && rows.length > 0" class="mt-1 text-xs text-muted-foreground">
       {{ t('rates.asOf', { date, code: current }) }}
+      <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
     </p>
     <p v-else-if="state === 'ready'" class="mt-1 text-xs text-muted-foreground">
       {{ t('readState.ratesEmpty') }}
@@ -124,18 +114,11 @@ async function removeManual(code: string) {
       :busy-label="t('rates.refreshing')"
       @refresh="refreshRates"
     >
-      <RouteError
-        v-if="state === 'failed' || state === 'offline' || state === 'missing'"
-        :title="
-          t(
-            state === 'offline'
-              ? 'readState.offline'
-              : state === 'missing'
-                ? 'readState.missing'
-                : 'readState.rates',
-          )
-        "
-        :action-label="t('readState.retry')"
+      <ReadProblem
+        v-if="hasReadProblem(state)"
+        :state="state"
+        :title="t('readState.rates')"
+        :pending="retrying"
         @retry="retry"
       />
       <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />

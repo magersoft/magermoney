@@ -2,6 +2,8 @@
 /** One source: what it brings, when it pays, and every receipt that actually came from it. */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import type { InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
@@ -16,7 +18,6 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
-  RouteError,
   Skeleton,
   useToast,
 } from '@magermoney/ui';
@@ -26,16 +27,14 @@ import { MoneyText, todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { useScreenState } from '@/shared/query/screen-state';
-import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
-import { useIncomeSources } from '../application/use-income-sources';
+import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
 import {
   useDeleteIncomeSource,
   useUpdateIncomeSource,
 } from '../application/use-income-source-mutations';
-import { useInflows } from '../application/use-inflows';
+import { inflowsKey, useInflows } from '../application/use-inflows';
 import InflowRow from './InflowRow.vue';
 import InflowSheet from './InflowSheet.vue';
 
@@ -44,13 +43,18 @@ const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => String(route.params.id));
-const { dtos, isLoaded, isError } = useIncomeSources();
+const { dtos } = useIncomeSources();
 const dto = computed(() => dtos.value.find((item) => item.id === id.value));
-const state = useScreenState({ ready: () => isLoaded.value, failed: () => isError.value });
-const { refresh: retry } = useScreenRefresh();
+const { state, retry, retrying } = useReadRegion({ keys: () => [INCOME_SOURCES_KEY] });
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
-const { dtos: inflows, isLoading: inflowsLoading } = useInflows(() => ({ sourceId: id.value }));
+const inflowParams = () => ({ sourceId: id.value });
+const { dtos: inflows } = useInflows(inflowParams);
+const {
+  state: inflowState,
+  retry: inflowRetry,
+  retrying: inflowRetrying,
+} = useReadRegion({ keys: () => [inflowsKey(inflowParams())] });
 const { update, isPending: ending } = useUpdateIncomeSource();
 const { remove, isPending: removing } = useDeleteIncomeSource();
 
@@ -190,7 +194,14 @@ async function del() {
     <h2 class="mt-8 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
       {{ t('income.source.inflows') }}
     </h2>
-    <Skeleton v-if="inflowsLoading" class="mt-2 h-14 w-full" />
+    <ReadProblem
+      v-if="hasReadProblem(inflowState)"
+      :state="inflowState"
+      :title="t('readState.inflows')"
+      :pending="inflowRetrying"
+      @retry="inflowRetry"
+    />
+    <Skeleton v-else-if="inflowState === 'loading'" class="mt-2 h-14 w-full" />
     <p v-else-if="inflows.length === 0" class="mt-2 text-sm text-muted-foreground">
       {{ t('income.source.noInflows') }}
     </p>
@@ -217,18 +228,11 @@ async function del() {
       </AlertDialogContent>
     </AlertDialog>
   </section>
-  <RouteError
-    v-else-if="state === 'failed' || state === 'offline' || state === 'missing'"
-    :title="
-      t(
-        state === 'offline'
-          ? 'readState.offline'
-          : state === 'missing'
-            ? 'readState.missing'
-            : 'readState.incomeSource',
-      )
-    "
-    :action-label="t('readState.retry')"
+  <ReadProblem
+    v-else-if="hasReadProblem(state)"
+    :state="state"
+    :title="t('readState.incomeSource')"
+    :pending="retrying"
     @retry="retry"
   />
   <div v-else-if="state === 'loading'" class="space-y-4">
