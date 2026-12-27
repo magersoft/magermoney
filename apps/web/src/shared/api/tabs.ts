@@ -36,8 +36,8 @@ export interface QueueWatchdog {
   onStall?: () => void;
 }
 
-/** One timer for a finite sequence of steps. A late timer may have slept
- * with the phone. Give queued events one more interval to run. */
+/** Give events queued behind the timer one short window per step.
+ * Only progress can grant another window. */
 export async function withinQueueDeadline<T>(
   work: (watch: QueueWatchdog) => Promise<T>,
 ): Promise<T> {
@@ -51,10 +51,9 @@ export async function withinQueueDeadline<T>(
   let stopped = false;
   const arm = (ms: number, grace: boolean) => {
     clearTimeout(timer);
-    const due = Date.now() + ms;
     timer = setTimeout(() => {
-      if (grace && Date.now() - due >= 500) {
-        arm(ms, false);
+      if (grace) {
+        arm(500, false);
         return;
       }
       if (watch.onStall) {
@@ -62,7 +61,7 @@ export async function withinQueueDeadline<T>(
         // actual outcome during the rest of this interval.
         const stall = watch.onStall;
         delete watch.onStall;
-        arm(limit - retryAfter, grace);
+        arm(limit - retryAfter, false);
         stall();
       } else expire();
     }, ms);

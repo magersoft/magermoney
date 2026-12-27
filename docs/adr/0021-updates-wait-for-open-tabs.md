@@ -120,16 +120,19 @@ the claim) and confirming the claim each restart it. A healthy sequence
 can take more than five seconds. There are finitely many steps and at most
 one fallback read. Network, visibility and peer signals cannot extend startup.
 
-- After two seconds without an IndexedDB event, retry a stalled open or read
-  as for a read error. During a claim, retry the read only if abort succeeds.
-  If commit has already started, allow the remaining three seconds for its
-  outcome. Silence leaves the outcome unknown.
-- Five seconds without the list of tabs or confirmation of a claim retires
-  this client. A late result cannot start a claim, publish a snapshot, replay
-  a write or open a form.
-- A timer firing at least 500 ms late may reflect a suspended thread. Re-arm
-  it once for the same interval to let queued events run. A second late
-  firing without progress gets no further extension.
+The first timer firing always leaves a single 500 ms window for pending
+events. The timer can run before a ready response even after a short pause.
+We do not infer sleep from the wall clock. Only progress grants another window.
+
+- For an IndexedDB open or read, the timer first fires after two seconds.
+  If the window closes without an answer, retry as for a read error. During
+  a claim, retry the read only if abort succeeds. If commit has already
+  started, wait the remaining three seconds without an extra window.
+  Silence leaves the outcome unknown.
+- For the list of tabs the timer first fires after five seconds. If its
+  window closes without an answer, or a commit remains unconfirmed at the
+  final deadline, retire the client. A late result cannot start a claim,
+  publish a snapshot, replay a write or open a form.
 
 During normal replay the watchdog bounds only the tab lookup inside a queue
 turn. An unanswered lookup releases the queue lock without assuming any
