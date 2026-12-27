@@ -5,6 +5,7 @@ import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { profileApi } from '../infrastructure/profile-api';
 import {
   PROFILE_KEY,
+  refreshProfile,
   registerProfileMutations,
   UPDATE_PROFILE_KEY,
   type UpdateProfileVars,
@@ -45,6 +46,8 @@ export function useProfile() {
      */
     update: (input: UpdateProfileInput): Promise<WriteOutcome> =>
       settledOrParked(mutation.mutateAsync({ ownerId: ownerId(), input }), mutation.isPaused),
+    /** Reads it again, after something else on the server changed it. */
+    refresh: () => refreshProfile(qc),
     /** True while the write is parked offline, waiting for a connection. */
     isPaused: mutation.isPaused,
   };

@@ -2,7 +2,6 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CurrencyDto } from '@magermoney/contracts';
 import { CurrencyRegistry } from '@magermoney/domain';
-import { refreshProfile } from '@/modules/profile';
 import { useApi } from '@/shared/api/use-api';
 import { currenciesApi } from '../infrastructure/currencies-api';
 import { toCurrency } from '../domain/mappers';
@@ -79,13 +78,12 @@ export function useConnectedCurrencies() {
   });
   /**
    * A 204 carries no list, so this one does have to go back and read it. The
-   * profile as well: the server takes the currency out of the switch in the
-   * same transaction, and names another one main if it was that.
+   * server also takes the currency out of the switch, which is the profile's:
+   * whoever disconnects reads that again too (`useProfile().refresh`).
    */
   const disconnect = useMutation({
     mutationFn: api.disconnect,
-    onSuccess: () =>
-      Promise.all([qc.invalidateQueries({ queryKey: CURRENCIES_KEY }), refreshProfile(qc)]),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CURRENCIES_KEY }),
   });
 
   return {

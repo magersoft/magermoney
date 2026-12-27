@@ -102,6 +102,7 @@ test('keeps the choice, the order and the main currency, and never drops one by 
   page,
   person,
 }) => {
+  test.setTimeout(60_000);
   for (const code of ADDED) await person.api('POST', '/me/currencies', { code });
   await person.api('PATCH', '/me', { reportingCurrencies: SHOWN, defaultCurrency: 'USD' });
   await person.createAccount('PWA test account');
@@ -177,15 +178,44 @@ test('keeps the choice, the order and the main currency, and never drops one by 
   await expect(page.locator('main li button:focus')).toHaveCount(1);
   expect(removals).toHaveLength(2);
 
+  // One that is shown leaves the switch too: the counter knows, and the next change is not refused.
+  await fromMenu('XPF', 'Убрать из списка');
+  await expect(count).toHaveText('4 из 5');
+  done = saved();
+  await fromMenu('STN', 'Поставить первой');
+  expect((await done).status()).toBe(200);
+  await expect.poll(order).toEqual(['STN', 'USD', 'BAM', 'EUR']);
+
+  // On a slow network three steps in a row all count, and the list never goes back.
+  await page.route('**/me', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  const seen: string[] = [];
+  const watching = setInterval(() => void order().then((o) => seen.push(o.join(' '))), 50);
+  for (let i = 0; i < 3; i += 1) await fromMenu('STN', 'Переместить ниже');
+  await expect
+    .poll(async () => (await (await person.api('GET', '/me')).json()) as Record<string, unknown>)
+    .toMatchObject({ reportingCurrencies: ['USD', 'BAM', 'EUR', 'STN'] });
+  await page.waitForTimeout(1200);
+  clearInterval(watching);
+  const steps = seen.filter((o, i) => o !== seen[i - 1]);
+  expect(steps).toEqual(
+    ['STN USD BAM EUR', 'USD STN BAM EUR', 'USD BAM STN EUR', 'USD BAM EUR STN'].slice(
+      -steps.length,
+    ),
+  );
+  await page.unroute('**/me');
+
   await page.goto('/settings');
   await page.goto('/settings/currencies');
-  await expect(count).toHaveText('5 из 5');
-  expect(await order()).toEqual(['USD', 'BAM', 'EUR', 'STN', 'XPF']);
+  await expect(count).toHaveText('4 из 5');
+  expect(await order()).toEqual(['USD', 'BAM', 'EUR', 'STN']);
   await expect(page.getByTestId('main-note-BAM')).toBeVisible();
   await expect(page.getByTestId('currency-row-ANG')).toHaveCount(0);
   const stored = (await (await person.api('GET', '/me')).json()) as Record<string, unknown>;
   expect(stored).toMatchObject({
-    reportingCurrencies: ['USD', 'BAM', 'EUR', 'STN', 'XPF'],
+    reportingCurrencies: ['USD', 'BAM', 'EUR', 'STN'],
     defaultCurrency: 'BAM',
   });
 });

@@ -43,7 +43,7 @@ const { toast } = useToast();
 
 const { currencies: connected } = useCurrencyList();
 const { connect, disconnect, isPending } = useConnectedCurrencies();
-const { profile, update } = useProfile();
+const { profile, update, refresh } = useProfile();
 
 /*
  * The catalogue is a couple of hundred rows and no other screen wants it — but
@@ -149,7 +149,10 @@ async function remove(code: string) {
   removing.value = true;
   try {
     /* An order on its way may still name this currency: it goes first. */
-    leaving = Promise.allSettled([...saving]).then(() => disconnect(code));
+    leaving = Promise.allSettled([...saving])
+      .then(() => disconnect(code))
+      // The server has taken it out of the switch as well, and may have named another one main.
+      .then(refresh);
     await leaving;
   } catch (e) {
     refusals.value[code] = errorKeyFor(e, 'currencies.removeFailed');
