@@ -262,39 +262,6 @@ async function signOut(): Promise<void> {
           </Select>
         </div>
 
-        <!-- The same choice as the eye on Home. The switch is small; its row takes the tap. -->
-        <div class="border-t border-border pt-6 md:pt-5">
-          <div
-            class="flex min-h-11 cursor-pointer items-center justify-between gap-4"
-            @click="hideAmounts(!hideSaved)"
-          >
-            <span>
-              <span id="hide-amounts-label" class="block text-sm font-medium">{{
-                t('privacy.setting')
-              }}</span>
-              <span
-                id="hide-amounts-hint"
-                class="mt-1 block text-sm leading-relaxed text-muted-foreground"
-                >{{ t('privacy.settingHint') }}
-                <span
-                  v-if="tabOnly || (hideSaved && !amountsHidden)"
-                  class="mt-1 block text-ink"
-                  data-testid="settings-amounts-now"
-                  >{{ t(tabOnly ? 'privacy.tabOnly' : 'privacy.shownHere') }}</span
-                ></span
-              >
-            </span>
-            <Switch
-              :model-value="hideSaved"
-              aria-labelledby="hide-amounts-label"
-              aria-describedby="hide-amounts-hint"
-              data-testid="settings-hide-amounts"
-              @click.stop
-              @update:model-value="hideAmounts"
-            />
-          </div>
-        </div>
-
         <!--
           The switch used to live in the top bar, on every screen. It belongs
           to the two places that answer "in what currency am I reading this" —
@@ -343,6 +310,44 @@ async function signOut(): Promise<void> {
             </span>
             <span class="text-muted-foreground" aria-hidden="true">→</span>
           </RouterLink>
+        </div>
+
+        <!--
+          What keeps the money private stands together, last before the way out:
+          the screen lock (PIN, Face ID) goes right below this row. The choice is
+          the same one as the eye on Home. The switch is small; its row takes the
+          tap.
+        -->
+        <div class="border-t border-border pt-6 md:pt-5">
+          <div
+            class="flex min-h-11 cursor-pointer items-center justify-between gap-4"
+            @click="hideAmounts(!hideSaved)"
+          >
+            <span>
+              <span id="hide-amounts-label" class="block text-sm font-medium">{{
+                t('privacy.setting')
+              }}</span>
+              <span
+                id="hide-amounts-hint"
+                class="mt-1 block text-sm leading-relaxed text-muted-foreground"
+                >{{ t('privacy.settingHint') }}
+                <span
+                  v-if="tabOnly || (hideSaved && !amountsHidden)"
+                  class="mt-1 block text-ink"
+                  data-testid="settings-amounts-now"
+                  >{{ t(tabOnly ? 'privacy.tabOnly' : 'privacy.shownHere') }}</span
+                ></span
+              >
+            </span>
+            <Switch
+              :model-value="hideSaved"
+              aria-labelledby="hide-amounts-label"
+              aria-describedby="hide-amounts-hint"
+              data-testid="settings-hide-amounts"
+              @click.stop
+              @update:model-value="hideAmounts"
+            />
+          </div>
         </div>
 
         <div class="border-t border-border pt-6 md:pt-5">
