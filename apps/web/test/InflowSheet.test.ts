@@ -220,6 +220,39 @@ describe('InflowSheet', () => {
     wrapper.unmount();
   });
 
+  it('keeps both stored amounts and the rate on a note edit, but rejects new excess digits', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const inflow = {
+      ...inflowDto,
+      amount: '12.3456',
+      accountId: EUR_ACC,
+      creditedAmount: '13.4567',
+      realisedRateToUsd: '1.23456789012',
+    };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [sourceDto]), {
+      props: { open: true, inflow },
+    });
+    try {
+      await flushPromises();
+      const credit = body().get('[data-testid="inflow-credited"]');
+      const rate = body().get('[data-testid="inflow-usd-rate"]');
+      expect(credit.attributes('aria-invalid')).not.toBe('true');
+      expect(rate.attributes('aria-invalid')).not.toBe('true');
+      await body().get('input[maxlength="1000"]').setValue('Updated');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(patchBody(calls)).toEqual({ note: 'Updated' });
+      await credit.setValue('13.4568');
+      expect(confirm().attributes('disabled')).toBeDefined();
+      await credit.setValue('13.45');
+      expect(confirm().attributes('disabled')).toBeUndefined();
+      await rate.setValue('1.23456789013');
+      expect(confirm().attributes('disabled')).toBeDefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("sends the account and the credited amount together when a credited inflow's amount changes", async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const credited = { ...inflowDto, accountId: EUR_ACC, creditedAmount: '98' };

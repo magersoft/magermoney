@@ -189,12 +189,14 @@ const realised = computed(() => {
     () => null,
   );
 });
+const secondaryInvalid = ref(false);
 const canSubmit = computed(
   () =>
     Boolean(from.value) &&
     Boolean(to.value) &&
     from.value !== to.value &&
     sent.value !== '' &&
+    !secondaryInvalid.value &&
     (!cross.value || received.value !== ''),
 );
 /* Said on the field it is about, and only once the sheet is asked to send. */
@@ -236,8 +238,7 @@ async function submit() {
     showErrors.value = true;
     return;
   }
-  const input = {
-    ...amounts(),
+  const details = {
     ...(dateTouched.value
       ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
       : {}),
@@ -247,10 +248,22 @@ async function submit() {
     // A transfer made or corrected with no network is parked on the device rather than lost,
     // so the sheet closes and says so instead of waiting for a connection.
     let parked = false;
-    if (props.transfer) parked = (await update(props.transfer.id, input)) === 'parked';
-    else
+    if (props.transfer) {
+      const unchanged =
+        sent.value === props.transfer.amountSent &&
+        (cross.value
+          ? received.value === props.transfer.amountReceived
+          : fee.value === (props.transfer.fee ?? ''));
+      const patch = unchanged ? details : { ...details, ...amounts() };
+      parked = (await update(props.transfer.id, patch)) === 'parked';
+    } else
       parked =
-        (await create({ fromAccountId: from.value, toAccountId: to.value, ...input })) === 'parked';
+        (await create({
+          fromAccountId: from.value,
+          toAccountId: to.value,
+          ...amounts(),
+          ...details,
+        })) === 'parked';
     emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
@@ -284,7 +297,7 @@ async function del() {
     :type-label="t('quick.type')"
     :confirm-label="props.transfer ? t('transfers.update') : t('transfers.save')"
     :close-label="t('transfers.cancel')"
-    :confirm-disabled="creating || updating"
+    :confirm-disabled="creating || updating || secondaryInvalid"
     data-testid="transfer-form"
     @update:open="emit('update:open', $event)"
     @update:amount="sent = $event"
@@ -339,8 +352,10 @@ async function del() {
           v-model="received"
           data-testid="transfer-received"
           :scale="scaleOf(toAcc?.currency)"
+          :currency="toAcc?.currency ?? ''"
           :locale="uiLocale"
           class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
+          @invalid-change="secondaryInvalid = $event"
         />
       </label>
       <label
@@ -352,8 +367,10 @@ async function del() {
           v-model="fee"
           data-testid="transfer-fee"
           :scale="scaleOf(fromAcc?.currency)"
+          :currency="fromAcc?.currency ?? ''"
           :locale="uiLocale"
           class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
+          @invalid-change="secondaryInvalid = $event"
         />
       </label>
 

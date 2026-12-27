@@ -83,9 +83,12 @@ watch(
 );
 
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
-/** MoneyInput only ever emits a valid decimal string or leaves the last good one. */
+const limitInvalid = ref(false);
 const hasLimit = computed(
-  () => form.monthlyLimit !== '' && new Decimal(form.monthlyLimit).greaterThan(0),
+  () =>
+    !limitInvalid.value &&
+    form.monthlyLimit !== '' &&
+    new Decimal(form.monthlyLimit).greaterThan(0),
 );
 const found = computed(() => editingId.value === null || existing.value !== undefined);
 
@@ -135,16 +138,20 @@ async function run(action: () => Promise<unknown>) {
     toast(t(errorKeyFor(e, 'budgets.form.saveFailed')));
   }
 }
-const submit = () =>
-  run(() =>
+function submit() {
+  if (!hasLimit.value) return;
+  return run(() =>
     update(editingId.value!, {
       name: form.name.trim(),
-      monthlyLimit: form.monthlyLimit,
+      ...(form.monthlyLimit === existing.value?.monthlyLimit
+        ? {}
+        : { monthlyLimit: form.monthlyLimit }),
       currency: form.currency,
       activeFrom: form.activeFrom,
       activeTo: form.activeTo || null,
     }),
   );
+}
 const endToday = () => run(() => update(editingId.value!, { activeTo: todayIso() }));
 const del = () => run(() => remove(editingId.value!));
 </script>
@@ -182,10 +189,12 @@ const del = () => run(() => remove(editingId.value!));
         >
         <MoneyInput
           v-model="form.monthlyLimit"
+          :currency="form.currency"
           :scale="scale"
           :locale="uiLocale"
           data-testid="budget-limit"
           class="mt-1"
+          @invalid-change="limitInvalid = $event"
         />
       </label>
 

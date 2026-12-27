@@ -227,12 +227,15 @@ const realised = computed(() => {
   );
 });
 const busy = computed(() => creating.value || updating.value || creatingSource.value);
+const creditInvalid = ref(false);
+const rateInvalid = ref(false);
 const canSubmit = computed(
   () =>
     amount.value !== '' &&
     new Decimal(amount.value).gt(0) &&
     (isNew.value ? newName.value.trim() !== '' : source.value !== '') &&
-    (!cross.value || credited.value !== ''),
+    !rateInvalid.value &&
+    (!cross.value || (credited.value !== '' && !creditInvalid.value)),
 );
 
 async function resolveSourceId(): Promise<string> {
@@ -265,15 +268,21 @@ async function submit() {
     let parked = false;
     if (props.inflow) {
       const before = props.inflow.accountId;
+      // Amount and credit must travel together when either one changes.
+      const moneyChanged =
+        amount.value !== props.inflow.amount ||
+        (accountId.value || null) !== before ||
+        (cross.value && credited.value !== props.inflow.creditedAmount);
+      const realisedRateToUsd = usdRate.value || null;
       parked =
         (await update(
           props.inflow.id,
           {
-            amount: amount.value,
+            ...(moneyChanged
+              ? { amount: amount.value, ...(account.value ? credit : { accountId: null }) }
+              : {}),
             ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
-            // `null` removes the credit; an unchanged account is sent again so a new amount re-applies to it.
-            ...(account.value ? credit : { accountId: null }),
-            realisedRateToUsd: usdRate.value === '' ? null : usdRate.value,
+            ...(realisedRateToUsd === props.inflow.realisedRateToUsd ? {} : { realisedRateToUsd }),
             note: noteValue,
           },
           [before, account.value?.id].filter((x): x is string => Boolean(x)),
@@ -397,8 +406,10 @@ async function del() {
             v-model="credited"
             data-testid="inflow-credited"
             :scale="scaleOf(account?.currency)"
+            :currency="account?.currency"
             :locale="uiLocale"
             class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
+            @invalid-change="creditInvalid = $event"
           />
         </label>
         <span v-if="hint" data-testid="inflow-hint" class="text-muted-foreground px-3 text-xs">
@@ -435,6 +446,7 @@ async function del() {
             :scale="10"
             :locale="uiLocale"
             class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
+            @invalid-change="rateInvalid = $event"
           />
         </label>
         <p class="text-muted-foreground px-3 text-xs">

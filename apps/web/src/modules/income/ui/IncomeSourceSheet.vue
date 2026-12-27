@@ -159,7 +159,10 @@ async function submit() {
     defaultAccountId: form.defaultAccountId || null,
   };
   try {
-    const saved = props.sourceId ? await update(props.sourceId, input) : await create(input);
+    const { grossAmount, ...details } = input;
+    const saved = props.sourceId
+      ? await update(props.sourceId, grossAmount === existing.value?.grossAmount ? details : input)
+      : await create(input);
     emit('saved', saved.id);
   } catch (e) {
     /* The sheet stays open: a failed save must leave what was typed where it is. */

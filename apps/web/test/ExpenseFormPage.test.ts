@@ -260,6 +260,27 @@ describe('ExpenseFormPage', () => {
     w.unmount();
   });
 
+  it('renames an expense without resending the stored fraction', async () => {
+    const patches: unknown[] = [];
+    const stored = { ...dto, amount: '12.3456' };
+    const { w } = await mountForm(`/plan/expenses/${ID}/edit`, async (path, init) => {
+      if (init?.method === 'PATCH') {
+        patches.push(JSON.parse(String(init.body)));
+        return json(stored);
+      }
+      return base(path) ?? json([stored]);
+    });
+    try {
+      await field('expense-name').setValue('Updated');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(patches[0]).toMatchObject({ name: 'Updated' });
+      expect(patches[0]).not.toHaveProperty('amount');
+    } finally {
+      w.unmount();
+    }
+  });
+
   it('ends an expense today with a PATCH of activeTo', async () => {
     const patches: unknown[] = [];
     const fetch = vi.fn(async (path: string, init?: RequestInit) => {

@@ -96,23 +96,30 @@ describe('IncomeSourceFormPage', () => {
 
   it('fills the form from the source being edited and patches it', async () => {
     let method = '';
+    let body: unknown;
     const { wrapper } = await mountAt(
       IncomeSourceFormPage,
       `/plan/income/${sourceDto.id}/edit`,
       apiOf((p, init) => {
         if (init?.method === 'PATCH') {
+          body = JSON.parse(String(init.body));
           method = `PATCH ${p}`;
           return json(sourceDto);
         }
-        return p === '/income-sources' ? json([sourceDto]) : undefined;
+        return p === '/income-sources'
+          ? json([{ ...sourceDto, grossAmount: '12.3456' }])
+          : undefined;
       }),
     );
     await flushPromises();
     expect((field('source-name').element as HTMLInputElement).value).toBe('Salary');
     expect(sheet().get('[data-testid="day-10"]').attributes('aria-pressed')).toBe('true');
+    await field('source-name').setValue('Updated');
     await confirm().trigger('click');
     await flushPromises();
     expect(method).toBe(`PATCH /income-sources/${sourceDto.id}`);
+    expect(body).toMatchObject({ name: 'Updated' });
+    expect(body).not.toHaveProperty('grossAmount');
     wrapper.unmount();
   });
 });

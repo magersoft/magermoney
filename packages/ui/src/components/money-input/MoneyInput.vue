@@ -40,8 +40,9 @@ watch(invalid, (value) => emit('invalid-change', value), { immediate: true });
 
 watch(
   () => props.currency ?? props.scale,
-  () => {
-    edited.value = true;
+  (_, before) => {
+    // An empty code means the form is still loading its account.
+    if (before !== '') edited.value = true;
   },
 );
 watch(
