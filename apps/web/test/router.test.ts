@@ -43,12 +43,17 @@ describe('routes', () => {
     expect(index('income-source-new')).toBeLessThan(index('income-source'));
   });
   it('names every screen for its tab, in both languages', () => {
-    const { te } = createI18n({ legacy: false, locale: 'ru', messages: { ru, en } }).global;
-    const unnamed = routes
-      .filter((r) => 'component' in r)
+    const { te, t } = createI18n({ legacy: false, locale: 'ru', messages: { ru, en } }).global;
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    const unnamed = router
+      .getRoutes()
+      .filter((r) => r.components && Object.values(r.components).some(Boolean))
       .filter((r) => {
         const key = r.meta?.title;
-        return typeof key !== 'string' || !te(key, 'ru') || !te(key, 'en');
+        if (typeof key !== 'string' || !te(key, 'ru') || !te(key, 'en')) return true;
+        // A route title is rendered without interpolation values.
+        for (const locale of ['ru', 'en'] as const) t(key, {}, { locale });
+        return false;
       })
       .map((r) => r.name);
 

@@ -30,6 +30,7 @@
     "vue-router": "^5.3.1"
   },
   "devDependencies": {
+    "@intlify/core-base": "11.4.10",
     "@magermoney/config": "workspace:*",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.3",
