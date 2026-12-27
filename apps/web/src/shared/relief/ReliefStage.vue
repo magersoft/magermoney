@@ -138,7 +138,7 @@ function show(move: ReliefMove) {
       box: box.value,
       january,
       focus: focus.value,
-      grid: (shown.value.limit * box.value.perUnit) / 4,
+      tall: shown.value.limit * box.value.perUnit,
       look: { dark: dark.value, ground: dark.value ? PAGE.dark : PAGE.light },
     },
     still.value ? 'rest' : move,
@@ -335,6 +335,12 @@ const mark = computed(() => {
   return { x: slot.x - half, scale: (half * 2) / 100 };
 });
 
+/** How high each month stands, px. */
+const tops = computed(() => {
+  const heights = new Array<number>(count.value).fill(0);
+  for (const l of layers.value) heights[l.month] = Math.max(heights[l.month]!, l.high);
+  return heights;
+});
 const css = ({ l, c, h }: ReliefTint) => `oklch(${l} ${c} ${h})`;
 /** The same body seen flat: near face, upper face and the shaded side, one path for each colour. */
 const flat = computed(() => {
@@ -356,9 +362,12 @@ const flat = computed(() => {
     const b = slot.x + slot.half;
     const top = ground.value - l.high;
     const h = l.high - l.low;
+    /* Between two years there is light, so of a side only what the next year does not reach is drawn. */
+    const seen = january(l.month + 1) ? Math.max(l.low, tops.value[l.month + 1]!) : l.low;
     p.near += `M${a} ${top.toFixed(2)}h${w}v${h.toFixed(2)}h-${w}z`;
     if (l.top) p.up += `M${a} ${top.toFixed(2)}h${w}l${dx} -${dy}h-${w}z`;
-    p.side += `M${b.toFixed(2)} ${top.toFixed(2)}l${dx} -${dy}v${h.toFixed(2)}l-${dx} ${dy}z`;
+    if (l.high > seen)
+      p.side += `M${b.toFixed(2)} ${top.toFixed(2)}l${dx} -${dy}v${(l.high - seen).toFixed(2)}l-${dx} ${dy}z`;
   }
   return [...paths.values()];
 });
