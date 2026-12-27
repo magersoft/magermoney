@@ -1,5 +1,6 @@
 import { cp, mkdtemp, rename, rm } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures/local';
 import { createClient } from '@supabase/supabase-js';
 
 // Local only. Serve a disposable copy of the first build with vite preview.
@@ -37,7 +38,7 @@ for (const manual of [true, false]) {
     const api = process.env.E2E_API_URL!;
     for (const local of [url, api, baseURL!]) expect(new URL(local).hostname).toBe('127.0.0.1');
     const admin = createClient(url, process.env.E2E_SUPABASE_SERVICE_ROLE_KEY!);
-    const email = `task-106-${crypto.randomUUID()}@magermoney.test`;
+    const email = `${process.env.E2E_EMAIL_PREFIX ?? 'task-106-'}${crypto.randomUUID()}@magermoney.test`;
     const created = await admin.auth.admin.createUser({ email, email_confirm: true });
     if (!created.data.user) throw new Error('Local test user creation failed');
     let release!: () => void;
@@ -193,6 +194,87 @@ for (const manual of [true, false]) {
       }
       await rm(stage, { recursive: true });
       expect(error === null).toBe(true);
+    }
+  });
+}
+
+// For this migration the first build must actually contain the old NetworkFirst rule.
+if (process.env.E2E_LEGACY_API_CACHE === '1') {
+  test('a new document refuses the legacy controller even when deletion fails', async ({
+    page,
+    context,
+    person,
+    environment,
+  }) => {
+    const account = await person.createAccount('Owner marker');
+    const accounts = environment.api + '/accounts';
+    const live = '.turbo/task-106/live';
+    const stage = await mkdtemp('.turbo/task-106/switch-');
+    let switched = false;
+    try {
+      await page.goto('/sign-in');
+      await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+      await person.openSession(page);
+      await page.goto('/accounts');
+      await expect(page.getByRole('link', { name: account.name })).toBeVisible();
+      const first = await queue(page);
+      expect(first?.release).toBeTruthy();
+      await expect
+        .poll(() =>
+          page.evaluate(async (url) => !!(await caches.match(url, { cacheName: 'api' })), accounts),
+        )
+        .toBe(true);
+
+      await cp('dist', stage + '/next', { recursive: true });
+      await rename(live, stage + '/previous');
+      switched = true;
+      await rename(stage + '/next', live);
+      // A precache miss loads new HTML under the real, still active old worker.
+      await page.evaluate(async () => {
+        const name = (await caches.keys()).find((key) => key.includes('precache'))!;
+        const cache = await caches.open(name);
+        const request = (await cache.keys()).find(
+          (r) => new URL(r.url).pathname === '/index.html',
+        )!;
+        if (!(await cache.delete(request))) throw new Error('Missing precached document');
+        await (await navigator.serviceWorker.ready).update();
+      });
+      await expect
+        .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).waiting?.state))
+        .toBe('installed');
+      await page.addInitScript(() => {
+        const remove = caches.delete.bind(caches);
+        caches.delete = async (name) => {
+          if (name !== 'api') return remove(name);
+          sessionStorage.setItem('refused', 'yes');
+          throw new DOMException('Denied');
+        };
+      });
+      await page.reload();
+      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('refused'))).toBe('yes');
+      await expect(page.getByTestId('accounts-offline')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('link', { name: account.name })).toHaveCount(0);
+      expect((await queue(page))?.release).not.toBe(first?.release);
+      await context.setOffline(true);
+      // Positive control. A plain fetch would still get that private answer.
+      expect(
+        await page.evaluate(
+          async ({ url, name }) => (await (await fetch(url)).text()).includes(name),
+          { url: accounts, name: account.name },
+        ),
+      ).toBe(true);
+      await context.setOffline(false);
+      await page.close();
+      const next = await context.newPage();
+      await next.goto('/accounts');
+      await expect(next.getByRole('link', { name: account.name })).toBeVisible();
+      await expect.poll(() => next.evaluate(() => caches.has('api'))).toBe(false);
+    } finally {
+      if (switched) {
+        await rename(live, stage + '/next');
+        await rename(stage + '/previous', live);
+      }
+      await rm(stage, { recursive: true });
     }
   });
 }

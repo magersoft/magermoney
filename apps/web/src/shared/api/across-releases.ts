@@ -28,7 +28,21 @@ export function acrossReleases(
   { release, maxAge }: { release: string; maxAge: number },
 ): Persister {
   return {
-    persistClient: (client) => persister.persistClient(client),
+    persistClient(client) {
+      // Dehydration includes the last answer after a failed refresh. Persist
+      // only that answer, never the error payload. Retry on the next mount.
+      for (const query of client.clientState.queries) {
+        if (query.state.status !== 'error') continue;
+        query.state = {
+          ...query.state,
+          status: 'success',
+          error: null,
+          fetchFailureReason: null,
+          isInvalidated: true,
+        };
+      }
+      return persister.persistClient(client);
+    },
     removeClient: () => persister.removeClient(),
     async restoreClient(): Promise<PersistedClient | undefined> {
       const stored = await persister.restoreClient();
