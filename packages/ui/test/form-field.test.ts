@@ -325,3 +325,17 @@ describe('FieldPair', () => {
     expect(w.classes()).toEqual(expect.arrayContaining(['flex', 'flex-wrap']));
   });
 });
+
+describe('an empty date', () => {
+  /* Safari draws today's date in a date field nobody has filled in. */
+  it('is set in the ink of a placeholder, and a chosen one is not', () => {
+    const input = (type: string, modelValue: string) =>
+      mount(InputRow, { props: { label: 'Дата окончания', type, modelValue } })
+        .get('input')
+        .classes();
+    expect(input('date', '')).toContain('text-muted-foreground');
+    expect(input('date', '')).not.toContain('text-ink');
+    expect(input('date', '2026-12-27')).toContain('text-ink');
+    expect(input('text', '')).toContain('text-ink');
+  });
+});

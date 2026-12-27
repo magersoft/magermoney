@@ -78,7 +78,10 @@ const typed = (e: Event) =>
         :class="cn(FIELD_CONTROL, 'field-sizing-content max-h-48 min-h-11 resize-none')"
         @input="typed"
       />
-      <!-- An empty date on iOS has no height of its own and centres its value. -->
+      <!--
+        An empty date on iOS has no height of its own and centres its value; in
+        Safari on a computer it shows today's, so it is set as a placeholder.
+      -->
       <input
         v-else
         v-bind="control"
@@ -91,7 +94,15 @@ const typed = (e: Event) =>
         :maxlength="props.maxlength"
         :min="props.min"
         :max="props.max"
-        :class="cn(FIELD_CONTROL, 'min-h-[1.375rem] [&::-webkit-date-and-time-value]:text-left')"
+        :class="
+          cn(
+            FIELD_CONTROL,
+            'min-h-[1.375rem] [&::-webkit-date-and-time-value]:text-left',
+            props.type.startsWith('date') &&
+              props.modelValue === '' &&
+              'text-muted-foreground font-normal',
+          )
+        "
         @input="typed"
       />
     </template>

@@ -203,6 +203,8 @@ function onOpen(value: boolean) {
           cn(
             'flex min-w-0 items-center text-left',
             compact ? 'gap-1.5' : 'flex-1 gap-3 outline-none after:absolute after:inset-0',
+            /* Beside an amount whose label wraps or whose error shows, the labels stay level. */
+            props.variant === 'pair' && 'self-start',
           )
         "
       >
