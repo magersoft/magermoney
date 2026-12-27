@@ -445,19 +445,16 @@ describe('a device that will not cooperate', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain(ru.privacy.showNotSaved));
   });
 
-  it('keeps amounts hidden while the setting cannot be read, and reads it again when asked', async () => {
+  it('shows nothing until the setting can be read, says why, and reads it again when asked', async () => {
     const device = privacyDevice();
     device.rows.set(OWNER, { version: 1, owner: OWNER, hidden: 'maybe' });
     const privacy = await device.tab(OWNER);
     await open(privacy);
     expect(leaks(document, amounts)).toEqual([]);
-    eye().click();
-    await flushPromises();
-    expect(leaks(document, amounts)).toEqual([]);
-    await vi.waitFor(() => expect(document.body.textContent).toContain(ru.privacy.unreadable));
+    expect(get('[role="alert"]').textContent).toContain(ru.privacyUnavailable.title);
     device.rows.delete(OWNER);
-    eye().click();
-    await flushPromises();
+    button(ru.readState.retry).click();
+    await settle();
     expect(leaks(document, [BALANCE])).not.toEqual([]);
   });
 });

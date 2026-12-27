@@ -596,3 +596,35 @@ it.each([false, true])(
     }
   },
 );
+
+describe('wake without a configured PIN', () => {
+  it.each(['provider', 'storage'])(
+    'keeps the existing screen on %s read failure only for the same session',
+    async (where) => {
+      const { tab, storage } = device();
+      const a = tab();
+      await a.setSession(alice);
+      if (where === 'storage') vi.mocked(storage.get).mockRejectedValue(new Error('blocked'));
+      else a.read.mockResolvedValue(null);
+      await a.resume();
+      await a.resume();
+      expect(a.failed.value).toBe(true);
+      expect(a.locked.value).toBe(false);
+      expect(a.masked.value).toBe(true);
+      vi.mocked(storage.get).mockRejectedValue(new Error('blocked'));
+      await a.setSession(bob);
+      expect(a.locked.value).toBe(true);
+    },
+  );
+
+  it('does not trust an earlier absence of PIN after a peer changed the binding', async () => {
+    const { tab, storage } = device();
+    const a = tab();
+    await a.setSession(alice);
+    vi.mocked(storage.get).mockRejectedValue(new Error('blocked'));
+    a.receive({ owner: alice.owner, kind: 'lock', revision: 1 });
+    await a.resume();
+    expect(a.failed.value).toBe(true);
+    expect(a.locked.value).toBe(true);
+  });
+});

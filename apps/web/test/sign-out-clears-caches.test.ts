@@ -87,9 +87,7 @@ describe('signing out on a shared device', () => {
 /*
  * A session that lapses clears nothing (ADR 0011). When someone else then signs
  * in, the query cache is emptied of the previous account by `claimCache`; what
- * lives outside it — the service worker's copy of every answer, the display
- * currency — has to go too, or the next person's slow request is answered from
- * the previous person's accounts.
+ * lives outside it is cleared too. The obsolete bucket may survive (ADR 0028).
  */
 describe('another account taking the device without a sign-out', () => {
   afterEach(() => {

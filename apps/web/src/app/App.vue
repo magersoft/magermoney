@@ -17,6 +17,7 @@
  * string it lets through, so they answer the setting themselves.
  */
 import { computed, inject } from 'vue';
+import StorageError from './StorageError.vue';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
@@ -38,6 +39,7 @@ import { SHOWN_ACCOUNT_KEY } from '@/app/follow-session';
 useTheme();
 const route = useRoute();
 
+const privacy = usePrivacy();
 const shown = inject(SHOWN_ACCOUNT_KEY, null);
 if (!shown) throw new Error('No shown account provided. Did startRouting run?');
 
@@ -54,7 +56,6 @@ useScreenFocus();
  * shell renders these same places instead of opening its own.
  */
 const bar = providePageBar();
-const privacy = usePrivacy();
 /* An account's name is the person's own text. Hidden, the tab is called by its route. */
 useDocumentTitle(() => (privacy.locked.value || privacy.hidden.value ? null : bar.title.value));
 
@@ -70,6 +71,10 @@ const bare = computed(() => Boolean(route.meta.public));
       <UpdateNotice />
       <RouterView />
     </main>
+    <StorageError
+      v-else-if="privacy.locked.value && privacy.failed.value"
+      :retry-privacy="privacy.resume"
+    />
     <AccountApp v-else-if="shown" :key="shown" />
     <!--
       Toasts come down from the top, clear of the header: the bottom of a phone

@@ -56,7 +56,11 @@ export default defineConfig({
       : [
           {
             name: 'webkit',
-            testMatch: ['**/pwa-webkit.spec.ts', '**/amounts-hidden.spec.ts'],
+            testMatch: [
+              '**/pwa-webkit.spec.ts',
+              '**/storage-startup.spec.ts',
+              '**/amounts-hidden.spec.ts',
+            ],
             use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
           },
         ]),

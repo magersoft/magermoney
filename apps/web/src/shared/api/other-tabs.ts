@@ -1,8 +1,9 @@
-import type { DehydratedState, Mutation } from '@tanstack/vue-query';
+import type { DehydratedState, Mutation, QueryClient } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
+import { answerVersions, mergeAnswers } from './answer-cache';
 import { CACHE_OWNER_KEY } from './cache-owner';
 import { PENDING_IDS_KEY } from './pending-ids';
-import type { TabsAround, TabSignals } from './tabs';
+import { withinQueueDeadline, type QueueWatchdog, type TabsAround, type TabSignals } from './tabs';
 import { ownerOf, retryOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
 
 /** Where the cache is kept on the device. `createAsyncStoragePersister` put it there first: it must never change. */
@@ -91,6 +92,7 @@ const ownerOfCache = (client: PersistedClient): unknown =>
 
 /** Writes ever held, and the versions in the last committed local list. */
 interface Held {
+  answers?: ReturnType<typeof answerVersions>;
   writes: Set<string>;
   unsaved: Map<string, string>;
 }
@@ -102,6 +104,7 @@ const versions = (client: PersistedClient) =>
 const hold = (held: Held, client: PersistedClient): void => {
   for (const write of client.clientState.mutations) held.writes.add(writeId(write));
   held.unsaved = versions(client);
+  held.answers = answerVersions(client);
 };
 
 /**
@@ -202,9 +205,9 @@ const withData = (
  * refusal has its own version, even on a retry of the same write (mergeCards).
  *
  * The cache is one person's (ADR 0011). A tab claimed for someone writes that
- * person's: its own answers, owner, time stamp and release, and of what is
- * stored only the writes and entries that name them, and the pending ids if
- * the stored cache was theirs too. A tab claimed for nobody does not decide
+ * person's owner, time stamp and release. It merges answers and pending ids
+ * only with the same person's snapshot and keeps only stored writes and
+ * entries that name them. A tab claimed for nobody does not decide
  * whose the cache is: when the stored one says, it stays as it was, and the
  * tab adds the writes and entries it has of that person's. Only when neither
  * says is everything kept, for the claim that follows to sort out, as for a
@@ -218,6 +221,7 @@ function withOtherTabs(
   ours: PersistedClient,
   stored: PersistedClient | undefined,
   held: Held,
+  affected: ReadonlySet<unknown>,
   taken: Set<string>,
   mark?: TabMark,
 ): PersistedClient {
@@ -296,6 +300,9 @@ function withOtherTabs(
     ...pendingIdsOf(oursIds),
   });
 
+  const queries = owner
+    ? mergeAnswers(main, stored, owner === storedOwner, affected, held.answers)
+    : main.clientState.queries;
   const merged = [unsaved, pendingIds].filter((query) => query !== undefined);
   return {
     ...main,
@@ -303,7 +310,7 @@ function withOtherTabs(
       ...main.clientState,
       mutations: writes,
       queries: [
-        ...main.clientState.queries.filter(
+        ...queries.filter(
           ({ queryKey }) => !sameKey(queryKey, UNSAVED_KEY) && !sameKey(queryKey, PENDING_IDS_KEY),
         ),
         ...merged,
@@ -370,6 +377,8 @@ export interface QueueLook {
 
 /** The device's one copy of the cache, as one tab shares it with the others. */
 export interface SharedCache {
+  /** Follow the query families the application's writes actually patch or invalidate. */
+  watchWrites(client: QueryClient): void;
   /** TanStack rejected the snapshot. Do not write an empty client over it. */
   protectSnapshot(): void;
   /** An explicit update must not discard writes after a storage failure. */
@@ -433,7 +442,11 @@ const withWrites = (client: PersistedClient, mutations: DehydratedWrite[]): Pers
  * A save that fails is reported by its error's name alone: the cache holds
  * amounts. The next save writes the whole cache again.
  */
-export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): SharedCache {
+export function sharedWithOtherTabs(
+  store: DeviceStore,
+  tab?: TabOnDevice,
+  startup: (watch: QueueWatchdog) => DeviceStore = () => store,
+): SharedCache {
   const held: Held = { writes: new Set(), unsaved: new Map() };
   /** The writes this tab last stored under its name. */
   let mine = new Set<string>();
@@ -442,6 +455,8 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
   let waitedFor: (write: DehydratedWrite) => boolean = () => false;
   /** Whose the cache this tab last saved was. */
   let owner: unknown;
+  let affected = new Set<unknown>();
+  let stopWatching: (() => void) | undefined;
   const listeners = new Set<(ids: ReadonlySet<string>) => void>();
   let told = '';
   let saved = true;
@@ -467,7 +482,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     told = now;
     tab?.signals.post();
   };
-  const read = async () => parse(await store.get(CACHE_STORAGE_KEY));
+  const read = async (source = store) => parse(await source.get(CACHE_STORAGE_KEY));
 
   /**
    * Takes the stored writes `take` selects for this tab, in one transaction:
@@ -478,8 +493,12 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     me: string,
     take: (write: StoredWrite) => boolean,
     seen: (stored: PersistedClient) => void,
+    source = store,
+    watch?: QueueWatchdog,
   ): Promise<StoredWrite[]> => {
-    const peek = await read();
+    const peek = await read(source);
+    watch?.progress();
+    if (protectedSnapshot) return [];
     const wanted = (w: StoredWrite) => w.holder !== me && take(w);
     if (!peek || !(peek.clientState.mutations as StoredWrite[]).some(wanted)) {
       if (peek) seen(peek);
@@ -487,7 +506,9 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     }
     const taken: StoredWrite[] = [];
     let written: PersistedClient | undefined;
-    await store.update(CACHE_STORAGE_KEY, (raw) => {
+    await source.update(CACHE_STORAGE_KEY, (raw) => {
+      if (protectedSnapshot) throw new Error('Restore abandoned');
+      watch?.progress();
       const stored = parse(raw);
       if (!stored) return raw;
       const writes = (stored.clientState.mutations as StoredWrite[]).map((write) => {
@@ -506,6 +527,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
       return JSON.stringify(next);
     });
     // Once the transaction is over: a tab that hears it reads what was written.
+    if (protectedSnapshot) return [];
     if (written) tell(written);
     for (const write of taken) {
       held.writes.add(writeId(write));
@@ -515,41 +537,63 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     return taken;
   };
 
-  const restoreClient = async (): Promise<PersistedClient | undefined> => {
+  const restoreClient = async (watch: QueueWatchdog): Promise<PersistedClient | undefined> => {
+    const source = startup(watch);
     let restored: PersistedClient | undefined;
     try {
-      if (!tab) restored = await read();
+      if (!tab) restored = await read(source);
       else {
         const { open } = await tab.around();
+        watch.progress();
+        if (protectedSnapshot) return;
         const taken = await takeOver(
           tab.id,
           (w) => w.holder === undefined || !open.has(w.holder),
           (stored) => {
             restored = stored;
           },
+          source,
+          watch,
         );
         if (restored) restored = withWrites(restored, taken.map(asRestored));
       }
     } catch {
+      if (protectedSnapshot) return;
       // Retry the read, never the claim. An unknown set of live tabs is
       // not an empty set. With locks the next queue turn checks again.
-      restored = await read();
+      restored = await read(source);
       if (tab && restored) restored = withWrites(restored, []);
     }
+    // A late event must never re-enable this client. Retry creates a new one.
+    if (protectedSnapshot) return;
     if (restored) hold(held, restored);
-    protectedSnapshot = false;
     return restored;
   };
 
   return {
+    watchWrites(client) {
+      stopWatching?.();
+      stopWatching = client.getQueryCache().subscribe((event) => {
+        if (event.type !== 'updated') return;
+        const { action, query } = event;
+        // A parked write patches lists before onSettled can invalidate them.
+        if (
+          (action.type === 'invalidate' || (action.type === 'success' && action.manual)) &&
+          client.isMutating()
+        )
+          affected.add(query.queryKey[0]);
+      });
+    },
     protectSnapshot() {
       protectedSnapshot = true;
     },
     lastSaveSucceeded: () => !protectedSnapshot && saved,
     persister: {
-      restoreClient,
+      restoreClient: () => withinQueueDeadline(restoreClient),
       async persistClient(client) {
         if (protectedSnapshot) return;
+        const changes = affected;
+        affected = new Set();
         const mark = tab && { ...markOf(tab.id), owner: ownerOfCache(client) };
         let taken = new Set<string>();
         let written: PersistedClient | undefined;
@@ -557,7 +601,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
           await store.update(CACHE_STORAGE_KEY, (raw) => {
             const stored = parse(raw);
             if (mark) taken = takenFrom(client.clientState.mutations.map(writeId), stored, mark);
-            written = withOtherTabs(client, stored, held, taken, mark);
+            written = withOtherTabs(client, stored, held, changes, taken, mark);
             return JSON.stringify(written);
           });
           // A put can still abort. Only a committed holder can lose a write
@@ -573,6 +617,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
           saved = true;
           if (written) tell(written);
         } catch (error) {
+          for (const kind of changes) affected.add(kind);
           saved = false;
           console.error(
             'Could not save the cache on the device',
@@ -584,8 +629,9 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
       },
       async removeClient() {
         await store.del(CACHE_STORAGE_KEY);
-        protectedSnapshot = false;
         mine = new Set();
+        held.answers?.clear();
+        affected.clear();
       },
     },
 

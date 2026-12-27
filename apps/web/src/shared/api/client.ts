@@ -58,6 +58,33 @@ export function sendAs(client: ApiClient, owner: string | null): ApiClient {
   return { fetch: (path, init = {}) => client.fetch(path, { ...init, owner }) };
 }
 
+// A waiting worker says nothing about the one intercepting this page (ADR 0028).
+// Share one probe across concurrent reads. A timeout must allow a later retry.
+const probes = new WeakMap<ServiceWorker, Promise<boolean>>();
+function shellOnly(worker: ServiceWorker): Promise<boolean> {
+  const known = probes.get(worker);
+  if (known) return known;
+  const probe = new Promise<boolean>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = (safe: boolean) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(safe);
+    };
+    const timer = setTimeout(() => finish(false), 1500);
+    port1.onmessage = (event) => finish(event.data === 'shell-only');
+    worker.postMessage('private-reads', [port2]);
+  });
+  void probe.then(
+    (safe) => {
+      if (!safe) probes.delete(worker);
+    },
+    () => probes.delete(worker),
+  );
+  probes.set(worker, probe);
+  return probe;
+}
+
 /**
  * `signedIn` is who the tab follows. A request that names no owner — a read, or
  * a screen's own write — goes as that person, as the tab saw it when the
@@ -75,7 +102,12 @@ export function createApiClient(
   return {
     async fetch(path: string, { owner, ...init }: ApiRequestInit = {}): Promise<Response> {
       const following = owner === undefined ? signedIn() : null;
+      const read = (init.method ?? 'GET').toUpperCase() === 'GET';
+      const controller = read && globalThis.navigator?.serviceWorker?.controller;
+      if (controller && !(await shellOnly(controller))) throw new TypeError('Unsafe API cache');
       const token = await getToken();
+      if (read && controller !== globalThis.navigator?.serviceWorker?.controller)
+        throw new TypeError('Service worker changed');
       // The token checked is the token sent: nothing is awaited in between.
       const refused =
         owner !== undefined
@@ -86,7 +118,7 @@ export function createApiClient(
       if (token) headers.set('authorization', `Bearer ${token}`);
       if (init.body && !headers.has('content-type'))
         headers.set('content-type', 'application/json');
-      return fetch(`${base}${path}`, { ...init, headers });
+      return fetch(`${base}${path}`, { ...init, headers, cache: 'no-store' });
     },
   };
 }

@@ -1,7 +1,7 @@
 /**
  * Everything a sign-out has to forget. On a shared device the next person signs
  * in to the same browser, so an answer cached for the previous account — in the
- * query cache, in its IndexedDB mirror, in the service worker's `api` bucket or
+ * query cache, in its IndexedDB mirror, in a legacy worker's `api` bucket or
  * in a remembered display currency — would be their data on someone else's
  * screen.
  *
@@ -16,8 +16,15 @@
  * keeps the wiring impossible to forget: importing the cache is registering it.
  */
 
-/** The runtime cache name the service worker keeps API responses under (`vite.config.ts`). */
-export const API_CACHE_NAME = 'api';
+// A previous NetworkFirst worker can recreate this after deletion. Isolation
+// never waits for storage and never depends on it succeeding.
+export async function dropLegacyApiCache(): Promise<void> {
+  try {
+    await globalThis.caches?.delete('api');
+  } catch {
+    // Retry at the next launch or change of account.
+  }
+}
 
 type Cleanup = () => void | Promise<void>;
 
@@ -56,13 +63,7 @@ async function run(cleanups: Iterable<Cleanup>): Promise<void> {
     }
   }
 
-  // Absent in tests, in Node, and on an insecure origin.
-  if (typeof caches === 'undefined') return;
-  try {
-    await caches.delete(API_CACHE_NAME);
-  } catch (error) {
-    console.error('Failed to clear the service worker API cache', error);
-  }
+  void dropLegacyApiCache();
 }
 
 /** Forgets everything: the person signed out. */
