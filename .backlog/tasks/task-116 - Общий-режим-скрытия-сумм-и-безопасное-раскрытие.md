@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:29:47Z'
-updated_date: '2026-12-27T14:58:39Z'
+updated_date: '2026-12-27T15:27:07Z'
 labels:
   - phase-6
   - after-design
@@ -57,4 +57,7 @@ AC2: packages/ui/test/amount-privacy.test.ts, amounts-hidden, MoneyText: identic
 AC3: amounts-hidden, RecordBalanceSheet.test.ts, second e2e scenario.
 Results: web 1510, ui 705 tests passed; eslint, vue-tsc, boundaries-check (6), build clean; Playwright 7 of 7.
 Not checked: a real iPhone, screen readers. Screens of TASK-117-119 are not walked. Awaiting independent review.
+
+After review (task-143 merged, tip bcf338d): without a PIN only the device record and actions in open tabs hide amounts; session, network, token refresh and a failed check do not. The eye hides in the same frame and the save follows. Fields are untouched in the background unless amounts are hidden or a PIN is set. AlertDialogContent scrolls inside the screen. Home and Settings say when the hide is not saved on the device or when amounts are shown in this tab only.
+Results: web 1710, ui 705 tests passed; eslint, vue-tsc, boundaries-check (6) and vite build clean; Playwright 22 of 22 in Chromium and WebKit, including a lapsed token offline where nobody hid amounts. Awaiting the same reviewer.
 <!-- SECTION:NOTES:END -->
