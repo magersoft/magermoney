@@ -1,33 +1,42 @@
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useCurrencies } from '@/modules/currencies';
-import { useDisplayCurrency } from './use-display-currency';
+import { useProfile } from '@/modules/profile';
 
 /**
- * The currency a new record opens in: the one the screens already report in, or
- * the first of the list if that one is not connected. The currency list and the
- * profile behind the display currency arrive in either order, so the default
- * keeps following them until the person picks — and never after, even if what
- * they picked was the default.
+ * The currency a new record begins in: the main one, as the Currencies screen
+ * promises, or the first of the list where the main one is not on it. Not the
+ * one amounts are shown in: that is turned over with one tap to look at a
+ * number, and is different on every device.
  *
- * A record being edited has its own currency and is left alone (`isNew`).
- * Returns what the field calls when the person picks.
+ * The list and the profile arrive in either order. Until both are here there is
+ * nothing to suggest, and nothing is put: a guess would be saved as an answer.
+ * From then on the field follows them for as long as it is not `taken`: once a
+ * person has picked a currency, even the same one, or has typed an amount in
+ * it, it is theirs. A field with no currency in it is never taken.
  */
-export function useNewRecordCurrency(isNew: () => boolean, put: (code: string) => void) {
+export function useNewRecordCurrency({
+  taken,
+  put,
+  among = () => true,
+}: {
+  taken: () => boolean;
+  put: (code: string) => void;
+  /** Leaves out what this record cannot be in. */
+  among?: (code: string) => boolean;
+}): void {
   const currencies = useCurrencies();
-  const { current } = useDisplayCurrency();
-  const picked = ref(false);
+  const { profile } = useProfile();
   const suggested = computed(() => {
-    const codes = currencies.value.map((c) => c.code);
-    return codes.includes(current.value) ? current.value : (codes[0] ?? '');
+    const main = profile.value?.defaultCurrency;
+    if (main === undefined) return undefined;
+    const codes = currencies.value.map((c) => c.code).filter(among);
+    return codes.includes(main) ? main : codes[0];
   });
   watch(
-    suggested,
+    () => (taken() ? undefined : suggested.value),
     (code) => {
-      if (code !== '' && !picked.value && isNew()) put(code);
+      if (code !== undefined) put(code);
     },
     { immediate: true },
   );
-  return () => {
-    picked.value = true;
-  };
 }

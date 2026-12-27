@@ -32,7 +32,7 @@ import {
   useToast,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency } from '@/modules/rates';
+import { todayIso, useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
@@ -63,11 +63,11 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const currencies = useCurrencies();
-const { current: displayCurrency, options: reportingCurrencies } = useDisplayCurrency();
+const { options: reportingCurrencies } = useDisplayCurrency();
 const { create, isPending } = useCreateBudget();
 
 const step = ref<BudgetStep>('period');
-const draft = ref(emptyDraft(todayIso(), displayCurrency.value));
+const draft = ref(emptyDraft(todayIso(), ''));
 const custom = ref('');
 /** What went wrong; the words are put together where it is shown. */
 const failure = shallowRef<unknown>();
@@ -75,10 +75,11 @@ const failed = computed(() =>
   failure.value === undefined ? '' : t(errorKeyFor(failure.value, 'budgets.form.saveFailed')),
 );
 
-/* The currency list and the profile arrive in either order; the draft follows
- * the display currency until the person reaches the step that claims it. */
-watch(displayCurrency, (code) => {
-  if (step.value === 'period' && code) draft.value.currency = code;
+/* Theirs once picked, or once they have gone on from the step that shows it. */
+const currencyTaken = ref(false);
+useNewRecordCurrency({
+  taken: () => currencyTaken.value,
+  put: (code) => (draft.value.currency = code),
 });
 
 const uiLocale = computed(() => locale.value as DateLocale);
@@ -151,6 +152,7 @@ async function forward() {
   askUnfinished(root.value);
   if ((unseen.value && !revealFirst()) || !canAdvance.value || held.value) return;
   if (!isLast.value) {
+    if (step.value === 'currency') currencyTaken.value = true;
     step.value = nextStep(step.value);
     return;
   }
@@ -221,6 +223,7 @@ async function forward() {
         :label="t('budgets.form.currency')"
         :frequent="reportingCurrencies"
         data-testid="budget-currency"
+        @pick="currencyTaken = true"
       />
 
       <template v-else-if="step === 'categories'">
