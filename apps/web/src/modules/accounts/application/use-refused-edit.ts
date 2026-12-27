@@ -1,11 +1,8 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
-import { AccountDtoSchema, type AccountDto } from '@magermoney/contracts';
 import { useOwnerId } from '@/shared/api/use-api';
 import { dismissUnsaved, ownerOf, unsavedWrites } from '@/shared/api/unsaved-writes';
-
-/** What an edit may hold, read field by field: a write refused over one of them still opens with the rest. */
-const EditSchema = AccountDtoSchema.partial();
+import { formEdit } from './form-edit';
 
 /**
  * An edit of an account that was made with no connection and then refused, for
@@ -27,10 +24,9 @@ export function useRefusedEdit(
     ),
   );
   return {
-    edit: computed<Partial<AccountDto> | undefined>(() => {
-      const input = (write.value?.variables as { input?: unknown } | undefined)?.input;
-      return EditSchema.safeParse(input).data as Partial<AccountDto> | undefined;
-    }),
+    edit: computed(() =>
+      formEdit((write.value?.variables as { input?: unknown } | undefined)?.input),
+    ),
     /** Once the form's own write is sent or parked, the refused one is let go. */
     letGo: () => write.value && dismissUnsaved(qc, write.value.id),
   };

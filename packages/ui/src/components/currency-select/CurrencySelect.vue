@@ -3,9 +3,10 @@
  * Which currency an amount is in, picked by typing rather than by recognising
  * a three-letter code in a native select.
  *
- * Two shapes, one popup. `row` is a form field in the language of `FieldRow`
- * — the surface, the 56px height, the label above the value — for a screen
- * where the currency is its own question. `compact` is the narrow trigger that
+ * Three shapes, one popup. `row` is a form field in the shared shell
+ * (`field-row/shell.ts`) for a screen where the currency is its own question.
+ * `pair` is the same field standing beside an amount in a `FieldPair`: there is
+ * room for the code and not for the name. `compact` is the narrow trigger that
  * stands beside an amount: a mark and a code, sized to stay subordinate to the
  * number it qualifies, because the number is what is being entered and the
  * currency is usually already right.
@@ -39,6 +40,8 @@ import {
   ComboboxTrigger,
   ComboboxViewport,
 } from '../ui/combobox';
+import FieldNote from '../field-row/FieldNote.vue';
+import { fieldShell } from '../field-row/shell';
 import CurrencyIcon from '../currency-icon/CurrencyIcon.vue';
 import FilterChipRow from '../chip/FilterChipRow.vue';
 import { groupCurrencies, type CurrencyOption } from './filter';
@@ -48,9 +51,10 @@ const props = withDefaults(
     /** Every currency to offer, in the order the list should read. */
     options: readonly CurrencyOption[];
     /**
-     * `row` for a form field, `compact` for the trigger beside an amount.
+     * `row` for a form field, `pair` for the one beside an amount field,
+     * `compact` for the trigger beside the large amount of a sheet.
      */
-    variant?: 'row' | 'compact';
+    variant?: 'row' | 'pair' | 'compact';
     /** What the field is: «Валюта». Read by the screen reader in both variants. */
     label: string;
     /** Stands in for the value while there is none: «Выбрать валюту». */
@@ -116,11 +120,20 @@ const props = withDefaults(
  * With `multiple`, the codes chosen, in the order they were picked.
  */
 const model = defineModel<string | string[]>({ required: true });
+/**
+ * A person took this currency from the list, even if it was the chosen one
+ * already: the model says nothing then, and a form whose currency still follows
+ * a default has to stop following it.
+ */
+const emit = defineEmits<{ pick: [code: string] }>();
 
 const open = ref(false);
 const query = ref('');
 const uid = useId();
-const errorId = `${uid}-error`;
+const labelId = `${uid}-label`;
+const valueId = `${uid}-value`;
+const noteId = `${uid}-note`;
+const compact = computed(() => props.variant === 'compact');
 const headingId = `${uid}-group`;
 
 const chosen = computed(() => (Array.isArray(model.value) ? model.value : [model.value]));
@@ -172,72 +185,89 @@ function onOpen(value: boolean) {
     @update:open="onOpen"
   >
     <ComboboxAnchor
-      :data-slot="props.variant === 'row' ? 'form-field-row' : 'currency-compact'"
+      :data-slot="compact ? 'currency-compact' : 'form-field-row'"
+      :data-field-shell="compact ? undefined : ''"
       :class="
-        cn(
-          'outline-offset-[-2px] focus-within:outline-2 focus-within:outline-ring',
-          props.variant === 'row'
-            ? 'bg-surface text-ink flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2'
-            : 'bg-surface-sunken text-ink flex min-h-11 shrink-0 items-center rounded-lg px-2',
-          props.disabled && 'pointer-events-none opacity-50',
-          props.error && 'ring-negative ring-1',
-          props.class,
-        )
+        compact
+          ? cn(
+              'bg-surface-sunken text-ink focus-within:outline-ring flex min-h-11 shrink-0 items-center rounded-lg px-2 outline-offset-[-2px] focus-within:outline-2',
+              props.disabled && 'pointer-events-none opacity-50',
+              props.error && 'ring-destructive ring-1',
+              props.class,
+            )
+          : fieldShell(props, ['relative', props.variant === 'pair' && 'h-full', props.class])
       "
     >
+      <!-- The trigger lies over the whole field, so its padding and chevron open the list too. -->
       <ComboboxTrigger
         data-testid="currency-trigger"
-        :aria-label="props.variant === 'compact' ? props.label : undefined"
+        :aria-label="compact ? props.label : undefined"
+        :aria-labelledby="compact ? undefined : `${labelId} ${valueId}`"
         :aria-invalid="props.error ? 'true' : undefined"
-        :aria-describedby="props.error ? errorId : undefined"
+        :aria-describedby="!compact && (props.error || props.hint) ? noteId : undefined"
         :class="
           cn(
             'flex min-w-0 items-center text-left',
-            props.variant === 'row' ? 'flex-1 gap-3' : 'gap-1.5',
+            compact ? 'gap-1.5' : 'flex-1 gap-3 outline-none after:absolute after:inset-0',
+            /* Beside an amount whose label wraps or whose error shows, the labels stay level. */
+            props.variant === 'pair' && 'self-start',
           )
         "
       >
         <CurrencyIcon
-          v-if="selected"
+          v-if="selected && props.variant !== 'pair'"
           :code="selected.code"
           :kind="selected.kind"
-          :size="props.variant === 'row' ? 24 : 18"
+          :size="compact ? 18 : 24"
         />
-
-        <span v-if="props.variant === 'row'" class="flex min-w-0 flex-1 flex-col">
-          <span class="text-muted-foreground text-xs">{{ props.label }}</span>
-          <span
-            data-testid="currency-value"
-            :class="
-              cn('truncate text-sm font-medium', !selected && 'text-muted-foreground font-normal')
-            "
-            >{{ selected?.name ?? props.placeholder }}</span
-          >
-          <!-- Red says something is wrong; only the words say what. -->
-          <span v-if="props.error" :id="errorId" class="text-negative text-xs">{{
-            props.error
-          }}</span>
-          <span v-else-if="props.hint" class="text-muted-foreground text-xs">{{ props.hint }}</span>
-        </span>
 
         <!-- Compact: the code is the whole label, so it is set in the same mono
              face the amount's digits use and kept out of the number's way. -->
         <span
-          v-else
+          v-if="compact"
           data-testid="currency-value"
           class="font-mono text-sm font-medium tracking-[0.06em] uppercase"
           >{{ model }}</span
         >
 
+        <span v-else class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span :id="labelId" data-slot="field-row-label" class="text-muted-foreground text-xs">{{
+            props.label
+          }}</span>
+          <span class="flex min-w-0 items-center gap-1.5">
+            <CurrencyIcon
+              v-if="selected && props.variant === 'pair'"
+              :code="selected.code"
+              :kind="selected.kind"
+              :size="18"
+            />
+            <span
+              :id="valueId"
+              data-testid="currency-value"
+              :class="
+                cn(
+                  'truncate text-base font-medium',
+                  props.variant === 'pair' && 'font-mono',
+                  !selected && 'text-muted-foreground font-normal',
+                )
+              "
+              >{{
+                (props.variant === 'pair' ? selected?.code : selected?.name) ?? props.placeholder
+              }}</span
+            >
+          </span>
+          <FieldNote :id="noteId" :error="props.error" :hint="props.hint" />
+        </span>
+
         <ChevronsUpDownIcon
-          v-if="props.variant === 'compact'"
+          v-if="compact"
           aria-hidden="true"
           class="text-muted-foreground size-3.5 shrink-0"
         />
       </ComboboxTrigger>
 
       <ChevronRightIcon
-        v-if="props.variant === 'row'"
+        v-if="!compact && !props.disabled"
         data-slot="row-chevron"
         aria-hidden="true"
         class="text-muted-foreground pointer-events-none size-5 shrink-0"
@@ -254,15 +284,14 @@ function onOpen(value: boolean) {
 
     <!--
       The row fills the screen's width, so its list hangs from the left edge it
-      already has. The compact trigger does not: it stands at the right of an
-      amount, and a list started from its left is wider than what is left of the
+      already has. A trigger beside an amount does not: it stands at the right, and a list started from its left is wider than what is left of the
       screen — the browser then shoves it against the edge, with none of the
       margin every other surface keeps. Hung from the right instead, it lines up
       with the trigger and lands inside the page's own gutter.
     -->
     <ComboboxList
-      :align="props.variant === 'compact' ? 'end' : 'start'"
-      :class="props.variant === 'compact' ? 'w-72 max-w-[calc(100vw-2rem)]' : undefined"
+      :align="props.variant === 'row' ? 'start' : 'end'"
+      :class="props.variant === 'row' ? undefined : 'w-72 max-w-[calc(100vw-2rem)]'"
     >
       <!--
         `display-value` has to be pinned to the query. Left to itself the
@@ -306,6 +335,7 @@ function onOpen(value: boolean) {
             :disabled="unavailable.has(currency.code)"
             :data-testid="`currency-option-${currency.code}`"
             class="gap-3 px-2 py-2 pointer-coarse:min-h-11"
+            @select="emit('pick', currency.code)"
           >
             <CurrencyIcon :code="currency.code" :kind="currency.kind" :size="20" />
             <span class="min-w-0 flex-1 truncate">{{ currency.name }}</span>

@@ -16,16 +16,16 @@
  * which step this is — because a progress bar is a picture, and a picture is
  * not an announcement.
  */
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMoney } from '@/shared/money/format';
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
 import {
+  askUnfinished,
   Button,
   CategoryChip,
-  Input,
   InputRow,
-  MoneyInput,
+  MoneyRow,
   ProgressRule,
   amountsHidden,
   revealFirst,
@@ -33,6 +33,7 @@ import {
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
+import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { BUDGET_PALETTE, customId } from '../domain/palette';
@@ -55,6 +56,8 @@ const emit = defineEmits<{
   cancel: [];
   /** Something has been entered: leaving now needs a confirmation. */
   'update:dirty': [dirty: boolean];
+  /** The budgets are being written; leaving now does not stop the one on its way. */
+  'update:sending': [sending: boolean];
 }>();
 
 const { t, locale } = useI18n();
@@ -82,12 +85,20 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const index = computed(() => BUDGET_STEPS.indexOf(step.value));
 const isLast = computed(() => step.value === 'confirm');
 const invalidLimits = ref<Record<string, boolean>>({});
+const unfinished = reactive({ from: false, to: false });
+const root = useTemplateRef<HTMLElement>('root');
+/** Budgets are written only online: held at the last step, with the reason beside the button. */
+const online = useOnline();
+const held = computed(() => isLast.value && !online.value);
+const heldId = useId();
 /* Hidden, a step with amounts in it does not say what they lack: it asks to show them when pressed. */
 const unseen = computed(() => amountsHidden() && ['limits', 'confirm'].includes(step.value));
 const canAdvance = computed(
   () =>
     unseen.value ||
     (isStepComplete(draft.value, step.value) &&
+      !unfinished.from &&
+      !unfinished.to &&
       (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id]))),
 );
 const scale = computed(
@@ -106,9 +117,15 @@ const typedIn = computed(() =>
 );
 const isPicked = (id: string) => draft.value.picked.some((c) => c.id === id);
 const dirty = computed(
-  () => draft.value.picked.length > 0 || custom.value.trim() !== '' || draft.value.activeTo !== '',
+  () =>
+    draft.value.picked.length > 0 ||
+    custom.value.trim() !== '' ||
+    draft.value.activeTo !== '' ||
+    unfinished.from ||
+    unfinished.to,
 );
-watch(dirty, (value) => emit('update:dirty', value), { immediate: true });
+/* At once: the screen asks over it in the middle of a move. */
+watch(dirty, (value) => emit('update:dirty', value), { immediate: true, flush: 'sync' });
 
 function toggle(category: PickedCategory, selected: boolean) {
   draft.value.picked = selected
@@ -131,12 +148,14 @@ function back() {
   step.value = previousStep(step.value);
 }
 async function forward() {
-  if ((unseen.value && !revealFirst()) || !canAdvance.value) return;
+  askUnfinished(root.value);
+  if ((unseen.value && !revealFirst()) || !canAdvance.value || held.value) return;
   if (!isLast.value) {
     step.value = nextStep(step.value);
     return;
   }
   failure.value = undefined;
+  emit('update:sending', true);
   try {
     /* One after another rather than at once: each is its own budget, and the
      * first failure says which of them did not make it. */
@@ -145,12 +164,18 @@ async function forward() {
   } catch (e) {
     failure.value = e;
     toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
+  } finally {
+    emit('update:sending', false);
   }
 }
 </script>
 
 <template>
-  <section class="flex min-h-[70vh] flex-col gap-5 pb-8" data-testid="budget-wizard">
+  <section
+    ref="root"
+    class="flex min-h-[70vh] w-full max-w-lg flex-col gap-5 pb-8"
+    data-testid="budget-wizard"
+  >
     <header class="flex flex-col gap-1">
       <p class="text-muted-foreground text-xs" aria-live="polite" data-testid="budget-step-of">
         {{ t('budgets.wizard.stepOf', { step: index + 1, total: BUDGET_STEPS.length }) }}
@@ -174,14 +199,19 @@ async function forward() {
           v-model="draft.activeFrom"
           :label="t('budgets.form.activeFrom')"
           type="date"
+          :invalid-text="t('form.dateUnfinished')"
           data-testid="budget-active-from"
+          @invalid-change="unfinished.from = $event"
         />
         <InputRow
           v-model="draft.activeTo"
           :label="t('budgets.form.activeTo')"
+          :optional="t('form.optional')"
           type="date"
           :min="draft.activeFrom"
+          :invalid-text="t('form.dateUnfinished')"
           data-testid="budget-active-to"
+          @invalid-change="unfinished.to = $event"
         />
       </template>
 
@@ -214,21 +244,20 @@ async function forward() {
           </li>
         </ul>
 
-        <div class="flex items-end gap-2">
-          <label class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="text-muted-foreground text-xs">{{ t('budgets.wizard.own') }}</span>
-            <Input
-              v-model="custom"
-              maxlength="60"
-              :placeholder="t('budgets.wizard.ownHint')"
-              data-testid="budget-custom"
-              @keydown.enter.prevent="addCustom"
-            />
-          </label>
+        <div class="flex flex-wrap items-end gap-2">
+          <InputRow
+            v-model="custom"
+            :label="t('budgets.wizard.own')"
+            maxlength="60"
+            :placeholder="t('budgets.wizard.ownHint')"
+            class="min-w-0 flex-[1_1_10rem]"
+            data-testid="budget-custom"
+            @keydown.enter.prevent="addCustom"
+          />
           <Button
             type="button"
             variant="outline"
-            class="min-h-11"
+            class="min-h-14"
             :disabled="custom.trim() === ''"
             data-testid="budget-custom-add"
             @click="addCustom"
@@ -239,24 +268,21 @@ async function forward() {
       </template>
 
       <template v-else-if="step === 'limits'">
-        <label
+        <!-- One currency for all of them, chosen two steps back: the label says it. -->
+        <MoneyRow
           v-for="c in draft.picked"
           :key="c.id"
-          class="bg-surface-sunken flex min-h-14 items-center gap-3 rounded-lg px-3 py-2"
-        >
-          <span aria-hidden="true" class="text-base">{{ c.emoji ?? '•' }}</span>
-          <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ c.name }}</span>
-          <MoneyInput
-            :model-value="draft.limits[c.id] ?? ''"
-            :scale="scale"
-            :locale="uiLocale"
-            class="h-auto w-28 border-0 bg-transparent p-0 text-right text-sm font-medium focus-visible:ring-0"
-            :data-testid="`budget-limit-${c.id}`"
-            @invalid-change="invalidLimits[c.id] = $event"
-            @update:model-value="draft.limits[c.id] = $event"
-          />
-          <span class="text-muted-foreground font-mono text-xs">{{ draft.currency }}</span>
-        </label>
+          :model-value="draft.limits[c.id] ?? ''"
+          :label="`${c.name} · ${draft.currency}`"
+          required
+          :currency="draft.currency"
+          :scale="scale"
+          :locale="uiLocale"
+          :invalid-text="t('money.checkAmount', { scale })"
+          :data-testid="`budget-limit-${c.id}`"
+          @invalid-change="invalidLimits[c.id] = $event"
+          @update:model-value="draft.limits[c.id] = $event"
+        />
       </template>
 
       <template v-else>
@@ -296,7 +322,15 @@ async function forward() {
       arrow on the right, and the progress of the steps under both.
     -->
     <footer class="flex flex-col gap-3">
-      <div class="flex items-center justify-between gap-3">
+      <p
+        :id="heldId"
+        role="status"
+        class="text-ink text-sm empty:-mb-3"
+        data-testid="budget-offline"
+      >
+        {{ held ? t('form.offline') : '' }}
+      </p>
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <Button
           type="button"
           variant="ghost"
@@ -311,7 +345,8 @@ async function forward() {
           type="button"
           size="lg"
           class="min-h-12 rounded-full px-6"
-          :disabled="!canAdvance || isPending"
+          :disabled="!canAdvance || held || isPending"
+          :aria-describedby="held ? heldId : undefined"
           data-testid="budget-next"
           @click="forward"
         >

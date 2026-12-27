@@ -173,7 +173,7 @@ async function typeAmount(page: Page, amount: string, sheet: 'record' | 'transfe
 }
 async function atLeast(page: Page, min: string) {
   await page.getByTestId('accounts-filter-open').click();
-  await page.getByTestId('filter-min').fill(min);
+  await page.getByTestId('filter-min').locator('input').fill(min);
   await page.getByTestId('filter-apply').click();
   await expect(page.getByTestId('accounts-filter-sheet')).toHaveCount(0);
 }

@@ -1,4 +1,4 @@
-import { routeComponent } from '@/shared/layout/route-fallback';
+import { routeComponent, routeForm } from '@/shared/layout/route-fallback';
 
 /** Public API of the assets module: money that has already become a thing. */
 export { toAsset, toValuation } from './domain/mappers';
@@ -15,4 +15,4 @@ export { default as AssetsSegment } from './ui/AssetsSegment.vue';
 export { default as AssetRow } from './ui/AssetRow.vue';
 /** Routed screens, async: the Savings screen imports this barrel statically. */
 export const AssetPage = routeComponent(() => import('./ui/AssetPage.vue'));
-export const AssetFormPage = routeComponent(() => import('./ui/AssetFormPage.vue'));
+export const AssetFormPage = routeForm(() => import('./ui/AssetFormPage.vue'));
