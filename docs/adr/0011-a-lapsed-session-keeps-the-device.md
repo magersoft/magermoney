@@ -51,7 +51,9 @@ Decided by the owner on 2026-12-03:
 - **Signing out asks first when something would be lost.** If the person has
   writes on the device that never reached the server (still on their way, or
   refused and kept), the settings screen says how many and offers "Stay" as
-  the default. With none, it signs out at once.
+  the default. With none, it signs out at once. If the device is already
+  someone else's, nothing is signed out or cleared, and the tab goes over to
+  them (ADR 0017).
 
 Added during the work, not by the owner:
 

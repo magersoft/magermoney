@@ -56,7 +56,13 @@ Added during the work, not by the owner:
   held writes that never reached the server, and the claim drops them
   (ADR 0011). A second toast gives the number, without amounts, and stays
   until it is closed, because the switch may happen with nobody looking.
-  "May not have been saved": one of them could have been on its way.
+  "May not have been saved": one of them could have been on its way. The next
+  change of account or end of session takes the toast away: it tells its
+  reader to sign in to the previous account, which by then may be their own.
+- **"Sign out" in a tab that missed the switch is a switch too** (TASK-144).
+  The provider would end the session the device holds, which is B's.
+  `signOut()` compares its person with the device's first, and if they differ
+  the tab goes to B's app and nobody is signed out.
 - Not on a public screen: the auth callback that made B's session takes B
   where the link said. Not for the same person with a fresh token.
 

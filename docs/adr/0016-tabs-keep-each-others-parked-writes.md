@@ -102,7 +102,8 @@ nowhere else. Since 2026-12-27:
   because another tab sent it. The tab cannot tell if it was sent before that,
   so it is neither sent again nor let go: it joins the unsaved list with the
   code `owner_changed`, and A decides (ADR 0010). Refused entries that left
-  the store the same way are stored again.
+  the store the same way are stored again. A write whose request was already
+  on its way is not covered: see Consequences.
 
 ## Considered options
 
@@ -142,7 +143,17 @@ nowhere else. Since 2026-12-27:
   it follows the session, and then goes by ADR 0011, with a notice (ADR 0017).
 - If A's session ended with nobody signed in since, and the store holds B's
   cache, A's tab cannot store a new write until A signs in. Closed before
-  that, it loses the write. The other choice was to lose B's.
+  that, it loses the write. The other choice was to lose B's; keeping both
+  queues side by side was not worth a second stored format. The sign-in screen
+  says that the write is only in this tab, the browser asks before the tab is
+  closed (`useOnlyHere`; iOS shows no such question), and Google opens in
+  another tab, so signing in does not unload this one.
+- After A, B and A again, a request that left A's tab before it slept, and
+  broke off once A was back, leaves its write in that tab's memory only: it is
+  not stored, and there is no `owner_changed` entry for it. While the tab is
+  open it is sent again, with the same key, as soon as there is a connection.
+  If the tab is closed first, the write is lost and nothing says so. It was
+  the same before TASK-144.
 - A tab still running a release from before TASK-144 saves the old way until
   it is reloaded (ADR 0021).
 - Without Web Locks a tab does not compare its writes with the store, so after
