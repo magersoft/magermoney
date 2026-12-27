@@ -370,6 +370,8 @@ export interface QueueLook {
 
 /** The device's one copy of the cache, as one tab shares it with the others. */
 export interface SharedCache {
+  /** TanStack rejected the snapshot. Do not write an empty client over it. */
+  protectSnapshot(): void;
   /** An explicit update must not discard writes after a storage failure. */
   lastSaveSucceeded(): boolean;
   persister: Persister;
@@ -443,6 +445,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
   const listeners = new Set<(ids: ReadonlySet<string>) => void>();
   let told = '';
   let saved = true;
+  let protectedSnapshot = false;
 
   const markOf = (me: string): TabMark => ({
     me,
@@ -513,40 +516,40 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
   };
 
   const restoreClient = async (): Promise<PersistedClient | undefined> => {
-    if (!tab) {
-      const stored = await read();
-      if (stored) hold(held, stored);
-      return stored;
-    }
-    const { open } = await tab.around();
     let restored: PersistedClient | undefined;
-    const taken = await takeOver(
-      tab.id,
-      (w) => w.holder === undefined || !open.has(w.holder),
-      (stored) => {
-        restored = stored;
-      },
-    ).catch(async (error: unknown) => {
-      // TanStack deletes the whole cache if restore rejects. A failed
-      // takeover leaves the writes on disk for the next queue turn.
-      console.error(
-        'Could not claim the stored queue',
-        error instanceof Error ? error.name : 'unknown',
-      );
-      restored = await read().catch(() => undefined);
-      return [];
-    });
-    if (!restored) return undefined;
-    restored = withWrites(restored, taken.map(asRestored));
-    hold(held, restored);
+    try {
+      if (!tab) restored = await read();
+      else {
+        const { open } = await tab.around();
+        const taken = await takeOver(
+          tab.id,
+          (w) => w.holder === undefined || !open.has(w.holder),
+          (stored) => {
+            restored = stored;
+          },
+        );
+        if (restored) restored = withWrites(restored, taken.map(asRestored));
+      }
+    } catch {
+      // Retry the read, never the claim. An unknown set of live tabs is
+      // not an empty set. With locks the next queue turn checks again.
+      restored = await read();
+      if (tab && restored) restored = withWrites(restored, []);
+    }
+    if (restored) hold(held, restored);
+    protectedSnapshot = false;
     return restored;
   };
 
   return {
-    lastSaveSucceeded: () => saved,
+    protectSnapshot() {
+      protectedSnapshot = true;
+    },
+    lastSaveSucceeded: () => !protectedSnapshot && saved,
     persister: {
       restoreClient,
       async persistClient(client) {
+        if (protectedSnapshot) return;
         const mark = tab && { ...markOf(tab.id), owner: ownerOfCache(client) };
         let taken = new Set<string>();
         let written: PersistedClient | undefined;
@@ -581,12 +584,13 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
       },
       async removeClient() {
         await store.del(CACHE_STORAGE_KEY);
+        protectedSnapshot = false;
         mine = new Set();
       },
     },
 
     async others(ours) {
-      if (!tab) return { writes: [], retired: () => false };
+      if (!tab || protectedSnapshot) return { writes: [], retired: () => false };
       // Capture before the read: a refusal committed while reading is new,
       // not a card another window removed.
       const before = held.unsaved;
@@ -606,7 +610,8 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     },
 
     async look(queue, take, ours) {
-      if (!tab) return { taken: [], others: [], owner: undefined, sentIds: undefined };
+      if (!tab || protectedSnapshot)
+        return { taken: [], others: [], owner: undefined, sentIds: undefined };
       let others: StoredWrite[] = [];
       let gone = new Set<string>();
       let storedOwner: unknown;

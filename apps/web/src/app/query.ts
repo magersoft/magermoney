@@ -161,11 +161,29 @@ flushWhenLeaving(persister);
  */
 export function persistOptions(
   client: QueryClient,
-  tab: PromptPersister = persister,
+  tab: PromptPersister & { shared: SharedCache } = persister,
 ): PersistQueryClientOptions {
   const options: PersistQueryClientOptions = {
     queryClient: client,
-    persister: tab,
+    // TanStack discards the entire snapshot on invalidation or a restore
+    // error, including errors in hydrate itself. Only explicit sign-out
+    // gets the device's real removeClient. ADR 0021.
+    persister: {
+      persistClient: tab.persistClient,
+      async restoreClient() {
+        try {
+          return await tab.restoreClient();
+        } catch (error) {
+          tab.shared.protectSnapshot();
+          console.error(
+            'Could not restore the device cache',
+            error instanceof Error ? error.name : 'unknown',
+          );
+          return undefined;
+        }
+      },
+      removeClient: () => undefined,
+    },
     maxAge: Number.POSITIVE_INFINITY,
     buster: __APP_VERSION__,
     // Resuming clears isPaused before the server answers. Keep the only copy
@@ -199,7 +217,12 @@ export const cacheRestored = new Promise<void>((resolve) => {
  */
 export function clientPersister(client: QueryClient): [() => void, Promise<void>] {
   const [unsubscribe, restored] = persistQueryClient(persistOptions(client));
-  void restored.then(cacheRestoredResolve, cacheRestoredResolve);
+  void restored.then(cacheRestoredResolve, () => {
+    // Hydration runs after restoreClient and may have populated only part
+    // of the live cache. Do not publish that partial state.
+    persister.shared.protectSnapshot();
+    cacheRestoredResolve();
+  });
   return [unsubscribe, restored];
 }
 
