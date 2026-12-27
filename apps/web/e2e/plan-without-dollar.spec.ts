@@ -114,16 +114,19 @@ test('the plan of a month is the same with the dollar on the list and off it', a
 
   /** Opens the same address for both, waits for what the screen is about, and compares every word on it. */
   const same = async (path: string | null, ready: string, holds: string | RegExp) => {
-    const texts = await Promise.all(
+    await Promise.all(
       pages.map(async (page) => {
         if (path) await page.goto(path);
         await expect(page.locator(ready).first()).toContainText(holds);
         await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
-        return page.locator('main').innerText();
       }),
     );
-    expect(texts[0]!.length).toBeGreaterThan(40);
-    expect(texts[1]).toBe(texts[0]);
+    // Asked again until both have drawn: the picture of a month writes its scale a moment after the figures.
+    await expect(async () => {
+      const [one, other] = await Promise.all(pages.map((page) => page.locator('main').innerText()));
+      expect(one!.length).toBeGreaterThan(40);
+      expect(other).toBe(one);
+    }).toPass({ timeout: 10_000 });
   };
 
   // Closed earlier, never closed again: 1 320 $ frozen at 1.1 is 1 200 €.
