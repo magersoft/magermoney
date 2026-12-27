@@ -1,19 +1,12 @@
 <script setup lang="ts">
 /**
- * The other half of the reference's form row (slide 13). `FieldRow` stands in
- * front of a picker; this one holds what has to be typed — a name, a note, a
- * date — in the same 56px shape, so a form made of both reads as one list
- * rather than as rows with bordered fields wedged between them.
- *
- * The label is a real `<label>` tied to the input, not a caption above it: the
- * pair is what a screen reader announces, and the whole row is the target that
- * focuses the field.
- *
- * An error is announced, never only reddened.
+ * A field that is typed into: a name, a note, a date. The shell, the label and
+ * the error are `FormField`'s; this puts an input inside it.
  */
-import { useId } from 'vue';
 import type { HTMLAttributes, InputHTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
+import FormField from './FormField.vue';
+import { FIELD_CONTROL } from './shell';
 
 const props = withDefaults(
   defineProps<{
@@ -21,23 +14,33 @@ const props = withDefaults(
     label: string;
     modelValue: string;
     type?: InputHTMLAttributes['type'];
-    placeholder?: string;
+    placeholder?: string | undefined;
+    /** The word for «may stay empty»: «необязательно». */
+    optional?: string | undefined;
+    required?: boolean;
+    hint?: string | undefined;
     /** What is wrong, in the screen's words. */
-    error?: string;
+    error?: string | undefined;
     disabled?: boolean;
+    /** Several lines: a note. */
+    multiline?: boolean;
     /** A `<datalist>` id, for a field that suggests without restricting. */
-    list?: string;
+    list?: string | undefined;
     inputmode?: InputHTMLAttributes['inputmode'];
-    maxlength?: number | string;
-    min?: string;
-    max?: string;
+    maxlength?: number | string | undefined;
+    min?: string | undefined;
+    max?: string | undefined;
     class?: HTMLAttributes['class'];
   }>(),
   {
     type: 'text',
     placeholder: undefined,
+    optional: undefined,
+    required: false,
+    hint: undefined,
     error: undefined,
     disabled: false,
+    multiline: false,
     list: undefined,
     inputmode: undefined,
     maxlength: undefined,
@@ -48,54 +51,49 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
-
-const id = useId();
-const inputId = `${id}-input`;
-const errorId = `${id}-error`;
+const typed = (e: Event) =>
+  emit('update:modelValue', (e.target as HTMLInputElement | HTMLTextAreaElement).value);
 </script>
 
 <template>
-  <div
+  <FormField
     data-slot="input-row"
-    :data-invalid="props.error ? 'true' : undefined"
-    :class="
-      cn(
-        'bg-surface-sunken text-ink flex min-h-14 w-full flex-col justify-center gap-0.5 rounded-lg px-3 py-2',
-        'focus-within:outline-ring outline-offset-[-2px] focus-within:outline-2',
-        props.disabled && 'pointer-events-none opacity-50',
-        props.error && 'ring-negative ring-1',
-        props.class,
-      )
-    "
+    :label="props.label"
+    :optional="props.optional"
+    :required="props.required"
+    :hint="props.hint"
+    :error="props.error"
+    :disabled="props.disabled"
+    :class="props.class"
   >
-    <label :for="inputId" data-slot="field-row-label" class="text-muted-foreground text-xs">{{
-      props.label
-    }}</label>
-    <input
-      :id="inputId"
-      data-slot="input-row-input"
-      :type="props.type"
-      :value="props.modelValue"
-      :placeholder="props.placeholder"
-      :disabled="props.disabled"
-      :list="props.list"
-      :inputmode="props.inputmode"
-      :maxlength="props.maxlength"
-      :min="props.min"
-      :max="props.max"
-      :aria-invalid="props.error ? 'true' : undefined"
-      :aria-describedby="props.error ? errorId : undefined"
-      class="text-ink placeholder:text-muted-foreground w-full border-0 bg-transparent p-0 text-sm font-medium outline-none"
-      @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
-    />
-    <!-- Red says something is wrong; only the words say what. -->
-    <span
-      v-if="props.error"
-      :id="errorId"
-      data-slot="field-row-error"
-      class="text-negative text-xs"
-    >
-      {{ props.error }}
-    </span>
-  </div>
+    <template #default="{ control }">
+      <textarea
+        v-if="props.multiline"
+        v-bind="control"
+        data-slot="input-row-input"
+        rows="2"
+        :value="props.modelValue"
+        :placeholder="props.placeholder"
+        :maxlength="props.maxlength"
+        :class="cn(FIELD_CONTROL, 'field-sizing-content max-h-48 min-h-11 resize-none')"
+        @input="typed"
+      />
+      <!-- An empty date on iOS has no height of its own and centres its value. -->
+      <input
+        v-else
+        v-bind="control"
+        data-slot="input-row-input"
+        :type="props.type"
+        :value="props.modelValue"
+        :placeholder="props.placeholder"
+        :list="props.list"
+        :inputmode="props.inputmode"
+        :maxlength="props.maxlength"
+        :min="props.min"
+        :max="props.max"
+        :class="cn(FIELD_CONTROL, 'min-h-[1.375rem] [&::-webkit-date-and-time-value]:text-left')"
+        @input="typed"
+      />
+    </template>
+  </FormField>
 </template>

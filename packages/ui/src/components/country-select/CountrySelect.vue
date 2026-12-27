@@ -3,9 +3,8 @@
  * Where an account is held, picked from a list of 257 rather than typed as two
  * letters nobody remembers.
  *
- * It keeps the row language of the forms around it (`FieldRow`): the surface,
- * the 56px height, the label above the value, the chevron that says this one
- * opens. What opens is a combobox — reka-ui's, so the roles, the keyboard and
+ * It stands in the shell of every form field (`field-row/shell.ts`): the label
+ * above the value, and the chevron that says this one opens. What opens is a combobox — reka-ui's, so the roles, the keyboard and
  * `aria-activedescendant` are the platform's job rather than ours.
  *
  * The words are all props. The list is the same everywhere; what it is called
@@ -30,6 +29,8 @@ import {
   ComboboxTrigger,
   ComboboxViewport,
 } from '../ui/combobox';
+import FieldNote from '../field-row/FieldNote.vue';
+import { fieldShell } from '../field-row/shell';
 import FilterChipRow from '../chip/FilterChipRow.vue';
 import CountryFlag from './CountryFlag.vue';
 import { filterCountries, type CountryOption } from './filter';
@@ -48,6 +49,9 @@ const props = withDefaults(
     emptyLabel?: string;
     /** The accessible name of the button that empties the field. */
     clearLabel?: string;
+    /** The word for «may stay empty»: «необязательно». */
+    optional?: string;
+    hint?: string;
     /** What is wrong, in the screen's words. Announced, not only coloured. */
     error?: string;
     /** Without it the field cannot be emptied once it holds a country. */
@@ -66,6 +70,8 @@ const props = withDefaults(
     searchPlaceholder: undefined,
     emptyLabel: undefined,
     clearLabel: undefined,
+    optional: undefined,
+    hint: undefined,
     error: undefined,
     clearable: true,
     disabled: false,
@@ -81,7 +87,10 @@ const model = defineModel<string | string[] | null>({ default: null });
 
 const open = ref(false);
 const query = ref('');
-const errorId = `${useId()}-error`;
+const uid = useId();
+const labelId = `${uid}-label`;
+const valueId = `${uid}-value`;
+const noteId = `${uid}-note`;
 
 const chosen = computed(() =>
   Array.isArray(model.value) ? model.value : model.value ? [model.value] : [],
@@ -132,46 +141,42 @@ function clear() {
   >
     <ComboboxAnchor
       data-slot="form-field-row"
-      :class="
-        cn(
-          'bg-surface text-ink flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2',
-          'outline-offset-[-2px] focus-within:outline-2 focus-within:outline-ring',
-          props.disabled && 'pointer-events-none opacity-50',
-          props.error && 'ring-negative ring-1',
-          props.class,
-        )
-      "
+      data-field-shell
+      :class="fieldShell(props, ['relative', props.class])"
     >
+      <!-- The trigger lies over the whole field, so its padding and chevron open the list too. -->
       <ComboboxTrigger
         data-testid="country-trigger"
+        :aria-labelledby="`${labelId} ${valueId}`"
         :aria-invalid="props.error ? 'true' : undefined"
-        :aria-describedby="props.error ? errorId : undefined"
-        :class="cn('flex min-w-0 flex-1 items-center gap-3 text-left')"
+        :aria-describedby="props.error || props.hint ? noteId : undefined"
+        class="flex min-w-0 flex-1 items-center gap-3 text-left outline-none after:absolute after:inset-0"
       >
         <CountryFlag v-if="selected" :code="selected.code" :size="24" />
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="text-muted-foreground text-xs">{{ props.label }}</span>
+        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span :id="labelId" data-slot="field-row-label" class="text-muted-foreground text-xs"
+            >{{ props.label
+            }}<template v-if="props.optional">, {{ props.optional }}</template></span
+          >
           <span
+            :id="valueId"
             data-testid="country-value"
             :class="
-              cn('truncate text-sm font-medium', !selected && 'text-muted-foreground font-normal')
+              cn('truncate text-base font-medium', !selected && 'text-muted-foreground font-normal')
             "
             >{{ selected?.name ?? props.placeholder }}</span
           >
-          <!-- Red says something is wrong; only the words say what. -->
-          <span v-if="props.error" :id="errorId" class="text-negative text-xs">{{
-            props.error
-          }}</span>
+          <FieldNote :id="noteId" :error="props.error" :hint="props.hint" />
         </span>
       </ComboboxTrigger>
 
       <!-- Clearing is its own control, so it cannot be hit while reaching for the list. -->
       <button
-        v-if="props.clearable && selected"
+        v-if="props.clearable && selected && !props.disabled"
         type="button"
         data-testid="country-clear"
         :aria-label="props.clearLabel"
-        class="text-muted-foreground hover:text-ink outline-ring grid size-8 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2 pointer-coarse:size-11"
+        class="text-muted-foreground hover:text-ink outline-ring relative z-10 grid size-8 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2 pointer-coarse:size-11"
         @click="clear"
       >
         <XIcon class="size-4" />

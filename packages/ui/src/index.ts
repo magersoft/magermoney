@@ -138,14 +138,27 @@ export { formatDelta, deltaTone, deltaDirection } from './components/stat-tile/d
 export type { DeltaTone } from './components/stat-tile/delta';
 
 /*
- * The quick action: the field that is a row, the amounts worth one tap, and the
- * sheet that puts the amount first — the reference's answer to how long it takes
- * to write an expense down.
+ * The fields of a form, all in one shell (docs/design/direction.md, «Поля и
+ * формы»). A control none of the rows covers goes inside `FormField`; nothing
+ * else in a form draws its own label, edge or error. `CurrencySelect` and
+ * `CountrySelect` below wear the same shell.
  */
+export { default as FormField } from './components/field-row/FormField.vue';
+export type { FieldControl } from './components/field-row/shell';
 export { default as FieldRow } from './components/field-row/FieldRow.vue';
 export { default as InputRow } from './components/field-row/InputRow.vue';
 export { default as SelectRow } from './components/field-row/SelectRow.vue';
 export type { SelectRowOption } from './components/field-row/SelectRow.vue';
+export { default as MoneyRow } from './components/field-row/MoneyRow.vue';
+export { default as PercentRow } from './components/field-row/PercentRow.vue';
+export { default as SwitchRow } from './components/field-row/SwitchRow.vue';
+export { default as FieldPair } from './components/field-row/FieldPair.vue';
+
+/*
+ * The quick action: the amounts worth one tap, and the
+ * sheet that puts the amount first — the reference's answer to how long it takes
+ * to write an expense down.
+ */
 export { default as QuickAmountGrid } from './components/quick-action/QuickAmountGrid.vue';
 export { default as QuickActionSheet } from './components/quick-action/QuickActionSheet.vue';
 

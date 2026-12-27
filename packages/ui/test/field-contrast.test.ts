@@ -9,6 +9,9 @@ import MoneyInput from '../src/components/money-input/MoneyInput.vue';
 import PercentInput from '../src/components/percent-input/PercentInput.vue';
 import FieldRow from '../src/components/field-row/FieldRow.vue';
 import InputRow from '../src/components/field-row/InputRow.vue';
+import MoneyRow from '../src/components/field-row/MoneyRow.vue';
+import PercentRow from '../src/components/field-row/PercentRow.vue';
+import SwitchRow from '../src/components/field-row/SwitchRow.vue';
 import SelectRow from '../src/components/field-row/SelectRow.vue';
 import CurrencySelect from '../src/components/currency-select/CurrencySelect.vue';
 import CountrySelect from '../src/components/country-select/CountrySelect.vue';
@@ -78,53 +81,66 @@ const toggles: Record<string, () => string[]> = {
 };
 
 /*
- * The form rows — FieldRow, InputRow, SelectRow and the two pickers dressed as
- * rows — mark an error with a 1px ring in `negative` around the row: outside
- * is the surface the form stands on, inside is the row's own fill.
+ * The form rows share one shell, so all of them are read through it: the edge a
+ * field has at rest, the red one it takes in error, and the ring of the focus
+ * are each measured against the surface outside and the row's own fill inside.
  */
 const PICKER_WORDS = {
   label: 'Валюта',
   placeholder: 'Выберите',
   searchPlaceholder: 'Название или код',
   emptyLabel: 'Ничего нет',
-  error: 'Ошибка',
 };
-const rows: Record<string, () => string[]> = {
-  FieldRow: () =>
-    classesOf(mount(FieldRow, { props: { label: 'Категория', error: 'Ошибка' } }).element),
-  InputRow: () =>
-    classesOf(
-      mount(InputRow, { props: { label: 'Название', modelValue: '', error: 'Ошибка' } }).element,
-    ),
-  SelectRow: () =>
-    classesOf(
-      mount(SelectRow, {
-        props: { label: 'Период', modelValue: '', options: [], error: 'Ошибка' },
-      }).element,
-    ),
-  CurrencySelect: () =>
-    classesOf(
-      mount(CurrencySelect, {
+const shell = (wrapper: ReturnType<typeof mount>) =>
+  classesOf(
+    wrapper.element.matches('[data-field-shell]')
+      ? wrapper.element
+      : wrapper.get('[data-field-shell]').element,
+  );
+const rows: Record<string, (props: Record<string, unknown>) => string[]> = {
+  FieldRow: (props) => shell(mount(FieldRow, { props: { label: 'Категория', ...props } })),
+  InputRow: (props) =>
+    shell(mount(InputRow, { props: { label: 'Название', modelValue: '', ...props } })),
+  SelectRow: (props) =>
+    shell(mount(SelectRow, { props: { label: 'Период', modelValue: '', options: [], ...props } })),
+  MoneyRow: (props) =>
+    shell(
+      mount(MoneyRow, {
         props: {
-          ...PICKER_WORDS,
-          options: [],
-          modelValue: 'EUR',
-          fiatLabel: 'Валюты',
-          cryptoLabel: 'Криптовалюты',
+          label: 'Лимит',
+          modelValue: '',
+          scale: 2,
+          locale: 'ru',
+          invalidText: '',
+          ...props,
         },
-        attachTo: document.body,
-      }).get('[data-slot="form-field-row"]').element,
+      }),
     ),
-  CountrySelect: () =>
-    classesOf(
-      mount(CountrySelect, {
-        props: { ...PICKER_WORDS, options: [], modelValue: null, clearLabel: 'Очистить' },
+  PercentRow: (props) =>
+    shell(
+      mount(PercentRow, {
+        props: { label: 'Налог', modelValue: '0', locale: 'ru', invalidText: '', ...props },
+      }),
+    ),
+  SwitchRow: (props) =>
+    shell(mount(SwitchRow, { props: { label: 'Основной', modelValue: false, ...props } })),
+  CurrencySelect: (props) =>
+    shell(
+      mount(CurrencySelect, {
+        props: { ...PICKER_WORDS, options: [], modelValue: 'EUR', ...props },
         attachTo: document.body,
-      }).get('[data-slot="form-field-row"]').element,
+      }),
+    ),
+  CountrySelect: (props) =>
+    shell(
+      mount(CountrySelect, {
+        props: { ...PICKER_WORDS, options: [], modelValue: null, ...props },
+        attachTo: document.body,
+      }),
     ),
 };
 
-const casesFor = (table: Record<string, () => string[]>) =>
+const casesFor = (table: Record<string, unknown>) =>
   Object.keys(table).flatMap((name) =>
     formPlacements.map(([theme, surface]) => [name, theme, surface] as const),
   );
@@ -193,22 +209,47 @@ describe('the edge of a field in error', () => {
   );
 });
 
-describe('the ring of a form row in error', () => {
-  it.each(casesFor(rows))(
-    '%s clears 3:1 to the surface and to its own fill, in %s, on the %s',
-    (name, theme, surface) => {
-      const classes = read(rows, name);
+const rowClasses = (name: string, props: Record<string, unknown> = {}) => {
+  const classes = rows[name];
+  if (!classes) throw new Error(`no row called ${name}`);
+  return classes(props);
+};
+
+describe('the edge of a form row', () => {
+  const states = { 'at rest': {}, 'in error': { error: 'Ошибка' }, locked: { disabled: true } };
+  const cases = Object.entries(states).flatMap(([state, props]) =>
+    casesFor(rows).map((c) => [...c, state, props] as const),
+  );
+  it.each(cases)(
+    '%s, in %s, on the %s, %s: clears 3:1 to the surface and to its own fill',
+    (name, theme, surface, state, props) => {
+      const classes = rowClasses(name, props);
       const under = surfaces(theme)[surface];
-      const ring = colourOf(classes, theme, '', 'ring');
-      if (!ring) throw new Error('the row draws no error ring');
-      expect(
-        classes.some((c) => /^ring(-\d+)?$/.test(c)),
-        'a ring width',
-      ).toBe(true);
-      const band = paint([...under, ring]);
-      const inside = paint(fillOf(classes, theme, under));
+      const edge = colourOf(classes, theme, '', 'border');
+      if (!edge) throw new Error('the row draws no edge');
+      expect(classes, 'an edge has a width').toContain('border');
+      const inside = fillOf(classes, theme, under);
+      const band = paint([...inside, edge]);
       expect(contrast(band, paint(under)), 'against the surface').toBeGreaterThanOrEqual(3);
-      expect(contrast(band, inside), 'against the row').toBeGreaterThanOrEqual(3);
+      /* A locked field owes nothing (WCAG 1.4.11 leaves out inactive controls), but it still shows. */
+      if (state !== 'locked')
+        expect(contrast(band, paint(inside)), 'against the row').toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it.each(casesFor(rows))(
+    '%s, in %s, on the %s: so does its focus ring',
+    (name, theme, surface) => {
+      const classes = rowClasses(name);
+      const under = surfaces(theme)[surface];
+      const variant = name === 'FieldRow' ? 'focus-visible:' : 'focus-within:';
+      const ring = colourOf(classes, theme, variant, 'outline');
+      if (!ring) throw new Error('the row draws no focus ring');
+      expect(classes, 'a ring has a width').toContain(`${variant}outline-2`);
+      const inside = fillOf(classes, theme, under);
+      const band = paint([...inside, ring]);
+      expect(contrast(band, paint(under)), 'against the surface').toBeGreaterThanOrEqual(3);
+      expect(contrast(band, paint(inside)), 'against the row').toBeGreaterThanOrEqual(3);
     },
   );
 });
