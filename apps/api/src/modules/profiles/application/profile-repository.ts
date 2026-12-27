@@ -12,6 +12,8 @@ export interface Profile {
 }
 export type ProfilePatch = Partial<Omit<Profile, 'id'>>;
 export interface ProfileRepository {
+  lock(id: string): Promise<Profile | null>;
+  hasFinancialRecords(userId: string): Promise<boolean>;
   findById(id: string): Promise<Profile | null>;
   update(id: string, patch: ProfilePatch): Promise<Profile | null>;
 }
