@@ -257,6 +257,23 @@ describe('«Поправить» over a started form', () => {
     madeAt: 1,
     refusedAt: 2,
   };
+  it('opens an edit that never touched the name', async () => {
+    const bankOnly = {
+      ...refused,
+      variables: { ownerId: OWNER, id: B, input: { bank: 'Отклонённый', country: 7 } },
+    };
+    const { router, writes, client } = await openApp(form, `/accounts/${A}/edit`, [bankOnly]);
+    await press('unsaved-notice');
+    await press('unsaved-fix-w-edit');
+    /* What cannot be read is left as the account has it, and does not take the rest with it. */
+    expect([valueOf(form.name), valueOf(form.field)]).toEqual(['Второе', 'Отклонённый']);
+    await control(form.field).setValue('Принятый');
+    await submit();
+    expect(writes).toEqual([{ id: B, body: { bank: 'Принятый' } }]);
+    expect(unsavedWrites(client)).toEqual([]);
+    expect(router.currentRoute.value.path).toBe(`/accounts/${B}`);
+  });
+
   it.each(['/accounts/new', `/accounts/${A}/edit`])('from %s', async (from) => {
     const { router, writes, client } = await openApp(form, from, [refused]);
     await control(form.field).setValue(form.typed);
