@@ -1,14 +1,17 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, disposePinia, setActivePinia } from 'pinia';
 import { QueryClient, onlineManager } from '@tanstack/vue-query';
-import { effectScope } from 'vue';
-import { useSession, useSessionStore } from '../src/modules/auth';
+import { err, ok } from 'neverthrow';
+import { effectScope, ref } from 'vue';
+import { testBinding } from './fixtures/privacy';
+import { createPinReset, useSession, useSessionStore } from '../src/modules/auth';
 import { authFetch, supabase } from '../src/modules/auth/infrastructure/supabase';
 import { createApiClient } from '../src/shared/api/client';
 import { CACHE_OWNER_KEY } from '../src/shared/api/cache-owner';
 import { SessionMutationCache } from '../src/shared/api/session-hold';
 import { PARKED_OFFLINE } from '../src/shared/api/offline-write';
 import { bindCacheToSession } from '../src/app/session-cache';
+import type { Privacy } from '../src/shared/privacy';
 
 // Real auth-js and mutation cache. The transport is the only stand-in.
 const key = 'sb-127-auth-token';
@@ -223,6 +226,47 @@ describe('auth-js refresh policy', () => {
     await vi.waitFor(() => expect(useSessionStore().localOnly).toBe(false), { timeout: 3500 });
     expect(attempt).toBe(4);
     expect(session.user.value?.id).toBe(owner);
+  });
+
+  it('says "later" while the SDK keeps a failed refresh to itself, then starts the PIN reset', async () => {
+    vi.useFakeTimers();
+    network.mockRejectedValue(new TypeError('no route'));
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    const rows = new Map<string, unknown>([
+      [
+        owner,
+        {
+          version: 1,
+          owner,
+          revision: 1,
+          hidden: false,
+          hideGeneration: 0,
+          binding: testBinding(),
+        },
+      ],
+    ]);
+    const reset = createPinReset({ locked: ref(true) } as unknown as Privacy, {
+      get: async (id) => rows.get(id),
+      update: async (id, change) => void rows.set(id, change(rows.get(id))),
+    });
+    const first = reset.start();
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(await first).toEqual(err('later'));
+
+    // The server is back, and the SDK does not even ask it.
+    network.mockReset();
+    network.mockImplementation(async (url) =>
+      Response.json(String(url).includes('/token') ? credentials(expiry + 7200) : { id: owner }),
+    );
+    expect(await reset.start()).toEqual(err('later'));
+    expect(network).not.toHaveBeenCalled();
+    expect(session.user.value?.id).toBe(owner);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await reset.start()).toEqual(ok(undefined));
+    expect(session.user.value).toBeNull();
+    expect(isStored()).toBe(false);
   });
 });
 

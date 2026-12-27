@@ -4,11 +4,12 @@ import {
   persistQueryClientSave,
   type PersistQueryClientOptions,
 } from '@tanstack/query-persist-client-core';
-import { del, get, update, type UseStore } from 'idb-keyval';
+import { get, update, type UseStore } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
+import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { financialStorage } from '@/shared/api/financial-storage';
 import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
@@ -83,7 +84,6 @@ queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
 const deviceStore = (connection?: UseStore): DeviceStore => ({
   get: (key) => get<string>(key, connection),
   update: (key, updater) => update<string | undefined>(key, updater, connection),
-  del: (key) => del(key, connection),
 });
 
 /**
@@ -133,10 +133,7 @@ export function sendInTurns(
     shared: tabPersister.shared,
     tab,
     signedIn,
-    save: async () => {
-      await persistQueryClientSave(persistOptions(client, tabPersister));
-      await tabPersister.flush();
-    },
+    save: () => saveNow(client, tabPersister),
   });
   turnsOf.set(client, turns);
   return () => {
@@ -201,6 +198,15 @@ export function persistOptions(
     await tab.flush();
   });
   return options;
+}
+
+/** Writes the whole cache to the device now, not within the second. */
+export async function saveNow(
+  client: QueryClient = queryClient,
+  tab: PromptPersister & { shared: SharedCache } = persister,
+): Promise<void> {
+  await persistQueryClientSave(persistOptions(client, tab));
+  await tab.flush();
 }
 
 export class CacheUnavailable extends Error {}
@@ -269,7 +275,8 @@ export async function replayOfflineMutations(client: QueryClient): Promise<void>
  * person signing out runs this: a session that lapsed leaves them for their
  * owner, and `claimCache` removes them if someone else signs in (ADR 0011).
  */
-onClearClientCaches(async () => {
+onClearClientCaches(async (here) => {
+  if (here) persister.shared.signsOut(queryClient.getQueryData(CACHE_OWNER_KEY));
   queryClient.clear();
   await persister.removeClient();
 });

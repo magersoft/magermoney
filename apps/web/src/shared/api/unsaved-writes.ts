@@ -279,19 +279,27 @@ export function setAsideExpiredWrites(qc: QueryClient): void {
   for (const m of cache.getAll()) {
     const { isPaused, submittedAt, variables } = m.state;
     if (!isPaused || !hasKey(variables) || now - submittedAt <= KEY_LIFETIME) continue;
-    const mutationKey = m.options.mutationKey ?? [];
-    console.warn('A write made offline was not saved', mutationKey, 'expired');
-    // Listed before it leaves the queue: a save between the two would hold it twice, never nowhere.
-    keep(qc, {
-      ...refusalIdentity(m),
-      mutationKey,
-      variables,
-      status: null,
-      code: 'expired',
-      refusedAt: now,
-    });
-    cache.remove(m);
+    setAside(qc, m, 'expired');
   }
+}
+
+/**
+ * Moves a write out of the queue into the unsaved list, for the person to
+ * decide on. Listed before it leaves the queue: a save between the two would
+ * hold it twice, never nowhere.
+ */
+export function setAside(qc: QueryClient, m: Mutation, code: string): void {
+  const mutationKey = m.options.mutationKey ?? [];
+  console.warn('A write made offline was not saved', mutationKey, code);
+  keep(qc, {
+    ...refusalIdentity(m),
+    mutationKey,
+    variables: m.state.variables,
+    status: null,
+    code,
+    refusedAt: Date.now(),
+  });
+  qc.getMutationCache().remove(m);
 }
 
 const hasKey = (variables: unknown): boolean =>

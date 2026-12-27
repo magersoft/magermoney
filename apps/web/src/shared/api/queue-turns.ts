@@ -13,6 +13,7 @@ import {
   isWaitedFor,
   ownerOf,
   retryOf,
+  setAside,
   setAsideExpiredWrites,
   UNSAVED_KEY,
   unsavedWrites,
@@ -105,11 +106,13 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     const m = cache.getAll().find((x) => writeIdOf(x) === id);
     return m !== undefined && isWaitedFor(m);
   });
-  const stopTaken = shared.onTaken((ids) => {
+  const stopTaken = shared.onTaken((ids, unsure) => {
     let any = false;
     for (const m of cache.getAll())
       if (m !== granted && ids.has(writeIdOf(m))) {
-        cache.remove(m);
+        // No other tab has it to send. Only the person can say if it was saved.
+        if (unsure) setAside(qc, m, 'owner_changed');
+        else cache.remove(m);
         any = true;
       }
     if (any) void qc.invalidateQueries();

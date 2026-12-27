@@ -59,6 +59,7 @@ export default defineConfig({
             testMatch: [
               '**/pwa-webkit.spec.ts',
               '**/storage-startup.spec.ts',
+              '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
               '**/entity-forms.spec.ts',
             ],
