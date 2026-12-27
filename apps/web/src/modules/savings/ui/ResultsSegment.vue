@@ -81,7 +81,9 @@ const ends = computed(() => {
 const reach = computed(() => {
   const { up, down } = scale.value;
   if (amountsHidden() || up + down === 0) return '';
-  return t('results.list.scale', { less: ends.value.down || '0', more: ends.value.up || '0' });
+  /* The sign stays with its amount where the line breaks. */
+  const whole = (end: string) => end.replace(/^[+−]/, '$&\uFEFF') || '0';
+  return t('results.list.scale', { less: whole(ends.value.down), more: whole(ends.value.up) });
 });
 
 const barsTitle = computed(() =>

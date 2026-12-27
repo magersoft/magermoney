@@ -14,7 +14,7 @@ import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { ChevronRightIcon } from '@lucide/vue';
 import { monthKey } from '@magermoney/domain';
-import { AmountLockup, RowGroup, listStagger } from '@magermoney/ui';
+import { HeroAmount, RowGroup, listStagger } from '@magermoney/ui';
 import type { MonthRow } from '../application/results-view';
 import type { SavedScale } from '../application/saved-scale';
 import MonthName from './MonthName.vue';
@@ -40,13 +40,15 @@ const { t, locale } = useI18n();
         data-testid="results-month"
       >
         <span class="flex min-w-0 flex-1 flex-col gap-2">
-          <span class="flex items-start justify-between gap-x-3">
-            <MonthName :row="row" />
-            <AmountLockup
+          <!-- In enlarged text the figure goes under the name instead of past the edge. -->
+          <span class="flex flex-wrap items-start justify-between gap-x-3 gap-y-0.5">
+            <MonthName class="flex-1 basis-28" :row="row" />
+            <HeroAmount
               v-if="row.saved"
+              inline
               v-bind="lockup(row.saved, locale)"
               variant="change"
-              class="shrink-0 text-sm"
+              class="ms-auto text-end text-sm [--hero-size:0.875rem]"
             />
             <span v-else class="shrink-0 text-xs text-muted-foreground">{{
               t(`results.list.${row.state}`)

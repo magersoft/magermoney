@@ -87,7 +87,7 @@ const WITHOUT_BAR: Record<Exclude<SlotState, 'saved'>, string> = {
     <!-- The plot, a line of room for the end below zero whether there is one or not, and the letters. -->
     <div class="relative grid h-46 grid-cols-12 md:h-62">
       <span aria-hidden="true" class="absolute inset-x-0 top-0 bottom-10">
-        <span class="absolute inset-x-0 top-0 h-px bg-line-strong/40" />
+        <span v-if="ends.up" class="absolute inset-x-0 top-0 h-px bg-line-strong/40" />
         <span
           class="absolute inset-x-0 h-px bg-foreground/60"
           :style="{ bottom: pct(zero) }"

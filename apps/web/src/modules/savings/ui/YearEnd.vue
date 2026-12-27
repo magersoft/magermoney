@@ -9,7 +9,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { firstDayOf } from '@magermoney/domain';
-import { AmountLockup } from '@magermoney/ui';
+import { HeroAmount } from '@magermoney/ui';
 import { formatMonth, type DateLocale } from '@/shared/dates/format';
 import type { YearEnd } from '../application/results-view';
 import { lockup } from './lockup';
@@ -39,9 +39,12 @@ const title = computed(() => {
       {{ title }}
     </h2>
     <template v-if="end.kind !== 'none'">
-      <p class="flex items-baseline gap-1 text-lg leading-6" data-testid="results-end-amount">
+      <p
+        class="flex items-baseline gap-1 text-lg leading-6 [--hero-size:1.125rem]"
+        data-testid="results-end-amount"
+      >
         <span v-if="end.kind === 'estimate'" class="text-muted-foreground">≈</span>
-        <AmountLockup v-bind="lockup(end.amount, locale)" />
+        <HeroAmount v-bind="lockup(end.amount, locale)" inline />
       </p>
       <p class="max-w-prose text-sm text-muted-foreground" data-testid="results-end-hint">
         {{ t(end.kind === 'estimate' ? 'results.end.estimateHint' : 'results.end.actualHint') }}

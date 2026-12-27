@@ -318,7 +318,7 @@
       "title": "Couldn't load the results"
     },
     "segmentOffline": {
-      "body": "The results have not been on this device yet. Open them once with a connection, and they will open without one."
+      "body": "This device doesn't have the results yet. Open them once with a connection, and after that they'll open without one."
     },
     "change": {
       "more": "On accounts: up {amount}",

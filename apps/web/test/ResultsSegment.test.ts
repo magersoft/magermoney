@@ -283,7 +283,7 @@ describe('ResultsSegment', () => {
       true,
     ]);
     expect(wrapper.get('[data-testid="results-list-scale"]').text()).toMatch(
-      /^Полосы: от 0 до \+\$.2.000$/,
+      /^Полосы: от 0 до \+.?\$.2.000$/,
     );
     wrapper.unmount();
   });

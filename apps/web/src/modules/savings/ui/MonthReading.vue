@@ -13,7 +13,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { ChevronRightIcon } from '@lucide/vue';
 import { firstDayOf, monthKey } from '@magermoney/domain';
-import { AmountLockup, amountsHidden, hiddenAmountLabel } from '@magermoney/ui';
+import { HeroAmount, amountsHidden, hiddenAmountLabel } from '@magermoney/ui';
 import {
   formatMonth,
   formatMonthName,
@@ -49,7 +49,7 @@ const says = computed(() => {
 <template>
   <div class="flex flex-col" data-testid="results-reading">
     <div class="flex items-start justify-between gap-2">
-      <div class="min-w-0">
+      <div class="min-w-0 flex-1">
         <h3 class="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
           <span class="font-medium" data-testid="results-reading-month">{{
             formatMonthNameStart(day, dateLocale)
@@ -64,8 +64,16 @@ const says = computed(() => {
             t('results.bars.withRates')
           }}</span>
         </h3>
-        <p class="min-h-6 text-lg leading-6 font-semibold" data-testid="results-reading-amount">
-          <AmountLockup v-if="month.saved" v-bind="lockup(month.saved, locale)" variant="change" />
+        <p
+          class="min-h-6 text-lg leading-6 font-semibold [--hero-size:1.125rem]"
+          data-testid="results-reading-amount"
+        >
+          <HeroAmount
+            v-if="month.saved"
+            v-bind="lockup(month.saved, locale)"
+            variant="change"
+            inline
+          />
           <span v-else class="text-base font-medium text-muted-foreground">{{
             t(`results.list.${month.state}`)
           }}</span>
