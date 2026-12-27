@@ -1,11 +1,11 @@
 ---
 id: TASK-130
 title: После зачисления поступления проверять сохранённый остаток счёта
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-27T12:46:00Z'
-updated_date: '2026-12-27T12:52:52Z'
+updated_date: '2026-12-27T12:54:55Z'
 labels:
   - phase-6
   - bug
@@ -54,4 +54,13 @@ ordinal: 128000
 Smoke ждёт закрытия трёх форм. Те же проверки и комментарий в 85e2b2f из TASK-106. Остались все исходные проверки сумм и переходы. Изменений приложения и пересечений с TASK-115 нет.
 
 Проверки в установленном Chrome с временной конфигурацией channel=chrome, одним воркером и без ретраев. Из apps/web выполнялись bun run build и playwright test smoke.spec.ts --repeat-each=5 на vite preview (5/5), --repeat-each=3 в dev (3/3), --repeat-each=2 без service worker с задержкой записей 850 мс (2/2). Веб bun run test прошёл 1121/1121. В корне bun run lint --force и bun run typecheck --force прошли по 5/5 пакетов. Ожидает независимого ревью.
+
+Независимое ревью пройдено. После обновления от локальной main (c9dcca1) на e1aed5d повторно прошли bun run lint --force и bun run typecheck --force (по 5/5), bunx vite build и playwright test smoke.spec.ts в Chrome на vite preview (1/1 без повторных попыток). Если принудительно закрыть приложение до отправки запроса, пока форма ещё открыта, запись не сохранится.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+
+Smoke дожидается закрытия форм обновления остатка, перевода и поступления. Это исключает перезагрузку страницы по оптимистичному итогу Главной до отправки записи. Все проверки сумм сохранены. Сценарий прошёл в dev, в собранной PWA и с замедленным API. Принудительное закрытие приложения до отправки остаётся риском.
+<!-- SECTION:FINAL_SUMMARY:END -->
