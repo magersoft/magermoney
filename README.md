@@ -104,7 +104,7 @@ Deploy the web project from Git. In **Environment Variables**, turn on [Enable a
 
 The web project's build command requires the SHA even if system variables are disabled. For a [prebuilt deployment](https://vercel.com/docs/cli/deploy#when-not-to-use---prebuilt), supply the commit SHA when building the artifact. Local builds and dev use `local` without it, and Vitest uses `test`.
 
-CI on every pull request runs lint, typecheck, unit tests and build, then integration tests against a throwaway Supabase stack. Changes under `supabase/migrations/` also get `supabase db lint` and a schema-drift check that re-applies every migration from scratch. End-to-end tests run against the Vercel preview when the `E2E_ENABLED` repository variable is set.
+CI on every pull request and every push to `main` runs lint, typecheck, unit tests and build, then integration tests against a throwaway Supabase stack. Changes under `supabase/migrations/` also get `supabase db lint` and a schema-drift check that re-applies every migration from scratch. End-to-end tests run against the built PWA, a local API and a local Supabase stack on the runner, in Chromium and WebKit. They need no deployment and no repository secrets.
 
 ## Import from the spreadsheet
 

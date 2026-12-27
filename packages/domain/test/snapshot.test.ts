@@ -266,7 +266,7 @@ describe('monthPlannedOutgoUsd', () => {
     ...over,
   });
   const plan = (expenses: Expense[], budgets: Budget[] = []) =>
-    monthPlannedOutgoUsd({ expenses, budgets, month: november, table, registry: reg });
+    monthPlannedOutgoUsd({ expenses, budgets, month: november, table });
 
   it('adds the Expenses and Budget limits active on the last day of the month, in dollars', () => {
     // 100 EUR × 1.25 + 8000 RUB × 0.0125 = 125 + 100
@@ -312,16 +312,34 @@ describe('monthPlannedOutgoUsd', () => {
     expect(plan([expense()], [inBitcoin])._unsafeUnwrapErr()).toMatchObject({ base: 'BTC' });
   });
 
-  it('cannot price anything without dollars in the registry', () => {
-    const noDollars = new CurrencyRegistry([c('EUR')]);
+  /* The person took the dollar off the list. The figure is frozen in dollars all the same. */
+  it('is the same to the last digit with no dollar on the list', () => {
+    const noDollars = new RateTable(
+      '2026-12-12',
+      [rate('EUR', '1.1637', '2026-12-12'), rate('RUB', '0.0125', '2026-12-12')],
+      new CurrencyRegistry([c('EUR'), c('RUB')]),
+    );
+    const own = (expenses: Expense[], budgets: Budget[]) =>
+      monthPlannedOutgoUsd({ expenses, budgets, month: november, table: noDollars });
+    // 859.33 EUR × 1.1637 + 8000 RUB × 0.0125 = 1000.002321 + 100
+    const rent = expense({ amount: Money.of('859.33', c('EUR')) });
+    expect(own([rent], [budget()])._unsafeUnwrap()?.toFixed()).toBe('1100.002321');
+    expect(own([], [])._unsafeUnwrap()).toBeNull();
+  });
+
+  it('names the currency without a rate with no dollar on the list too', () => {
+    const noDollars = new RateTable(
+      '2026-12-12',
+      [rate('EUR', '1.25', '2026-12-12')],
+      new CurrencyRegistry([c('EUR'), c('RUB')]),
+    );
     const result = monthPlannedOutgoUsd({
       expenses: [expense()],
-      budgets: [],
+      budgets: [budget()],
       month: november,
-      table,
-      registry: noDollars,
+      table: noDollars,
     });
-    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'UNKNOWN_CURRENCY' });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'RATE_MISSING', base: 'RUB' });
   });
 });
 
