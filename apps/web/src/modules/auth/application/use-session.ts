@@ -85,7 +85,9 @@ export function useSession(cacheOwner?: () => Promise<string | undefined>): Sess
     },
     getAccessToken: async (stillCurrent) => {
       const before = store.identity;
-      if (store.localOnly || (!navigator.onLine && deviceSession()?.expired)) {
+      const saved = deviceSession();
+      if (before && saved === undefined) return null;
+      if (store.localOnly || (!navigator.onLine && saved?.expired)) {
         if (!store.localIdentity() && (!stillCurrent || stillCurrent())) store.follow(null, null);
         return null;
       }

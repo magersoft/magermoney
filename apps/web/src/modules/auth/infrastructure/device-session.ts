@@ -7,8 +7,15 @@ export const sessionKey = `sb-${new URL(import.meta.env.VITE_SUPABASE_URL).hostn
 
 /** Routing hints only. Never return credentials to the store or authorise a request here. */
 export function deviceSession() {
+  let raw: string | null;
   try {
-    const row = JSON.parse(localStorage.getItem(sessionKey) ?? 'null') as Partial<Session> | null;
+    raw = localStorage.getItem(sessionKey);
+  } catch {
+    // A read failure is not evidence that the person signed out.
+    return undefined;
+  }
+  try {
+    const row = JSON.parse(raw ?? 'null') as Partial<Session> | null;
     if (
       !row?.user?.id ||
       typeof row.access_token !== 'string' ||

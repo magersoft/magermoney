@@ -53,6 +53,7 @@ describe('local session after expiry', () => {
     vi.useRealTimers();
     disposePinia(pinia);
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.removeItem(key);
   });
 
@@ -213,6 +214,41 @@ describe('local session after expiry', () => {
     await ready;
     expect(session.user.value?.id).toBe(other);
     expect(useSessionStore().localOnly).toBe(false);
+  });
+
+  it('retires local-only mode when the online event refreshes the same session', async () => {
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    const store = useSessionStore();
+    expect(store.localOnly).toBe(true);
+    const fresh = stored(owner, Math.floor(Date.now() / 1000) + 3600);
+    save(fresh);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    sdk.read.mockResolvedValueOnce({ data: { session: fresh } });
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(store.localOnly).toBe(false));
+    expect(session.user.value?.id).toBe(owner);
+  });
+
+  it('keeps an open unprotected account when the local session read throws on wake', async () => {
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    const privacy = bindPrivacy(session, { get: async () => undefined, update: vi.fn() });
+    try {
+      await privacy.resume();
+      expect(privacy.locked.value).toBe(false);
+      vi.stubGlobal('localStorage', {
+        getItem() {
+          throw new DOMException('Denied', 'SecurityError');
+        },
+      });
+      expect(useSessionStore().localIdentity()).toBeNull();
+      await privacy.resume();
+      expect(session.user.value?.id).toBe(owner);
+      expect(privacy.locked.value).toBe(false);
+    } finally {
+      privacy.dispose();
+    }
   });
 
   it('detects missed removal on the next token read', async () => {
