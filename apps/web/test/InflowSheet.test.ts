@@ -183,6 +183,57 @@ describe('InflowSheet', () => {
     wrapper.unmount();
   });
 
+  it('begins a new source in the main currency again the next time it opens', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls), { props: { open: true } });
+    await flushPromises();
+    const currency = () => body().get('[data-testid="inflow-new-currency"]');
+    await row('inflow-source').setValue('__new__');
+    expect(currency().text()).toContain('EUR');
+    await pickCurrency(currency().element, 'RUB');
+    expect(currency().text()).toContain('RUB');
+
+    await wrapper.setProps({ open: false });
+    await flushPromises();
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: 'EUR' });
+    wrapper.unmount();
+  });
+
+  it('holds a new source back until there is a currency to write it in', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const rest = api(calls);
+    const list = Promise.withResolvers<Response>();
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      (path, init) => (path === '/me/currencies' ? list.promise : rest(path, init)),
+      { props: { open: true } },
+    );
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    expect(confirm().attributes('disabled')).toBeDefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')).toEqual([]);
+
+    list.resolve(json([cur('USD'), cur('EUR')]));
+    await flushPromises();
+    expect(confirm().attributes('disabled')).toBeUndefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: 'EUR' });
+    wrapper.unmount();
+  });
+
   it('edits an existing inflow, and says in its own words why a frozen one cannot change', async () => {
     toast.mockClear();
     const calls: [string, RequestInit | undefined][] = [];
