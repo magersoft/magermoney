@@ -14,7 +14,7 @@ import { UNSAVED_KEY, unsavedWrites, type UnsavedWrite } from '../src/shared/api
 import { formatMoney } from '../src/shared/money/format.js';
 import { UnsavedNotice } from '../src/modules/unsaved/index.js';
 import { leaks } from '@magermoney/ui/test/leaks';
-import { amountsSwitch, wholePage } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { acc, apiOf, json, type Fetch } from './fixtures/income-mount.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -359,6 +359,7 @@ describe('the notice of writes that were not saved', () => {
     afterEach(() => ask.mockReset());
 
     it('keeps the count and the list, the same for any amounts', async () => {
+      stillClock();
       amountsSwitch(true, ask);
       const pages = new Set<string>();
       for (const [amount, note] of [

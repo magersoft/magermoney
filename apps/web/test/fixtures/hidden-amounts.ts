@@ -1,6 +1,6 @@
-import type { VueWrapper } from '@vue/test-utils';
+import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { ref } from 'vue';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 import { bindAmountPrivacy } from '@magermoney/ui';
 
 /** The person's choice, for a screen mounted without the app around it. `ask` hears every «show amounts?». */
@@ -31,10 +31,30 @@ export function giveWidth(width = 390, height = 220) {
 }
 
 /**
- * The same for everything in the document, sheets included. A sheet's arrival is
- * caught at whichever frame it has reached; every other style stays in the
- * comparison, since a width can say an amount too. The order of attributes says
- * only which of them was set first, so it is evened out.
+ * Stops the clock until the test ends, for tests that compare pages. A new
+ * operation offers the present minute and a journal says when a balance was
+ * written, so two pages on the two sides of a minute differ with no amount in
+ * it. Only `Date` stands still: timers and frames go on.
+ */
+export function stillClock(at = new Date()) {
+  vi.setSystemTime(at);
+  onTestFinished(() => void vi.useRealTimers());
+}
+
+/**
+ * Waits until the answers that have come are on the page. Queries tell of an
+ * answer through a zero timer, which `flushPromises` alone may or may not
+ * outrun. Timers of one length go in turn, so this one is after theirs.
+ */
+export async function settled() {
+  await flushPromises();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await flushPromises();
+}
+
+/**
+ * The same for everything in the document, sheets included. The order of
+ * attributes says only which of them was set first, so it is evened out.
  */
 export function wholePage() {
   const copy = document.body.cloneNode(true) as HTMLElement;
@@ -43,9 +63,7 @@ export function wholePage() {
     for (const { name } of all) element.removeAttribute(name);
     for (const attribute of all) element.setAttributeNode(attribute);
   }
-  return copy.innerHTML
-    .replace(/(SVG|reka-|v-)[\w-]*\d+|\bSVG\w+/g, 'id')
-    .replace(/opacity: [\d.]+;|translateY\([\d.]+px\)/g, 'arriving');
+  return comparable(copy.innerHTML).replace(FADING, '');
 }
 
 /**
@@ -71,8 +89,13 @@ const ARRIVING = [
   / style="(pointer-events: auto; )?opacity: [\d.e-]+; transform: (translateY\([\d.e-]+px\)|none);( pointer-events: auto;)?"/g,
   / style="pointer-events: auto; opacity: [\d.e-]+;"/g,
 ];
-const comparable = (html: string) =>
-  ARRIVING.reduce(
+/* `fade` alone: what a sheet swaps inside itself comes in with it. */
+const FADING = / style="opacity: [\d.e-]+;"/g;
+function comparable(html: string) {
+  if (!vi.getMockedSystemTime())
+    throw new Error('Pages are compared under a stopped clock: call stillClock() first');
+  return ARRIVING.reduce(
     (left, style) => left.replace(style, ''),
     html.replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id'),
   );
+}

@@ -12,7 +12,7 @@ import PlanPage from '../src/modules/plan/ui/PlanPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
-import { amountsSwitch, screen } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
 
 /**
  * TASK-118: the Plan and its forms while amounts are hidden. What gives an
@@ -169,6 +169,8 @@ const SCREENS: [string, Component, string, (() => Promise<void>)?][] = [
 ];
 
 describe.each(['ru', 'en'] as const)('the Plan while amounts are hidden (%s)', (locale) => {
+  beforeEach(() => stillClock());
+
   it.each(SCREENS)('%s is one page whatever the amounts are', async (_, component, at, then) => {
     const read = async (data: Record<string, unknown>) => {
       await open(component, at, data, locale);
