@@ -130,7 +130,7 @@ async function dropValuation(valuationId: string) {
 <template>
   <section class="flex flex-col gap-5 pb-8">
     <h1
-      class="text-lg font-semibold tracking-[-0.01em] wrap-anywhere md:text-2xl"
+      class="text-lg font-semibold tracking-[-0.01em] wrap-anywhere hyphens-auto md:text-2xl"
       :class="fitsBar(asset?.name ?? '') && 'sr-only md:not-sr-only'"
     >
       {{ asset?.name ?? t('assets.detailTitle') }}

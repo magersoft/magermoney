@@ -29,13 +29,14 @@ const places = computed(() => (usage ? placesOf(usage) : []));
       <li v-for="place in places" :key="place.kind">
         <RouterLink
           :to="place.to"
-          class="text-accent-foreground focus-visible:outline-ring flex min-h-11 items-center justify-between gap-3 rounded-lg font-medium outline-offset-[-2px] focus-visible:outline-2"
+          class="text-accent-foreground focus-visible:outline-ring flex min-h-11 items-center justify-between gap-3 rounded-lg py-2 font-medium outline-offset-[-2px] focus-visible:outline-2"
           :data-testid="`currency-used-${place.kind}`"
         >
-          <span class="min-w-0 wrap-anywhere">{{
+          <span class="min-w-0 wrap-anywhere hyphens-auto">{{
             t(`currencies.usedIn.${place.kind}`, { n: place.count })
           }}</span>
-          <ChevronRightIcon class="size-4 shrink-0" aria-hidden="true" />
+          <!-- Where the row is narrow for its text the words need the arrow's place more. -->
+          <ChevronRightIcon class="size-4 shrink-0 @max-[14rem]/row:hidden" aria-hidden="true" />
         </RouterLink>
       </li>
     </ul>

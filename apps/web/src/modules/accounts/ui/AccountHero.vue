@@ -146,7 +146,7 @@ const cardLine = computed(() =>
         <div class="min-w-0 flex-[1_1_10rem] pt-2.5 md:pt-0">
           <!-- The bar carries this on a phone, where it fits there; a wide window's bar carries the links. -->
           <h1
-            class="text-lg font-semibold tracking-[-0.01em] break-words md:text-2xl"
+            class="text-lg font-semibold tracking-[-0.01em] wrap-anywhere hyphens-auto md:text-2xl"
             :class="fitsBar(account.name) && 'sr-only md:not-sr-only'"
             data-testid="account-name"
           >

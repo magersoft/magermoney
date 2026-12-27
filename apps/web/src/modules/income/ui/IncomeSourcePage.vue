@@ -124,7 +124,7 @@ async function del() {
       <div class="flex items-center gap-2">
         <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
         <h1
-          class="min-w-0 text-lg font-semibold tracking-[-0.01em] wrap-anywhere md:text-2xl"
+          class="min-w-0 text-lg font-semibold tracking-[-0.01em] wrap-anywhere hyphens-auto md:text-2xl"
           :class="fitsBar(dto.name) && 'sr-only md:not-sr-only'"
           data-testid="source-title"
         >
