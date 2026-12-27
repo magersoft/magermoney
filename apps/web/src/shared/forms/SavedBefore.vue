@@ -72,6 +72,8 @@ watch(
 );
 
 let away = false;
+/** What is left to do once the question is gone. */
+let next: (() => void) | undefined;
 function open(saved: SavedBefore) {
   away = true;
   asking.value = false;
@@ -79,17 +81,26 @@ function open(saved: SavedBefore) {
   emit('open', saved);
   if (props.to) void router?.push(props.to(saved));
 }
-/* Asked again at the answer: amounts may have been hidden while the question stood open. */
+/*
+ * Asked again at the answer: amounts may have been hidden while the question
+ * stood open. It is sent from the button the person comes back to: sent from
+ * under the question, a quick answer closes the sheet first, and the question,
+ * going last, takes the focus from where the sheet has just put it.
+ */
 function another() {
   const failure = before.value;
   if (!failure || !revealFirst()) return;
   asking.value = false;
-  failure.settle();
-  emit('another');
+  next = () => {
+    failure.settle();
+    emit('another');
+  };
 }
 function closed(event: Event) {
   event.preventDefault();
   if (!away) goBack();
+  next?.();
+  next = undefined;
 }
 </script>
 

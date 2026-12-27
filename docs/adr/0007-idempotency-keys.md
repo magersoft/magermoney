@@ -38,8 +38,9 @@ it happens.
 - **The client makes one key per intent**: it lives in the mutation's
   variables, so every retry and the offline replay send the same one. It stays
   the same when the person submits again after a write that may have been saved:
-  no answer, an answer that cannot be read, any 5xx, a `409` for a key still in
-  progress, or being turned away at the door (401, 429). It is renewed once the
+  no answer, an answer that cannot be read or is not the API's own (a gateway's
+  page, whatever its status), any 5xx, a `409` for a key still in progress, or
+  being turned away at the door (401, 429). It is renewed once the
   server has taken or refused the write, or the write is parked.
 - **A key reused with other values asks the person** (TASK-152). An answer was
   lost, they changed something and pressed again. The `422` names the record the
@@ -47,6 +48,21 @@ it happens.
   keeps the key, so no press writes a second record by itself. The form offers to
   open that record or to create one more, and only then takes a new key
   (`SavedBeforeError`, `SavedBefore.vue`).
+- **An unsettled intent outlives its form** (TASK-152). A sheet closed after a
+  lost answer and opened again is a new component, and the person types the same
+  once more. So the intents whose outcome nobody knows are kept above the forms
+  (`useIntent`), by owner, by kind of record and by what was typed. The same thing
+  typed anew goes out under the same key and as the same request. If it turns out
+  to be saved (`Idempotent-Replayed`, exposed to the page by CORS), the form asks,
+  as above, instead of closing as if it had written something: the person may mean
+  a second record with the same values, and must not be refused in silence.
+  Anything else typed in a new opening is a new record under a new key.
+- **The key is let go** when the outcome is known (saved, refused, parked), when the
+  person answers the question («open» or «create one more», not «go back»), when the
+  account signs out or another one takes the device, after the client's 29 days, and
+  when the page is reloaded. The intents hold amounts, so they stay in memory: a
+  restart of the app after a lost answer still makes a new key. The device lock
+  does not touch them: the same person comes back to the same form.
 
 ## Considered options
 

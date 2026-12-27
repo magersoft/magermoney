@@ -218,3 +218,182 @@ test('one more balance after a lost answer is written only when it is asked for'
   expect(await count(person, balances)).toBe(before + 2);
   expect(answers.keys.size).toBe(2);
 });
+
+/*
+ * After the review: the key outlives the sheet it was made in, and a repeat is
+ * the request it was the first time. What counts is the rows of the database.
+ */
+const amountOf = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
+const confirmOf = (page: Page) => page.locator('[data-slot="quick-action-confirm"]');
+const newExpense = async (page: Page) => {
+  await field(page, 'expense-name').fill('Alpha');
+  await field(page, 'expense-category').fill('Beta');
+};
+interface Kind {
+  name: 'balance' | 'transfer' | 'inflow' | 'expense';
+  /** Where it is sent, and the list it is counted in. */
+  list: (accounts: string[]) => string;
+  /** The rows there before anything is written: an account opens with a balance. */
+  before: number;
+  fill: (page: Page, accounts: string[]) => Promise<void>;
+}
+const KINDS: Kind[] = [
+  {
+    name: 'balance',
+    list: ([id]) => `/accounts/${id}/balances`,
+    before: 1,
+    fill: (page, [id]) => page.getByTestId(`balance-pick-${id}`).click(),
+  },
+  {
+    name: 'transfer',
+    list: () => '/transfers',
+    before: 0,
+    async fill(page, [from, to]) {
+      await page.locator('[data-testid="transfer-from"] select').selectOption(from!);
+      await page.locator('[data-testid="transfer-to"] select').selectOption(to!);
+    },
+  },
+  {
+    name: 'inflow',
+    list: () => '/inflows',
+    before: 0,
+    async fill(page) {
+      await page.locator('[data-testid="inflow-source"] select').selectOption('__new__');
+      await field(page, 'inflow-new-name').fill('Alpha');
+    },
+  },
+  { name: 'expense', list: () => '/expenses', before: 0, fill: newExpense },
+];
+async function write(page: Page, kind: Kind, accounts: string[], amount = '10') {
+  await page.getByTestId('quick-add').click();
+  await page.getByTestId(`segment-${kind.name}`).click();
+  await expect(page.getByTestId(`${kind.name}-form`)).toBeVisible();
+  await kind.fill(page, accounts);
+  await amountOf(page).fill(amount);
+}
+const twoAccounts = async (person: Person) => [
+  (await person.createAccount('Alpha')).id,
+  (await person.createAccount('Beta')).id,
+];
+
+for (const kind of KINDS)
+  test(`the «+» opened again after a lost answer writes the same ${kind.name} only when asked to`, async ({
+    page,
+    person,
+    environment,
+  }) => {
+    const accounts = await twoAccounts(person);
+    const list = kind.list(accounts);
+    await enter(page, person, '/');
+    await write(page, kind, accounts);
+    const answers = await loseAnswers(page, environment.api, list);
+    await confirmOf(page).click();
+    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+    expect(await count(person, list)).toBe(kind.before + 1);
+
+    answers.hear();
+    await page.keyboard.press('Escape');
+    await expect(confirmOf(page)).toHaveCount(0);
+    await write(page, kind, accounts);
+    await confirmOf(page).click();
+    const question = page.getByTestId('saved-before');
+    await expect(question).toContainText('с такими же данными');
+    expect(await count(person, list)).toBe(kind.before + 1);
+    expect(answers.keys.size).toBe(1);
+
+    await page.getByTestId('saved-before-another').click();
+    await expect(confirmOf(page)).toHaveCount(0);
+    expect(await count(person, list)).toBe(kind.before + 2);
+    if (kind.name === 'inflow') expect(await count(person, '/income-sources')).toBe(1);
+    await expect(page.getByTestId('quick-add')).toBeFocused();
+  });
+
+for (const { where, at, fill, press } of [
+  {
+    where: 'the sheet',
+    at: '/',
+    fill: (page: Page) => write(page, KINDS[3]!, []),
+    press: confirmOf,
+  },
+  {
+    where: 'its screen',
+    at: '/plan/expenses/new',
+    async fill(page: Page) {
+      await newExpense(page);
+      await field(page, 'expense-amount').fill('10');
+    },
+    press: (page: Page) => page.getByTestId('form-submit'),
+  },
+])
+  test(`an expense in a new category sent again from ${where} is the same request`, async ({
+    page,
+    person,
+    environment,
+  }) => {
+    await person.createAccount('Alpha');
+    await enter(page, person, at);
+    await fill(page);
+    const answers = await loseAnswers(page, environment.api, '/expenses');
+    await press(page).click();
+    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+    answers.hear();
+    await press(page).click();
+    await expect(press(page)).toHaveCount(0);
+    await expect(page.getByTestId('saved-before')).toHaveCount(0);
+    expect(await count(person, '/expenses')).toBe(1);
+    expect(await count(person, '/expense-categories')).toBe(1);
+    expect(answers.keys.size).toBe(1);
+  });
+
+test('a goal of the first run whose answer was lost is written once', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await person.api('GET', '/me');
+  await enter(page, person, '/');
+  await expect(page).toHaveURL(/\/start\/currencies$/);
+  for (const step of ['step-next', 'step-without', 'step-without', 'step-add']) {
+    await page.waitForTimeout(400);
+    await page.getByTestId(step).click();
+  }
+  await expect(page).toHaveURL(/\/start\/goal\/new$/);
+  await SCREENS[0]!.fill(page);
+  /* A press right after the screen has changed is let go there. */
+  await page.waitForTimeout(400);
+  const answers = await loseAnswers(page, environment.api, '/goals');
+  await page.getByTestId('form-submit').click();
+  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: 15_000 });
+  answers.hear();
+  await page.getByTestId('form-submit').click();
+  await expect(page).toHaveURL(/\/start\/goal$/);
+  expect(await count(person, '/goals')).toBe(1);
+  expect(answers.keys.size).toBe(1);
+});
+
+test('nothing lies over the question on the smallest phone', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const accounts = await twoAccounts(person);
+  await enter(page, person, '/');
+  await write(page, KINDS[1]!, accounts);
+  const answers = await loseAnswers(page, environment.api, '/transfers');
+  await confirmOf(page).click();
+  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+  answers.hear();
+  await amountOf(page).fill('20');
+  await confirmOf(page).click();
+  const title = page.getByTestId('saved-before').getByRole('heading');
+  await expect(title).toBeVisible();
+  await expect(page.getByText(MAYBE)).toHaveCount(0);
+  const covered = () =>
+    title.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      const on = document.elementFromPoint(left + width / 2, top + height / 2);
+      return !(on && (el.contains(on) || on.contains(el)));
+    });
+  expect(await covered()).toBe(false);
+});
