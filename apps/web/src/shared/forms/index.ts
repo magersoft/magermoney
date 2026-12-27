@@ -1,0 +1,12 @@
+/**
+ * How an entity is written down: the screen, the check its button makes, and
+ * which record it is open on. The fields themselves are `@magermoney/ui`'s
+ * (docs/design/direction.md, «Поля и формы»).
+ */
+export { default as EntityForm } from './EntityForm.vue';
+export { default as FormSection } from './FormSection.vue';
+export { default as LeaveGuard } from './LeaveGuard.vue';
+export { useDraft } from './use-draft';
+export { periodRefused } from './period-refused';
+export { useFormCheck, type Problem } from './use-form-check';
+export { useEdited } from './use-edited';

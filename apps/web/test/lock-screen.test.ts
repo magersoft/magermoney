@@ -530,7 +530,7 @@ describe('what comes while the screen is closed', () => {
     const question = $('[role="alertdialog"]')!;
     expect(question.closest('[aria-hidden="true"]')).toBeNull();
     expect(question.contains(document.activeElement)).toBe(true);
-    $('[data-testid="budget-stay"]')!.click();
+    $('[data-testid="form-stay"]')!.click();
     await settle();
     expect(router.currentRoute.value.path).toBe('/plan/budgets/new');
     expect($('[data-testid="budget-chip-groceries"]')?.getAttribute('aria-pressed')).toBe('true');
@@ -730,6 +730,53 @@ describe('the session under a closed screen', () => {
       expect(mounted).toHaveBeenCalledTimes(2);
     },
   );
+
+  /* A real form's question, asked and not answered: it is on the router, and it is a dialog over the page. */
+  describe.each(['open', 'closed'])('with «leave without saving?» unanswered, %s', (how) => {
+    const ask = async () => {
+      pin(A);
+      await open({ at: '/plan' });
+      await unlock();
+      await router.push('/plan/budgets/new');
+      await settle();
+      await fillWizard();
+      router.back();
+      await settle();
+      expect($('[data-testid="form-stay"]')).not.toBeNull();
+      if (how === 'closed') await privacy.lockNow();
+      await settle();
+    };
+    const nothingLeft = () => {
+      expect($('[role="alertdialog"]')).toBeNull();
+      expect($('[data-testid="budget-chip-groceries"]')).toBeNull();
+      expect(document.body.style.pointerEvents).not.toBe('none');
+      expect($('#app')!.closest('[aria-hidden="true"], [inert]')).toBeNull();
+      expect($('#app > [aria-hidden="true"], #app > [inert]')).toBeNull();
+    };
+
+    it('goes to sign-in when the session lapses, and the question goes too', async () => {
+      await ask();
+      says('SIGNED_OUT', null);
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('sign-in'));
+      await settle();
+      expect(document.body.textContent).toContain('sign-in');
+      expect(router.currentRoute.value.query.redirect).toBe('/plan/budgets/new');
+      nothingLeft();
+    });
+
+    it('does not ask the next person', async () => {
+      await ask();
+      says('SIGNED_IN', sessionOf(B));
+      await vi.waitFor(() => expect($('canvas')).not.toBeNull());
+      await settle();
+      expect(router.currentRoute.value.path).toBe('/');
+      nothingLeft();
+      /* Nor does the guard of a form that is gone stand on the router. */
+      await router.push('/goals');
+      expect(router.currentRoute.value.path).toBe('/goals');
+      nothingLeft();
+    });
+  });
 
   it('gives the next person their own lock and Home, and tells them only after it opens', async () => {
     pin(A);

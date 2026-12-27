@@ -17,7 +17,7 @@ import {
   Button,
   CountrySelect,
   CurrencySelect,
-  MoneyInput,
+  MoneyRow,
   SegmentedControl,
   Sheet,
   SheetContent,
@@ -166,7 +166,6 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
           v-model="draft.currencies"
           multiple
           data-testid="filter-currency"
-          class="bg-surface-sunken"
           :options="currencyOptions"
           :label="t('accounts.filter.currency')"
           :placeholder="
@@ -186,7 +185,6 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
           v-model="draft.countries"
           multiple
           data-testid="filter-country"
-          class="bg-surface-sunken"
           :options="countryOptions"
           :label="t('accounts.filter.country')"
           :placeholder="
@@ -267,30 +265,26 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
             {{ t('accounts.filter.amount', { code: props.displayCode }) }}
           </legend>
           <div class="grid grid-cols-2 gap-2">
-            <label class="flex flex-col gap-1">
-              <span class="text-muted-foreground text-xs">{{ t('accounts.filter.min') }}</span>
-              <MoneyInput
-                v-model="draft.min"
-                data-testid="filter-min"
-                allow-negative
-                :scale="props.displayScale"
-                :locale="amountLocale"
-                class="text-lg"
-                @invalid-change="invalid.min = $event"
-              />
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-muted-foreground text-xs">{{ t('accounts.filter.max') }}</span>
-              <MoneyInput
-                v-model="draft.max"
-                data-testid="filter-max"
-                allow-negative
-                :scale="props.displayScale"
-                :locale="amountLocale"
-                class="text-lg"
-                @invalid-change="invalid.max = $event"
-              />
-            </label>
+            <MoneyRow
+              v-model="draft.min"
+              :label="t('accounts.filter.min')"
+              allow-negative
+              :scale="props.displayScale"
+              :locale="amountLocale"
+              :invalid-text="t('money.checkAmount', { scale: props.displayScale })"
+              data-testid="filter-min"
+              @invalid-change="invalid.min = $event"
+            />
+            <MoneyRow
+              v-model="draft.max"
+              :label="t('accounts.filter.max')"
+              allow-negative
+              :scale="props.displayScale"
+              :locale="amountLocale"
+              :invalid-text="t('money.checkAmount', { scale: props.displayScale })"
+              data-testid="filter-max"
+              @invalid-change="invalid.max = $event"
+            />
           </div>
         </fieldset>
       </div>

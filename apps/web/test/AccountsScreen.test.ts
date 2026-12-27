@@ -171,7 +171,7 @@ const archivedNow = (id: string) => (accounts: unknown[]) =>
 async function from(min: string) {
   await get('accounts-filter-open').trigger('click');
   await flushPromises();
-  await get('filter-min').setValue(min);
+  await get('filter-min').get('input').setValue(min);
   await get('filter-apply').trigger('click');
   await flushPromises();
 }
@@ -423,11 +423,11 @@ describe('a window that changes its width', () => {
     await open(`/accounts/${TWO}`, WIDE);
     await get('accounts-filter-open').trigger('click');
     await flushPromises();
-    await get('filter-min').setValue('150');
-    const field = get('filter-min').element;
+    await get('filter-min').get('input').setValue('150');
+    const field = get('filter-min').get('input').element;
 
     await resize(PHONE);
-    expect(get('filter-min').element).toBe(field);
+    expect(get('filter-min').get('input').element).toBe(field);
     await get('filter-apply').trigger('click');
     await flushPromises();
     await vi.waitFor(() => expect(rows()).toHaveLength(0));

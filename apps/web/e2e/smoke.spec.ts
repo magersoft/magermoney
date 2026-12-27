@@ -47,17 +47,15 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
     ['Beta', 'USD', '0'],
   ] as const) {
     await page.goto('/accounts/new');
-    await page.getByTestId('form-name').fill(name);
-    await page.getByTestId('form-bank').fill(name);
+    await page.getByTestId('form-name').locator('input').fill(name);
+    await page.getByTestId('form-bank').locator('input').fill(name);
     // The country is a combobox: tap the row that says «Страна», search, pick.
-    // The row is found by its visible words rather than its accessible name,
-    // which is currently reka-ui's default «Show popup».
-    const country = page.getByRole('button').filter({ hasText: 'Страна' });
+    const country = page.getByRole('button', { name: /^Страна/ });
     await country.click();
     await page.getByRole('combobox', { name: 'Страна или код' }).fill('Россия');
     await page.getByRole('option', { name: 'Россия' }).click();
     await expect(country).toContainText('Россия');
-    await page.getByTestId('form-opening').fill(opening);
+    await page.getByTestId('form-opening').locator('input').fill(opening);
     await page.getByTestId('form-submit').click();
     await expect(page.getByTestId('account-name')).toHaveText(name);
   }
@@ -89,13 +87,13 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   await page.goto('/plan/income/new');
   const source = page.getByTestId('source-form');
   await source.getByRole('textbox', { name: 'Название', exact: true }).fill('Job');
-  await source.locator('[data-slot="quick-action-amount"] input').fill('3000');
-  const sourceCurrency = source.getByRole('button', { name: 'Валюта', exact: true });
+  await source.getByTestId('source-gross').locator('input').fill('3000');
+  const sourceCurrency = source.getByRole('button', { name: /^Валюта/ });
   await sourceCurrency.click();
   await page.getByRole('combobox', { name: 'Название или код' }).fill('USD');
   await page.getByRole('option', { name: 'Доллар США' }).click();
   await expect(sourceCurrency).toContainText('USD');
-  await source.locator('[data-slot="quick-action-confirm"]').click();
+  await source.getByTestId('form-submit').click();
   // A saved source opens its own screen. `/plan` alone would already match the
   // form's URL and let the next `goto` cut the save off.
   await expect(page).toHaveURL(/\/plan\/income\/[0-9a-f-]{36}$/);

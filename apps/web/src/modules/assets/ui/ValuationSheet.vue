@@ -106,9 +106,10 @@ async function submit() {
           type="submit"
           class="min-h-11 rounded-xl px-5"
           :disabled="isPending"
+          :aria-busy="isPending ? 'true' : undefined"
           data-testid="valuation-save"
         >
-          {{ isPending ? t('assets.form.saving') : t('assets.form.save') }}
+          {{ t('assets.form.save') }}
         </Button>
       </form>
     </SheetContent>

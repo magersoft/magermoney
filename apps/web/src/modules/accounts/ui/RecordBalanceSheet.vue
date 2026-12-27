@@ -107,8 +107,9 @@ const note = ref('');
 const dateTouched = ref(false);
 /** The draft's own instant, which the minute-precision field cannot hold. */
 const draftAt = ref<string>();
-/** What the server said about the date, until the date is changed. */
-const dateRefusal = shallowRef<ApiError>();
+/** Why the press on the button was refused over the date, until it is changed: by the server or here. */
+const dateRefusal = shallowRef<ApiError | 'missing'>();
+const dateUnfinished = ref(false);
 watch(
   () => props.open,
   (open) => {
@@ -132,6 +133,7 @@ function setDate(value: string) {
 }
 
 const dateError = computed(() => {
+  if (dateRefusal.value === 'missing') return t('form.dateRequired');
   if (dateRefusal.value) return t(errorKeyFor(dateRefusal.value, 'accounts.balance.failed'));
   if (!dateTouched.value || recordedAt.value === '') return undefined;
   const at = new Date(recordedAt.value).getTime();
@@ -172,7 +174,11 @@ const confirmDelete = ref(false);
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 
 async function submit() {
-  if (gone.value || amount.value === '' || dateError.value) return;
+  if (gone.value || amount.value === '' || dateUnfinished.value || dateError.value) return;
+  if (recordedAt.value === '') {
+    dateRefusal.value = 'missing';
+    return;
+  }
   const details = {
     ...(dateTouched.value
       ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
@@ -281,7 +287,9 @@ async function del() {
         :label="t('accounts.balance.recordedAt')"
         type="datetime-local"
         :error="dateError"
+        :invalid-text="t('form.dateTimeUnfinished')"
         data-testid="balance-recorded-at"
+        @invalid-change="dateUnfinished = $event"
         @update:model-value="setDate"
       />
       <NoteRow

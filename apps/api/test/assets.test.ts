@@ -31,6 +31,15 @@ describe('assets', () => {
     expect(listed).toMatchObject({ value: '30000', valuedOn: '2026-09-01' });
   });
 
+  it('stays in the total when something else about it is changed', async () => {
+    const app = mk();
+    const asset = await newAsset(app);
+    for (const change of [{ name: 'BMW' }, { purchasePrice: '31000' }, { icon: '🚗' }])
+      expect(
+        await (await authed(app, 'PATCH', `/assets/${asset.id}`, change)).json(),
+      ).toMatchObject({ ...change, countsInTotal: true });
+  });
+
   it('serves the journal newest first', async () => {
     const app = mk();
     const asset = await newAsset(app);
