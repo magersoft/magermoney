@@ -433,7 +433,11 @@ const withWrites = (client: PersistedClient, mutations: DehydratedWrite[]): Pers
  * A save that fails is reported by its error's name alone: the cache holds
  * amounts. The next save writes the whole cache again.
  */
-export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): SharedCache {
+export function sharedWithOtherTabs(
+  store: DeviceStore,
+  tab?: TabOnDevice,
+  startup = store,
+): SharedCache {
   const held: Held = { writes: new Set(), unsaved: new Map() };
   /** The writes this tab last stored under its name. */
   let mine = new Set<string>();
@@ -467,7 +471,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     told = now;
     tab?.signals.post();
   };
-  const read = async () => parse(await store.get(CACHE_STORAGE_KEY));
+  const read = async (source = store) => parse(await source.get(CACHE_STORAGE_KEY));
 
   /**
    * Takes the stored writes `take` selects for this tab, in one transaction:
@@ -478,8 +482,9 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     me: string,
     take: (write: StoredWrite) => boolean,
     seen: (stored: PersistedClient) => void,
+    source = store,
   ): Promise<StoredWrite[]> => {
-    const peek = await read();
+    const peek = await read(source);
     const wanted = (w: StoredWrite) => w.holder !== me && take(w);
     if (!peek || !(peek.clientState.mutations as StoredWrite[]).some(wanted)) {
       if (peek) seen(peek);
@@ -487,7 +492,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     }
     const taken: StoredWrite[] = [];
     let written: PersistedClient | undefined;
-    await store.update(CACHE_STORAGE_KEY, (raw) => {
+    await source.update(CACHE_STORAGE_KEY, (raw) => {
       const stored = parse(raw);
       if (!stored) return raw;
       const writes = (stored.clientState.mutations as StoredWrite[]).map((write) => {
@@ -518,7 +523,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
   const restoreClient = async (): Promise<PersistedClient | undefined> => {
     let restored: PersistedClient | undefined;
     try {
-      if (!tab) restored = await read();
+      if (!tab) restored = await read(startup);
       else {
         const { open } = await tab.around();
         const taken = await takeOver(
@@ -527,13 +532,14 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
           (stored) => {
             restored = stored;
           },
+          startup,
         );
         if (restored) restored = withWrites(restored, taken.map(asRestored));
       }
     } catch {
       // Retry the read, never the claim. An unknown set of live tabs is
       // not an empty set. With locks the next queue turn checks again.
-      restored = await read();
+      restored = await read(startup);
       if (tab && restored) restored = withWrites(restored, []);
     }
     if (restored) hold(held, restored);

@@ -4,12 +4,13 @@ import {
   persistQueryClientSave,
   type PersistQueryClientOptions,
 } from '@tanstack/query-persist-client-core';
-import { del, get, update } from 'idb-keyval';
+import { del, get, update, type UseStore } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
-import { sharedWithOtherTabs, type SharedCache } from '@/shared/api/other-tabs';
+import { financialStorage } from '@/shared/api/financial-storage';
+import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
 import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/api/prompt-saves';
@@ -83,6 +84,13 @@ export const queryClient = new QueryClient({
  */
 queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
 
+// Bound startup only. A slow ordinary save (or sign-out) must still finish.
+const deviceStore = (connection?: UseStore): DeviceStore => ({
+  get: (key) => get<string>(key, connection),
+  update: (key, updater) => update<string | undefined>(key, updater, connection),
+  del: (key) => del(key, connection),
+});
+
 /**
  * The cache outlives the tab: IndexedDB, not memory, and not localStorage. It
  * outlives the release and a long absence too, but only in part: an update, or
@@ -97,14 +105,7 @@ queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
  * sends it (ADR 0018).
  */
 export function createPersister(tab?: ThisTab): PromptPersister & { shared: SharedCache } {
-  const shared = sharedWithOtherTabs(
-    {
-      get: (key) => get<string>(key),
-      update: (key, updater) => update<string | undefined>(key, updater),
-      del: (key) => del(key),
-    },
-    tab,
-  );
+  const shared = sharedWithOtherTabs(deviceStore(), tab, deviceStore(financialStorage));
   return Object.assign(
     savePromptly(
       acrossReleases(shared.persister, { release: __APP_VERSION__, maxAge: PERSIST_MAX_AGE }),
