@@ -14,16 +14,13 @@
  * loading, its own empty screen and its own failure.
  */
 import { computed } from 'vue';
-import { CalendarCheckIcon, PlusIcon } from '@lucide/vue';
+import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Motion } from 'motion-v';
-import { firstDayOf } from '@magermoney/domain';
 import { TabBar, fadeUp } from '@magermoney/ui';
 import { GoalsSegment } from '@/modules/goals';
 import { AssetsSegment } from '@/modules/assets';
-import { useClosableMonth } from '@/modules/snapshots';
-import { formatMonthName, type DateLocale } from '@/shared/dates/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import ResultsSegment from './ResultsSegment.vue';
 
@@ -37,8 +34,7 @@ const PANEL_ID = 'savings-panel';
 
 const route = useRoute();
 const router = useRouter();
-const { t, locale } = useI18n();
-const { closable } = useClosableMonth();
+const { t } = useI18n();
 
 const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
 const tab = computed<Tab>(() => {
@@ -51,35 +47,20 @@ function openTab(value: string) {
 }
 const tabs = computed(() => TABS.map((value) => ({ value, label: t(`savings.tabs.${value}`) })));
 
-/*
- * «Закрыть сентябрь» is wider than the corner a centred title leaves free on a
- * 320 px phone, and a bare «Закрыть» would read as closing the screen. While
- * Итоги offers a close, the title gives its width to the action: the tab strip
- * and the bottom bar already say where this is.
- */
-usePageTitle(() => (tab.value === 'results' && closable.value ? null : t('savings.title')));
+/* Итоги is a screen of its own to whoever came for it from Home, so it has its own name (C-5). */
+const name = computed(() => t(tab.value === 'results' ? 'results.title' : 'savings.title'));
+usePageTitle(name);
 
 /*
  * One action, and it belongs to whatever is open. On Goals and Assets the bar
  * says "Add" and the open tab says the rest; a screen reader gets the whole
  * phrase because it lands on the button without the tab strip above it. On
- * Итоги it is the close of the month that can be closed, and nothing while no
- * month can (spec §6).
+ * Итоги the corner is empty: «Закрыть сентябрь» is too long for it, and beside
+ * it the name of the screen had no room, so the close is a button on the screen.
  */
 usePageAction(() => {
   const open = tab.value;
-  if (open === 'results') {
-    const month = closable.value;
-    if (!month) return null;
-    return {
-      label: t('close.title', {
-        month: formatMonthName(firstDayOf(month), locale.value as DateLocale),
-      }),
-      icon: CalendarCheckIcon,
-      onSelect: () => void router.push({ name: 'close-month' }),
-      testid: 'results-close',
-    };
-  }
+  if (open === 'results') return null;
   return {
     label: t('action.add'),
     icon: PlusIcon,
@@ -95,7 +76,7 @@ usePageAction(() => {
     <header class="pt-1">
       <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
       <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
-        {{ t('savings.title') }}
+        {{ name }}
       </h1>
     </header>
 
@@ -109,6 +90,8 @@ usePageAction(() => {
     />
 
     <!--
+      The page is as wide as Итоги need on every tab, so the strip stands still
+      from one to the next; the lists keep the width a list reads best at.
       One panel, named by whichever tab is open. The key remounts it, so the
       change reads as a change of screen rather than as rows quietly swapping.
     -->
@@ -120,6 +103,7 @@ usePageAction(() => {
       tabindex="0"
       :aria-labelledby="`tab-${tab}`"
       class="rounded-xl outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+      :class="tab !== 'results' && 'md:max-w-[45rem]'"
       :data-testid="`savings-segment-${tab}`"
       v-bind="fadeUp"
     >

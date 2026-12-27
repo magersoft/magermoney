@@ -80,7 +80,7 @@ const SCREENS: [path: string, action: string | null][] = [
   [`/plan/budgets/${budget.id}/edit`, null],
   ['/goals', 'Добавить'],
   ['/goals?tab=assets', 'Добавить'],
-  ['/goals?tab=results', 'Закрыть ноябрь'],
+  ['/goals?tab=results', null],
   ['/close', null],
   ['/results/2026-10', 'Переснять'],
   ['/goals/new', null],
