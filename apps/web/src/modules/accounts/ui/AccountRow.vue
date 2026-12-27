@@ -1,51 +1,96 @@
 <script setup lang="ts">
-/** One account: what it is on the left, what it holds on the right, in its own currency first. */
+/**
+ * One account as a line of the list, and the same line in the archive.
+ *
+ * On the left what kind of account it is, always and only that: the picture and
+ * its colour. On the right what it holds, in its own currency first and, where
+ * that is not the display currency, what it is worth there — the line accounts
+ * in different currencies are compared by. Both amounts go under the name where
+ * the two do not fit beside each other.
+ */
+import { computed } from 'vue';
+import { StarIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
-import AmountText from '@/shared/money/AmountText.vue';
-import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
-import type { Account } from '@magermoney/domain';
-import { CurrencyIcon } from '@magermoney/ui';
-import { MoneyText, useDisplayCurrency } from '@/modules/rates';
+import type { Money } from '@magermoney/domain';
+import { AccountKindMark, AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
+import type { AccountListRow } from '../application/account-list';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 
-const { account } = defineProps<{ account: Account }>();
+const {
+  row,
+  needsCode,
+  open = false,
+} = defineProps<{
+  row: AccountListRow;
+  /** Whether this currency's sign belongs to another currency on the screen too. */
+  needsCode: (code: string) => boolean;
+  /** Stands open beside the list. */
+  open?: boolean;
+}>();
 const { t, locale } = useI18n();
-const { current } = useDisplayCurrency();
+
+const about = computed(() =>
+  [
+    row.credit ? t('accounts.credit') : t(ACCOUNT_KIND_KEYS[row.kind]),
+    row.last4 && `••\u00a0${row.last4}`,
+    row.bank,
+    row.country && t(`country.${row.country}`),
+  ]
+    .filter(Boolean)
+    .join(' · '),
+);
+/** Hidden, an account nobody wrote a balance for looks like any other. */
+const written = computed(() => row.written || amountsHidden());
+
+const lockup = (money: Money) => ({
+  amount: money.round().toString(),
+  code: money.currency.code,
+  scale: money.currency.scale,
+  symbol: money.currency.kind === 'crypto' ? null : undefined,
+  locale: locale.value as AmountLocale,
+  showCode: needsCode(money.currency.code),
+});
 </script>
 
 <template>
   <RouterLink
-    :to="`/accounts/${account.id}`"
-    :data-testid="`account-row-${account.id}`"
-    class="flex min-h-14 items-center gap-3 py-2 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+    :to="`/accounts/${row.id}`"
+    :data-testid="`account-row-${row.id}`"
+    :aria-current="open ? 'true' : undefined"
+    class="hover:bg-muted aria-[current=true]:bg-accent flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-lg p-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
   >
-    <CurrencyIcon
-      :code="account.balance.currency.code"
-      :kind="account.balance.currency.kind"
-      :country="account.country"
-      :size="28"
-    />
-    <span class="min-w-0 flex-1">
-      <span class="block truncate text-[15px]">{{ account.name }}</span>
-      <span class="block text-xs text-muted-foreground">
-        {{ t(ACCOUNT_KIND_KEYS[account.kind])
-        }}<template v-if="account.cardType">
-          · {{ t(`accounts.cardType.${account.cardType}`) }}</template
-        ><template v-if="account.isSpending"> · {{ t('accounts.spending') }}</template>
+    <!-- As wide as its longest word at least: the amounts go under it before a name is cut in the middle. -->
+    <span class="flex w-min max-w-full min-w-0 shrink-0 grow basis-auto items-start gap-3">
+      <AccountKindMark :kind="row.kind" class="mt-0.5" />
+      <span class="min-w-0 flex-1">
+        <span class="block text-base leading-6 break-words">{{ row.name }}</span>
+        <span class="block text-sm text-muted-foreground">
+          <span v-if="row.pinned" data-slot="account-pinned">
+            <StarIcon aria-hidden="true" class="inline size-3.5 fill-current align-[-0.1em]" />
+            <span class="sr-only">{{ t('accounts.pinned') }}</span>
+          </span>
+          {{ about }}
+        </span>
       </span>
     </span>
-    <span class="text-right">
-      <AmountText
-        class="block font-mono text-[15px] tabular-nums"
-        :text="formatOwnMoney(account.balance, locale as MoneyLocale)"
-        :code="account.balance.currency.code"
+    <span class="ms-auto flex max-w-full flex-col items-end text-end">
+      <AmountLockup
+        v-if="written"
+        v-bind="lockup(row.balance)"
+        class="text-base leading-6"
+        data-testid="account-row-own"
       />
-      <MoneyText
-        v-if="account.balance.currency.code !== current"
-        class="text-xs text-muted-foreground"
-        :amount="account.balance.toString()"
-        :currency="account.balance.currency.code"
-      />
+      <span v-else class="text-sm leading-6 text-muted-foreground">{{
+        t('accounts.noBalance')
+      }}</span>
+      <span
+        v-if="written && row.converted !== undefined"
+        data-testid="account-row-converted"
+        class="text-sm text-muted-foreground"
+      >
+        <AmountLockup v-if="row.converted" v-bind="lockup(row.converted)" class="font-medium" />
+        <template v-else>{{ t('accounts.noRate') }}</template>
+      </span>
     </span>
   </RouterLink>
 </template>

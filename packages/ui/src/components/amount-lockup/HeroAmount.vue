@@ -26,11 +26,13 @@ const props = withDefaults(
     code: string;
     scale?: number;
     locale?: AmountLocale;
+    /** Repeats the code after the number, when the sign is shared on screen. */
+    showCode?: boolean;
     variant?: 'balance' | 'change';
     inline?: boolean;
     class?: HTMLAttributes['class'];
   }>(),
-  { scale: 2, locale: 'en', variant: 'balance', inline: false, class: '' },
+  { scale: 2, locale: 'en', showCode: false, variant: 'balance', inline: false, class: '' },
 );
 const ems = computed(() =>
   amountEms(
@@ -38,6 +40,7 @@ const ems = computed(() =>
       code: props.code,
       scale: props.scale,
       locale: props.locale,
+      showCode: props.showCode,
       signed: props.variant === 'change',
     }),
   ),
@@ -63,6 +66,7 @@ const ems = computed(() =>
       :code="props.code"
       :scale="props.scale"
       :locale="props.locale"
+      :show-code="props.showCode"
       :variant="props.variant"
       class="text-[length:min(var(--hero-size,3.5rem),calc(100cqi/var(--hero-ems)))] whitespace-nowrap"
       :class="props.inline ? '' : 'leading-[1.1] tracking-[-0.03em]'"

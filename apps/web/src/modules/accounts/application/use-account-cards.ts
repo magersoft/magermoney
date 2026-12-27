@@ -8,9 +8,8 @@ import { useAccounts } from './use-accounts';
 /**
  * Every account's card, by id.
  *
- * The screens that draw cards have already decided the *order* — the Accounts
- * stack and the Home strip both read it from the capital summary, which groups
- * and sorts. What they have in hand there is the domain `Account`, which
+ * A screen that draws cards has already decided the *order* — the Home strip
+ * reads it from the capital summary, which groups and sorts. What it has in hand there is the domain `Account`, which
  * deliberately carries nothing decorative: the colour, the scheme and the last
  * digits live on the DTO. So the order comes from one place and the card's
  * contents from another, and this is the other one.

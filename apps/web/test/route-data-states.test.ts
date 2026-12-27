@@ -1,8 +1,8 @@
 import { QueryClient } from '@tanstack/vue-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
+import AccountsScreen from '../src/modules/accounts/ui/AccountsScreen.vue';
 import AuthCallbackPage from '../src/modules/auth/ui/AuthCallbackPage.vue';
 import CurrenciesPage from '../src/modules/currencies/ui/CurrenciesPage.vue';
 import IncomeSegment from '../src/modules/income/ui/IncomeSegment.vue';
@@ -24,7 +24,7 @@ afterEach(() => {
 describe('first read fails and can be retried in place', () => {
   const cases = [
     ['transfers', TransfersPage, '/transfers', '/transfers', ru.transfers.empty],
-    ['account', AccountDetailPage, '/accounts/' + id, '/accounts', 'Acc EUR'],
+    ['account', AccountsScreen, '/accounts/' + id, '/accounts', 'Acc EUR'],
     ['income plan', IncomeSegment, '/plan', '/income-sources', ru.income.empty.title],
     [
       'income source',
@@ -91,7 +91,8 @@ for (const [name, screen, path, label] of slowCases)
     const delayed = new Promise<Response>((resolve) => {
       answer = resolve;
     });
-    const api = apiOf(() => undefined);
+    // A date stands only where something is counted by a rate.
+    const api = apiOf((url) => (url === '/accounts' ? json([acc(id, 'USD')]) : undefined));
     const { wrapper } = await mountAt(screen, path, (url) =>
       url === '/rates' ? delayed : api(url),
     );

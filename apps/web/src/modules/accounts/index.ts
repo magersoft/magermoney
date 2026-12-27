@@ -37,7 +37,7 @@ export {
  * edge would drag every page into the entry chunk however lazily the router
  * asks for them.
  */
-export const AccountsPage = routeComponent(() => import('./ui/AccountsPage.vue'));
-export const AccountDetailPage = routeComponent(() => import('./ui/AccountDetailPage.vue'));
+/** The list and an account: one component for both addresses, so the router keeps it between them. */
+export const AccountsScreen = routeComponent(() => import('./ui/AccountsScreen.vue'));
 export const AccountFormPage = routeComponent(() => import('./ui/AccountFormPage.vue'));
 export { default as RecordBalanceSheet } from './ui/RecordBalanceSheet.vue';

@@ -108,8 +108,10 @@ export { default as AmountFigure } from './components/amount-figure/AmountFigure
  */
 export { default as AccountCard } from './components/account-card/AccountCard.vue';
 export { default as AccountCardStrip } from './components/account-card/AccountCardStrip.vue';
-export { default as AccountCardStack } from './components/account-card/AccountCardStack.vue';
 export { default as AccountColorPicker } from './components/account-card/AccountColorPicker.vue';
+export { default as AccountKindMark } from './components/account-card/AccountKindMark.vue';
+export { ACCOUNT_KIND_HUES } from './components/account-card/kind-mark';
+export type { AccountKindName } from './components/account-card/kind-mark';
 export { default as CardBrandMark } from './components/account-card/CardBrandMark.vue';
 export { currencyFill, CURRENCY_FILLS } from './components/account-card/currency-fill';
 export { currencyHue, CURRENCY_TINT_ORDER } from './components/account-card/currency-tint';

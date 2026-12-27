@@ -249,6 +249,45 @@ describe('while amounts are hidden', () => {
   });
 });
 
+describe('the list of accounts', () => {
+  const lists = async (balances: (string | null)[]) => {
+    await open(
+      AccountsPage,
+      server(FIRST, (path, init) =>
+        path === '/accounts' && reads(init)
+          ? json([
+              acc(USD, 'USD', { bank: 'Alpha', balance: balances[0] }),
+              acc(EUR, 'EUR', { bank: 'Beta', balance: balances[1], sortOrder: 1 }),
+              acc(OLD, 'RUB', { bank: 'Alpha', balance: balances[2], sortOrder: 2 }),
+            ])
+          : undefined,
+      ),
+      { at: '/accounts' },
+    );
+    const page = wholePage();
+    for (const w of mounted.splice(0)) w.unmount();
+    document.body.innerHTML = '';
+    return page;
+  };
+
+  it.each([
+    ['larger', ['200', '50', '90']],
+    ['smaller', ['100', '50', '9000']],
+    ['a debt', ['-150', '50', '90']],
+    ['nothing', ['0', '0', '0']],
+    ['never written down', [null, null, null]],
+  ])(
+    'the order, the groups and the second line are the same when an amount is %s',
+    async (_, other) => {
+      hidden.value = true;
+      expect(await lists(other)).toBe(await lists(['150', '50', '90']));
+      // And the observer sees the difference where there is one.
+      hidden.value = false;
+      expect(await lists(other)).not.toBe(await lists(['150', '50', '90']));
+    },
+  );
+});
+
 describe('the filter by amount', () => {
   const two = (usd: string, eur: string) =>
     server(FIRST, (path, init) =>
@@ -256,7 +295,7 @@ describe('the filter by amount', () => {
         ? json([acc(USD, 'USD', { balance: usd }), acc(EUR, 'EUR', { balance: eur })])
         : undefined,
     );
-  const cards = () => body().findAll('[data-slot="account-card"]').length;
+  const cards = () => body().findAll('a[data-testid^="account-row-"]').length;
   const chips = () => body().findAll('[data-slot="filter-chip"]').length;
   async function between(min: string) {
     await get('accounts-filter-open').trigger('click');
@@ -312,7 +351,7 @@ describe('a bound left half-typed in the filter', () => {
         ? json([acc(USD, 'USD', { balance: '9000000' }), acc(EUR, 'EUR', { balance: '1' })])
         : undefined,
     );
-    const cards = () => body().findAll('[data-slot="account-card"]').length;
+    const cards = () => body().findAll('a[data-testid^="account-row-"]').length;
     await open(AccountsPage, fetch, { at: '/accounts' });
     await get('accounts-filter-open').trigger('click');
     await flushPromises();
