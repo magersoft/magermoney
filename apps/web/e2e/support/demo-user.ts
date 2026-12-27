@@ -1,6 +1,16 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join } from 'node:path';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { SystemClock } from '@magermoney/domain';
 import { demoData, type AccountKey, type GoalKey, type SourceKey } from './demo-data';
@@ -11,14 +21,15 @@ import { demoData, type AccountKey, type GoalKey, type SourceKey } from './demo-
  *
  *   bun --env-file=<file> e2e/support/demo-user.ts create            the full account
  *   bun --env-file=<file> e2e/support/demo-user.ts create --empty    a person with nothing yet
- *   bun --env-file=<file> e2e/support/demo-user.ts session <email>   a fresh session for one made earlier
- *   bun --env-file=<file> e2e/support/demo-user.ts delete <email>
+ *   bun --env-file=<file> e2e/support/demo-user.ts session <run>   a fresh session for one made earlier
+ *   bun --env-file=<file> e2e/support/demo-user.ts delete <run>
  *
  * It needs the same variables as the e2e specs: `E2E_SUPABASE_URL`,
  * `E2E_SUPABASE_ANON_KEY`, `E2E_SUPABASE_SERVICE_ROLE_KEY` (all from
  * `supabase status -o env`) and `E2E_API_URL`. `E2E_BASE_URL` is the web app
  * the session is written for, `E2E_EMAIL_PREFIX` keeps one agent's people
- * apart from another's.
+ * apart from another's. Keep the printed run name to renew or delete a user.
+ * Each run has a private temporary directory outside the checkout.
  *
  * What the person does by hand goes through the API, so its rules hold. The
  * closed months, their rates and the connected currencies are written straight
@@ -31,50 +42,61 @@ const EMAIL_DOMAIN = '@magermoney.test';
 const EMAIL_PREFIX = process.env.E2E_EMAIL_PREFIX ?? 'demo-';
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
+class DemoError extends Error {}
+
 function required(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set`);
+  if (!value) throw new DemoError(`${name} is not set`);
   return value;
 }
 
-/** Invented months must never reach a real database, whatever the environment says. */
-function localUrl(name: string): string {
-  const url = required(name);
-  if (!LOCAL_HOSTS.has(new URL(url).hostname))
-    throw new Error(`${name} must point at the local stack`);
+/** All three endpoints must stay on the local stack. */
+function localUrl(name: string, fallback?: string): URL {
+  const raw = process.env[name] ?? fallback ?? required(name);
+  const url = URL.parse(raw);
+  if (
+    !url ||
+    !['http:', 'https:'].includes(url.protocol) ||
+    !LOCAL_HOSTS.has(url.hostname) ||
+    url.username ||
+    url.password
+  )
+    throw new DemoError(`${name} must point at the local stack`);
   return url;
 }
 
-const webOrigin = () => new URL(process.env.E2E_BASE_URL ?? 'http://localhost:5173').origin;
+const webOrigin = () => localUrl('E2E_BASE_URL', 'http://localhost:5173').origin;
 
-const adminClient = () =>
-  createClient(localUrl('E2E_SUPABASE_URL'), required('E2E_SUPABASE_SERVICE_ROLE_KEY'), {
+const localFetch: typeof fetch = async (input, init) => {
+  try {
+    return await fetch(input, { ...init, redirect: 'error' });
+  } catch {
+    throw new DemoError('Could not reach the local stack');
+  }
+};
+
+const client = (keyName: string) =>
+  createClient(localUrl('E2E_SUPABASE_URL').href, required(keyName), {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: localFetch },
   });
 
-/** Refuses anyone this script did not make: the stack is shared with other work. */
-function assertDemoEmail(email: string): void {
-  if (!email.startsWith(EMAIL_PREFIX) || !email.endsWith(EMAIL_DOMAIN))
-    throw new Error(`Only ${EMAIL_PREFIX}*${EMAIL_DOMAIN} belongs to this script`);
-}
-
-async function signIn(admin: SupabaseClient, email: string): Promise<Session> {
+async function signIn(admin: SupabaseClient, id: string, email: string): Promise<Session> {
   const { data: link, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
-  if (error) throw error;
-  const anon = createClient(localUrl('E2E_SUPABASE_URL'), required('E2E_SUPABASE_ANON_KEY'), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  if (error || link.user.id !== id) throw new DemoError('Could not create a sign-in link');
+  const anon = client('E2E_SUPABASE_ANON_KEY');
   const { data, error: refused } = await anon.auth.verifyOtp({
     token_hash: link.properties.hashed_token,
     type: 'magiclink',
   });
-  if (refused) throw refused;
-  return data.session!;
+  if (refused || data.session?.user.id !== id)
+    throw new DemoError('Could not open the demo session');
+  return data.session;
 }
 
 /** What `browser.newContext({ storageState })` takes: the app opens already signed in. */
 export function storageState(session: Session) {
-  const project = new URL(localUrl('E2E_SUPABASE_URL')).hostname.split('.')[0];
+  const project = localUrl('E2E_SUPABASE_URL').hostname.split('.')[0];
   return {
     cookies: [],
     origins: [
@@ -86,18 +108,13 @@ export function storageState(session: Session) {
   };
 }
 
-export async function demoSession(email: string): Promise<Session> {
-  assertDemoEmail(email);
-  return signIn(adminClient(), email);
-}
-
 async function insert(
   admin: SupabaseClient,
   table: string,
   rows: Record<string, unknown>[],
 ): Promise<void> {
   const { error } = await admin.from(table).insert(rows);
-  if (error) throw new Error(`${table}: ${error.message}`);
+  if (error) throw new DemoError(`Could not seed ${table}`);
 }
 
 async function fill(admin: SupabaseClient, session: Session): Promise<void> {
@@ -108,7 +125,7 @@ async function fill(admin: SupabaseClient, session: Session): Promise<void> {
     path: string,
     body?: unknown,
   ): Promise<T> => {
-    const res = await fetch(`${localUrl('E2E_API_URL')}${path}`, {
+    const res = await localFetch(new URL(path, localUrl('E2E_API_URL')), {
       method,
       headers: {
         authorization: `Bearer ${session.access_token}`,
@@ -116,7 +133,7 @@ async function fill(admin: SupabaseClient, session: Session): Promise<void> {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    if (!res.ok) throw new Error(`${method} ${path} answered ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new DemoError(`Could not seed ${path.split('/')[1]} (HTTP ${res.status})`);
     return (await res.json()) as T;
   };
   const noon = (day: string) => `${day}T09:00:00.000Z`;
@@ -269,80 +286,126 @@ async function fill(admin: SupabaseClient, session: Session): Promise<void> {
   );
 }
 
-export interface DemoUser {
-  id: string;
-  email: string;
-  session: Session;
+// A fixed OS temp root keeps state outside git even if TMPDIR points into a checkout.
+const runPrefix = '/tmp/magermoney-demo-';
+const runPattern = /^magermoney-demo-[a-zA-Z0-9]{6}$/;
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function runDirectory(run: string): string {
+  if (!runPattern.test(run)) throw new DemoError('Use the run name printed by create');
+  const dir = join('/tmp', run);
+  const stat = lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat?.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
+    throw new DemoError('Demo run directory is missing or unsafe');
+  return dir;
 }
 
-/** A new person, filled unless `empty`. A failure half-way leaves nobody behind. */
-export async function createDemoUser(options: { empty?: boolean } = {}): Promise<DemoUser> {
-  const admin = adminClient();
-  const email = `${EMAIL_PREFIX}${Date.now()}-${crypto.randomUUID().slice(0, 8)}${EMAIL_DOMAIN}`;
-  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
-  if (error) throw error;
-  const { id } = data.user;
+function savedUserId(dir: string): string {
+  const file = openSync(
+    join(dir, 'user.json'),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
   try {
-    const session = await signIn(admin, email);
-    if (!options.empty) await fill(admin, session);
-    return { id, email, session };
-  } catch (cause) {
-    await admin.auth.admin.deleteUser(id);
-    throw cause;
+    const stat = fstatSync(file);
+    if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
+      throw new DemoError('Demo user file is unsafe');
+    const { id, stack } = JSON.parse(readFileSync(file, 'utf8'));
+    if (
+      typeof id !== 'string' ||
+      !uuidPattern.test(id) ||
+      stack !== localUrl('E2E_SUPABASE_URL').href
+    )
+      throw new DemoError('Demo user file does not match the local stack');
+    return id;
+  } finally {
+    closeSync(file);
   }
 }
 
-/** Removes the person and, by cascade, everything they own. False when there is no such person. */
-export async function deleteDemoUser(email: string): Promise<boolean> {
-  assertDemoEmail(email);
-  const admin = adminClient();
-  for (let page = 1; ; page++) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
-    if (error) throw error;
-    const user = data.users.find((u) => u.email === email);
-    if (user) {
-      const { error: refused } = await admin.auth.admin.deleteUser(user.id);
-      if (refused) throw refused;
-      return true;
+function saveState(dir: string, session: Session): void {
+  const file = join(dir, 'storage-state.json');
+  const pending = join(dir, crypto.randomUUID());
+  try {
+    writeFileSync(pending, JSON.stringify(storageState(session)), { flag: 'wx', mode: 0o600 });
+    renameSync(pending, file);
+  } finally {
+    rmSync(pending, { force: true });
+  }
+  console.log(`Run: ${basename(dir)}`);
+  console.log(`Playwright storage state: ${file}`);
+}
+
+async function createDemoUser(admin: SupabaseClient, empty: boolean): Promise<void> {
+  required('E2E_SUPABASE_ANON_KEY');
+  if (!empty) localUrl('E2E_API_URL');
+  const dir = mkdtempSync(runPrefix);
+  let id: string | undefined;
+  try {
+    const email = `${EMAIL_PREFIX}${Date.now()}-${crypto.randomUUID()}${EMAIL_DOMAIN}`;
+    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+    if (error) throw new DemoError('Could not create the demo user');
+    id = data.user.id;
+    writeFileSync(
+      join(dir, 'user.json'),
+      JSON.stringify({
+        id,
+        stack: localUrl('E2E_SUPABASE_URL').href,
+      }),
+      { flag: 'wx', mode: 0o600 },
+    );
+    const session = await signIn(admin, id, email);
+    if (!empty) await fill(admin, session);
+    saveState(dir, session);
+  } catch (error) {
+    if (id) {
+      const { error: refused } = await admin.auth.admin.deleteUser(id);
+      if (refused && refused.status !== 404) {
+        console.error(`Could not clean up the demo user. Retry delete with run ${basename(dir)}.`);
+        throw error;
+      }
     }
-    if (data.users.length < 200) return false;
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
   }
 }
 
-const stateFile = (email: string) =>
-  join(tmpdir(), 'magermoney-demo', `${email.split('@')[0]}.json`);
+async function main([command, argument, ...extra]: string[]): Promise<void> {
+  if (
+    extra.length ||
+    (command === 'create'
+      ? argument !== undefined && argument !== '--empty'
+      : !argument || (command !== 'session' && command !== 'delete'))
+  )
+    throw new DemoError('Usage: demo-user.ts create [--empty] | session <run> | delete <run>');
 
-/** The session goes to a file only its owner can read, never to the terminal. */
-function saveState(email: string, session: Session): string {
-  const file = stateFile(email);
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(file, JSON.stringify(storageState(session)), { mode: 0o600 });
-  return file;
-}
+  webOrigin();
+  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
+  if (command === 'create') {
+    await createDemoUser(admin, argument === '--empty');
+    return;
+  }
 
-function explain(email: string, file: string): void {
-  console.log(`email:          ${email}`);
-  console.log(`storage state:  ${file}`);
-  console.log(`  Playwright:   browser.newContext({ storageState: '<that file>' })`);
-  console.log(`  by hand:      ask for a link at ${webOrigin()}/sign-in with this email and`);
-  console.log(`                open it from the local mailbox at http://127.0.0.1:54324`);
-  console.log(`delete:         bun --env-file=<file> e2e/support/demo-user.ts delete ${email}`);
+  const dir = runDirectory(argument!);
+  const id = savedUserId(dir);
+  if (command === 'session') {
+    const { data, error } = await admin.auth.admin.getUserById(id);
+    if (error || data.user.id !== id || !data.user.email)
+      throw new DemoError('Could not find the saved demo user');
+    saveState(dir, await signIn(admin, id, data.user.email));
+    return;
+  }
+
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error && error.status !== 404) throw new DemoError('Could not delete the demo user');
+  rmSync(dir, { recursive: true, force: true });
+  console.log('Demo run deleted');
 }
 
 if (import.meta.main) {
-  const [command, argument] = process.argv.slice(2);
-  if (command === 'create') {
-    const user = await createDemoUser({ empty: argument === '--empty' });
-    explain(user.email, saveState(user.email, user.session));
-  } else if (command === 'session' && argument) {
-    explain(argument, saveState(argument, await demoSession(argument)));
-  } else if (command === 'delete' && argument) {
-    const gone = await deleteDemoUser(argument);
-    rmSync(stateFile(argument), { force: true });
-    console.log(gone ? `deleted ${argument}` : `no such user: ${argument}`);
-    if (!gone) process.exitCode = 1;
-  } else {
-    console.error('usage: demo-user.ts create [--empty] | session <email> | delete <email>');
+  try {
+    await main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof DemoError ? error.message : 'Demo user operation failed');
     process.exitCode = 1;
   }
 }

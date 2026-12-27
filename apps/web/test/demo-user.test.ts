@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -17,6 +18,7 @@ const server = createServer((request, response) => {
   requests.push(route);
   response.setHeader('content-type', 'application/json');
   if (route === 'POST /auth/v1/admin/users') return response.end(JSON.stringify(user));
+  if (route === 'GET /auth/v1/admin/users/' + id) return response.end(JSON.stringify(user));
   if (route.startsWith('GET /auth/v1/admin/users?'))
     return response.end(JSON.stringify({ users: [user], aud: 'authenticated' }));
   if (route === 'POST /auth/v1/admin/generate_link')
@@ -85,11 +87,25 @@ it.each(['session', 'delete'])(
 it('prints the session file path without credentials or email', async () => {
   const result = await cli(['create', '--empty']);
   const runId = result.output.match(/Run: (magermoney-demo-[a-zA-Z0-9]{6})/)?.[1];
-  if (runId) await cli(['delete', runId]);
-  expect(result.ok).toBe(true);
-  expect(result.output.includes('@')).toBe(false);
-  expect(result.output.includes(syntheticToken)).toBe(false);
-  expect(result.output.includes('storage-state.json')).toBe(true);
+  if (!runId) throw new Error('Creation did not print a run name');
+  const dir = '/tmp/' + runId;
+  try {
+    expect(result.ok).toBe(true);
+    expect(result.output.includes('@')).toBe(false);
+    expect(result.output.includes(syntheticToken)).toBe(false);
+    expect(result.output.includes(dir + '/storage-state.json')).toBe(true);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(statSync(dir + '/user.json').mode & 0o777).toBe(0o600);
+    expect(statSync(dir + '/storage-state.json').mode & 0o777).toBe(0o600);
+    expect((await cli(['session', runId])).ok).toBe(true);
+    expect(requests).toContain('GET /auth/v1/admin/users/' + id);
+    expect((await cli(['delete', '../' + runId])).ok).toBe(false);
+    expect(requests.some((route) => route.startsWith('DELETE'))).toBe(false);
+  } finally {
+    expect((await cli(['delete', runId])).ok).toBe(true);
+  }
+  expect(requests).toContain('DELETE /auth/v1/admin/users/' + id);
+  expect(existsSync(dir)).toBe(false);
 });
 
 it('keeps API response bodies, emails and secrets out of failures', async () => {
