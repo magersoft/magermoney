@@ -624,3 +624,83 @@ it('a write that waited past the limit removes nothing', async () => {
   expect(here.reset.state.value).toBe('expired');
   expect(row().binding).not.toBeNull();
 });
+
+/** The session as the SDK keeps it on the device. */
+function savedSession(expiresAt: number) {
+  const claims = { sub: owner, session_id: 'before', exp: expiresAt };
+  const row = JSON.stringify({
+    user: { id: owner },
+    refresh_token: 'fixture',
+    expires_at: expiresAt,
+    access_token: ['x', btoa(JSON.stringify(claims)), 'x'].join('.'),
+  });
+  vi.stubGlobal('localStorage', { getItem: () => row });
+}
+it.each([
+  // The SDK repeats a failed refresh only a minute later and answers from memory until then.
+  ['later', 'has run out', -60],
+  ['offline', 'is still valid', 3600],
+])('answers %s when the server is not reached and the token %s', async (answer, _name, left) => {
+  const { here, flags, rows } = await locked();
+  savedSession(Math.floor(Date.now() / 1000) + left);
+  flags.reachable = false;
+  expect(await here.reset.start()).toEqual(err(answer));
+  expect(here.provider.signOut).not.toHaveBeenCalled();
+  expect(here.auth.user).not.toBeNull();
+  expect(rows.get('pin-reset')).toBeUndefined();
+});
+
+it('says that the session is already ending when a cancel comes too late', async () => {
+  const { here, rows, row, session } = await locked();
+  const answer = Promise.withResolvers<void>();
+  here.provider.signOut.mockImplementationOnce(async () => {
+    await answer.promise;
+    here.auth.follow(null, null);
+    return { error: null };
+  });
+  const first = here.reset.start();
+  await vi.waitFor(() => expect(here.provider.signOut).toHaveBeenCalledOnce());
+  expect(await here.reset.cancel()).toEqual(err('leaving'));
+  answer.resolve();
+  await first;
+  expect(await here.reset.cancel()).toEqual(err('leaving'));
+  // The reset itself is off: the way back is an ordinary sign-in.
+  expect(here.reset.takeId()).toBeUndefined();
+  expect(rows.get('pin-reset')).toBeUndefined();
+  await session('after');
+  await here.reset.settle(null, signedIn());
+  expect(row().binding).not.toBeNull();
+  expect(await here.reset.cancel()).toEqual(ok(undefined));
+});
+
+it('a cancel after a sign-out that did not work is an ordinary one', async () => {
+  const { here } = await locked();
+  here.provider.signOut.mockResolvedValueOnce({ error: { name: 'AuthError' } });
+  expect(await here.reset.start()).toEqual(err('later'));
+  expect(await here.reset.cancel()).toEqual(ok(undefined));
+});
+
+it('tells a store it cannot read from one it cannot write', async () => {
+  const { here, flags, rows, row, session, storage } = await locked();
+  const read = storage.get;
+  const blocked = async () => {
+    throw new DOMException('blocked', 'InvalidStateError');
+  };
+  storage.get = blocked;
+  expect(await here.reset.start()).toEqual(err('unreadable'));
+  expect(rows.has('pin-reset')).toBe(false);
+  storage.get = read;
+  flags.readOnly = true;
+  expect(await here.reset.start()).toEqual(err('unavailable'));
+  flags.readOnly = false;
+
+  const id = await forgot(here);
+  await session('after');
+  storage.get = blocked;
+  await here.reset.settle(id, signedIn());
+  expect(here.reset.state.value).toBe('unreadable');
+  expect(row().binding).not.toBeNull();
+  storage.get = read;
+  await here.reset.retry();
+  expect(here.reset.state.value).toBe('done');
+});

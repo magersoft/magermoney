@@ -8,23 +8,38 @@ import {
   type Privacy,
   type PrivacySession,
 } from '@/shared/privacy';
+import { deviceSession } from '../infrastructure/device-session';
 import { useSessionStore } from '../infrastructure/session-store';
 import { supabase } from '../infrastructure/supabase';
 
 /**
- * - `offline`: the sign-in server did not answer. Nothing changed.
- * - `unavailable`: the device cannot store the request. Nothing changed.
- * - `stale`: there is no lock here, or the session changed meanwhile.
+ * The lock stays, whatever the error, and so does the session, unless
+ * `cancel` answered `leaving`.
+ *
+ * - `offline`: the sign-in server did not answer. Trying again at once makes sense.
+ * - `later`: the session has to be refreshed first and that did not work. The
+ *   SDK asks the server again only a minute later, connection or not.
+ * - `unreadable`: the device's store cannot be read.
+ * - `unavailable`: the store cannot be written, for want of space as a rule.
+ * - `stale`: there is no lock here, the session changed, or it was cancelled.
  */
-export type PinResetError = 'offline' | 'unavailable' | 'stale';
+export type PinResetError = 'offline' | 'later' | 'unreadable' | 'unavailable' | 'stale';
+/**
+ * - `leaving`: the session is already ending, so sign-in opens anyway. The request
+ *   is off and the lock stays.
+ * - `unavailable`: the request could not be deleted from the device.
+ */
+export type PinResetCancelError = 'leaving' | 'unavailable';
 /**
  * - `working`: signed in again, the lock is being removed.
  * - `done`: PIN and passkey are gone. Offer a new lock, then `dismiss()`.
  * - `unavailable`: signed in, but the device cannot write. The lock stays, `retry()` repeats.
+ * - `unreadable`: the same, but the device's store cannot even be read.
  * - `expired`: `retry()` came more than five minutes after the sign-in. Only a new `start()` helps.
  * - `rejected`: the request was cancelled, replaced or already used. The lock stays.
  */
-export type PinResetState = 'working' | 'done' | 'unavailable' | 'expired' | 'rejected' | null;
+export type PinResetState =
+  'working' | 'done' | 'unavailable' | 'unreadable' | 'expired' | 'rejected' | null;
 
 /** Kept next to the lock and shared by the tabs. Never a token. */
 interface Intent extends PrivacySession {
@@ -53,12 +68,21 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
   let carried: string | undefined;
   let active: string | undefined;
   let starting: ReturnType<typeof begin> | undefined;
+  // The sign-out has begun and nobody has signed in since: too late to stay.
+  let leaving = false;
 
   function dismiss() {
     proof = undefined;
     state.value = null;
   }
-  watch(() => auth.identity, dismiss, { flush: 'sync' });
+  watch(
+    () => auth.identity,
+    (identity) => {
+      dismiss();
+      if (identity) leaving = false;
+    },
+    { flush: 'sync' },
+  );
   // The PIN or passkey worked after all. What the sign-in proved must not
   // outlive that visit: the next person at the gate may be someone else.
   watch(privacy.locked, (locked) => void (!locked && proof && dismiss()), { flush: 'sync' });
@@ -75,15 +99,18 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
     if (!before) return err('stale');
     if (!navigator.onLine) return err('offline');
     const id = (active = crypto.randomUUID());
+    let failure: PinResetError = 'unreadable';
     try {
       const revision = await lockRevision(storage, before.owner);
       if (revision === undefined || auth.identity !== before) return err('stale');
       const { owner, sessionId } = before;
+      failure = 'unavailable';
       await storage.update(KEY, () => ({ id, owner, sessionId, revision }) satisfies Intent);
     } catch {
-      return err('unavailable');
+      return err(failure);
     }
     if (active === id) carried = id;
+    failure = 'later';
     try {
       const provider = client().auth;
       // The SDK drops the local session even when the server cannot be
@@ -91,17 +118,22 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
       const { error } = await provider.getUser();
       const status = error?.status ?? 0;
       const answered = !error || (status >= 400 && status < 500 && status !== 429);
+      // With a token that has run out the question itself may not have left the device.
+      if (!answered && !deviceSession()?.expired) failure = 'offline';
       // Not the app's own sign-out: that one clears the device (ADR 0011).
-      if (answered && active === id && auth.identity === before)
+      if (answered && active === id && auth.identity === before) {
+        leaving = true;
         await provider.signOut({ scope: 'local' });
+      }
     } catch {
       // Whether the session is still here decides below.
     }
+    if (auth.identity) leaving = false;
     const wanted = active === id;
     if (wanted && !auth.identity) return ok(undefined);
     if (carried === id) carried = undefined;
     await discard(id).catch(() => undefined);
-    return err(wanted && auth.identity === before ? 'offline' : 'stale');
+    return err(wanted && auth.identity === before ? failure : 'stale');
   }
 
   /** Ends the session as a lapse does (ADR 0015). The router then opens sign-in. */
@@ -122,14 +154,16 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
 
   /** On sign-in with the number from its address, so an old page cannot end a
    * newer request. At the gate, before leaving, without one. */
-  async function cancel(id?: string): Promise<Result<void, 'unavailable'>> {
+  async function cancel(id?: string): Promise<Result<void, PinResetCancelError>> {
+    const late = id === undefined && leaving;
     if (id === undefined || id === active) active = carried = starting = undefined;
     try {
       await discard(id);
-      return ok(undefined);
     } catch {
-      return err('unavailable');
+      // Harmless on the way out: the address of the sign-in carries no number.
+      if (!late) return err('unavailable');
     }
+    return late ? err('leaving') : ok(undefined);
   }
 
   async function retry() {
@@ -139,8 +173,10 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
     // Asked at the press and again inside the write. A timer would sleep with the tab.
     const valid = () => current() && attempt.fresh();
     state.value = 'working';
+    let failure: PinResetState = 'unreadable';
     try {
       const intent = (await storage.get(KEY)) as Intent | undefined;
+      failure = 'unavailable';
       const asked =
         valid() &&
         intent?.id === attempt.id &&
@@ -160,7 +196,7 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
       await discard().catch(() => undefined);
       if (revision !== undefined) await privacy.bindingReset(attempt.owner, revision);
     } catch {
-      if (current()) state.value = 'unavailable';
+      if (current()) state.value = failure;
     }
   }
 

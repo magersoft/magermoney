@@ -14,6 +14,7 @@ export {
   PIN_RESET_KEY,
   usePinReset,
   type PinReset,
+  type PinResetCancelError,
   type PinResetError,
   type PinResetState,
 } from './application/pin-reset';
