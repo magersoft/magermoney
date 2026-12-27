@@ -91,7 +91,8 @@ for (const [name, screen, path, label] of slowCases)
     const delayed = new Promise<Response>((resolve) => {
       answer = resolve;
     });
-    const api = apiOf(() => undefined);
+    // A date stands only where something is counted by a rate.
+    const api = apiOf((url) => (url === '/accounts' ? json([acc(id, 'USD')]) : undefined));
     const { wrapper } = await mountAt(screen, path, (url) =>
       url === '/rates' ? delayed : api(url),
     );

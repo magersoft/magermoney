@@ -73,6 +73,14 @@ describe('MonthResultPage', () => {
     wrapper.unmount();
   });
 
+  it('says in words that more was added than recorded, as the table does, not a spending below zero', async () => {
+    const { wrapper } = await open('/results/2026-11', { ...months, inflows: [] });
+    const outflows = wrapper.get('[data-testid="month-outflows"]').text().replace(/\s+/g, ' ');
+    expect(outflows).toMatch(/^прибавилось на .*500,00.* больше, чем записано$/);
+    expect(outflows).not.toMatch(/[−-]/);
+    wrapper.unmount();
+  });
+
   it('opens with whether there is more money, and by how much', async () => {
     const { wrapper } = await open('/results/2026-11');
     const line = wrapper.get('[data-testid="month-change"]');

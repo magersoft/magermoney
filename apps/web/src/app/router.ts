@@ -102,7 +102,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/goals',
     name: 'savings',
     component: () => import('@/modules/savings').then((m) => m.SavingsPage),
-    meta: { title: 'savings.title' },
+    meta: { title: 'savings.title', wide: true },
   },
   {
     path: '/close',
