@@ -1,6 +1,6 @@
 import type Decimal from 'decimal.js';
 import { compareMonths, type YearMonth } from './calendar.js';
-import type { Currency, CurrencyRegistry } from './currency.js';
+import { DOLLAR, type Currency, type CurrencyRegistry } from './currency.js';
 import { exact, exactSum } from './exact.js';
 import type { Inflow } from './inflow.js';
 import { Money } from './money.js';
@@ -37,7 +37,7 @@ export interface MonthResult {
   inflows: Money | null;
   /** inflows − saved: spending and purchases, one figure for the month. Counts only the Inflows it could price; `unconvertible.inflows` names the rest. */
   outflows: Money | null;
-  /** The month's Planned monthly outgo, frozen at the close, at the closing rates. */
+  /** The month's Planned monthly outgo, frozen at the close, at the closing rates. Null when nothing was planned, and when `unconvertible.plan`. */
   plannedOutgo: Money | null;
   /** Saved is a plain capital change with rate moves inside (a legacy month, the cut-over). */
   includesRevaluation: boolean;
@@ -45,7 +45,8 @@ export interface MonthResult {
   comment: string | null;
   /** In the previous Snapshot with money, absent now: archived with money left on them. */
   leftAccounts: string[];
-  unconvertible: { accounts: string[]; inflows: string[] };
+  /** What the figures leave out for want of a rate. `plan`: there was a plan, and it cannot be shown; that is not a month without one. */
+  unconvertible: { accounts: string[]; inflows: string[]; plan: boolean };
   /** A Snapshot the month rests on cannot be shown in the display currency (a legacy month outside USD/EUR/RUB, or frozen rates without it). */
   notConvertible: boolean;
 }
@@ -121,16 +122,13 @@ function flows(previous: Snapshot, current: ClosedSnapshot, input: MonthInput) {
   const plan =
     usd === null
       ? null
-      : registry
-          .get('USD')
-          .andThen((dollar) =>
-            snapshotTable(current, registry).convert(Money.of(usd, dollar), display.code),
-          );
+      : snapshotTable(current, registry).convert(Money.of(usd, DOLLAR), display.code);
   return {
     window,
     inflows: exactSum(received),
     unconvertible,
     plannedOutgo: plan?.isOk() ? plan.value : null,
+    planUnpriced: plan?.isErr() ?? false,
   };
 }
 
@@ -162,7 +160,7 @@ export function monthResult(input: MonthInput): MonthResult {
     window: null,
     comment: current.comment,
     leftAccounts: [],
-    unconvertible: { accounts: now.unconvertible, inflows: [] },
+    unconvertible: { accounts: now.unconvertible, inflows: [], plan: false },
     notConvertible: now.total === null,
   };
   if (!previous) return result;
@@ -190,6 +188,7 @@ export function monthResult(input: MonthInput): MonthResult {
     result.inflows = Money.of(f.inflows, display);
     result.plannedOutgo = f.plannedOutgo;
     result.unconvertible.inflows = f.unconvertible;
+    result.unconvertible.plan = f.planUnpriced;
     if (saved) result.outflows = Money.of(f.inflows.minus(saved), display);
   }
   result.saved = saved && Money.of(saved, display);

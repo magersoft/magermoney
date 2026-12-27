@@ -78,7 +78,6 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
       budgets: budgets.budgets.value,
       month: m,
       table,
-      registry: registry.value,
     });
   });
 
@@ -104,7 +103,7 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
       plannedOutgoUsd: plan.value?.isOk() ? plan.value.value : null,
       comment: null,
     });
-    return monthResult({
+    const result = monthResult({
       previous: previous.value,
       current: snapshot,
       inflows: inflows.inflows.value,
@@ -112,6 +111,10 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
       display: display.value,
       registry: registry.value,
     });
+    /* A Snapshot has no words for a plan without a rate, because the server never stores one. */
+    return plan.value?.isErr()
+      ? { ...result, unconvertible: { ...result.unconvertible, plan: true } }
+      : result;
   });
 
   const unpriced = computed((): Unpriced =>
@@ -132,11 +135,7 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
         ? snapshotCapital(previous.value, display.value, registry.value).total
         : null,
     ),
-    unpricedPlan: computed(() =>
-      plan.value?.isErr() && plan.value.error.code === 'RATE_MISSING'
-        ? plan.value.error.base
-        : null,
-    ),
+    unpricedPlan: computed(() => (plan.value?.isErr() ? plan.value.error.base : null)),
     unpriced,
     isLoading: computed(() => queries.some((q) => q.isLoading.value)),
     isError: computed(() => queries.some((q) => q.isError.value)),

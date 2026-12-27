@@ -8,6 +8,7 @@ import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import { pickCurrency } from './fixtures/currency-picker.js';
+import { profile } from './fixtures/income-mount.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -33,11 +34,11 @@ const dto = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-/** The sheet is portalled to the body, so that is where the form is read from. */
+/** The picker's list and the questions are portalled, so the form is read from the body too. */
 const sheet = () => new DOMWrapper(document.body);
 const field = (testid: string) => sheet().get(`[data-testid="${testid}"] input`);
-const amount = () => sheet().get('[data-slot="quick-action-amount"] input');
-const confirm = () => sheet().get('[data-slot="quick-action-confirm"]');
+const amount = () => field('expense-amount');
+const save = () => sheet().get('[data-testid="expense-form"]').trigger('submit');
 
 async function mountForm(
   path: string,
@@ -75,6 +76,7 @@ async function mountForm(
 }
 
 const base = (path: string) => {
+  if (path === '/me') return json(profile);
   if (path === '/me/currencies')
     return json([
       {
@@ -119,7 +121,7 @@ describe('ExpenseFormPage', () => {
         expect(month.get('option[value="1"]').text()).toBe('январь');
         expect(month.get('option[value="12"]').text()).toBe('декабрь');
         await month.setValue('1');
-        await confirm().trigger('click');
+        await save();
         await flushPromises();
         expect(posts[0]).toMatchObject({ period: 'yearly', billingMonth: 1 });
       } finally {
@@ -158,7 +160,6 @@ describe('ExpenseFormPage', () => {
       return base(path) ?? json([]);
     });
     const { w } = await mountForm('/plan/expenses/new', fetch);
-    /* The currency stands beside the amount now, which is the first field. */
     expect(
       sheet().get('[data-testid="expense-currency"] [data-testid="currency-value"]').text(),
     ).toBe('RUB');
@@ -189,7 +190,7 @@ describe('ExpenseFormPage', () => {
     await field('expense-name').setValue('Gym');
     await amount().setValue('30');
     await field('expense-category').setValue('Health');
-    await confirm().trigger('click');
+    await save();
     await flushPromises();
     expect(posts[0]).toMatchObject({ name: 'Gym', amount: '30', categoryName: 'Health' });
     expect(posts[0]).not.toHaveProperty('categoryId');
@@ -201,7 +202,7 @@ describe('ExpenseFormPage', () => {
     await field('expense-name').setValue('Rent');
     await amount().setValue('1400');
     await field('expense-category').setValue('housing');
-    await confirm().trigger('click');
+    await save();
     await flushPromises();
     expect(posts[1]).toMatchObject({ categoryId: CAT });
     expect(posts[1]).not.toHaveProperty('categoryName');
@@ -209,7 +210,7 @@ describe('ExpenseFormPage', () => {
   });
 
   /*
-   * A disabled button says «no» without saying why. The sheet takes the press
+   * A disabled button says «no» without saying why. The form takes the press
    * and answers on the field that is wrong, which is also what a screen reader
    * is given.
    */
@@ -224,13 +225,15 @@ describe('ExpenseFormPage', () => {
     const { w } = await mountForm('/plan/expenses/new', fetch);
     await field('expense-name').setValue('Gym');
     await field('expense-category').setValue('Health');
-    await confirm().trigger('click');
+    await save();
     await flushPromises();
     expect(posts).toHaveLength(0);
-    expect(sheet().get('[data-testid="expense-amount-error"]').text()).toContain('сумму');
+    expect(amount().attributes('aria-invalid')).toBe('true');
+    expect(sheet().get('[data-testid="expense-amount"]').text()).toContain('сумму');
+    expect(document.activeElement).toBe(amount().element);
 
     await amount().setValue('30');
-    await confirm().trigger('click');
+    await save();
     await flushPromises();
     expect(posts).toHaveLength(1);
     w.unmount();
@@ -240,7 +243,7 @@ describe('ExpenseFormPage', () => {
     const fetch = vi.fn(async (path: string) => base(path) ?? json([]));
     const { w } = await mountForm('/plan/expenses/new', fetch);
     await amount().setValue('30');
-    await confirm().trigger('click');
+    await save();
     await flushPromises();
     const name = field('expense-name');
     expect(name.attributes('aria-invalid')).toBe('true');
@@ -272,7 +275,7 @@ describe('ExpenseFormPage', () => {
     });
     try {
       await field('expense-name').setValue('Updated');
-      await confirm().trigger('click');
+      await save();
       await flushPromises();
       expect(patches[0]).toMatchObject({ name: 'Updated' });
       expect(patches[0]).not.toHaveProperty('amount');
@@ -300,24 +303,16 @@ describe('ExpenseFormPage', () => {
     w.unmount();
   });
 
-  /*
-   * «Удалить расход?» — «Отмена» has to give the sheet back as it was: drawn,
-   * at rest, and taking taps. It once stayed mounted but transparent and 24px
-   * down, over a dimmed screen that only Escape could get out of.
-   */
-  it('gives the sheet back, visible and usable, when the deletion is cancelled', async () => {
+  it('keeps the expense and what was typed when the deletion is cancelled', async () => {
     const fetch = vi.fn(async (path: string, init?: RequestInit) => {
       const b = base(path);
       if (b) return b;
       if (init?.method === 'DELETE') return new Response(null, { status: 204 });
       return json([dto]);
     });
-    const { w } = await mountForm(`/plan/expenses/${ID}/edit`, fetch);
-    const panel = () => sheet().get<HTMLElement>('[data-slot="quick-action-sheet"]').element;
-    const drawn = () => ({ opacity: panel().style.opacity, transform: panel().style.transform });
-    const settled = { opacity: '1', transform: 'translateY(0px)' };
+    const { w, router } = await mountForm(`/plan/expenses/${ID}/edit`, fetch);
     const question = () => sheet().find('[data-slot="alert-dialog-content"]');
-    await vi.waitFor(() => expect(drawn()).toEqual(settled));
+    await field('expense-name').setValue('Flat');
 
     await sheet().get('[data-testid="expense-delete"]').trigger('click');
     await flushPromises();
@@ -331,8 +326,8 @@ describe('ExpenseFormPage', () => {
 
     expect(question().exists()).toBe(false);
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
-    await vi.waitFor(() => expect(panel().style.pointerEvents).toBe('auto'));
-    expect(drawn()).toEqual(settled);
+    expect((field('expense-name').element as HTMLInputElement).value).toBe('Flat');
+    expect(router.currentRoute.value.path).toBe(`/plan/expenses/${ID}/edit`);
     w.unmount();
   });
 });

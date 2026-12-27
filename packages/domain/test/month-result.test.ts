@@ -148,6 +148,33 @@ describe('monthResult, closed → closed', () => {
     expect(run(november(), december({ plannedOutgoUsd: null })).plannedOutgo).toBeNull();
   });
 
+  it('shows the frozen plan to a person whose list has no dollar', () => {
+    const euros = [bal('eur', '450', 'EUR')];
+    const months = {
+      previous: november({ balances: euros }),
+      current: december({ balances: euros, plannedOutgoUsd: new Decimal('1300') }),
+      inflows: [],
+      display: c('EUR'),
+    };
+    const seen = (registry: CurrencyRegistry) =>
+      monthResult({ ...months, history: new RateHistory([], registry), registry });
+    const own = seen(new CurrencyRegistry([c('EUR'), c('RUB')]));
+    // 1300 USD at 1 EUR = 1.30 USD.
+    expect(s(own.plannedOutgo)).toBe('1000');
+    expect(own.unconvertible.plan).toBe(false);
+    expect(own).toEqual(seen(reg));
+  });
+
+  it('tells a month without a plan from a plan the frozen rates cannot show', () => {
+    const none = run(november(), december({ plannedOutgoUsd: null }), c('EUR'));
+    expect([none.plannedOutgo, none.unconvertible.plan]).toEqual([null, false]);
+    const unpriced = run(november(), december(), c('KZT'));
+    expect([unpriced.plannedOutgo, unpriced.unconvertible.plan]).toEqual([null, true]);
+    /* Nothing planned adds up to nothing: that is a plan, and it is zero. */
+    const zero = run(november(), december({ plannedOutgoUsd: new Decimal(0) }), c('EUR'));
+    expect([s(zero.plannedOutgo), zero.unconvertible.plan]).toEqual(['0', false]);
+  });
+
   it('counts an Account opened during the month as Saved', () => {
     const r = run(
       november(),

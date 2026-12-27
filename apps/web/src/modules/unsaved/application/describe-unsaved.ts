@@ -20,6 +20,7 @@ import {
 import {
   DELETE_BALANCE_KEY,
   EDIT_BALANCE_KEY,
+  formEdit,
   RECORD_BALANCE_KEY,
   UPDATE_ACCOUNT_KEY,
 } from '@/modules/accounts/offline';
@@ -189,9 +190,8 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
         kind === 'balance-record' && account && fixable
           ? draftOf<RecordBalanceInput>(RecordBalanceInputSchema, input)
           : undefined;
-      /* The star and a goal's link write to an account too; only its form sends the name. */
-      const edited =
-        kind === 'account-update' && account && fixable && text(input, 'name') !== undefined;
+      /* The star and a goal's link write to an account too, and there is no form to put those right in. */
+      const edited = kind === 'account-update' && account && fixable && formEdit(input);
       const fix = edited
         ? { form: 'account' as const, accountId: account.id }
         : account && draft

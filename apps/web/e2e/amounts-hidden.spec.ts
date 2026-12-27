@@ -522,7 +522,7 @@ test('hiding in one window hides the other, whose reveal and draft are its own',
   const amount = other.locator('[data-slot="quick-action-amount"] input');
   await expect(field).toBeVisible();
   await expect(amount).toHaveCount(0);
-  await expect(other.getByTestId('balance-note')).toHaveCount(0);
+  await expect(other.getByTestId('balance-note').locator('input')).toHaveCount(0);
   const reveal = other.getByTestId('reveal-amounts').getByRole('button', { name: 'Показать' });
   await field.click();
   await reveal.click();
@@ -714,10 +714,10 @@ test('an account that kept a whole card number is renamed offline and shortened'
   expect(await whole()).toBe(false);
 
   await page.goto(`/accounts/${account.id}/edit`);
-  const network = page.getByTestId('form-card-network');
+  const network = page.getByTestId('form-card-network').locator('input');
   await expect(network).toHaveValue('Visa •• 1111');
   await whileOffline(async () => {
-    await page.getByTestId('form-name').fill('Renamed card');
+    await page.getByTestId('form-name').locator('input').fill('Renamed card');
     await page.getByTestId('form-submit').click();
     await expect(page.getByTestId('account-form')).toHaveCount(0);
   });

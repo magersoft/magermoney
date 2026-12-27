@@ -14,6 +14,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { SmilePlusIcon } from '@lucide/vue';
 import {
   Button,
   MarkDisc,
@@ -26,6 +27,8 @@ import {
 import { MARK_COLORS, type MarkColor } from '@magermoney/domain';
 import { MARK_EMOJI_CHOICES } from './emoji';
 
+/* Two roots, the button and its sheet: what a form puts on this belongs to the button. */
+defineOptions({ inheritAttrs: false });
 const props = defineProps<{ name: string }>();
 const emoji = defineModel<string | null>('emoji', { default: null });
 const color = defineModel<MarkColor | null>('color', { default: null });
@@ -44,8 +47,9 @@ const labels = computed<MarkPickerLabels>(() => ({
 
 <template>
   <button
+    v-bind="$attrs"
     type="button"
-    class="shrink-0 rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+    class="relative shrink-0 self-start rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     data-testid="mark-open"
     :aria-label="t('marks.open')"
     :title="t('marks.open')"
@@ -55,7 +59,13 @@ const labels = computed<MarkPickerLabels>(() => ({
       :emoji="emoji"
       :color="color"
       :name="props.name"
-      class="shadow-card size-11 text-lg"
+      :class="['size-11 text-lg', emoji || color ? 'shadow-card' : 'border-input border']"
+    />
+    <!-- An empty disc says nothing about being a button; a letter or an emoji takes this place. -->
+    <SmilePlusIcon
+      v-if="!emoji && !color && props.name.trim() === ''"
+      aria-hidden="true"
+      class="text-muted-foreground absolute inset-0 m-auto size-5"
     />
   </button>
 

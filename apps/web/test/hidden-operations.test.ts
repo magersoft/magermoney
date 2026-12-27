@@ -129,6 +129,8 @@ afterEach(() => {
 const body = () => new DOMWrapper(document.body);
 const find = (id: string) => body().find(`[data-testid="${id}"]`);
 const get = (id: string) => body().get(`[data-testid="${id}"]`);
+/** The control of a row: the id is on the row, the control inside it. */
+const field = (id: string) => get(id).get('input, select, textarea');
 const confirm = () => body().get('[data-slot="quick-action-confirm"]');
 const amount = () => body().get('[data-slot="quick-action-amount"] input');
 const disabled = (w: Pick<DOMWrapper<Element>, 'attributes'>) =>
@@ -221,7 +223,7 @@ describe('while amounts are hidden', () => {
   it('keeps the currency codes and the names in the lists of accounts', async () => {
     hidden.value = true;
     await open(TransferSheet, server(FIRST), { open: true });
-    const options = get('transfer-from')
+    const options = field('transfer-from')
       .findAll('option')
       .map((o) => o.text());
     expect(options).toContain('Acc USD · USD');
@@ -300,7 +302,7 @@ describe('the filter by amount', () => {
   async function between(min: string) {
     await get('accounts-filter-open').trigger('click');
     await flushPromises();
-    await get('filter-min').setValue(min);
+    await field('filter-min').setValue(min);
     await get('filter-apply').trigger('click');
     await flushPromises();
   }
@@ -355,7 +357,7 @@ describe('a bound left half-typed in the filter', () => {
     await open(AccountsPage, fetch, { at: '/accounts' });
     await get('accounts-filter-open').trigger('click');
     await flushPromises();
-    await get('filter-min').setValue('500000');
+    await field('filter-min').setValue('500000');
     await get('filter-apply').trigger('click');
     await flushPromises();
     expect(cards()).toBe(1);
@@ -363,8 +365,8 @@ describe('a bound left half-typed in the filter', () => {
     await get('accounts-filter-open').trigger('click');
     await flushPromises();
     // Passes through a number that would leave nothing on the page.
-    await get('filter-min').setValue('99999999');
-    await get('filter-min').setValue('1,000');
+    await field('filter-min').setValue('99999999');
+    await field('filter-min').setValue('1,000');
     expect(disabled(get('filter-apply'))).toBe(true);
     await show(false);
     expect(disabled(get('filter-apply'))).toBe(false);
@@ -382,9 +384,9 @@ describe('the account form', () => {
   it('hides the note and the opening balance half-typed, and gives both back with the focus', async () => {
     const fetch = server(FIRST);
     await open(AccountFormPage, fetch, { at: '/accounts/new' });
-    await get('form-name').setValue('Карман');
-    await get('form-bank').setValue('Банк');
-    await get('form-opening').setValue('7654321');
+    await field('form-name').setValue('Карман');
+    await field('form-bank').setValue('Банк');
+    await field('form-opening').setValue('7654321');
     await note().setValue('всего 1234567');
     (note().element as HTMLElement).focus();
 
@@ -393,12 +395,12 @@ describe('the account form', () => {
     expect(note().exists()).toBe(false);
     // What had the focus is gone; what stands in its place has it.
     expect((document.activeElement as HTMLElement).dataset.slot).toBe('hidden-field');
-    expect((get('form-name').element as HTMLInputElement).value).toBe('Карман');
+    expect((field('form-name').element as HTMLInputElement).value).toBe('Карман');
 
     await show(true);
     expect((note().element as HTMLTextAreaElement).value).toBe('всего 1234567');
     expect(document.activeElement).toBe(note().element);
-    expect((get('form-opening').element as HTMLInputElement).value.replace(/\D/g, '')).toBe(
+    expect((field('form-opening').element as HTMLInputElement).value.replace(/\D/g, '')).toBe(
       '7654321',
     );
     expect(sentTo(fetch, 'POST')).toEqual([]);
@@ -408,7 +410,7 @@ describe('the account form', () => {
     const fetch = server(FIRST);
     hidden.value = true;
     await open(AccountFormPage, fetch, edit);
-    await get('form-name').setValue('Кошелёк');
+    await field('form-name').setValue('Кошелёк');
     await get('account-form').trigger('submit');
     await flushPromises();
     expect(ask).not.toHaveBeenCalled();
@@ -437,7 +439,7 @@ describe('the account form', () => {
   it.each(['500', '1,000'])('asks before it opens an account with %s typed', async (opening) => {
     const fetch = server(FIRST);
     await open(AccountFormPage, fetch, { at: '/accounts/new' });
-    await get('form-opening').setValue(opening);
+    await field('form-opening').setValue(opening);
     await show(false);
     await get('account-form').trigger('submit');
     await flushPromises();
@@ -447,32 +449,12 @@ describe('the account form', () => {
 
   it('does not say that a hidden opening balance is badly written', async () => {
     await open(AccountFormPage, server(FIRST), { at: '/accounts/new' });
-    await get('form-opening').setValue('1,000');
-    expect(disabled(get('form-submit'))).toBe(true);
+    await field('form-opening').setValue('1,000');
+    const wrong = () => body().findAll('[data-invalid], [data-slot="field-row-error"]').length;
+    expect(wrong()).toBeGreaterThan(0);
     await show(false);
+    expect(wrong()).toBe(0);
     expect(disabled(get('form-submit'))).toBe(false);
-  });
-
-  it('does not say it in the top bar either', async () => {
-    const { wrapper } = await mountAt(
-      AccountFormPage,
-      '/accounts/new',
-      server(FIRST),
-      { global: { stubs: { Motion: { template: '<div><slot /></div>' } } } },
-      true,
-    );
-    mounted.push(wrapper as VueWrapper);
-    await flushPromises();
-    const create = () => get('account-form-action');
-    await get('form-name').setValue('Карман');
-    await get('form-bank').setValue('Банк');
-    wrapper.findComponent({ name: 'CountrySelect' }).vm.$emit('update:modelValue', 'RU');
-    await flushPromises();
-    expect(disabled(create())).toBe(false);
-    await get('form-opening').setValue('1,000');
-    expect(disabled(create())).toBe(true);
-    await show(false);
-    expect(disabled(create())).toBe(false);
   });
 });
 
@@ -498,12 +480,13 @@ describe('a card in the account form', () => {
     ['pasted', (text: string) => [text]],
     ['typed', (text: string) => [...text].map((_, i) => text.slice(0, i + 1))],
   ] as const;
-  describe.each(['form-card-last4', 'form-card-network', 'form-card-tier'])('%s', (field) => {
+  describe.each(['form-card-last4', 'form-card-network', 'form-card-tier'])('%s', (id) => {
     it.each(WAYS)(
       'keeps a whole number %s in sight, says why, and does not save it',
       async (_, by) => {
         const fetch = await onCard();
-        const input = get(field);
+        const input = field(id);
+        (input.element as HTMLElement).focus();
         for (const text of by(WHOLE)) await input.setValue(text);
         expect((input.element as HTMLInputElement).value.replace(/\D/g, '')).toBe(
           '4111111111111234',
@@ -515,14 +498,14 @@ describe('a card in the account form', () => {
         // Only the field itself holds it: not the card painted above, and not the request.
         expect(document.body.textContent!.replace(/\s/g, '')).not.toContain('41111111');
 
-        (get('form-name').element as HTMLElement).focus();
+        (field('form-name').element as HTMLElement).focus();
         await get('account-form').trigger('submit');
         await flushPromises();
         expect(sentTo(fetch, 'PATCH')).toEqual([]);
         expect(document.activeElement).toBe(input.element);
 
         await input.setValue('1234');
-        expect(body().find('[role="alert"]').exists()).toBe(false);
+        expect(get(id).find('[data-slot="field-row-error"]').exists()).toBe(false);
         await get('account-form').trigger('submit');
         await flushPromises();
         expect(sentTo(fetch, 'PATCH')).toHaveLength(1);
@@ -533,16 +516,16 @@ describe('a card in the account form', () => {
 
   it('takes the last four, with whatever stands around them', async () => {
     await onCard();
-    await get('form-card-last4').setValue('•• 1234');
-    expect((get('form-card-last4').element as HTMLInputElement).value).toBe('1234');
-    expect(body().find('[role="alert"]').exists()).toBe(false);
+    await field('form-card-last4').setValue('•• 1234');
+    expect((field('form-card-last4').element as HTMLInputElement).value).toBe('1234');
+    expect(get('form-card-last4').find('[data-slot="field-row-error"]').exists()).toBe(false);
   });
 
-  const typed = (field: string) => (get(field).element as HTMLInputElement).value;
+  const typed = (id: string) => (field(id).element as HTMLInputElement).value;
 
   it('takes a name with digits in it, as the contract does', async () => {
     const fetch = await onCard();
-    await get('form-card-tier').setValue('Visa Gold 2024 v12');
+    await field('form-card-tier').setValue('Visa Gold 2024 v12');
     expect(typed('form-card-tier')).toBe('Visa Gold 2024 v12');
     await get('account-form').trigger('submit');
     await flushPromises();
@@ -553,7 +536,7 @@ describe('a card in the account form', () => {
     const fetch = await onCard({ cardNetwork: LEGACY });
     expect(typed('form-card-network')).toBe('Visa •• 1111');
     expect(leaks(document, ['411111111111'])).toEqual([]);
-    await get('form-name').setValue('Кошелёк');
+    await field('form-name').setValue('Кошелёк');
     await get('account-form').trigger('submit');
     await flushPromises();
     const [patch] = sentTo(fetch, 'PATCH');
@@ -563,10 +546,10 @@ describe('a card in the account form', () => {
 
   it('lets an old whole number be shortened and removed', async () => {
     const fetch = await onCard({ cardNetwork: LEGACY, cardTier: LEGACY });
-    await get('form-card-network').setValue('Visa •• 111');
+    await field('form-card-network').setValue('Visa •• 111');
     expect(typed('form-card-network')).toBe('Visa •• 111');
-    await get('form-card-network').setValue('Visa');
-    await get('form-card-tier').setValue('');
+    await field('form-card-network').setValue('Visa');
+    await field('form-card-tier').setValue('');
     await get('account-form').trigger('submit');
     await flushPromises();
     expect(sentTo(fetch, 'PATCH')[0]?.body).toMatchObject({ cardNetwork: 'Visa', cardTier: null });
@@ -576,17 +559,17 @@ describe('a card in the account form', () => {
     ['cardNetwork', 'form-card-network'],
     ['cardTier', 'form-card-tier'],
     ['cardLast4', 'form-card-last4'],
-  ])('says the server’s refusal of %s at that field, and goes there', async (field, testid) => {
-    await onCard({}, () => json({ code: 'full_card_number', message: 'no', field }, 400));
+  ])('says the server’s refusal of %s at that field, and goes there', async (name, testid) => {
+    await onCard({}, () => json({ code: 'full_card_number', message: 'no', field: name }, 400));
+    await field(testid).setValue('1234');
     await get('account-form').trigger('submit');
     await flushPromises();
-    const said = body().get('[role="alert"]');
+    const said = get(testid).get('[data-slot="field-row-error"]');
     expect(said.text()).toContain('достаточно последних четырёх цифр');
-    expect(get(testid).attributes('aria-describedby')).toBe(said.attributes('id'));
-    expect(document.activeElement).toBe(get(testid).element);
-    expect(get(testid).element.closest('label, div')!.compareDocumentPosition(said.element)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(field(testid).attributes('aria-describedby')).toBe(said.attributes('id'));
+    expect(document.activeElement).toBe(field(testid).element);
+    // Said there and nowhere else.
+    expect(body().find('[role="alert"]').exists()).toBe(false);
     expect(toast).not.toHaveBeenCalled();
   });
 
@@ -799,12 +782,12 @@ describe('an inflow', () => {
   it('keeps the credited amount and the rate typed before hiding', async () => {
     const fetch = server(FIRST);
     await open(InflowSheet, fetch, { open: true, inflow: inflowOf(FIRST) });
-    await get('inflow-credited').setValue('98765432');
-    (get('inflow-credited').element as HTMLElement).focus();
+    await field('inflow-credited').setValue('98765432');
+    (field('inflow-credited').element as HTMLElement).focus();
     await show(false);
     expect(leaks(document, KNOWN)).toEqual([]);
     await show(true);
-    expect(document.activeElement).toBe(get('inflow-credited').element);
+    expect(document.activeElement).toBe(field('inflow-credited').element);
     await confirm().trigger('click');
     await flushPromises();
     expect(sentTo(fetch, 'PATCH').map((c) => c.body.creditedAmount)).toEqual(['98765432']);

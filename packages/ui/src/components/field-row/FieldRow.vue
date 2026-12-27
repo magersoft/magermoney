@@ -18,23 +18,30 @@ import { useId } from 'vue';
 import type { HTMLAttributes } from 'vue';
 import { ChevronRightIcon } from '@lucide/vue';
 import { cn } from '../../lib/utils';
+import FieldNote from './FieldNote.vue';
+import { fieldShell } from './shell';
 
 const props = withDefaults(
   defineProps<{
     /** What the field is: «Категория». */
     label: string;
     /** What it holds now, as the screen formats it. */
-    value?: string;
+    value?: string | undefined;
     /** Stands in for the value while there is none: «Выбрать». */
-    placeholder?: string;
+    placeholder?: string | undefined;
+    /** The word for «may stay empty»: «необязательно». */
+    optional?: string | undefined;
+    hint?: string | undefined;
     /** What is wrong, in the screen's words. Announced, not only coloured. */
-    error?: string;
+    error?: string | undefined;
     disabled?: boolean;
     class?: HTMLAttributes['class'];
   }>(),
   {
     value: undefined,
     placeholder: undefined,
+    optional: undefined,
+    hint: undefined,
     error: undefined,
     disabled: false,
     class: '',
@@ -46,25 +53,24 @@ const emit = defineEmits<{ open: [] }>();
 const id = useId();
 const labelId = `${id}-label`;
 const valueId = `${id}-value`;
-const errorId = `${id}-error`;
+const noteId = `${id}-note`;
 </script>
 
 <template>
   <button
     type="button"
     data-slot="field-row"
+    data-field-shell
     :disabled="props.disabled"
     :data-empty="props.value ? 'false' : 'true'"
     :aria-labelledby="`${labelId} ${valueId}`"
     :aria-invalid="props.error ? 'true' : undefined"
-    :aria-describedby="props.error ? errorId : undefined"
+    :aria-describedby="props.error || props.hint ? noteId : undefined"
     :class="
       cn(
-        'bg-surface text-ink flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
-        'duration-fast ease-out-quart transition-colors outline-offset-[-2px]',
-        'hover:bg-surface-sunken/60 focus-visible:outline-ring focus-visible:outline-2',
-        'disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none',
-        props.error && 'ring-negative ring-1',
+        fieldShell({ ...props, focus: 'self' }),
+        'duration-fast ease-out-quart hover:bg-surface-sunken/60 transition-colors',
+        'disabled:pointer-events-none motion-reduce:transition-none',
         props.class,
       )
     "
@@ -79,26 +85,19 @@ const errorId = `${id}-error`;
       <slot name="icon" />
     </span>
 
-    <span class="flex min-w-0 flex-1 flex-col">
-      <span :id="labelId" data-slot="field-row-label" class="text-muted-foreground text-xs">{{
-        props.label
-      }}</span>
+    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span :id="labelId" data-slot="field-row-label" class="text-muted-foreground text-xs"
+        >{{ props.label }}<template v-if="props.optional">, {{ props.optional }}</template></span
+      >
       <span
         :id="valueId"
         data-slot="field-row-value"
         :class="
-          cn('truncate text-sm font-medium', !props.value && 'text-muted-foreground font-normal')
+          cn('truncate text-base font-medium', !props.value && 'text-muted-foreground font-normal')
         "
         >{{ props.value ?? props.placeholder }}</span
       >
-      <!-- Red says something is wrong; only the words say what. -->
-      <span
-        v-if="props.error"
-        :id="errorId"
-        data-slot="field-row-error"
-        class="text-negative text-xs"
-        >{{ props.error }}</span
-      >
+      <FieldNote :id="noteId" :error="props.error" :hint="props.hint" />
     </span>
 
     <ChevronRightIcon

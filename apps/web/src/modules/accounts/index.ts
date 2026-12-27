@@ -1,4 +1,4 @@
-import { routeComponent } from '@/shared/layout/route-fallback';
+import { routeComponent, routeForm } from '@/shared/layout/route-fallback';
 
 /** Public API of the accounts module: the list, the journal, and the capital summary built from them. */
 
@@ -40,5 +40,5 @@ export {
  */
 /** The list and an account: one component for both addresses, so the router keeps it between them. */
 export const AccountsScreen = routeComponent(() => import('./ui/AccountsScreen.vue'));
-export const AccountFormPage = routeComponent(() => import('./ui/AccountFormPage.vue'));
+export const AccountFormPage = routeForm(() => import('./ui/AccountFormPage.vue'));
 export { default as RecordBalanceSheet } from './ui/RecordBalanceSheet.vue';

@@ -15,6 +15,13 @@ const crypto = (code: string, scale: number, symbol?: string): Currency =>
   symbol === undefined ? { code, kind: 'crypto', scale } : { code, kind: 'crypto', scale, symbol };
 
 /**
+ * The unit every Rate is quoted in and a month's plan is frozen in (ADR 0005).
+ * It belongs to the arithmetic and not to a person: whoever holds no dollars
+ * may take them off their list, and nothing they see may change with it.
+ */
+export const DOLLAR: Currency = fiat('USD');
+
+/**
  * What the rest of the app asks about a currency. An interface rather than the
  * class, so a registry that is loaded from the catalogue and swapped when it
  * arrives can stand in for one built from a literal list — the callers only
