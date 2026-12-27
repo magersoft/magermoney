@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures/local';
+import type { Browser, Page } from '@playwright/test';
+import { expect, test, type Person } from './fixtures/local';
 
 /**
  * The phone's top bar on every screen, in Chromium and WebKit: three things
@@ -11,6 +11,8 @@ import { expect, test } from './fixtures/local';
 const WIDTHS = [320, 390] as const;
 /** As long as a name gets: 80 characters. */
 const LONG = 'Совместный накопительный счёт на путешествия, ремонт и непредвиденные траты семь';
+/** The longest name the bar takes itself. */
+const SHORT = 'Накопительный';
 
 type Fault = string;
 
@@ -52,6 +54,18 @@ const faults = (page: Page): Promise<Fault[]> =>
       }
     });
     if (parts.filter((el) => el.tagName === 'BUTTON').length > 2) found.push('two actions');
+    /* The same title stands under the bar where the bar is narrow: in one of the two places, whole. */
+    const under = document.querySelector('[data-testid="page-title-under"]');
+    if (under && under.getClientRects().length > 0) {
+      const box = boxOf(under);
+      if (parts.some((el) => el.tagName === 'H2')) found.push('two titles');
+      if (box.left < 0 || box.right > innerWidth || under.scrollWidth > under.clientWidth + 1)
+        found.push('the title under the bar is cut');
+      if (box.top < edge.bottom) found.push('the title lies under the bar');
+    } else if (under && !parts.some((el) => el.tagName === 'H2')) found.push('no title');
+    /* Its buttons, or a title of three lines beside them. More would be taken from every screenful. */
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    if (edge.height > 5 * rem) found.push(`the bar is ${edge.height} high`);
     return found;
   });
 
@@ -68,10 +82,10 @@ for (const locale of ['ru', 'en'])
       ((await (await person.api('POST', path, body)).json()) as { id: string }).id;
     const [account, goal, asset, source] = await Promise.all([
       person.createAccount(LONG).then((a) => a.id),
-      made('/goals', { name: 'Путешествие в Патагонию', currency: 'USD', targetAmount: '6000' }),
-      made('/assets', { name: 'Велосипед', currency: 'USD', countsInTotal: true }),
+      made('/goals', { name: LONG.slice(0, 60), currency: 'USD', targetAmount: '6000' }),
+      made('/assets', { name: LONG.slice(0, 60), currency: 'USD', countsInTotal: true }),
       made('/income-sources', {
-        name: 'Преподавание',
+        name: LONG,
         grossAmount: '600',
         currency: 'USD',
         taxRate: '0',
@@ -113,8 +127,9 @@ for (const locale of ['ru', 'en'])
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       await expect(page.locator('main > *').first()).toBeAttached();
       await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0);
-      /* What an account, a goal or a source is called arrives with its data. */
-      if (/[0-9a-f-]{36}/.test(path)) await expect(page.getByTestId('page-title')).toBeVisible();
+      /* A long name of an account, a goal, an asset or a source is written by the screen itself. */
+      if (/[0-9a-f-]{36}$/.test(path))
+        await expect(page.locator('main h1')).toContainText(LONG.slice(0, 60));
       for (const text of ['100%', '200%'])
         for (const width of WIDTHS) {
           await page.setViewportSize({ width, height: 844 });
@@ -157,4 +172,190 @@ test('leads out of settings: back to where they were opened, or home', async ({ 
   await cold.goto('/settings');
   await expect(cold.getByRole('banner').getByRole('link', { name: 'Настройки' })).toBeVisible();
   await expect(cold.getByTestId('nav-back')).toBeHidden();
+});
+
+/*
+ * A bar that follows the page takes its height from every screenful. With large
+ * text only the buttons follow; the title is read once and scrolls away.
+ */
+test('keeps only the buttons in sight while a page with large text scrolls', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('PWA test account');
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 568 });
+    await page.goto('/accounts/new');
+    await expect(page.getByTestId('nav-back')).toBeVisible();
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    const under = page.getByTestId('page-title-under');
+    await expect(under).toBeInViewport();
+    await page.evaluate(() => scrollTo(0, 1200));
+    await expect(under).not.toBeInViewport();
+    await expect(page.getByTestId('nav-back')).toBeInViewport({ ratio: 1 });
+    const bar = await page.locator('header').first().boundingBox();
+    expect(bar!.y).toBe(0);
+    /* One row of buttons, 3.5rem and its line. */
+    expect(bar!.height).toBeLessThanOrEqual(113);
+  }
+});
+
+/** What the server is asked for, held back until the test lets it go, in a browser that kept nothing. */
+async function openCold(
+  browser: Browser,
+  page: Page,
+  at: { path: string; hold: RegExp; width: number; text: string },
+  run: (cold: Page, answer: () => void) => Promise<void>,
+) {
+  const context = await browser.newContext({
+    storageState: await page.context().storageState(),
+    viewport: { width: at.width, height: 844 },
+    serviceWorkers: 'block',
+  });
+  try {
+    const cold = await context.newPage();
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await cold.route(at.hold, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await cold.goto(new URL(at.path, page.url()).href);
+    await cold.evaluate((size) => (document.documentElement.style.fontSize = size), at.text);
+    await run(cold, answer);
+  } finally {
+    await context.close();
+  }
+}
+
+const idOf = async (made: Promise<Response>) => ((await (await made).json()) as { id: string }).id;
+const RECORDS = {
+  Счёт: {
+    hold: /\/accounts$/,
+    make: async (person: Person, name: string) =>
+      `/accounts/${(await person.createAccount(name)).id}`,
+  },
+  Цель: {
+    hold: /\/goals$/,
+    make: async (person: Person, name: string) =>
+      `/goals/${await idOf(person.api('POST', '/goals', { name, targetAmount: '1000', currency: 'USD' }))}`,
+  },
+  Актив: {
+    hold: /\/assets$/,
+    make: async (person: Person, name: string) =>
+      `/assets/${await idOf(person.api('POST', '/assets', { name, currency: 'USD', countsInTotal: true }))}`,
+  },
+  'Источник дохода': {
+    hold: /\/income-sources$/,
+    make: async (person: Person, name: string) =>
+      `/plan/income/${await idOf(
+        person.api('POST', '/income-sources', {
+          name,
+          currency: 'USD',
+          grossAmount: '734.29',
+          payDays: [10],
+          activeFrom: '2026-01-01',
+        }),
+      )}`,
+  },
+};
+
+/* Opened by a link, with nothing kept on the device: the name comes with the data, the place for it is there before. */
+for (const [word, { hold, make }] of Object.entries(RECORDS))
+  test(`does not move the page when the name arrives in place of «${word}»`, async ({
+    browser,
+    page,
+    person,
+  }) => {
+    const made = [
+      { name: SHORT, path: await make(person, SHORT) },
+      /* What a goal and an asset take, the shortest of the limits. */
+      { name: LONG.slice(0, 60), path: await make(person, LONG.slice(0, 60)) },
+    ];
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    const tops = (at: Page) =>
+      at.evaluate(() => [
+        document.querySelector('header')!.getBoundingClientRect().height,
+        document.querySelector('main')!.getBoundingClientRect().top,
+      ]);
+
+    const moved: string[] = [];
+    for (const text of ['100%', '200%'])
+      await Promise.all(
+        made.flatMap(({ name, path }) =>
+          WIDTHS.map((width) =>
+            openCold(browser, page, { path, hold, width, text }, async (cold, answer) => {
+              await expect(cold.getByTestId('page-title')).toHaveText(word);
+              const named = cold.locator('main h1').filter({ hasText: name });
+              await expect(named).toHaveCount(0);
+              const before = await tops(cold);
+              answer();
+              await expect(named).toHaveCount(1);
+              const after = await tops(cold);
+              if (String(before) !== String(after))
+                moved.push(`${name.length} letters, ${width}, ${text}: ${before} → ${after}`);
+            }),
+          ),
+        ),
+      );
+    expect(moved).toEqual([]);
+  });
+
+/*
+ * The year of an account comes after its card, and what the screen is opened
+ * for stands under it: a finger on its way to «Обновить остаток» may not land
+ * on another button. How long the month's sums are is known only with them, so
+ * large text may take a line more or less, and the middle of the button is
+ * still the button.
+ */
+test('keeps the buttons of an account where they are when its year arrives', async ({
+  browser,
+  page,
+  person,
+}) => {
+  const written = await person.createAccount('Everyday');
+  const debt = await person.api('POST', '/accounts', {
+    name: 'Debt',
+    bank: 'PWA test provider',
+    country: 'PT',
+    currency: 'USD',
+    kind: 'bank_account',
+    openingBalance: { amount: '-1234567.89' },
+  });
+  const paths = [
+    `/accounts/${written.id}`,
+    `/accounts/${((await debt.json()) as { id: string }).id}`,
+  ];
+  await page.goto('/sign-in');
+  await person.openSession(page);
+
+  const moved: string[] = [];
+  for (const text of ['100%', '200%'])
+    await Promise.all(
+      paths.flatMap((path, i) =>
+        [320, 390, 1440].map((width) =>
+          openCold(
+            browser,
+            page,
+            { path, hold: /\/balances(\?|$)/, width, text },
+            async (cold, answer) => {
+              const button = cold.getByTestId('account-record');
+              await expect(cold.getByTestId('account-year-loading')).toBeVisible();
+              const top = () => button.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+              const { height } = (await button.boundingBox())!;
+              const before = await top();
+              answer();
+              await expect(cold.getByTestId('account-year')).toBeVisible();
+              const after = await top();
+              if (Math.abs(before - after) > (text === '100%' ? 1 : height / 2))
+                moved.push(`${i ? 'debt' : 'plain'}, ${width}, ${text}: ${before} → ${after}`);
+            },
+          ),
+        ),
+      ),
+    );
+  expect(moved).toEqual([]);
 });

@@ -38,6 +38,8 @@ export class ConflictError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** What the screen needs besides the code to say what is in the way. */
+    readonly details: Pick<ErrorDto, 'usage'> = {},
   ) {
     super(message);
   }
@@ -51,7 +53,7 @@ export function toHttpError(e: AppError): {
   body: ErrorDto;
 } {
   if (e instanceof ConflictError)
-    return { status: 409, body: { code: e.code, message: e.message } };
+    return { status: 409, body: { code: e.code, message: e.message, ...e.details } };
   if (e instanceof NotFoundError)
     return { status: 404, body: { code: e.code, message: e.message } };
   if (e instanceof UnauthorizedError)
