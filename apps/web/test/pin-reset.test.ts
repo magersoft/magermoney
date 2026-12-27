@@ -645,10 +645,10 @@ it.each(['expired', 'rejected'])('the old PIN ends the story of a reset that %s'
 });
 
 /** The session as the SDK keeps it on the device. */
-function savedSession(expiresAt: number) {
-  const claims = { sub: owner, session_id: 'before', exp: expiresAt };
+function savedSession(expiresAt: number, who = owner, sessionId = 'before') {
+  const claims = { sub: who, session_id: sessionId, exp: expiresAt };
   const row = JSON.stringify({
-    user: { id: owner },
+    user: { id: who },
     refresh_token: 'fixture',
     expires_at: expiresAt,
     access_token: ['x', btoa(JSON.stringify(claims)), 'x'].join('.'),
@@ -823,3 +823,13 @@ it.each([
     expect(sleeper.privacy.masked.value).toBe(true);
   },
 );
+
+it('a tab that missed a change of person does not end the session of the next one', async () => {
+  const { here, row, rows } = await locked();
+  savedSession(Math.floor(Date.now() / 1000) + 3600, 'other', 'theirs');
+  expect(await here.reset.start()).toEqual(err('stale'));
+  expect(here.provider.signOut).not.toHaveBeenCalled();
+  expect(here.auth.identity).toEqual({ owner: 'other', sessionId: 'theirs' });
+  expect(rows.get('pin-reset')).toBeUndefined();
+  expect(row().binding).not.toBeNull();
+});
