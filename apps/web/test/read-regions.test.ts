@@ -4,7 +4,11 @@ import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
-import { QueryClient } from '@tanstack/vue-query';
+import { effectScope } from 'vue';
+import { bindCacheToSession } from '../src/app/session-cache.js';
+import { persistOptions } from '../src/app/query.js';
+import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
+import { dehydrate, hydrate, QueryClient } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, it } from 'vitest';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
@@ -108,6 +112,67 @@ for (const [label, screen, route, target, key] of matrix) {
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
+    }
+  });
+}
+
+// Same wire format as IndexedDB. No service worker, even on the first read.
+for (const [label, screen, route] of [
+  ...matrix,
+  ['home', DashboardPage, '/'],
+  ['account detail', AccountDetailPage, '/accounts/' + id],
+  ['source detail', IncomeSourcePage, '/plan/income/' + sourceDto.id],
+] as const) {
+  it(label + ' reopens offline after a failed refresh with only the saved queries', async () => {
+    const scope = effectScope();
+    const qc = client();
+    const restored = client();
+    const claim = (cache: QueryClient) =>
+      scope.run(() => bindCacheToSession(cache, () => id, Promise.resolve()));
+    await claim(qc);
+    let fail = false;
+    const first = await mountAt(
+      screen,
+      route,
+      (path) => (fail ? Promise.resolve(json({}, 500)) : data(path)),
+      {},
+      true,
+      qc,
+    );
+    try {
+      await flushPromises();
+      expect(first.wrapper.text().includes(name)).toBe(true);
+      fail = true;
+      await qc.refetchQueries({ type: 'active' });
+      expect(
+        qc
+          .getQueryCache()
+          .findAll({ type: 'active', stale: true })
+          .some((q) => q.state.status === 'error'),
+      ).toBe(true);
+      const saved = dehydrate(qc, persistOptions(qc).dehydrateOptions);
+      hydrate(restored, JSON.parse(JSON.stringify(saved)));
+      await claim(restored);
+    } finally {
+      first.wrapper.unmount();
+      scope.stop();
+    }
+    const next = await mountAt(
+      screen,
+      route,
+      async () => {
+        throw new TypeError('offline');
+      },
+      {},
+      true,
+      restored,
+    );
+    try {
+      await flushPromises();
+      expect(next.wrapper.text().includes(name)).toBe(true);
+      expect(next.wrapper.find('[role="alert"]').exists()).toBe(false);
+    } finally {
+      next.wrapper.unmount();
     }
   });
 }

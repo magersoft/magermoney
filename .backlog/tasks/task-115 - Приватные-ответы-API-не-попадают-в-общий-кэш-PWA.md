@@ -1,7 +1,7 @@
 ---
 id: TASK-115
 title: Приватные ответы API не попадают в общий кэш PWA
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T12:29:44Z'
 labels:
