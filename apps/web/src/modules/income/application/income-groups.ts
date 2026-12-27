@@ -1,6 +1,7 @@
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import {
   Money,
+  isActiveOn,
   netMonthly,
   type CurrencyRegistry,
   type IncomeSource,
@@ -33,6 +34,8 @@ export interface IncomeGroups {
   groups: IncomeGroup[];
   /** Net monthly income of every current source, in the display currency. */
   net: Money;
+  /** Not started yet, the nearest first. In no total. */
+  later: IncomeRowModel[];
   ended: IncomeSource[];
   unconvertible: IncomeSource[];
 }
@@ -53,10 +56,8 @@ export function groupIncome(
   if (!table || currency.isErr()) return undefined;
   const zero = Money.zero(currency.value);
   const all = dtos.map((d) => toIncomeSource(d, registry));
-  /* A source that starts next month is already part of the plan — the reading
-   * the Expenses and Budgets segments give something that has not begun yet.
-   * "Ended" is the only thing that takes a row out of the list. */
-  const current = all.filter((s) => s.activeTo === null || s.activeTo >= today);
+  /* Today's, by the rule of every plan figure (CONTEXT.md, Active period). */
+  const current = all.filter((s) => isActiveOn(s, today));
   const unconvertible: IncomeSource[] = [];
   let net = zero;
 
@@ -86,6 +87,10 @@ export function groupIncome(
   return {
     groups,
     net,
+    later: all
+      .filter((s) => s.activeFrom > today)
+      .sort((a, b) => a.activeFrom.localeCompare(b.activeFrom) || byPrimaryThenName(a, b))
+      .map((source) => ({ source, net: netMonthly(source) })),
     ended: all.filter((s) => s.activeTo !== null && s.activeTo < today).sort(byPrimaryThenName),
     unconvertible,
   };

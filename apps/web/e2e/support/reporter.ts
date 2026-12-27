@@ -7,6 +7,7 @@ import type {
   TestStep,
 } from '@playwright/test/reporter';
 import { requiredScenarios } from './required-scenarios';
+import { stepTimes } from './step-times';
 
 const e2eDir = join(import.meta.dirname, '..');
 
@@ -38,6 +39,7 @@ export default class LocalReporter implements Reporter {
 
     if (result.status !== 'passed' || result.retry !== 0 || test.expectedStatus !== 'passed') {
       this.invalid = true;
+      for (const line of stepTimes(result.startTime, result.steps)) console.log(line);
       return;
     }
     this.passed.add(JSON.stringify([project, relative(e2eDir, test.location.file), test.title]));

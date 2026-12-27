@@ -54,9 +54,11 @@ const props = withDefaults(
       data-slot="row-group-header"
       class="flex flex-wrap items-baseline justify-between gap-x-3 px-2"
     >
-      <span class="text-muted-foreground max-w-full truncate text-sm font-medium">{{
-        props.title
-      }}</span>
+      <span
+        data-slot="row-group-title"
+        class="text-muted-foreground max-w-full text-sm font-medium break-words hyphens-auto"
+        >{{ props.title }}</span
+      >
       <span
         v-if="props.amount && props.code"
         data-slot="row-group-subtotal"

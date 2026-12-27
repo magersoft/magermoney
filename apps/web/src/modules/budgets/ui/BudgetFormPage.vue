@@ -1,15 +1,10 @@
 <script setup lang="ts">
 /**
- * The route behind both ways of writing a budget.
- *
- * A new one goes through the wizard (reference slide 16), because picking the
- * categories and giving each a ceiling is the heavy part and a wizard is what
- * makes it one thing at a time. An existing one is a single budget with a name
- * and a limit, so it stays the plain form it always was — five steps to change
- * one number would be a ceremony, not a help.
- *
- * Leaving a half-filled wizard asks first, by the same `LeaveGuard` that is in
- * every form.
+ * A budget as an entity of the plan: `/plan/budgets/new` and
+ * `/plan/budgets/:id/edit`. A budget is one category with a ceiling
+ * (CONTEXT.md), so a new one asks for these two; the currency and the first day
+ * are filled in and can be changed. It has no screen of its own, so saving,
+ * ending and deleting all lead back to the Plan.
  */
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -23,7 +18,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  askUnfinished,
   Button,
   FieldPair,
   InputRow,
@@ -32,25 +26,30 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency } from '@/modules/rates';
+import { todayIso, useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import {
   EntityForm,
   FormSection,
-  LeaveGuard,
   periodRefused,
   useDraft,
   useEdited,
   useFormCheck,
 } from '@/shared/forms';
-import { useDeleteBudget, useUpdateBudget } from '../application/use-budget-mutations';
+import {
+  useCreateBudget,
+  useDeleteBudget,
+  useUpdateBudget,
+} from '../application/use-budget-mutations';
 import { BUDGETS_KEY, useBudgets } from '../application/use-budgets';
-import BudgetWizard from './BudgetWizard.vue';
+import { BUDGET_PALETTE, isCategory } from '../domain/palette';
+import CategorySuggestions from './CategorySuggestions.vue';
 
 const { t, locale } = useI18n();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const { dtos } = useBudgets();
+const { create, isPending: creating } = useCreateBudget();
 const { update, isPending: updating } = useUpdateBudget();
 const { remove, isPending: removing } = useDeleteBudget();
 
@@ -65,18 +64,11 @@ const confirmDelete = ref(false);
 /** Deleted from here: the screen is on its way out and does not say «not found» first. */
 const deleted = ref(false);
 
-/* The wizard says when it is carrying something; until it does, leaving is free. */
-const dirty = ref(false);
-const sending = ref(false);
-const page = useTemplateRef<HTMLElement>('page');
-/** Set while the wizard's own «done» is navigating, so its exit is not questioned. */
-const finished = ref(false);
-
 const draft = useDraft(
   {
     name: '',
     monthlyLimit: '',
-    currency: 'EUR',
+    currency: '',
     activeFrom: todayIso() as string,
     activeTo: '',
   },
@@ -93,6 +85,14 @@ draft.fillFrom(
     activeTo: b.activeTo ?? '',
   }),
 );
+useNewRecordCurrency({
+  taken: () => editingId.value !== null || (form.currency !== '' && draft.touched('currency')),
+  put: (code) => draft.put({ currency: code }),
+});
+
+const suggested = computed(() =>
+  BUDGET_PALETTE.map((c) => ({ ...c, name: t(`budgets.palette.${c.key}`) })),
+);
 
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -104,6 +104,7 @@ const { errors, check } = useFormCheck({
       ? undefined
       : t('budgets.form.limitRequired');
   },
+  currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
   activeFrom: () => {
     if (invalid.activeFrom) return t('form.dateUnfinished');
     return form.activeFrom === '' ? t('form.dateRequired') : undefined;
@@ -117,49 +118,52 @@ const { errors, check } = useFormCheck({
 });
 const back = () => draft.leave({ name: 'plan', query: { tab: 'budgets' } });
 
-/** A date half written is known only to its control, so the fields are asked first. */
-function wizardLeft(): boolean {
-  askUnfinished(page.value);
-  return dirty.value && !finished.value;
-}
-async function wizardDone() {
-  finished.value = true;
-  await back();
-}
-
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
 const screen = useTemplateRef('screen');
 /* Only a save turns the button; anything under way holds them all. */
 const saving = ref(false);
-const busy = computed(() => updating.value || removing.value);
-async function run(action: () => Promise<unknown>) {
+const busy = computed(() => saving.value || creating.value || updating.value || removing.value);
+/** Whether it went through, and the person is on the way out of here. */
+async function run(action: () => Promise<unknown>): Promise<boolean> {
   failure.value = undefined;
   try {
     await action();
     await back();
+    return true;
   } catch (e) {
     if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
     else failure.value = e;
+    return false;
   }
 }
 async function submit() {
   if (busy.value || !check()) return;
   saving.value = true;
-  await run(() =>
-    draft.sendTouched(
-      {
-        name: form.name.trim(),
-        monthlyLimit: form.monthlyLimit,
-        currency: form.currency,
-        activeFrom: form.activeFrom,
-        activeTo: form.activeTo || null,
-      },
-      (touched) => update(editingId.value!, touched),
-    ),
+  const input = {
+    name: form.name.trim(),
+    monthlyLimit: form.monthlyLimit,
+    currency: form.currency,
+    activeFrom: form.activeFrom,
+    activeTo: form.activeTo || null,
+  };
+  const id = editingId.value;
+  /* Held until the form is gone: a press on the way out would write a second budget. */
+  saving.value = await run(() =>
+    id !== null
+      ? draft.sendTouched(input, (touched) => update(id, touched))
+      : draft.send(() =>
+          create({
+            ...input,
+            icon: suggested.value.find((c) => isCategory(c, form.name))?.emoji ?? null,
+          }),
+        ),
   );
-  saving.value = false;
 }
+/** What has not started has no day of its own to end on: it is moved or deleted. */
+const canEnd = computed(
+  () => !!existing.value && !existing.value.activeTo && existing.value.activeFrom <= todayIso(),
+);
 function endToday() {
   if (!revealFirst()) return;
   void run(() => update(editingId.value!, { activeTo: todayIso() }));
@@ -178,140 +182,125 @@ function del() {
 </script>
 
 <template>
-  <!-- One root: the page is a wizard with its leave question beside it, or a form. -->
-  <div ref="page" class="contents">
-    <BudgetWizard
-      v-if="editingId === null"
-      @done="wizardDone"
-      @cancel="back"
-      @update:dirty="dirty = $event"
-      @update:sending="sending = $event"
-    />
-
-    <EntityForm
-      v-else
-      ref="screen"
-      :title="t('budgets.form.editTitle')"
-      :submit-label="t('budgets.form.save')"
-      :draft="draft"
-      :busy="saving"
-      :error="failure ? t(errorKeyFor(failure, 'budgets.form.saveFailed')) : undefined"
-      :state="deleted ? 'ready' : state"
-      :retrying="retrying"
-      :problem="t('budgets.error.title')"
-      :missing="t('budgets.form.notFound')"
-      data-testid="budget-form"
-      @submit="submit"
-      @retry="retry"
-    >
-      <FormSection>
-        <InputRow
-          v-model="form.name"
-          :label="t('budgets.form.name')"
+  <EntityForm
+    ref="screen"
+    :title="editingId ? t('budgets.form.editTitle') : t('budgets.form.createTitle')"
+    :submit-label="editingId ? t('budgets.form.save') : t('budgets.form.create')"
+    :draft="draft"
+    :busy="saving"
+    :error="failure ? t(errorKeyFor(failure, 'budgets.form.saveFailed')) : undefined"
+    :state="deleted ? 'ready' : state"
+    :retrying="retrying"
+    :problem="t('budgets.error.title')"
+    :missing="t('budgets.form.notFound')"
+    data-testid="budget-form"
+    @submit="submit"
+    @retry="retry"
+  >
+    <FormSection>
+      <InputRow
+        v-model="form.name"
+        :label="t('budgets.form.name')"
+        required
+        maxlength="60"
+        :placeholder="editingId ? undefined : t('budgets.form.nameHint')"
+        :error="errors.name"
+        data-testid="budget-name"
+      />
+      <CategorySuggestions v-if="!editingId" v-model="form.name" :categories="suggested" />
+      <FieldPair>
+        <MoneyRow
+          v-model="form.monthlyLimit"
+          :label="t('budgets.form.limit')"
           required
-          maxlength="60"
-          :error="errors.name"
-          data-testid="budget-name"
+          :currency="form.currency"
+          :scale="scale"
+          :locale="amountLocale"
+          :invalid-text="t('money.checkAmount', { scale })"
+          :error="errors.limit"
+          data-testid="budget-limit"
+          @invalid-change="invalid.monthlyLimit = $event"
         />
-        <FieldPair>
-          <MoneyRow
-            v-model="form.monthlyLimit"
-            :label="t('budgets.form.limit')"
-            required
-            :currency="form.currency"
-            :scale="scale"
-            :locale="amountLocale"
-            :invalid-text="t('money.checkAmount', { scale })"
-            :error="errors.limit"
-            data-testid="budget-limit"
-            @invalid-change="invalid.monthlyLimit = $event"
-          />
-          <AppCurrencySelect
-            v-model="form.currency"
-            variant="pair"
-            :label="t('budgets.form.currency')"
-            :frequent="reportingCurrencies"
-            data-testid="budget-currency"
-          />
-        </FieldPair>
-        <InputRow
-          v-model="form.activeFrom"
-          :label="t('budgets.form.activeFrom')"
-          required
-          type="date"
-          :invalid-text="t('form.dateUnfinished')"
-          :error="errors.activeFrom"
-          data-testid="budget-active-from"
-          @invalid-change="invalid.activeFrom = $event"
+        <AppCurrencySelect
+          variant="pair"
+          :model-value="form.currency"
+          :label="t('budgets.form.currency')"
+          :frequent="reportingCurrencies"
+          :error="errors.currency"
+          data-testid="budget-currency"
+          @pick="form.currency = $event"
         />
-        <InputRow
-          v-model="form.activeTo"
-          :label="t('budgets.form.activeTo')"
-          :optional="t('form.optional')"
-          type="date"
-          :min="form.activeFrom"
-          :invalid-text="t('form.dateUnfinished')"
-          :error="errors.activeTo"
-          data-testid="budget-active-to"
-          @invalid-change="invalid.activeTo = $event"
-        />
-      </FormSection>
+      </FieldPair>
+      <InputRow
+        v-model="form.activeFrom"
+        :label="t('budgets.form.activeFrom')"
+        required
+        type="date"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.activeFrom"
+        data-testid="budget-active-from"
+        @invalid-change="invalid.activeFrom = $event"
+      />
+      <InputRow
+        v-model="form.activeTo"
+        :label="t('budgets.form.activeTo')"
+        :optional="t('form.optional')"
+        type="date"
+        :min="form.activeFrom"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.activeTo"
+        data-testid="budget-active-to"
+        @invalid-change="invalid.activeTo = $event"
+      />
+    </FormSection>
 
-      <template #after>
-        <Button
-          v-if="!existing?.activeTo"
-          type="button"
-          variant="outline"
-          class="min-h-11 w-full"
-          :disabled="busy"
-          data-testid="budget-end"
-          @click="endToday"
+    <template v-if="editingId" #after>
+      <Button
+        v-if="canEnd"
+        type="button"
+        variant="outline"
+        class="min-h-11 w-full"
+        :disabled="busy"
+        data-testid="budget-end"
+        @click="endToday"
+      >
+        {{ t('budgets.form.endToday') }}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        class="text-destructive min-h-11 w-full"
+        :disabled="busy"
+        data-testid="budget-delete"
+        @click="confirmDelete = revealFirst()"
+      >
+        {{ t('budgets.form.delete') }}
+      </Button>
+      <AlertDialog v-model:open="confirmDelete">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{{ t('budgets.form.deleteTitle') }}</AlertDialogTitle>
+            <AlertDialogDescription>{{ t('budgets.form.deleteBody') }}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{{ t('budgets.form.cancel') }}</AlertDialogCancel>
+            <AlertDialogAction data-testid="budget-delete-confirm" @click="del">
+              {{ t('budgets.form.delete') }}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </template>
+
+    <template #missing>
+      <Button as-child variant="outline" class="min-h-11 self-start">
+        <RouterLink
+          :to="{ path: '/plan', query: { tab: 'budgets' } }"
+          data-testid="budget-back-link"
         >
-          {{ t('budgets.form.endToday') }}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          class="text-destructive min-h-11 w-full"
-          :disabled="busy"
-          data-testid="budget-delete"
-          @click="confirmDelete = revealFirst()"
-        >
-          {{ t('budgets.form.delete') }}
-        </Button>
-        <AlertDialog v-model:open="confirmDelete">
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{{ t('budgets.form.deleteTitle') }}</AlertDialogTitle>
-              <AlertDialogDescription>{{ t('budgets.form.deleteBody') }}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{{ t('budgets.form.cancel') }}</AlertDialogCancel>
-              <AlertDialogAction data-testid="budget-delete-confirm" @click="del">
-                {{ t('budgets.form.delete') }}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </template>
-
-      <template #missing>
-        <Button as-child variant="outline" class="min-h-11 self-start">
-          <RouterLink
-            :to="{ path: '/plan', query: { tab: 'budgets' } }"
-            data-testid="budget-back-link"
-          >
-            {{ t('budgets.title') }}
-          </RouterLink>
-        </Button>
-      </template>
-    </EntityForm>
-
-    <LeaveGuard
-      v-if="editingId === null"
-      :when="wizardLeft"
-      :sending="() => sending"
-      @away="draft.away"
-    />
-  </div>
+          {{ t('budgets.title') }}
+        </RouterLink>
+      </Button>
+    </template>
+  </EntityForm>
 </template>

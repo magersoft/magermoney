@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
- * A new regular expense, written in passing from the «+»: the amount first and
- * largest, the kind of operation as a segment under it, and everything else as
- * rows. The same expense as an entity of the plan, new or being changed, is a
+ * A new regular expense, written in passing from the «+». It says that it is a
+ * regular one in its name, on its button and in a line that sends a one-off
+ * purchase where it belongs: the app keeps no spends (ADR 0019), and somebody
+ * who came to write down a dinner must see it before saving, not in next
+ * month's plan (Q-2). The same expense as an entity of the plan, new or being changed, is a
  * screen — `ExpenseFormPage` — and both write it through `useExpenseForm`.
  */
 import { useI18n } from 'vue-i18n';
@@ -39,7 +41,7 @@ const { t } = useI18n();
 const { toast } = useToast();
 const online = useOnline();
 const expense = useExpenseForm();
-const { form, errors, scale, amountLocale, busy } = expense;
+const { form, invalid, errors, scale, amountLocale, busy } = expense;
 
 async function submit() {
   if (!expense.check()) return;
@@ -56,24 +58,27 @@ async function submit() {
 <template>
   <QuickActionSheet
     :open="props.open"
-    :title="t('expenses.form.createTitle')"
+    :title="t('expenses.form.quickTitle')"
+    :description="t('expenses.form.quickLead')"
     :amount="form.amount"
     :amount-label="t('expenses.form.amount')"
     :amount-error="errors.amount ?? errors.currency"
+    :amount-invalid-text="t('money.checkAmount', { scale })"
     :code="form.currency"
     :scale="scale"
     :locale="amountLocale"
     :types="props.types"
     :type="props.type"
     :type-label="t('quick.type')"
-    :confirm-label="t('expenses.form.create')"
+    :confirm-label="t('expenses.form.quickCreate')"
     :close-label="t('expenses.form.cancel')"
-    :confirm-disabled="busy"
+    :busy="busy"
     :held-by="online ? undefined : t('form.offline')"
     data-testid="expense-form"
     @update:open="emit('update:open', $event)"
     @update:amount="form.amount = $event"
     @update:type="emit('update:type', $event)"
+    @amount-invalid-change="invalid.amount = $event"
     @confirm="submit"
   >
     <template #currency>
@@ -92,6 +97,7 @@ async function submit() {
         v-model="form.name"
         :label="t('expenses.form.name')"
         required
+        :placeholder="t('expenses.form.nameExample')"
         :error="errors.name"
         maxlength="80"
         data-testid="expense-name"

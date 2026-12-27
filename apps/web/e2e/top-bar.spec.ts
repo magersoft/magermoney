@@ -225,6 +225,8 @@ async function openCold(
     });
     await cold.goto(new URL(at.path, page.url()).href);
     await cold.evaluate((size) => (document.documentElement.style.fontSize = size), at.text);
+    /* A font that comes later breaks the lines anew, and that move is not what is measured. */
+    await cold.evaluate(() => document.fonts.ready);
     await run(cold, answer);
   } finally {
     await context.close();

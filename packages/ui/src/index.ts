@@ -170,6 +170,7 @@ export type { DeltaTone } from './components/stat-tile/delta';
  */
 export { default as FormField } from './components/field-row/FormField.vue';
 export type { FieldControl } from './components/field-row/shell';
+export { default as FieldNote } from './components/field-row/FieldNote.vue';
 export { default as FieldRow } from './components/field-row/FieldRow.vue';
 export { default as InputRow } from './components/field-row/InputRow.vue';
 export { default as NoteRow } from './components/field-row/NoteRow.vue';
@@ -187,6 +188,7 @@ export { default as FieldPair } from './components/field-row/FieldPair.vue';
  */
 export { default as QuickAmountGrid } from './components/quick-action/QuickAmountGrid.vue';
 export { default as QuickActionSheet } from './components/quick-action/QuickActionSheet.vue';
+export { provideSheetSwitch, useSheetStart } from './components/quick-action/sheet-switch';
 
 /*
  * The two most repeated rows in the app, and the card that groups them. Every

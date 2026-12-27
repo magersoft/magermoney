@@ -9,6 +9,7 @@ import {
   balancesKey,
   DELETE_BALANCE_KEY,
   EDIT_BALANCE_KEY,
+  RECORD_BALANCE_KEY,
   registerAccountMutations,
 } from '../src/modules/accounts/offline.js';
 import {
@@ -112,6 +113,63 @@ const accounts = (qc: QueryClient) =>
     (qc.getQueryData<AccountDto[]>(ACCOUNTS_KEY) ?? []).map((a) => [a.id, a.balance]),
   );
 const ids = (list: { id: string }[] | undefined) => (list ?? []).map((r) => r.id);
+
+/** The day the owner last wrote the balance down, which the «+» lists the accounts by. */
+describe('the day a balance was written down', () => {
+  const NOTED = '2026-09-01T00:00:00.000Z';
+  const MOVED = '2026-09-11T00:00:00.000Z';
+  const day = (qc: QueryClient) => {
+    const a = qc.getQueryData<AccountDto[]>(ACCOUNTS_KEY)?.[0];
+    return [a?.balanceRecordedAt, a?.balanceDeclaredAt];
+  };
+  const start = (over: object) => {
+    const at = setUp(registerAccountMutations);
+    at.qc.setQueryData(ACCOUNTS_KEY, [
+      acc(A, 'USD', { balanceRecordedAt: MOVED, balanceDeclaredAt: NOTED, ...over }),
+    ]);
+    return at;
+  };
+
+  it('is the day of a new balance at once', async () => {
+    const { qc, run } = start({});
+    const recordedAt = '2026-09-12T00:00:00.000Z';
+    void run(RECORD_BALANCE_KEY, {
+      ownerId: OWNER,
+      id: A,
+      input: { amount: '5', recordedAt },
+      idempotencyKey: KEY,
+    });
+    await tick();
+    expect(day(qc)).toEqual([recordedAt, recordedAt]);
+  });
+
+  it('goes along with a corrected date', async () => {
+    const { qc, run } = start({ balanceDeclaredAt: MOVED });
+    qc.setQueryData(balancesKey(A), journal);
+    const recordedAt = '2026-09-10T00:00:00.000Z';
+    void run(EDIT_BALANCE_KEY, {
+      ownerId: OWNER,
+      accountId: A,
+      entryId: NEWEST,
+      input: { recordedAt },
+    });
+    await tick();
+    expect(day(qc)).toEqual([recordedAt, recordedAt]);
+  });
+
+  it('falls back past a transfer to the balance written before it', async () => {
+    const { qc, run } = start({ balanceDeclaredAt: MOVED });
+    const between = '2026-09-05T00:00:00.000Z';
+    qc.setQueryData(balancesKey(A), [
+      journal[0]!,
+      { ...entry(TRANSFER_ID, '110', between), origin: 'transfer', transferId: TRANSFER_ID },
+      journal[1]!,
+    ]);
+    void run(DELETE_BALANCE_KEY, { ownerId: OWNER, accountId: A, entryId: NEWEST });
+    await tick();
+    expect(day(qc)).toEqual([between, NOTED]);
+  });
+});
 
 describe('a receipt recorded offline', () => {
   it('shows under the pending id of its create, so an edit queued behind it can name it', async () => {
