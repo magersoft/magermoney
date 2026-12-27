@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi';
-import { ACCOUNT_COLORWAYS, ACCOUNT_KINDS, CARD_TYPES } from '@magermoney/domain';
+import { ACCOUNT_COLORWAYS, ACCOUNT_KINDS, CARD_TYPES, holdsCardNumber } from '@magermoney/domain';
 import { CurrencyCodeSchema, DecimalString, IsoDateSchema } from './common.js';
 
 export const AccountKindSchema = z.enum(ACCOUNT_KINDS);
@@ -41,12 +41,15 @@ const cardFieldsOnlyOnCards = (
 ) => v.kind === 'card' || CARD_FIELDS.every((f) => v[f] === undefined || v[f] === null);
 const CARD_MESSAGE = { message: 'card fields require kind=card', path: ['kind'] };
 
-/** A whole card number has twelve digits or more, however it is spaced. */
+/** The most a card's network or tier may be; its form stops at the same length. */
+export const CARD_TEXT_MAX = 40;
+/** The code a whole card number is refused with, so its field can say why. */
+export const FULL_CARD_NUMBER = 'full_card_number';
 const cardText = z
   .string()
   .trim()
-  .max(40)
-  .refine((v) => v.replace(/\D/g, '').length < 12, { message: 'no full card numbers' })
+  .max(CARD_TEXT_MAX)
+  .refine((v) => !holdsCardNumber(v), { message: FULL_CARD_NUMBER })
   .nullable()
   .optional();
 

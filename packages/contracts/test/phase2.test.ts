@@ -84,6 +84,7 @@ describe('a card in an account', () => {
 
   it('takes a network and a tier with a year in them', () => {
     expect(card({ cardNetwork: 'Visa', cardTier: 'Platinum 2026' })).toBe(true);
+    expect(card({ cardNetwork: 'Visa Gold 2024 v12' })).toBe(true);
     expect(card({ cardNetwork: null, cardTier: null })).toBe(true);
   });
 });
