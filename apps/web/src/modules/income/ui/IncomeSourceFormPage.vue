@@ -116,10 +116,9 @@ const { errors, check } = useFormCheck({
   },
 });
 
-/** Not worked out from what is not an amount, nor while amounts are hidden. */
+/** Not worked out from what is not an amount; `netText` never asks for it while amounts are hidden. */
 const net = computed(() => {
-  if (amountsHidden() || form.grossAmount === '' || Object.values(invalid).includes(true))
-    return null;
+  if (form.grossAmount === '' || Object.values(invalid).includes(true)) return null;
   const currency = registry.value
     .get(form.currency)
     .unwrapOr({ code: form.currency, kind: 'fiat' as const, scale: scale.value });

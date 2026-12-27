@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { defineComponent, h, ref } from 'vue';
 import InputRow from '../src/components/field-row/InputRow.vue';
 import { askUnfinished } from '../src/index.js';
 import { finishWriting, halfWrite } from './support/half-written.js';
@@ -41,6 +42,26 @@ describe('InputRow', () => {
 });
 
 /* An unfinished date reads as an empty one; saved as such, it would erase the date that was there. */
+describe('InputRow whose screen keeps less than was typed', () => {
+  it('shows what was kept, even when that is what was there before', async () => {
+    const kept = ref('');
+    const w = mount(
+      defineComponent(
+        () => () =>
+          h(InputRow, {
+            label: 'Digits',
+            modelValue: kept.value,
+            'onUpdate:modelValue': (text: string) => (kept.value = text.replace(/\D/g, '')),
+          }),
+      ),
+    );
+    for (const typed of ['1234', '1234a']) {
+      await w.get('input').setValue(typed);
+      expect(w.get('input').element.value).toBe('1234');
+    }
+  });
+});
+
 describe('InputRow with a date left half written', () => {
   const mountDate = (props: Record<string, unknown> = {}) => {
     const w = mount(InputRow, {

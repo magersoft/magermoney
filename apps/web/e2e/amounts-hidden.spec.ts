@@ -539,7 +539,7 @@ test('hiding in one window hides the other, whose reveal and draft are its own',
   const amount = other.locator('[data-slot="quick-action-amount"] input');
   await expect(field).toBeVisible();
   await expect(amount).toHaveCount(0);
-  await expect(other.getByTestId('balance-note')).toHaveCount(0);
+  await expect(other.getByTestId('balance-note').locator('input')).toHaveCount(0);
   const reveal = other.getByTestId('reveal-amounts').getByRole('button', { name: 'Показать' });
   await field.click();
   await reveal.click();
