@@ -84,9 +84,12 @@ export const screen = () =>
     .map((field) => (field as HTMLInputElement).value)
     .join('|');
 
-/* `fadeUp`, and what an open sheet and the shade under it add to theirs. */
+/*
+ * `fadeUp`, and what an open sheet and the shade under it add to theirs. The
+ * height a sheet was given stays in the comparison.
+ */
 const ARRIVING = [
-  / style="(pointer-events: auto; )?opacity: [\d.e-]+; transform: (translateY\([\d.e-]+px\)|none);( pointer-events: auto;)?"/g,
+  / style="(pointer-events: auto; )?opacity: [\d.e-]+; transform: (translateY\([\d.e-]+px\)|none);(?<room> --sheet-under: \d+px; --sheet-room: [\w.]+;)?( pointer-events: auto;)?"/g,
   / style="pointer-events: auto; opacity: [\d.e-]+;"/g,
 ];
 /* `fade` alone: what a sheet swaps inside itself comes in with it. */
@@ -95,7 +98,7 @@ function comparable(html: string) {
   if (!vi.getMockedSystemTime())
     throw new Error('Pages are compared under a stopped clock: call stillClock() first');
   return ARRIVING.reduce(
-    (left, style) => left.replace(style, ''),
+    (left, style) => left.replace(style, (...found) => found.at(-1)?.room ?? ''),
     html.replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id'),
   );
 }

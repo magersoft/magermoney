@@ -245,7 +245,7 @@ for (const [width, height, keys] of [
       for (let step = 0; step < 60; step++) {
         const at = await page.evaluate(async () => {
           const active = document.activeElement as HTMLElement;
-          const what = active.closest('[data-testid]')?.getAttribute('data-testid');
+          const what = active.closest('[data-testid]')?.getAttribute('data-testid') ?? undefined;
           const sheet = active.closest('[data-slot="quick-action-sheet"]')!;
           const footer = sheet.querySelector('[data-slot="quick-action-footer"]')!;
           const body = sheet.querySelector('[data-slot="quick-action-body"]')!;
