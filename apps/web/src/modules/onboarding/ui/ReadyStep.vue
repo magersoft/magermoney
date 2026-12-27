@@ -54,7 +54,7 @@ const some = computed(() => saved.value.length > 0);
       data-testid="first-run-summary"
     >
       <div v-for="line in lines" :key="line.key" class="flex flex-wrap gap-x-4">
-        <dt class="w-28 shrink-0 text-sm leading-6 text-muted-foreground">
+        <dt class="w-24 shrink-0 text-sm leading-6 text-muted-foreground">
           {{ t(`firstRun.ready.${line.key}`) }}
         </dt>
         <dd class="min-w-0 flex-[1_1_10rem] text-base leading-6 wrap-anywhere">

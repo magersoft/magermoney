@@ -30,7 +30,7 @@ const free = computed(() => held.value.filter((a) => a.goalId === null).map((a) 
       {{ t('firstRun.goal.noAccounts') }}
       <RouterLink
         :to="pathOf('accounts')"
-        class="inline-flex min-h-11 items-center font-medium text-accent-foreground underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        class="-my-3 inline-block py-3 font-medium text-accent-foreground underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
       >
         {{ t('firstRun.goal.addAccount') }}
       </RouterLink>

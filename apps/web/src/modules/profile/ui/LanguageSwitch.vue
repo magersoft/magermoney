@@ -30,10 +30,12 @@ async function choose(next: string): Promise<void> {
 </script>
 
 <template>
+  <!-- Each side as wide as its word, and the larger the text the less room beside it: both still fit a small phone at twice the size. -->
   <SegmentedControl
     :model-value="locale"
     :options="options"
     :aria-label="t('settings.language.label')"
+    class="max-w-full [&>button]:flex-auto [&>button]:px-[clamp(5px,calc(24px-0.8rem),11px)]"
     data-testid="language-switch"
     @update:model-value="choose"
   />

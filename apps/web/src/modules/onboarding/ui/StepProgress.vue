@@ -30,7 +30,7 @@ const at = computed(() => STEPS.indexOf(step));
       <span
         v-for="n in QUESTIONS"
         :key="n"
-        class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-sunken"
+        class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted-foreground/25"
       >
         <span
           class="block h-full origin-left rounded-full bg-primary transition-transform duration-base ease-out-quart motion-reduce:transition-none"

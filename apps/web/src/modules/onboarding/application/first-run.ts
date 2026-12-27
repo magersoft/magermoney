@@ -33,6 +33,8 @@ export interface FirstRun {
   unconfirmed: Readonly<Ref<boolean>>;
   /** Ends it, whichever step it is on, and goes home once the server has said so. Says whether it did. */
   finish: () => Promise<boolean>;
+  /** Whether this is not the total the picture was last drawn with in this run. */
+  isNew: (total: string) => boolean;
   /** Goes home without the end being written down. */
   leave: () => void;
 }
@@ -79,6 +81,8 @@ export function provideFirstRun(): FirstRun {
   /** Once a run has been left, nothing opens by itself in this app again. */
   let over = false;
   let gone = false;
+  /** The total the picture last stood at. Only compared, never shown. */
+  let drawn: string | undefined;
 
   const unsent = () => {
     const owner = ownerId();
@@ -129,6 +133,7 @@ export function provideFirstRun(): FirstRun {
         if (run.value) over = true;
         run.value = null;
         unconfirmed.value = false;
+        drawn = undefined;
       } else if (path === START) {
         run.value = 'active';
         void router.replace(firstPath);
@@ -226,6 +231,11 @@ export function provideFirstRun(): FirstRun {
     unconfirmed: readonly(unconfirmed),
     finish,
     leave,
+    isNew: (total) => {
+      const changed = drawn !== total;
+      drawn = total;
+      return changed;
+    },
   };
   provide(KEY, firstRun);
   return firstRun;

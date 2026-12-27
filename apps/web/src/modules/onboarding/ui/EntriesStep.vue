@@ -3,6 +3,7 @@
  * A question answered with records: what is there already, each with the way to
  * change it, and the way to add one. While there is nothing the main button
  * adds; as soon as there is something it goes on, and adding stands above it.
+ * The line that says what the answer is for goes with the first answer.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -31,7 +32,12 @@ const { step, entries, queryKey } = defineProps<{
   /** The list `entries` come from: whether it is there, on its way or not coming. */
   queryKey: QueryKey;
 }>();
-defineSlots<{ default?: () => unknown; picture?: () => unknown }>();
+defineSlots<{
+  default?: () => unknown;
+  picture?: () => unknown;
+  /** What the module draws beside the name, the same as in its own list. */
+  mark?: (props: { id: string }) => unknown;
+}>();
 
 const { t, locale } = useI18n();
 const { state, retry, retrying } = useReadRegion({ keys: () => [queryKey] });
@@ -40,7 +46,7 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
 </script>
 
 <template>
-  <StepQuestion :title="words('title')" :hint="words('hint')">
+  <StepQuestion :title="words('title')" :hint="some ? undefined : words('hint')">
     <ReadProblem
       v-if="hasReadProblem(state)"
       :state="state"
@@ -58,6 +64,7 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
             :data-testid="`entry-${entry.id}`"
             class="flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-ring"
           >
+            <slot :id="entry.id" name="mark" />
             <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
               <span class="min-w-0 flex-[1_1_8rem]">
                 <span class="block text-base leading-6 wrap-anywhere">{{ entry.name }}</span>

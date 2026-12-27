@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ACCOUNT_KIND_KEYS, ACCOUNTS_KEY, toAccount, useAccounts } from '@/modules/accounts';
+import { AccountKindMark } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import EntriesStep, { type Entry } from './EntriesStep.vue';
 import FirstColumn from './FirstColumn.vue';
@@ -20,12 +21,16 @@ const entries = computed<Entry[]>(() =>
       amount: a.balance === null ? undefined : toAccount(a, registry.value).balance,
     })),
 );
+const kindOf = (id: string) => accounts.value.find((a) => a.id === id)!.kind;
 </script>
 
 <template>
   <EntriesStep step="accounts" :entries="entries" :query-key="ACCOUNTS_KEY">
     <template #picture>
       <FirstColumn v-if="entries.length > 0" />
+    </template>
+    <template #mark="{ id }">
+      <AccountKindMark :kind="kindOf(id)" />
     </template>
   </EntriesStep>
 </template>
