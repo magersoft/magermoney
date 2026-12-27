@@ -73,14 +73,17 @@ describe('/me/currencies', () => {
 
   it('refuses with 409 and an explanation while something still uses it', async () => {
     const { app, userCurrencies } = setup();
-    userCurrencies.usageByCode['EUR'] = {
+    const usage = {
       accounts: 1,
-      budgets: 0,
-      expenses: 3,
+      archivedAccounts: 1,
       incomeSources: 0,
       inflows: 0,
-      profile: false,
+      expenses: 3,
+      budgets: 0,
+      goals: 0,
+      assets: 0,
     };
+    userCurrencies.usageByCode['EUR'] = usage;
     const res = await app.request('/me/currencies/EUR', {
       method: 'DELETE',
       headers: await auth(),
@@ -88,8 +91,7 @@ describe('/me/currencies', () => {
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.code).toBe('CURRENCY_IN_USE');
-    expect(body.message).toContain('1 accounts');
-    expect(body.message).toContain('3 expenses');
+    expect(body.usage).toEqual(usage);
   });
 
   it('404s on a currency that was never connected', async () => {

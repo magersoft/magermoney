@@ -17,10 +17,11 @@ import { CURRENCIES_KEY, CATALOGUE_KEY } from '../application/query-keys';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { MAX_REPORTING_CURRENCIES } from '@magermoney/contracts';
+import { MAX_REPORTING_CURRENCIES, type CurrencyUsage } from '@magermoney/contracts';
 import { CurrencySelect, RowGroup, Skeleton, useToast } from '@magermoney/ui';
 import { PROFILE_KEY, useProfile } from '@/modules/profile';
 import { usePageTitle } from '@/shared/layout/page-bar';
+import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import {
   addToSwitch,
@@ -94,11 +95,11 @@ async function onPick(code: string | string[]) {
   }
 }
 
-/** Why each currency that was asked to leave is still here, as i18n keys, for its own row. */
-const refusals = ref<Record<string, string>>({});
+/** Why each currency that was asked to leave is still here, for its own row: an i18n key, and what holds it. */
+const refusals = ref<Record<string, { key: string; usage?: CurrencyUsage }>>({});
 const refusalOf = (code: string) => {
-  const key = refusals.value[code];
-  return key ? t(key) : undefined;
+  const refused = refusals.value[code];
+  return refused ? { refusal: t(refused.key), usage: refused.usage } : {};
 };
 /** What a move or a removal came to, for someone who does not see the list change. */
 const said = ref('');
@@ -155,7 +156,10 @@ async function remove(code: string) {
       .then(refresh);
     await leaving;
   } catch (e) {
-    refusals.value[code] = errorKeyFor(e, 'currencies.removeFailed');
+    refusals.value[code] = {
+      key: errorKeyFor(e, 'currencies.removeFailed'),
+      usage: e instanceof ApiError ? e.usage : undefined,
+    };
     return;
   } finally {
     leaving = undefined;
@@ -340,7 +344,7 @@ async function move(code: string, to: 'first' | -1 | 1) {
             :last="i === switchRows.length - 1"
             :only="connected.length < 2"
             :busy="isPending || removing"
-            :refusal="refusalOf(c.code)"
+            v-bind="refusalOf(c.code)"
             @toggle="toggle(c.code)"
             @move="move(c.code, $event)"
             @make-main="makeItMain(c.code)"
@@ -375,7 +379,7 @@ async function move(code: string, to: 'first' | -1 | 1) {
             :locked="full"
             :only="connected.length < 2"
             :busy="isPending || removing"
-            :refusal="refusalOf(c.code)"
+            v-bind="refusalOf(c.code)"
             @toggle="toggle(c.code)"
             @remove="remove(c.code)"
           />

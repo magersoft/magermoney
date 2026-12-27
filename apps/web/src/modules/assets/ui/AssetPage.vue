@@ -34,7 +34,7 @@ import {
 } from '@magermoney/ui';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useCurrencies } from '@/modules/currencies';
 import { valuationsKey, ASSETS_KEY, useAssets } from '../application/use-assets';
 import { useArchiveAsset, useDeleteValuation } from '../application/use-asset-mutations';
@@ -72,7 +72,10 @@ const valuing = ref(false);
 const confirmDelete = ref(false);
 const missing = computed(() => state.value === 'ready' && !asset.value);
 
-usePageTitle(() => asset.value?.name ?? t('assets.title'));
+useRecordTitle(
+  () => asset.value?.name,
+  () => t('assets.detailTitle'),
+);
 usePageAction(() => ({
   label: t('assets.revalue'),
   icon: PlusIcon,
@@ -126,8 +129,11 @@ async function dropValuation(valuationId: string) {
 
 <template>
   <section class="flex flex-col gap-5 pb-8">
-    <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
-      {{ asset?.name ?? t('assets.title') }}
+    <h1
+      class="text-lg font-semibold tracking-[-0.01em] wrap-anywhere hyphens-auto md:text-2xl"
+      :class="fitsBar(asset?.name ?? '') && 'sr-only md:not-sr-only'"
+    >
+      {{ asset?.name ?? t('assets.detailTitle') }}
     </h1>
 
     <div v-if="hasReadProblem(state)" data-testid="asset-error">

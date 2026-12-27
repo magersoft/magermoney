@@ -3,11 +3,13 @@ import type { UserCurrencyRepository } from '../application/user-currency-reposi
 
 const NO_USAGE: CurrencyUsage = {
   accounts: 0,
-  budgets: 0,
-  expenses: 0,
+  archivedAccounts: 0,
   incomeSources: 0,
   inflows: 0,
-  profile: false,
+  expenses: 0,
+  budgets: 0,
+  goals: 0,
+  assets: 0,
 };
 
 /**

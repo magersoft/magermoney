@@ -62,3 +62,11 @@ stored balances are pinned by hand for the same reason.
 - Mantle (MNT) is out of the catalogue: its ticker is the Mongolian tugrik's
   ISO code, and `code` is the primary key. A future coin that collides the same
   way needs a decision, not a silent overwrite.
+- Rates are asked for connected currencies only, so a currency cannot leave a
+  person's list while a record they see holds it: an account, archived ones too,
+  an income source, an inflow, an expense, a budget, a goal or an asset. Without
+  the rate a goal has no progress and an asset no place in the total. A deleted
+  goal or asset keeps its row (`archived_at`) but is on no screen and in no
+  figure, so it does not count: the person could do nothing about it. Closed
+  months carry their own rates (ADR 0005) and do not count either. The refusal
+  hands over the count of each place as `usage`.

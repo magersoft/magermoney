@@ -362,6 +362,7 @@
   },
   "goals": {
     "title": "Goals",
+    "detailTitle": "Goal",
     "add": "New goal",
     "achieved": "Reached",
     "remainingLabel": "Still to save",
@@ -427,6 +428,7 @@
   },
   "assets": {
     "title": "Assets",
+    "detailTitle": "Asset",
     "add": "New asset",
     "total": "Only what counts in “Total money”",
     "valuedOn": "Valued {date}",
@@ -1086,7 +1088,18 @@
     "moveDown": "Move down",
     "moved": "{name}: {n} of {total}",
     "actions": "Actions for {name}",
-    "othersHint": "Tick a currency to see amounts in it too."
+    "othersHint": "Tick a currency to see amounts in it too.",
+    "usedIn": {
+      "accounts": "Accounts: {n}",
+      "archivedAccounts": "Archived accounts: {n}",
+      "incomeSources": "Income sources: {n}",
+      "inflows": "Inflows: {n}",
+      "expenses": "Expenses: {n}",
+      "budgets": "Budgets: {n}",
+      "goals": "Goals: {n}",
+      "assets": "Assets: {n}",
+      "ended": "Ended ones count too."
+    }
   },
   "rates": {
     "note": {
@@ -1215,7 +1228,7 @@
     "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends.",
     "amountsHidden": "Refused because of the amount. Show amounts to see why.",
     "fullCardNumber": "This holds a full card number, which can't be stored. Leave the last 4 digits.",
-    "currencyInUse": "It can't be taken off: some of your records are in this currency. Look in accounts, income, expenses and budgets, archived ones too.",
+    "currencyInUse": "It can't be taken off: some of your records are in this currency.",
     "lastCurrency": "This is your only currency, so it stays on the list."
   },
   "offline": {

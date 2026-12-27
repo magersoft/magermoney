@@ -87,7 +87,9 @@ const bar = providePageBar();
  */
 useDocumentTitle(
   () =>
-    privacy.locked.value || privacy.enabled.value || privacy.hidden.value ? null : bar.title.value,
+    privacy.locked.value || privacy.enabled.value || privacy.hidden.value
+      ? null
+      : (bar.name.value ?? bar.title.value),
   closed,
 );
 </script>

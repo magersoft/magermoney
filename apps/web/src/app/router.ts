@@ -126,7 +126,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/goals/:id',
     name: 'goal',
     component: () => import('@/modules/goals').then((m) => m.GoalPage),
-    meta: { title: 'goals.title' },
+    meta: { title: 'goals.detailTitle' },
   },
   {
     path: '/goals/:id/edit',
@@ -144,7 +144,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/assets/:id',
     name: 'asset',
     component: () => import('@/modules/assets').then((m) => m.AssetPage),
-    meta: { title: 'assets.title' },
+    meta: { title: 'assets.detailTitle' },
   },
   {
     path: '/assets/:id/edit',
