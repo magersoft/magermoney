@@ -76,7 +76,6 @@ export async function freezeMonth(
     budgets: budgets.value,
     month,
     table: new RateTable(today, rates, registry),
-    registry,
   });
   if (plan.isErr()) return err(plan.error);
   const s = previewSnapshot({
