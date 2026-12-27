@@ -52,7 +52,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import { formatMoney } from '@/shared/money/format';
 import { balanceChange } from '../application/balance-change';
-import { useAccount } from '../application/use-accounts';
+import { useLastSeenAccount } from '../application/use-accounts';
 import {
   useDeleteBalance,
   useEditBalance,
@@ -78,7 +78,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n();
 const { toast } = useToast();
-const account = useAccount(() => props.accountId);
+const { account, gone } = useLastSeenAccount(() => props.accountId);
 const currencies = useCurrencies();
 /**
  * A plain computed rather than an inline `as 'ru' | 'en'` cast in the
@@ -172,7 +172,7 @@ const confirmDelete = ref(false);
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 
 async function submit() {
-  if (amount.value === '' || dateError.value) return;
+  if (gone.value || amount.value === '' || dateError.value) return;
   const details = {
     ...(dateTouched.value
       ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
@@ -221,7 +221,7 @@ async function del() {
     :allow-negative="allowNegative"
     :confirm-label="t('accounts.balance.save')"
     :close-label="t('accounts.balance.close')"
-    :confirm-disabled="busy || amount === '' || Boolean(dateError)"
+    :confirm-disabled="busy || gone || amount === '' || Boolean(dateError)"
     data-testid="balance-form"
     @update:open="emit('update:open', $event)"
     @update:amount="amount = $event"
@@ -238,6 +238,15 @@ async function del() {
     </template>
 
     <template #fields>
+      <!-- Nowhere to write it any more, and still not taken away: the person may want the number. -->
+      <p
+        v-if="gone"
+        role="alert"
+        class="text-destructive -mt-2 mb-1 text-sm"
+        data-testid="balance-account-gone"
+      >
+        {{ t('accounts.balance.accountGone') }}
+      </p>
       <!--
         Before and after, on one line: the old balance quiet on the left, the
         change it makes on the right in the colour of its direction. Only the
@@ -245,12 +254,12 @@ async function del() {
         it on every keystroke would bury the one thing that does.
       -->
       <p
-        v-if="before !== null"
+        v-if="before !== null || amountsHidden()"
         class="text-muted-foreground -mt-2 mb-1 flex min-h-6 items-baseline justify-between gap-3 pr-1 text-sm"
       >
         <span data-testid="balance-before"
           >{{ t('accounts.balance.before') }}
-          <span class="text-ink font-mono tabular-nums">{{ money(before) }}</span></span
+          <span class="text-ink font-mono tabular-nums">{{ money(before ?? '0') }}</span></span
         >
         <span aria-live="polite">
           <span

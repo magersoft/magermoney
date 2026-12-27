@@ -58,12 +58,7 @@
 
   /* `shadow-card` lifts a card in light; in dark the token is `none`. */
   --shadow-card: var(--mm-shadow-card);
-  /*
-   * `shadow-stack` is the one a card casts on the card it covers, and the one
-   * shadow the dark theme keeps; `border-card-edge` is the hairline that draws
-   * the same seam in dark and is transparent in light.
-   */
-  --shadow-stack: var(--mm-shadow-stack);
+  /* `border-card-edge` is the hairline a card has in dark, where no shadow lifts it. */
   --color-card-edge: var(--mm-card-edge);
 
   --transition-duration-fast: var(--mm-duration-fast);
@@ -337,4 +332,14 @@
     font-variant-numeric: tabular-nums lining-nums;
     letter-spacing: -0.01em;
   }
+}
+
+/*
+ * The tile an account's kind is drawn on (`account-card/AccountKindMark.vue`).
+ * The mark brings a hue; the theme keeps the tile near the surface and the
+ * picture at AA on it, so a column of tiles never outshouts the amounts.
+ */
+@utility kind-tile {
+  background-color: oklch(var(--mm-kind-fill-l) var(--mm-kind-fill-c) var(--mm-kind-hue, 0));
+  color: oklch(var(--mm-kind-ink-l) var(--mm-kind-ink-c) var(--mm-kind-hue, 0));
 }

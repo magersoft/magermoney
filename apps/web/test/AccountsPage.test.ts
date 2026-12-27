@@ -1,13 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import ru from '../src/locales/ru.json';
+import { ruPlural } from '../src/app/i18n.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
-import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import {
+  resetDisplayCurrency,
+  useDisplayCurrency,
+} from '../src/modules/rates/application/use-display-currency.js';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
 import AppShell from '../src/shared/layout/AppShell.vue';
 
@@ -16,6 +20,9 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
   return { ...actual, useToast: () => ({ toast }) };
 });
+
+/** An account in the list, whichever provider it stands under. */
+const ROW = 'a[data-testid^="account-row-"]';
 
 /** Every path the mounted page asked for, in order, across the whole mount. */
 const paths: string[] = [];
@@ -108,6 +115,8 @@ let unreachable: (path: string) => boolean = () => false;
 let failing: string | undefined;
 /** The connected currencies the fake API answers with; a test empties it to leave the rates unusable. */
 let connected: unknown[] = currencies;
+/** The rates the fake API answers with. */
+let known: unknown[] = rates;
 /** Replaces the default client: the app's own `offlineFirst` defaults, for the tests that go offline. */
 let client: QueryClient | undefined;
 
@@ -147,7 +156,7 @@ function mountPage(accounts: unknown[], inShell = false, refreshStatus = 200) {
             status: 502,
             headers: { 'content-type': 'application/json' },
           });
-    if (path.startsWith('/rates')) return json(rates);
+    if (path.startsWith('/rates')) return json(known);
     return json(accounts);
   });
   const router = createRouter({
@@ -171,7 +180,12 @@ function mountPage(accounts: unknown[], inShell = false, refreshStatus = 200) {
               client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } }),
           },
         ],
-        createI18n({ legacy: false, locale: 'ru', messages: { ru } }),
+        createI18n({
+          legacy: false,
+          locale: 'ru',
+          pluralRules: { ru: ruPlural },
+          messages: { ru },
+        }),
         router,
       ],
       provide: { [API_KEY as unknown as string]: { fetch } },
@@ -188,6 +202,7 @@ describe('AccountsPage', () => {
     unreachable = () => false;
     failing = undefined;
     connected = currencies;
+    known = rates;
     client = undefined;
   });
 
@@ -212,20 +227,18 @@ describe('AccountsPage', () => {
     expect(w.vm.$router.currentRoute.value.path).toBe('/accounts/new');
   });
 
-  it('keeps all wallet digits on the card in the list', async () => {
+  it('keeps all wallet digits on the row in the list', async () => {
     connected = [
       ...currencies,
       { ...currencies[0], code: 'BTC', kind: 'crypto', scale: 8, rateSource: 'coingecko' },
     ];
     const w = mountPage([acc(USD_ID, { currency: 'BTC', balance: '0.18450001' })]);
     await flushPromises();
-    expect(w.get('[data-slot="account-card"] [data-slot="amount-fraction"]').text()).toBe(
-      ',18450001',
-    );
+    expect(w.get(`${ROW} [data-slot="amount-fraction"]`).text()).toBe(',18450001');
     w.unmount();
   });
 
-  it('shows the total with its rate footnote and one card per active account', async () => {
+  it('shows the total with its rate footnote and one row per active account', async () => {
     const w = mountPage([
       acc(USD_ID, { isSpending: true }),
       acc(EUR_ID, { currency: 'EUR', bank: 'Other' }),
@@ -235,30 +248,188 @@ describe('AccountsPage', () => {
 
     expect(w.get('[data-testid="capital-total"]').text()).toContain('216');
     expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('11 сентября');
-    expect(w.findAll('[data-slot="account-card"]')).toHaveLength(2);
+    expect(w.findAll(ROW)).toHaveLength(2);
     expect(w.get('[data-testid="accounts-count"]').text()).toContain('2');
+  });
+
+  describe('the day of the rates', () => {
+    const day = '2026-09-12';
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T10:00:00Z`) }));
+    afterEach(() => vi.useRealTimers());
+    const note = async (accounts: unknown[]) => {
+      const w = mountPage(accounts);
+      await flushPromises();
+      return w.get('[data-testid="accounts-rate-note"]');
+    };
+
+    it('is that of the oldest rate the amounts on the screen rest on, and an old one is said to be old', async () => {
+      known = [
+        { ...rates[1]!, date: '2026-09-12' },
+        { ...rates[0]!, date: '2026-09-01' },
+      ];
+      const euro = await note([acc(USD_ID, {}), acc(EUR_ID, { currency: 'EUR' })]);
+      expect(euro.text()).toContain('Курс устарел: он от 1 сентября');
+      expect(euro.attributes('data-stale')).toBe('true');
+      expect(euro.attributes('href')).toBe('/settings/rates');
+    });
+
+    it('is not aged by a currency nobody holds', async () => {
+      known = [
+        { ...rates[0]!, date: '2026-09-01' },
+        { ...rates[1]!, date: '2026-09-12' },
+      ];
+      const roubles = await note([acc(USD_ID, {}), acc(RUB_ID, { currency: 'RUB' })]);
+      expect(roubles.text()).toContain('12 сентября');
+      expect(roubles.attributes('data-stale')).toBeUndefined();
+    });
+
+    it('is not aged by an archived account until the archive is open', async () => {
+      known = [
+        { ...rates[1]!, date: '2026-09-12' },
+        { ...rates[0]!, date: '2026-09-01' },
+      ];
+      const w = mountPage([
+        acc(RUB_ID, { currency: 'RUB' }),
+        acc(ARCHIVED_ID, { currency: 'EUR', archivedAt: '2026-01-01T00:00:00.000Z' }),
+      ]);
+      await flushPromises();
+      expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('12 сентября');
+      await w.get('[aria-controls="archived-accounts"]').trigger('click');
+      expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('1 сентября');
+    });
   });
 
   it('marks the accounts that are on the home screen', async () => {
     const w = mountPage([acc(USD_ID, { isPinned: true }), acc(EUR_ID, { currency: 'EUR' })]);
     await flushPromises();
 
-    const marks = w.findAll('[data-slot="account-card-pinned"]');
+    const marks = w.findAll('[data-slot="account-pinned"]');
     expect(marks).toHaveLength(1);
-    expect(marks[0]!.attributes('aria-label')).toBe(ru.accounts.pinned);
-    expect(w.findAll('[data-slot="account-card"]')[0]!.text()).toContain(USD_ID);
+    expect(marks[0]!.text()).toBe(ru.accounts.pinned);
+    expect(w.findAll(ROW)[0]!.text()).toContain(USD_ID);
   });
 
-  it('cards lead to their account and keep the tab order of the stack', async () => {
+  it('rows lead to their account, in the tab order of the list', async () => {
     const w = mountPage([acc(USD_ID, {}), acc(EUR_ID, { currency: 'EUR' })]);
     await flushPromises();
 
-    const cards = w.findAll('[data-slot="account-card"]');
+    const cards = w.findAll(ROW);
     expect(cards.map((c) => c.attributes('href'))).toEqual([
       `/accounts/${USD_ID}`,
       `/accounts/${EUR_ID}`,
     ]);
     expect(w.findAll('[tabindex]')).toHaveLength(0);
+  });
+
+  describe('by provider', () => {
+    const headings = (w: ReturnType<typeof mountPage>) =>
+      w.findAll('[data-testid="account-provider"] h2').map((h2) => h2.text());
+    const row = (w: ReturnType<typeof mountPage>, id: string) =>
+      w.get(`[data-testid="account-row-${id}"]`);
+    const converted = (w: ReturnType<typeof mountPage>, id: string) =>
+      row(w, id).find('[data-testid="account-row-converted"]');
+    const plain = (text: string) => text.replace(/\s/g, ' ');
+
+    it('gathers the accounts of one bank under its name', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'Alpha', sortOrder: 0 }),
+        acc(EUR_ID, { bank: 'Beta', sortOrder: 1 }),
+        acc(RUB_ID, { bank: 'Alpha', sortOrder: 2 }),
+      ]);
+      await flushPromises();
+
+      expect(headings(w)).toEqual(['Alpha', 'Beta']);
+      expect(cardHrefs(w)).toEqual([USD_ID, RUB_ID, EUR_ID].map((id) => `/accounts/${id}`));
+      const alpha = w.findAll('[data-testid="account-provider"]')[0]!;
+      expect(plain(alpha.get('[data-testid="account-provider-total"]').text())).toContain('200,00');
+    });
+
+    it('has a name for accounts with no provider at all', async () => {
+      const w = mountPage([acc(USD_ID, { bank: ' ' })]);
+      await flushPromises();
+      expect(headings(w)).toEqual([ru.accounts.noProvider]);
+    });
+
+    it('writes the display currency under a foreign amount only', async () => {
+      const w = mountPage([acc(USD_ID, {}), acc(EUR_ID, { currency: 'EUR' })]);
+      await flushPromises();
+
+      expect(converted(w, USD_ID).exists()).toBe(false);
+      expect(plain(converted(w, EUR_ID).text())).toContain('116,00');
+
+      useDisplayCurrency().set('EUR');
+      await flushPromises();
+      expect(converted(w, EUR_ID).exists()).toBe(false);
+      expect(plain(converted(w, USD_ID).text())).toContain('86,21');
+    });
+
+    it('says that there is no rate, and never a zero for it', async () => {
+      connected = [...currencies, { ...currencies[0], code: 'GEL' }];
+      const w = mountPage([
+        acc(USD_ID, { bank: 'Alpha' }),
+        acc(EUR_ID, { bank: 'Alpha', currency: 'GEL' }),
+      ]);
+      await flushPromises();
+
+      expect(converted(w, EUR_ID).text()).toBe(ru.accounts.noRate);
+      expect(row(w, EUR_ID).text()).not.toMatch(/\b0,00/);
+      expect(w.find('[data-testid="account-provider-total"]').exists()).toBe(false);
+    });
+
+    it('says that no balance was written, and does not convert the zero it never was', async () => {
+      const w = mountPage([acc(EUR_ID, { currency: 'EUR', balance: null })]);
+      await flushPromises();
+
+      expect(row(w, EUR_ID).text()).toContain(ru.accounts.noBalance);
+      expect(converted(w, EUR_ID).exists()).toBe(false);
+      expect(row(w, EUR_ID).find('[data-amount]').exists()).toBe(false);
+    });
+
+    it('gives no total that leaves an account out, and says which are left out of the one on top', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'Alpha' }),
+        acc(EUR_ID, { bank: 'Alpha', balance: null }),
+        acc(RUB_ID, { bank: 'Beta', balance: null }),
+      ]);
+      await flushPromises();
+
+      expect(w.find('[data-testid="account-provider-total"]').exists()).toBe(false);
+      expect(w.get('[data-testid="accounts-unwritten"]').text()).toBe(
+        'Без остатка: 2 счёта. Они не вошли в сумму.',
+      );
+    });
+
+    it('leads every row with the picture of its kind, painted or not, whatever its country', async () => {
+      const w = mountPage([
+        acc(USD_ID, { kind: 'card', cardNetwork: 'Visa', colorway: 'red' }),
+        acc(EUR_ID, { kind: 'card', cardNetwork: 'Mir', country: 'DE', currency: 'EUR' }),
+        acc(RUB_ID, { kind: 'deposit' }),
+      ]);
+      await flushPromises();
+
+      const marks = w.findAll(`${ROW} [data-kind]`);
+      expect(marks.map((m) => m.attributes('data-kind'))).toEqual(['card', 'card', 'deposit']);
+      expect(marks[0]!.attributes('style')).toBe(marks[1]!.attributes('style'));
+      expect(row(w, RUB_ID).text()).toContain(ru.accounts.kind.deposit);
+    });
+
+    it('writes a code only beside a sign that another currency on the screen has', async () => {
+      connected = [...currencies, { ...currencies[0], code: 'CAD' }];
+      const code = '[data-testid="account-row-own"] [data-slot="amount-code"]';
+      const alone = mountPage([acc(USD_ID, {}), acc(EUR_ID, { currency: 'EUR' })]);
+      await flushPromises();
+      expect(alone.find(code).exists()).toBe(false);
+      alone.unmount();
+
+      const w = mountPage([
+        acc(USD_ID, {}),
+        acc(EUR_ID, { currency: 'EUR' }),
+        acc(RUB_ID, { currency: 'CAD' }),
+      ]);
+      await flushPromises();
+      expect(w.findAll(code).map((c) => c.text())).toEqual(['USD', 'CAD']);
+      expect(w.find('[data-testid="capital-total"] [data-slot="amount-code"]').text()).toBe('USD');
+    });
   });
 
   /* The sheet renders into a portal, so it is looked for in the document. */
@@ -286,7 +457,7 @@ describe('AccountsPage', () => {
     await flushPromises();
   }
   const cardHrefs = (w: ReturnType<typeof mountPage>) =>
-    w.findAll('[data-slot="account-card"]').map((c) => c.attributes('href'));
+    w.findAll(ROW).map((c) => c.attributes('href'));
 
   const THREE = () => [
     acc(USD_ID, {}),
@@ -308,7 +479,7 @@ describe('AccountsPage', () => {
     expect(document.body.textContent).toContain(ru.accounts.filter.title);
   });
 
-  it('narrows the stack, the count and the total to several currencies at once', async () => {
+  it('narrows the list, the count and the total to several currencies at once', async () => {
     const w = mountPage(THREE());
     await flushPromises();
     await openFilters(w);
@@ -408,7 +579,7 @@ describe('AccountsPage', () => {
     expect(inSheet<HTMLButtonElement>('[data-testid="filter-apply"]')!.disabled).toBe(false);
     await apply();
 
-    expect(w.find('[data-slot="account-card"]').exists()).toBe(false);
+    expect(w.find(ROW).exists()).toBe(false);
     expect(w.get('[data-testid="accounts-filter-empty"]').text()).toContain(
       ru.accounts.filter.empty,
     );
@@ -452,7 +623,7 @@ describe('AccountsPage', () => {
     expect(inSheet('[data-testid="filter-expiry"]')).not.toBeNull();
   });
 
-  it('waits with a stack-shaped skeleton instead of claiming the filter found nothing', async () => {
+  it('waits with a list-shaped skeleton instead of claiming the filter found nothing', async () => {
     const w = mountPage([acc(USD_ID, {})]);
 
     expect(w.find('[data-testid="accounts-loading"]').exists()).toBe(true);
@@ -469,7 +640,7 @@ describe('AccountsPage', () => {
     await flushPromises();
 
     expect(w.get('[data-testid="accounts-add"]').attributes('href')).toBe('/accounts/new');
-    expect(w.find('[data-slot="account-card"]').exists()).toBe(false);
+    expect(w.find(ROW).exists()).toBe(false);
   });
 
   it('exposes the archived disclosure state to assistive tech', async () => {
@@ -573,7 +744,7 @@ describe('AccountsPage', () => {
       await settle();
 
       expect(w.find('[data-testid="accounts-offline"]').exists()).toBe(false);
-      expect(w.findAll('[data-slot="account-card"]')).toHaveLength(1);
+      expect(w.findAll(ROW)).toHaveLength(1);
     });
 
     it('says the accounts did not load and offers another try', async () => {
@@ -590,7 +761,7 @@ describe('AccountsPage', () => {
       await settle();
 
       expect(w.find('[data-testid="accounts-error"]').exists()).toBe(false);
-      expect(w.findAll('[data-slot="account-card"]')).toHaveLength(1);
+      expect(w.findAll(ROW)).toHaveLength(1);
     });
 
     it('says the total cannot be made when everything answered and the rates are unusable', async () => {
@@ -609,7 +780,7 @@ describe('AccountsPage', () => {
 
       expect(paths).toContain('/rates/refresh');
       expect(w.find('[data-testid="accounts-missing"]').exists()).toBe(false);
-      expect(w.findAll('[data-slot="account-card"]')).toHaveLength(1);
+      expect(w.findAll(ROW)).toHaveLength(1);
     });
   });
 });
