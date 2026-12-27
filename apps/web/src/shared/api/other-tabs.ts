@@ -2,7 +2,7 @@ import type { DehydratedState, Mutation } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
 import { CACHE_OWNER_KEY } from './cache-owner';
 import { PENDING_IDS_KEY } from './pending-ids';
-import type { TabsAround, TabSignals } from './tabs';
+import { withinQueueDeadline, type TabsAround, type TabSignals } from './tabs';
 import { ownerOf, retryOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
 
 /** Where the cache is kept on the device. `createAsyncStoragePersister` put it there first: it must never change. */
@@ -485,6 +485,7 @@ export function sharedWithOtherTabs(
     source = store,
   ): Promise<StoredWrite[]> => {
     const peek = await read(source);
+    if (protectedSnapshot) return [];
     const wanted = (w: StoredWrite) => w.holder !== me && take(w);
     if (!peek || !(peek.clientState.mutations as StoredWrite[]).some(wanted)) {
       if (peek) seen(peek);
@@ -493,6 +494,7 @@ export function sharedWithOtherTabs(
     const taken: StoredWrite[] = [];
     let written: PersistedClient | undefined;
     await source.update(CACHE_STORAGE_KEY, (raw) => {
+      if (protectedSnapshot) throw new Error('Restore abandoned');
       const stored = parse(raw);
       if (!stored) return raw;
       const writes = (stored.clientState.mutations as StoredWrite[]).map((write) => {
@@ -511,6 +513,7 @@ export function sharedWithOtherTabs(
       return JSON.stringify(next);
     });
     // Once the transaction is over: a tab that hears it reads what was written.
+    if (protectedSnapshot) return [];
     if (written) tell(written);
     for (const write of taken) {
       held.writes.add(writeId(write));
@@ -526,6 +529,7 @@ export function sharedWithOtherTabs(
       if (!tab) restored = await read(startup);
       else {
         const { open } = await tab.around();
+        if (protectedSnapshot) return;
         const taken = await takeOver(
           tab.id,
           (w) => w.holder === undefined || !open.has(w.holder),
@@ -537,13 +541,15 @@ export function sharedWithOtherTabs(
         if (restored) restored = withWrites(restored, taken.map(asRestored));
       }
     } catch {
+      if (protectedSnapshot) return;
       // Retry the read, never the claim. An unknown set of live tabs is
       // not an empty set. With locks the next queue turn checks again.
       restored = await read(startup);
       if (tab && restored) restored = withWrites(restored, []);
     }
+    // A late event must never re-enable this client. Retry creates a new one.
+    if (protectedSnapshot) return;
     if (restored) hold(held, restored);
-    protectedSnapshot = false;
     return restored;
   };
 
@@ -553,7 +559,7 @@ export function sharedWithOtherTabs(
     },
     lastSaveSucceeded: () => !protectedSnapshot && saved,
     persister: {
-      restoreClient,
+      restoreClient: () => withinQueueDeadline(restoreClient()),
       async persistClient(client) {
         if (protectedSnapshot) return;
         const mark = tab && { ...markOf(tab.id), owner: ownerOfCache(client) };
@@ -590,7 +596,6 @@ export function sharedWithOtherTabs(
       },
       async removeClient() {
         await store.del(CACHE_STORAGE_KEY);
-        protectedSnapshot = false;
         mine = new Set();
       },
     },

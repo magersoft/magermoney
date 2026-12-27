@@ -8,7 +8,7 @@ import {
 import { queueOf, writeId, writeIdOf, type SharedCache, type StoredWrite } from './other-tabs';
 import { PENDING_IDS_KEY } from './pending-ids';
 import { mayWait, SessionMutationCache } from './session-hold';
-import type { TabsAround, ThisTab } from './tabs';
+import { withinQueueDeadline, type TabsAround, type ThisTab } from './tabs';
 import {
   isWaitedFor,
   ownerOf,
@@ -142,7 +142,7 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
   const turn = async (queue: string): Promise<void> => {
     const me = signedIn();
     if (me === null || !canSend()) return;
-    const around = await tab.around();
+    const around = await withinQueueDeadline(tab.around());
     const isTheirs = (w: StoredWrite) => ownerOf(w.state.variables) === me;
     const { taken, others, owner, sentIds } = await shared.look(
       queue,

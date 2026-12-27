@@ -59,21 +59,14 @@ app.provide(OWNER_KEY, ownerId);
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
 // The tabs on the device take turns at the queue; the first turn waits for the claim.
-sendInTurns(queryClient, persister, thisTab, ownerId);
+const stopTurns = sendInTurns(queryClient, persister, thisTab, ownerId);
 app.use(VueQueryPlugin, { queryClient, clientPersister });
 /**
  * The writes wait while nobody is signed in, and the cache is claimed for
  * whoever signs in — kept if it was theirs, emptied of a previous account's
  * otherwise — before their parked writes go out (ADR 0011).
  */
-const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored).catch(
-  (error: unknown) => {
-    if (!(error instanceof CacheUnavailable)) throw error;
-    // A partial hydrate may already have claimed writes. Let peers recover them.
-    thisTab?.close();
-    root = StorageError;
-  },
-);
+const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored);
 
 /**
  * The guard goes on before the router is installed — installing it is what
@@ -84,6 +77,18 @@ const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored).cat
  * for the restored cache to be claimed: a screen mounted before that could
  * show the answers a lapsed session of another account left behind.
  */
-void Promise.all([startRouting(app, router, session), cacheClaimed]).finally(() => {
-  app.mount('#app');
+// Even if the first route fails, mounting must still wait for the cache.
+const routing = startRouting(app, router, session).catch((error: unknown) => {
+  console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
 });
+void Promise.all([routing, cacheClaimed])
+  .catch((error: unknown) => {
+    if (!(error instanceof CacheUnavailable)) throw error;
+    // Do not wait for the router or the interrupted transaction to finish.
+    stopTurns();
+    thisTab?.close();
+    root = StorageError;
+  })
+  .finally(() => {
+    app.mount('#app');
+  });

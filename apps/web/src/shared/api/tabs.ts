@@ -30,6 +30,19 @@ export interface TabsAround {
   shown: ReadonlySet<string>;
 }
 
+/**
+ * Bound the whole restore, including Web Locks and an indeterminate commit.
+ * During replay use the same bound only for listing tabs under the queue
+ * lock. A timeout says nothing about who holds a write or whether it landed.
+ */
+export function withinQueueDeadline<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Queue unavailable')), 5000);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
 /** Held for as long as a tab is open; the browser lets go of it when the tab goes, however it goes. */
 const OPEN = 'magermoney:tab:';
 /** Held for as long as the person can see the tab. */
