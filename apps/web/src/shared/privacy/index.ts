@@ -105,6 +105,7 @@ export function createPrivacy(
       // no committed revision to re-read or deduplicate in that case.
       if (signal.revision === undefined) return revoke();
       if (row.value && signal.revision <= row.value.revision) return;
+      if (row.value?.binding === null) row.value = undefined;
       revoke();
       void restore('resume');
     } else if (signal.generation === undefined) hide();
@@ -114,11 +115,14 @@ export function createPrivacy(
     }
   }
 
-  function unavailable() {
+  function unavailable(transientWake = false) {
     revoke();
     hide();
     failed.value = true;
-    row.value = undefined;
+    // A transient read failure must not unmount an open form on a device
+    // we already know has no lock. A new binding invalidates that knowledge.
+    if (transientWake && row.value?.binding === null) checking.value = false;
+    else row.value = undefined;
   }
 
   // Focus can arrive just before a tap or while a system prompt is closing.
@@ -144,7 +148,8 @@ export function createPrivacy(
       if (reason !== 'session') {
         const actual = await Promise.race([readSession(() => current === check), stalled]);
         if (current !== check) return;
-        if (actual?.owner !== expected.owner) return unavailable();
+        if (!actual) return unavailable(reason === 'resume');
+        if (actual.owner !== expected.owner) return unavailable();
         // Without a provider id only a fresh check in this tab can open
         // the screen. No existing grant survives the next wake.
         if (
@@ -168,10 +173,12 @@ export function createPrivacy(
       checkDeadline();
       checking.value = false;
       failed.value = false;
-    } catch {
+    } catch (error) {
       if (current === check) {
         check++; // A late provider read must not follow its old session.
-        unavailable();
+        unavailable(
+          reason === 'resume' && session === expected && !(error instanceof InvalidPrivacyRecord),
+        );
       }
     } finally {
       clearTimeout(timeout);
@@ -285,6 +292,7 @@ export function createPrivacy(
   async function bindingChanged(owner: string, revision: number) {
     send({ owner, kind: 'lock', revision });
     if (owner !== session?.owner) return;
+    if (row.value?.binding === null) row.value = undefined;
     revoke();
     await restore('resume');
   }

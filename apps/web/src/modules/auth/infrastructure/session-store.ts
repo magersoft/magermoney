@@ -1,11 +1,13 @@
+import type { Session } from '@supabase/supabase-js';
 import { defineStore } from 'pinia';
-import { ref, watch } from 'vue';
+import { onScopeDispose, ref, watch } from 'vue';
 import type { SessionUser } from '../domain/session';
 import { tokenClaims } from '@/shared/api/token-claims';
 import type { PrivacySession } from '@/shared/privacy';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 import { onSignOutElsewhere } from './sign-out-channel';
-import { supabase } from './supabase';
+import { deviceSession, sessionKey } from './device-session';
+import { readSession, supabase } from './supabase';
 
 /** Extract before dispatching actions: a token must never reach Pinia subscribers. */
 export function providerSessionId(session: { user: { id: string }; access_token: string } | null) {
@@ -21,6 +23,7 @@ export function providerSessionId(session: { user: { id: string }; access_token:
  */
 export const useSessionStore = defineStore('session', () => {
   const user = ref<SessionUser | null>(null);
+  const localOnly = ref(false);
   const ready = ref(false);
   // One snapshot so a synchronous watcher cannot pair a new owner with an old session.
   const identity = ref<PrivacySession | null>(null);
@@ -72,6 +75,8 @@ export const useSessionStore = defineStore('session', () => {
     user.value = u ? { id: u.id, email: u.email ?? null } : null;
   };
 
+  const events = new AbortController();
+  onScopeDispose(() => events.abort());
   let started: Promise<void> | undefined;
 
   /**
@@ -83,29 +88,76 @@ export const useSessionStore = defineStore('session', () => {
    * on a rejected promise would show nothing at all. Being treated as signed
    * out is recoverable; a blank page is not.
    */
-  const init = (): Promise<void> => {
+  const init = (cacheOwner?: () => Promise<string | undefined>): Promise<void> => {
     started ??= (async () => {
       try {
-        const { data } = await supabase().auth.getSession();
-        adopt(data.session?.user, providerSessionId(data.session));
-        /*
-         * `SIGNED_OUT` here clears nothing. The SDK sends it alike for the
-         * person signing out and for a session that lapsed — revoked on another
-         * device, or simply run out — and a lapse must leave the writes parked
-         * on the device for the person to come back to (ADR 0011). The person
-         * signing out is `signOut()`, which clears the device itself, and
-         * another tab's `signOut()`, which says so on its own channel.
-         */
-        supabase().auth.onAuthStateChange((_event, session) => {
-          adopt(session?.user, providerSessionId(session));
+        const { auth } = supabase();
+        let change = 0;
+        let persisted = !!deviceSession();
+        function current(session: Session | null) {
+          const id = providerSessionId(session);
+          // A BroadcastChannel event can trail a storage event. Once this
+          // device used persistent auth, only its current session may win.
+          const saved = deviceSession();
+          persisted ||= !!saved;
+          if (
+            session &&
+            persisted &&
+            (!saved || saved.user.id !== session.user.id || saved.sessionId !== id)
+          )
+            return;
+          change++;
+          adopt(session?.user, id);
+          localOnly.value = false;
+        }
+        const {
+          data: { subscription },
+        } = auth.onAuthStateChange((event, session) => {
+          // A failed refresh produces an empty INITIAL_SESSION. Our explicit
+          // read below owns that decision, including the cache owner check.
+          if (event !== 'INITIAL_SESSION') current(session);
         });
+        events.signal.addEventListener('abort', () => subscription.unsubscribe());
+        const read = async () => {
+          const start = ++change;
+          const result = await readSession(cacheOwner);
+          if (change !== start) return;
+          if ('session' in result) return current(result.session);
+          const saved = deviceSession();
+          if (!saved?.expired || saved.user.id !== result.owner) return current(null);
+          persisted = true;
+          localOnly.value = true;
+          adopt(saved.user, saved.sessionId);
+        };
+        const options = { signal: events.signal };
+        window.addEventListener(
+          'storage',
+          (event) => {
+            if (event.key !== null && event.key !== sessionKey) return;
+            const saved = deviceSession();
+            // Withdraw the old PIN grant immediately, without ending the
+            // same person's session while the provider read is in flight.
+            if (!saved || saved.user.id !== identity.value?.owner) current(null);
+            else identify(saved.user.id, saved.sessionId);
+            if (saved) void read();
+          },
+          options,
+        );
+        window.addEventListener(
+          'online',
+          () => {
+            if (localOnly.value) void read();
+          },
+          options,
+        );
         // The person signed out there: the end this tab already heard was theirs, not a lapse.
         onSignOutElsewhere(() => {
           lapsed.value = false;
           void clearClientCaches();
         });
-      } catch (error) {
-        console.error('Could not restore the session; starting signed out', error);
+        await read();
+      } catch {
+        console.error('Could not restore the session; starting signed out');
         adopt(null);
       }
       ready.value = true;
@@ -129,5 +181,14 @@ export const useSessionStore = defineStore('session', () => {
     else if (sessionId !== identity.value?.sessionId) identify(u?.id, sessionId);
   };
 
-  return { user, identity, ready, lapsed, init, endedByPerson, follow };
+  function localIdentity() {
+    const saved = deviceSession();
+    return saved &&
+      saved.user.id === identity.value?.owner &&
+      saved.sessionId === identity.value.sessionId
+      ? identity.value
+      : null;
+  }
+
+  return { user, identity, localOnly, localIdentity, ready, lapsed, init, endedByPerson, follow };
 });

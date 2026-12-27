@@ -20,7 +20,8 @@ import {
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
-import { useSession } from '@/modules/auth';
+import { useSession, useSessionStore } from '@/modules/auth';
+import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/fonts';
@@ -47,7 +48,13 @@ registerSW({
   onNeedReload: update.offer,
 });
 
-const session = useSession();
+const auth = useSessionStore();
+const session = useSession(() =>
+  cacheRestored.then(
+    () => queryClient.getQueryData<string>(CACHE_OWNER_KEY),
+    () => undefined,
+  ),
+);
 const privacy = bindPrivacy(session);
 app.provide(PRIVACY_KEY, privacy);
 app.onUnmount(privacy.dispose);
@@ -55,6 +62,9 @@ app.onUnmount(privacy.dispose);
 /** Who every request goes as; a write parked offline records it and refuses to travel under anyone else's token. */
 const ownerId = () => session.user.value?.id ?? null;
 
+// Local reading requires a matching claim already on disk. A fresh token
+// lets the normal claim and replay run, including when connectivity returns.
+const sendingOwner = () => (auth.localOnly ? null : ownerId());
 const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken, ownerId);
 
 app.provide(API_KEY, api);
@@ -62,14 +72,14 @@ app.provide(OWNER_KEY, ownerId);
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
 // The tabs on the device take turns at the queue; the first turn waits for the claim.
-const stopTurns = sendInTurns(queryClient, persister, thisTab, ownerId);
+const stopTurns = sendInTurns(queryClient, persister, thisTab, sendingOwner);
 app.use(VueQueryPlugin, { queryClient, clientPersister });
 /**
  * The writes wait while nobody is signed in, and the cache is claimed for
  * whoever signs in — kept if it was theirs, emptied of a previous account's
  * otherwise — before their parked writes go out (ADR 0011).
  */
-const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored);
+const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored);
 
 /**
  * The guard goes on before the router is installed — installing it is what
@@ -80,10 +90,14 @@ const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored);
  * for the restored cache to be claimed: a screen mounted before that could
  * show the answers a lapsed session of another account left behind.
  */
-// Even if the first route fails, mounting must still wait for the cache.
-const routing = startRouting(app, router, session).catch((error: unknown) => {
-  console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
-});
+// Start the provider in parallel. Until storage is readable, a missing
+// owner must not redirect the original URL to sign-in, even on a late reply.
+void session.whenReady();
+const routing = cacheRestored.then(() =>
+  startRouting(app, router, session, privacy.locked).catch((error: unknown) => {
+    console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
+  }),
+);
 void Promise.all([routing, cacheClaimed])
   .catch((error: unknown) => {
     if (!(error instanceof CacheUnavailable)) throw error;

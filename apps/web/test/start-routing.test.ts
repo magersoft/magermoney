@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApp, h, ref } from 'vue';
+import { createApp, h, inject, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { Session } from '../src/modules/auth/application/use-session.js';
 import { startRouting } from '../src/app/start-routing.js';
@@ -31,6 +31,7 @@ const lateSession = (id: string | null): Session => {
   return {
     user,
     ready: ref(false),
+    lapsed: ref(false),
     whenReady: async () => {
       await Promise.resolve();
       user.value = id ? { id, email: null } : null;
@@ -75,4 +76,15 @@ describe('the first navigation', () => {
 
     expect(router.currentRoute.value.name).toBe('sign-in');
   });
+});
+
+it('withholds the account while the PIN is locked, including the first render', async () => {
+  const { SHOWN_ACCOUNT_KEY } = await import('../src/app/follow-session');
+  const app = createApp(root);
+  const locked = ref(true);
+  await startRouting(app, testRouter(), lateSession('u'), locked);
+  const shown = app.runWithContext(() => inject(SHOWN_ACCOUNT_KEY));
+  expect(shown?.value).toBeNull();
+  locked.value = false;
+  expect(shown?.value).toBe('u');
 });

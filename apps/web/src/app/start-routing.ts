@@ -1,4 +1,4 @@
-import type { App } from 'vue';
+import { computed, type App, type Ref } from 'vue';
 import type { Router } from 'vue-router';
 import { authGuard, type Session } from '@/modules/auth';
 import { followSession, SHOWN_ACCOUNT_KEY } from './follow-session';
@@ -21,9 +21,20 @@ import { followSession, SHOWN_ACCOUNT_KEY } from './follow-session';
  * (`followSession`): a lapse takes the person to sign-in, and a sign-in on
  * another tab brings them back.
  */
-export function startRouting(app: App, router: Router, session: Session): Promise<void> {
+export function startRouting(
+  app: App,
+  router: Router,
+  session: Session,
+  locked?: Readonly<Ref<boolean>>,
+): Promise<void> {
   router.beforeEach(authGuard(session));
   app.use(router);
-  app.provide(SHOWN_ACCOUNT_KEY, followSession(router, session));
+  const shown = followSession(router, session);
+  // Keep the account subtree unmounted until the device lock has been read
+  // and, when configured, unlocked. Routing and queue replay stay independent.
+  app.provide(
+    SHOWN_ACCOUNT_KEY,
+    computed(() => (locked?.value ? null : shown.value)),
+  );
   return router.isReady();
 }
