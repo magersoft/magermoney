@@ -6,6 +6,7 @@ import { APP_UPDATE, createAppUpdate } from '@/app/app-update';
 import App from '@/app/App.vue';
 import StorageError from '@/app/StorageError.vue';
 import { i18n } from '@/app/i18n';
+import { UNLOCK_METHODS_KEY } from '@/app/lock-gate';
 import { registerOfflineWrites } from '@/app/offline-writes';
 import { bindPrivacy } from '@/app/privacy';
 import {
@@ -21,6 +22,7 @@ import {
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
+import UnlockMethods from '@/app/UnlockMethods.vue';
 import {
   createPinReset,
   deviceOwner,
@@ -67,6 +69,7 @@ const privacy = bindPrivacy(session);
 app.provide(PRIVACY_KEY, privacy);
 const pinReset = createPinReset(privacy);
 app.provide(PIN_RESET_KEY, pinReset);
+app.provide(UNLOCK_METHODS_KEY, UnlockMethods);
 app.onUnmount(privacy.dispose);
 
 /** Who every request goes as; a write parked offline records it and refuses to travel under anyone else's token. */

@@ -13,6 +13,7 @@ import { FORECAST_KEYS } from '../src/modules/goals/ui/forecast-labels';
 import { LOCALES } from '../src/modules/profile/domain/profile';
 import { goneKey, KIND_KEYS } from '../src/modules/unsaved/ui/labels';
 import { NAV } from '../src/shared/layout/nav';
+import { DEVICE_WAYS } from '../src/shared/privacy/device-way';
 import { THEMES } from '../src/shared/theme/theme';
 import type { UnsavedKind } from '../src/modules/unsaved/application/describe-unsaved';
 
@@ -41,6 +42,9 @@ const families = {
   'close.steps': ['balances', 'result'],
   'quick.types': ['transfer', 'expense', 'inflow'],
   theme: THEMES,
+  'lock.openBy': DEVICE_WAYS,
+  lock: ['storage', 'unfinished', 'keyGone', 'keyUnsupported', 'keyNotLoaded', 'keyRejected'],
+  pinReset: ['offline', 'later', 'unreadable', 'unavailable', 'stale', 'leaving'],
 };
 
 // The dynamic sets come from what the UI can emit, independent of dictionary contents.
