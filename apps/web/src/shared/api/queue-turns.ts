@@ -8,7 +8,7 @@ import {
 import { queueOf, writeId, writeIdOf, type SharedCache, type StoredWrite } from './other-tabs';
 import { PENDING_IDS_KEY } from './pending-ids';
 import { mayWait, SessionMutationCache } from './session-hold';
-import type { TabsAround, ThisTab } from './tabs';
+import { withinQueueDeadline, type TabsAround, type ThisTab } from './tabs';
 import {
   isWaitedFor,
   ownerOf,
@@ -142,7 +142,7 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
   const turn = async (queue: string): Promise<void> => {
     const me = signedIn();
     if (me === null || !canSend()) return;
-    const around = await tab.around();
+    const around = await withinQueueDeadline(() => tab.around());
     const isTheirs = (w: StoredWrite) => ownerOf(w.state.variables) === me;
     const { taken, others, owner, sentIds } = await shared.look(
       queue,
@@ -214,14 +214,17 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       try {
         do {
           again = false;
-          await round();
+          try {
+            await round();
+          } catch (error) {
+            // A signal during the failed turn still gets its turn after unlock.
+            // By its name alone: what the writes carry is the person's money.
+            console.error(
+              'Could not take a turn at sending the writes',
+              error instanceof Error ? error.name : 'unknown',
+            );
+          }
         } while (again && !stopped);
-      } catch (error) {
-        // By its name alone: what the writes carry is the person's money.
-        console.error(
-          'Could not take a turn at sending the writes',
-          error instanceof Error ? error.name : 'unknown',
-        );
       } finally {
         running = false;
       }
@@ -239,7 +242,8 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     tab.signals.listen(kick),
     tab.visibility.subscribe(() => {
       // Out of sight, a tab says which of its writes a form still waits for: the others take the rest.
-      if (!tab.visibility.isShown()) void save().catch(() => undefined);
+      // Until restore and claim, this window only has an empty cache.
+      if (started && !tab.visibility.isShown()) void save().catch(() => undefined);
       kick();
     }),
     stopTaken,

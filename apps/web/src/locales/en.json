@@ -24,6 +24,11 @@
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
   },
+  "storageUnavailable": {
+    "title": "Could not read the data on this device",
+    "status": "Entries already on the server are unaffected. Unsent entries may exist only on this device, so don’t uninstall the app or clear its data. New entries cannot be saved offline.",
+    "help": "Close the other app windows and try again. If that doesn’t help, restart your phone or browser."
+  },
   "update": {
     "available": "A new version is available",
     "action": "Update",
