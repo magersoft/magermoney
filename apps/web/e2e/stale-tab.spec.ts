@@ -49,7 +49,6 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
       const balances = path + '/balances';
       const rows = async () => (await (await person.api('GET', balances)).json()).length;
       const initial = await rows();
-      const switched = page.getByText('Теперь здесь аккаунт');
 
       // In the page, not on the network: WebKit cannot route or cut a page's requests
       // apart from its service worker's. What is let through goes to the local API.
@@ -59,7 +58,14 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
           const until = async (done: () => boolean) => {
             while (!done()) await new Promise((resolve) => setTimeout(resolve, 20));
           };
-          window.fetch = async (input, init) => {
+          window.fetch = (input, init) => {
+            const asked = document.documentElement.dataset;
+            asked.waiting = String(Number(asked.waiting ?? 0) + 1);
+            return answer(input, init).finally(() => {
+              asked.waiting = String(Number(asked.waiting) - 1);
+            });
+          };
+          const answer: typeof window.fetch = async (input, init) => {
             if (input === accounts && sessionStorage.getItem('hold') === 'answer') {
               sessionStorage.setItem('hold', 'held');
               const response = await fetch(input, init);
@@ -75,11 +81,18 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
         },
         { accounts: environment.api + '/accounts', balances: environment.api + balances },
       );
+      const switched = () =>
+        page.evaluate(() => document.documentElement.dataset.switched === 'true');
       const posts = () => page.evaluate(() => localStorage.getItem('posts'));
 
       // The previous person's tab. While `data-asleep` is set, no event reaches it, as
       // in a tab the phone froze: it would otherwise hear of the sign-in in time.
       await page.addInitScript(() => {
+        // The message leaves after a few seconds, so the page itself keeps note of it.
+        new MutationObserver(() => {
+          if (document.body?.textContent.includes('Теперь здесь аккаунт'))
+            document.documentElement.dataset.switched = 'true';
+        }).observe(document, { subtree: true, childList: true, characterData: true });
         const asleep = () => document.documentElement?.dataset.asleep === 'true';
         for (const type of ['visibilitychange', 'focus', 'storage'])
           window.addEventListener(type, (e) => asleep() && e.stopImmediatePropagation(), true);
@@ -136,6 +149,12 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
       if (moment === 'late answer')
         await expect.poll(() => page.evaluate(() => sessionStorage.getItem('hold'))).toBe('held');
       await expect(page.getByRole('navigation')).toHaveCount(moment.endsWith('locked') ? 0 : 1);
+      // Every request reads the token, and through it learns of a change of person. A tab
+      // still loading when the next one signs in would follow them before it ever slept.
+      if (moment === 'background') await expect(page.getByTestId('accounts-add')).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset.waiting ?? '0'))
+        .toBe(moment === 'late answer' ? '1' : '0');
 
       await page.evaluate(() => (document.documentElement.dataset.asleep = 'true'));
 
@@ -155,7 +174,7 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
       expect(before.owner).toBe(person.id);
       await theirs.close();
       // Still the previous person's, or the rest would prove nothing.
-      await expect(switched).toHaveCount(0);
+      expect(await switched()).toBe(false);
 
       await page.evaluate((late) => {
         delete document.documentElement.dataset.asleep;
@@ -170,7 +189,7 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
       await page.waitForTimeout(1500);
       expect(await stored(page)).toEqual(before);
       // The tab has caught up: it is the next person's now, and says so.
-      await expect(switched).toBeVisible();
+      expect(await switched()).toBe(true);
       expect(await rows()).toBe(initial);
 
       // From here the balance may go out.
