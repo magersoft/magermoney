@@ -173,6 +173,12 @@ export const routes: RouteRecordRaw[] = [
   // Rates had a tab of its own in phase 2; bookmarks and the installed PWA's history still point here.
   { path: '/rates', redirect: '/settings/rates' },
   {
+    path: '/start/:step?',
+    name: 'first-run',
+    component: () => import('@/modules/onboarding').then((m) => m.FirstRunPage),
+    meta: { title: 'firstRun.title' },
+  },
+  {
     path: '/sign-in',
     name: 'sign-in',
     component: () => import('@/modules/auth').then((m) => m.SignInPage),

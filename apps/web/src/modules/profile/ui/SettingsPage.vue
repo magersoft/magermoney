@@ -312,6 +312,22 @@ async function signOut(): Promise<void> {
           </RouterLink>
         </div>
 
+        <div class="border-t border-border pt-6 md:pt-5">
+          <RouterLink
+            to="/start"
+            data-testid="settings-first-run"
+            class="flex min-h-11 items-center justify-between gap-4 rounded-lg outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span>
+              <span class="block text-sm font-medium">{{ t('settings.firstRun.label') }}</span>
+              <span class="mt-1 block text-sm leading-relaxed text-muted-foreground">{{
+                t('settings.firstRun.hint')
+              }}</span>
+            </span>
+            <span class="text-muted-foreground" aria-hidden="true">→</span>
+          </RouterLink>
+        </div>
+
         <!--
           What keeps the money private stands together, last before the way out:
           the screen lock (PIN, Face ID) goes right below this row. The choice is
