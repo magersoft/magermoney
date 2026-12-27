@@ -134,7 +134,32 @@ describe('month result properties', () => {
           );
           expect(new Hi(r.inflows!.amount).eq(received)).toBe(true);
           expect(new Hi(r.outflows!.amount).eq(received.minus(r.saved!.amount))).toBe(true);
-          expect(r.unconvertible).toEqual({ accounts: [], inflows: [] });
+          expect(r.unconvertible).toEqual({ accounts: [], inflows: [], plan: false });
+        },
+      ),
+    );
+  });
+
+  it('no figure of a month depends on whether the dollar is on the list', () => {
+    const noDollars = new CurrencyRegistry(reg.all().filter((x) => x.code !== 'USD'));
+    fc.assert(
+      fc.property(
+        accounts,
+        ratesOn(PREV_DAY),
+        ratesOn(CUR_DAY),
+        fc.constantFrom('EUR', 'RUB', 'BTC').map(c),
+        (accs, prevRates, curRates, display) => {
+          const pair = build(accs, prevRates, curRates);
+          const seen = (registry: CurrencyRegistry) =>
+            monthResult({
+              ...pair,
+              inflows: [],
+              history: new RateHistory([], registry),
+              display,
+              registry,
+            });
+          expect(seen(noDollars).plannedOutgo).not.toBeNull();
+          expect(seen(noDollars)).toEqual(seen(reg));
         },
       ),
     );
