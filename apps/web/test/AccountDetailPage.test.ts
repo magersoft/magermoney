@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
 import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
+import { leaks } from '@magermoney/ui/test/leaks';
 import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
+import { said } from './fixtures/toasts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -491,9 +493,7 @@ describe('AccountDetailPage', () => {
     await flushPromises();
 
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
-    expect(toast).toHaveBeenCalledWith(
-      'Счёт учтён в закрытом месяце. Его можно только архивировать.',
-    );
+    expect(said(toast)).toContain('Счёт учтён в закрытом месяце. Его можно только архивировать.');
     expect(router.currentRoute.value.path).toBe(`/accounts/${ACCOUNT_ID}`);
     wrapper.unmount();
   });
@@ -635,6 +635,47 @@ describe('an account while amounts are hidden', () => {
     const a = await read([...gained]);
     expect(a.said).toMatch(/^\S+ \d{4}\. Сумма скрыта$/);
     expect(await read([...lost])).toEqual(a);
+  });
+
+  /* Declaring the same balance again is an operation that moved nothing. */
+  it('keeps the place of the ring by the kinds of operations, not by their size', async () => {
+    const read = async (declared: string) => {
+      const { wrapper } = await mountWith([
+        entry(LATEST, declared, day(20)),
+        entry(INFLOW_ID, '800', day(10), { origin: 'transfer' }),
+        entry('99999999-9999-4999-8999-999999999991', '900', day(20, 1)),
+      ]);
+      await flushPromises();
+      const read = page(wrapper);
+      const ring = wrapper.find('[data-testid="account-donut"]').exists();
+      wrapper.unmount();
+      return { read, ring };
+    };
+    amountsSwitch(true);
+    const same = await read('800');
+    expect(same.ring).toBe(true);
+    expect(await read('790')).toEqual(same);
+    amountsSwitch(false);
+    expect((await read('800')).ring).toBe(true);
+  });
+
+  it('shows an old card number by its last four digits only', async () => {
+    amountsSwitch(false);
+    const { wrapper } = await mountAt(
+      AccountDetailPage,
+      `/accounts/${ACCOUNT_ID}`,
+      apiOf((path) => {
+        if (path === '/accounts')
+          return json([
+            acc(ACCOUNT_ID, 'USD', { kind: 'card', cardNetwork: 'Visa 4111 1111 1111 1234' }),
+          ]);
+        return path.startsWith(`/accounts/${ACCOUNT_ID}/balances`) ? json(journal) : undefined;
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.text()).toContain('Visa •• 1234');
+    expect(leaks(document, ['411111111111'])).toEqual([]);
+    wrapper.unmount();
   });
 
   it('is neither archived nor deleted before amounts are shown', async () => {

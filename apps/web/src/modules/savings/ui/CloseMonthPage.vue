@@ -202,7 +202,7 @@ async function submit() {
   } catch (e) {
     pinned.value = null;
     if (!retakeId.value && e instanceof ApiError && e.code === ALREADY_CLOSED) taken.value = m;
-    else toast.error(t(errorKeyFor(e, 'close.error.title')));
+    else toast.error(() => t(errorKeyFor(e, 'close.error.title')));
   }
 }
 

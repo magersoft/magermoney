@@ -166,7 +166,7 @@ async function submit() {
     emit('saved', saved.id);
   } catch (e) {
     /* The sheet stays open: a failed save must leave what was typed where it is. */
-    toast(t(errorKeyFor(e, 'income.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'income.form.saveFailed')));
   }
 }
 </script>

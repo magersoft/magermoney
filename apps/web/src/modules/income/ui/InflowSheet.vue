@@ -13,7 +13,7 @@
  * worked out from the amounts is there, and the folded fields do not open by
  * themselves: that would say one of them is filled in.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { Motion } from 'motion-v';
@@ -101,6 +101,11 @@ const usdRate = ref('');
 const toggled = ref<boolean>();
 const filled = ref(false);
 const more = computed(() => toggled.value ?? (filled.value && !amountsHidden()));
+const moreFields = useTemplateRef<HTMLElement>('moreFields');
+/* Someone is in there: folding the fields would drop the focus on the sheet. */
+watch(amountsHidden, (hidden) => {
+  if (hidden && moreFields.value?.contains(document.activeElement)) toggled.value = true;
+});
 const note = ref('');
 
 const today = todayIso();
@@ -326,7 +331,7 @@ async function submit() {
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
-    toast(t(errorKeyFor(e, 'inflows.failed')));
+    toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
 }
 
@@ -340,7 +345,7 @@ async function del() {
     emit('update:open', false);
     if (outcome === 'parked') toast(t('offline.deleted'));
   } catch (e) {
-    toast(t(errorKeyFor(e, 'inflows.failed')));
+    toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
 }
 </script>
@@ -458,7 +463,7 @@ async function del() {
         {{ t('inflows.more') }}
       </Button>
       <!-- `v-show`, not `v-if`: the button's `aria-controls` has to point at an element that exists. -->
-      <div v-show="more" id="inflow-more-fields" class="flex flex-col gap-2">
+      <div v-show="more" id="inflow-more-fields" ref="moreFields" class="flex flex-col gap-2">
         <label
           class="bg-surface-sunken flex min-h-14 flex-col justify-center gap-0.5 rounded-lg px-3 py-2"
         >

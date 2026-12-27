@@ -59,7 +59,7 @@ async function submit() {
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 </script>

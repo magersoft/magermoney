@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import type { Component, Ref } from 'vue';
+import { QueryClient } from '@tanstack/vue-query';
+import { UpdateAccountInputSchema } from '@magermoney/contracts';
 import { leaks } from '@magermoney/ui/test/leaks';
+import { UNSAVED_KEY, unsavedWrites } from '../src/shared/api/unsaved-writes.js';
+import { OWNER_KEY } from '../src/shared/api/use-api.js';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
@@ -13,6 +17,7 @@ import TransfersPage from '../src/modules/transfers/ui/TransfersPage.vue';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt, type Fetch } from './fixtures/income-mount.js';
 import { amountsSwitch, wholePage } from './fixtures/hidden-amounts.js';
+import { said } from './fixtures/toasts.js';
 
 /**
  * Accounts, transfers, inflows and rates while amounts are hidden: the page is
@@ -300,6 +305,37 @@ describe('the filter by amount', () => {
   });
 });
 
+describe('a bound left half-typed in the filter', () => {
+  it('is applied as it was, and the button says nothing about it', async () => {
+    const fetch = server(FIRST, (path, init) =>
+      path === '/accounts' && reads(init)
+        ? json([acc(USD, 'USD', { balance: '9000000' }), acc(EUR, 'EUR', { balance: '1' })])
+        : undefined,
+    );
+    const cards = () => body().findAll('[data-slot="account-card"]').length;
+    await open(AccountsPage, fetch, { at: '/accounts' });
+    await get('accounts-filter-open').trigger('click');
+    await flushPromises();
+    await get('filter-min').setValue('500000');
+    await get('filter-apply').trigger('click');
+    await flushPromises();
+    expect(cards()).toBe(1);
+
+    await get('accounts-filter-open').trigger('click');
+    await flushPromises();
+    // Passes through a number that would leave nothing on the page.
+    await get('filter-min').setValue('99999999');
+    await get('filter-min').setValue('1,000');
+    expect(disabled(get('filter-apply'))).toBe(true);
+    await show(false);
+    expect(disabled(get('filter-apply'))).toBe(false);
+    await get('filter-apply').trigger('click');
+    await flushPromises();
+    await show(true);
+    expect(cards()).toBe(1);
+  });
+});
+
 describe('the account form', () => {
   const edit = { at: `/accounts/${USD}/edit` };
   const note = () => body().find('textarea');
@@ -329,10 +365,24 @@ describe('the account form', () => {
     expect(sentTo(fetch, 'POST')).toEqual([]);
   });
 
-  it('asks to show amounts before it saves, by the button and from the keyboard', async () => {
+  it('saves a name with no question, and leaves the note it cannot show alone', async () => {
     const fetch = server(FIRST);
     hidden.value = true;
     await open(AccountFormPage, fetch, edit);
+    await get('form-name').setValue('Кошелёк');
+    await get('account-form').trigger('submit');
+    await flushPromises();
+    expect(ask).not.toHaveBeenCalled();
+    const [patch] = sentTo(fetch, 'PATCH');
+    expect(patch?.body).toMatchObject({ name: 'Кошелёк' });
+    expect(patch?.body).not.toHaveProperty('note');
+  });
+
+  it('asks to show amounts first when the note was changed, by the button and from the keyboard', async () => {
+    const fetch = server(FIRST);
+    await open(AccountFormPage, fetch, edit);
+    await note().setValue('теперь 7654321');
+    await show(false);
     expect(disabled(get('form-submit'))).toBe(false);
     await get('form-submit').trigger('submit');
     await flushPromises();
@@ -342,8 +392,18 @@ describe('the account form', () => {
     await show(true);
     await get('account-form').trigger('submit');
     await flushPromises();
-    expect(sentTo(fetch, 'PATCH')).toHaveLength(1);
-    expect(sentTo(fetch, 'PATCH')[0]?.body).toMatchObject({ note: FIRST.note });
+    expect(sentTo(fetch, 'PATCH').map((c) => c.body.note)).toEqual(['теперь 7654321']);
+  });
+
+  it.each(['500', '1,000'])('asks before it opens an account with %s typed', async (opening) => {
+    const fetch = server(FIRST);
+    await open(AccountFormPage, fetch, { at: '/accounts/new' });
+    await get('form-opening').setValue(opening);
+    await show(false);
+    await get('account-form').trigger('submit');
+    await flushPromises();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(sentTo(fetch, 'POST')).toEqual([]);
   });
 
   it('does not say that a hidden opening balance is badly written', async () => {
@@ -353,16 +413,43 @@ describe('the account form', () => {
     await show(false);
     expect(disabled(get('form-submit'))).toBe(false);
   });
+
+  it('does not say it in the top bar either', async () => {
+    const { wrapper } = await mountAt(
+      AccountFormPage,
+      '/accounts/new',
+      server(FIRST),
+      { global: { stubs: { Motion: { template: '<div><slot /></div>' } } } },
+      true,
+    );
+    mounted.push(wrapper as VueWrapper);
+    await flushPromises();
+    const create = () => get('account-form-action');
+    await get('form-name').setValue('Карман');
+    await get('form-bank').setValue('Банк');
+    wrapper.findComponent({ name: 'CountrySelect' }).vm.$emit('update:modelValue', 'RU');
+    await flushPromises();
+    expect(disabled(create())).toBe(false);
+    await get('form-opening').setValue('1,000');
+    expect(disabled(create())).toBe(true);
+    await show(false);
+    expect(disabled(create())).toBe(false);
+  });
 });
 
 describe('a card in the account form', () => {
   const WHOLE = '4111 1111 1111 1234';
-  async function onCard() {
-    const fetch = server(FIRST, (path, init) =>
-      path === '/accounts' && reads(init)
-        ? json([acc(USD, 'USD', { kind: 'card', cardType: 'debit', cardLast4: '4242' })])
-        : undefined,
-    );
+  const LEGACY = 'Visa 4111 1111 1111 1111';
+  async function onCard(
+    card: object = {},
+    patched: () => Response = () => json(acc(USD, 'USD', { kind: 'card' })),
+  ) {
+    const fetch = server(FIRST, (path, init) => {
+      if (init?.method === 'PATCH') return patched();
+      return path === '/accounts' && reads(init)
+        ? json([acc(USD, 'USD', { kind: 'card', cardType: 'debit', cardLast4: '4242', ...card })])
+        : undefined;
+    });
     await open(AccountFormPage, fetch, { at: `/accounts/${USD}/edit` });
     return fetch;
   }
@@ -384,7 +471,8 @@ describe('a card in the account form', () => {
       await get('account-form').trigger('submit');
       await flushPromises();
       const [patch] = sentTo(fetch, 'PATCH');
-      expect(patch?.body).toMatchObject({ cardLast4: '4242', cardNetwork: null, cardTier: null });
+      expect(patch?.body).toMatchObject({ cardLast4: '4242' });
+      expect(JSON.stringify(patch?.body)).not.toContain('4111');
     },
   );
 
@@ -393,6 +481,115 @@ describe('a card in the account form', () => {
     await get('form-card-last4').setValue('•• 1234');
     expect((get('form-card-last4').element as HTMLInputElement).value).toBe('1234');
     expect(body().find('[role="alert"]').exists()).toBe(false);
+  });
+
+  const typed = (field: string) => (get(field).element as HTMLInputElement).value;
+
+  it('takes a name with digits in it, as the contract does', async () => {
+    const fetch = await onCard();
+    await get('form-card-tier').setValue('Visa Gold 2024 v12');
+    expect(typed('form-card-tier')).toBe('Visa Gold 2024 v12');
+    await get('account-form').trigger('submit');
+    await flushPromises();
+    expect(sentTo(fetch, 'PATCH')[0]?.body).toMatchObject({ cardTier: 'Visa Gold 2024 v12' });
+  });
+
+  it('shows an old whole number by its last four, and a new name goes without it', async () => {
+    const fetch = await onCard({ cardNetwork: LEGACY });
+    expect(typed('form-card-network')).toBe('Visa •• 1111');
+    expect(leaks(document, ['411111111111'])).toEqual([]);
+    await get('form-name').setValue('Кошелёк');
+    await get('account-form').trigger('submit');
+    await flushPromises();
+    const [patch] = sentTo(fetch, 'PATCH');
+    expect(patch?.body).toMatchObject({ name: 'Кошелёк' });
+    expect(patch?.body).not.toHaveProperty('cardNetwork');
+  });
+
+  it('lets an old whole number be shortened and removed', async () => {
+    const fetch = await onCard({ cardNetwork: LEGACY, cardTier: LEGACY });
+    await get('form-card-network').setValue('Visa •• 111');
+    expect(typed('form-card-network')).toBe('Visa •• 111');
+    await get('form-card-network').setValue('Visa');
+    await get('form-card-tier').setValue('');
+    await get('account-form').trigger('submit');
+    await flushPromises();
+    expect(sentTo(fetch, 'PATCH')[0]?.body).toMatchObject({ cardNetwork: 'Visa', cardTier: null });
+  });
+
+  it.each([
+    ['cardNetwork', 'form-card-network'],
+    ['cardTier', 'form-card-tier'],
+    ['cardLast4', 'form-card-last4'],
+  ])('says the server’s refusal of %s at that field, and goes there', async (field, testid) => {
+    await onCard({}, () => json({ code: 'full_card_number', message: 'no', field }, 400));
+    await get('account-form').trigger('submit');
+    await flushPromises();
+    const said = body().get('[role="alert"]');
+    expect(said.text()).toContain('последних 4 цифр');
+    expect(get(testid).attributes('aria-describedby')).toBe(said.attributes('id'));
+    expect(document.activeElement).toBe(get(testid).element);
+    expect(get(testid).element.closest('label, div')!.compareDocumentPosition(said.element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('opens on an edit the server refused, with its number cut, and lets it go once saved', async () => {
+    const OWNER = '99999999-9999-4999-8999-999999999999';
+    const refused = {
+      id: 'w-edit',
+      mutationKey: ['accounts', 'update'],
+      variables: {
+        ownerId: OWNER,
+        id: USD,
+        input: { name: 'Кошелёк', kind: 'card', cardNetwork: LEGACY, note: 'за 7654321' },
+      },
+      status: 400,
+      code: 'full_card_number',
+      madeAt: 1,
+      refusedAt: 2,
+    };
+    const foreign = {
+      ...refused,
+      id: 'w-foreign',
+      variables: { ...refused.variables, ownerId: 'x' },
+    };
+    const fetch = await onCard({ cardNetwork: 'Visa' });
+    mounted.pop()!.unmount();
+    const at = async (id: string) => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      qc.setQueryData(UNSAVED_KEY, [refused, foreign]);
+      const { wrapper } = await mountAt(
+        AccountFormPage,
+        `/accounts/${USD}/edit?unsaved=${id}`,
+        fetch,
+        {
+          global: {
+            stubs: { Motion: { template: '<div><slot /></div>' } },
+            provide: { [OWNER_KEY as symbol]: () => OWNER },
+          },
+        },
+        false,
+        qc,
+      );
+      mounted.push(wrapper as VueWrapper);
+      await flushPromises();
+      return qc;
+    };
+    await at('w-foreign');
+    expect(typed('form-name')).not.toBe('Кошелёк');
+    mounted.pop()!.unmount();
+
+    const qc = await at('w-edit');
+    expect(typed('form-name')).toBe('Кошелёк');
+    expect(typed('form-card-network')).toBe('Visa •• 1111');
+    await get('account-form').trigger('submit');
+    await flushPromises();
+    const [patch] = sentTo(fetch, 'PATCH');
+    expect(patch?.body).toMatchObject({ name: 'Кошелёк', note: 'за 7654321' });
+    expect(UpdateAccountInputSchema.safeParse(patch?.body).success).toBe(true);
+    await vi.waitFor(() => expect(unsavedWrites(qc).map((w) => w.id)).toEqual(['w-foreign']));
   });
 
   it('keeps the last four on the card while amounts are hidden', async () => {
@@ -487,13 +684,15 @@ describe('a transfer', () => {
     await show(false);
     answers[0]!(refuse());
     await flushPromises();
-    expect(toast.mock.calls.flat().join()).not.toContain('не хватает');
+    expect(said(toast).join()).not.toContain('не хватает');
     await show(true);
     await confirm().trigger('click');
     await flushPromises();
     answers[1]!(refuse());
     await flushPromises();
-    expect(toast.mock.calls.at(-1)?.join()).toContain('не хватает');
+    expect(said(toast).at(-1)).toContain('не хватает');
+    await show(false);
+    expect(said(toast).join()).not.toContain('не хватает');
   });
 });
 
@@ -530,6 +729,16 @@ describe('an inflow', () => {
     await show(true);
     expect(get('inflow-more').attributes('aria-expanded')).toBe('true');
     expect((heldByNote().element as HTMLInputElement).value).toBe(FIRST.note);
+  });
+
+  it('keeps the place in the note under «more» when amounts are hidden', async () => {
+    await open(InflowSheet, server(FIRST), { open: true, inflow: inflowOf(FIRST) });
+    (heldByNote().element as HTMLElement).focus();
+    await show(false);
+    expect(get('inflow-more').attributes('aria-expanded')).toBe('true');
+    expect(leaks(document, KNOWN)).toEqual([]);
+    const row = body().get('[data-slot="note-row"]').element;
+    expect(row.contains(document.activeElement)).toBe(true);
   });
 
   it('keeps the credited amount and the rate typed before hiding', async () => {

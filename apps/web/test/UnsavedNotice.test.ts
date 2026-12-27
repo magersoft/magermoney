@@ -107,7 +107,10 @@ async function openApp(
   qc.setQueryData(UNSAVED_KEY, writes);
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', component: { template: '<i />' } }],
+    routes: [
+      { path: '/', component: { template: '<i />' } },
+      { path: '/accounts/:id/edit', component: { template: '<i />' } },
+    ],
   });
   await router.push('/');
   await router.isReady();
@@ -136,7 +139,7 @@ async function openApp(
   });
   mounted.push(wrapper);
   await flushPromises();
-  return { qc, wrapper };
+  return { qc, wrapper, router };
 }
 
 const body = () => new DOMWrapper(document.body);
@@ -312,6 +315,25 @@ describe('the notice of writes that were not saved', () => {
     expect(sent?.key).not.toBe(KEY);
   });
 
+  it('opens a refused edit of an account in the account’s own form', async () => {
+    const edit: UnsavedWrite = {
+      ...balance,
+      id: 'w-edit',
+      mutationKey: ['accounts', 'update'],
+      variables: { ownerId: OWNER, id: RUB_ACC, input: { name: 'Карман' } },
+      code: 'full_card_number',
+    };
+    const { qc, router } = await openApp([edit]);
+    await openList();
+    expect(row('w-edit').text()).toContain(ru.errors.fullCardNumber);
+    await action('w-edit', 'fix').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(`/accounts/${RUB_ACC}/edit?unsaved=w-edit`);
+    expect(sheet().exists()).toBe(false);
+    // Still kept: the form lets it go once its own write is sent.
+    expect(unsavedWrites(qc)).toHaveLength(1);
+  });
+
   it('keeps the refused write when the form is closed without saving', async () => {
     const { qc } = await openApp([balance]);
     await openList();
@@ -432,6 +454,26 @@ describe('the notice of writes that were not saved', () => {
       hidden.value = false;
       await flushPromises();
       expect(sheet().text()).toContain(ru.errors.insufficientFunds);
+    });
+
+    it('takes the reason out of the live region too, when they are hidden after the refusal', async () => {
+      const hidden = amountsSwitch(false, ask);
+      const said = () => body().get('[data-testid="unsaved-announce"]').text();
+      await openApp(
+        [balance],
+        server(() => json({ code: 'INSUFFICIENT_FUNDS', message: 'no' }, 422)),
+      );
+      await openList();
+      await action('w-balance', 'retry').trigger('click');
+      await until(() => said().includes(ru.errors.insufficientFunds), 'the refusal is said');
+
+      hidden.value = true;
+      await flushPromises();
+      expect(sheet().html()).not.toContain(ru.errors.insufficientFunds);
+      expect(said()).toBe('');
+      hidden.value = false;
+      await flushPromises();
+      expect(said()).toBe('');
     });
   });
 });

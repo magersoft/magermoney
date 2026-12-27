@@ -92,7 +92,7 @@ async function removeManual(code: string) {
   try {
     await remove(code, manualDate(code) ?? date.value);
   } catch (e) {
-    toast(t(errorKeyFor(e, 'rates.failed')));
+    toast(() => t(errorKeyFor(e, 'rates.failed')));
   }
 }
 </script>

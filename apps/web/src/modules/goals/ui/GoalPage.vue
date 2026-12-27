@@ -93,7 +93,7 @@ async function release(accountId: string) {
     const outcome = await update(accountId, { goalId: null });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 
@@ -115,7 +115,7 @@ async function deleteGoal() {
     toast.success(t('goals.deleted'));
     await router.replace({ name: 'savings' });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 </script>

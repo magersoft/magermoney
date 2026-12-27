@@ -138,7 +138,7 @@ async function run(action: () => Promise<unknown>) {
     await action();
     await back();
   } catch (e) {
-    toast(t(errorKeyFor(e, 'budgets.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
   }
 }
 function submit() {

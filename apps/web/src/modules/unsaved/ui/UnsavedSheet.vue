@@ -23,6 +23,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  amountsHidden,
   revealFirst,
   useToast,
 } from '@magermoney/ui';
@@ -45,8 +46,22 @@ const { writes, retry, dismiss } = useUnsavedWrites();
 const rows = useUnsavedRows(writes);
 
 const sending = ref<string[]>([]);
-/** Said once, politely, after a write sent again was refused again; the card itself already shows why. */
-const announcement = ref('');
+/**
+ * The write that was sent again and refused again: said once, politely, since
+ * its card already shows why. Kept by its id, so the words are the ones the
+ * card has now. Hiding amounts ends it: the region would only read itself out
+ * once more.
+ */
+const refusedAgain = ref<string>();
+const announcement = computed(() => {
+  const row = rows.value.find((r) => r.id === refusedAgain.value);
+  if (!row) return '';
+  const reasonKey = row.reasonKey ?? goneKey(row.kind);
+  return t('unsaved.refusedAgain', { reason: reasonKey ? t(reasonKey) : '' });
+});
+watch(amountsHidden, (hidden) => {
+  if (hidden) refusedAgain.value = undefined;
+});
 const cards = ref<HTMLElement[]>([]);
 
 const money = ({ value, currency }: { value: string; currency: string }) => {
@@ -77,14 +92,12 @@ async function refocus(index: number) {
 async function sendAgain(row: UnsavedRow, index: number) {
   if (!revealFirst()) return;
   sending.value = [...sending.value, row.id];
-  announcement.value = '';
+  refusedAgain.value = undefined;
   try {
     if ((await retry(row.id)) === 'parked') toast(t('offline.saved'));
     await refocus(index);
   } catch {
-    const now = rows.value.find((r) => r.id === row.id);
-    const reasonKey = now && (now.reasonKey ?? goneKey(now.kind));
-    announcement.value = t('unsaved.refusedAgain', { reason: reasonKey ? t(reasonKey) : '' });
+    refusedAgain.value = row.id;
   } finally {
     sending.value = sending.value.filter((id) => id !== row.id);
   }

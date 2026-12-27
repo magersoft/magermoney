@@ -26,7 +26,7 @@
  * a note is free text and may hold a sum, so it is a `NoteRow`; deleting asks
  * to show amounts first.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
@@ -108,7 +108,7 @@ const dateTouched = ref(false);
 /** The draft's own instant, which the minute-precision field cannot hold. */
 const draftAt = ref<string>();
 /** What the server said about the date, until the date is changed. */
-const serverDateError = ref<string | undefined>();
+const dateRefusal = shallowRef<ApiError>();
 watch(
   () => props.open,
   (open) => {
@@ -121,18 +121,18 @@ watch(
     note.value = props.entry?.note ?? draft?.note ?? '';
     dateTouched.value = draft?.recordedAt !== undefined;
     draftAt.value = draft?.recordedAt;
-    serverDateError.value = undefined;
+    dateRefusal.value = undefined;
   },
   { immediate: true },
 );
 function setDate(value: string) {
   recordedAt.value = value;
   dateTouched.value = true;
-  serverDateError.value = undefined;
+  dateRefusal.value = undefined;
 }
 
 const dateError = computed(() => {
-  if (serverDateError.value) return serverDateError.value;
+  if (dateRefusal.value) return t(errorKeyFor(dateRefusal.value, 'accounts.balance.failed'));
   if (!dateTouched.value || recordedAt.value === '') return undefined;
   const at = new Date(recordedAt.value).getTime();
   if (Number.isNaN(at)) return undefined;
@@ -192,9 +192,8 @@ async function submit() {
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
-    const key = errorKeyFor(e, 'accounts.balance.failed');
-    if (e instanceof ApiError && DATE_CODES.has(e.code)) serverDateError.value = t(key);
-    else toast(t(key));
+    if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
+    else toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
   }
 }
 async function del() {
@@ -204,7 +203,7 @@ async function del() {
     emit('update:open', false);
     if (outcome === 'parked') toast(t('offline.deleted'));
   } catch (e) {
-    toast(t(errorKeyFor(e, 'accounts.balance.failed')));
+    toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
   }
 }
 </script>

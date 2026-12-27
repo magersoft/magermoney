@@ -62,7 +62,7 @@ async function submit() {
     await set({ base: base.value, date: date.value, value: value.value });
     emit('update:open', false);
   } catch (e) {
-    toast(t(errorKeyFor(e, 'rates.failed')));
+    toast(() => t(errorKeyFor(e, 'rates.failed')));
   }
 }
 </script>

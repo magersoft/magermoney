@@ -9,6 +9,7 @@ import { API_KEY } from '../src/shared/api/use-api.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { toLocalInput } from '../src/shared/dates/format.js';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
+import { said } from './fixtures/toasts.js';
 
 /**
  * `vue-sonner` isn't a direct dependency of `apps/web` (only of
@@ -284,7 +285,7 @@ describe('RecordBalanceSheet', () => {
     await flushPromises();
     await deleteConfirmed();
 
-    expect(toast).toHaveBeenCalledWith('Не удалось записать. Попробуйте ещё раз.');
+    expect(said(toast)).toContain('Не удалось записать. Попробуйте ещё раз.');
     expect(w.emitted('update:open')).toBeFalsy();
     w.unmount();
   });
@@ -295,7 +296,7 @@ describe('RecordBalanceSheet', () => {
     await flushPromises();
     await deleteConfirmed();
 
-    expect(toast).toHaveBeenCalledWith(ru.errors.entryNotLatest);
+    expect(said(toast)).toContain(ru.errors.entryNotLatest);
     expect(w.emitted('update:open')).toBeFalsy();
     w.unmount();
   });
@@ -329,8 +330,8 @@ describe('RecordBalanceSheet', () => {
     await flushPromises();
     await deleteConfirmed();
 
-    expect(toast).toHaveBeenCalledWith(ru.errors.entryNotManual);
-    expect(toast).not.toHaveBeenCalledWith(ru.errors.entryNotLatest);
+    expect(said(toast)).toContain(ru.errors.entryNotManual);
+    expect(said(toast)).not.toContain(ru.errors.entryNotLatest);
     w.unmount();
   });
 

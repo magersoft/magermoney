@@ -255,10 +255,10 @@ function amounts() {
  * an existing transfer can no longer be edited, while a new one simply needs a
  * later date than the balances already on its accounts.
  */
-function messageFor(e: unknown): string {
+function messageFor(e: unknown): () => string {
   if (!props.transfer && e instanceof ApiError && e.code === 'transfer_not_latest')
-    return t('errors.transferBackdated');
-  return t(errorKeyFor(e, 'transfers.failed'));
+    return () => t('errors.transferBackdated');
+  return () => t(errorKeyFor(e, 'transfers.failed'));
 }
 async function submit() {
   if (!canSubmit.value) {

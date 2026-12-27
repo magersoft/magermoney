@@ -44,6 +44,7 @@ const KEY_BY_CODE: Record<string, string> = {
   month_not_closable: 'errors.monthNotClosable',
   month_already_closed: 'errors.monthAlreadyClosed',
   no_accounts: 'errors.noAccounts',
+  full_card_number: 'errors.fullCardNumber',
   snapshot_not_retakeable: 'errors.snapshotNotRetakeable',
 };
 
@@ -60,6 +61,9 @@ const ABOUT_AMOUNTS = new Set([
  * words for. A request that never left the device saved nothing, and says so:
  * a write with no place in the offline queue fails that way at once with no
  * connection, while its form is still open on what was typed.
+ *
+ * The answer changes when amounts are hidden, so keep the failure and ask where
+ * the words are shown: `toast(() => t(errorKeyFor(e, …)))`, or a `computed`.
  */
 export function errorKeyFor(e: unknown, fallbackKey: string): string {
   if (isNetworkFailure(e)) return 'offline.notSaved';
