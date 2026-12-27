@@ -74,6 +74,14 @@ export function errorKeyFor(e: unknown, fallbackKey: string): string {
 }
 
 /**
+ * The same for a delete. What was not deleted is not «not saved»: the person
+ * asks whether the record is still there.
+ */
+export function deleteErrorKeyFor(e: unknown, fallbackKey: string): string {
+  return isNetworkFailure(e) ? 'offline.notDeleted' : errorKeyFor(e, fallbackKey);
+}
+
+/**
  * The same, for a failure kept by its code alone (a write refused while nobody
  * was watching). While amounts are hidden a refusal over them names no reason.
  */

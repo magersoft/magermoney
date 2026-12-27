@@ -36,7 +36,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { useGoalProgress } from '../application/use-goal-progress';
@@ -99,7 +99,7 @@ async function release(accountId: string) {
     const outcome = await update(accountId, { goalId: null });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.releaseFailed')));
   }
 }
 
@@ -121,7 +121,7 @@ async function deleteGoal() {
     toast.success(t('goals.deleted'));
     await router.replace({ name: 'savings' });
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
   }
 }
 </script>
@@ -237,10 +237,10 @@ async function deleteGoal() {
       <div class="pt-2">
         <Button
           variant="destructive"
-          class="min-h-11 rounded-xl px-4"
-          :disabled="deleting"
+          class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
+          :aria-disabled="deleting || undefined"
           data-testid="goal-delete"
-          @click="confirmDelete = revealFirst()"
+          @click="confirmDelete = !deleting && revealFirst()"
         >
           {{ t('goals.delete') }}
         </Button>

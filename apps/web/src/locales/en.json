@@ -465,7 +465,10 @@
     "deleteNoAccounts": "No accounts fund this goal. You can't bring it back later.",
     "deleteAccounts": "{n} account will be unlinked. It stays where it is, with the same balance. You can't bring the goal back later. | {n} accounts will be unlinked. They stay where they are, with the same balances. You can't bring the goal back later.",
     "deleted": "Goal deleted",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "deleteFailed": "The goal was not deleted, nothing has changed. Try again.",
+    "releaseFailed": "The account is still linked. Try again.",
+    "linkFailed": "The account was not linked. Try again."
   },
   "assets": {
     "title": "Assets",
@@ -527,7 +530,10 @@
     "dropTitle": "Delete the valuation of {date}?",
     "dropOld": "The asset's value stays the same: the latest valuation sets it. You can't bring the deleted one back.",
     "dropLatest": "The asset goes back to its valuation of {date}. You can't bring the deleted one back.",
-    "dropOnly": "The asset is left without a valuation. You can't bring the deleted one back."
+    "dropOnly": "The asset is left without a valuation. You can't bring the deleted one back.",
+    "deleteFailed": "The asset was not deleted, nothing has changed. Try again.",
+    "dropFailed": "The valuation was not deleted, nothing has changed. Try again.",
+    "valueFailed": "The valuation was not saved. Try again."
   },
   "income": {
     "title": "Income",
@@ -567,7 +573,8 @@
       "notFound": "This source is gone. It was probably deleted.",
       "failed": "That didn't work. Try again.",
       "kept": "This source can't be deleted: money has come in from it.",
-      "keptEnd": "This source can't be deleted: money has come in from it. End it when you expect no more."
+      "keptEnd": "This source can't be deleted: money has come in from it. End it when you expect no more.",
+      "deleteFailed": "The source was not deleted, nothing has changed. Try again."
     },
     "inflow": {
       "credited": "to {account}",
@@ -1286,7 +1293,8 @@
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",
     "deleted": "Deleted on this device. It will be sent when you are back online.",
-    "notSaved": "No connection, so nothing was saved. Try again when you're back online."
+    "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
+    "notDeleted": "No connection. Nothing was deleted, it's still here."
   },
   "unsaved": {
     "notice": "{n} entry not saved | {n} entries not saved",

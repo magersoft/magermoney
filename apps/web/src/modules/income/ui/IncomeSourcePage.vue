@@ -27,7 +27,7 @@ import {
 import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
@@ -111,7 +111,7 @@ async function del() {
     await remove(dto.value.id);
     await router.replace({ path: '/plan', query: { tab: 'income' } });
   } catch (e) {
-    toast(() => t(errorKeyFor(e, 'income.source.failed')));
+    toast(() => t(deleteErrorKeyFor(e, 'income.source.deleteFailed')));
   }
 }
 </script>
@@ -219,10 +219,10 @@ async function del() {
     <div v-else-if="inflowState !== 'loading'" class="mt-10">
       <Button
         variant="destructive"
-        class="min-h-11 rounded-xl px-4"
-        :disabled="removing"
+        class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
+        :aria-disabled="removing || undefined"
         data-testid="source-delete"
-        @click="confirmDelete = revealFirst()"
+        @click="confirmDelete = !removing && revealFirst()"
       >
         {{ t('income.source.delete') }}
       </Button>

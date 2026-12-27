@@ -32,7 +32,7 @@ import {
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useCurrencies } from '@/modules/currencies';
@@ -113,7 +113,7 @@ async function deleteAsset() {
     toast.success(t('assets.deleted'));
     await router.replace({ name: 'savings', query: { tab: 'assets' } });
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(deleteErrorKeyFor(e, 'assets.deleteFailed')));
   }
 }
 
@@ -142,7 +142,7 @@ async function dropValuation() {
     await nextTick();
     history.value?.focus();
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(deleteErrorKeyFor(e, 'assets.dropFailed')));
   }
 }
 </script>
@@ -260,10 +260,10 @@ async function dropValuation() {
       <div class="pt-2">
         <Button
           variant="destructive"
-          class="min-h-11 rounded-xl px-4"
-          :disabled="deleting"
+          class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
+          :aria-disabled="deleting || undefined"
           data-testid="asset-delete"
-          @click="confirmDelete = revealFirst()"
+          @click="confirmDelete = !deleting && revealFirst()"
         >
           {{ t('assets.delete') }}
         </Button>
