@@ -25,6 +25,8 @@ const SCREENS: {
     async fill(page) {
       await field(page, 'goal-name').fill('Alpha');
       await field(page, 'goal-target').fill('500');
+      /* The person's own comes with their profile; pressed before it, the form asks for one. */
+      await expect(page.getByTestId('goal-currency')).not.toContainText('Выбрать');
     },
   },
   {
