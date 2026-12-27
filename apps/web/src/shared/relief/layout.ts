@@ -17,7 +17,7 @@ export interface ReliefTint {
 }
 
 export interface ReliefLayer {
-  /** The currency; null for a month that is known only as a total. */
+  /** The currency; null for a month that is known only as a total, `REST` for what is too thin to have a colour. */
   code: string | null;
   /** In the display currency. Below zero for a debt: it goes down from the zero line. */
   value: number;
@@ -27,6 +27,8 @@ export interface ReliefMonth {
   id: string;
   /** `open` is now, not closed yet; `gap` is a month nothing is known about. */
   state: 'closed' | 'open' | 'gap';
+  /** The first month of a year: a cut is left before it, so the years can be counted. */
+  january?: boolean;
   layers: readonly ReliefLayer[];
 }
 
@@ -47,14 +49,22 @@ export interface ReliefBox {
   /** The zero line, px from the bottom, and px for one unit of money. */
   zero: number;
   perUnit: number;
+  /**
+   * Px a layer needs to be a layer of its own. Thinner ones only make the top
+   * flicker, and a wide stage has room for more of them than an eye has use for.
+   */
+  least: number;
   /** How far the far edge of the body is seen to the right of the near one, and above it. */
   lean: { x: number; y: number };
 }
 
+/** Several currencies too thin to be told apart, in one layer. */
+export const REST = 'rest';
+
 /** A body of a few months keeps a year's room: the rest is visibly not there yet. */
 export const LEAST_MONTHS = 12;
 
-const STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+const STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10];
 
 /** The round amount a scale ends at: the smallest that everything fits under. */
 export function niceLimit(top: number): number {
@@ -62,6 +72,14 @@ export function niceLimit(top: number): number {
   const power = 10 ** Math.floor(Math.log10(top));
   const step = STEPS.find((s) => s * power >= top * (1 - 1e-9)) ?? 10;
   return step * power;
+}
+
+/** The end of a scale as a plain number with the digits it needs, two that count and no more. */
+export function scaleEnd(value: number, most: number): { amount: string; scale: number } {
+  const size = Math.abs(value);
+  const digits = size === 0 || size >= 10 ? 0 : 3 - Math.ceil(Math.log10(size));
+  const scale = Math.min(digits, most);
+  return { amount: value.toFixed(scale), scale };
 }
 
 /** The scale a body needs: every month on it, today included. */
@@ -86,12 +104,14 @@ export function reliefBox(
   height: number,
   body: Pick<ReliefBody, 'limit' | 'depth'>,
   gutter = 16,
+  /** The height of one line of its labels, which grows with the reader's text size. */
+  line = 14,
 ): ReliefBox {
   const wide = width >= 640;
   const lean = wide ? { x: 13, y: 11 } : { x: 8, y: 7 };
   /* Room for the scale's own label above, and for the years below. */
-  const above = lean.y + 20;
-  const below = 24;
+  const above = lean.y + line + 6;
+  const below = line + 10;
   const span = body.limit + body.depth;
   const perUnit = span > 0 ? Math.max(0, height - above - below) / span : 0;
   return {
@@ -101,6 +121,7 @@ export function reliefBox(
     to: Math.max(gutter, width - gutter - lean.x),
     zero: below + body.depth * perUnit,
     perUnit,
+    least: wide ? 6 : 3,
     lean,
   };
 }
@@ -113,6 +134,9 @@ export interface ReliefSlot {
 
 /** How wide the month being read opens, at least: wide enough to see its layers. */
 const OPEN = 22;
+
+/** The cut before a January, px: the side of December shows in it as a dark line. */
+const CUT = 1.6;
 
 /**
  * The months across the stage. The one being read opens and its neighbours
@@ -127,27 +151,33 @@ export function spreadMonths(
   box: Pick<ReliefBox, 'from' | 'to'>,
   focus: number,
   open: number,
+  january: (month: number) => boolean = () => false,
 ): ReliefSlot[] {
   const slots = Math.max(count, LEAST_MONTHS);
+  const missing = slots - count;
   const pitch = (box.to - box.from) / slots;
   const extra = (Math.max(0, OPEN - pitch) + pitch * 0.16) * open;
+  const cut = (i: number) => (i > missing && january(i - missing) ? CUT : 0);
   const weights: number[] = [];
   let sum = 0;
+  let cuts = 0;
   for (let i = 0; i < slots; i += 1) {
     /* Fewer months than a year stand at the end, next to now. */
-    const away = i - (slots - count) - focus;
+    const away = i - missing - focus;
     const w = pitch + extra * Math.exp(-(away * away) / 1.1);
     weights.push(w);
     sum += w;
+    cuts += cut(i);
   }
-  const fit = sum > 0 ? (box.to - box.from) / sum : 0;
+  const fit = sum > 0 ? Math.max(0, box.to - box.from - cuts) / sum : 0;
   const placed: ReliefSlot[] = [];
   let x = box.from;
   for (let i = 0; i < slots; i += 1) {
+    x += cut(i);
     const w = weights[i]! * fit;
-    const away = Math.abs(i - (slots - count) - focus);
+    const away = Math.abs(i - missing - focus);
     const air = Math.min(2.5, Math.max(0, (w - 8) * 0.14)) + open * 3 * Math.exp(-away * away * 2);
-    if (i >= slots - count) placed.push({ x: x + w / 2, half: Math.max(0.35, (w - air) / 2) });
+    if (i >= missing) placed.push({ x: x + w / 2, half: Math.max(0.35, (w - air) / 2) });
     x += w;
   }
   return placed;
@@ -172,25 +202,85 @@ export interface PlacedLayer {
   open: boolean;
 }
 
+/** A layer nobody could see, whatever its currency is on other months. */
+const HAIR = 2;
+
+/**
+ * The currencies thick enough to have a colour, decided once for all months: a
+ * currency near the threshold would otherwise have its colour in one month and
+ * lose it in the next, and that is a flicker of its own.
+ */
+function coloured(body: ReliefBody, perUnit: number, least: number): Set<string | null> {
+  const seen = new Map<string | null, number[]>();
+  for (const m of body.months)
+    for (const { code, value } of m.layers) {
+      const size = Math.abs(value) * perUnit;
+      if (size > 0) seen.set(code, [...(seen.get(code) ?? []), size]);
+    }
+  const kept = new Set<string | null>();
+  for (const [code, sizes] of seen) {
+    sizes.sort((a, b) => a - b);
+    if (code === null || sizes[Math.floor(sizes.length / 2)]! >= least) kept.add(code);
+  }
+  return kept;
+}
+
+/**
+ * One side of a month's pile, without the layers nobody could see: the thin
+ * ones go into one, `REST`, and what is a hair even together is added to its
+ * neighbour. The pile stays exactly as high as the money.
+ */
+function foldThin(
+  layers: readonly ReliefLayer[],
+  perUnit: number,
+  kept: Set<string | null>,
+): ReliefLayer[] {
+  const hair = HAIR / perUnit;
+  const seen = layers.filter((l) => kept.has(l.code) && Math.abs(l.value) >= hair);
+  if (seen.length === layers.length) return seen;
+  const thin = layers.reduce((sum, l) => (seen.includes(l) ? sum : sum + l.value), 0);
+  const last = seen.at(-1);
+  if (last && Math.abs(thin) < hair)
+    return [...seen.slice(0, -1), { ...last, value: last.value + thin }];
+  return [...seen, { code: REST, value: thin }];
+}
+
 /**
  * Every layer of every month, stacked from zero in one order for all months.
  * With `only` one currency is taken out of the pile: it stands on zero itself,
- * so its own history can be read, and the others are given no height.
+ * however thin, so its own history can be read, and the others have no height.
  */
 export function placeLayers(
   body: ReliefBody,
-  perUnit: number,
+  { perUnit, least }: Pick<ReliefBox, 'perUnit' | 'least'>,
   only: string | null = null,
 ): PlacedLayer[] {
   const placed: PlacedLayer[] = [];
+  if (!(perUnit > 0)) return placed;
+  const kept = coloured(body, perUnit, least);
   body.months.forEach((m, month) => {
+    const layers =
+      only === null
+        ? [
+            ...foldThin(
+              m.layers.filter((l) => l.value > 0),
+              perUnit,
+              kept,
+            ),
+            ...foldThin(
+              m.layers.filter((l) => l.value < 0),
+              perUnit,
+              kept,
+            ),
+          ]
+        : m.layers.filter((l) => l.code === only);
     let up = 0;
     let down = 0;
     let highest: PlacedLayer | null = null;
-    for (const { code, value } of m.layers) {
-      const size = (only !== null && code !== only ? 0 : Math.abs(value)) * perUnit;
+    for (const { code, value } of layers) {
+      const size = Math.abs(value) * perUnit;
       const layer: PlacedLayer = {
-        id: `${m.id}:${code ?? ''}`,
+        id: `${m.id}:${code ?? ''}:${value < 0 ? 'owed' : 'held'}`,
         month,
         code,
         low: value < 0 ? -(down + size) : up,
@@ -212,6 +302,37 @@ export function placeLayers(
 export function outline(body: ReliefBody, perUnit: number): number[] {
   return body.months.map(
     (m) => m.layers.reduce((sum, l) => sum + Math.max(0, l.value), 0) * perUnit,
+  );
+}
+
+/** How many times an ordinary month's bar may be shorter than the scale before the odd one out leaves it. */
+const ODD = 10;
+/** Fewer months than this do not say which one of them is ordinary. */
+const ENOUGH = 3;
+
+/**
+ * Where the scale of the reasons ends: the largest one of all the months, so
+ * every bar can be compared with every other. A flat bought once would leave
+ * the ordinary months no bar to see, so an amount more than ten times what an
+ * ordinary month moves (the middle one of the months' largest reasons) does
+ * not set the scale: its bar runs to the end and is shown torn off
+ * (`ReasonBars`). It depends on the months alone, never on the one read.
+ */
+export function reasonLimit(months: readonly (readonly number[])[]): number {
+  const most = months
+    .map((reasons) => Math.max(0, ...reasons.map(Math.abs)))
+    .filter((a) => a > 0)
+    .sort((a, b) => a - b);
+  if (most.length === 0) return 0;
+  const ordinary = most[Math.floor((most.length - 1) / 2)]!;
+  const within = most.length < ENOUGH ? Infinity : ordinary * ODD;
+  return niceLimit(
+    Math.max(
+      ...months
+        .flat()
+        .map(Math.abs)
+        .filter((a) => a <= within),
+    ),
   );
 }
 

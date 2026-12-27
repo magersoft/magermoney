@@ -5,5 +5,5 @@
 export { default as ReliefStage } from './ReliefStage.vue';
 export { default as ReasonBars } from './ReasonBars.vue';
 export { prepareEngine } from './loan';
-export { niceLimit, reliefScale } from './layout';
+export { REST, reasonLimit, reliefScale, scaleEnd } from './layout';
 export type { ReliefBody, ReliefLayer, ReliefMonth, ReliefTint } from './layout';

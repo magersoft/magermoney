@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * One account. Its head is the card grown to the size of the screen, with the
- * last twelve months on the shaft (`AccountHero`); picking a month there is the
+ * One account. Its head is the card grown to the size of the screen, and under
+ * it the relief of the last twelve months (`AccountHero`); reading a month there is the
  * same choice as the period button's, and everything below reads that month: the
  * operations by day, then what the month did to the balance.
  *
@@ -57,7 +57,7 @@ import {
   StatTile,
   TransactionRow,
   formatAmountLockup,
-  plainAmount,
+  lockupLabel,
   useToast,
   type AmountLocale,
   type DonutSegment,
@@ -169,7 +169,7 @@ const previous = computed(() =>
 );
 /*
  * The twelve months up to now. A month picked in the calendar from before them
- * brings its own twelve, so the one being read is always on the shaft.
+ * brings its own twelve, so the one being read is always in the relief.
  */
 const year = computed(() => {
   const recent = accountYear(entries.value, thisMonth);
@@ -212,7 +212,7 @@ const chips = computed<FilterChipItem[]>(() => {
 });
 
 const written = (amount: string) =>
-  plainAmount(
+  lockupLabel(
     formatAmountLockup(amount, {
       code: account.value?.currency ?? '',
       locale: amountLocale.value,
@@ -331,7 +331,8 @@ async function del() {
         :account="account"
         :scale="scale"
         :months="journalFailed || isLoading ? [] : year"
-        :change="period.count === 0 ? null : period.net"
+        :opening="period.opening"
+        :change="period.net"
       >
         <template #actions>
           <!--

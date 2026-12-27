@@ -76,6 +76,7 @@ export { default as HeroAmount } from './components/amount-lockup/HeroAmount.vue
 export {
   formatAmountLockup,
   resolveCurrencySymbol,
+  lockupLabel,
   plainAmount,
 } from './components/amount-lockup/format-amount';
 export type {

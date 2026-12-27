@@ -65,7 +65,7 @@ import {
   type DateLocale,
 } from '@/shared/dates/format';
 import { usePageTitle } from '@/shared/layout/page-bar';
-import { prepareEngine } from '@/shared/shaft';
+import { prepareEngine } from '@/shared/relief';
 import { markJustClosed } from '../application/just-closed';
 import CloseBalancesStep from './CloseBalancesStep.vue';
 import CloseResultStep from './CloseResultStep.vue';
@@ -226,13 +226,16 @@ const retakeUntil = computed(() => formatDayAndMonth(lastDayOf(monthOf(today)), 
 onMounted(() => void prepareEngine());
 
 /*
- * A step is a new place on the same screen: focus goes to its heading, so a
- * screen reader names the step and the next Tab lands on its first control.
- * Not on arrival — the screen's own heading takes it then.
+ * A step is a new place on the same screen: it opens at its top, however far
+ * down the last one was left, and focus goes to its heading, so a screen reader
+ * names the step and the next Tab lands on its first control. The router keeps
+ * the scroll here, as only the query changed. Not on arrival: the screen's own
+ * heading takes the focus then.
  */
 const stepHeading = useTemplateRef<HTMLElement>('stepHeading');
 watch(step, async () => {
   await nextTick();
+  window.scrollTo({ top: 0, behavior: 'instant' });
   stepHeading.value?.focus({ preventScroll: true });
 });
 </script>

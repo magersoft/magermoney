@@ -11,12 +11,11 @@
  * таблицы» mark as in the list. It has its capital, its Saved and its
  * comment, and nothing else to show: the sheet kept no receipts and no rates.
  *
- * It opens with the answer, more or less and by how much, and under it the
- * shaft that shows why: where the capital ended a close earlier, what was put
- * aside and what the rates did past that mark, and the collar of this close. The
- * moment a month is closed those pieces are pressed on (`just-closed.ts`); any
- * other day the same body simply stands. Every figure is on screen at once
- * either way.
+ * It opens with the answer, more or less and by how much, then the two bars
+ * that say why, then the relief of all the months with this one lit. The moment
+ * a month is closed it comes up into the relief and its bars out of zero
+ * (`just-closed.ts`); any other day everything simply stands. Every figure is
+ * on screen at once either way.
  *
  * The bar action is "Переснять" while this is the month that can still be
  * retaken (`retakeableSnapshot`, the API's own rule), and nothing otherwise.
@@ -35,7 +34,13 @@ import {
 import { CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
 import { AmountLockup, RouteError, Skeleton, type AmountLocale } from '@magermoney/ui';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
-import { useMonthResults, useSnapshots } from '@/modules/snapshots';
+import {
+  capitalTint,
+  useCapitalHistory,
+  useCapitalRelief,
+  useMonthResults,
+  useSnapshots,
+} from '@/modules/snapshots';
 import {
   formatDayAndMonth,
   formatMonth,
@@ -46,7 +51,7 @@ import {
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useReadRegion } from '@/shared/query/screen-state';
-import { ShaftCaptions, ShaftStage, sinceCloseBody } from '@/shared/shaft';
+import { ReliefStage } from '@/shared/relief';
 import { claimJustClosed } from '../application/just-closed';
 import MonthBreakdown from './MonthBreakdown.vue';
 
@@ -95,13 +100,6 @@ const labelOf = (s: { month: YearMonth; takenOn: string | null } | null) => {
     month: formatMonthNameStart(firstDayOf(s.month), dateLocale.value),
   });
 };
-/** The same two days on the picture, where a whole phrase has no room. */
-const placeOf = (s: { month: YearMonth; takenOn: string | null } | null) => {
-  if (!s) return '';
-  return s.takenOn
-    ? formatDayAndMonth(s.takenOn, dateLocale.value)
-    : formatMonthNameStart(firstDayOf(s.month), dateLocale.value);
-};
 const beforeLabel = computed(() => labelOf(previous.value));
 const afterLabel = computed(() => labelOf(snapshot.value));
 /** What the capital did over the month; nothing for the first one, or where it cannot be compared. */
@@ -112,19 +110,16 @@ const change = computed(() => {
   const direction = amount.round().isZero() ? 'same' : amount.isNegative() ? 'less' : 'more';
   return { amount, direction } as const;
 });
-/* Floats for drawing only (ADR 0001); what is read stands beside the picture. */
-const body = computed(() => {
-  const r = result.value;
-  if (!change.value || !r?.saved || !before.value) return null;
-  return sinceCloseBody({
-    before: before.value.amount.toNumber(),
-    saved: r.saved.amount.toNumber(),
-    rates: r.revaluation?.amount.toNumber() ?? 0,
-    closes: results.value
-      .slice(0, Math.max(0, index.value - 1))
-      .flatMap((x) => x.capital?.amount.toNumber() ?? []),
-    closed: true,
-  });
+/* The months that are on record; now is not one of them, and this screen is not about now. */
+const { history } = useCapitalHistory(snapshots);
+const months = computed(() => (history.value ?? []).filter((m) => m.kind !== 'open'));
+const { body, scale, ticks } = useCapitalRelief(
+  () => months.value,
+  () => result.value?.capital?.currency ?? null,
+);
+const place = computed(() => {
+  const m = month.value;
+  return m ? months.value.findIndex((x) => x.id === monthKey(m)) : -1;
 });
 const justClosed = month.value !== null && claimJustClosed(monthKey(month.value));
 /* A live region speaks of what changes in it, so it opens empty and is filled a moment later. */
@@ -224,45 +219,33 @@ usePageAction(() => {
           >{{ t('results.list.sheet') }}</span
         >
       </p>
-      <!-- One block: the answer and the picture of it. -->
-      <div v-if="change && body" class="flex flex-col gap-2">
-        <p
-          class="flex flex-wrap items-baseline gap-x-3 text-lg font-medium"
-          data-testid="month-change"
-          :data-direction="change.direction"
-        >
-          <i18n-t :keypath="`results.change.${change.direction}`" tag="span" scope="global">
-            <template #amount>
-              <span
-                class="flex items-center gap-2 text-[2.5rem] leading-tight tracking-[-0.02em] lg:text-[4rem]"
-                :class="change.direction === 'more' ? 'text-positive' : 'text-negative'"
-              >
-                <component
-                  :is="change.direction === 'more' ? TrendingUpIcon : TrendingDownIcon"
-                  aria-hidden="true"
-                  class="size-8 shrink-0 lg:size-12"
-                />
-                <AmountLockup
-                  :amount="change.amount.round().amount.abs().toFixed()"
-                  :code="change.amount.currency.code"
-                  :scale="change.amount.currency.scale"
-                  :locale="amountLocale"
-                />
-              </span>
-            </template>
-          </i18n-t>
-        </p>
-        <ShaftStage :body="body" :press="justClosed" class="-mx-4 h-48 sm:h-60 md:mx-0 lg:h-80">
-          <template #default="{ x }">
-            <ShaftCaptions
-              :body="body"
-              :x="x"
-              :before="placeOf(previous)"
-              :after="placeOf(snapshot)"
-            />
+      <p
+        v-if="change"
+        class="flex flex-wrap items-baseline gap-x-3 text-lg font-medium"
+        data-testid="month-change"
+        :data-direction="change.direction"
+      >
+        <i18n-t :keypath="`results.change.${change.direction}`" tag="span" scope="global">
+          <template #amount>
+            <span
+              class="flex items-center gap-2 text-[2.5rem] leading-tight tracking-[-0.02em] lg:text-[4rem]"
+              :class="change.direction === 'more' ? 'text-positive' : 'text-negative'"
+            >
+              <component
+                :is="change.direction === 'more' ? TrendingUpIcon : TrendingDownIcon"
+                aria-hidden="true"
+                class="size-8 shrink-0 lg:size-12"
+              />
+              <AmountLockup
+                :amount="change.amount.round().amount.abs().toFixed()"
+                :code="change.amount.currency.code"
+                :scale="change.amount.currency.scale"
+                :locale="amountLocale"
+              />
+            </span>
           </template>
-        </ShaftStage>
-      </div>
+        </i18n-t>
+      </p>
       <MonthBreakdown
         :result="result"
         :before="before"
@@ -272,8 +255,22 @@ usePageAction(() => {
         :unpriced-inflows="missed.inflows"
         :left-accounts="left(result)"
         :display-code="displayCode"
+        :arrive="justClosed"
         test-prefix="month"
-      />
+      >
+        <template v-if="place >= 0 && change" #picture>
+          <ReliefStage
+            fixed
+            :body="body"
+            :tint="capitalTint"
+            :reading="place"
+            :rise="justClosed"
+            :scale="scale"
+            :ticks="ticks"
+            class="-mx-4 h-[200px] md:h-[260px] lg:h-[340px]"
+          />
+        </template>
+      </MonthBreakdown>
       <section v-if="result.comment" class="flex flex-col gap-2">
         <h2 class="text-base font-medium">
           {{ t('results.comment') }}

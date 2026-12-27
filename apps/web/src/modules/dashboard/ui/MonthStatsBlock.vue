@@ -16,7 +16,7 @@ import { computed, markRaw } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { addDays, firstDayOf, firstOfMonth, type IsoDate, type Money } from '@magermoney/domain';
-import { StatTile, formatAmountLockup, plainAmount, type AmountLocale } from '@magermoney/ui';
+import { StatTile, formatAmountLockup, lockupLabel, type AmountLocale } from '@magermoney/ui';
 import { todayIso } from '@/modules/rates';
 import { formatMonthIn, formatMonthName, type DateLocale } from '@/shared/dates/format';
 import type { DashboardModel } from '../application/build-dashboard';
@@ -38,7 +38,7 @@ const monthIn = (day: IsoDate) => formatMonthIn(day, locale.value as DateLocale)
 const monthName = (day: IsoDate) => formatMonthName(day, locale.value as DateLocale);
 const before = (amount: Money, day: IsoDate, signed = false) =>
   t('dashboard.stats.before', {
-    amount: plainAmount(
+    amount: lockupLabel(
       formatAmountLockup(amount.round().toString(), {
         code: amount.currency.code,
         scale: amount.currency.scale,

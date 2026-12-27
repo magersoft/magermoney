@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEAST_MONTHS,
+  REST,
   maskRelief,
   monthAt,
   niceLimit,
   outline,
   placeLayers,
+  reasonLimit,
   reliefBox,
   reliefScale,
+  scaleEnd,
   spreadMonths,
   type ReliefBody,
   type ReliefMonth,
@@ -55,7 +58,7 @@ describe('the scale', () => {
         ['EUR', -200],
       ]),
     );
-    const [usd, eur] = placeLayers(body, 0.1);
+    const [usd, eur] = placeLayers(body, { perUnit: 0.1, least: 3 });
     expect([usd!.low, usd!.high]).toEqual([0, 80]);
     expect([eur!.low, eur!.high]).toEqual([-20, -0]);
     expect(body.depth).toBe(200);
@@ -63,30 +66,111 @@ describe('the scale', () => {
 });
 
 describe('the layers', () => {
+  const at = { perUnit: 0.2, least: 3 };
   const body = bodyOf(
     month('a', [
       ['USD', 500],
       ['EUR', 300],
+      ['KZT', 8],
+      ['UZS', 7],
       ['BTC', 1],
     ]),
   );
 
-  it('are stacked in one order, and a sliver stays a sliver', () => {
-    const [usd, eur, btc] = placeLayers(body, 0.2);
+  it('are stacked in one order, and the thin ones are one layer as high as they are', () => {
+    const [usd, eur, rest, ...more] = placeLayers(body, at);
     expect([usd!.low, usd!.high, eur!.low, eur!.high]).toEqual([0, 100, 100, 160]);
-    expect(btc!.high - btc!.low).toBeCloseTo(0.2);
-    expect([usd!.top, eur!.top, btc!.top]).toEqual([false, false, true]);
+    expect(rest!.code).toBe(REST);
+    expect(rest!.high - rest!.low).toBeCloseTo(16 * 0.2);
+    expect([usd!.top, eur!.top, rest!.top]).toEqual([false, false, true]);
+    expect(more).toEqual([]);
   });
 
-  it('come down to zero one at a time, at the same scale', () => {
-    const [usd, eur] = placeLayers(body, 0.2, 'EUR');
-    expect(usd!.high - usd!.low).toBe(0);
-    expect([eur!.low, eur!.high]).toEqual([0, 60]);
+  it('never draw a hair: it is added to its neighbour, and the pile stays as high as the money', () => {
+    const placed = placeLayers(
+      bodyOf(
+        month('a', [
+          ['USD', 500],
+          ['BTC', 3],
+        ]),
+      ),
+      at,
+    );
+    expect(placed.map((l) => l.code)).toEqual(['USD']);
+    expect(placed[0]!.high).toBeCloseTo(503 * 0.2);
+  });
+
+  it('keep one colour for a currency in every month, not a flicker around the threshold', () => {
+    const thin = bodyOf(
+      ...[14, 16, 14, 13, 17, 14].map((v, i) =>
+        month(`m${i}`, [
+          ['USD', 500],
+          ['EUR', v],
+        ]),
+      ),
+    );
+    const codes = new Set(placeLayers(thin, at).map((l) => l.code));
+    expect(codes).toEqual(new Set(['USD', REST]));
+  });
+
+  it('do not mix a debt with what is held', () => {
+    const placed = placeLayers(
+      bodyOf(
+        month('a', [
+          ['USD', 500],
+          ['EUR', -200],
+        ]),
+      ),
+      at,
+    );
+    expect(placed.map((l) => [l.code, l.low, l.high])).toEqual([
+      ['USD', 0, 100],
+      ['EUR', -40, -0],
+    ]);
+  });
+
+  it('come out one at a time, however thin, at the same scale', () => {
+    const eur = placeLayers(body, at, 'EUR');
+    expect(eur.map((l) => [l.code, l.low, l.high])).toEqual([['EUR', 0, 60]]);
+    const btc = placeLayers(body, at, 'BTC');
+    expect(btc[0]!.high).toBeCloseTo(0.2);
   });
 
   it('leave a month nobody wrote down empty', () => {
-    expect(placeLayers(bodyOf(month('a', [], 'gap')), 1)).toEqual([]);
+    expect(placeLayers(bodyOf(month('a', [], 'gap')), at)).toEqual([]);
   });
+});
+
+describe('the scale of the reasons', () => {
+  it('ends past the largest month, whichever way it went', () => {
+    expect(reasonLimit([[900, 40], [-2300], [400, -1200]])).toBe(2500);
+    expect(reasonLimit([])).toBe(0);
+    expect(reasonLimit([[0, 0], []])).toBe(0);
+  });
+
+  it('is not set by one purchase that would leave the other months no bar', () => {
+    const ordinary = [[900, 10], [1100, -5], [800], [1200, 60], [1000, 20]];
+    expect(reasonLimit([...ordinary, [-40_000, 700]])).toBe(1200);
+    expect(reasonLimit([...ordinary, [-9_000, 700]])).toBe(9000);
+  });
+
+  it('is set by what was put aside even where the rates hardly moved', () => {
+    expect(reasonLimit([[188, 10]])).toBe(200);
+    expect(reasonLimit([[188, 10], [3000]])).toBe(3000);
+  });
+
+  it('leaves an ordinary month a bar to see: a twelfth of the half at the least', () => {
+    for (const odd of [2, 5, 9.9, 10, 11, 100]) {
+      const limit = reasonLimit([[1000], [1000], [1000], [1000 * odd]]);
+      expect(1000 / limit).toBeGreaterThanOrEqual(1 / 12);
+    }
+  });
+});
+
+it('the end of a scale is written with the digits it needs', () => {
+  expect(scaleEnd(60_000, 2)).toEqual({ amount: '60000', scale: 0 });
+  expect(scaleEnd(-1.5, 2)).toEqual({ amount: '-1.50', scale: 2 });
+  expect(scaleEnd(0.0012, 8)).toEqual({ amount: '0.00120', scale: 5 });
 });
 
 describe('the months across the stage', () => {
@@ -112,6 +196,15 @@ describe('the months across the stage', () => {
   it('stand at the end when there are fewer than a year of them', () => {
     const slots = wide(2, 1, 0);
     expect(slots[0]!.x).toBeGreaterThan(box.from + ((LEAST_MONTHS - 3) / LEAST_MONTHS) * 320);
+  });
+
+  it('leave a cut before every January and still fit', () => {
+    const january = (m: number) => m % 12 === 0;
+    const slots = spreadMonths(36, box, 35, 1, january);
+    const space = (i: number) =>
+      slots[i]!.x - slots[i]!.half - (slots[i - 1]!.x + slots[i - 1]!.half);
+    expect(space(12) - space(11)).toBeCloseTo(1.6);
+    expect(slots.at(-1)!.x + slots.at(-1)!.half).toBeLessThanOrEqual(box.to + 0.01);
   });
 
   it('are found under a finger by the even grid', () => {

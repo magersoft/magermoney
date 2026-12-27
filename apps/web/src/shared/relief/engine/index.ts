@@ -23,15 +23,17 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { linearRgb } from '@/shared/shaft/engine/colour';
-import { SEAT, SETTLE, Spring } from '@/shared/shaft/engine/spring';
 import { spreadMonths, type PlacedLayer, type ReliefBox, type ReliefTint } from '../layout';
+import { linearRgb } from './colour';
 import { FLOOR_FRAGMENT, FLOOR_VERTEX, LAYER_FRAGMENT, LAYER_VERTEX } from './shaders';
+import { SEAT, SETTLE, Spring } from './spring';
 
 export interface ReliefFrame {
   /** How many months stand across the stage. */
   count: number;
   layers: readonly (PlacedLayer & { tint: ReliefTint })[];
+  /** The first month of a year: a cut is left before it. */
+  january: (month: number) => boolean;
   /** Px each month stands in all, while one currency is taken out; null otherwise. */
   echo: readonly number[] | null;
   box: ReliefBox;
@@ -45,9 +47,10 @@ export interface ReliefFrame {
 /**
  * `rest` jumps, `settle` moves there. `arrive` is the first look: a light and
  * an opening run through the years and stop at now, and the latest month grows
- * from where the last close left it. With `press` it is the close itself.
+ * from where the last close left it. `rise` is the close: the month being read
+ * comes up from the ground into its place, and nothing else moves.
  */
-export type ReliefMove = { kind: 'rest' } | { kind: 'settle' } | { kind: 'arrive' };
+export type ReliefMove = 'rest' | 'settle' | 'arrive' | 'rise';
 
 interface Bed {
   low: Spring;
@@ -272,8 +275,9 @@ export class ReliefEngine {
       this.focus.snap();
       this.open.snap();
     }
-    if (move.kind === 'rest') this.rest();
-    if (move.kind === 'arrive') this.arrive();
+    if (move !== 'settle') this.rest();
+    if (move === 'arrive') this.arrive();
+    if (move === 'rise') this.rise(frame.focus ?? frame.count - 1, 0);
     this.wake();
   }
 
@@ -335,18 +339,21 @@ export class ReliefEngine {
     this.open.config = { omega: 14, zeta: 1 };
     /* Now grows out of what the last close left: that difference is the news. */
     const now = frame.count - 1;
-    const before = Math.max(
-      0,
-      ...frame.layers.filter((l) => l.month === now - 1).map((l) => l.high),
-    );
-    const height = Math.max(0, ...frame.layers.filter((l) => l.month === now).map((l) => l.high));
-    if (before === 0 || height === 0) return;
+    const heightOf = (month: number) =>
+      Math.max(0, ...frame.layers.filter((l) => l.month === month).map((l) => l.high));
+    const before = heightOf(now - 1);
+    const height = heightOf(now);
+    if (before > 0 && height > 0) this.rise(now, before / height);
+  }
+
+  /** One month comes up to its place from a part of its height, all its layers together. */
+  private rise(month: number, from: number): void {
     for (const bed of this.beds.values()) {
-      if (bed.layer.month !== now) continue;
-      bed.low.value = (bed.low.target * before) / height;
-      bed.high.value = (bed.high.target * before) / height;
-      bed.low.config = { ...SEAT, omega: 11 };
-      bed.high.config = { ...SEAT, omega: 11 };
+      if (bed.layer.month !== month) continue;
+      for (const s of [bed.low, bed.high]) {
+        s.value = s.target * from;
+        s.config = { ...SEAT, omega: 11 };
+      }
     }
   }
 
@@ -408,7 +415,13 @@ export class ReliefEngine {
   draw(): void {
     const frame = this.frame;
     if (!frame) return;
-    const slots = spreadMonths(frame.count, frame.box, this.focus.value, this.open.value);
+    const slots = spreadMonths(
+      frame.count,
+      frame.box,
+      this.focus.value,
+      this.open.value,
+      frame.january,
+    );
     this.reserve(this.beds.size + frame.count);
     let i = 0;
     for (const bed of this.beds.values()) {

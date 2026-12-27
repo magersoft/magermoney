@@ -27,7 +27,8 @@ import { useI18n } from 'vue-i18n';
 import { daysBetween, type Money, type MonthResult } from '@magermoney/domain';
 import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
-import { CauseMark, MARKET, savedTint } from '@/shared/shaft';
+import { useCapitalHistory, useCapitalRelief } from '@/modules/snapshots';
+import { ReasonBars } from '@/shared/relief';
 
 const props = withDefaults(
   defineProps<{
@@ -46,6 +47,8 @@ const props = withDefaults(
     displayCode?: string;
     /** The plan has no rate today, so the preview has none to show; the step says why. */
     planUnpriced?: boolean;
+    /** The month was closed a moment ago: its two bars come out of zero. */
+    arrive?: boolean;
     /** Prefix of the figures' test ids. */
     testPrefix?: string;
   }>(),
@@ -55,6 +58,7 @@ const props = withDefaults(
     leftAccounts: () => [],
     displayCode: '',
     planUnpriced: false,
+    arrive: false,
     testPrefix: 'close',
   },
 );
@@ -103,6 +107,21 @@ const window = computed(() =>
       })
     : null,
 );
+
+/* The scale is the one Home has, so a bar here is as long as it was there. */
+const { history } = useCapitalHistory();
+const { reasonsOf, reasonScale } = useCapitalRelief(
+  () => history.value ?? [],
+  () => r.value.saved?.currency ?? null,
+  () => r.value,
+);
+const reasons = computed(() => {
+  const { saved, revaluation } = r.value;
+  if (!saved) return [];
+  return reasonsOf(revaluation ? { saved, rates: revaluation } : null, saved);
+});
+const reasonAmount = (name: string) => reasons.value.find((x) => x.id === name)!.amount;
+const REASON_IDS: Record<string, string> = { saved: 'saved', rates: 'revaluation' };
 const id = (name: string) => `${props.testPrefix}-${name}`;
 </script>
 
@@ -124,34 +143,27 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                   <AmountLockup v-bind="lockup(before)" class="text-base text-ink" />
                 </dd>
               </div>
-              <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
-                <dt class="flex items-center gap-3 self-center text-sm text-ink">
-                  <CauseMark :tint="savedTint(result.saved!.amount.toNumber())" />
-                  {{ withRates ? t('close.result.savedWithRates') : t('close.result.saved') }}
-                </dt>
-                <dd :data-testid="id('saved')">
-                  <AmountLockup v-bind="lockup(result.saved!)" variant="change" class="text-base" />
-                </dd>
-              </div>
-              <div
-                v-if="result.revaluation"
-                class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2"
-              >
-                <dt class="flex items-center gap-3 self-center text-sm text-ink">
-                  <CauseMark :tint="MARKET" knurled />
-                  {{ t('close.result.revaluation') }}
-                </dt>
-                <dd :data-testid="id('revaluation')">
-                  <AmountLockup
-                    v-bind="lockup(result.revaluation)"
-                    variant="change"
-                    class="text-base"
-                  />
-                </dd>
-              </div>
             </template>
+          </dl>
+          <ReasonBars
+            v-if="compared"
+            class="px-2 pt-1 pb-2"
+            :reasons="reasons"
+            :scale="reasonScale"
+            :arrive="arrive"
+          >
+            <template #amount="{ id: name }">
+              <span :data-testid="id(REASON_IDS[name]!)">
+                <AmountLockup
+                  v-bind="lockup(reasonAmount(name))"
+                  variant="change"
+                  class="text-base"
+                />
+              </span>
+            </template>
+          </ReasonBars>
+          <dl v-if="result.capital">
             <div
-              v-if="result.capital"
               class="mt-1 flex min-h-14 items-baseline justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-3"
             >
               <dt class="text-sm font-medium text-ink">
@@ -202,6 +214,11 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
           </p>
         </div>
       </section>
+
+      <!-- On a phone the picture follows the reasons; on a wide window it goes under both cards. -->
+      <div v-if="$slots.picture" class="min-w-0 @4xl:order-last @4xl:col-span-2">
+        <slot name="picture" />
+      </div>
 
       <section
         v-if="result.inflows"

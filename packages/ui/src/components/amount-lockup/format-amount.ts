@@ -138,6 +138,17 @@ export function plainAmount(parts: AmountLockupParts): string {
 }
 
 /**
+ * The lockup as one string, for a label that has no room for its spans: an end
+ * of a scale, a second line of a row. It keeps the order the lockup has on
+ * screen, symbol first in both languages, so the amounts of one screen never
+ * read two ways round. A sentence and a screen reader take `plainAmount`.
+ */
+export function lockupLabel(parts: AmountLockupParts): string {
+  const tail = parts.code ? `\u00a0${parts.code}` : '';
+  return `${parts.sign}${parts.lead.text}\u00a0${parts.integer}${parts.fraction ?? ''}${tail}`;
+}
+
+/**
  * How wide the lockup sets, in em of its own size, erring on the wide side: a
  * figure of Golos Text is 0.6 em, a grouping space a quarter, and the fraction
  * is all of it at 0.6. What `HeroAmount` fits a figure to its screen by.

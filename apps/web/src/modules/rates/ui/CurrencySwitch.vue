@@ -53,7 +53,7 @@ const kindOf = computed(
       :aria-pressed="code === current"
       :title="t('a11y.showIn', { code })"
       data-slot="button"
-      class="relative flex min-h-9 items-center gap-1.5 pointer-coarse:min-h-11 rounded-lg px-2 py-1 text-xs outline-offset-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
+      class="relative flex min-h-9 items-center justify-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-lg px-2 py-1 text-xs outline-offset-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
       :class="code === current ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
       @click="set(code)"
     >
@@ -63,7 +63,10 @@ const kindOf = computed(
         class="absolute inset-0 -z-10 rounded-lg bg-surface-raised shadow-card ring-1 ring-card-edge"
         :transition="{ duration: 0.18, ease: EASE_OUT_QUART }"
       />
-      <CurrencyIcon :code="code" :kind="kindOf(code)" :size="16" />
+      <!-- The code beside it is the name; the mark would say it twice. -->
+      <span aria-hidden="true" class="contents">
+        <CurrencyIcon :code="code" :kind="kindOf(code)" :size="16" />
+      </span>
       <span
         class="font-mono uppercase tracking-[0.08em]"
         :class="[

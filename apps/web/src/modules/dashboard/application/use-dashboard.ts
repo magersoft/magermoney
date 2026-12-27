@@ -18,10 +18,8 @@ import {
   useCapitalHistory,
   useClosableMonth,
   useMonthSavings,
-  useSinceClose,
   useSnapshots,
   type CapitalMonth,
-  type SinceClose,
 } from '@/modules/snapshots';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
@@ -42,8 +40,6 @@ export function useDashboard(): {
   retrying: ComputedRef<boolean>;
   /** The day of the oldest rate the total rests on. */
   rateDate: ComputedRef<string>;
-  /** How far the capital has moved since the latest close; null while there is none to measure from. */
-  since: ComputedRef<SinceClose | null>;
   /** The money on the accounts, month by month up to now; null while a list is on its way. */
   history: ComputedRef<CapitalMonth[] | null>;
   /**
@@ -78,7 +74,6 @@ export function useDashboard(): {
   const snapshots = useSnapshots();
   const { closable } = useClosableMonth(snapshots);
   const savings = useMonthSavings(snapshots);
-  const { since } = useSinceClose(snapshots);
   const { history: capitalMonths } = useCapitalHistory(snapshots);
 
   /*
@@ -159,9 +154,11 @@ export function useDashboard(): {
         oldestRate(rates.rows.value, [
           current.value,
           ...accounts.accounts.value.filter((a) => a.archivedAt === null).map((a) => a.currency),
+          ...assets.assets.value.flatMap((a) =>
+            a.countsInTotal && !a.archived && a.value ? [a.value.currency.code] : [],
+          ),
         ]) ?? capital.rateDate.value,
     ),
-    since,
     history: capitalMonths,
     /*
      * The window above runs from the 1st of last month, so it holds every

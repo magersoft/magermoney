@@ -92,3 +92,10 @@ export const fromLocalInput = (local: string): string => new Date(local).toISOSt
  */
 export const fromLocalInputKeeping = (local: string, exact: string | undefined): string =>
   exact !== undefined && toLocalInput(exact) === local ? exact : fromLocalInput(local);
+
+/** «окт», "Oct": a month where a whole name has no room, under a picture or a day. */
+export function formatMonthShort(day: string, locale: DateLocale): string {
+  return new Intl.DateTimeFormat(intl(locale), { month: 'short', timeZone: 'UTC' })
+    .format(new Date(`${day}T00:00:00Z`))
+    .replace('.', '');
+}

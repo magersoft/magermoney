@@ -4,7 +4,7 @@
  */
 
 import type { Decimal, Money } from '@magermoney/domain';
-import { formatAmountLockup, plainAmount } from '@magermoney/ui';
+import { formatAmountLockup, lockupLabel, plainAmount } from '@magermoney/ui';
 
 export type MoneyLocale = 'ru' | 'en';
 
@@ -21,6 +21,11 @@ export interface FormatMoneyOptions {
   symbol?: string | null;
   showCode?: boolean;
   signed?: boolean;
+  /**
+   * `text` is the order of a sentence. `label` keeps the lockup's own, symbol
+   * first, for a caption that stands among lockups.
+   */
+  order?: 'text' | 'label';
   /** Replaces the digits with a mask, keeping the currency legible. */
   hide?: boolean;
 }
@@ -46,7 +51,8 @@ export function formatMoney(
     showCode: opts.showCode,
     symbol: iso ? (opts.symbol ?? undefined) : null,
   });
-  return plainAmount(opts.hide ? { ...parts, integer: '••••', fraction: null } : parts);
+  const shown = opts.hide ? { ...parts, integer: '••••', fraction: null } : parts;
+  return opts.order === 'label' ? lockupLabel(shown) : plainAmount(shown);
 }
 
 // The catalogue goes up to 18 places. A rate can exceed both that scale

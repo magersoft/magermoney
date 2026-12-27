@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import {
   amountEms,
   formatAmountLockup,
+  lockupLabel,
   resolveCurrencySymbol,
 } from '../src/components/amount-lockup/format-amount';
 import AmountLockup from '../src/components/amount-lockup/AmountLockup.vue';
@@ -99,6 +100,16 @@ describe('formatAmountLockup', () => {
       kind: 'code',
       text: 'USD',
     });
+  });
+});
+
+describe('lockupLabel', () => {
+  it('writes an amount in a line of text the way the lockup sets it', () => {
+    const label = (amount: string, options: Parameters<typeof formatAmountLockup>[1]) =>
+      lockupLabel(formatAmountLockup(amount, options)).replace(/\s/g, ' ');
+    expect(label('15000', { code: 'USD', locale: 'ru', scale: 0 })).toBe('$ 15 000');
+    expect(label('-200.5', { code: 'EUR', locale: 'ru' })).toBe('−€ 200,50');
+    expect(label('0.031', { code: 'BTC', locale: 'en', scale: 3 })).toBe('BTC 0.031');
   });
 });
 

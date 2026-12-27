@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * What is next: payouts and charges for thirty days, as one sheet with the days
- * down its left edge. The first few answer the question; the rest open in place.
+ * down its left edge. The first few events answer the question, however many
+ * days they fall on; the rest open in place.
  *
  * Each amount is in the currency it will actually be paid in, and the sign carries the direction so the list stays ink rather than turning into
  * a traffic light (docs/design/direction.md). The converted figure follows
@@ -13,7 +14,7 @@ import {
   Button,
   TransactionRow,
   formatAmountLockup,
-  plainAmount,
+  lockupLabel,
   resolveCurrencySymbol,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -21,6 +22,7 @@ import type { Money, UpcomingEvent } from '@magermoney/domain';
 import { useConvertToDisplay } from '@/modules/rates';
 import DayRail from '@/shared/dates/DayRail.vue';
 import type { UpcomingDay } from '../application/build-dashboard';
+import { countEvents, firstEvents } from '../application/first-events';
 
 const { days } = defineProps<{ days: UpcomingDay[]; undated: number }>();
 
@@ -28,10 +30,11 @@ const { t, locale } = useI18n();
 const { convertToDisplay, current } = useConvertToDisplay();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
-/** How many days answer "what is next"; the rest are a tap away. */
-const FIRST = 3;
+/** How many events answer "what is next"; the rest are a tap away. */
+const FIRST = 4;
 const all = ref(false);
-const shown = computed(() => (all.value ? days : days.slice(0, FIRST)));
+const shown = computed(() => (all.value ? days : firstEvents(days, FIRST)));
+const count = computed(() => countEvents(days));
 /** A charge leaves; the sign says so, and the row stays ink. */
 const signed = (e: UpcomingEvent) =>
   (e.kind === 'expense' ? '-' : '') + e.amount.round().toString();
@@ -50,7 +53,7 @@ const inDisplay = (amount: Money): string | undefined => {
   if (amount.currency.code === current.value) return undefined;
   return convertToDisplay(amount).match(
     (money) =>
-      plainAmount(
+      lockupLabel(
         formatAmountLockup(money.round().toString(), {
           code: money.currency.code,
           locale: amountLocale.value,
@@ -104,14 +107,14 @@ const inDisplay = (amount: Money): string | undefined => {
           />
         </li>
       </DayRail>
-      <li v-if="days.length > shown.length">
+      <li v-if="count > countEvents(shown)">
         <Button
           variant="ghost"
           class="min-h-11 w-full text-accent-foreground"
           data-testid="dash-upcoming-more"
           @click="all = true"
         >
-          {{ t('dashboard.upcoming.more', { n: days.length }) }}
+          {{ t('dashboard.upcoming.more', { n: count }) }}
         </Button>
       </li>
     </ul>

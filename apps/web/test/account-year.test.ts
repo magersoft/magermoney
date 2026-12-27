@@ -49,18 +49,12 @@ describe("an account's last twelve months", () => {
     expect(year.at(-2)!.balance).toBe('0');
   });
 
-  it('measures the months against the highest one, and gives a debt no height', () => {
+  it('gives every month its own number to be drawn by, a debt below zero', () => {
     const year = accountYear(
       [entry('2026-01-10', '-50'), entry('2026-02-10', '200'), entry('2026-03-10', '100')],
       '2026-03-31',
     );
 
-    expect(year.slice(-3).map((m) => m.height)).toEqual([0, 1, 0.5]);
-  });
-
-  it('has no heights at all when the account only ever owed', () => {
-    const year = accountYear([entry('2026-03-10', '-100')], '2026-03-31');
-
-    expect(year.every((m) => m.height === 0)).toBe(true);
+    expect(year.slice(-4).map((m) => m.value)).toEqual([0, -50, 200, 100]);
   });
 });

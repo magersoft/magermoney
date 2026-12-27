@@ -17,7 +17,7 @@ import {
   AmountLockup,
   HeroAmount,
   formatAmountLockup,
-  plainAmount,
+  lockupLabel,
   type AmountLocale,
 } from '@magermoney/ui';
 import { daysBetween, type IsoDate, type Money } from '@magermoney/domain';
@@ -61,7 +61,7 @@ const assetNames = computed(() => assets.unconvertible.map((a) => a.name).join('
 const debts = computed(() =>
   owed
     .map((m) =>
-      plainAmount(
+      lockupLabel(
         formatAmountLockup(m.multiply(-1).toString(), {
           code: m.currency.code,
           scale: m.currency.scale,

@@ -1,7 +1,7 @@
 /**
- * The spring every disc settles on. A critically damped one never overshoots;
- * `SEAT` lets a heavy disc pass its place by a hair once, the way metal seats,
- * and is used for the one moment a month: the close.
+ * The spring every layer settles on. A critically damped one never overshoots;
+ * `SEAT` lets a heavy block pass its place by a hair once, the way stone is
+ * set, and is used where a month arrives: the first look and the close.
  *
  * Stepped in slices of at most 8 ms, so a dropped frame slows the picture down
  * rather than blowing the spring up.

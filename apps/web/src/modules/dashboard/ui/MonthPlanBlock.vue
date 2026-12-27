@@ -4,22 +4,15 @@
  * Spend), so this sets what the month is planned to cost against what it is
  * planned to bring, and leads with the difference.
  *
- * It is a rule and not a ring: the screen has one round body, the capital, and
- * a second one beside it would be read as the same kind of thing.
- *
- * Past the income the rule is full and red, and says so in words as well —
- * colour is never the only carrier.
+ * The bar is the number beside it: what is left, as a part of the income. When
+ * the plan costs more than the income, it is what is missing, in red, and the
+ * words say so too. Without an income there is nothing to be a part of, and no
+ * bar.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  AmountLockup,
-  ProgressRule,
-  formatAmountLockup,
-  plainAmount,
-  type AmountLocale,
-} from '@magermoney/ui';
-import type { MonthPlan } from '@magermoney/domain';
+import { AmountLockup, ProgressRule, type AmountLocale } from '@magermoney/ui';
+import type { Money, MonthPlan } from '@magermoney/domain';
 
 const { plan } = defineProps<{ plan: MonthPlan; empty: boolean }>();
 
@@ -29,27 +22,18 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const code = computed(() => plan.remainder.currency.code);
 const scale = computed(() => plan.remainder.currency.scale);
 
-/** Drawing only: the rule's fill. Amounts stay decimal everywhere else (ADR 0001). */
-const value = computed(() => plan.plannedOutgo.amount.toNumber());
+/** Drawing only: the bar's fill. Amounts stay decimal everywhere else (ADR 0001). */
+const value = computed(() => Math.abs(plan.remainder.amount.toNumber()));
 const max = computed(() => plan.netIncome.amount.toNumber());
 const over = computed(() => plan.remainder.isNegative());
 const noIncome = computed(() => plan.netIncome.isZero());
 
-/* The caption is a sentence, so its amounts are the lockup written out flat. */
-const flat = (amount: string) =>
-  plainAmount(
-    formatAmountLockup(amount, {
-      code: code.value,
-      locale: amountLocale.value,
-      scale: scale.value,
-    }),
-  );
-const caption = computed(() =>
-  t('dashboard.budget.caption', {
-    outgo: flat(plan.plannedOutgo.round().toString()),
-    income: flat(plan.netIncome.round().toString()),
-  }),
-);
+const lockup = (m: Money) => ({
+  amount: m.round().toString(),
+  code: code.value,
+  scale: scale.value,
+  locale: amountLocale.value,
+});
 const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
 </script>
 
@@ -92,14 +76,25 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
           </span>
         </p>
         <ProgressRule
+          v-if="!noIncome"
           class="h-2.5 bg-surface-sunken"
           :class="over ? '[&>div]:bg-negative' : ''"
           :value="value"
           :max="max"
-          :label="t('dashboard.budget.label')"
+          :label="over ? t('dashboard.budget.over') : t('dashboard.budget.remainder')"
         />
         <p class="text-sm text-muted-foreground" data-testid="dash-plan-caption">
-          {{ noIncome ? t('dashboard.budget.noIncome') : caption }}
+          <template v-if="noIncome">
+            {{ t('dashboard.budget.noIncome') }}
+          </template>
+          <i18n-t v-else keypath="dashboard.budget.caption" scope="global">
+            <template #outgo>
+              <AmountLockup v-bind="lockup(plan.plannedOutgo)" class="text-ink" />
+            </template>
+            <template #income>
+              <AmountLockup v-bind="lockup(plan.netIncome)" class="text-ink" />
+            </template>
+          </i18n-t>
         </p>
       </div>
       <p

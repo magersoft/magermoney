@@ -12,10 +12,14 @@
  * better to do. No WebGL, no network, data saving, a lost context: the drawing
  * stays or comes back, in the same place and from the same numbers.
  *
+ * Hiding the amounts happens in one place, `shown`: the picture, its scale,
+ * its years and what the slider says all come out of the same body, and that
+ * body is replaced before the next frame is drawn, not faded into.
+ *
  * One per screen: the app has a single engine (`loan.ts`), and a second stage
  * would take it from the first.
  */
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import {
   useDocumentVisibility,
   useElementSize,
@@ -47,15 +51,28 @@ const props = withDefaults(
     only?: string | null;
     /** Amounts are hidden: every month alike, so the picture tells nothing. */
     masked?: boolean;
+    /** The picture of one month, not a way to choose another. */
+    fixed?: boolean;
+    /** The month being read was closed a moment ago: it comes up into its place, once. */
+    rise?: boolean;
     /** What the ends of the scale are, written out. */
     scale: { limit: string; depth: string };
     /** Names along the foot, by month. */
     ticks?: readonly { month: number; label: string }[];
     /** What the slider is called, and what it says of the month being read. */
-    label: string;
-    says: string;
+    label?: string;
+    says?: string;
   }>(),
-  { reading: null, only: null, masked: false, ticks: () => [] },
+  {
+    reading: null,
+    only: null,
+    masked: false,
+    fixed: false,
+    rise: false,
+    ticks: () => [],
+    label: undefined,
+    says: undefined,
+  },
 );
 const emit = defineEmits<{ read: [month: number] }>();
 
@@ -70,14 +87,21 @@ useIntersectionObserver(host, ([entry]) => (onScreen.value = entry?.isIntersecti
 const shown = computed(() => (props.masked ? maskRelief(props.body) : props.body));
 const only = computed(() => (props.masked ? null : props.only));
 const focus = computed(() => (props.masked ? null : props.reading));
-const box = computed(() => reliefBox(width.value, height.value, shown.value));
+/* The labels grow with the reader's text, up to twice; the stage does not, so they take room from it. */
+const line = ref(14);
+onMounted(() => {
+  const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  line.value = Math.round(14 * Math.min(2, Math.max(1, root / 16)));
+});
+const box = computed(() => reliefBox(width.value, height.value, shown.value, 16, line.value));
 const count = computed(() => shown.value.months.length);
 const layers = computed(() =>
-  placeLayers(shown.value, box.value.perUnit, only.value).map((l) => ({
+  placeLayers(shown.value, box.value, only.value).map((l) => ({
     ...l,
     tint: props.tint(l.code),
   })),
 );
+const january = (month: number) => shown.value.months[month]?.january === true;
 const echo = computed(() => (only.value ? outline(shown.value, box.value.perUnit) : null));
 const still = computed(() => motion.value === 'reduce');
 
@@ -92,6 +116,14 @@ let left = false;
 let idle: number | undefined;
 const holder: EngineHolder = { onTaken: () => drop() };
 
+/*
+ * The month that rises is kept off the drawing until the scene can raise it,
+ * or it would stand there, vanish and come up again. A scene that is late is
+ * not waited for: the month simply stands.
+ */
+const waiting = ref(props.rise && !still.value && canDrawScene());
+const patience = waiting.value ? window.setTimeout(() => (waiting.value = false), 1200) : undefined;
+
 function show(move: ReliefMove) {
   engine?.show(
     {
@@ -99,11 +131,12 @@ function show(move: ReliefMove) {
       layers: layers.value,
       echo: echo.value,
       box: box.value,
+      january,
       focus: focus.value,
       grid: (shown.value.limit * box.value.perUnit) / 4,
       look: { dark: dark.value, ground: dark.value ? PAGE.dark : PAGE.light },
     },
-    still.value ? { kind: 'rest' } : move,
+    still.value ? 'rest' : move,
   );
 }
 function fit() {
@@ -129,13 +162,16 @@ async function light() {
   engine.onLost = () => (state.value = 'drawing');
   engine.onRestored = () => {
     fit();
-    show({ kind: 'rest' });
+    show('rest');
     state.value = 'scene';
   };
   host.value.append(engine.canvas);
   fit();
-  show({ kind: 'rest' });
-  if (!props.masked && props.reading === null && claimFirstLook()) show({ kind: 'arrive' });
+  show('rest');
+  if (waiting.value && !props.masked) show('rise');
+  else if (!props.masked && !props.fixed && props.reading === null && claimFirstLook())
+    show('arrive');
+  waiting.value = false;
   /* Drawn before the swap, so the drawing never gives way to an empty canvas. */
   engine.draw();
   engine.setAwake(onScreen.value && visibility.value === 'visible');
@@ -165,22 +201,23 @@ watch([onScreen, visibility], () =>
 watch([width, height], () => {
   if (!engine || width.value === 0) return;
   fit();
-  show({ kind: 'rest' });
+  show('rest');
 });
-watch([layers, echo, focus, dark], () => show({ kind: 'settle' }));
+watch([layers, echo, focus, dark], () => show('settle'));
 /* Hidden is hidden from the next frame on: nothing of the amounts may be seen settling. */
 watch(
   () => props.masked,
   () => {
     if (!engine) return;
     engine.clear();
-    show({ kind: 'rest' });
+    show('rest');
     engine.draw();
   },
   { flush: 'sync' },
 );
 onBeforeUnmount(() => {
   left = true;
+  clearTimeout(patience);
   cancelIdle();
   returnEngine(holder);
   engine = null;
@@ -189,13 +226,13 @@ onBeforeUnmount(() => {
 /* A finger that only passes on its way down the page reads nothing: the browser takes it back. */
 let held = false;
 const read = (event: PointerEvent) => {
-  if (props.masked || !host.value) return;
+  if (!host.value) return;
   const x = event.clientX - host.value.getBoundingClientRect().left;
   const month = monthAt(x, count.value, box.value);
   if (month !== props.reading) emit('read', month);
 };
 function down(event: PointerEvent) {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || props.masked || props.fixed) return;
   held = true;
   if (event.pointerType === 'mouse') read(event);
 }
@@ -209,13 +246,9 @@ function up(event: PointerEvent) {
   held = false;
 }
 
+/* Exactly where the scene puts them at rest, so nothing shifts when it takes over. */
 const slots = computed(() =>
-  spreadMonths(
-    count.value,
-    box.value,
-    focus.value ?? count.value - 1,
-    focus.value === null ? 0 : 1,
-  ),
+  spreadMonths(count.value, box.value, focus.value ?? count.value - 1, 1, january),
 );
 const ground = computed(() => height.value - box.value.zero);
 const limitY = computed(() => ground.value - shown.value.limit * box.value.perUnit);
@@ -231,11 +264,13 @@ const marks = computed(() => {
     return [{ x, label }];
   });
 });
-const gaps = computed(() =>
-  props.masked
-    ? []
-    : props.body.months.flatMap((m, i) => (m.state === 'gap' ? [slots.value[i]!] : [])),
-);
+/* A line under the month being read: the only thing to point at where there is no month. */
+const mark = computed(() => {
+  const slot = focus.value === null ? undefined : slots.value[focus.value];
+  if (!slot) return null;
+  const half = Math.max(slot.half, 3);
+  return { x: slot.x - half, scale: (half * 2) / 100 };
+});
 
 const css = ({ l, c, h }: ReliefTint) => `oklch(${l} ${c} ${h})`;
 /** The same body seen flat: near face, upper face and the shaded side, one path for each colour. */
@@ -247,7 +282,7 @@ const flat = computed(() => {
     { fill: string; open: boolean; near: string; up: string; side: string; quiet: boolean }
   >();
   for (const l of layers.value) {
-    if (l.high - l.low < 0.2) continue;
+    if (l.high - l.low < 0.2 || (waiting.value && l.month === focus.value)) continue;
     const slot = slots.value[l.month]!;
     const quiet = focus.value !== null && focus.value !== l.month;
     const key = `${l.code}|${l.open}|${quiet}`;
@@ -283,13 +318,14 @@ const shadow = computed(() => {
     class="relief-stage"
     :data-state="state"
     :data-masked="masked || undefined"
+    :data-fixed="fixed || undefined"
     @pointerdown="down"
     @pointermove="move"
     @pointerup="up"
     @pointercancel="held = false"
   >
     <input
-      v-if="count > 1 && !masked"
+      v-if="count > 1 && !masked && !fixed"
       type="range"
       class="relief-slider"
       min="0"
@@ -321,18 +357,23 @@ const shadow = computed(() => {
           </g>
         </svg>
         <span
-          v-for="g in gaps"
-          :key="g.x"
-          class="relief-gap"
-          :style="{ left: `${g.x - g.half}px`, width: `${g.half * 2}px`, top: `${ground}px` }"
+          v-if="mark"
+          class="relief-mark"
+          :style="{
+            top: `${ground + 1}px`,
+            transform: `translateX(${mark.x}px) scaleX(${mark.scale})`,
+          }"
         />
         <template v-if="!masked">
           <span class="relief-label" :style="{ bottom: `${height - limitY + 2}px` }">{{
             scale.limit
           }}</span>
-          <span v-if="shown.depth > 0" class="relief-label" :style="{ top: `${depthY - 14}px` }">{{
-            scale.depth
-          }}</span>
+          <span
+            v-if="shown.depth > 0"
+            class="relief-label"
+            :style="{ top: `${depthY - line}px` }"
+            >{{ scale.depth }}</span
+          >
           <span
             v-for="m in marks"
             :key="m.label"
@@ -355,7 +396,8 @@ const shadow = computed(() => {
   -webkit-user-select: none;
   cursor: ew-resize;
 }
-.relief-stage[data-masked] {
+.relief-stage[data-masked],
+.relief-stage[data-fixed] {
   cursor: default;
 }
 .relief-host {
@@ -405,8 +447,8 @@ const shadow = computed(() => {
 .relief-tick {
   position: absolute;
   z-index: 1;
-  font-size: 12px;
-  line-height: 14px;
+  font-size: min(0.75rem, 24px);
+  line-height: min(0.875rem, 28px);
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -418,12 +460,15 @@ const shadow = computed(() => {
   left: 0;
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.relief-gap {
+.relief-mark {
   position: absolute;
   z-index: 1;
-  height: 0;
-  margin-top: -5px;
-  border-top: 2px dotted var(--muted-foreground);
+  left: 0;
+  width: 100px;
+  height: 3px;
+  background: var(--foreground);
+  transform-origin: left;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .relief-echo {
   fill: currentcolor;
@@ -432,11 +477,13 @@ const shadow = computed(() => {
 .relief-side {
   filter: brightness(0.55);
 }
+/* The same bright edge the scene has, along the top of every month. */
 .relief-up {
-  filter: brightness(1.35) saturate(0.7);
+  filter: brightness(1.45) saturate(0.6);
 }
 @media (prefers-reduced-motion: reduce) {
-  .relief-tick {
+  .relief-tick,
+  .relief-mark {
     transition: none;
   }
 }

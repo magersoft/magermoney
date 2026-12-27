@@ -18,18 +18,18 @@ describe('where Three.js may be imported', () => {
       .filter((f) => /from '(three|three\/[^']+)'/.test(f.code))
       .map((f) => f.name);
 
-    expect(importers).toEqual(['shared/shaft/engine/index.ts']);
+    expect(importers).toEqual(['shared/relief/engine/index.ts']);
   });
 
   it('and the engine is only ever fetched, never imported', () => {
     const offenders = files.filter(
       (f) =>
-        !f.name.startsWith('shared/shaft/engine/') &&
-        /import (?!type)[^;]*from '[^']*(\.\/engine|shaft\/engine)[^']*'/.test(f.code),
+        !f.name.startsWith('shared/relief/engine/') &&
+        /import (?!type)[^;]*from '[^']*(\.\/engine|relief\/engine)[^']*'/.test(f.code),
     );
     const fetchers = files.filter((f) => /import\('\.\/engine'\)/.test(f.code)).map((f) => f.name);
 
     expect(offenders.map((f) => f.name)).toEqual([]);
-    expect(fetchers).toEqual(['shared/shaft/loan.ts']);
+    expect(fetchers).toEqual(['shared/relief/loan.ts']);
   });
 });

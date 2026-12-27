@@ -1,0 +1,338 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReliefBody } from '@/shared/relief';
+
+const tint = () => ({ l: 0.5, c: 0.1, h: 200 });
+const months = [
+  { id: '2026-07', state: 'closed' as const, layers: [{ code: null, value: 500 }] },
+  { id: '2026-08', state: 'gap' as const, layers: [] },
+  {
+    id: '2026-09',
+    state: 'open' as const,
+    layers: [
+      { code: 'USD', value: 600 },
+      { code: 'EUR', value: 400 },
+    ],
+  },
+];
+const body: ReliefBody = { months, limit: 1000, depth: 0 };
+const PROPS = {
+  body,
+  tint,
+  scale: { limit: '$ 1 000', depth: '' },
+  ticks: [{ month: 0, label: '2026' }],
+  label: 'Months',
+  says: 'September: $1,000',
+};
+
+interface Frame {
+  focus: number | null;
+  layers: { id: string; low: number; high: number }[];
+}
+
+/** An engine that records what it was asked to do; the real one is measured in a browser. */
+class FakeEngine {
+  static made: FakeEngine[] = [];
+  static refuse = false;
+  static create() {
+    if (FakeEngine.refuse) return Promise.resolve(null);
+    const made = new FakeEngine();
+    FakeEngine.made.push(made);
+    return Promise.resolve(made);
+  }
+  canvas = document.createElement('canvas');
+  onLost: (() => void) | null = null;
+  onRestored: (() => void) | null = null;
+  moves: string[] = [];
+  awake: boolean | null = null;
+  frame: Frame | null = null;
+  drawn = 0;
+  resize() {}
+  draw() {
+    this.drawn += 1;
+  }
+  clear() {
+    this.moves.push('clear');
+  }
+  show(frame: Frame, move: string) {
+    this.frame = frame;
+    this.moves.push(move);
+  }
+  setAwake(awake: boolean) {
+    this.awake = awake;
+  }
+}
+
+let seen: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
+let reduced = false;
+
+/** A fresh module graph each time: the engine and the first look are remembered by the app. */
+async function stage(props: Record<string, unknown> = {}) {
+  vi.resetModules();
+  vi.doMock('@/shared/relief/engine', () => ({ ReliefEngine: FakeEngine }));
+  const { ReliefStage } = await import('@/shared/relief');
+  const wrapper = mount(ReliefStage, {
+    props: { ...PROPS, ...props },
+    attachTo: document.body,
+  });
+  await flushPromises();
+  return { wrapper, ReliefStage };
+}
+
+async function comeOnScreen(isIntersecting = true) {
+  for (const tell of seen) tell([{ isIntersecting }]);
+  await flushPromises();
+  await vi.advanceTimersByTimeAsync(300);
+  await flushPromises();
+}
+
+const state = (w: { get: (s: string) => { attributes: (n: string) => string | undefined } }) =>
+  w.get('[data-slot="relief-stage"]').attributes('data-state');
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  seen = [];
+  reduced = false;
+  FakeEngine.made = [];
+  FakeEngine.refuse = false;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private tell: (entries: unknown[]) => void) {}
+      observe() {
+        this.tell([{ contentRect: { width: 390, height: 216 } }]);
+      }
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(tell: (entries: { isIntersecting: boolean }[]) => void) {
+        seen.push(tell);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('requestIdleCallback', undefined);
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('reduce') && reduced,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  }));
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.doUnmock('@/shared/relief/engine');
+});
+
+type Stage = Awaited<ReturnType<typeof stage>>['wrapper'];
+const nearFaces = (w: Stage) =>
+  w.findAll('.relief-drawing path:not(.relief-side):not(.relief-up):not(.relief-echo)');
+const engine = () => FakeEngine.made[0]!;
+
+describe('the stage without WebGL', () => {
+  beforeEach(() => vi.stubGlobal('WebGL2RenderingContext', undefined));
+
+  it('draws the months flat, the empty one empty, and never asks for the scene', async () => {
+    const { wrapper } = await stage();
+    await comeOnScreen();
+
+    expect(state(wrapper)).toBe('drawing');
+    /* One path for each colour: the month known as a total, and two currencies of now. */
+    expect(nearFaces(wrapper)).toHaveLength(3);
+    expect(wrapper.find('canvas').exists()).toBe(false);
+    expect(FakeEngine.made).toHaveLength(0);
+  });
+
+  it('is read by the keys and says the month to a screen reader; the picture says nothing', async () => {
+    const { wrapper } = await stage();
+    const slider = wrapper.get<HTMLInputElement>('input[type="range"]');
+
+    expect(slider.attributes('aria-valuetext')).toBe('September: $1,000');
+    await slider.setValue('1');
+    expect(wrapper.emitted('read')).toEqual([[1]]);
+    expect(wrapper.get('.relief-host').attributes('aria-hidden')).toBe('true');
+  });
+
+  it('marks the place being read, also where there is no month', async () => {
+    const { wrapper } = await stage({ reading: 1 });
+
+    expect(wrapper.find('.relief-mark').exists()).toBe(true);
+  });
+
+  it('shows the closed month at once: there is no scene to raise it', async () => {
+    const { wrapper } = await stage({ rise: true, fixed: true, reading: 2 });
+
+    expect(nearFaces(wrapper)).toHaveLength(3);
+    expect(wrapper.find('input').exists()).toBe(false);
+  });
+
+  it('shows months all alike while amounts are hidden, with no scale, no years and nothing to ask', async () => {
+    const { wrapper } = await stage({ masked: true, reading: 0 });
+
+    expect(nearFaces(wrapper)).toHaveLength(1);
+    expect(wrapper.text()).toBe('');
+    expect(wrapper.find('input').exists()).toBe(false);
+    expect(wrapper.html()).not.toContain('1,000');
+  });
+});
+
+describe('the stage with WebGL', () => {
+  beforeEach(() => vi.stubGlobal('WebGL2RenderingContext', class {}));
+
+  it('stays a drawing until it is on screen, then swaps in one hidden canvas', async () => {
+    const { wrapper } = await stage();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(state(wrapper)).toBe('drawing');
+    expect(FakeEngine.made).toHaveLength(0);
+
+    await comeOnScreen();
+    expect(state(wrapper)).toBe('scene');
+    expect(wrapper.findAll('canvas')).toHaveLength(1);
+    expect(wrapper.get('canvas').element.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('keeps the drawing where the engine refuses the device', async () => {
+    FakeEngine.refuse = true;
+    const { wrapper } = await stage();
+    await comeOnScreen();
+
+    expect(state(wrapper)).toBe('drawing');
+    expect(nearFaces(wrapper)).toHaveLength(3);
+  });
+
+  it('goes back to the drawing when the context is lost, and to the scene when it returns', async () => {
+    const { wrapper } = await stage();
+    await comeOnScreen();
+
+    engine().onLost!();
+    await flushPromises();
+    expect(state(wrapper)).toBe('drawing');
+    expect(nearFaces(wrapper)).toHaveLength(3);
+
+    engine().onRestored!();
+    await flushPromises();
+    expect(state(wrapper)).toBe('scene');
+    expect(engine().moves.at(-1)).toBe('rest');
+  });
+
+  it('stops off screen and wakes when it comes back', async () => {
+    await stage();
+    await comeOnScreen();
+    expect(engine().awake).toBe(true);
+
+    await comeOnScreen(false);
+    expect(engine().awake).toBe(false);
+
+    await comeOnScreen(true);
+    expect(engine().awake).toBe(true);
+  });
+
+  it('only ever rests when motion is reduced', async () => {
+    reduced = true;
+    const { wrapper } = await stage();
+    await comeOnScreen();
+    await wrapper.setProps({ reading: 0 });
+
+    expect(new Set(engine().moves)).toEqual(new Set(['clear', 'rest']));
+  });
+
+  it('looks the years over once, on the first screen of the app', async () => {
+    const { ReliefStage } = await stage();
+    await comeOnScreen();
+    expect(engine().moves).toContain('arrive');
+
+    engine().moves = [];
+    mount(ReliefStage, { props: PROPS, attachTo: document.body });
+    await flushPromises();
+    await comeOnScreen();
+    expect(engine().moves).toContain('rest');
+    expect(engine().moves).not.toContain('arrive');
+  });
+
+  it('holds the closed month back until the scene raises it, and not for ever', async () => {
+    const { wrapper } = await stage({ rise: true, fixed: true, reading: 2 });
+    expect(nearFaces(wrapper)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(nearFaces(wrapper)).toHaveLength(3);
+
+    wrapper.unmount();
+    seen = [];
+    FakeEngine.made = [];
+    await stage({ rise: true, fixed: true, reading: 2 });
+    await comeOnScreen();
+    expect(engine().moves).toContain('rise');
+  });
+
+  describe('while amounts are hidden', () => {
+    const alike = (frame: Frame) => {
+      expect(new Set(frame.layers.map((l) => `${l.low}-${l.high}`)).size).toBe(1);
+      expect(frame.focus).toBeNull();
+    };
+
+    it('gives the engine a body with nothing to read off it', async () => {
+      await stage({ masked: true, reading: 0 });
+      await comeOnScreen();
+
+      alike(engine().frame!);
+      expect(engine().moves).not.toContain('arrive');
+    });
+
+    it('is hidden from the very next frame: the old body is dropped, not faded', async () => {
+      const { wrapper } = await stage({ reading: 0 });
+      await comeOnScreen();
+      engine().moves = [];
+      const drawn = engine().drawn;
+
+      /* Not awaited: this is what the engine has before anything is flushed. */
+      const flushed = wrapper.setProps({ masked: true });
+      await Promise.resolve();
+      expect(engine().moves.slice(0, 2)).toEqual(['clear', 'rest']);
+      expect(engine().drawn).toBe(drawn + 1);
+      alike(engine().frame!);
+      await flushed;
+      alike(engine().frame!);
+      expect(wrapper.text()).toBe('');
+    });
+
+    it('stays hidden through a lost context and a return from the background', async () => {
+      const { wrapper } = await stage();
+      await comeOnScreen();
+      await wrapper.setProps({ masked: true });
+
+      engine().onLost!();
+      await flushPromises();
+      expect(nearFaces(wrapper)).toHaveLength(1);
+      expect(wrapper.text()).toBe('');
+
+      engine().onRestored!();
+      await flushPromises();
+      alike(engine().frame!);
+
+      await comeOnScreen(false);
+      await comeOnScreen(true);
+      alike(engine().frame!);
+    });
+  });
+
+  it('has one engine for every stage: the newest holds it, the other returns to its drawing', async () => {
+    const { wrapper, ReliefStage } = await stage();
+    await comeOnScreen();
+    const second = mount(ReliefStage, { props: PROPS, attachTo: document.body });
+    await flushPromises();
+    await comeOnScreen();
+
+    expect(FakeEngine.made).toHaveLength(1);
+    expect(state(second)).toBe('scene');
+    expect(state(wrapper)).toBe('drawing');
+    expect(document.querySelectorAll('canvas')).toHaveLength(1);
+  });
+});

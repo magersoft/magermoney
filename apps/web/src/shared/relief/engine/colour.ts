@@ -1,7 +1,7 @@
-import type { ShaftTint } from '../layout';
+import type { ReliefTint } from '../layout';
 
 /** OKLCH to linear sRGB (Ottosson), clamped to what a screen can show. */
-export function linearRgb({ l, c, h }: ShaftTint): [number, number, number] {
+export function linearRgb({ l, c, h }: ReliefTint): [number, number, number] {
   const rad = (h * Math.PI) / 180;
   const a = c * Math.cos(rad);
   const b = c * Math.sin(rad);

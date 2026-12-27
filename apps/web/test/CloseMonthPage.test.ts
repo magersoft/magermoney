@@ -220,6 +220,28 @@ describe('CloseMonthPage — the balances', () => {
     expect(router.currentRoute.value.query.step).toBe('result');
     wrapper.unmount();
   });
+
+  /* Under twelve accounts the button is far down the page, and the sum of the month is at its top. */
+  it('opens the result at its top with the focus on its heading, and the balances again on the way back', async () => {
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const { wrapper, router } = await open('/close', november);
+    expect(scrolled).not.toHaveBeenCalled();
+
+    await wrapper.get('main [data-testid="close-next"]').trigger('click');
+    await flushPromises();
+    expect(scrolled).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+    expect(document.activeElement?.tagName).toBe('H2');
+    const heading = document.activeElement!.textContent;
+
+    router.back();
+    await vi.waitFor(() => expect(router.currentRoute.value.query.step).toBeUndefined());
+    await flushPromises();
+    expect(scrolled).toHaveBeenCalledTimes(2);
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(document.activeElement!.textContent).not.toBe(heading);
+    scrolled.mockRestore();
+    wrapper.unmount();
+  });
 });
 
 describe('CloseMonthPage — the result', () => {

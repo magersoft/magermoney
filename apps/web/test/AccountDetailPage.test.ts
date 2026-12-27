@@ -143,7 +143,7 @@ describe('AccountDetailPage', () => {
     expect(centre).toContain('+');
     expect(centre).toContain('600');
     expect(wrapper.get('[data-slot="donut-caption"]').text().replace(/\s/g, '')).toBe(
-      'Было900,00$,стало1500,00$',
+      'Было$900,00,стало$1500,00',
     );
     wrapper.unmount();
   });
@@ -531,7 +531,7 @@ describe('AccountDetailPage', () => {
     afterEach(() => vi.unstubAllGlobals());
 
     const slider = (wrapper: Awaited<ReturnType<typeof mountWith>>['wrapper']) =>
-      wrapper.get<HTMLInputElement>('[data-testid="account-year-pick"]');
+      wrapper.get<HTMLInputElement>('input.relief-slider');
 
     it('opens on this month and says it with its balance to a screen reader', async () => {
       const { wrapper } = await mountWith([
@@ -543,9 +543,10 @@ describe('AccountDetailPage', () => {
       expect(slider(wrapper).element.value).toBe('11');
       expect(slider(wrapper).attributes('aria-label')).toBe('Месяц');
       expect(slider(wrapper).attributes('aria-valuetext')).toContain('900');
-      /* The headline says 900 already; the line under the year says what changed. */
+      /* The headline says 900 already; the lines over the year say what changed, and from what. */
       const reading = wrapper.get('[data-testid="account-year-reading"]').text();
       expect(reading).toContain('+500,00\u00a0$');
+      expect(reading).toContain('Было 400,00\u00a0$');
       expect(reading).not.toContain('900');
       wrapper.unmount();
     });
@@ -567,16 +568,19 @@ describe('AccountDetailPage', () => {
       wrapper.unmount();
     });
 
-    it('leaves the shaft bare before the first balance, and says there was none', async () => {
+    it('leaves a month before the first balance empty, and says there was none', async () => {
       const { wrapper } = await mountWith([
         entry(LATEST, '900', day(1)),
         entry(OLDER, '400', day(5, 2)),
       ]);
       await flushPromises();
-      expect(wrapper.findAll('[data-disc]')).toHaveLength(3);
 
       await slider(wrapper).setValue('0');
       expect(slider(wrapper).attributes('aria-valuetext')).toContain('остатка ещё не было');
+      expect(wrapper.get('[data-testid="account-year-reading"]').text()).toContain(
+        'Остатка ещё не было',
+      );
+      expect(wrapper.find('[data-testid="account-year-change"]').exists()).toBe(false);
       wrapper.unmount();
     });
 

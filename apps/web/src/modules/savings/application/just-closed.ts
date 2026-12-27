@@ -1,6 +1,6 @@
 /**
  * The month that was closed a moment ago, handed from the close to the month's
- * own screen, which presses it onto the shaft once. It is asked for once and
+ * own screen, where it comes up into the relief once. It is asked for once and
  * forgotten: coming back to the month, or reloading it, is not closing it.
  */
 let closed: string | null = null;

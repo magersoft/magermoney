@@ -88,7 +88,7 @@ void main() {
   /* The bevel each bed ends in. */
   float up = vSpan.y - vAt.y;
   float bevel = (1.0 - smoothstep(0.5, 1.5, up)) * smoothstep(2.0, 5.0, thick);
-  front += bevel * mix(0.10, 0.34, isTop);
+  front += bevel * 0.10;
   front -= (1.0 - smoothstep(0.0, 1.2, vAt.y - vSpan.x)) * 0.12 * smoothstep(2.0, 5.0, thick);
   /* A month wide enough has a lit edge and a shaded one. */
   float wide = smoothstep(4.0, 9.0, vWide);
@@ -96,9 +96,16 @@ void main() {
   front -= wide * 0.10 * (1.0 - smoothstep(0.4, 1.6, vWide - vEdge));
 
   vec3 near = vTint * front;
+  /*
+   * The edge the top is read by: one bright line along the years, as wide on a
+   * month of three px as on an open one, so the course of the money is drawn
+   * and not only filled.
+   */
+  float rim = (1.0 - smoothstep(0.8, 1.8, up)) * isTop;
+  near = mix(near, mix(vTint, vec3(1.0), mix(0.5, 0.42, dark)) * mix(mix(1.0, 0.82, dark), 1.08, pool), rim);
   /* The upper face takes the lamp straight and gives it back paler. */
-  vec3 upper = mix(vTint, vec3(1.0), mix(0.42, 0.26, dark) + pool * 0.22) * mix(mix(0.92, 0.7, dark), 1.16, pool)
-    * (1.0 - vBack * 0.10);
+  vec3 upper = mix(vTint, vec3(1.0), mix(0.34, 0.20, dark) + pool * 0.22) * mix(mix(0.94, 0.74, dark), 1.14, pool)
+    * (1.0 - vBack * 0.14);
   vec3 side = vTint * mix(0.5, 0.36, vBack) * mix(0.8, 1.05, pool);
   vec3 colour = near * vFace.x + upper * vFace.y + side * vFace.z;
 

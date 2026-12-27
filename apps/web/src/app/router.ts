@@ -189,6 +189,12 @@ export const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
+  /*
+   * A screen opens at its top and one gone back to opens where it was left. A
+   * change of the query alone is the same screen: a tab, a filter or a step
+   * decides for itself.
+   */
+  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
 });
 
 /** The path a full page load was already spent on, kept across that load. */

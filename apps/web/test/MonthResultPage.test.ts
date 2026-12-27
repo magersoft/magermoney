@@ -84,7 +84,7 @@ describe('MonthResultPage', () => {
   it('draws nothing to compare on the first month, which has nothing before it', async () => {
     const { wrapper } = await open('/results/2026-10', { snapshots: [octoberClosed] });
     expect(wrapper.find('[data-testid="month-change"]').exists()).toBe(false);
-    expect(wrapper.find('[data-slot="shaft-stage"]').exists()).toBe(false);
+    expect(wrapper.find('[data-slot="relief-stage"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="month-now"]').exists()).toBe(true);
     wrapper.unmount();
   });
@@ -105,11 +105,12 @@ describe('MonthResultPage', () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it('presses the month on once, with every figure already there', async () => {
+    it('brings the bars out of zero once, with every figure already there', async () => {
       markJustClosed('2026-11');
       const { wrapper } = await open('/results/2026-11');
-      /* No WebGL here, so the drawing plays it. */
-      expect(wrapper.get('[data-disc="saved"]').attributes('data-press')).toBe('play');
+      const length = (w: typeof wrapper) =>
+        w.get<HTMLElement>('[data-slot="reason-bar"]').element.style.transform;
+      await vi.waitFor(() => expect(length(wrapper)).not.toBe('scaleX(0)'));
       expect(digits(wrapper.get('[data-testid="month-saved"]').text())).toContain('500');
       const said = wrapper.get('[data-testid="month-just-closed"]');
       expect(said.attributes('role')).toBe('status');
@@ -117,7 +118,7 @@ describe('MonthResultPage', () => {
       wrapper.unmount();
 
       const again = await open('/results/2026-11');
-      expect(again.wrapper.get('[data-disc="saved"]').attributes('data-press')).toBeUndefined();
+      expect(length(again.wrapper)).not.toBe('scaleX(0)');
       expect(again.wrapper.find('[data-testid="month-just-closed"]').exists()).toBe(false);
       again.wrapper.unmount();
     });

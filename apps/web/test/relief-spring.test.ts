@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEAT, SETTLE, Spring } from '@/shared/shaft/engine/spring';
+import { SEAT, SETTLE, Spring } from '@/shared/relief/engine/spring';
 
 function run(spring: Spring, frame = 1 / 60, limit = 5) {
   const seen: number[] = [];
@@ -12,7 +12,7 @@ function run(spring: Spring, frame = 1 / 60, limit = 5) {
   return { seen, seconds };
 }
 
-describe('the spring a disc moves on', () => {
+describe('the spring a layer moves on', () => {
   it('comes to rest exactly on its target, so drawing can stop', () => {
     const s = new Spring(0, 0.05);
     s.target = 100;
