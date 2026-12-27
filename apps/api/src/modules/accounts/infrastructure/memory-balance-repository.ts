@@ -27,6 +27,11 @@ export class MemoryBalanceRepository implements BalanceRepository {
   async latest(userId: string, accountId: string) {
     return (await this.listByAccount(userId, accountId, 1))[0] ?? null;
   }
+  /** The newest entry the owner wrote themselves; the pg repository joins it in its account query. */
+  async latestDeclared(userId: string, accountId: string) {
+    const rows = await this.listByAccount(userId, accountId, Number.MAX_SAFE_INTEGER);
+    return rows.find((r) => r.origin === 'manual') ?? null;
+  }
   async findById(userId: string, id: string) {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }

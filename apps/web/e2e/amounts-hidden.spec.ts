@@ -760,7 +760,6 @@ test('the focus stays on something live when the button that asked is off', asyn
   await page.getByTestId('account-record').click();
   await page.locator('[data-slot="quick-action-confirm"]').press('Enter');
   await page.getByTestId('reveal-amounts').getByRole('button', { name: 'Показать' }).press('Enter');
-  await expect(page.locator('[data-slot="quick-action-confirm"]')).toBeDisabled();
   await expect(page.locator('[data-slot="quick-action-amount"] input')).toBeFocused();
 });
 

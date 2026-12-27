@@ -9,16 +9,17 @@
  * the fee hides inside that rate. That arithmetic is unchanged.
  *
  * The currency beside the amount is the sending account's and only ever that:
- * a transfer cannot be made in a currency the account is not kept in.
+ * a transfer cannot be made in a currency the account is not kept in, so there
+ * is nothing to choose, and nothing to state until that account is picked.
  *
  * While amounts are hidden the accounts are told by name and currency, and
  * nothing worked out from the amounts is there: neither hint nor rate.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
+import { formatRate } from '@/shared/money/format';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
-import { Money, deriveTransfer } from '@magermoney/domain';
+import { Decimal, Money, deriveTransfer } from '@magermoney/domain';
 import {
   Button,
   InputRow,
@@ -28,16 +29,18 @@ import {
   SelectRow,
   amountsHidden,
   revealFirst,
+  useSheetStart,
   useToast,
   type AmountLocale,
   type SegmentedOption,
 } from '@magermoney/ui';
-import { useAccounts } from '@/modules/accounts';
+import { useAccountMoney, useAccounts } from '@/modules/accounts';
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
+import { useFormCheck } from '@/shared/forms';
 import {
   useCreateTransfer,
   useDeleteTransfer,
@@ -91,7 +94,36 @@ const received = ref('');
 const fee = ref('');
 const occurredAt = ref(toLocalInput(new Date().toISOString()));
 const note = ref('');
-const showErrors = ref(false);
+const sentInvalid = ref(false);
+const secondaryInvalid = ref(false);
+/** Nothing is marked before the press, and the press marks everything that is wrong (Q-6). */
+const { errors, check, forget } = useFormCheck({
+  sent: () => {
+    if (sentInvalid.value)
+      return t('money.checkAmount', { scale: scaleOf(fromAcc.value?.currency) });
+    if (sent.value === '') return t('form.amountRequired');
+    return new Decimal(sent.value).gt(0) ? undefined : t('form.amountPositive');
+  },
+  from: () => (from.value === '' ? t('transfers.fromRequired') : goneError(from.value)),
+  to: () => {
+    if (to.value === '') return t('transfers.toRequired');
+    return to.value === from.value ? t('transfers.sameAccount') : goneError(to.value);
+  },
+  /* The fee may stay empty; what is typed there has to be an amount all the same. */
+  second: () => {
+    if (secondaryInvalid.value)
+      return t('money.checkAmount', {
+        scale: scaleOf((cross.value ? toAcc : fromAcc).value?.currency),
+      });
+    if (!cross.value) return undefined;
+    if (received.value === '') return t('transfers.receivedRequired');
+    return new Decimal(received.value).gt(0) ? undefined : t('form.amountPositive');
+  },
+  date: () => {
+    if (dateUnfinished.value) return t('form.dateTimeUnfinished');
+    return occurredAt.value === '' ? t('form.dateRequired') : undefined;
+  },
+});
 /**
  * The `datetime-local` field only has minute precision, so its default value
  * ("now") is coarser than the server's own `now()` — sending it unconditionally
@@ -121,10 +153,9 @@ function lostOnTheWay(draft: CreateTransferInput): string {
     .map((m) => (m.isZero() ? '' : m.toString()))
     .unwrapOr('');
 }
-watch(
+useSheetStart(
   () => props.open,
-  (open) => {
-    if (!open) return;
+  () => {
     const draft = props.transfer ? undefined : props.draft;
     from.value = props.transfer?.fromAccountId ?? draft?.fromAccountId ?? props.fromAccountId ?? '';
     to.value = props.transfer?.toAccountId ?? draft?.toAccountId ?? '';
@@ -137,9 +168,8 @@ watch(
     note.value = props.transfer?.note ?? draft?.note ?? '';
     dateTouched.value = draft?.occurredAt !== undefined;
     draftAt.value = draft?.occurredAt;
-    showErrors.value = false;
+    forget();
   },
-  { immediate: true },
 );
 /** The accounts can arrive after the sheet opened with a draft: only then is its fee known. */
 watch(accounts, () => {
@@ -157,17 +187,11 @@ const scaleOf = (code: string | undefined) =>
 const cross = computed(() =>
   Boolean(fromAcc.value && toAcc.value && fromAcc.value.currency !== toAcc.value.currency),
 );
+const { money, needsCode } = useAccountMoney();
 const label = (a: (typeof accounts.value)[number]) =>
   t('transfers.option', {
     name: a.name,
-    balance: amountsHidden()
-      ? a.currency
-      : formatMoney(
-          a.balance ?? '0',
-          a.currency,
-          uiLocale.value,
-          currencies.value.find((c) => c.code === a.currency),
-        ),
+    balance: amountsHidden() ? a.currency : money(a.balance ?? '0', a.currency),
   });
 const fromOptions = computed(() => active.value.map((a) => ({ value: a.id, label: label(a) })));
 const toOptions = computed(() =>
@@ -187,7 +211,7 @@ const hint = computed(() => {
   const fromCur = registry.value.get(fromAcc.value.currency);
   if (fromCur.isErr()) return null;
   return rates.table.value.convert(Money.of(sent.value, fromCur.value), toAcc.value.currency).match(
-    (m) => formatOwnMoney(m, uiLocale.value),
+    (m) => money(m.toString(), m.currency.code),
     () => null,
   );
 });
@@ -212,38 +236,13 @@ const realised = computed(() => {
     () => null,
   );
 });
-/* Deleted on another device meanwhile: the rest of what was typed is still good for another account. */
-const isGone = (id: string) =>
-  isLoaded.value && !props.transfer && id !== '' && !accounts.value.some((a) => a.id === id);
-const secondaryInvalid = ref(false);
-const canSubmit = computed(
-  () =>
-    Boolean(from.value) &&
-    Boolean(to.value) &&
-    !isGone(from.value) &&
-    !isGone(to.value) &&
-    from.value !== to.value &&
-    sent.value !== '' &&
-    !secondaryInvalid.value &&
-    !dateUnfinished.value &&
-    occurredAt.value !== '' &&
-    (!cross.value || received.value !== ''),
-);
-/* Said on the field it is about, and only once the sheet is asked to send. */
-const fromError = computed(() => {
-  if (isGone(from.value)) return t('transfers.accountGone');
-  return showErrors.value && !from.value ? t('transfers.fromRequired') : undefined;
-});
-const toError = computed(() => {
-  if (isGone(to.value)) return t('transfers.accountGone');
-  if (!showErrors.value) return undefined;
-  if (!to.value) return t('transfers.toRequired');
-  return to.value === from.value ? t('transfers.sameAccount') : undefined;
-});
-
-const dateError = computed(() =>
-  showErrors.value && occurredAt.value === '' ? t('form.dateRequired') : undefined,
-);
+/* Deleted or archived on another device meanwhile: the rest of what was typed is still good for another account. */
+function goneError(id: string): string | undefined {
+  if (!isLoaded.value || props.transfer || id === '') return undefined;
+  const account = accounts.value.find((a) => a.id === id);
+  if (!account) return t('transfers.accountGone');
+  return account.archivedAt === null ? undefined : t('transfers.accountArchived');
+}
 
 function amounts() {
   if (cross.value) return { amountSent: sent.value, amountReceived: received.value };
@@ -275,10 +274,7 @@ function messageFor(e: unknown): () => string {
   return () => t(errorKeyFor(e, 'transfers.failed'));
 }
 async function submit() {
-  if (!canSubmit.value) {
-    showErrors.value = true;
-    return;
-  }
+  if (!check()) return;
   const details = {
     ...(dateTouched.value
       ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
@@ -330,7 +326,11 @@ async function del() {
     :title="props.transfer ? t('transfers.editTitle') : t('transfers.sheetTitle')"
     :amount="sent"
     :amount-label="t('transfers.sent')"
+    :amount-error="errors.sent"
+    :amount-invalid-text="t('money.checkAmount', { scale: scaleOf(fromAcc?.currency) })"
     :code="fromAcc?.currency ?? ''"
+    :code-hint="t('form.accountCurrency')"
+    :show-code="fromAcc && needsCode(fromAcc.currency)"
     :scale="scaleOf(fromAcc?.currency)"
     :locale="amountLocale"
     :types="props.types"
@@ -338,37 +338,22 @@ async function del() {
     :type-label="t('quick.type')"
     :confirm-label="props.transfer ? t('transfers.update') : t('transfers.save')"
     :close-label="t('transfers.cancel')"
-    :confirm-disabled="creating || updating || secondaryInvalid"
+    :busy="creating || updating"
     data-testid="transfer-form"
     @update:open="emit('update:open', $event)"
     @update:amount="sent = $event"
     @update:type="emit('update:type', $event)"
+    @amount-invalid-change="sentInvalid = $event"
     @confirm="submit"
   >
-    <!--
-      Nothing to choose here: a transfer leaves the account in the account's own
-      currency. A list of one reads as a choice that has not been made yet, so
-      the currency is simply stated — and until a source account is picked there
-      is nothing to state.
-    -->
-    <template #currency>
-      <p
-        v-if="fromAcc"
-        data-testid="transfer-currency"
-        class="text-muted-foreground flex min-h-11 items-center px-1 font-mono text-sm font-medium tracking-[0.06em] uppercase"
-      >
-        <span class="sr-only">{{ t('transfers.sentCurrency') }}: </span>
-        {{ fromAcc.currency }}
-      </p>
-    </template>
-
     <template #fields>
       <SelectRow
         v-model="from"
         :label="t('transfers.from')"
         :options="fromOptions"
         :placeholder="t('transfers.pick')"
-        :error="fromError"
+        required
+        :error="goneError(from) ?? errors.from"
         :disabled="Boolean(transfer)"
         data-testid="transfer-from"
       />
@@ -377,7 +362,8 @@ async function del() {
         :label="t('transfers.to')"
         :options="toOptions"
         :placeholder="t('transfers.pick')"
-        :error="toError"
+        required
+        :error="goneError(to) ?? errors.to"
         :disabled="Boolean(transfer)"
         data-testid="transfer-to"
       />
@@ -387,6 +373,7 @@ async function del() {
         v-model="received"
         :label="`${t('transfers.received')} · ${toAcc?.currency}`"
         required
+        :error="errors.second"
         :currency="toAcc?.currency"
         :scale="scaleOf(toAcc?.currency)"
         :locale="uiLocale"
@@ -420,7 +407,8 @@ async function del() {
         type="datetime-local"
         :empty-text="t('form.dateEmpty')"
         :invalid-text="t('form.dateTimeUnfinished')"
-        :error="dateError"
+        required
+        :error="errors.date"
         data-testid="transfer-occurred-at"
         @invalid-change="dateUnfinished = $event"
         @update:model-value="dateTouched = true"

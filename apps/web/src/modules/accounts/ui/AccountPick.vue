@@ -1,0 +1,186 @@
+<script setup lang="ts">
+/**
+ * Which account a balance is written for, one tap away: a list on the sheet and
+ * not a menu to open first, because this choice stands between the person and
+ * the thing they open the app for (Q-1).
+ *
+ * The order is `balanceOrder`'s, said in words over the list (the words give
+ * way to the rows while the keyboard is up), and it is taken
+ * once: an answer that comes in while the list is open must not move a row
+ * under a finger.
+ *
+ * While amounts are hidden a row does not say when it was updated: an account
+ * nobody wrote a balance for would be the one row that says something else.
+ *
+ * A listbox whose arrows only point: choosing closes the list, so it takes
+ * Enter, Space or a tap.
+ */
+import { computed, ref, useId, useTemplateRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { CheckIcon } from '@lucide/vue';
+import type { AccountDto } from '@magermoney/contracts';
+import { daysBetween } from '@magermoney/domain';
+import {
+  AccountKindMark,
+  AmountLockup,
+  amountsHidden,
+  FieldNote,
+  type AmountLocale,
+} from '@magermoney/ui';
+import { useCurrencies } from '@/modules/currencies';
+import { todayIso } from '@/modules/rates';
+import { balanceOrder, declaredAt } from '../application/balance-order';
+import { useAccountMoney } from '../application/use-account-money';
+
+const props = defineProps<{
+  accounts: readonly AccountDto[];
+  modelValue: string;
+  error?: string | undefined;
+}>();
+const emit = defineEmits<{ 'update:modelValue': [id: string] }>();
+
+const { t, locale } = useI18n();
+const currencies = useCurrencies();
+const { needsCode } = useAccountMoney();
+const uid = useId();
+const list = useTemplateRef<HTMLElement>('list');
+defineExpose({ focus: () => list.value?.focus() });
+
+const order = ref<string[]>([]);
+watch(
+  () => props.accounts,
+  (accounts) => {
+    const known = new Set(order.value);
+    const fresh = balanceOrder(accounts, todayIso()).map((a) => a.id);
+    order.value = [...order.value, ...fresh.filter((id) => !known.has(id))];
+  },
+  { immediate: true },
+);
+
+function updated(account: AccountDto): string {
+  const at = declaredAt(account);
+  if (at === null) return t('accounts.balance.neverUpdated');
+  const days = Math.max(0, daysBetween(at.slice(0, 10), todayIso()));
+  return days === 0
+    ? t('accounts.balance.updatedToday')
+    : t('accounts.balance.updatedAgo', { n: days }, days);
+}
+
+const rows = computed(() =>
+  order.value.flatMap((id) => {
+    const account = props.accounts.find((a) => a.id === id && a.archivedAt === null);
+    if (!account) return [];
+    const currency = currencies.value.find((c) => c.code === account.currency);
+    return {
+      id,
+      name: account.name,
+      kind: account.kind,
+      updated: amountsHidden() ? null : updated(account),
+      lockup:
+        account.balance === null && !amountsHidden()
+          ? null
+          : {
+              amount: account.balance ?? '0',
+              code: account.currency,
+              scale: currency?.scale ?? 2,
+              symbol: currency?.kind === 'crypto' ? null : undefined,
+              locale: locale.value as AmountLocale,
+              showCode: needsCode.value(account.currency),
+            },
+    };
+  }),
+);
+
+/** Where the arrows point. Nobody has pointed yet: at the chosen one, or at the first. */
+const pointed = ref<string>();
+const active = computed(() => {
+  const ids = rows.value.map((row) => row.id);
+  return [pointed.value, props.modelValue].find((id) => id && ids.includes(id)) ?? ids[0];
+});
+const optionId = (id: string) => `${uid}-${id}`;
+
+function onKeydown(event: KeyboardEvent) {
+  const ids = rows.value.map((row) => row.id);
+  const at = ids.indexOf(active.value ?? '');
+  const to = {
+    ArrowDown: Math.min(at + 1, ids.length - 1),
+    ArrowUp: Math.max(at - 1, 0),
+    Home: 0,
+    End: ids.length - 1,
+  }[event.key];
+  if (to !== undefined) {
+    event.preventDefault();
+    pointed.value = ids[to];
+    document.getElementById(optionId(ids[to] ?? ''))?.scrollIntoView({ block: 'nearest' });
+  } else if ((event.key === 'Enter' || event.key === ' ') && active.value) {
+    event.preventDefault();
+    emit('update:modelValue', active.value);
+  }
+}
+</script>
+
+<template>
+  <div
+    data-field-shell
+    data-testid="balance-account-list"
+    class="border-input bg-surface text-ink flex flex-col rounded-lg border"
+    :class="props.error && 'border-destructive'"
+  >
+    <div class="flex flex-col gap-0.5 px-[12px] pt-2 pb-1">
+      <span :id="`${uid}-label`" class="text-muted-foreground text-xs">{{
+        t('accounts.balance.pick')
+      }}</span>
+      <FieldNote
+        :id="`${uid}-note`"
+        :error="props.error"
+        :hint="rows.length > 1 ? t('accounts.balance.pickOrder') : undefined"
+        :class="!props.error && 'group-data-keyboard/sheet:sr-only'"
+      />
+    </div>
+    <!-- A press must not take the focus out of the amount: the phone's keys would go down and come up again. -->
+    <ul
+      ref="list"
+      role="listbox"
+      tabindex="0"
+      :aria-labelledby="`${uid}-label`"
+      :aria-describedby="`${uid}-note`"
+      :aria-activedescendant="active && optionId(active)"
+      :aria-invalid="props.error ? 'true' : undefined"
+      aria-required="true"
+      class="group/list focus-visible:outline-ring rounded-lg p-1 outline-offset-[-1px] focus-visible:outline-2"
+      @mousedown.prevent
+      @keydown="onKeydown"
+    >
+      <li
+        v-for="row in rows"
+        :id="optionId(row.id)"
+        :key="row.id"
+        role="option"
+        :aria-selected="row.id === props.modelValue"
+        :data-testid="`balance-pick-${row.id}`"
+        class="hover:bg-surface-sunken/60 active:bg-surface-sunken aria-selected:bg-accent duration-fast flex min-h-14 cursor-pointer items-center gap-[12px] rounded-lg px-[8px] py-2 transition-colors motion-reduce:transition-none"
+        :class="row.id === active && 'group-focus-visible/list:bg-surface-sunken'"
+        @click="emit('update:modelValue', row.id)"
+      >
+        <AccountKindMark :kind="row.kind" />
+        <!-- With large text the balance goes under the name before the name is cut in the middle. -->
+        <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+          <span class="flex w-min max-w-full min-w-0 grow flex-col">
+            <span class="text-base leading-6 break-words">{{ row.name }}</span>
+            <span v-if="row.updated" class="text-muted-foreground text-xs">{{ row.updated }}</span>
+          </span>
+          <AmountLockup v-if="row.lockup" v-bind="row.lockup" class="ms-auto text-base" />
+        </span>
+        <!-- The list may be open again only to look: which one the balance goes to is seen from afar. -->
+        <span
+          v-if="row.id === props.modelValue"
+          data-slot="picked-mark"
+          aria-hidden="true"
+          class="bg-primary text-primary-foreground grid size-[24px] shrink-0 place-items-center rounded-full"
+        >
+          <CheckIcon class="size-[16px]" stroke-width="3" />
+        </span>
+      </li>
+    </ul>
+  </div>
+</template>
