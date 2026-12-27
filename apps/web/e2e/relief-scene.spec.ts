@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 
 /**
- * The scene on Home, in a real browser (docs/design/direction.md, «Вал»): one
+ * The scene on Home, in a real browser (docs/design/direction.md, «Рельеф»): one
  * WebGL context, no frames at rest, and every figure on the screen whether or
  * not the scene is. A unit test has no WebGL, so what only a browser can answer
  * is asked here.
@@ -26,7 +26,7 @@ const firstDay = (back: number) => {
 };
 
 test.beforeAll(async () => {
-  const email = `${EMAIL_PREFIX}shaft-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${EMAIL_DOMAIN}`;
+  const email = `${EMAIL_PREFIX}relief-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${EMAIL_DOMAIN}`;
   const { data: created, error } = await admin().auth.admin.createUser({
     email,
     email_confirm: true,
@@ -62,7 +62,7 @@ test.beforeAll(async () => {
     kind: 'bank_account',
     openingBalance: { amount: '10000' },
   });
-  // Last month from the sheet at $9 000, so the shaft has a mark and a piece past it.
+  // Last month from the sheet at $9 000, so there are two heights and a change between them.
   const id = crypto.randomUUID();
   const { error: snapshotError } = await admin()
     .from('snapshots')
@@ -79,7 +79,7 @@ test.afterAll(async () => {
 });
 
 /** Counts what the page asks of WebGL, from before its first script. */
-async function open(page: Page, { webgl = true } = {}) {
+async function open(page: Page, { webgl = true, path = '/' } = {}) {
   await page.addInitScript(
     ([key, value, has]) => {
       localStorage.setItem(key as string, value as string);
@@ -126,17 +126,18 @@ async function open(page: Page, { webgl = true } = {}) {
       webgl,
     ] as const,
   );
-  await page.goto('/');
+  await page.goto(path);
 }
 
-const stage = (page: Page) => page.locator('[data-slot="shaft-stage"]');
+const stage = (page: Page) => page.locator('[data-slot="relief-stage"]');
+const months = (page: Page) => page.locator('input.relief-slider');
+const drawing = (page: Page) => page.locator('.relief-drawing path');
 const probe = (page: Page) => page.evaluate(() => (window as unknown as Watched).__gl);
 
 /** The figures a person came for. They never depend on the picture. */
 async function figuresStand(page: Page) {
   await expect(page.getByTestId('capital-total')).toContainText('10 000');
-  await expect(page.getByTestId('dash-since')).toContainText('1 000');
-  await expect(page.getByTestId('dash-since-saved')).toContainText('1 000');
+  await expect(page.getByTestId('reason-saved')).toContainText('1 000');
 }
 
 /** Waits until a second has gone by with nothing drawn, and gives the count. */
@@ -169,8 +170,9 @@ test('draws one scene, hidden from a screen reader, and stops drawing', async ({
   await page.waitForTimeout(1500);
   expect((await probe(page)).draws).toBe(draws);
 
-  // Changing the cut is motion: frames again, and then none again.
-  await page.getByTestId('segment-currency').click();
+  // Reading a month is motion: frames again, and then none again.
+  await months(page).press('ArrowLeft');
+  await expect(page.getByTestId('history-total')).toContainText('9 000');
   await expect.poll(async () => (await probe(page)).draws).toBeGreaterThan(draws);
   const after = await settled(page);
   await page.waitForTimeout(1000);
@@ -183,12 +185,12 @@ test('shows the drawing and every figure without WebGL', async ({ page }) => {
   await figuresStand(page);
   await expect(stage(page)).toHaveAttribute('data-state', 'drawing');
   await expect(page.locator('canvas')).toHaveCount(0);
-  const saved = page.locator('[data-disc="saved"]');
-  await expect(saved).toBeVisible();
-  // The controls work the same picture.
-  await page.getByTestId('segment-currency').click();
-  await page.getByTestId('dash-part-USD').click();
-  await expect(page.getByTestId('dash-part-detail')).toContainText('10 000');
+  await expect(drawing(page).first()).toBeVisible();
+  // The same keys read the same picture.
+  await months(page).press('ArrowLeft');
+  await expect(page.getByTestId('history-total')).toContainText('9 000');
+  await page.getByTestId('history-now').click();
+  await expect(page.getByTestId('history-total')).toHaveCount(0);
 });
 
 test('goes back to the drawing when the context is lost, and returns with it', async ({ page }) => {
@@ -202,7 +204,7 @@ test('goes back to the drawing when the context is lost, and returns with it', a
     return extension;
   });
   await expect(stage(page)).toHaveAttribute('data-state', 'drawing');
-  await expect(page.locator('[data-disc="saved"]')).toBeVisible();
+  await expect(drawing(page).first()).toBeVisible();
   await figuresStand(page);
   await restore.evaluate((extension) => extension.restoreContext());
   await expect(stage(page)).toHaveAttribute('data-state', 'scene');
@@ -214,9 +216,43 @@ test.describe('with reduced motion', () => {
   test('shows the scene as one still frame', async ({ page }) => {
     await open(page);
     await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
+    // The figures may arrive after the scene and redraw it, once.
+    await page.waitForTimeout(500);
     const first = (await probe(page)).draws;
     await page.waitForTimeout(1500);
     expect((await probe(page)).draws).toBe(first);
     await figuresStand(page);
   });
 });
+
+/**
+ * Text at 200 % on the two phones: nothing leaves the screen, and the bar keeps
+ * all four tabs in reach. Every row that wraps for this is only seen here.
+ */
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 320, height: 568 },
+])
+  test.describe(`at ${viewport.width} px with text twice as large`, () => {
+    test.use({ viewport });
+
+    for (const path of ['/', '/accounts', '/close'])
+      test(`keeps ${path} whole`, async ({ page }) => {
+        await page.addInitScript(() =>
+          document.addEventListener('DOMContentLoaded', () => {
+            document.documentElement.style.fontSize = '200%';
+          }),
+        );
+        await open(page, { path });
+        await expect(page.locator('main h1, main h2').first()).toBeAttached();
+        if (path === '/') await figuresStand(page);
+
+        const wide = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(wide).toBe(0);
+        const tab = (await page.getByTestId('tab-goals').boundingBox())!;
+        expect(tab.x + tab.width).toBeLessThanOrEqual(viewport.width);
+        expect(tab.width).toBeGreaterThanOrEqual(44);
+      });
+  });
