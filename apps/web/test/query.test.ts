@@ -13,7 +13,8 @@ describe('query persistence', () => {
     const options = persistOptions(client);
 
     expect(options.queryClient).toBe(client);
-    expect(options.persister).toBe(persister);
+    expect(options.persister.persistClient).toBe(persister.persistClient);
+    expect(options.persister.removeClient).not.toBe(persister.removeClient);
   });
 
   it('leaves the age limit to the persister: TanStack would drop the parked writes with the answers', () => {

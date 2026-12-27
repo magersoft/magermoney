@@ -1,4 +1,4 @@
-import { QueryClient, type DefaultOptions } from '@tanstack/vue-query';
+import { onlineManager, QueryClient, type DefaultOptions } from '@tanstack/vue-query';
 import {
   persistQueryClient,
   persistQueryClientSave,
@@ -13,10 +13,15 @@ import { sharedWithOtherTabs, type SharedCache } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
 import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/api/prompt-saves';
-import { SessionMutationCache } from '@/shared/api/session-hold';
+import { mayWait, SessionMutationCache } from '@/shared/api/session-hold';
 import { takeTurns, type QueueTurns } from '@/shared/api/queue-turns';
 import { thisTabInBrowser, type ThisTab } from '@/shared/api/tabs';
-import { setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
+import {
+  hasAnswer,
+  isWaitedFor,
+  saveBeforeRefetch,
+  setAsideExpiredWrites,
+} from '@/shared/api/unsaved-writes';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -28,6 +33,10 @@ const WEEK_MS = 7 * 24 * 3_600_000;
 export const PERSIST_MAX_AGE = WEEK_MS;
 /** Cached answers are saved at most this often; what cannot be fetched again goes at once (`savePromptly`). */
 const SAVE_INTERVAL = 1000;
+
+// A document opened offline gets no initial offline event. Seed the manager
+// before restoring the queue. Its normal listeners handle the next change.
+if (navigator.onLine === false) onlineManager.setOnline(false);
 
 /**
  * `offlineFirst` is the point of the PWA: a cached answer is served without a
@@ -152,20 +161,50 @@ flushWhenLeaving(persister);
  */
 export function persistOptions(
   client: QueryClient,
-  tab: PromptPersister = persister,
+  tab: PromptPersister & { shared: SharedCache } = persister,
 ): PersistQueryClientOptions {
-  return {
+  const options: PersistQueryClientOptions = {
     queryClient: client,
-    persister: tab,
+    // TanStack discards the entire snapshot on invalidation or a restore
+    // error, including errors in hydrate itself. Only explicit sign-out
+    // gets the device's real removeClient. ADR 0021.
+    persister: {
+      persistClient: tab.persistClient,
+      async restoreClient() {
+        try {
+          return await tab.restoreClient();
+        } catch (error) {
+          tab.shared.protectSnapshot();
+          console.error(
+            'Could not restore the device cache',
+            error instanceof Error ? error.name : 'unknown',
+          );
+          return undefined;
+        }
+      },
+      removeClient: () => undefined,
+    },
     maxAge: Number.POSITIVE_INFINITY,
     buster: __APP_VERSION__,
+    // Resuming clears isPaused before the server answers. Keep the only copy
+    // of an unattended write until it settles, including during retries.
+    dehydrateOptions: {
+      shouldDehydrateMutation: (m) =>
+        !hasAnswer(m) &&
+        (m.state.isPaused || (m.state.status === 'pending' && mayWait(m) && !isWaitedFor(m))),
+    },
   };
+  saveBeforeRefetch(client, async () => {
+    await persistQueryClientSave(options);
+    await tab.flush();
+  });
+  return options;
 }
 
 let cacheRestoredResolve!: () => void;
 /**
  * Settles once the persisted cache has been read back, paused mutations
- * included (`dehydrate` keeps exactly those). `VueQueryPlugin` owns the restore,
+ * included. `VueQueryPlugin` owns the restore,
  * so this is how the rest of the app learns that it has happened.
  */
 export const cacheRestored = new Promise<void>((resolve) => {
@@ -178,7 +217,12 @@ export const cacheRestored = new Promise<void>((resolve) => {
  */
 export function clientPersister(client: QueryClient): [() => void, Promise<void>] {
   const [unsubscribe, restored] = persistQueryClient(persistOptions(client));
-  void restored.then(cacheRestoredResolve, cacheRestoredResolve);
+  void restored.then(cacheRestoredResolve, () => {
+    // Hydration runs after restoreClient and may have populated only part
+    // of the live cache. Do not publish that partial state.
+    persister.shared.protectSnapshot();
+    cacheRestoredResolve();
+  });
   return [unsubscribe, restored];
 }
 
