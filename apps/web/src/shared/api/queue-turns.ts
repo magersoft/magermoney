@@ -239,7 +239,8 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     tab.signals.listen(kick),
     tab.visibility.subscribe(() => {
       // Out of sight, a tab says which of its writes a form still waits for: the others take the rest.
-      if (!tab.visibility.isShown()) void save().catch(() => undefined);
+      // Until restore and claim, this window only has an empty cache.
+      if (started && !tab.visibility.isShown()) void save().catch(() => undefined);
       kick();
     }),
     stopTaken,
