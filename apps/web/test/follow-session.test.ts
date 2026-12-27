@@ -140,6 +140,31 @@ describe('when the session lapses with a screen open', () => {
     if (owner === 'b') expect(shownHistory).toEqual(['a', null, 'b']);
   });
 
+  it('marks the sign-in as begun for a PIN reset, that time only', async () => {
+    const s = fakeSession('u');
+    const history = createMemoryHistory();
+    history.replace('/accounts');
+    const router = createRouter({
+      history,
+      routes: [
+        { path: '/accounts', component: blank },
+        { path: '/sign-in', name: 'sign-in', component: blank, meta: { public: true } },
+      ],
+    });
+    const ids = ['intent'];
+    await startRouting(createApp(root), router, s.session, undefined, () => ids.pop());
+
+    s.lapse();
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ redirect: '/accounts', reset: 'intent' });
+
+    s.signIn();
+    await flushPromises();
+    s.lapse();
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ redirect: '/accounts' });
+  });
+
   it('leaves a public screen where it is', async () => {
     const s = fakeSession('u');
     const router = await routedAt('/auth/callback', s);

@@ -2,6 +2,7 @@ import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
 import { InvalidPrivacyRecord, recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
 export { pinIterations, type PinVerifier, type Passkey } from './binding';
+export { lockRevision, resetBinding } from './reset';
 export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
 
 export class StaleCredential extends Error {}
@@ -297,6 +298,13 @@ export function createPrivacy(
     await restore('resume');
   }
 
+  /** After `resetBinding`. A damaged row may have lost the revision that peers still
+   * know, so the first signal closes them whatever number they hold. */
+  async function bindingReset(owner: string, revision: number) {
+    send({ owner, kind: 'lock' });
+    await bindingChanged(owner, revision);
+  }
+
   async function lockNow() {
     if (!session || !row.value?.binding) return false;
     const expected = session;
@@ -376,6 +384,7 @@ export function createPrivacy(
     cancel,
     lockNow,
     bindingChanged,
+    bindingReset,
     saveMask,
     revealHere,
   };
