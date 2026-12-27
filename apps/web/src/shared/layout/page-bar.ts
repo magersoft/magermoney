@@ -19,7 +19,7 @@ import {
   provide,
   shallowRef,
   toValue,
-  watchEffect,
+  watch,
   type InjectionKey,
   type MaybeRefOrGetter,
   type ShallowRef,
@@ -90,10 +90,15 @@ function claim<T>(
 
   const slot = pick(bar);
   let mine: T | null = null;
-  watchEffect(() => {
-    mine = toValue(source);
-    slot.value = mine;
-  });
+  watch(
+    () => toValue(source),
+    (next) => {
+      /* Nothing to say is said about its own words only: another part of the screen may hold the place. */
+      if (next !== null || slot.value === mine) slot.value = next;
+      mine = next;
+    },
+    { immediate: true },
+  );
   onScopeDispose(() => {
     if (slot.value === mine) slot.value = null;
   });

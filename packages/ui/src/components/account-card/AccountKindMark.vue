@@ -4,7 +4,8 @@
  * soft tile of the kind's colour. Always the kind, never a flag or the scheme
  * of a card, so the mark can be read without knowing which of three it is.
  *
- * Decorative on purpose: the kind is written beside it.
+ * Decorative on purpose: the kind is written beside it. So it stays its size
+ * when the letters are enlarged, and leaves them the room.
  */
 import {
   BanknoteIcon,
@@ -35,8 +36,8 @@ const ICONS: Record<AccountKindName, Component> = {
     :data-kind="kind"
     aria-hidden="true"
     :style="{ '--mm-kind-hue': ACCOUNT_KIND_HUES[kind] }"
-    class="kind-tile grid size-9 shrink-0 place-items-center rounded-lg"
+    class="kind-tile grid size-[36px] shrink-0 place-items-center rounded-[12px]"
   >
-    <component :is="ICONS[kind]" class="size-5" :stroke-width="1.75" />
+    <component :is="ICONS[kind]" class="size-[20px]" :stroke-width="1.75" />
   </span>
 </template>

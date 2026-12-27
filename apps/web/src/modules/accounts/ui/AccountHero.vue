@@ -32,8 +32,17 @@ import type { AccountMonth } from '../application/account-year';
 import { cardExpiry } from '../domain/account-card';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 
-const { account, scale, months, opening, change } = defineProps<{
+const {
+  account,
+  heading = 'h1',
+  scale,
+  months,
+  opening,
+  change,
+} = defineProps<{
   account: AccountDto;
+  /** The name is the screen's heading, unless the screen is named by the list beside it. */
+  heading?: 'h1' | 'h2';
   scale: number;
   /** Oldest first; empty while the journal is on its way or when it did not come. */
   months: readonly AccountMonth[];
@@ -135,10 +144,7 @@ const cardLine = computed(() =>
 </script>
 
 <template>
-  <div
-    data-slot="account-hero"
-    class="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-3 lg:grid-cols-[24rem_minmax(0,1fr)]"
-  >
+  <div data-slot="account-hero" class="flex flex-col gap-3 md:gap-5">
     <header
       data-testid="account-card"
       :style="paint"
@@ -146,15 +152,16 @@ const cardLine = computed(() =>
     >
       <!-- The two buttons go under the text where enlarged letters need the whole line. -->
       <div class="flex flex-wrap items-start gap-x-3">
-        <div class="min-w-0 flex-[1_1_10rem] pt-2.5 md:pt-0">
+        <div class="w-min max-w-full min-w-0 shrink-0 grow basis-auto pt-2.5 md:pt-0">
           <!-- The bar carries this on a phone, where it fits there; a wide window's bar carries the links. -->
-          <h1
+          <component
+            :is="heading"
             class="text-lg font-semibold tracking-[-0.01em] break-words md:text-2xl"
             :class="fitsBar(account.name) && 'sr-only md:not-sr-only'"
             data-testid="account-name"
           >
             {{ account.name }}
-          </h1>
+          </component>
           <p class="text-sm">
             {{ t(ACCOUNT_KIND_KEYS[account.kind]) }} · {{ account.bank }} · {{ account.country }}
           </p>
@@ -168,7 +175,7 @@ const cardLine = computed(() =>
       </div>
 
       <HeroAmount
-        class="mt-1 [--hero-size:3.5rem] lg:mt-auto lg:[--hero-size:4rem]"
+        class="mt-1 [--hero-size:3.5rem] lg:[--hero-size:4rem]"
         data-testid="account-balance"
         :amount="account.balance ?? '0'"
         :code="account.currency"

@@ -337,7 +337,7 @@ describe('AccountsPage', () => {
       ]);
       await flushPromises();
 
-      const marks = w.findAll(`${ROW} > :first-child`);
+      const marks = w.findAll(`${ROW} [data-kind]`);
       expect(marks.map((m) => m.attributes('data-kind'))).toEqual(['card', 'card', 'deposit']);
       expect(marks[0]!.attributes('style')).toBe(marks[1]!.attributes('style'));
       expect(row(w, RUB_ID).text()).toContain(ru.accounts.kind.deposit);

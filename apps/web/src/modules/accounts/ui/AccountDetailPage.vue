@@ -27,12 +27,12 @@
  * the form, next to the menu: it is a thing you change while looking at the
  * account, not a setting you open an editor to reach.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue';
 import { StarIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth } from '@magermoney/domain';
 import {
@@ -99,16 +99,23 @@ const ORIGIN_KEYS: Record<MovementOrigin, string> = {
   inflow: 'accounts.origin.inflow',
 };
 
-const route = useRoute();
+const { accountId, leads = true } = defineProps<{
+  accountId: string;
+  /** Whether the account names the screen: it was chosen, and does not just stand open beside the list. */
+  leads?: boolean;
+}>();
+/** A sheet or a question is open over the account: it may not be taken off the screen under it. */
+const busy = defineModel<boolean>('busy', { default: false });
+
 const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
-const id = computed(() => String(route.params.id));
+const id = computed(() => accountId);
 const { accounts } = useAccounts();
 const account = computed(() => accounts.value.find((item) => item.id === id.value));
 const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 
-usePageTitle(() => account.value?.name ?? null);
+usePageTitle(() => (leads ? (account.value?.name ?? null) : null));
 /*
  * Editing was the first line of the menu, which is a long way round for the
  * one thing you open an account to change. It is the bar's action now; the
@@ -157,6 +164,10 @@ const transferOpen = ref(false);
 const periodOpen = ref(false);
 const editing = ref<BalanceEntryDto | undefined>();
 const confirmDelete = ref(false);
+watchEffect(() => {
+  busy.value = balanceOpen.value || transferOpen.value || periodOpen.value || confirmDelete.value;
+});
+onBeforeUnmount(() => (busy.value = false));
 
 /* The month being read, as its first day. The screen opens on the current one. */
 const thisMonth = firstOfMonth(todayIso());
@@ -330,10 +341,11 @@ async function del() {
     :busy-label="t('a11y.refreshing')"
     @refresh="refreshAccount"
   >
-    <section v-if="account" class="flex flex-col gap-6 pb-8">
+    <section v-if="account" class="@container flex flex-col gap-6 pb-8">
       <AccountHero
         v-model:month="month"
         :account="account"
+        :heading="leads ? 'h1' : 'h2'"
         :scale="scale"
         :months="journalFailed || isLoading ? [] : year"
         :opening="period.opening"
@@ -393,7 +405,9 @@ async function del() {
         </template>
       </AccountHero>
 
-      <div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
+      <div
+        class="grid grid-cols-[minmax(0,1fr)] gap-6 @2xl:grid-cols-2 @2xl:items-start @2xl:gap-8"
+      >
         <div class="flex flex-col gap-6">
           <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-2">
             <Button size="lg" class="min-h-11" data-testid="account-record" @click="openRecord()">

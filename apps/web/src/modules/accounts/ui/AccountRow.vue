@@ -16,17 +16,23 @@ import { AccountKindMark, AmountLockup, amountsHidden, type AmountLocale } from 
 import type { AccountListRow } from '../application/account-list';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 
-const { row, needsCode } = defineProps<{
+const {
+  row,
+  needsCode,
+  open = false,
+} = defineProps<{
   row: AccountListRow;
   /** Whether this currency's sign belongs to another currency on the screen too. */
   needsCode: (code: string) => boolean;
+  /** Stands open beside the list. */
+  open?: boolean;
 }>();
 const { t, locale } = useI18n();
 
 const about = computed(() =>
   [
     row.credit ? t('accounts.credit') : t(ACCOUNT_KIND_KEYS[row.kind]),
-    row.last4 && `•• ${row.last4}`,
+    row.last4 && `••\u00a0${row.last4}`,
     row.bank,
     row.country && t(`country.${row.country}`),
   ]
@@ -50,40 +56,40 @@ const lockup = (money: Money) => ({
   <RouterLink
     :to="`/accounts/${row.id}`"
     :data-testid="`account-row-${row.id}`"
-    class="hover:bg-muted flex items-start gap-3 rounded-lg p-2 outline-offset-0 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
+    :aria-current="open ? 'true' : undefined"
+    class="hover:bg-muted aria-[current=true]:bg-accent flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-lg p-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
   >
-    <AccountKindMark :kind="row.kind" class="mt-0.5" />
-    <span class="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-1">
-      <span class="min-w-0 flex-[1_1_7rem]">
-        <span class="block text-base leading-6 break-words"
-          >{{ row.name
-          }}<span v-if="row.pinned" data-slot="account-pinned" class="ms-1.5 inline-block">
-            <StarIcon
-              aria-hidden="true"
-              class="inline size-3.5 fill-current align-[-0.1em] text-muted-foreground"
-            /><span class="sr-only">{{ t('accounts.pinned') }}</span></span
-          ></span
-        >
-        <span class="block text-sm text-muted-foreground">{{ about }}</span>
-      </span>
-      <span class="ms-auto flex flex-col items-end text-end">
-        <AmountLockup
-          v-if="written"
-          v-bind="lockup(row.balance)"
-          class="text-base leading-6"
-          data-testid="account-row-own"
-        />
-        <span v-else class="text-sm leading-6 text-muted-foreground">{{
-          t('accounts.noBalance')
-        }}</span>
-        <span
-          v-if="written && row.converted !== undefined"
-          data-testid="account-row-converted"
-          class="text-sm text-muted-foreground"
-        >
-          <AmountLockup v-if="row.converted" v-bind="lockup(row.converted)" class="font-medium" />
-          <template v-else>{{ t('accounts.noRate') }}</template>
+    <!-- As wide as its longest word at least: the amounts go under it before a name is cut in the middle. -->
+    <span class="flex w-min max-w-full min-w-0 shrink-0 grow basis-auto items-start gap-3">
+      <AccountKindMark :kind="row.kind" class="mt-0.5" />
+      <span class="min-w-0 flex-1">
+        <span class="block text-base leading-6 break-words">{{ row.name }}</span>
+        <span class="block text-sm text-muted-foreground">
+          <span v-if="row.pinned" data-slot="account-pinned">
+            <StarIcon aria-hidden="true" class="me-1 inline size-3.5 fill-current align-[-0.1em]" />
+            <span class="sr-only">{{ t('accounts.pinned') }}</span>
+          </span>
+          {{ about }}
         </span>
+      </span>
+    </span>
+    <span class="ms-auto flex max-w-full flex-col items-end text-end">
+      <AmountLockup
+        v-if="written"
+        v-bind="lockup(row.balance)"
+        class="text-base leading-6"
+        data-testid="account-row-own"
+      />
+      <span v-else class="text-sm leading-6 text-muted-foreground">{{
+        t('accounts.noBalance')
+      }}</span>
+      <span
+        v-if="written && row.converted !== undefined"
+        data-testid="account-row-converted"
+        class="text-sm text-muted-foreground"
+      >
+        <AmountLockup v-if="row.converted" v-bind="lockup(row.converted)" class="font-medium" />
+        <template v-else>{{ t('accounts.noRate') }}</template>
       </span>
     </span>
   </RouterLink>

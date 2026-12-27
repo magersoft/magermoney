@@ -14,7 +14,7 @@
  * filtered by is half of what the numbers mean, and the total, the count and
  * the list all answer to it together.
  */
-import { computed, ref, useId, useTemplateRef } from 'vue';
+import { computed, useId, useTemplateRef } from 'vue';
 import { SlidersHorizontalIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { formatDay } from '@/shared/dates/format';
@@ -27,7 +27,6 @@ import {
   PullToRefresh,
   RouteError,
   Skeleton,
-  amountsHidden,
   useToast,
   type AmountLocale,
   type FilterChipItem,
@@ -49,6 +48,21 @@ import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 import AccountsFilterSheet from './AccountsFilterSheet.vue';
 import AccountRow from './AccountRow.vue';
 
+const {
+  pane = false,
+  openId = null,
+  leads = true,
+} = defineProps<{
+  /** Beside an open account: the bar's corner is that account's, so the list keeps its action by itself. */
+  pane?: boolean;
+  /** The account that stands open beside the list. */
+  openId?: string | null;
+  /** Whether the list names the screen. Not once an account was chosen: the heading is that account's. */
+  leads?: boolean;
+}>();
+const filter = defineModel<AccountFilter>('filter', { default: () => EMPTY_FILTER });
+const showArchived = defineModel<boolean>('archive', { default: false });
+
 const { t, locale } = useI18n();
 const router = useRouter();
 const { summary, rateDate, hasRates } = useCapitalSummary();
@@ -61,23 +75,13 @@ const { convertToDisplay, current: baseCode } = useConvertToDisplay();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 const listId = useId();
-const showArchived = ref(false);
-const filter = ref<AccountFilter>(EMPTY_FILTER);
-const filterOpen = ref(false);
+const filterOpen = defineModel<boolean>('busy', { default: false });
 /* Where focus goes back to when the sheet closes, whichever way it was closed. */
 const filterButton = useTemplateRef<{ $el: HTMLElement }>('filterButton');
-/*
- * Which cards a bound leaves on the screen says which side of it they are on.
- * While amounts are hidden the bounds are out of force and out of sight, and
- * are back with the amounts.
- */
-const inForce = computed<AccountFilter>(() =>
-  amountsHidden() ? { ...filter.value, min: '', max: '' } : filter.value,
-);
-const filterCount = computed(() => activeFilterCount(inForce.value));
 
 const active = computed(() => (summary.value?.groups ?? []).flatMap((g) => g.accounts));
-const { shown, choices, total, unconvertible } = useFilteredAccounts(summary, inForce);
+const { inForce, shown, choices, total, unconvertible } = useFilteredAccounts(summary, filter);
+const filterCount = computed(() => activeFilterCount(inForce.value));
 const currencies = useCurrencies();
 const displayScale = computed(
   () => currencies.value.find((c) => c.code === baseCode.value)?.scale ?? 2,
@@ -158,18 +162,23 @@ const isEmpty = computed(
  * says it. The Plan and the settings screen carry a heading of their own and
  * leave the bar's middle alone rather than saying it twice.
  */
-usePageTitle(() => t('accounts.title'));
+usePageTitle(() => (leads ? t('accounts.title') : null));
 
 /*
  * The list's one action. The empty screen keeps its own button — there the
  * invitation is the whole screen, and a word in the corner is not one.
  */
-usePageAction(() => ({
-  label: t('action.add'),
-  ariaLabel: t('accounts.add'),
-  onSelect: () => void router.push('/accounts/new'),
-  testid: 'accounts-add-action',
-}));
+const add = () => void router.push('/accounts/new');
+usePageAction(() =>
+  pane
+    ? null
+    : {
+        label: t('action.add'),
+        ariaLabel: t('accounts.add'),
+        onSelect: add,
+        testid: 'accounts-add-action',
+      },
+);
 
 /*
  * The total on this screen is every account converted, so the gesture asks for
@@ -191,7 +200,7 @@ async function refreshAccounts() {
     @refresh="refreshAccounts"
   >
     <section class="flex flex-col gap-6 pb-8">
-      <h1 class="sr-only">
+      <h1 v-if="leads" class="sr-only">
         {{ t('accounts.title') }}
       </h1>
 
@@ -201,37 +210,50 @@ async function refreshAccounts() {
             {{ t('accounts.total') }}
           </h2>
 
-          <!--
-          One quiet button where the select stood: it opens every question at
-          once, and says how many are answered, so a narrowed total is never
-          mistaken for all of it.
-        -->
-          <Button
-            v-if="active.length > 1"
-            ref="filterButton"
-            variant="outline"
-            size="sm"
-            data-testid="accounts-filter-open"
-            aria-haspopup="dialog"
-            :aria-expanded="filterOpen"
-            :aria-label="
-              filterCount > 0
-                ? t('accounts.filter.openActive', { n: filterCount }, filterCount)
-                : undefined
-            "
-            class="min-h-11 shrink-0 gap-2 rounded-full px-4"
-            @click="filterOpen = true"
-          >
-            <SlidersHorizontalIcon aria-hidden="true" class="size-4" />
-            {{ t('accounts.filter.open') }}
-            <span
-              v-if="filterCount > 0"
-              data-testid="accounts-filter-count"
-              aria-hidden="true"
-              class="bg-primary text-primary-foreground grid min-w-5 place-items-center rounded-full px-1.5 font-mono text-xs leading-5 tabular-nums"
-              >{{ filterCount }}</span
+          <div class="flex flex-wrap gap-2">
+            <!--
+            One quiet button where the select stood: it opens every question at
+            once, and says how many are answered, so a narrowed total is never
+            mistaken for all of it.
+          -->
+            <Button
+              v-if="active.length > 1"
+              ref="filterButton"
+              variant="outline"
+              size="sm"
+              data-testid="accounts-filter-open"
+              aria-haspopup="dialog"
+              :aria-expanded="filterOpen"
+              :aria-label="
+                filterCount > 0
+                  ? t('accounts.filter.openActive', { n: filterCount }, filterCount)
+                  : undefined
+              "
+              class="min-h-11 shrink-0 gap-2 rounded-full px-4"
+              @click="filterOpen = true"
             >
-          </Button>
+              <SlidersHorizontalIcon aria-hidden="true" class="size-4" />
+              {{ t('accounts.filter.open') }}
+              <span
+                v-if="filterCount > 0"
+                data-testid="accounts-filter-count"
+                aria-hidden="true"
+                class="bg-primary text-primary-foreground grid min-w-5 place-items-center rounded-full px-1.5 font-mono text-xs leading-5 tabular-nums"
+                >{{ filterCount }}</span
+              >
+            </Button>
+            <Button
+              v-if="pane"
+              variant="outline"
+              size="sm"
+              data-testid="accounts-add-action"
+              :aria-label="t('accounts.add')"
+              class="min-h-11 shrink-0 rounded-full px-4"
+              @click="add"
+            >
+              {{ t('action.add') }}
+            </Button>
+          </div>
         </div>
 
         <Skeleton
@@ -375,7 +397,7 @@ async function refreshAccounts() {
           </div>
           <ul class="bg-surface shadow-card rounded-xl p-1">
             <li v-for="row in section.rows" :key="row.id">
-              <AccountRow :row="row" :needs-code="needsCode" />
+              <AccountRow :row="row" :needs-code="needsCode" :open="row.id === openId" />
             </li>
           </ul>
         </section>
@@ -402,7 +424,7 @@ async function refreshAccounts() {
           class="bg-surface shadow-card mt-2 rounded-xl p-1"
         >
           <li v-for="row in archived" :key="row.id" class="grayscale">
-            <AccountRow :row="row" :needs-code="needsCode" />
+            <AccountRow :row="row" :needs-code="needsCode" :open="row.id === openId" />
           </li>
         </ul>
       </div>

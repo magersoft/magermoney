@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AccountKindMark from '../src/components/account-card/AccountKindMark.vue';
 import { ACCOUNT_KIND_HUES } from '../src/components/account-card/kind-mark';
-import { contrast, eightBit, readSource, srgb, themes, token, type Oklch } from './support/paint';
+import {
+  contrast,
+  eightBit,
+  paint,
+  readSource,
+  srgb,
+  themes,
+  token,
+  type Oklch,
+} from './support/paint';
 
 const tokens = readSource('src/styles/tokens.css');
 const scalar = (name: string) => {
@@ -59,5 +68,23 @@ describe('AccountKindMark', () => {
       expect(ratio(fill(hue), surface), kind).toBeLessThan(1.6);
       expect(amount / ratio(fill(hue), surface), kind).toBeGreaterThan(8);
     }
+  });
+
+  /* The row of the open account lies on the accent's tint, `bg-accent`, over the sheet. */
+  it.each(themes)('leaves the words of the open row readable in %s', (theme) => {
+    const share = Number(
+      readSource('src/styles/index.css').match(
+        /--accent: color-mix\(in oklab, var\(--mm-accent\) (\d+)%/,
+      )![1],
+    );
+    const under = paint([
+      [token(`mm-${theme}-surface`), 1],
+      [token(`mm-${theme}-accent`), share / 100],
+    ]);
+    for (const words of ['muted', 'ink'])
+      expect(
+        contrast(eightBit(srgb(token(`mm-${theme}-${words}`))), under),
+        words,
+      ).toBeGreaterThanOrEqual(4.5);
   });
 });

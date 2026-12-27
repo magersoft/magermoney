@@ -1,5 +1,6 @@
 import { computed, type ComputedRef, type Ref } from 'vue';
 import { totalCapital, type Account, type Money } from '@magermoney/domain';
+import { amountsHidden } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
 import {
@@ -25,12 +26,22 @@ export function useFilteredAccounts(
   summary: Ref<CapitalSummary | undefined>,
   filter: Ref<AccountFilter>,
 ): {
+  /** The filter as it works right now. */
+  inForce: ComputedRef<AccountFilter>;
   shown: ComputedRef<Account[]>;
   choices: ComputedRef<FilterChoices>;
   total: ComputedRef<Money | undefined>;
   unconvertible: ComputedRef<Account[]>;
 } {
   const { accounts: dtos } = useAccounts();
+  /*
+   * Which accounts a bound leaves on the screen says which side of it they are
+   * on. While amounts are hidden the bounds are out of force and out of sight,
+   * and are back with the amounts.
+   */
+  const inForce = computed<AccountFilter>(() =>
+    amountsHidden() ? { ...filter.value, min: '', max: '' } : filter.value,
+  );
   const rates = useRates();
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
@@ -51,7 +62,7 @@ export function useFilteredAccounts(
   const shown = computed<Account[]>(() => {
     const table = rates.table.value;
     if (!table || !display.value) return filterable.value;
-    return filterAccounts(filterable.value, filter.value, {
+    return filterAccounts(filterable.value, inForce.value, {
       table,
       display: display.value,
       today: todayIso(),
@@ -65,6 +76,7 @@ export function useFilteredAccounts(
   });
 
   return {
+    inForce,
     shown,
     choices: computed(() => filterChoices(filterable.value)),
     total: computed(() => sum.value?.total),
