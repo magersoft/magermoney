@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-query';
 import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
+import { DELETE_TRANSFER_KEY } from '../src/modules/transfers/offline.js';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { ACCOUNTS_KEY, RECORD_BALANCE_KEY } from '../src/modules/accounts/offline.js';
 import { CACHE_OWNER_KEY, claimCache } from '../src/shared/api/cache-owner.js';
@@ -531,5 +532,188 @@ describe('two tabs open on one device', () => {
     await settle();
 
     expect(storedWrites()).toEqual([balanceInA]);
+  });
+});
+
+describe('private answers in the shared snapshot', () => {
+  const transfers = ['transfers', 'all'];
+  const goals = ['goals'];
+  const save = () => vi.advanceTimersByTimeAsync(SECOND);
+
+  it('keeps the other window’s transfers when Home opens Goals', async () => {
+    const home = await openTab();
+    const other = await openTab();
+    other.qc.setQueryData(transfers, ['one', 'two']);
+    await save();
+    expect(storedQuery(transfers)).toEqual(['one', 'two']);
+    other.close();
+    home.qc.setQueryData(goals, []);
+    await save();
+    home.close();
+    const offline = await openTab();
+    expect(offline.qc.getQueryData(goals)).toEqual([]);
+    expect(offline.qc.getQueryData(transfers)).toEqual(['one', 'two']);
+  });
+
+  it('keeps the newest answer and an invalidation despite a stale window saving last', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(transfers, ['old']);
+    await save();
+    const b = await openTab();
+    a.qc.setQueryData(transfers, ['new']);
+    await save();
+    b.qc.setQueryData(goals, []);
+    await save();
+    expect(storedQuery(transfers)).toEqual(['new']);
+    const c = await openTab();
+    await a.qc.invalidateQueries({ queryKey: transfers });
+    await save();
+    c.qc.setQueryData(goals, ['another']);
+    await save();
+    expect((await openTab()).qc.getQueryState(transfers)?.isInvalidated).toBe(true);
+    a.qc.setQueryData(transfers, ['refetched']);
+    await save();
+    expect((await openTab()).qc.getQueryState(transfers)?.isInvalidated).toBe(false);
+  });
+
+  it('a failed refresh in a stale tab cannot bring a deleted transfer back offline', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(transfers, ['deleted']);
+    await save();
+    const b = await openTab();
+    a.qc.setQueryData(transfers, []);
+    await save();
+    expect(storedQuery(transfers)).toEqual([]);
+    await expect(
+      b.qc.fetchQuery({
+        queryKey: transfers,
+        queryFn: async () => {
+          throw new Error('refresh failed');
+        },
+        networkMode: 'always',
+        staleTime: 0,
+        retry: false,
+      }),
+    ).rejects.toThrow('refresh failed');
+    await save();
+    const offline = await openTab();
+    expect(offline.qc.getQueryData(transfers)).toEqual([]);
+    expect(offline.qc.getQueryState(transfers)?.isInvalidated).toBe(true);
+  });
+
+  it('does not republish a removed answer from either window', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(transfers, ['old']);
+    await save();
+    const b = await openTab();
+    a.qc.removeQueries({ queryKey: transfers });
+    await save();
+    expect(storedQuery(transfers)).toBeUndefined();
+    b.qc.setQueryData(goals, []);
+    await save();
+    expect(storedQuery(transfers)).toBeUndefined();
+  });
+
+  it.each(['owner', 'release', 'age', 'sign-out'])(
+    'never carries an old answer past a change of %s',
+    async (change) => {
+      const a = await openTab();
+      const b = await openTab();
+      a.qc.setQueryData(transfers, ['old']);
+      await save();
+      const snapshot = stored()!;
+      if (change === 'release') snapshot.buster = 'previous';
+      if (change === 'age') snapshot.timestamp -= 8 * 86400000;
+      idb.data.set(STORAGE_KEY, JSON.stringify(snapshot));
+      if (change === 'owner') claimCache(b.qc, SOMEONE_ELSE);
+      if (change === 'sign-out') await createPersister().removeClient();
+      b.qc.setQueryData(goals, []);
+      await save();
+      expect(storedQuery(goals)).toEqual([]);
+      expect(storedQuery(transfers)).toBeUndefined();
+    },
+  );
+});
+
+it('applies a local invalidation to the other tab’s committed data', async () => {
+  const key = ['transfers', 'all'];
+  const first = await openTab();
+  first.qc.setQueryData(key, ['first']);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  const second = await openTab();
+  second.qc.setQueryData(key, ['second']);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  await first.qc.invalidateQueries({ queryKey: key });
+  await vi.advanceTimersByTimeAsync(SECOND);
+  expect(storedQuery(key)).toEqual(['second']);
+  expect((await openTab()).qc.getQueryState(key)?.isInvalidated).toBe(true);
+  second.qc.setQueryData(key, ['after write']);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  first.qc.setQueryData(['goals'], []);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  expect((await openTab()).qc.getQueryState(key)?.isInvalidated).toBe(false);
+});
+
+describe('removing a transfer across saves', () => {
+  const all = ['transfers', 'all'];
+  const filtered = ['transfers', ACCOUNT_ID];
+  const row = { id: ENTRY_ID, amountSent: '1', amountReceived: '1' };
+  const save = () => vi.advanceTimersByTimeAsync(SECOND);
+
+  it.each([0, -3600000])(
+    'keeps an edit and ignores the unchanged peer at offset %i',
+    async (offset) => {
+      const a = await openTab();
+      a.qc.setQueryData(all, [row]);
+      await save();
+      const b = await openTab();
+      vi.setSystemTime(now + offset);
+      a.qc.setQueryData(all, []);
+      await save();
+      b.qc.setQueryData(['goals'], []);
+      await save();
+      expect((await openTab()).qc.getQueryData(all)).toEqual([]);
+    },
+  );
+
+  it.each([true, false])(
+    'drops an unseen filter even when the delete is parked (online %s)',
+    async (online) => {
+      const a = await openTab();
+      a.qc.setQueryData(all, [row]);
+      await save();
+      const b = await openTab();
+      b.qc.setQueryData(filtered, [row]);
+      b.qc.setQueryData(['goals'], []);
+      await save();
+      b.close();
+      a.qc.setQueryData(all, [row]);
+      await save();
+      expect(storedQuery(filtered)).toHaveLength(1);
+      network.online = online;
+      onlineManager.setOnline(online);
+      vi.setSystemTime(now - 3600000);
+      void write(a.qc, DELETE_TRANSFER_KEY, { ownerId: OWNER, id: ENTRY_ID });
+      await save();
+      a.close();
+      const next = await openTab();
+      expect(next.qc.getQueryData(filtered)).toBeUndefined();
+      expect(next.qc.getQueryData(all)).toEqual([]);
+      expect(next.qc.getQueryData(['goals'])).toEqual([]);
+      expect(parkedIn(next.qc)).toHaveLength(online ? 0 : 1);
+    },
+  );
+
+  it('expires disk-only answers individually despite a recent save', async () => {
+    const a = await openTab();
+    const b = await openTab();
+    b.qc.setQueryData(filtered, [row], { updatedAt: now - 8 * 86400000 });
+    b.qc.setQueryData(['goals'], []);
+    await save();
+    expect(storedQuery(filtered)).toHaveLength(1);
+    a.qc.setQueryData(all, []);
+    await save();
+    expect(storedQuery(filtered)).toBeUndefined();
+    expect(storedQuery(['goals'])).toEqual([]);
   });
 });

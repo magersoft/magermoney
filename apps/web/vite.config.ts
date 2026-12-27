@@ -1,16 +1,11 @@
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import Icons from 'unplugin-icons/vite';
 
-/** Workbox serialises `urlPattern` functions, so the matcher must be a literal RegExp. */
-function originPattern(origin: string): RegExp {
-  return new RegExp(`^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`);
-}
-
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ command }) => {
   const sha = process.env.VERCEL_GIT_COMMIT_SHA?.trim();
   const deployment =
     process.env.REQUIRE_COMMIT_SHA === '1' || process.env.VERCEL_ENV === 'production';
@@ -19,11 +14,6 @@ export default defineConfig(({ command, mode }) => {
       'Missing VERCEL_GIT_COMMIT_SHA. Enable system environment variables and deploy from Git.',
     );
   }
-
-  // `import.meta.env` does not exist while the config is being evaluated, so the
-  // API origin the service worker caches comes from the env files directly.
-  const env = loadEnv(mode, process.cwd(), 'VITE_');
-  const apiOrigin = env.VITE_API_URL ? new URL(env.VITE_API_URL).origin : undefined;
 
   return {
     plugins: [
@@ -67,19 +57,9 @@ export default defineConfig(({ command, mode }) => {
           // Include the first visit among the clients an update waits for.
           clientsClaim: true,
           navigateFallback: '/index.html',
-          // No API origin configured means no rule at all, rather than a rule
-          // that matches nothing.
-          ...(apiOrigin === undefined
-            ? {}
-            : {
-                runtimeCaching: [
-                  {
-                    urlPattern: originPattern(apiOrigin),
-                    handler: 'NetworkFirst' as const,
-                    options: { cacheName: 'api', networkTimeoutSeconds: 4 },
-                  },
-                ],
-              }),
+          // Only the precached shell. Private API reads require this worker's
+          // acknowledgement before leaving a controlled page (ADR 0028).
+          importScripts: ['/shell-only.js'],
         },
       }),
     ],

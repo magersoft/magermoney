@@ -23,16 +23,11 @@ import {
   saveBeforeRefetch,
   setAsideExpiredWrites,
 } from '@/shared/api/unsaved-writes';
+import { PERSIST_MAX_AGE } from '@/shared/api/answer-cache';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
-const WEEK_MS = 7 * 24 * 3_600_000;
-
-/**
- * How long a cached answer may be restored after the cache was last saved. The
- * writes parked offline are not held to it (`acrossReleases`).
- */
-export const PERSIST_MAX_AGE = WEEK_MS;
-/** Cached answers are saved at most this often; what cannot be fetched again goes at once (`savePromptly`). */
+export { PERSIST_MAX_AGE };
+/** Interval for repeat reads. First answers are batched promptly. */
 const SAVE_INTERVAL = 1000;
 
 // A document opened offline gets no initial offline event. Seed the manager
@@ -62,7 +57,7 @@ if (navigator.onLine === false) onlineManager.setOnline(false);
  * (`refuseUnknownWrite`); `parked-writes.json` is what keeps that from shipping.
  */
 export const defaultQueryOptions: DefaultOptions = {
-  queries: { staleTime: 60_000, gcTime: WEEK_MS, networkMode: 'offlineFirst', retry: 1 },
+  queries: { staleTime: 60_000, gcTime: PERSIST_MAX_AGE, networkMode: 'offlineFirst', retry: 1 },
   mutations: {
     networkMode: 'always',
     retry: retryWhileOnline,
@@ -166,6 +161,7 @@ export function persistOptions(
   client: QueryClient,
   tab: PromptPersister & { shared: SharedCache } = persister,
 ): PersistQueryClientOptions {
+  tab.shared.watchWrites(client);
   const options: PersistQueryClientOptions = {
     queryClient: client,
     // TanStack discards the entire snapshot on invalidation or a restore
@@ -192,6 +188,9 @@ export function persistOptions(
     // Resuming clears isPaused before the server answers. Keep the only copy
     // of an unattended write until it settles, including during retries.
     dehydrateOptions: {
+      // A failed refresh still has the last answer. Keep it across restarts
+      // just as the open screen does. Never save a failed first read.
+      shouldDehydrateQuery: (q) => q.state.data !== undefined,
       shouldDehydrateMutation: (m) =>
         !hasAnswer(m) &&
         (m.state.isPaused || (m.state.status === 'pending' && mayWait(m) && !isWaitedFor(m))),
