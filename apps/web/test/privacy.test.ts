@@ -342,6 +342,23 @@ describe('without a PIN only a choice to hide hides', () => {
       expect(await start()).toBe(true);
     });
 
+    it('hidden when a hide the tab never heard of was kept before the one it answered', async () => {
+      const { tabs, press, start } = await slow(3, false);
+      const [a, b, c] = tabs as [
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+        (typeof tabs)[number],
+      ];
+      const heard = press(a, true);
+      const show = press(b, false);
+      b.freeze();
+      await c.saveMask(true);
+      await heard();
+      expect(await show()).toBe(false);
+      expect(b.masked.value).toBe(true);
+      expect(await start()).toBe(true);
+    });
+
     it('hidden when the hide was heard of only after the show was pressed', async () => {
       const { tabs, press, start } = await slow();
       const [a, b] = tabs as [(typeof tabs)[number], (typeof tabs)[number]];
