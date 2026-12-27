@@ -1,3 +1,4 @@
+import { testBinding } from './fixtures/privacy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope } from 'vue';
 import { dehydrate, onlineManager } from '@tanstack/vue-query';
@@ -204,7 +205,7 @@ describe('privacy follows the provider without taking over session or queue clea
     hidden: true,
     hideGeneration: 1,
     revision: 1,
-    binding: { method: 'test' },
+    binding: testBinding(),
   };
 
   beforeEach(async () => {
