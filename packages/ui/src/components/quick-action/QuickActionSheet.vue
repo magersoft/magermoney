@@ -31,6 +31,7 @@ import {
 } from 'reka-ui';
 import { nextTick, ref, useId, type HTMLAttributes } from 'vue';
 import { revealFirst } from '../../lib/amount-privacy';
+import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import FieldNote from '../field-row/FieldNote.vue';
@@ -74,6 +75,8 @@ const props = withDefaults(
     confirmLabel: string;
     closeLabel: string;
     confirmDisabled?: boolean;
+    /** Why it cannot be written now, when that is not up to the person: no connection. Holds the button. */
+    heldBy?: string | undefined;
     class?: HTMLAttributes['class'];
   }>(),
   {
@@ -88,6 +91,7 @@ const props = withDefaults(
     quickAmounts: () => [],
     quickLabel: undefined,
     confirmDisabled: false,
+    heldBy: undefined,
     class: '',
   },
 );
@@ -107,14 +111,16 @@ const emit = defineEmits<{
 defineOptions({ inheritAttrs: false });
 const amountInvalid = ref(false);
 const noteId = useId();
+const heldId = useId();
 
 /* The screen marks what is wrong; the cursor goes to the first of it. */
 async function press(event: MouseEvent) {
   if (!revealFirst()) return;
   const panel = (event.currentTarget as Element).closest('[data-slot="quick-action-sheet"]');
+  askUnfinished(panel);
   emit('confirm');
   await nextTick();
-  panel?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  focusFirstInvalid(panel);
 }
 
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
@@ -175,6 +181,8 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
             cn(
               'bg-surface-raised text-ink fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-lg',
               'flex max-h-[92dvh] flex-col gap-4 overflow-y-auto rounded-t-2xl p-4',
+              /* The footer stays over the fields: a field brought into view stops short of it. */
+              'scroll-pt-4 scroll-pb-24',
               props.class,
             )
           "
@@ -289,12 +297,16 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
             data-slot="quick-action-footer"
             class="bg-surface-raised sticky bottom-0 -mx-4 mt-auto px-4 pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
           >
+            <p :id="heldId" role="status" class="text-ink text-sm" :class="props.heldBy && 'pb-2'">
+              {{ props.heldBy }}
+            </p>
             <!-- The button the sheet exists for is a 48px target, never the 32px default. -->
             <Button
               data-slot="quick-action-confirm"
               size="lg"
               class="min-h-12 w-full"
-              :disabled="props.confirmDisabled || amountInvalid"
+              :disabled="props.confirmDisabled || amountInvalid || Boolean(props.heldBy)"
+              :aria-describedby="props.heldBy ? heldId : undefined"
               @click="press"
             >
               {{ props.confirmLabel }}

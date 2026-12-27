@@ -98,6 +98,9 @@ export {
   revealFirst,
 } from './lib/amount-privacy';
 export type { AmountPrivacy } from './lib/amount-privacy';
+
+/* What a press on a form's button does around the form's own check. */
+export { askUnfinished, focusFirstInvalid } from './lib/form-press';
 export { default as AmountFigure } from './components/amount-figure/AmountFigure.vue';
 
 /*

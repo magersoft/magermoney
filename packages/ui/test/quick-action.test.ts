@@ -13,6 +13,7 @@ import {
 } from '../src/components/ui/alert-dialog';
 import { sheetUp } from '../src/motion/presets';
 import * as ui from '../src/index';
+import { halfWrite } from './support/half-written';
 
 describe('FieldRow', () => {
   const mountField = (props: Record<string, unknown> = {}) =>
@@ -170,6 +171,40 @@ describe('QuickActionSheet', () => {
       const note = document.getElementById(input.getAttribute('aria-describedby')!);
       expect(note?.textContent).toBe('Введите сумму');
       expect(document.activeElement).toBe(input);
+    } finally {
+      w.unmount();
+    }
+  });
+
+  it('asks a half-written date before the screen checks what it holds', async () => {
+    const order: string[] = [];
+    const w = await mountSheet({ onConfirm: () => void order.push('confirm') });
+    try {
+      const date = document.createElement('input');
+      date.addEventListener('invalid', () => order.push('invalid'));
+      halfWrite(date);
+      panel()!.append(date);
+      document.querySelector<HTMLElement>('[data-slot="quick-action-confirm"]')!.click();
+      await flushPromises();
+      expect(order).toEqual(['invalid', 'confirm']);
+    } finally {
+      w.unmount();
+    }
+  });
+
+  it('is held with the reason in words when it cannot be written now', async () => {
+    const w = await mountSheet({ heldBy: 'Нет связи' });
+    try {
+      const confirm = document.querySelector<HTMLButtonElement>(
+        '[data-slot="quick-action-confirm"]',
+      )!;
+      expect(confirm.disabled).toBe(true);
+      const reason = document.getElementById(confirm.getAttribute('aria-describedby')!);
+      expect(reason?.textContent?.trim()).toBe('Нет связи');
+      expect(reason?.getAttribute('role')).toBe('status');
+      await w.setProps({ heldBy: undefined });
+      expect(confirm.disabled).toBe(false);
+      expect(confirm.hasAttribute('aria-describedby')).toBe(false);
     } finally {
       w.unmount();
     }

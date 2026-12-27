@@ -2,7 +2,14 @@
 /**
  * A field that is typed into: a name, a note, a date. The shell, the label and
  * the error are `FormField`'s; this puts an input inside it.
+ *
+ * A date can be left half written, and then its value is empty: saved as it is,
+ * «no date» would replace the one that was there. As with `MoneyRow`, that is
+ * this row's to say (`invalidText`) and the form's to refuse (`invalid-change`).
+ * It is said on leaving the field or on a press of the button, not while the
+ * person is on the way from the day to the year.
  */
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { HTMLAttributes, InputHTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import FormField from './FormField.vue';
@@ -21,6 +28,8 @@ const props = withDefaults(
     hint?: string | undefined;
     /** What is wrong, in the screen's words. */
     error?: string | undefined;
+    /** What to say of a date left half written. */
+    invalidText?: string | undefined;
     disabled?: boolean;
     /** Several lines: a note. */
     multiline?: boolean;
@@ -39,6 +48,7 @@ const props = withDefaults(
     required: false,
     hint: undefined,
     error: undefined,
+    invalidText: undefined,
     disabled: false,
     multiline: false,
     list: undefined,
@@ -50,9 +60,38 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
-const typed = (e: Event) =>
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  'invalid-change': [invalid: boolean];
+}>();
+
+const unfinished = ref(false);
+function judge(value: boolean) {
+  if (unfinished.value === value) return;
+  unfinished.value = value;
+  emit('invalid-change', value);
+}
+const halfWritten = (e: Event) => (e.target as HTMLInputElement).validity.badInput;
+/* The person has moved on, or `askUnfinished` has asked: what is there is what is meant. */
+const settle = (e: Event) => judge(halfWritten(e));
+/* Chromium says nothing on `input` while the value stays empty, so the keys are watched too. */
+function putRight(e: Event) {
+  if (!halfWritten(e)) judge(false);
+}
+function typed(e: Event) {
   emit('update:modelValue', (e.target as HTMLInputElement | HTMLTextAreaElement).value);
+  putRight(e);
+}
+/* A value from outside replaces what was half written; a field that goes takes it along. */
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (value !== '') judge(false);
+  },
+);
+onBeforeUnmount(() => judge(false));
+
+const error = computed(() => (unfinished.value && props.invalidText) || props.error);
 </script>
 
 <template>
@@ -62,7 +101,7 @@ const typed = (e: Event) =>
     :optional="props.optional"
     :required="props.required"
     :hint="props.hint"
-    :error="props.error"
+    :error="error"
     :disabled="props.disabled"
     :class="props.class"
   >
@@ -102,10 +141,14 @@ const typed = (e: Event) =>
             '[&::-webkit-calendar-picker-indicator]:ms-0 [&::-webkit-calendar-picker-indicator]:size-[20px] [&::-webkit-calendar-picker-indicator]:p-0',
             props.type.startsWith('date') &&
               props.modelValue === '' &&
+              !unfinished &&
               'text-muted-foreground font-normal',
           )
         "
         @input="typed"
+        @keyup="putRight"
+        @blur="settle"
+        @invalid="settle"
       />
     </template>
   </FormField>
