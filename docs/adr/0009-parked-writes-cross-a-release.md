@@ -53,6 +53,7 @@ the code that replays it is not the code that parked it.
   screens are empty: the answers that showed the write optimistically are gone.
 - Renaming a write's key, moving it to another queue or reshaping its
   variables fails CI until the old samples are still sent correctly.
-- The buster only moves when `apps/web/package.json`'s version does. It is
-  `0.0.0` and no release bumps it, so today neither half is dropped between
-  releases (filed on TASK-067).
+- The owner chose the deployed commit SHA as the buster (TASK-077, 2026-12-26).
+  Vite sets `__APP_VERSION__` from `VERCEL_GIT_COMMIT_SHA`. A new commit
+  forces a refetch even when the query shapes are unchanged. Redeploying
+  the same commit keeps the same version.

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -6,16 +5,21 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import Icons from 'unplugin-icons/vite';
 
-const pkg = JSON.parse(
-  readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'),
-) as { version: string };
-
 /** Workbox serialises `urlPattern` functions, so the matcher must be a literal RegExp. */
 function originPattern(origin: string): RegExp {
   return new RegExp(`^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`);
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
+  const sha = process.env.VERCEL_GIT_COMMIT_SHA?.trim();
+  const deployment =
+    process.env.REQUIRE_COMMIT_SHA === '1' || process.env.VERCEL_ENV === 'production';
+  if (command === 'build' && deployment && !sha) {
+    throw new Error(
+      'Missing VERCEL_GIT_COMMIT_SHA. Enable system environment variables and deploy from Git.',
+    );
+  }
+
   // `import.meta.env` does not exist while the config is being evaluated, so the
   // API origin the service worker caches comes from the env files directly.
   const env = loadEnv(mode, process.cwd(), 'VITE_');
@@ -68,7 +72,7 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
-    define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+    define: { __APP_VERSION__: JSON.stringify(sha || 'local') },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     server: { port: 5173 },
   };
