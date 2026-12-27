@@ -1,6 +1,6 @@
 # 0020 — One WebGL scene per screen, drawn with Three.js over a flat drawing
 
-Status: proposed · 2026-12-27
+Status: accepted · 2026-12-27
 
 ## Context
 
