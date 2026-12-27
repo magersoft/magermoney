@@ -805,6 +805,12 @@
       "close": "Закрыть",
       "currency": "Валюта счёта",
       "notePlaceholder": "Например, по выписке банка"
+    },
+    "year": {
+      "label": "Месяц",
+      "held": "{month}, остаток {amount}",
+      "none": "{month}, остатка ещё не было",
+      "notYet": "остатка ещё не было"
     }
   },
   "settings": {

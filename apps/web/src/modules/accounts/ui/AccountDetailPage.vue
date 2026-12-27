@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * One account, on the reference's wallet-detail layout (slide 12): its card at
- * the top, the filters it is being read under, what came in and what went out
- * this month, the ring that splits that month, and the operations themselves
- * grouped by day.
+ * One account. Its head is the card grown to the size of the screen, with the
+ * last twelve months on the shaft (`AccountHero`); picking a month there is the
+ * same choice as the period button's, and everything below reads that month: what
+ * came in and went out, the ring that splits it, and the operations by day.
  *
  * Three things the reference never had to answer.
  *
@@ -31,7 +31,6 @@ import { useRoute, useRouter } from 'vue-router';
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth, lastOfMonth } from '@magermoney/domain';
 import {
-  AccountCard,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -71,14 +70,13 @@ import {
   formatTime,
   type DateLocale,
 } from '@/shared/dates/format';
-import { ACCOUNT_KIND_KEYS } from '../domain/labels';
-import { toCardItem } from '../domain/account-card';
 import {
   accountPeriod,
   movementDays,
   periodShare,
   type MovementOrigin,
 } from '../application/account-period';
+import { accountYear } from '../application/account-year';
 import { useAccount } from '../application/use-accounts';
 import { useAccountBalances } from '../application/use-account-balances';
 import {
@@ -86,6 +84,7 @@ import {
   useDeleteAccount,
   useUpdateAccount,
 } from '../application/use-account-mutations';
+import AccountHero from './AccountHero.vue';
 import PeriodSheet from './PeriodSheet.vue';
 import RecordBalanceSheet from './RecordBalanceSheet.vue';
 
@@ -133,20 +132,6 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 /** The account's own currency decides how many digits belong on screen; the stored amount keeps all of them. */
 const currency = computed(() => currencies.value.find((c) => c.code === account.value?.currency));
 const scale = computed(() => currency.value?.scale ?? 2);
-/**
- * The card, assembled where every other screen assembles it, so the account's
- * own screen and the stack it came from are the same card. Fiat until the
- * catalogue says otherwise, which is what the mark falls back to anyway.
- */
-const card = computed(() =>
-  account.value
-    ? toCardItem(
-        account.value,
-        { kind: currency.value?.kind ?? 'fiat', scale: scale.value },
-        { pinned: t('accounts.pinned') },
-      )
-    : undefined,
-);
 const {
   entries,
   isLoading,
@@ -185,6 +170,14 @@ const period = computed(() => accountPeriod(entries.value, month.value));
 const previous = computed(() =>
   accountPeriod(entries.value, addDays(firstOfMonth(month.value), -1)),
 );
+/*
+ * The twelve months up to now. A month picked in the calendar from before them
+ * brings its own twelve, so the one being read is always on the shaft.
+ */
+const year = computed(() => {
+  const recent = accountYear(entries.value, thisMonth);
+  return month.value < recent[0]!.month ? accountYear(entries.value, month.value) : recent;
+});
 const days = computed(() => movementDays(period.value, origin.value));
 const monthLabel = computed(() => formatMonth(month.value, uiLocale.value));
 
@@ -302,25 +295,13 @@ async function del() {
     @refresh="refreshAccount"
   >
     <section v-if="account" class="flex flex-col gap-6 pb-8">
-      <header class="flex items-start gap-3 pt-1">
-        <div class="min-w-0 flex-1">
-          <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
-          <h1
-            class="sr-only truncate text-2xl font-semibold tracking-[-0.01em] md:not-sr-only"
-            data-testid="account-name"
-          >
-            {{ account.name }}
-          </h1>
-          <p class="text-muted-foreground text-sm">
-            {{ t(ACCOUNT_KIND_KEYS[account.kind]) }} · {{ account.bank }} · {{ account.country }}
-          </p>
-        </div>
-        <!--
-        Both are furniture for the same title, so they sit as one group with no
-        gap between them: two 44px targets touching read as a toolbar, while the
-        row's `gap-3` keeps them off the name.
-      -->
-        <div class="flex shrink-0 items-center">
+      <AccountHero
+        v-model:month="month"
+        :account="account"
+        :scale="scale"
+        :months="journalFailed || isLoading ? [] : year"
+      >
+        <template #actions>
           <!--
           The star answers one question and answers it in place, so it is a
           button of its own rather than a fifth line in the menu: a toggle
@@ -331,7 +312,7 @@ async function del() {
           <Button
             variant="ghost"
             size="icon"
-            class="size-11"
+            class="size-11 hover:bg-black/10 hover:text-current focus-visible:ring-current"
             :aria-pressed="account.isPinned"
             :aria-label="account.isPinned ? t('accounts.detail.unpin') : t('accounts.detail.pin')"
             :disabled="pinning"
@@ -339,20 +320,16 @@ async function del() {
             @click="togglePin"
           >
             <!--
-            Filled when it is on, hollow and quiet when it is not: the fill is
-            the state, and the outline never pretends to be a live one.
+            Filled when it is on, hollow when it is not: the fill is the state.
           -->
-            <StarIcon
-              :size="20"
-              :class="account.isPinned ? 'fill-current' : 'text-muted-foreground'"
-            />
+            <StarIcon :size="20" :class="account.isPinned ? 'fill-current' : ''" />
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
               <Button
                 variant="ghost"
                 size="icon"
-                class="size-11"
+                class="size-11 hover:bg-black/10 hover:text-current focus-visible:ring-current"
                 :aria-label="t('accounts.detail.menu')"
                 data-testid="account-menu"
               >
@@ -375,37 +352,27 @@ async function del() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-      </header>
+        </template>
+      </AccountHero>
 
-      <!-- The same card the accounts stack deals, alone and at full size. -->
-      <AccountCard
-        v-if="card"
-        as="div"
-        data-testid="account-card"
-        :account="card"
-        :locale="amountLocale"
-      />
-      <p v-if="!account.balance" class="text-muted-foreground -mt-4 text-sm">
-        {{ t('accounts.noBalance') }}
-      </p>
+      <div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
+        <div class="flex flex-col gap-6">
+          <div class="grid grid-cols-2 gap-2">
+            <Button size="lg" class="min-h-11" data-testid="account-record" @click="openRecord()">
+              {{ t('accounts.detail.recordBalance') }}
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              class="min-h-11"
+              data-testid="account-transfer"
+              @click="transferOpen = true"
+            >
+              {{ t('accounts.detail.transfer') }}
+            </Button>
+          </div>
 
-      <div class="grid grid-cols-2 gap-2">
-        <Button size="lg" class="min-h-11" data-testid="account-record" @click="openRecord()">
-          {{ t('accounts.detail.recordBalance') }}
-        </Button>
-        <Button
-          size="lg"
-          variant="outline"
-          class="min-h-11"
-          data-testid="account-transfer"
-          @click="transferOpen = true"
-        >
-          {{ t('accounts.detail.transfer') }}
-        </Button>
-      </div>
-
-      <!--
+          <!--
       Everything from here to the details is read off the journal, so a journal
       that did not arrive takes all of it away and says so once: no month to
       pick, no tiles or ring reading zero, and no «no balances yet» over an
@@ -413,223 +380,226 @@ async function del() {
       stays. A retry puts the journal back to loading, so the skeletons take
       this block's place by themselves.
     -->
-      <section
-        v-if="journalFailed"
-        role="alert"
-        class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
-        data-testid="account-journal-error"
-      >
-        <p class="text-sm font-medium">
-          {{ t('accounts.detail.journalFailed') }}
-        </p>
-        <p class="text-muted-foreground text-sm">
-          {{ t('accounts.detail.journalFailedBody') }}
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          class="mt-1 min-h-11 rounded-xl px-4"
-          data-testid="account-journal-retry"
-          @click="reloadJournal"
-        >
-          {{ t('accounts.detail.journalRetry') }}
-        </Button>
-      </section>
-
-      <section v-if="!journalFailed" class="flex flex-col gap-3">
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
-            {{ t('accounts.detail.overview') }}
-          </h2>
-          <!-- The period is stated where it is changed, so the button is the month itself. -->
-          <Button
-            variant="outline"
-            size="sm"
-            class="min-h-11 rounded-full px-4"
-            :aria-label="t('accounts.period.change', { period: monthLabel })"
-            data-testid="account-period-open"
-            @click="periodOpen = true"
+          <section
+            v-if="journalFailed"
+            role="alert"
+            class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
+            data-testid="account-journal-error"
           >
-            {{ monthLabel }}
-          </Button>
-        </div>
+            <p class="text-sm font-medium">
+              {{ t('accounts.detail.journalFailed') }}
+            </p>
+            <p class="text-muted-foreground text-sm">
+              {{ t('accounts.detail.journalFailedBody') }}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              class="mt-1 min-h-11 rounded-xl px-4"
+              data-testid="account-journal-retry"
+              @click="reloadJournal"
+            >
+              {{ t('accounts.detail.journalRetry') }}
+            </Button>
+          </section>
 
-        <FilterChipRow
-          :chips="chips"
-          :aria-label="t('accounts.detail.filters')"
-          data-testid="account-filters"
-          @remove="dropChip"
-        />
+          <section v-if="!journalFailed" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-base font-medium">
+                {{ t('accounts.detail.overview') }}
+              </h2>
+              <!-- The period is stated where it is changed, so the button is the month itself. -->
+              <Button
+                variant="outline"
+                size="sm"
+                class="min-h-11 rounded-full px-4"
+                :aria-label="t('accounts.period.change', { period: monthLabel })"
+                data-testid="account-period-open"
+                @click="periodOpen = true"
+              >
+                {{ monthLabel }}
+              </Button>
+            </div>
 
-        <!--
+            <FilterChipRow
+              :chips="chips"
+              :aria-label="t('accounts.detail.filters')"
+              data-testid="account-filters"
+              @remove="dropChip"
+            />
+
+            <!--
         The overview keeps its shape while the journal is on its way: tiles and
         a ring reading zero would be a month that looks empty and then is not.
       -->
-        <template v-if="isLoading">
-          <div class="grid grid-cols-2 gap-3">
-            <Skeleton v-for="i in 2" :key="i" class="h-28 w-full rounded-xl" />
-          </div>
-          <Skeleton class="h-72 w-full rounded-xl" />
-        </template>
+            <template v-if="isLoading">
+              <div class="grid grid-cols-2 gap-3">
+                <Skeleton v-for="i in 2" :key="i" class="h-28 w-full rounded-xl" />
+              </div>
+              <Skeleton class="h-72 w-full rounded-xl" />
+            </template>
 
-        <div v-else class="grid grid-cols-2 gap-3">
-          <StatTile
-            data-testid="account-incoming"
-            :label="t('accounts.detail.incoming')"
-            :amount="period.incoming"
-            :code="account.currency"
-            :scale="scale"
-            :locale="amountLocale"
-            :delta="periodShare(period.incoming, previous.incoming)"
-            :delta-caption="t('accounts.detail.vsLastMonth')"
-          />
-          <StatTile
-            data-testid="account-outgoing"
-            :label="t('accounts.detail.outgoing')"
-            :amount="period.outgoing"
-            :code="account.currency"
-            :scale="scale"
-            :locale="amountLocale"
-            :delta="periodShare(period.outgoing, previous.outgoing)"
-            :up-is-good="false"
-            :delta-caption="t('accounts.detail.vsLastMonth')"
-          />
+            <div v-else class="grid grid-cols-2 gap-3">
+              <StatTile
+                data-testid="account-incoming"
+                :label="t('accounts.detail.incoming')"
+                :amount="period.incoming"
+                :code="account.currency"
+                :scale="scale"
+                :locale="amountLocale"
+                :delta="periodShare(period.incoming, previous.incoming)"
+                :delta-caption="t('accounts.detail.vsLastMonth')"
+              />
+              <StatTile
+                data-testid="account-outgoing"
+                :label="t('accounts.detail.outgoing')"
+                :amount="period.outgoing"
+                :code="account.currency"
+                :scale="scale"
+                :locale="amountLocale"
+                :delta="periodShare(period.outgoing, previous.outgoing)"
+                :up-is-good="false"
+                :delta-caption="t('accounts.detail.vsLastMonth')"
+              />
+            </div>
+
+            <div v-if="!isLoading" class="bg-surface shadow-card rounded-xl p-4">
+              <DonutChart
+                data-testid="account-donut"
+                :label="t('accounts.detail.turnover')"
+                :amount="period.turnover"
+                :code="account.currency"
+                :scale="scale"
+                :locale="amountLocale"
+                :segments="segments"
+                :period="monthLabel"
+                :prev-label="t('accounts.period.prev')"
+                :next-label="t('accounts.period.next')"
+                :next-disabled="month >= thisMonth"
+                :caption="netCaption"
+                :empty-label="t('accounts.detail.emptyMonth')"
+                :active-id="origin"
+                :legend-label="t('accounts.detail.turnover')"
+                @prev="stepMonth(-1)"
+                @next="stepMonth(1)"
+                @update:active-id="pickSlice"
+              />
+            </div>
+          </section>
         </div>
+        <div class="flex flex-col gap-6">
+          <section v-if="!journalFailed" class="flex flex-col gap-3">
+            <h2 class="text-base font-medium">
+              {{ t('accounts.detail.operations') }}
+            </h2>
 
-        <div v-if="!isLoading" class="bg-surface shadow-card rounded-xl p-4">
-          <DonutChart
-            data-testid="account-donut"
-            :label="t('accounts.detail.turnover')"
-            :amount="period.turnover"
-            :code="account.currency"
-            :scale="scale"
-            :locale="amountLocale"
-            :segments="segments"
-            :period="monthLabel"
-            :prev-label="t('accounts.period.prev')"
-            :next-label="t('accounts.period.next')"
-            :next-disabled="month >= thisMonth"
-            :caption="netCaption"
-            :empty-label="t('accounts.detail.emptyMonth')"
-            :active-id="origin"
-            :legend-label="t('accounts.detail.turnover')"
-            @prev="stepMonth(-1)"
-            @next="stepMonth(1)"
-            @update:active-id="pickSlice"
-          />
-        </div>
-      </section>
+            <Skeleton v-if="isLoading" class="h-24 w-full rounded-xl" />
 
-      <section v-if="!journalFailed" class="flex flex-col gap-3">
-        <h2 class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
-          {{ t('accounts.detail.operations') }}
-        </h2>
+            <!-- An account with no journal at all is a different screen from a quiet month. -->
+            <div
+              v-else-if="entries.length === 0"
+              class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
+              data-testid="account-no-history"
+            >
+              <p class="text-sm font-medium">
+                {{ t('accounts.detail.noHistory') }}
+              </p>
+              <p class="text-muted-foreground text-sm">
+                {{ t('accounts.detail.noHistoryBody') }}
+              </p>
+              <Button size="sm" class="mt-1 min-h-11 rounded-xl px-4" @click="openRecord()">
+                {{ t('accounts.detail.recordBalance') }}
+              </Button>
+            </div>
 
-        <Skeleton v-if="isLoading" class="h-24 w-full rounded-xl" />
+            <div
+              v-else-if="days.length === 0"
+              class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
+              data-testid="account-empty-period"
+            >
+              <p class="text-sm font-medium">
+                {{ origin ? t('accounts.detail.emptySlice') : t('accounts.detail.emptyPeriod') }}
+              </p>
+              <Button
+                v-if="origin || month !== thisMonth"
+                variant="ghost"
+                size="sm"
+                class="min-h-11 px-2"
+                data-testid="account-reset-filters"
+                @click="
+                  origin = null;
+                  month = thisMonth;
+                "
+              >
+                {{ t('accounts.detail.resetFilters') }}
+              </Button>
+            </div>
 
-        <!-- An account with no journal at all is a different screen from a quiet month. -->
-        <div
-          v-else-if="entries.length === 0"
-          class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
-          data-testid="account-no-history"
-        >
-          <p class="text-sm font-medium">
-            {{ t('accounts.detail.noHistory') }}
-          </p>
-          <p class="text-muted-foreground text-sm">
-            {{ t('accounts.detail.noHistoryBody') }}
-          </p>
-          <Button size="sm" class="mt-1 min-h-11 rounded-xl px-4" @click="openRecord()">
-            {{ t('accounts.detail.recordBalance') }}
-          </Button>
-        </div>
-
-        <div
-          v-else-if="days.length === 0"
-          class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
-          data-testid="account-empty-period"
-        >
-          <p class="text-sm font-medium">
-            {{ origin ? t('accounts.detail.emptySlice') : t('accounts.detail.emptyPeriod') }}
-          </p>
-          <Button
-            v-if="origin || month !== thisMonth"
-            variant="ghost"
-            size="sm"
-            class="min-h-11 px-2"
-            data-testid="account-reset-filters"
-            @click="
-              origin = null;
-              month = thisMonth;
-            "
-          >
-            {{ t('accounts.detail.resetFilters') }}
-          </Button>
-        </div>
-
-        <RowGroup
-          v-for="day in days"
-          v-else
-          :key="day.day"
-          :title="formatDayAndMonth(day.day, uiLocale)"
-          :amount="day.subtotal"
-          :code="account.currency"
-          :scale="scale"
-          :locale="amountLocale"
-          variant="change"
-          :data-testid="`account-day-${day.day}`"
-        >
-          <li v-for="m in day.movements" :key="m.id">
-            <!--
+            <RowGroup
+              v-for="day in days"
+              v-else
+              :key="day.day"
+              :title="formatDayAndMonth(day.day, uiLocale)"
+              :amount="day.subtotal"
+              :code="account.currency"
+              :scale="scale"
+              :locale="amountLocale"
+              variant="change"
+              :data-testid="`account-day-${day.day}`"
+            >
+              <li v-for="m in day.movements" :key="m.id">
+                <!--
             The entry behind a movement can be edited only while it is the
             newest and a person wrote it; every other row is a record, and a
             record that looked tappable would be a promise the screen cannot
             keep.
           -->
-            <TransactionRow
-              :as="m.id === latestManualId ? 'button' : 'div'"
-              :type="m.id === latestManualId ? 'button' : undefined"
-              :title="m.note ?? t(ORIGIN_KEYS[m.origin])"
-              :category="m.note ? t(ORIGIN_KEYS[m.origin]) : undefined"
-              :amount="m.delta"
-              :code="account.currency"
-              :scale="scale"
-              :locale="amountLocale"
-              variant="change"
-              :time="formatTime(m.recordedAt, uiLocale)"
-              :data-testid="`balance-entry-${m.id}`"
-              @click="m.id === latestManualId && openRecord(entryOf(m.id))"
-            />
-          </li>
-        </RowGroup>
-      </section>
+                <TransactionRow
+                  :as="m.id === latestManualId ? 'button' : 'div'"
+                  :type="m.id === latestManualId ? 'button' : undefined"
+                  :title="m.note ?? t(ORIGIN_KEYS[m.origin])"
+                  :category="m.note ? t(ORIGIN_KEYS[m.origin]) : undefined"
+                  :amount="m.delta"
+                  :code="account.currency"
+                  :scale="scale"
+                  :locale="amountLocale"
+                  variant="change"
+                  :time="formatTime(m.recordedAt, uiLocale)"
+                  :data-testid="`balance-entry-${m.id}`"
+                  @click="m.id === latestManualId && openRecord(entryOf(m.id))"
+                />
+              </li>
+            </RowGroup>
+          </section>
 
-      <section v-if="account.kind === 'card' || account.note" class="flex flex-col gap-2">
-        <h2 class="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
-          {{ t('accounts.detail.details') }}
-        </h2>
-        <p v-if="account.kind === 'card'" class="text-sm">
-          {{
-            t('accounts.detail.card', {
-              network: account.cardNetwork ?? '',
-              tier: account.cardTier ?? '',
-              last4: account.cardLast4 ? `•••• ${account.cardLast4}` : '',
-            })
-          }}
-          <span v-if="account.cardExpires" class="text-muted-foreground">
-            ·
-            {{
-              t('accounts.detail.expires', {
-                date: formatDate(account.cardExpires, uiLocale),
-              })
-            }}</span
-          >
-        </p>
-        <pre
-          v-if="account.note"
-          class="text-muted-foreground font-sans text-sm whitespace-pre-wrap"
-          >{{ account.note }}</pre>
-      </section>
+          <section v-if="account.kind === 'card' || account.note" class="flex flex-col gap-2">
+            <h2 class="text-base font-medium">
+              {{ t('accounts.detail.details') }}
+            </h2>
+            <p v-if="account.kind === 'card'" class="text-sm">
+              {{
+                t('accounts.detail.card', {
+                  network: account.cardNetwork ?? '',
+                  tier: account.cardTier ?? '',
+                  last4: account.cardLast4 ? `•••• ${account.cardLast4}` : '',
+                })
+              }}
+              <span v-if="account.cardExpires" class="text-muted-foreground">
+                ·
+                {{
+                  t('accounts.detail.expires', {
+                    date: formatDate(account.cardExpires, uiLocale),
+                  })
+                }}</span
+              >
+            </p>
+            <pre
+              v-if="account.note"
+              class="text-muted-foreground font-sans text-sm whitespace-pre-wrap"
+              >{{ account.note }}</pre>
+          </section>
+        </div>
+      </div>
 
       <RecordBalanceSheet v-model:open="balanceOpen" :account-id="account.id" :entry="editing" />
       <TransferSheet v-model:open="transferOpen" :from-account-id="account.id" />

@@ -43,6 +43,10 @@ const ALONG = Math.hypot(Math.cos(YAW), Math.sin(YAW) * Math.sin(PITCH));
 
 export interface ShaftLook {
   dark: boolean;
+  /** The colour behind the body. */
+  ground: { l: number; c: number; h: number };
+  /** The ground is too dark to take a shadow: the body spills its colour on it instead. */
+  spill: boolean;
   /** Linear RGB of the shaft and of the light a freshly closed month gives off. */
   steel: { l: number; c: number; h: number };
   glow: { l: number; c: number; h: number };
@@ -154,11 +158,13 @@ export class ShaftEngine {
     light: { value: new Vector2(0, 0) },
     reach: { value: 200 },
     steel: { value: new Vector3() },
+    ground: { value: new Vector3() },
   };
   private readonly floorUniforms = {
     ...this.shared,
     floorY: { value: 0 },
     spread: { value: 14 },
+    spill: { value: 0 },
   };
   private readonly bodies = new Map<string, Body>();
   private readonly lampX = new Spring(0, 0.4, { omega: 9, zeta: 1 });
@@ -267,6 +273,8 @@ export class ShaftEngine {
     this.shared.dark.value = frame.look.dark ? 1 : 0;
     this.shared.glowTint.value.fromArray(linearRgb(frame.look.glow));
     this.discUniforms.steel.value.fromArray(linearRgb(frame.look.steel));
+    this.discUniforms.ground.value.fromArray(linearRgb(frame.look.ground));
+    this.floorUniforms.spill.value = frame.look.spill ? 1 : 0;
     this.discUniforms.bevel.value = Math.max(1.4, frame.radius * 0.045);
     this.discUniforms.bore.value = frame.radius * 0.1;
     this.discUniforms.axisY.value = frame.radius * 0.1;

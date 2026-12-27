@@ -72,7 +72,7 @@ export interface AccountPeriod {
 }
 
 /** The local day an instant fell on, as the calendar string the rest of the app speaks. */
-function localDay(iso: string): IsoDate {
+export function localDay(iso: string): IsoDate {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

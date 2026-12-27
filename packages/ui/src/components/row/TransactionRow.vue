@@ -69,7 +69,7 @@ const linkAttrs = computed(() => {
     v-bind="linkAttrs"
     :class="
       cn(
-        'text-ink flex min-h-14 w-full items-center gap-3 rounded-lg px-2 py-2',
+        'text-ink flex min-h-14 w-full items-center text-start gap-3 rounded-lg px-2 py-2',
         'duration-fast ease-out-quart transition-colors outline-offset-[-2px]',
         props.href && 'hover:bg-surface-sunken/60',
         'focus-visible:outline-ring focus-visible:outline-2 motion-reduce:transition-none',

@@ -805,6 +805,12 @@
       "close": "Close",
       "currency": "Account currency",
       "notePlaceholder": "For example, from the bank statement"
+    },
+    "year": {
+      "label": "Month",
+      "held": "{month}, balance {amount}",
+      "none": "{month}, no balance yet",
+      "notYet": "no balance yet"
     }
   },
   "settings": {

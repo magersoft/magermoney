@@ -24,7 +24,7 @@ import {
 } from '@vueuse/core';
 import { useDark } from '@/shared/theme';
 import type { ShaftEngine, ShaftMove } from './engine';
-import { discAt, maskBody, placeDiscs, stageBox, type ShaftBody } from './layout';
+import { discAt, maskBody, placeDiscs, stageBox, type ShaftBody, type ShaftTint } from './layout';
 import { borrowEngine, canDrawScene, returnEngine, type EngineHolder } from './loan';
 import { claimFirstLook } from './first-look';
 
@@ -37,12 +37,12 @@ const props = withDefaults(
     masked?: boolean;
     /** The disc to press on as the stage opens: the month that was just closed. */
     press?: string | null;
-    /** What the stage stands on, when it is not the page: a panel of dark or of light colour. */
-    ground?: 'page' | 'deep' | 'pale';
+    /** What the stage stands on, when it is not the page: a panel, and whether its colour is deep. */
+    panel?: { tint: ShaftTint; deep: boolean } | null;
     /** Px kept clear at both ends. */
     gutter?: number;
   }>(),
-  { active: null, masked: false, press: null, ground: 'page', gutter: 16 },
+  { active: null, masked: false, press: null, panel: null, gutter: 16 },
 );
 const emit = defineEmits<{ pick: [id: string | null] }>();
 
@@ -58,7 +58,7 @@ const shown = computed(() => (props.masked ? maskBody(props.body) : props.body))
 const placed = computed(() => placeDiscs(shown.value, props.active));
 const box = computed(() => stageBox(width.value, height.value, props.gutter));
 const still = computed(() => motion.value === 'reduce');
-const lightsOut = computed(() => (props.ground === 'page' ? dark.value : props.ground === 'deep'));
+const lightsOut = computed(() => (props.panel ? props.panel.deep : dark.value));
 
 /** `scene` once the engine has drawn its first frame here. */
 const state = ref<'drawing' | 'scene'>('drawing');
@@ -69,6 +69,9 @@ const state = ref<'drawing' | 'scene'>('drawing');
 const press = ref<'none' | 'waiting' | 'play'>(props.press ? 'waiting' : 'none');
 /** How long the month being pressed on waits for the scene before the drawing goes ahead. */
 const PRESS_PATIENCE = 1200;
+
+/** The page's own two colours, as the canvas needs them (`--mm-bg` in tokens.css). */
+const PAGE = { light: { l: 0.945, c: 0.012, h: 265 }, dark: { l: 0.3, c: 0.02, h: 285 } };
 
 let engine: ShaftEngine | null = null;
 let left = false;
@@ -83,6 +86,8 @@ function frame() {
     ...box.value,
     look: {
       dark: lightsOut.value,
+      ground: props.panel?.tint ?? (dark.value ? PAGE.dark : PAGE.light),
+      spill: dark.value && !props.panel,
       steel: lightsOut.value ? { l: 0.66, c: 0.012, h: 265 } : { l: 0.8, c: 0.01, h: 265 },
       glow: { l: 0.62, c: 0.17, h: 262 },
     },
@@ -170,7 +175,7 @@ watch([width, height], () => {
   fit();
   show({ kind: 'rest' });
 });
-watch([placed, lightsOut], () => show({ kind: 'settle' }));
+watch([placed, lightsOut, () => props.panel], () => show({ kind: 'settle' }));
 
 onBeforeUnmount(() => {
   left = true;

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
@@ -398,5 +398,76 @@ describe('AccountDetailPage', () => {
     /* The journal is still there: a refresh re-reads, it does not empty the screen. */
     expect(wrapper.findAll('[data-slot="transaction-row"]').length).toBeGreaterThan(0);
     wrapper.unmount();
+  });
+
+  describe('its last twelve months', () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private tell: (entries: unknown[]) => void) {}
+          observe() {
+            this.tell([{ contentRect: { width: 390, height: 192 } }]);
+          }
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const slider = (wrapper: Awaited<ReturnType<typeof mountWith>>['wrapper']) =>
+      wrapper.get<HTMLInputElement>('[data-testid="account-year-pick"]');
+
+    it('opens on this month and says it with its balance to a screen reader', async () => {
+      const { wrapper } = await mountWith([
+        entry(LATEST, '900', day(1)),
+        entry(OLDER, '400', day(5, 2)),
+      ]);
+      await flushPromises();
+
+      expect(slider(wrapper).element.value).toBe('11');
+      expect(slider(wrapper).attributes('aria-label')).toBe('Месяц');
+      expect(slider(wrapper).attributes('aria-valuetext')).toContain('900');
+      wrapper.unmount();
+    });
+
+    it('reads another month everywhere on the screen when the slider is moved', async () => {
+      const { wrapper } = await mountWith([
+        entry(LATEST, '900', day(1)),
+        entry(OLDER, '400', day(5, 2)),
+      ]);
+      await flushPromises();
+      await slider(wrapper).setValue('9');
+      await flushPromises();
+
+      expect(wrapper.get('[data-testid="account-year-reading"]').text()).toContain('400');
+      expect(wrapper.get('[data-testid="account-incoming"]').text()).toContain('400');
+      // The headline stays what the account holds now.
+      expect(wrapper.get('[data-testid="account-balance"]').text()).not.toContain('400');
+      wrapper.unmount();
+    });
+
+    it('leaves the shaft bare before the first balance, and says there was none', async () => {
+      const { wrapper } = await mountWith([
+        entry(LATEST, '900', day(1)),
+        entry(OLDER, '400', day(5, 2)),
+      ]);
+      await flushPromises();
+      expect(wrapper.findAll('[data-disc]')).toHaveLength(3);
+
+      await slider(wrapper).setValue('0');
+      expect(slider(wrapper).attributes('aria-valuetext')).toContain('остатка ещё не было');
+      wrapper.unmount();
+    });
+
+    it('is not drawn for an account with no balances', async () => {
+      const { wrapper } = await mountWith([]);
+      await flushPromises();
+
+      expect(wrapper.find('[data-testid="account-year"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="account-balance"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
   });
 });

@@ -57,6 +57,7 @@ uniform vec2 light;       // where the lamp is: along the body in px, height -1.
 uniform float reach;      // how far along the body its pool falls, px
 uniform float dark;       // 0 in the light theme, 1 in the dark one
 uniform vec3 steel;
+uniform vec3 ground;      // what the body stands before; the discs not being read fall back into it
 uniform vec3 glowTint;
 
 varying vec3 vNormal;
@@ -129,7 +130,7 @@ void main() {
 
   /* The ones not being read fall back into the room, still in their own hue. */
   float grey = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-  vec3 quiet = mix(mix(vec3(grey), colour, 0.45), mix(vec3(0.80, 0.84, 0.92), vec3(0.030, 0.030, 0.045), dark), 0.52);
+  vec3 quiet = mix(mix(vec3(grey), colour, 0.45), ground, 0.52);
   colour = mix(quiet, colour, mix(lit, 1.0, isShaft));
 
   colour += glowTint * glow * (0.35 + 0.9 * shine);
@@ -171,7 +172,7 @@ void main() {
 
 export const FLOOR_FRAGMENT = /* glsl */ `
 uniform float spread;
-uniform float dark;
+uniform float spill;      // 1 where the ground is too dark to take a shadow and takes the colour instead
 uniform vec3 glowTint;
 
 varying vec2 vAt;
@@ -190,9 +191,9 @@ void main() {
   float amount = along * across;
 
   vec3 shade = mix(vec3(0.030, 0.034, 0.075), vTint * 0.32, 0.55);
-  vec3 spill = vTint * 0.9 + glowTint * vGlow;
-  float alpha = amount * mix(0.42, 0.34, dark) * mix(0.6, 1.0, vLit);
-  vec3 colour = mix(shade, spill, dark);
+  vec3 thrown = vTint * 0.9 + glowTint * vGlow;
+  float alpha = amount * mix(0.42, 0.34, spill) * mix(0.6, 1.0, vLit);
+  vec3 colour = mix(shade, thrown, spill);
 
   gl_FragColor = vec4(colour, 1.0);
   #include <colorspace_fragment>
