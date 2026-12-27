@@ -45,13 +45,15 @@ export function editedJournal(
 
 /**
  * The account as the journal now says it stands: its balance is the newest
- * entry's, and with no entry left it has none.
+ * entry's, and with no entry left it has none. The last one the owner wrote
+ * themselves may be further down.
  */
 export const standingOf = (
   account: AccountDto,
-  newest: BalanceEntryDto | undefined,
+  journal: readonly BalanceEntryDto[],
 ): AccountDto => ({
   ...account,
-  balance: newest?.amount ?? null,
-  balanceRecordedAt: newest?.recordedAt ?? null,
+  balance: journal[0]?.amount ?? null,
+  balanceRecordedAt: journal[0]?.recordedAt ?? null,
+  balanceDeclaredAt: journal.find((e) => e.origin === 'manual')?.recordedAt ?? null,
 });

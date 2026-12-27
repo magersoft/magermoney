@@ -1,16 +1,19 @@
 <script setup lang="ts">
 /**
- * The pattern worth the most in the whole reference (slide 13), and the direct
- * answer to «three taps before an expense can be written down»: the central
- * plus opens a sheet in which the amount is the first and largest thing, the
- * kind of operation is a segment under it, everything else is a row rather than
- * a bordered field, and the button that finishes it is at the bottom.
+ * The pattern worth the most in the whole reference (slide 13): the central
+ * plus opens a sheet in which the kind of operation is a switch, the amount is
+ * the largest thing and already has the cursor, everything else is a row, and
+ * the button that finishes it stands at the bottom.
  *
  * Two things the reference never had to solve are here. A currency sits beside
  * the amount, because Moni is single-currency and this ledger is not — a number
  * without its currency is not an amount. Each screen owns its values, so
  * the sheet can write an expense, an income or a transfer without knowing
  * which one it is.
+ *
+ * The button goes out only while a write is on its way or for a reason that is
+ * not the person's to mend (`heldBy`). What is missing or badly written is told
+ * by the press, at every such field, the same in every sheet (Q-6).
  *
  * It is built on reka's Dialog, which is what makes Escape, the click outside,
  * the focus trap and the return of focus to whatever opened it true rather than
@@ -19,7 +22,7 @@
  * the app; on close, reka takes the panel down at once, which is the behaviour
  * we want anyway — going away must never hold anyone up.
  */
-import { XIcon } from '@lucide/vue';
+import { LoaderCircleIcon, XIcon } from '@lucide/vue';
 import { Motion } from 'motion-v';
 import {
   DialogContent,
@@ -29,19 +32,22 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { computed, nextTick, ref, useId, watch, type HTMLAttributes } from 'vue';
+import { computed, nextTick, ref, shallowRef, useId, watch, type HTMLAttributes } from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
 import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
-import FieldNote from '../field-row/FieldNote.vue';
+import FormField from '../field-row/FormField.vue';
+import { FIELD_CONTROL } from '../field-row/shell';
 import MoneyInput from '../money-input/MoneyInput.vue';
 import SegmentedControl from '../segmented-control/SegmentedControl.vue';
 import type { SegmentedOption } from '../segmented-control/types';
-import type { AmountLocale } from '../amount-lockup/format-amount';
+import { formatAmountLockup, type AmountLocale } from '../amount-lockup/format-amount';
 import { fade, sheetUp } from '../../motion/presets';
 import QuickAmountGrid from './QuickAmountGrid.vue';
 import { useSwipeDismiss } from '../swipe-dismiss/use-swipe-dismiss';
+import { useSheetSwitch } from './sheet-switch';
+import { useSheetRoom } from './use-sheet-room';
 
 const props = withDefaults(
   defineProps<{
@@ -54,13 +60,19 @@ const props = withDefaults(
     amountLabel: string;
     /** What is wrong with the amount and how to put it right, in the screen's words. */
     amountError?: string | undefined;
+    /** What to say when the text is not an amount in this currency. Said at once, as `MoneyRow` does. */
+    amountInvalidText?: string | undefined;
     /**
-     * The currency of that amount — what the quick amounts are drawn in. How it
-     * is chosen is the screen's business: the `currency` slot holds whatever
-     * control belongs beside the number, from an app's currency picker to a
-     * plain caption where there is nothing to choose.
+     * The currency of that amount, or nothing while there is none yet. Its sign
+     * stands before the number and its code after it, by the rule of every
+     * amount. Where the currency can be chosen, the `currency` slot holds the
+     * control, and the code is the control's to show.
      */
     code: string;
+    /** What stands in the place of the currency until it is known: «в валюте счёта». */
+    codeHint?: string | undefined;
+    /** The sign of this currency is another's on the screen too: the code follows. */
+    showCode?: boolean;
     scale?: number;
     locale?: AmountLocale;
     /** A balance below zero is real on a credit card; an amount spent never is. */
@@ -74,7 +86,8 @@ const props = withDefaults(
     quickLabel?: string;
     confirmLabel: string;
     closeLabel: string;
-    confirmDisabled?: boolean;
+    /** It is being written: the button waits and says so. */
+    busy?: boolean;
     /** Why it cannot be written now, when that is not up to the person: no connection. Holds the button. */
     heldBy?: string | undefined;
     class?: HTMLAttributes['class'];
@@ -82,6 +95,9 @@ const props = withDefaults(
   {
     description: undefined,
     amountError: undefined,
+    amountInvalidText: undefined,
+    codeHint: undefined,
+    showCode: false,
     scale: 2,
     locale: 'en',
     allowNegative: false,
@@ -90,7 +106,7 @@ const props = withDefaults(
     typeLabel: undefined,
     quickAmounts: () => [],
     quickLabel: undefined,
-    confirmDisabled: false,
+    busy: false,
     heldBy: undefined,
     class: '',
   },
@@ -100,6 +116,8 @@ const emit = defineEmits<{
   'update:open': [open: boolean];
   'update:amount': [amount: string];
   'update:type': [type: string];
+  /** The text stopped or started being an amount: the last good one is still in `amount`, so the save has to wait. */
+  'amount-invalid-change': [invalid: boolean];
   confirm: [];
 }>();
 
@@ -109,22 +127,39 @@ const emit = defineEmits<{
  * on the panel people actually see, which is where `$attrs` goes instead.
  */
 defineOptions({ inheritAttrs: false });
-const amountInvalid = ref(false);
-const noteId = useId();
 const heldId = useId();
-/*
- * Hidden, the amount is not said to be wrong, and the button does not tell by being
- * held that it is empty or cannot be read: pressed, it asks to show the amounts.
- */
-const amountError = computed(() => (amountsHidden() ? undefined : props.amountError));
-const disabled = computed(
-  () =>
-    Boolean(props.heldBy) || (!amountsHidden() && (props.confirmDisabled || amountInvalid.value)),
+const amountInvalid = ref(false);
+function judge(invalid: boolean) {
+  amountInvalid.value = invalid;
+  emit('amount-invalid-change', invalid);
+}
+/* Hidden, the amount is not said to be wrong: that it is empty or cannot be read is told by an error too. */
+const amountError = computed(() => {
+  if (amountsHidden()) return undefined;
+  return amountInvalid.value ? (props.amountInvalidText ?? props.amountError) : props.amountError;
+});
+/* Only the sign and the code are taken: the digits are the field's. */
+const marks = computed(() =>
+  props.code === ''
+    ? undefined
+    : formatAmountLockup('0', {
+        code: props.code,
+        locale: props.locale,
+        showCode: props.showCode,
+      }),
 );
+
+/*
+ * As large as the sheet's amount is, or as much smaller as it takes for all that
+ * is typed to fit (`--typed`, from the field): 0.62 em is the widest digit with
+ * room for the cursor. 16px at the least, or a phone zooms the page to the field.
+ */
+const FITTED = 'text-[length:max(16px,min(1.5rem,calc(100cqw/(max(var(--typed,1),1)*0.62))))]';
 
 /* The screen marks what is wrong; the cursor goes to the first of it. */
 async function press(event: MouseEvent) {
-  if (!revealFirst()) return;
+  /* Shown from here with nothing typed, the next thing to do is to type. */
+  if (!revealFirst(props.amount === '' ? focusAmount : undefined)) return;
   const panel = (event.currentTarget as Element).closest('[data-slot="quick-action-sheet"]');
   askUnfinished(panel);
   emit('confirm');
@@ -132,14 +167,72 @@ async function press(event: MouseEvent) {
   focusFirstInvalid(panel);
 }
 
+/** The panel is reka's to render, inside a portal: it is found by an element of ours. */
+const footer = shallowRef<HTMLElement | null>(null);
+const panel = () => footer.value?.closest<HTMLElement>('[data-slot="quick-action-sheet"]') ?? null;
+const amountField = () =>
+  panel()?.querySelector<HTMLElement>(
+    '[data-slot="quick-action-amount"] :is(input, [data-slot="hidden-field"])',
+  );
+function focusAmount() {
+  amountField()?.focus();
+}
+defineExpose({ focusAmount });
+
+const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, panel);
+
+/*
+ * Changing the kind of operation puts another sheet in this one's place. What
+ * is read here belongs to one opening: whether this sheet came by such a change
+ * and how the person made it.
+ */
+const switching = useSheetSwitch();
+const cameBy = shallowRef<'keys' | 'touch'>();
+/** Not closing but giving way to the next kind: that sheet takes the focus itself. */
+const gaveWay = ref(false);
+/** The kinds say what is written, so in a tight place they stand in for the name. */
+const inLine = computed(() => tight.value && props.types.length > 0);
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return;
+    gaveWay.value = false;
+    cameBy.value = switching.by;
+    switching.by = undefined;
+  },
+  { immediate: true },
+);
+const byKeys = ref(false);
+function changeType(type: string) {
+  if (type === props.type) return;
+  gaveWay.value = true;
+  switching.by = byKeys.value ? 'keys' : 'touch';
+  emit('update:type', type);
+}
+
+/*
+ * The cursor is in the amount from the start, and a phone brings its keys up
+ * with it: that is a tap less on every operation (Q-3). Only somebody moving
+ * along the kinds with the arrows stays on the kinds.
+ */
+function takeFocus(event: Event) {
+  event.preventDefault();
+  if (cameBy.value === 'keys')
+    panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
+  else focusAmount();
+}
+function giveFocusBack(event: Event) {
+  if (gaveWay.value) return event.preventDefault();
+  if (!switching.opener?.isConnected) return;
+  event.preventDefault();
+  switching.opener.focus();
+}
+
 /* The quick amounts go when amounts are hidden; a finger or a Tab left on one of them goes to the amount beside it. */
 watch(amountsHidden, (hidden) => {
   const at = document.activeElement;
   if (!hidden || !at?.closest('[data-slot="quick-amount-grid"]')) return;
-  const amount = at
-    .closest('[data-slot="quick-action-sheet"]')
-    ?.querySelector('[data-slot="quick-action-amount"]');
-  void nextTick(() => amount?.querySelector<HTMLElement>('input, button')?.focus());
+  void nextTick(focusAmount);
 });
 
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
@@ -171,16 +264,16 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
         <Motion
           data-slot="quick-action-overlay"
           class="bg-ink/40 fixed inset-0 z-50"
-          :initial="fade.initial"
+          :initial="cameBy ? false : fade.initial"
           :animate="fade.animate"
           :transition="fade.transition"
         />
       </DialogOverlay>
 
       <!--
-        Capped in `dvh` rather than `vh`: the viewport unit that shrinks when
-        the on-screen keyboard comes up is the only one that keeps the sheet
-        inside what is left of the screen.
+        Two parts: what is written scrolls, and the button stands under it, so no
+        field ever shows through or below the button. The keyboard is answered by
+        `useSheetRoom`: no viewport unit knows about it on a phone.
 
         Reka points `aria-describedby` at its description itself and then lays
         these attrs over it, so the key must be absent, not `undefined`, when
@@ -193,126 +286,218 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
         as-child
         v-bind="props.description ? $attrs : { 'aria-describedby': undefined, ...$attrs }"
         v-on="swipe"
+        @open-auto-focus="takeFocus"
+        @close-auto-focus="giveFocusBack"
       >
         <Motion
           data-slot="quick-action-sheet"
+          :data-whole="whole ? '' : undefined"
+          :data-keyboard="keyboard ? '' : undefined"
+          :data-tight="inLine ? '' : undefined"
+          :style="{
+            '--sheet-under': `${under}px`,
+            '--sheet-room': room === undefined ? '92dvh' : `${room}px`,
+          }"
           :class="
             cn(
-              'bg-surface-raised text-ink fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-lg',
-              'flex max-h-[92dvh] flex-col gap-4 overflow-y-auto rounded-t-2xl p-4',
-              /* The footer stays over the fields: a field brought into view stops short of it. */
-              'scroll-pt-4 scroll-pb-24',
+              'group/sheet bg-surface-raised text-ink fixed inset-x-0 bottom-(--sheet-under) z-50 mx-auto w-full max-w-lg',
+              'flex max-h-(--sheet-room) flex-col overflow-hidden rounded-t-2xl',
+              'data-whole:block data-whole:scroll-py-4 data-whole:overflow-y-auto data-whole:overscroll-contain',
               props.class,
             )
           "
-          :initial="sheetUp.initial"
+          :initial="cameBy ? false : sheetUp.initial"
           :animate="sheetUp.animate"
           :transition="sheetUp.transition"
         >
           <div
-            data-slot="sheet-grip"
-            aria-hidden="true"
-            class="bg-muted-foreground/30 mx-auto -mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full"
-          />
-          <header class="flex items-start justify-between gap-3">
-            <DialogTitle class="text-base font-medium">
-              {{ props.title }}
-            </DialogTitle>
-            <button
-              type="button"
-              data-slot="quick-action-close"
-              :aria-label="props.closeLabel"
-              class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
-              @click="emit('update:open', false)"
-            >
-              <XIcon aria-hidden="true" class="size-5" />
-            </button>
-          </header>
-          <DialogDescription v-if="props.description" class="text-muted-foreground -mt-2 text-sm">
-            {{ props.description }}
-          </DialogDescription>
-
-          <!--
-            The amount is the first thing and the largest, and the currency
-            stands next to it: a number without its currency is not an amount,
-            which is the one place this ledger cannot follow the reference.
-          -->
-          <div class="flex items-end gap-2">
-            <label data-slot="quick-action-amount" class="flex min-w-0 flex-1 flex-col gap-1">
-              <span class="text-muted-foreground text-xs font-medium">{{ props.amountLabel }}</span>
-              <MoneyInput
-                :model-value="props.amount"
-                :currency="props.code"
-                :scale="props.scale"
-                :locale="props.locale"
-                :allow-negative="props.allowNegative"
-                class="h-14 rounded-none border-0 bg-transparent px-0 text-3xl focus-visible:ring-0"
-                v-bind="
-                  amountError ? { 'aria-invalid': 'true' as const, 'aria-describedby': noteId } : {}
-                "
-                @invalid-change="amountInvalid = $event"
-                @update:model-value="emit('update:amount', $event)"
-              />
-            </label>
+            data-slot="quick-action-body"
+            class="flex min-h-0 flex-1 scroll-py-4 flex-col gap-4 overflow-y-auto overscroll-contain p-4 group-data-tight/sheet:gap-2 group-data-tight/sheet:pt-2 group-data-whole/sheet:overflow-visible *:shrink-0"
+          >
+            <div
+              data-slot="sheet-grip"
+              aria-hidden="true"
+              class="bg-muted-foreground/30 mx-auto -mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full group-data-tight/sheet:hidden"
+            />
             <!--
-              The control itself belongs to the screen, not here: which
-              currencies are on offer, what they are called and in which
-              language is an app's knowledge, and where a transfer has only the
-              account's own currency there is nothing to open at all. The sheet
-              owns only the place it stands in — beside the number, subordinate
-              to it, never wider than it has to be.
+              The kind first: it says what the amount below is. It is part of
+              writing the operation down, not a menu in front of it. On a small
+              phone with the keys up the kinds are one line that moves sideways,
+              with the way out at its end: the fields need the room. A press on a
+              kind leaves the cursor where it is, or the keys would go down under
+              the finger and the kind with them.
             -->
-            <div data-slot="quick-action-currency" class="flex shrink-0 items-end">
-              <slot name="currency" />
+            <div
+              data-slot="quick-action-top"
+              class="flex flex-col gap-4 group-data-tight/sheet:flex-row group-data-tight/sheet:flex-wrap group-data-tight/sheet:items-center group-data-tight/sheet:gap-2"
+            >
+              <header
+                class="-mb-3 flex items-start justify-between gap-3 group-data-tight/sheet:order-1 group-data-tight/sheet:mb-0 group-data-tight/sheet:pt-2"
+              >
+                <DialogTitle
+                  class="min-w-0 text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
+                >
+                  {{ props.title }}
+                </DialogTitle>
+                <button
+                  type="button"
+                  data-slot="quick-action-close"
+                  :aria-label="props.closeLabel"
+                  class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
+                  @click="emit('update:open', false)"
+                >
+                  <XIcon aria-hidden="true" class="size-5" />
+                </button>
+              </header>
+              <DialogDescription
+                v-if="props.description"
+                class="text-muted-foreground text-sm group-data-tight/sheet:order-2 group-data-tight/sheet:basis-full"
+              >
+                {{ props.description }}
+              </DialogDescription>
+
+              <SegmentedControl
+                v-if="props.types.length > 0"
+                :wrap="!inLine"
+                :scroll="inLine"
+                class="group-data-tight/sheet:min-w-0 group-data-tight/sheet:flex-1"
+                :model-value="props.type"
+                :options="[...props.types]"
+                :aria-label="props.typeLabel"
+                @mousedown.prevent
+                @keydown.capture="byKeys = true"
+                @pointerdown.capture="byKeys = false"
+                @update:model-value="changeType"
+              />
+            </div>
+
+            <!--
+              The largest thing in the sheet, and visible while it is empty: the
+              same edge as every field, with the currency's sign before the number
+              and its code after it where the sign is not enough.
+            -->
+            <FormField
+              data-slot="quick-action-amount"
+              :label="props.amountLabel"
+              required
+              :error="amountError"
+            >
+              <template #label>
+                <span v-if="props.code || props.codeHint" class="sr-only"
+                  >, {{ props.code || props.codeHint }}</span
+                >
+              </template>
+              <template #default="{ control }">
+                <!--
+                  The two places beside the field are there from the start: a
+                  sign arriving among bare siblings makes Vue move the input,
+                  and a moved input loses the cursor and the phone's keys.
+
+                  What stands after the amount goes under it where the two do not
+                  fit side by side, and a long amount is set smaller: the number
+                  is checked against what was meant, so all of it is in sight.
+                -->
+                <span class="flex flex-wrap items-center gap-x-2">
+                  <span class="flex min-w-0 grow basis-24 items-center gap-2">
+                    <span class="contents">
+                      <span
+                        v-if="marks"
+                        data-slot="amount-lead"
+                        aria-hidden="true"
+                        :class="
+                          marks.lead.kind === 'symbol'
+                            ? 'text-2xl leading-none font-semibold'
+                            : 'text-muted-foreground font-mono text-sm font-medium tracking-[0.06em]'
+                        "
+                        >{{ marks.lead.text }}</span
+                      >
+                    </span>
+                    <span class="@container min-w-0 flex-1">
+                      <MoneyInput
+                        v-bind="control"
+                        :model-value="props.amount"
+                        :currency="props.code"
+                        :scale="props.scale"
+                        :locale="props.locale"
+                        :allow-negative="props.allowNegative"
+                        :class="
+                          cn(
+                            FIELD_CONTROL,
+                            'h-11 rounded-none leading-none font-semibold focus-visible:ring-0',
+                            FITTED,
+                          )
+                        "
+                        @invalid-change="judge"
+                        @update:model-value="emit('update:amount', $event)"
+                      />
+                    </span>
+                  </span>
+                  <span class="contents">
+                    <!--
+                    Which currencies are on offer, what they are called and in
+                    which language is an app's knowledge, so the control is the
+                    screen's. The sheet owns only the place it stands in.
+                  -->
+                    <span
+                      v-if="$slots.currency"
+                      data-slot="quick-action-currency"
+                      class="flex max-w-full shrink-0 items-center"
+                    >
+                      <slot name="currency" />
+                    </span>
+                    <span
+                      v-else-if="marks?.code"
+                      data-slot="amount-tail"
+                      aria-hidden="true"
+                      class="text-muted-foreground shrink-0 font-mono text-sm font-medium tracking-[0.06em]"
+                      >{{ marks.code }}</span
+                    >
+                    <span
+                      v-else-if="!props.code && props.codeHint"
+                      data-slot="amount-code-hint"
+                      aria-hidden="true"
+                      class="text-muted-foreground max-w-full text-sm"
+                      >{{ props.codeHint }}</span
+                    >
+                  </span>
+                </span>
+              </template>
+            </FormField>
+
+            <QuickAmountGrid
+              :amounts="props.quickAmounts"
+              :code="props.code"
+              :scale="props.scale"
+              :locale="props.locale"
+              :aria-label="props.quickLabel"
+              @pick="emit('update:amount', $event)"
+            />
+
+            <div class="flex flex-col gap-2">
+              <slot name="fields" />
+            </div>
+
+            <slot />
+
+            <!--
+              What else this sheet can raise, when the screen has more to offer
+              than the one operation being written: quiet, and below the fields
+              it is not part of.
+            -->
+            <div
+              v-if="$slots.secondary"
+              data-slot="quick-action-secondary"
+              class="flex flex-col gap-2"
+            >
+              <slot name="secondary" />
             </div>
           </div>
 
-          <FieldNote :id="noteId" :error="amountError" class="-mt-3" />
-
-          <QuickAmountGrid
-            :amounts="props.quickAmounts"
-            :code="props.code"
-            :scale="props.scale"
-            :locale="props.locale"
-            :aria-label="props.quickLabel"
-            @pick="emit('update:amount', $event)"
-          />
-
-          <SegmentedControl
-            v-if="props.types.length > 0"
-            :model-value="props.type"
-            :options="[...props.types]"
-            :aria-label="props.typeLabel"
-            @update:model-value="emit('update:type', $event)"
-          />
-
-          <div class="flex flex-col gap-2">
-            <slot name="fields" />
-          </div>
-
-          <slot />
-
-          <!--
-            What else this sheet can raise, when the screen has more to offer
-            than the one operation being written: quiet, and below the fields
-            it is not part of.
-          -->
+          <!-- Under the fields and never over them; it clears the home indicator. -->
           <div
-            v-if="$slots.secondary"
-            data-slot="quick-action-secondary"
-            class="flex flex-col gap-2"
-          >
-            <slot name="secondary" />
-          </div>
-
-          <!--
-            The button the sheet exists for cannot be the thing the keyboard
-            covers, so it stays on the bottom edge instead of scrolling away
-            with the fields, and it clears the home indicator.
-          -->
-          <div
+            ref="footer"
             data-slot="quick-action-footer"
-            class="bg-surface-raised sticky bottom-0 -mx-4 mt-auto px-4 pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+            class="bg-surface-raised shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
           >
             <p :id="heldId" role="status" class="text-ink text-sm" :class="props.heldBy && 'pb-2'">
               {{ props.heldBy }}
@@ -321,11 +506,17 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
             <Button
               data-slot="quick-action-confirm"
               size="lg"
-              class="min-h-12 w-full"
-              :disabled="disabled"
+              class="h-auto min-h-12 w-full py-2 whitespace-normal"
+              :disabled="props.busy || Boolean(props.heldBy)"
+              :aria-busy="props.busy ? 'true' : undefined"
               :aria-describedby="props.heldBy ? heldId : undefined"
               @click="press"
             >
+              <LoaderCircleIcon
+                v-if="props.busy"
+                aria-hidden="true"
+                class="size-5 animate-spin motion-reduce:animate-none"
+              />
               {{ props.confirmLabel }}
             </Button>
           </div>

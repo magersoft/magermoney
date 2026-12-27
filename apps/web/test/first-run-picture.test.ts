@@ -34,11 +34,18 @@ const { ACCOUNTS_KEY } = await import('../src/modules/accounts/index.js');
 
 let server: ReturnType<typeof fakeServer>;
 let running: Awaited<ReturnType<typeof openApp>>;
-const has = (balance: string) =>
-  (server.routes = (path) =>
-    path === '/accounts'
-      ? json([acc('a1111111-1111-4111-8111-111111111111', 'USD', { name: 'Карта', balance })])
-      : undefined);
+/** What the server has now; `held`, it answers only once the returned function is called. */
+function has(balance: string, held = false) {
+  let arrive = () => {};
+  const free = held ? new Promise<void>((resolve) => (arrive = resolve)) : null;
+  server.routes = (path) => {
+    if (path !== '/accounts') return undefined;
+    const list = () =>
+      json([acc('a1111111-1111-4111-8111-111111111111', 'USD', { name: 'Карта', balance })]);
+    return free ? free.then(list) : list();
+  };
+  return arrive;
+}
 async function goTo(step: string) {
   await running.router.push(`/start/${step}`);
   await settle();
@@ -70,10 +77,13 @@ describe('the first column', () => {
     expect(device.drawn).toEqual([true, false, false]);
 
     await goTo('income');
-    has('2500');
-    await running.queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY });
-    await settle();
+    // Something in the shell may read the accounts too, so the new list is held until the step is open.
+    const arrive = has('2500', true);
+    void running.queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY });
     await goTo('accounts');
+    expect(device.drawn.slice(3)).toEqual([false]);
+    arrive();
+    await settle();
     // The old total was there first, and the new one came to an open step.
     expect(device.drawn.slice(3)).toEqual([false, true]);
   });

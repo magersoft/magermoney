@@ -446,7 +446,7 @@ describe('a form holding only what cannot be read', () => {
     ([path, list, screen, row, secret, name]) => ({
       what: secret,
       form: [path, list, screen, row, secret, name] as (typeof FORMS)[number],
-      at: list === '/budgets' ? path : path.replace(`${ID}/edit`, 'new'),
+      at: path.replace(`${ID}/edit`, 'new'),
       id: secret,
     }),
   );

@@ -159,9 +159,11 @@ describe('TransferSheet', () => {
       await flushPromises();
       expect(patches).toEqual([{ note: 'Updated' }]);
       await received.setValue('13,4568');
-      expect(confirm.attributes('disabled')).toBeDefined();
+      await confirm.trigger('click');
+      await flushPromises();
+      expect(patches).toHaveLength(1);
+      expect(received.attributes('aria-invalid')).toBe('true');
       await received.setValue('13,45');
-      expect(confirm.attributes('disabled')).toBeUndefined();
       await confirm.trigger('click');
       await flushPromises();
       expect(patches[1]).toMatchObject({
@@ -268,12 +270,11 @@ describe('TransferSheet', () => {
     const w = mountSheet(fetch);
     await flushPromises();
     const body = new DOMWrapper(document.body);
-    const slot = body.get('[data-slot="quick-action-currency"]');
-    expect(slot.find('select').exists()).toBe(false);
-    expect(slot.find('[data-testid="currency-trigger"]').exists()).toBe(false);
-    const stated = body.get('[data-testid="transfer-currency"]');
-    expect(stated.text()).toContain('USD');
-    expect(stated.text()).toContain('Валюта счёта');
+    const field = body.get('[data-slot="quick-action-amount"]');
+    expect(field.find('[data-slot="quick-action-currency"]').exists()).toBe(false);
+    expect(field.find('[data-testid="currency-trigger"]').exists()).toBe(false);
+    expect(field.get('[data-slot="amount-lead"]').text()).toBe('$');
+    expect(field.get('label').text()).toContain('USD');
     w.unmount();
   });
 

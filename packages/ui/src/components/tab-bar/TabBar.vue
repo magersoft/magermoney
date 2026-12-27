@@ -15,9 +15,11 @@
  * ask for a second keystroke.
  *
  * More tabs than fit is the normal case on a phone: the strip scrolls and never
- * widens its parent.
+ * widens its parent. The open tab is brought into it whole, also when an
+ * address opened it or the text grew.
  */
-import type { HTMLAttributes } from 'vue';
+import { onMounted, useTemplateRef, watch, type HTMLAttributes } from 'vue';
+import { useResizeObserver } from '@vueuse/core';
 import { cn } from '../../lib/utils';
 import type { TabItem } from './types';
 
@@ -38,6 +40,21 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
+const strip = useTemplateRef<HTMLElement>('strip');
+/** Moves the strip alone: `scrollIntoView` would take the page along. */
+function reveal() {
+  const box = strip.value;
+  const tab = box?.querySelector('[aria-selected="true"]');
+  if (!box || !tab) return;
+  const seen = box.getBoundingClientRect();
+  const { left, right } = tab.getBoundingClientRect();
+  if (left < seen.left) box.scrollLeft -= seen.left - left;
+  else if (right > seen.right) box.scrollLeft += Math.min(right - seen.right, left - seen.left);
+}
+onMounted(reveal);
+watch(() => props.modelValue, reveal, { flush: 'post' });
+useResizeObserver(strip, reveal);
+
 function open(value: string) {
   if (value !== props.modelValue) emit('update:modelValue', value);
 }
@@ -54,13 +71,13 @@ function onKeydown(e: KeyboardEvent, index: number) {
   const next = props.tabs[nextIndex];
   if (!next) return;
   open(next.value);
-  const strip = (e.currentTarget as HTMLElement).parentElement;
-  (strip?.children[nextIndex] as HTMLElement | undefined)?.focus();
+  (strip.value?.children[nextIndex] as HTMLElement | undefined)?.focus();
 }
 </script>
 
 <template>
   <div
+    ref="strip"
     role="tablist"
     data-slot="tab-bar"
     :aria-label="props.ariaLabel"

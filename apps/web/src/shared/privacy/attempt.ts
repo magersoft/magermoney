@@ -5,11 +5,19 @@ import type { Privacy } from '.';
 const SLOW = 5000;
 
 /**
+ * Waits for a part of the check, for as long as the lock stays the one it was
+ * asked about. `undefined` once the app has left the screen, the lock has shut
+ * again, another person has come or the idle limit has passed: then the attempt
+ * is over at once, and what arrives later must not go on to open the screen.
+ */
+export type Hold = <T>(part: Promise<T>) => Promise<T | undefined>;
+
+/**
  * One check at a time, which the person can call off. A stalled IndexedDB may
  * never answer, and `privacy.cancel` withdraws the grant without ending the
  * promise, so the screen stops waiting by itself.
  */
-export function createAttempt(privacy: Pick<Privacy, 'cancel'>) {
+export function createAttempt(privacy: Pick<Privacy, 'cancel' | 'credentialTarget'>) {
   const busy = ref(false);
   const slow = ref(false);
   let latest = 0;
@@ -23,15 +31,33 @@ export function createAttempt(privacy: Pick<Privacy, 'cancel'>) {
   /**
    * Starts `check` at once: WebAuthn asks for the press itself. `undefined` when
    * it was called off or another one has begun: its answer is no longer about
-   * this screen, and there is nothing to show.
+   * this screen, and there is nothing to show. A check that has to wait before it
+   * reaches `privacy` waits through `hold`: until then nobody else ends it.
    */
-  async function run<T>(check: () => Promise<T>): Promise<T | undefined> {
+  async function run<T>(check: (hold: Hold) => Promise<T>): Promise<T | undefined> {
     const mine = ++latest;
-    settle();
+    const hold: Hold = async (part) => {
+      const asked = privacy.credentialTarget();
+      const drop = () => {
+        if (mine !== latest) return;
+        latest++;
+        settle();
+      };
+      asked?.signal.addEventListener('abort', drop);
+      try {
+        const got = await part;
+        return mine === latest && asked?.fresh() ? got : undefined;
+      } finally {
+        asked?.signal.removeEventListener('abort', drop);
+      }
+    };
+    clearTimeout(timer);
+    slow.value = false;
+    // One that takes over from another leaves no gap: the end of a check erases its digits.
     busy.value = true;
     timer = setTimeout(() => (slow.value = true), SLOW);
     try {
-      const answer = await check();
+      const answer = await check(hold);
       return mine === latest ? answer : undefined;
     } catch (error) {
       if (mine === latest) throw error;

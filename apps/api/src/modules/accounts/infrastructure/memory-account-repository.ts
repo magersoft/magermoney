@@ -8,7 +8,7 @@ import type {
 } from '../application/account-repository.js';
 import type { MemoryBalanceRepository } from './memory-balance-repository.js';
 
-type Stored = Omit<AccountRow, 'balance' | 'balanceRecordedAt'>;
+type Stored = Omit<AccountRow, 'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt'>;
 
 export class MemoryAccountRepository implements AccountRepository {
   public rows: Stored[] = [];
@@ -22,10 +22,12 @@ export class MemoryAccountRepository implements AccountRepository {
 
   private async withBalance(row: Stored): Promise<AccountRow> {
     const latest = await this.balances.latest(row.userId, row.id);
+    const declared = await this.balances.latestDeclared(row.userId, row.id);
     return {
       ...row,
       balance: latest?.amount ?? null,
       balanceRecordedAt: latest?.recordedAt ?? null,
+      balanceDeclaredAt: declared?.recordedAt ?? null,
     };
   }
   private mine(userId: string) {

@@ -2,12 +2,12 @@
 /**
  * What the "+" opens. It used to be a menu of three buttons, which put a tap in
  * front of every operation; it is now the sheet itself (reference slide 13),
- * with the kind of operation as a segment inside it. Writing an expense down is
- * one tap from anywhere.
+ * with the kind of operation as a segment inside it, and a balance as the kind
+ * it opens on.
  *
  * The sheet writes one operation and nothing else. What is written rarely has
- * its own home: a new income source in Plan → Income (and in the inflow form's
- * source picker), a balance typed in by hand on the account's own screen.
+ * its own home: a new income source in Plan → Income, and in the inflow form's
+ * source picker.
  *
  * It holds the sheet, never the trigger that is part of the navigation: the
  * pill's "+" writes to `open`, so the sheet is reachable from every screen the

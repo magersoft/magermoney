@@ -25,7 +25,7 @@ const parts = computed(() => {
 
 <template>
   <li class="flex items-start">
-    <time :datetime="day" class="flex w-12 shrink-0 flex-col items-center py-2">
+    <time :datetime="day" class="flex w-[min(3rem,15vw)] shrink-0 flex-col items-center py-2">
       <span class="sr-only">{{ parts.full }}</span>
       <span aria-hidden="true" class="text-lg font-medium tabular-nums">{{ parts.day }}</span>
       <span aria-hidden="true" class="text-xs text-muted-foreground">{{ parts.month }}</span>

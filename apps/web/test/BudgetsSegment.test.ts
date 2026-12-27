@@ -63,37 +63,27 @@ describe('BudgetsSegment', () => {
     wrapper.unmount();
   });
 
-  it('rings the month by category, with the total and the month in the centre', async () => {
+  it('is the breakdown itself: every limit once, the largest first, with no ring beside it', async () => {
     const { wrapper } = await mountSegment([
-      budget(A, { name: 'Продукты', icon: '🛒', monthlyLimit: '1000', currency: 'EUR' }),
-      budget(B, { name: 'Такси', monthlyLimit: '120' }),
       budget(C, { name: 'Монета', currency: 'BTC' }),
+      budget(B, { name: 'Такси', monthlyLimit: '120' }),
+      budget(A, { name: 'Продукты', icon: '🛒', monthlyLimit: '1000', currency: 'EUR' }),
     ]);
     await flushPromises();
-    const donut = wrapper.get('[data-testid="budgets-donut"]');
-    expect(donut.attributes('data-mode')).toBe('breakdown');
-    /* One slice per budget the rates can price; the unpriced one is named below. */
+    expect(wrapper.find('[data-slot="donut"]').exists()).toBe(false);
     expect(
-      donut.findAll('[data-slot="donut-arc"]').map((a) => a.attributes('data-segment-id')),
-    ).toEqual([A, B]);
-    const centre = norm(donut.get('[data-slot="donut-centre"]').text());
-    expect(centre).toContain('€1 100,00');
-    expect(donut.get('[data-slot="donut-period"]').text()).not.toBe('');
-    const legend = donut.get('[data-slot="donut-legend"]');
-    expect(legend.attributes('aria-label')).toBe('Лимиты по категориям');
-    expect(legend.text()).toContain('Продукты');
-    expect(legend.text()).toContain('Такси');
-    /* Nothing under the ring speaks of what was spent. */
-    expect(donut.find('[data-slot="donut-caption"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="budgets-spend-note"]').exists()).toBe(false);
-    expect(wrapper.text()).not.toMatch(/Потрачено|потрачено/);
+      wrapper.findAll('[data-testid^="budget-row-"]').map((r) => r.attributes('data-testid')),
+    ).toEqual([A, B, C].map((id) => `budget-row-${id}`));
+    expect(norm(wrapper.get('[data-testid="budgets-total"]').text())).toContain('€1 100,00');
+    expect(wrapper.text()).toContain('Нет курса для: Монета');
+    expect(wrapper.text()).not.toMatch(/потрачено/i);
+    wrapper.unmount();
+  });
 
-    /* Picking a chip singles its slice out, and picking it again lets it go. */
-    const chip = legend.get(`[data-segment-id="${B}"]`);
-    await chip.trigger('click');
-    expect(chip.attributes('aria-pressed')).toBe('true');
-    await chip.trigger('click');
-    expect(chip.attributes('aria-pressed')).toBe('false');
+  it('says there are no limits now when all of them have ended', async () => {
+    const { wrapper } = await mountSegment([budget(A, { activeTo: '2021-01-01' })]);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="budgets-none-now"]').text()).toBe('Лимитов пока нет');
     wrapper.unmount();
   });
 
@@ -123,10 +113,19 @@ describe('BudgetsSegment', () => {
     wrapper.unmount();
   });
 
-  it('keeps a budget that has not started yet in the list', async () => {
-    const { wrapper } = await mountSegment([budget(A, { activeFrom: '2099-01-01' })]);
+  it('keeps a budget that has not started in a group of its own, with its day, and out of the total', async () => {
+    const { wrapper } = await mountSegment([
+      budget(A, { name: 'Отпуск', monthlyLimit: '600', activeFrom: '2099-01-01' }),
+      budget(B, { currency: 'EUR' }),
+    ]);
     await flushPromises();
-    expect(wrapper.find(`[data-testid="budget-row-${A}"]`).exists()).toBe(true);
+    expect(norm(wrapper.get('[data-testid="budgets-total"]').text())).toContain('€100,00');
+    const later = wrapper.get('[data-testid="budgets-later"]');
+    expect(later.text()).toContain('Начнутся позже');
+    expect(norm(later.get(`[data-testid="budget-row-${A}"]`).text())).toContain(
+      'Начнётся 1 января 2099',
+    );
+    expect(later.find(`[data-testid="budget-row-${B}"]`).exists()).toBe(false);
     wrapper.unmount();
   });
 

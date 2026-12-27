@@ -58,12 +58,11 @@ interface Form {
   form: string;
   name: string;
   currency: string;
-  /** Absent where a new one is written in a wizard. */
-  amount?: string;
+  amount: string;
   /** Every date on it, by its test id, and what an empty one is sent as. */
   dates: [testId: string, sentAs: string, whenEmpty: null | 'refused'][];
-  /** Absent where a new one is written in a wizard. */
-  fresh?: { path: string; fill: () => Promise<unknown> };
+  /** Writes what a new one cannot do without. */
+  fresh: { path: string; fill: () => Promise<unknown> };
 }
 
 const FORMS: Form[] = [
@@ -161,10 +160,18 @@ const FORMS: Form[] = [
     form: 'budget-form',
     name: 'budget-name',
     currency: 'budget-currency',
+    amount: 'budget-limit',
     dates: [
       ['budget-active-from', 'activeFrom', 'refused'],
       ['budget-active-to', 'activeTo', null],
     ],
+    fresh: {
+      path: '/plan/budgets/new',
+      fill: async () => {
+        await type('budget-name', 'Моё');
+        await type('budget-limit', '25');
+      },
+    },
   },
   {
     thing: 'a goal',
@@ -214,7 +221,6 @@ const FORMS: Form[] = [
     fresh: { path: '/assets/new', fill: () => type('asset-name', 'Моё') },
   },
 ];
-const NEW = FORMS.filter((f): f is Form & { fresh: NonNullable<Form['fresh']> } => !!f.fresh);
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await flushPromises();
@@ -352,7 +358,7 @@ describe.each(FORMS)('a change to $thing', (form) => {
   });
 });
 
-describe.each(NEW)('a new record: $thing', (form) => {
+describe.each(FORMS)('a new record: $thing', (form) => {
   it('says why the server refused it, keeps what was typed and sends it again', async () => {
     const { writes, router } = await open(form, form.fresh.path, {
       answers: [() => json({ error: { code: 'internal', message: '' } }, 500)],
@@ -403,7 +409,7 @@ describe('with no connection', () => {
   const why = () => page().get('[data-testid="form-offline"]');
   /** Everything but a change to an account, which waits on the device (ADR 0012). */
   const HELD = [
-    ...NEW.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
+    ...FORMS.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
     ...FORMS.filter((f) => f.list !== '/accounts').map((form) => ({
       what: `changed: ${form.thing}`,
       form,
@@ -414,7 +420,7 @@ describe('with no connection', () => {
   it.each(HELD)('says beside the button why it cannot be saved — $what', async ({ form, at }) => {
     const { writes } = await open(form, at);
     if (at === form.edit) await type(form.name, 'Моё');
-    else await form.fresh!.fill();
+    else await form.fresh.fill();
     expect(why().text()).toBe('');
 
     onlineManager.setOnline(false);
@@ -458,7 +464,7 @@ describe('with no connection', () => {
       },
     });
     if (at === form.edit) await type(form.name, 'Моё');
-    else await form.fresh!.fill();
+    else await form.fresh.fill();
     await submit(form);
     await vi.waitFor(() => expect(alert().text()).toBe(ru.offline.notSaved), { timeout: 3000 });
     expect(button().attributes('aria-busy')).toBeUndefined();
@@ -469,7 +475,7 @@ describe('with no connection', () => {
   });
 
   /* The record is saved by then: what is left is reading the list again, and that can wait. */
-  it.each(NEW)('goes on when the connection goes right after the save — $thing', async (form) => {
+  it.each(FORMS)('goes on when the connection goes right after the save — $thing', async (form) => {
     const client = new QueryClient({ defaultOptions: defaultQueryOptions });
     const writes: Record<string, unknown>[] = [];
     const { router } = await open(form, form.fresh.path, {
@@ -494,7 +500,7 @@ describe('with no connection', () => {
 });
 
 /* «С неё начинаются новые записи», says the main currency of the list («Валюты»). */
-describe.each(NEW)('the currency of a new record: $thing', (form) => {
+describe.each(FORMS)('the currency of a new record: $thing', (form) => {
   const shown = () =>
     page().get(`[data-testid="${form.currency}"] [data-testid="currency-value"]`).text();
   const me = (defaultCurrency: string) =>
@@ -576,16 +582,16 @@ describe.each(NEW)('the currency of a new record: $thing', (form) => {
   it.each(['5', 'abc'])('does not change under an amount (%s)', async (typed) => {
     const { profileSays } = await openNew();
     await profileSays('EUR');
-    await type(form.amount!, typed);
+    await type(form.amount, typed);
     await profileSays('RUB');
     expect(shown()).toBe('EUR');
   });
 
   it('comes to an amount that was typed before it, and stays', async () => {
     const { profileSays } = await openNew();
-    await type(form.amount!, '5');
+    await type(form.amount, '5');
     await profileSays('EUR');
-    expect([shown(), valueOf(form.amount!)]).toEqual(['EUR', '5']);
+    expect([shown(), valueOf(form.amount)]).toEqual(['EUR', '5']);
     await profileSays('RUB');
     expect(shown()).toBe('EUR');
   });
@@ -594,7 +600,7 @@ describe.each(NEW)('the currency of a new record: $thing', (form) => {
 describe('leaving a form with something written in it', () => {
   const asked = () => page().find('[data-testid="form-leave"]').exists();
   const cases = [
-    ...NEW.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
+    ...FORMS.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
     ...FORMS.map((form) => ({ what: `changed: ${form.thing}`, form, at: form.edit })),
   ];
 
@@ -674,8 +680,8 @@ describe('what stops a save at its own field', () => {
 
   it.each(broken)('%s: %s of «%s»', async (list, id, value, says) => {
     const form = by(list);
-    const { writes } = await open(form, form.fresh?.path ?? form.edit);
-    await form.fresh?.fill();
+    const { writes } = await open(form, form.fresh.path);
+    await form.fresh.fill();
     await type(id, value);
     await submit(form);
     expect(writes).toEqual([]);
@@ -684,7 +690,7 @@ describe('what stops a save at its own field', () => {
   });
 
   /* The same fields filled in right go through, so it is the breakage that stopped them. */
-  it.each(NEW)('lets the untouched form through: $thing', async (form) => {
+  it.each(FORMS)('lets the untouched form through: $thing', async (form) => {
     const { writes } = await open(form, form.fresh.path);
     await form.fresh.fill();
     await submit(form);
@@ -697,8 +703,8 @@ describe('what is on a new account', () => {
   const select = (id: string, value: string) =>
     page().get(`[data-testid="${id}"] select`).setValue(value);
   const started = async () => {
-    const opened = await open(form, form.fresh!.path);
-    await form.fresh!.fill();
+    const opened = await open(form, form.fresh.path);
+    await form.fresh.fill();
     return opened;
   };
   const opening = () => page().get('[data-testid="form-opening"]');

@@ -222,7 +222,9 @@ test('an account deleted on another device keeps the amount and says that it is 
   await typeAmount(page, '4321');
   await person.api('DELETE', `/accounts/${first}`);
   await comeBack(page);
-  await expect(page.getByTestId('balance-account-gone')).toBeVisible();
+  await expect(page.locator('[data-slot="quick-action-footer"]')).toContainText(
+    'Счёт удалён, записать остаток некуда. Сумма останется здесь, пока не закроете окно.',
+  );
   await expect(amountField(page)).toHaveValue(/^4\s?321$/);
   await page.keyboard.press('Escape');
   await expect(card(page)).toContainText('Pocket 2');
