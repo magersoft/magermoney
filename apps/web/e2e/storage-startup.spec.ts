@@ -28,7 +28,21 @@ for (const failure of ['stall', 'denied'] as const) {
     await expect(warning).toContainText(
       english ? 'New entries cannot be saved offline' : 'Без сети новые записи не сохраняются',
     );
-    await expect(warning).toContainText(english ? 'safe on the server' : 'на сервере в порядке');
+    await expect(warning).toContainText(
+      english
+        ? 'Entries already on the server are unaffected'
+        : 'Записи, которые уже на сервере, не пострадали',
+    );
+    await expect(warning).toContainText(
+      english
+        ? 'Unsent entries may exist only on this device'
+        : 'Неотправленные могут быть только на этом устройстве',
+    );
+    await expect(warning).toContainText(
+      english
+        ? 'don’t uninstall the app or clear its data'
+        : 'не удаляйте приложение и не очищайте его данные',
+    );
     await expect(warning).toContainText(english ? 'Close the other' : 'Закройте другие');
     await expect(warning).toContainText(
       english ? 'restart your phone or browser' : 'перезапустите телефон или браузер',

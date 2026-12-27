@@ -2,6 +2,7 @@ import { persistQueryClientRestore } from '@tanstack/query-persist-client-core';
 import { dehydrate, QueryClient } from '@tanstack/vue-query';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createPersister, persistOptions } from '../src/app/query';
+import { ThisTab } from '../src/shared/api/tabs';
 import { UNSAVED_KEY, unsavedWrites } from '../src/shared/api/unsaved-writes';
 
 afterEach(() => {
@@ -115,5 +116,89 @@ it.each([false, true])(
     }
     await claim;
     expect(outcome).toHaveBeenCalledWith(committing ? 'committed' : 'failed');
+  },
+);
+
+function startingTab(query: () => Promise<LockManagerSnapshot>) {
+  return new ThisTab(
+    { request: () => new Promise(() => {}), query },
+    { isShown: () => true, subscribe: () => () => {} },
+    { post: () => {}, listen: () => () => {} },
+  );
+}
+
+it('restores a card and claims a write when each step takes 1750 ms', async () => {
+  vi.useFakeTimers();
+  const raw = snapshot();
+  const delay = (step: () => void) => setTimeout(step, 1750);
+  const tab = startingTab(() => new Promise((resolve) => delay(() => resolve({ held: [] }))));
+  const abort = vi.fn();
+  const put = vi.fn(() => delay(() => transaction.oncomplete()));
+  const get = () => {
+    const read = { result: raw, onsuccess: () => {} };
+    delay(() => read.onsuccess());
+    return read;
+  };
+  const transaction = { abort, oncomplete: () => {}, objectStore: () => store };
+  const store = { get, put, transaction };
+  const open = vi.fn(() => {
+    const request = {
+      result: { transaction: () => transaction, close: vi.fn() },
+      onsuccess: () => {},
+    };
+    delay(() => request.onsuccess());
+    return request;
+  });
+  vi.stubGlobal('indexedDB', { open });
+  const client = new QueryClient();
+  const device = createPersister(tab);
+  const ready = persistQueryClientRestore(persistOptions(client, device));
+  await vi.advanceTimersByTimeAsync(6 * 1750);
+  await ready;
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(put).toHaveBeenCalledOnce();
+  expect(abort).not.toHaveBeenCalled();
+  expect(client.getMutationCache().getAll()).toHaveLength(1);
+  expect(unsavedWrites(client)).toHaveLength(1);
+  tab.close();
+  client.clear();
+});
+
+it.each([false, true])(
+  'allows one overdue timer after waking (still stalled: %s)',
+  async (stuck) => {
+    vi.useFakeTimers();
+    const lookup = Promise.withResolvers<LockManagerSnapshot>();
+    const tab = startingTab(() => lookup.promise);
+    const client = new QueryClient();
+    const device = createPersister(tab);
+    const read = { onsuccess: () => {}, result: undefined };
+    const open = {
+      onsuccess: () => {},
+      result: {
+        transaction: () => ({ objectStore: () => ({ get: () => read }) }),
+        close: vi.fn(),
+      },
+    };
+    vi.stubGlobal('indexedDB', { open: () => open });
+    const ready = vi.fn();
+    void persistQueryClientRestore(persistOptions(client, device)).then(ready);
+    vi.setSystemTime(Date.now() + 6100);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(ready).not.toHaveBeenCalled();
+    if (!stuck) {
+      lookup.resolve({ held: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      open.onsuccess();
+      await vi.advanceTimersByTimeAsync(0);
+      read.onsuccess();
+    }
+    // Even a second late firing cannot extend the same wait again.
+    vi.setSystemTime(Date.now() + 6100);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(device.shared.lastSaveSucceeded()).toBe(!stuck);
+    tab.close();
+    client.clear();
   },
 );

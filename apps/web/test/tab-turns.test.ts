@@ -1347,32 +1347,54 @@ it('does not save an empty cache when hidden before the restore and claim', asyn
   }
 });
 
-it('releases the queue lock if listing tabs stalls inside a turn', async () => {
-  const a = await openTab('a');
-  void write(a.qc, RECORD_BALANCE_KEY, balance('2', RECEIPT_KEY));
-  await settle();
-  const late = Promise.withResolvers<Awaited<ReturnType<ThisTab['around']>>>();
-  const around = vi.spyOn(ThisTab.prototype, 'around').mockReturnValueOnce(late.promise);
-  const holdingQueue = async () =>
-    (await locks.forTab('observer').query()).held?.some((lock) =>
-      lock.name?.startsWith('magermoney:queue:'),
-    );
-  try {
-    await goOnline();
-    expect(await holdingQueue()).toBe(true);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(await holdingQueue()).toBe(false);
-    expect(sent).toHaveLength(0);
-    a.hide();
+it.each(['none', 'visible', 'online', 'still stuck'])(
+  'releases the queue lock and honours a signal during a stalled lookup (%s)',
+  async (signal) => {
+    const a = await openTab('a');
+    void write(a.qc, RECORD_BALANCE_KEY, balance('2', RECEIPT_KEY));
     await settle();
-    const peer = await openTab('peer');
-    await settle();
-    expect(sent.map((request) => request.tab)).toEqual(['peer']);
-    late.resolve({ open: new Set(), shown: new Set() });
-    await settle();
-    expect(sent).toHaveLength(1);
-    peer.close();
-  } finally {
-    around.mockRestore();
-  }
-});
+    const late = Promise.withResolvers<Awaited<ReturnType<ThisTab['around']>>>();
+    const around = vi.spyOn(ThisTab.prototype, 'around').mockReturnValueOnce(late.promise);
+    const holdingQueue = async () =>
+      (await locks.forTab('observer').query()).held?.some((lock) =>
+        lock.name?.startsWith('magermoney:queue:'),
+      );
+    try {
+      await goOnline();
+      expect(await holdingQueue()).toBe(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      if (signal === 'still stuck') around.mockReturnValueOnce(late.promise);
+      if (signal === 'online') {
+        network.online = false;
+        onlineManager.setOnline(false);
+        await settle();
+        await goOnline();
+      } else if (signal !== 'none') {
+        a.hide();
+        await settle();
+        a.show();
+        await settle();
+      }
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await holdingQueue()).toBe(false);
+      expect(around).toHaveBeenCalledTimes(signal === 'none' ? 1 : 2);
+      if (signal === 'online' || signal === 'visible') {
+        expect(sent.map((request) => request.tab)).toEqual(['a']);
+        expect(storedWrites()).toHaveLength(0);
+      } else {
+        expect(sent).toHaveLength(0);
+        a.hide();
+        await settle();
+        const peer = await openTab('peer');
+        await settle();
+        expect(sent.map((request) => request.tab)).toEqual(['peer']);
+        peer.close();
+      }
+      late.resolve({ open: new Set(), shown: new Set() });
+      await settle();
+      expect(sent).toHaveLength(1);
+    } finally {
+      around.mockRestore();
+    }
+  },
+);
