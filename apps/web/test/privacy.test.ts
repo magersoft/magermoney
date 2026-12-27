@@ -1,0 +1,560 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createPrivacy,
+  type PrivacySession,
+  type PrivacySignal,
+  type PrivacyStorage,
+} from '@/shared/privacy';
+
+const alice = { owner: 'alice', sessionId: 'first' };
+const bob = { owner: 'bob', sessionId: 'second' };
+
+function device() {
+  const rows = new Map<string, unknown>();
+  const storage: PrivacyStorage = {
+    get: vi.fn(async (key: string) => rows.get(key)),
+    async update(key, change) {
+      rows.set(key, change(rows.get(key)));
+    },
+  };
+  const listeners = new Set<(signal: PrivacySignal) => void>();
+  function tab() {
+    const read = vi.fn(async (): Promise<PrivacySession | null> => alice);
+    const send = vi.fn((signal: PrivacySignal) => {
+      for (const listener of listeners) if (listener !== state.receive) listener(signal);
+    });
+    const state = createPrivacy(storage, send, read);
+    listeners.add(state.receive);
+    return { ...state, read, send, freeze: () => listeners.delete(state.receive) };
+  }
+  return { tab, rows, storage };
+}
+
+describe('amounts in separate tabs', () => {
+  it('starts covered and masked until the owner’s preference is known', async () => {
+    const { tab } = device();
+    const a = tab();
+    expect(a.covered.value).toBe(true);
+    expect(a.masked.value).toBe(true);
+    const restoring = a.setSession(alice);
+    expect(a.masked.value).toBe(true);
+    await restoring;
+    expect(a.covered.value).toBe(false);
+    expect(a.masked.value).toBe(false);
+    await a.saveMask(true);
+    const fresh = tab();
+    await fresh.setSession(alice);
+    expect(fresh.masked.value).toBe(true);
+    await fresh.setSession(bob);
+    expect(fresh.masked.value).toBe(false);
+  });
+
+  it('hides immediately, reveals only here, and gives new tabs the last saved choice', async () => {
+    const { tab } = device();
+    const a = tab(),
+      peer = tab(),
+      other = tab();
+    await Promise.all([a.setSession(alice), peer.setSession(alice), other.setSession(bob)]);
+    const saving = a.saveMask(true);
+    expect(a.masked.value).toBe(true);
+    expect(peer.masked.value).toBe(true);
+    expect(other.masked.value).toBe(false);
+    await saving;
+    peer.revealHere();
+    expect(peer.masked.value).toBe(false);
+    const fresh = tab();
+    await fresh.setSession(alice);
+    expect(fresh.masked.value).toBe(true);
+    await a.saveMask(true);
+    expect(peer.masked.value).toBe(true);
+    await a.saveMask(false);
+    expect(a.masked.value).toBe(false);
+    await peer.resume();
+    expect(peer.masked.value).toBe(true);
+    const newest = tab();
+    await newest.setSession(alice);
+    expect(newest.masked.value).toBe(false);
+  });
+
+  it('reconciles a missed hide even if the preference is back to visible by wake', async () => {
+    const { tab } = device();
+    const a = tab(),
+      sleeping = tab();
+    await a.setSession(alice);
+    await sleeping.setSession(alice);
+    sleeping.freeze();
+    await a.saveMask(true);
+    await a.saveMask(false);
+    expect(sleeping.masked.value).toBe(false);
+    const waking = sleeping.resume();
+    expect(sleeping.covered.value).toBe(true);
+    await waking;
+    expect(sleeping.covered.value).toBe(false);
+    expect(sleeping.masked.value).toBe(true);
+  });
+});
+
+const enrolled = {
+  owner: alice.owner,
+  version: 1,
+  hidden: true,
+  hideGeneration: 1,
+  binding: { method: 'test' },
+  revision: 1,
+};
+const valid = async () => true;
+const trusted = { type: 'keydown', isTrusted: true };
+
+async function lockedDevice() {
+  const d = device();
+  d.rows.set(alice.owner, enrolled);
+  const a = d.tab();
+  await a.setSession(alice);
+  expect(a.locked.value).toBe(true);
+  expect(await a.unlock(valid)).toBe(true);
+  expect(a.covered.value).toBe(false);
+  return { ...d, a };
+}
+
+describe('a tab’s grant', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['background', 'idle', 'interaction'])(
+    'closes on a clock rollback during %s',
+    async (mode) => {
+      const { a } = await lockedDevice();
+      if (mode === 'background') a.background();
+      vi.setSystemTime(Date.now() - 3_600_000);
+      if (mode === 'interaction') a.interact(trusted);
+      else {
+        vi.advanceTimersByTime(mode === 'background' ? 60_000 : 300_000);
+        await a.resume();
+      }
+      expect(a.locked.value).toBe(true);
+    },
+  );
+
+  it.each([60_000, 300_000])(
+    'honours the monotonic deadline when wall time lags at %i',
+    async (limit) => {
+      const { a } = await lockedDevice();
+      if (limit === 60_000) a.background();
+      vi.advanceTimersByTime(limit - 1);
+      vi.setSystemTime(Date.now() - 1000);
+      vi.advanceTimersByTime(1);
+      await a.resume();
+      expect(a.locked.value).toBe(true);
+    },
+  );
+
+  it('offers retry after a stuck first read and ignores its eventual answer', async () => {
+    const { storage, tab } = device();
+    const first = Promise.withResolvers<unknown>();
+    vi.mocked(storage.get).mockReturnValueOnce(first.promise);
+    const a = tab();
+    const starting = a.setSession(alice);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(a.covered.value).toBe(true);
+    expect(a.failed.value).toBe(true);
+    await a.resume();
+    expect(a.failed.value).toBe(false);
+    expect(a.covered.value).toBe(false);
+    first.resolve(enrolled);
+    await starting;
+    expect(a.enabled.value).toBe(false);
+    expect(a.covered.value).toBe(false);
+  });
+
+  it('times out a stuck provider read before it can change a retried session', async () => {
+    const { a } = await lockedDevice();
+    const previous = Promise.withResolvers<PrivacySession>();
+    a.read.mockReturnValueOnce(previous.promise);
+    const waking = a.resume();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(a.failed.value).toBe(true);
+    await a.resume();
+    expect(await a.unlock(valid)).toBe(true);
+    previous.resolve(bob);
+    await waking;
+    expect(a.covered.value).toBe(false);
+  });
+
+  it('revokes both live grants and reports a failed manual lock without inventing a revision', async () => {
+    const { a, rows, tab, storage } = await lockedDevice();
+    const peer = tab();
+    await peer.setSession(alice);
+    expect(await peer.unlock(valid)).toBe(true);
+    peer.revealHere();
+    expect(a.failed.value).toBe(false);
+    vi.spyOn(storage, 'update').mockRejectedValueOnce(new Error('quota'));
+    expect(await a.lockNow()).toBe(false);
+    expect(a.failed.value).toBe(true);
+    expect(a.locked.value).toBe(true);
+    expect(peer.locked.value).toBe(true);
+    expect(rows.get(alice.owner)).toEqual(enrolled);
+    expect(await peer.unlock(valid)).toBe(true);
+    expect(peer.masked.value).toBe(true);
+  });
+
+  it('requires a new check on every wake without session continuity', async () => {
+    const { a } = await lockedDevice();
+    a.read.mockResolvedValue({ ...alice, sessionId: null });
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+    expect(await a.unlock(valid)).toBe(true);
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+  });
+
+  it('resets the five-minute deadline only for trusted input in a visible tab', async () => {
+    const { a } = await lockedDevice();
+    vi.advanceTimersByTime(299_999);
+    a.interact(trusted);
+    vi.advanceTimersByTime(299_998);
+    a.interact({ ...trusted, isTrusted: false });
+    a.interact({ type: 'online', isTrusted: true });
+    await a.setSession({ ...alice });
+    vi.advanceTimersByTime(1);
+    expect(a.covered.value).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(a.locked.value).toBe(true);
+  });
+
+  it('covers immediately and counts one continuous minute even with repeated background events', async () => {
+    const { a } = await lockedDevice();
+    a.background();
+    expect(a.covered.value).toBe(true);
+    vi.advanceTimersByTime(59_999);
+    await a.resume();
+    expect(a.covered.value).toBe(false);
+    a.background();
+    vi.advanceTimersByTime(59_999);
+    a.background();
+    a.interact(trusted);
+    expect(a.locked.value).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(a.locked.value).toBe(true);
+    await a.resume();
+    expect(a.covered.value).toBe(true);
+  });
+
+  it('uses the earlier deadline and checks elapsed time before input or wake can extend it', async () => {
+    const { a } = await lockedDevice();
+    vi.advanceTimersByTime(290_000);
+    a.background();
+    vi.setSystemTime(Date.now() + 10_000);
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+    await a.unlock(valid);
+    vi.setSystemTime(Date.now() + 300_000);
+    a.interact(trusted);
+    expect(a.locked.value).toBe(true);
+    await a.unlock(valid);
+    a.background();
+    vi.setSystemTime(Date.now() + 60_000);
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+  });
+
+  it('commits revocation before telling peers, drops temporary reveals and catches missed locks', async () => {
+    const { a, rows, tab } = await lockedDevice();
+    const peer = tab(),
+      asleep = tab();
+    for (const t of [peer, asleep]) {
+      await t.setSession(alice);
+      await t.unlock(valid);
+      t.revealHere();
+      expect(t.masked.value).toBe(false);
+    }
+    asleep.freeze();
+    const pending = a.lockNow();
+    expect(a.locked.value).toBe(true);
+    expect(a.send).not.toHaveBeenCalled();
+    await pending;
+    expect(rows.get(alice.owner)).toEqual({ ...enrolled, revision: 2 });
+    expect(a.send).toHaveBeenCalledWith({ owner: alice.owner, kind: 'lock', revision: 2 });
+    expect(peer.locked.value).toBe(true);
+    expect(asleep.locked.value).toBe(false);
+    await asleep.resume();
+    expect(asleep.locked.value).toBe(true);
+    expect(await asleep.unlock(valid)).toBe(true);
+    expect(asleep.masked.value).toBe(true);
+    expect(peer.locked.value).toBe(true);
+  });
+
+  it('keeps both increments for simultaneous locks and rejects late or cancelled verification', async () => {
+    const { a, tab, rows } = await lockedDevice();
+    const peer = tab();
+    await peer.setSession(alice);
+    await peer.unlock(valid);
+    await Promise.all([a.lockNow(), peer.lockNow()]);
+    expect(rows.get(alice.owner)).toEqual({ ...enrolled, revision: 3 });
+    const slow = Promise.withResolvers<boolean>();
+    const pending = a.unlock(() => slow.promise);
+    a.cancel();
+    slow.resolve(true);
+    expect(await pending).toBe(false);
+    expect(a.locked.value).toBe(true);
+    const later = Promise.withResolvers<boolean>();
+    const result = a.unlock(() => later.promise);
+    a.freeze();
+    await peer.lockNow();
+    later.resolve(true);
+    expect(await result).toBe(false);
+    expect(a.locked.value).toBe(true);
+  });
+
+  it('never restores an unlock from the device and invalidates on a changed or unprovable session', async () => {
+    const { a, tab, rows } = await lockedDevice();
+    const reload = tab();
+    await reload.setSession(alice);
+    expect(reload.locked.value).toBe(true);
+    expect(rows.get(alice.owner)).toEqual(enrolled);
+    await a.resume();
+    expect(a.locked.value).toBe(false);
+    a.read.mockResolvedValue({ ...alice, sessionId: 'replacement' });
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+    expect(await a.unlock(valid)).toBe(true);
+    a.read.mockResolvedValue({ ...alice, sessionId: null });
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+  });
+});
+
+describe('owner and device failures', () => {
+  it('discards late reads and verifications across switches, including a return to the same owner', async () => {
+    const { a, storage } = await lockedDevice();
+    const old = Promise.withResolvers<unknown>();
+    const reading = Promise.withResolvers<void>();
+    vi.mocked(storage.get).mockImplementationOnce(() => {
+      reading.resolve();
+      return old.promise;
+    });
+    const restoring = a.resume();
+    await reading.promise;
+    await a.setSession(bob);
+    expect(a.covered.value).toBe(false);
+    old.resolve(enrolled);
+    await restoring;
+    expect(a.masked.value).toBe(false);
+    await a.setSession(alice);
+    const late = Promise.withResolvers<boolean>();
+    const pending = a.unlock(() => late.promise);
+    await a.setSession(null);
+    expect(a.covered.value).toBe(true);
+    await a.setSession(alice);
+    late.resolve(true);
+    expect(await pending).toBe(false);
+    expect(a.locked.value).toBe(true);
+  });
+
+  it.each([
+    null,
+    'bad',
+    { ...enrolled, binding: undefined },
+    { ...enrolled, owner: bob.owner },
+    { ...enrolled, version: 2 },
+    { ...enrolled, revision: -1 },
+    { ...enrolled, hidden: 0 },
+  ])('keeps corrupt state closed and offers a retry (%#)', async (bad) => {
+    const { rows, tab } = device();
+    rows.set(alice.owner, bad);
+    const a = tab();
+    await a.setSession(alice);
+    expect(a.failed.value).toBe(true);
+    expect(a.locked.value).toBe(true);
+    expect(a.masked.value).toBe(true);
+    expect(await a.saveMask(false)).toBe(false);
+    expect(rows.get(alice.owner)).toBe(bad);
+    rows.set(alice.owner, enrolled);
+    await a.resume();
+    expect(a.failed.value).toBe(false);
+    expect(a.locked.value).toBe(true);
+    expect(await a.unlock(valid)).toBe(true);
+    await a.setSession(null);
+  });
+
+  it('does not restore a grant after a failed read, or mistake a failed save for a reveal', async () => {
+    const { a, storage, rows } = await lockedDevice();
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error());
+    await a.resume();
+    expect(a.failed.value).toBe(true);
+    expect(a.covered.value).toBe(true);
+    await a.resume();
+    expect(a.locked.value).toBe(true);
+    await a.unlock(valid);
+    vi.spyOn(storage, 'update').mockRejectedValue(new Error());
+    expect(await a.saveMask(false)).toBe(false);
+    expect(a.failed.value).toBe(true);
+    expect(a.masked.value).toBe(true);
+    expect(await a.lockNow()).toBe(false);
+    expect(a.locked.value).toBe(true);
+    expect(rows.get(alice.owner)).toEqual(enrolled);
+  });
+
+  it('keeps a peer masked when an unreadable device recovers after another tab revealed', async () => {
+    const { storage, tab } = device();
+    const a = tab(),
+      peer = tab();
+    await Promise.all([a.setSession(alice), peer.setSession(alice)]);
+    await a.saveMask(true);
+    await a.saveMask(false);
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error());
+    await peer.resume();
+    await peer.resume();
+    expect(peer.covered.value).toBe(false);
+    expect(peer.masked.value).toBe(true);
+  });
+
+  it('checks a credential revision on enrolment, replacement and removal without sharing grants', async () => {
+    const { tab, rows } = device();
+    const a = tab(),
+      peer = tab();
+    await Promise.all([a.setSession(alice), peer.setSession(alice)]);
+    rows.set(alice.owner, enrolled);
+    await a.bindingChanged(alice.owner, 1);
+    expect(a.locked.value).toBe(true);
+    expect(peer.locked.value).toBe(true);
+    expect(await peer.unlock(valid)).toBe(true);
+    rows.set(alice.owner, { ...enrolled, revision: 2, binding: { method: 'new' } });
+    await a.bindingChanged(alice.owner, 2);
+    expect(peer.locked.value).toBe(true);
+    rows.set(alice.owner, { ...enrolled, revision: 3, binding: null });
+    await a.bindingChanged(alice.owner, 3);
+    expect(peer.enabled.value).toBe(false);
+    expect(peer.covered.value).toBe(false);
+    expect(await peer.unlock(valid)).toBe(false);
+  });
+});
+
+it('a replacement session cannot bypass a hide missed by the old one', async () => {
+  const { tab } = device();
+  const a = tab(),
+    peer = tab();
+  await Promise.all([a.setSession(alice), peer.setSession(alice)]);
+  peer.freeze();
+  await a.saveMask(true);
+  await a.saveMask(false);
+  await peer.setSession({ ...alice, sessionId: 'again' });
+  expect(peer.masked.value).toBe(true);
+});
+
+it('a corrupt lock encountered while saving a mask closes the whole view', async () => {
+  const { a, rows } = await lockedDevice();
+  rows.set(alice.owner, { ...enrolled, binding: undefined });
+  expect(await a.saveMask(false)).toBe(false);
+  expect(a.locked.value).toBe(true);
+  expect(a.failed.value).toBe(true);
+});
+
+it('a failed provider read leaves a retry path and never opens a locked view', async () => {
+  const { a } = await lockedDevice();
+  a.read.mockResolvedValueOnce(null);
+  await a.resume();
+  expect(a.covered.value).toBe(true);
+  expect(a.failed.value).toBe(true);
+  await a.resume();
+  expect(a.locked.value).toBe(true);
+  expect(a.failed.value).toBe(false);
+});
+
+it('rejects a hidden preference without a hide generation on wake', async () => {
+  const { rows, tab } = device();
+  const a = tab();
+  await a.setSession(alice);
+  expect(a.masked.value).toBe(false);
+  rows.set(alice.owner, { ...enrolled, binding: null, revision: 0, hideGeneration: 0 });
+  await a.resume();
+  expect(a.masked.value).toBe(true);
+  expect(a.failed.value).toBe(true);
+});
+
+it.each(['owner', 'hide'])('ignores a reveal that completed after a new %s', async (change) => {
+  const { storage, tab, rows } = device();
+  const a = tab();
+  await a.setSession(alice);
+  await a.saveMask(true);
+  const pending = Promise.withResolvers<void>();
+  vi.spyOn(storage, 'update').mockImplementationOnce(async (owner, update) => {
+    rows.set(owner, update(rows.get(owner)));
+    await pending.promise;
+  });
+  const result = a.saveMask(false);
+  if (change === 'owner') {
+    rows.set(bob.owner, { ...enrolled, owner: bob.owner, binding: null, revision: 0 });
+    await a.setSession(bob);
+  } else await a.saveMask(true);
+  pending.resolve();
+  expect(await result).toBe(false);
+  expect(a.masked.value).toBe(true);
+});
+
+it('a late manual lock failure does not mark the new owner’s state as failed', async () => {
+  const { a, storage } = await lockedDevice();
+  const pending = Promise.withResolvers<void>();
+  vi.spyOn(storage, 'update').mockReturnValueOnce(pending.promise);
+  const result = a.lockNow();
+  await a.setSession(bob);
+  pending.reject(new Error('quota'));
+  expect(await result).toBe(false);
+  expect(a.failed.value).toBe(false);
+  expect(a.covered.value).toBe(false);
+});
+
+it.each([false, true])(
+  'retries a stalled IndexedDB open and closes late connections (PIN: %s)',
+  async (pin) => {
+    // Keep the real idb-keyval adapter. Only the browser's open and read events are manual.
+    function opening(value: unknown) {
+      const read = { result: value, onsuccess: () => {} };
+      const close = vi.fn();
+      const db = { close, transaction: () => ({ objectStore: () => ({ get: () => read }) }) };
+      return { request: { result: db, onsuccess: () => {} }, read, close };
+    }
+    const first = opening(pin ? undefined : enrolled);
+    const retry = opening(pin ? enrolled : undefined);
+    const open = vi.fn().mockReturnValueOnce(first.request).mockReturnValueOnce(retry.request);
+    vi.stubGlobal('indexedDB', { open });
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      const { privacyStorage } = await import('@/shared/privacy');
+      const state = createPrivacy(privacyStorage, vi.fn(), async () => alice);
+      const start = state.setSession(alice);
+      await vi.advanceTimersByTimeAsync(5000);
+      await start;
+      expect(state.failed.value).toBe(true);
+      expect(state.covered.value).toBe(true);
+      const resumed = state.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(open).toHaveBeenCalledTimes(2);
+      retry.request.onsuccess();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.covered.value).toBe(true);
+      retry.read.onsuccess();
+      await resumed;
+      expect(state.failed.value).toBe(false);
+      expect(state.enabled.value).toBe(pin);
+      expect(state.covered.value).toBe(pin);
+
+      first.request.onsuccess();
+      await vi.advanceTimersByTimeAsync(0);
+      first.read.onsuccess();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(first.close).toHaveBeenCalledOnce();
+      expect(retry.close).toHaveBeenCalledOnce();
+      expect(state.failed.value).toBe(false);
+      expect(state.enabled.value).toBe(pin);
+      expect(state.covered.value).toBe(pin);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  },
+);

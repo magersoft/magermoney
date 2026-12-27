@@ -6,7 +6,7 @@ import { safeRedirect } from '../domain/redirect';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 import { announceSignOut } from '../infrastructure/sign-out-channel';
 import { supabase } from '../infrastructure/supabase';
-import { useSessionStore } from '../infrastructure/session-store';
+import { providerSessionId, useSessionStore } from '../infrastructure/session-store';
 
 /**
  * The callback carries the destination, because the round trip goes through an
@@ -31,7 +31,7 @@ export interface Session {
   signInWithGoogle(redirect?: string): Promise<void>;
   signInWithMagicLink(email: string, redirect?: string): Promise<Result<void, Error>>;
   signOut(): Promise<void>;
-  getAccessToken(): Promise<string | null>;
+  getAccessToken(stillCurrent?: () => boolean): Promise<string | null>;
 }
 
 /**
@@ -72,13 +72,16 @@ export function useSession(): Session {
       await clearClientCaches();
       announceSignOut();
     },
-    getAccessToken: async () => {
+    getAccessToken: async (stillCurrent) => {
+      const before = store.identity;
       const { data, error } = await supabase().auth.getSession();
+      // A late read must never reclaim the cache after a switch, sign-out or newer wake.
+      if (before !== store.identity || (stillCurrent && !stillCurrent())) return null;
       // Every tab reads the token from the store they share, so reading it is
       // also how this one learns who is signed in on the device now. A session
       // that failed to refresh is still there, offline most of all: the empty
       // answer that comes with the error says nothing about who is.
-      if (!error) store.follow(data.session?.user ?? null);
+      if (!error) store.follow(data.session?.user ?? null, providerSessionId(data.session));
       return data.session?.access_token ?? null;
     },
   };
