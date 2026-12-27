@@ -52,6 +52,11 @@ Added during the work, not by the owner:
   those along with the write (`onSuccess`, `onError`, `onSettled`), so neither
   lands in B's cache. `onSettled` only invalidates today; it goes too, so that
   a settle step that writes cannot reach B later.
+- **The switch says how many of A's writes went** (TASK-144). A's tab may have
+  held writes that never reached the server, and the claim drops them
+  (ADR 0011). A second toast gives the number, without amounts, and stays
+  until it is closed, because the switch may happen with nobody looking.
+  "May not have been saved": one of them could have been on its way.
 - Not on a public screen: the auth callback that made B's session takes B
   where the link said. Not for the same person with a fresh token.
 

@@ -83,5 +83,7 @@ Added during the work, not by the owner:
   waits until someone signs in. The app now sends the person to sign-in when
   the session lapses, and back afterwards, and only writes in the offline
   queue are held (ADR 0012, ADR 0015).
-- Tabs share one IndexedDB copy, and the last one to write it wins; the owner
-  stamp is stored with the data it vouches for, so the two cannot drift apart.
+- Tabs share one IndexedDB copy, and the owner stamp is stored with the data it
+  vouches for, so the two cannot drift apart. The last tab to write it no
+  longer wins: ADR 0016 merges the tabs of one person, and lets another
+  person's cache be replaced only by whoever is signed in on the device.

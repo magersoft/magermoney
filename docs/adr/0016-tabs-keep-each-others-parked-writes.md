@@ -54,7 +54,8 @@ Decided by the owner on 2026-12-03: each save merges what is already stored.
   were made, so on the next start the journal queue (ADR 0008) replays them
   in that order. The unsaved list is ordered by refusal, oldest first.
 - **Everything else is this tab's**: the answers, the owner, the time stamp
-  and the release.
+  and the release. The owner record of a cache already claimed for the same
+  person stays as it is stored (TASK-144, below).
 - **The stored cache is read item by item.** A write or a query this release
   cannot read is left out of the restore and of the merge, so it cannot fail
   the rest. A stored value that is not a cache at all, such as invalid JSON,
@@ -66,6 +67,42 @@ Decided by the owner on 2026-12-03: each save merges what is already stored.
 - The key (`REACT_QUERY_OFFLINE_CACHE`) and the stored format are unchanged.
   `createAsyncStoragePersister` is replaced only because it cannot read and
   write in one transaction.
+
+### Another person's snapshot (TASK-144)
+
+A tab the phone froze can still belong to A after B signed in. Its next save,
+as it went to the background or got a late answer, replaced B's snapshot with
+its own. B's parked writes were in that snapshot and, with B's tab closed,
+nowhere else. Since 2026-12-27:
+
+- **Only the person signed in on the device replaces another person's
+  snapshot, or starts one.** When the stored owner is not this tab's, the save
+  reads whose session the device holds, inside the same transaction
+  (`isOutdated`). B's tab taking over after a sign-in finds its own person
+  there and claims the cache as before (ADR 0011). A tab that finds anyone
+  else, nobody, or a session it cannot read leaves the stored value unchanged.
+- **The session is read only when the owners differ.** One person's saves, in
+  one tab or two, cost no more storage reads than before.
+- **An empty store counts as a difference.** A person's explicit sign-out
+  leaves nothing behind, and their stale tab must not bring it back.
+- **A refused tab catches up.** It reads the token, which is how a tab learns
+  whose the session is (ADR 0014), and follows it: the cache is claimed and
+  the screen replaced (ADR 0017). `shared` knows none of this. `main.ts` gives
+  it the two functions it needs (`followDevice`).
+- **A tab deletes only the cache it knows.** Word of a sign-out can reach a
+  frozen tab after someone has signed in again. The tab ignores the word if it
+  already follows whoever is signed in, and `removeClient` deletes the stored
+  cache only under the claim this tab restored or last saved. Signing out in
+  the tab itself (`signsOut`) also deletes a newer claim of the same person:
+  an explicit sign-out leaves nothing of theirs on the device (ADR 0011).
+- **A claim is the stored owner and when they took it** (`claimOf`). Tabs of
+  one person keep the stored record, so another time means that someone else
+  had the device in between. After A, B and A again, a write that A's sleeping
+  tab holds is missing from the store because B's claim dropped it, not
+  because another tab sent it. The tab cannot tell if it was sent before that,
+  so it is neither sent again nor let go: it joins the unsaved list with the
+  code `owner_changed`, and A decides (ADR 0010). Refused entries that left
+  the store the same way are stored again.
 
 ## Considered options
 
@@ -100,9 +137,17 @@ Decided by the owner on 2026-12-03: each save merges what is already stored.
 - ADR 0021 closes the original unsaved-list limitation. Saving an unchanged
   local copy cannot restore a removed entry, and removing a previous version
   cannot erase a later refusal in another tab.
-- If a stale tab of a previous person (ADR 0014) saves before it learns who is
-  signed in, the current person's stored writes that no open tab holds are
-  dropped.
+- A stale tab of a previous person no longer drops the current person's stored
+  writes (TASK-144). What it could not store itself stays in its memory until
+  it follows the session, and then goes by ADR 0011, with a notice (ADR 0017).
+- If A's session ended with nobody signed in since, and the store holds B's
+  cache, A's tab cannot store a new write until A signs in. Closed before
+  that, it loses the write. The other choice was to lose B's.
+- A tab still running a release from before TASK-144 saves the old way until
+  it is reloaded (ADR 0021).
+- Without Web Locks a tab does not compare its writes with the store, so after
+  A, B and A again it sends what it holds. A create carries its key
+  (ADR 0007).
 - Each save reads and parses the stored cache. A save with only new answers
   still goes at most once a second (ADR 0013).
 - A save that fails is logged by its error's name only, since the cache holds
