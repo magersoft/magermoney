@@ -141,7 +141,7 @@ describe('deleting a goal', () => {
 
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.fullPath).toBe(`/goals/${GOAL_ID}`);
-    expect(wrapper.find(`[data-testid="goal-card-${GOAL_ID}"]`).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="goal-summary"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

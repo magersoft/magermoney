@@ -60,6 +60,8 @@ const props = withDefaults(
     rise?: boolean;
     /** What the ends of the scale are, written out. */
     ends: { top: string; bottom: string };
+    /** An amount the months are measured against, drawn as a line across them and named on it. */
+    level?: { value: number; label: string } | null;
     /** Names along the foot, by month. */
     ticks?: readonly { month: number; label: string }[];
     /** What the slider is called, and what it says of the month being read. */
@@ -71,6 +73,7 @@ const props = withDefaults(
     only: null,
     fixed: false,
     rise: false,
+    level: null,
     ticks: () => [],
     label: undefined,
     says: undefined,
@@ -318,6 +321,13 @@ const runs = computed(() =>
 );
 const ground = computed(() => height.value - box.value.zero);
 const limitY = computed(() => ground.value - shown.value.limit * box.value.perUnit);
+const levelY = computed(() =>
+  masked.value || !props.level ? null : ground.value - props.level.value * box.value.perUnit,
+);
+/* The two are written one under the other, and enlarged there may be room for one: the line's says more. */
+const topFits = computed(
+  () => levelY.value === null || levelY.value - limitY.value >= line.value + 2,
+);
 const depthY = computed(() => ground.value + shown.value.depth * box.value.perUnit);
 /* Which labels there is room for is settled once, with now open, or they would come and go under the finger. */
 const named = computed(() => {
@@ -486,9 +496,20 @@ const shadow = computed(() => {
           }"
         />
         <template v-if="!masked">
-          <span class="relief-label" :style="{ bottom: `${height - limitY + 2}px` }">{{
-            ends.top
-          }}</span>
+          <span
+            v-if="topFits"
+            class="relief-label"
+            :style="{ bottom: `${height - limitY + 2}px` }"
+            >{{ ends.top }}</span
+          >
+          <template v-if="level && levelY !== null">
+            <span class="relief-line relief-level" :style="{ top: `${levelY}px` }" />
+            <span
+              class="relief-label relief-level-label"
+              :style="{ bottom: `${height - levelY + 2}px` }"
+              >{{ level.label }}</span
+            >
+          </template>
           <span
             v-if="shown.depth > 0"
             class="relief-label"
@@ -567,6 +588,14 @@ const shadow = computed(() => {
   right: auto;
   opacity: 0.5;
 }
+/* Over the canvas too: the months grow up to it and past it. */
+.relief-level {
+  z-index: 1;
+  height: 0;
+  border-top: 2px dashed currentcolor;
+  background: none;
+  opacity: 0.75;
+}
 .relief-label,
 .relief-tick {
   position: absolute;
@@ -583,6 +612,10 @@ const shadow = computed(() => {
   padding-inline: 3px;
   border-radius: 4px;
   background: var(--background);
+}
+.relief-level-label {
+  color: var(--foreground);
+  font-weight: 500;
 }
 .relief-tick {
   left: 0;

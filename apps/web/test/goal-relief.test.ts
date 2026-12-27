@@ -1,0 +1,269 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, type VueWrapper } from '@vue/test-utils';
+import { leaks } from '@magermoney/ui/test/leaks';
+import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
+import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
+import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { amountsSwitch, giveWidth, screen } from './fixtures/hidden-amounts.js';
+
+/** One goal with two accounts, in every state its amounts can bring it to. */
+const GOAL = '11111111-1111-4111-8111-111111111111';
+const EURO = '22222222-2222-4222-8222-222222222222';
+const DOLLAR = '33333333-3333-4333-8333-333333333333';
+
+interface Told {
+  target?: string;
+  achieved?: boolean;
+  /** Closing balances from July on, the last one now; null is nobody wrote it down. */
+  euro: (string | null)[];
+  dollar: (string | null)[];
+}
+const STARTS = 7;
+const steady: Told = {
+  euro: ['1000', '1400', '1800', '2200', '2600', '2600'],
+  dollar: ['1160', '1160', '1160', '1160', '1160', '1160'],
+};
+const STATES: Record<string, Told> = {
+  'on time': steady,
+  late: { ...steady, target: '90000' },
+  'over 50 years off': { ...steady, target: '9000000' },
+  'not growing': { ...steady, euro: ['2600', '2600', '2600', '2600', '2600', '2600'] },
+  reached: { ...steady, target: '1500', achieved: true },
+  'was reached': { ...steady, achieved: true },
+  'in debt': { euro: ['-900', '-700', '-500', '-300', '-200', '-150'], dollar: steady.dollar },
+  'written down today': {
+    euro: [null, null, null, null, null, '2600'],
+    dollar: [null, null, null, null, null, '1160'],
+  },
+  'one account without a balance': {
+    ...steady,
+    dollar: [null, null, null, null, null, null],
+  },
+  'no balances at all': {
+    euro: [null, null, null, null, null, null],
+    dollar: [null, null, null, null, null, null],
+  },
+};
+
+const journalOf = (id: string, held: (string | null)[]) =>
+  held
+    .flatMap((amount, i) =>
+      amount === null
+        ? []
+        : [
+            {
+              id: `${String(i + 1).repeat(8)}-0000-4000-8000-${id.slice(0, 12).replace(/-/g, '0')}`,
+              accountId: id,
+              amount,
+              recordedAt: `2026-${String(STARTS + i).padStart(2, '0')}-10T09:00:00.000Z`,
+              origin: 'manual',
+              transferId: null,
+              inflowId: null,
+              note: null,
+            },
+          ],
+    )
+    .reverse();
+
+let w: VueWrapper | undefined;
+async function open(
+  told: Told,
+  {
+    at = `/goals/${GOAL}`,
+    locale = 'ru',
+    journals = true,
+    targetDate = '2028-06-01',
+  }: {
+    at?: string;
+    locale?: 'ru' | 'en';
+    journals?: boolean;
+    targetDate?: string | null;
+  } = {},
+) {
+  const account = (id: string, currency: string, held: (string | null)[]) =>
+    acc(id, currency, {
+      goalId: GOAL,
+      balance: held.at(-1),
+      balanceRecordedAt: held.at(-1) === null ? null : '2026-12-10T09:00:00.000Z',
+    });
+  const opened = await mountAt(
+    at === '/goals' ? SavingsPage : GoalPage,
+    at,
+    apiOf((p) => {
+      if (p === '/goals')
+        return json([
+          {
+            id: GOAL,
+            name: 'Машина',
+            icon: null,
+            color: null,
+            targetAmount: told.target ?? '8000',
+            currency: 'EUR',
+            targetDate,
+            achievedAt: told.achieved ? '2026-10-02T10:00:00.000Z' : null,
+            archivedAt: null,
+            sortOrder: 0,
+          },
+        ]);
+      if (p === '/accounts')
+        return json([account(EURO, 'EUR', told.euro), account(DOLLAR, 'USD', told.dollar)]);
+      if (p.includes('/balances')) {
+        if (!journals) return json({ error: { code: 'internal', message: 'no' } }, 500);
+        return json(p.includes(EURO) ? journalOf(EURO, told.euro) : journalOf(DOLLAR, told.dollar));
+      }
+      return undefined;
+    }),
+    {},
+    true,
+    undefined,
+    locale,
+  );
+  w = opened.wrapper;
+  for (let i = 0; i < 5; i++) await flushPromises();
+  return opened;
+}
+function close() {
+  w?.unmount();
+  w = undefined;
+  document.body.innerHTML = '';
+}
+const text = (id: string) => w!.get(`[data-testid="${id}"]`).text().replace(/\s/g, ' ');
+
+beforeEach(() => {
+  amountsSwitch(false);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T09:00:00.000Z'));
+  giveWidth();
+});
+afterEach(() => {
+  close();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('a goal on its own screen', () => {
+  it('says whether it is on time before any amount, and what that rests on', async () => {
+    await open(steady);
+    // 1 160 dollars at 1.16 are 1 000 euros: 3 600 held, 4 400 to go at 400 a month: 11 months.
+    // Until June 1 there are 17 months and 17 days of the 31 of the next: 4 400 / 17.548 = 250.74.
+    expect(
+      w!.findAll('[data-testid="goal-verdict"] p').map((p) => p.text().replace(/\s/g, ' ')),
+    ).toEqual([
+      'Успеваете к сроку',
+      'Достаточно откладывать 250,74 € в месяц. Сейчас выходит 400,00 €.',
+    ]);
+    expect(text('goal-funded')).toContain('3 600');
+    expect(text('goal-of')).toBe('из 8 000,00 €, осталось 4 400,00 €');
+    expect(text('goal-deadline')).toBe(
+      'Срок 1 июня 2028. С таким темпом соберёте около ноября 2027.',
+    );
+    expect(text('goal-basis')).toBe(
+      'Темп посчитан с августа по ноябрь. Прогноз верен, если копить так же.',
+    );
+    const all = w!.text();
+    expect(all.indexOf('Успеваете')).toBeLessThan(all.indexOf('Собрано'));
+  });
+
+  it('draws a year of its accounts under the line of the goal, and reads any month', async () => {
+    await open(steady);
+    const stage = w!.get('[data-slot="relief-stage"]');
+    expect(stage.get('.relief-level-label').text().replace(/\s/g, ' ')).toBe('Цель € 8 000');
+    // The scale ends above the goal: 8 000 with its clearance is under 9 000.
+    expect(stage.text().replace(/\s/g, ' ')).toContain('€ 9 000');
+    const top = (selector: string) =>
+      parseFloat((stage.get(selector).element as HTMLElement).style.top);
+    expect(top('.relief-level')).toBeGreaterThan(top('.relief-line'));
+    expect(top('.relief-level')).toBeLessThan(top('.relief-zero'));
+
+    expect(text('goal-relief-reading')).toContain('Декабрь 2026');
+    expect(text('goal-relief-reading')).toContain('В начале месяца было 3 600,00 €');
+    await w!.get('[data-testid="month-prev"]').trigger('click');
+    expect(text('goal-relief-reading')).toContain('Ноябрь 2026');
+    expect(text('goal-relief-reading')).toContain('На счетах цели 3 600,00 €, осталось 4 400,00 €');
+    expect(text('goal-relief-change')).toContain('400');
+    for (let i = 0; i < 5; i++) await w!.get('[data-testid="month-prev"]').trigger('click');
+    expect(text('goal-relief-reading')).toContain('Июнь 2026');
+    expect(text('goal-relief-reading')).toContain('Остатков ещё не было');
+    expect(w!.find('[data-testid="goal-relief-change"]').exists()).toBe(false);
+  });
+
+  it('raises the months over the line once there is more than the goal', async () => {
+    await open(STATES.reached!);
+    const stage = w!.get('[data-slot="relief-stage"]');
+    expect(text('goal-verdict')).toContain('Цель достигнута, сверху 2 100,00 €');
+    expect(stage.text().replace(/\s/g, ' ')).toContain('€ 4 000');
+  });
+
+  it('asks for a date where there is none, and offers no verdict', async () => {
+    await open(steady, { targetDate: null });
+    expect(text('goal-verdict')).toContain('С таким темпом соберёте около ноября 2027');
+    expect(w!.get('[data-testid="goal-set-date"]').attributes('href')).toBe(`/goals/${GOAL}/edit`);
+    expect(w!.text()).not.toContain('Успеваете');
+  });
+
+  it('says the history did not come instead of judging without it', async () => {
+    await open(steady, { journals: false });
+    expect(text('goal-verdict')).toContain('История остатков не загрузилась');
+    expect(w!.text()).not.toContain('Пока рано судить');
+    expect(w!.find('[data-slot="relief-stage"]').exists()).toBe(false);
+    expect(text('goal-funded')).toContain('3 600');
+  });
+
+  it('says an account has no balance yet instead of showing a zero', async () => {
+    await open(STATES['one account without a balance']!);
+    expect(w!.get('ul').text()).toContain('Остаток не указан');
+    expect(text('goal-verdict')).toBe('Не можем посчитать, успеваете ли');
+  });
+});
+
+/** A thousand times as much: an amount has to be long to be told from any other digits on a page. */
+const thousands = (told: Told): Told => {
+  const more = (amount: string | null) => (amount === null ? null : `${amount}000`);
+  return {
+    ...told,
+    target: `${told.target ?? '8000'}000`,
+    euro: told.euro.map(more),
+    dollar: told.dollar.map(more),
+  };
+};
+
+describe.each(['ru', 'en'] as const)('a goal while amounts are hidden (%s)', (locale) => {
+  it.each([`/goals/${GOAL}`, '/goals'])('%s is one page in every state', async (at) => {
+    const read = async (told: Told) => {
+      await open(thousands(told), { at, locale });
+      const seen = {
+        screen: screen(),
+        found: leaks(document, ['3600000', '4400000', '8000000', '2600000', '250736']),
+      };
+      const words = w!.find('[data-testid="goal-verdict"]').exists();
+      close();
+      return { ...seen, words };
+    };
+    /* Shown, every state is a page of its own, or the comparison below would prove nothing. */
+    const shown = new Map<string, string>();
+    for (const [name, told] of Object.entries(STATES)) {
+      const seen = await read(told);
+      shown.set(name, seen.screen);
+      if (told === steady) expect(seen.found).not.toEqual([]);
+    }
+    expect(new Set(shown.values()).size).toBe(Object.keys(STATES).length);
+
+    amountsSwitch(true);
+    const hidden = await read(steady);
+    expect(hidden.found).toEqual([]);
+    expect(hidden.words).toBe(false);
+    expect(hidden.screen).toContain('••••');
+    for (const [name, told] of Object.entries(STATES))
+      expect((await read(told)).screen, name).toBe(hidden.screen);
+  });
+
+  it('keeps the date its owner set, and says no month of a forecast', async () => {
+    amountsSwitch(true);
+    await open(steady, { locale });
+    expect(text('goal-deadline')).toBe(
+      locale === 'ru' ? 'Срок 1 июня 2028' : 'Wanted by Jun 1, 2028',
+    );
+    expect(w!.text()).not.toContain('2027');
+    expect(w!.find('.relief-level').exists()).toBe(false);
+  });
+});

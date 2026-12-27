@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * One goal in full: how far it has got, when it lands at the pace it is
- * actually being funded at, and — the part that only exists here — which
- * accounts are doing the funding.
+ * One goal in full: whether it is on time and what it takes, then how much
+ * there is, the year it was put aside in under the line it has to reach, and
+ * the accounts it is kept on.
  *
  * Linking is done from this side rather than from the account's screen because
  * the question a person is answering is "what pays for this", not "what is this
@@ -30,18 +30,18 @@ import {
   Button,
   RowGroup,
   Skeleton,
+  amountsHidden,
   revealFirst,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { useGoalProgress } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
-import GoalCard from './GoalCard.vue';
+import GoalSummary from './GoalSummary.vue';
 import LinkAccountSheet from './LinkAccountSheet.vue';
 
 const route = useRoute();
@@ -51,7 +51,6 @@ const { toast } = useToast();
 const currencies = useCurrencies();
 const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale;
 const amountLocale = computed(() => locale.value as AmountLocale);
-const uiLocale = computed(() => locale.value as DateLocale);
 
 const id = computed(() => String(route.params.id));
 const { goals } = useGoals();
@@ -146,7 +145,7 @@ async function deleteGoal() {
     </p>
 
     <template v-else-if="goal">
-      <GoalCard
+      <GoalSummary
         :goal="goal"
         :progress="progress"
         :linked="linked"
@@ -159,14 +158,6 @@ async function deleteGoal() {
         :pending="ratesRetrying"
         @retry="retryRates"
       />
-
-      <p
-        v-if="goal.targetDate"
-        class="text-muted-foreground px-1 text-sm"
-        data-testid="goal-target-date"
-      >
-        {{ t('goals.wantedBy', { date: formatDay(goal.targetDate, uiLocale) }) }}
-      </p>
 
       <section class="flex flex-col gap-2">
         <h2 class="px-1 text-sm font-medium">
@@ -197,7 +188,13 @@ async function deleteGoal() {
                 <span class="text-muted-foreground text-xs">{{ a.bank }}</span>
               </div>
               <div class="flex shrink-0 items-center gap-2">
+                <span
+                  v-if="a.balance === null && !amountsHidden()"
+                  class="text-muted-foreground text-sm"
+                  >{{ t('goals.relief.noBalance') }}</span
+                >
                 <AmountLockup
+                  v-else
                   :amount="a.balance ?? '0'"
                   :code="a.currency"
                   :scale="scaleOf(a.currency)"

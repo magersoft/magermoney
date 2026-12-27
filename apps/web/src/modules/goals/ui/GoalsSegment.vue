@@ -9,6 +9,9 @@
  * A failed request answers with no rows exactly as an empty account does, so
  * the error state comes first: "no goals yet" would be a lie about the plan
  * rather than about the request.
+ *
+ * The nearest deadline stands first, goals without one last. The order says
+ * nothing of the amounts, so it is the same while they are hidden.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -36,7 +39,14 @@ const {
   retrying: progressRetrying,
 } = useReadRegion({ keys: () => [ACCOUNTS_KEY, ratesKey(), CURRENCIES_KEY] });
 
-const active = computed(() => goals.value.filter((g) => g.archivedAt === null));
+const active = computed(() =>
+  goals.value
+    .filter((g) => g.archivedAt === null)
+    .sort(
+      (a, b) =>
+        (a.targetDate ?? '9999').localeCompare(b.targetDate ?? '9999') || a.sortOrder - b.sortOrder,
+    ),
+);
 const isEmpty = computed(() => state.value === 'ready' && active.value.length === 0);
 
 /**
