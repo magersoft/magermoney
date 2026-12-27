@@ -2,29 +2,32 @@
  * Text ↔ decimal string for amount fields. No `Number` anywhere: the value the
  * field emits is the exact string the domain's `Money.parse` accepts (ADR 0001).
  */
-const SPACES = /[\s\u00a0\u202f]/g;
-
 export function parseAmountInput(
   raw: string,
   scale: number,
   allowNegative: boolean,
+  locale: 'ru' | 'en' = 'ru',
 ): string | null {
-  const s = raw.replace(SPACES, '').replace(',', '.');
-  if (s === '' || s === '-') return '';
-  const m = /^(-)?(\d*)(?:\.(\d*))?$/.exec(s);
-  if (!m) return null;
-  const [, sign, intRaw, fracRaw] = m;
-  const int = intRaw ?? '';
-  const hasDot = fracRaw !== undefined;
-  const frac = (fracRaw ?? '').slice(0, scale);
-  // A leading dot/comma ('.5', ',5') means "0.5" — but a bare dot with no
-  // digits anywhere ('.') is junk, not zero.
-  if (int === '' && (!hasDot || fracRaw === '')) return null;
-  if (sign && !allowNegative) return null;
-  if (/[1-9]/.test(fracRaw?.slice(scale) ?? '')) return null;
-  const normalisedInt = int === '' ? '0' : int.replace(/^0+(?=\d)/, '');
-  const value = frac.length > 0 ? `${normalisedInt}.${frac}` : normalisedInt;
-  return sign ? `-${value}` : value;
+  const text = raw.trim().replace(/^−/, '-');
+  if (text === '') return '';
+  const negative = text.startsWith('-');
+  if (negative && !allowNegative) return null;
+  let digits = text.replace(/^[+-]/, '');
+
+  // One separator followed by three digits could also be a thousands group.
+  // Never pick an interpretation based on the currency's scale.
+  if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(digits)) return null;
+  if (locale === 'en' && /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(digits)) {
+    digits = digits.replaceAll(',', '');
+  } else if (/^[1-9]\d{0,2}([ \u00a0\u202f]\d{3})+([.,]\d*)?$/.test(digits)) {
+    digits = digits.replace(/[ \u00a0\u202f]/g, '');
+  }
+  const match = /^(\d*)(?:[.,](\d*))?$/.exec(digits);
+  if (!match) return null;
+  const [, whole = '', fraction = ''] = match;
+  if ((!whole && !fraction) || fraction.length > scale) return null;
+  const integer = whole.replace(/^0+(?=\d)/, '') || '0';
+  return `${negative ? '-' : ''}${integer}${fraction ? `.${fraction}` : ''}`;
 }
 
 /** Grouped digits with the locale's separators; the fraction is kept as typed, never rounded. */

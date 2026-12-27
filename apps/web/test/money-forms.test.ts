@@ -101,6 +101,10 @@ describe.each([
     await input.setValue('12,3400');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
+    expect(writes).toHaveLength(0);
+    await input.setValue('12,34');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
     expect(writes[0]?.body).toMatchObject({ currency: 'USD', [key]: '12.34' });
     wrapper.unmount();
   });
