@@ -78,6 +78,21 @@ const unlock = async (pin: string) => {
   return answer.isOk();
 };
 
+/** The device stops answering. `release` lets every answer out at once, late. */
+function hang() {
+  const answers: (() => void)[] = [];
+  const { get, update } = device;
+  device.get = (owner) =>
+    new Promise((resolve, reject) => answers.push(() => void get(owner).then(resolve, reject)));
+  return {
+    release: async () => {
+      Object.assign(device, { get, update });
+      answers.forEach((answer) => answer());
+      await settle();
+    },
+  };
+}
+
 /** The state and the PIN module read one device, and a test may break it for both. */
 const tab = () => store.tab(OWNER);
 
@@ -133,10 +148,34 @@ afterEach(() => {
 describe('turning the PIN on', () => {
   it('says what the lock does not do before anything is typed', async () => {
     await open();
+    const form = document.querySelector('form')!;
+    const { lead, noCipher, forgot, reach, anyone, separate, when, more } = copy.about;
     const text = page();
-    for (const line of [copy.about.limits, copy.about.forgot, copy.about.separate, copy.enableNote])
+    for (const line of [lead, noCipher, forgot, more]) {
       expect(text).toContain(line);
-    expect(text.indexOf(copy.about.limits)).toBeLessThan(text.indexOf(copy.newPin));
+      expect(text.indexOf(line)).toBeLessThan(text.indexOf(copy.newPin));
+    }
+    expect(form.textContent).toContain(copy.enableNote);
+    // The rest is one press away, on a control the keyboard and a reader know.
+    const rest = document.querySelector('details')!;
+    expect(rest.open).toBe(false);
+    expect(rest.querySelector('summary')!.textContent!.trim()).toBe(more);
+    for (const line of [when, reach, anyone, separate]) expect(rest.textContent).toContain(line);
+    expect(rest.compareDocumentPosition(form)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('gives the focus back to the PIN when a check is called off, and a late answer sets no PIN', async () => {
+    await open();
+    await type(0, PIN);
+    await type(1, PIN);
+    const { release } = hang();
+    await press('lock-enable');
+    $('lock-cancel')!.focus();
+    await press('lock-cancel');
+    expect(document.activeElement).toBe(fields()[0]);
+    await release();
+    expect(record()?.binding ?? null).toBeNull();
+    expect(privacy.closed.value).toBe(false);
   });
 
   it('closes the screen, asks for the new PIN, and says it is on afterwards', async () => {
@@ -253,6 +292,64 @@ describe('changing the PIN', () => {
     expect(await unlock(NEXT)).toBe(true);
   });
 
+  it('warns that every tab will ask for the new PIN, beside the button that does it', async () => {
+    await open({ pin: true });
+    await openRow('change');
+    const note = document.getElementById($('lock-change')!.getAttribute('aria-describedby')!);
+    expect(note!.textContent!.trim()).toBe(copy.changeNote);
+  });
+
+  it.each([
+    ['PIN', false],
+    ['device', true],
+  ])('gives the focus back when a check by %s is called off', async (_, withKey) => {
+    await open({ pin: true, withKey });
+    await openRow('change');
+    if (withKey) {
+      key.assertPasskey.mockReturnValue(new Promise(() => undefined));
+      await press('change-by');
+      await type(0, NEXT);
+      await type(1, NEXT);
+    } else {
+      await type(0, PIN);
+      await type(1, NEXT);
+      await type(2, NEXT);
+      hang();
+    }
+    await press('lock-change');
+    $('lock-cancel')!.focus();
+    await press('lock-cancel');
+    expect(document.activeElement).toBe(fields()[0]);
+    // The PIN that opens the screen does not wait in the page for the next try.
+    if (!withKey) expect(fields().map((f) => f.value)).toEqual(['', NEXT, NEXT]);
+  });
+
+  it('changes nothing for a person who left the form while the check went on', async () => {
+    await open({ pin: true });
+    await openRow('change');
+    await type(0, PIN);
+    await type(1, NEXT);
+    await type(2, NEXT);
+    const { release } = hang();
+    await press('lock-change');
+    await openRow('change');
+    expect($('lock-change')).toBeNull();
+    await release();
+    expect(privacy.closed.value).toBe(false);
+    expect(record()!.revision).toBe(1);
+    await privacy.lockNow();
+    expect(await unlock(PIN)).toBe(true);
+  });
+
+  it('forgets the current PIN once another way to confirm is chosen', async () => {
+    await open({ pin: true, withKey: true });
+    await openRow('change');
+    await type(0, PIN);
+    await press('change-by');
+    await press('change-by');
+    expect(fields()[0]!.value).toBe('');
+  });
+
   it('blames nobody for a check that did not end', async () => {
     key.assertPasskey.mockRejectedValue(new ProviderError('cancelled'));
     await open({ pin: true, withKey: true });
@@ -298,6 +395,8 @@ describe('the check of the device', () => {
   it('is replaced, and is taken away with the PIN', async () => {
     await open({ pin: true, withKey: true });
     await openRow('device');
+    // The system may have dropped the key, and a browser cannot tell that from a refusal.
+    expect(page()).toContain(copy.device.replaceNote);
     await press('key-replace');
     expect(document.activeElement).toBe(fields()[0]);
     const other = { ...passkey, id: 'BBBB' };

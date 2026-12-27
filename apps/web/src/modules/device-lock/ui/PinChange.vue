@@ -72,6 +72,14 @@ async function change() {
   } else if (wrong.value) fields.current.value?.focus();
 }
 
+/** The button goes with the wait it ended. The PIN that opens the screen is asked for again. */
+function cancel() {
+  stop();
+  tried.value = false;
+  current.value = '';
+  fields[by.value === 'pin' ? 'current' : 'pin'].value?.focus();
+}
+
 function confirmBy(next: 'pin' | 'device') {
   chosen.value = next;
   current.value = '';
@@ -132,7 +140,7 @@ function confirmBy(next: 'pin' | 'device') {
     <p v-if="problem" role="alert" class="text-sm leading-relaxed text-destructive">
       {{ t(`lockSettings.problem.${problem}`) }}
     </p>
-    <CheckProgress v-if="busy" :slow="slow" @cancel="stop" />
+    <CheckProgress v-if="busy" :slow="slow" @cancel="cancel" />
     <div class="space-y-2">
       <p id="pin-change-note" class="text-sm leading-relaxed text-pretty text-muted-foreground">
         {{ t('lockSettings.changeNote') }}

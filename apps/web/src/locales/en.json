@@ -35,7 +35,7 @@
       "face": "Open with Face ID or fingerprint",
       "touch": "Open with Touch ID",
       "hello": "Open with Windows Hello",
-      "other": "Open without the PIN"
+      "other": "Open with the device’s own check"
     },
     "enterPin": "Enter your PIN",
     "orEnterPin": "Or enter your PIN",
@@ -1633,7 +1633,7 @@
       "face": "Face ID or fingerprint",
       "touch": "Touch ID",
       "hello": "Windows Hello",
-      "other": "Opening without the PIN"
+      "other": "The device’s own check"
     }
   },
   "lockSettings": {
@@ -1646,10 +1646,14 @@
       "unknown": "Couldn’t check"
     },
     "about": {
-      "lead": "A PIN closes the screen to someone who picks up your unlocked phone or sits down at your open computer.",
+      "lead": "A PIN hides the screen from other people if your phone or computer is left on without you.",
+      "noCipher": "It doesn’t encrypt the data on the device.",
+      "forgot": "To remove a forgotten PIN, sign in to your account again.",
+      "more": "What else to know",
       "when": "The screen closes if you leave the app for more than a minute, or don’t touch anything for five.",
       "limits": "The PIN doesn’t encrypt the data on this device and won’t help if the device itself is broken into. Amounts can still show in screenshots and in the app switcher.",
-      "forgot": "If you forget the PIN, sign in to your account again and it is removed. Anyone else who can sign in to your account on this device can do the same.",
+      "reach": "The PIN won’t help if the device itself is broken into. Amounts can still show in screenshots and in the app switcher.",
+      "anyone": "Anyone else who signs in to your account on this device can remove the PIN too.",
       "separate": "Every browser and the installed app have a lock of their own. Don’t clear the app’s data: entries not sent yet would go with the lock."
     },
     "newPin": "New PIN",
@@ -1671,14 +1675,15 @@
     },
     "changeByPin": "Confirm with the current PIN",
     "deviceWillAsk": "The device will ask you to confirm it’s you.",
-    "lockNow": "Close the screen now",
-    "lockNowNote": "Closes it in every open tab.",
+    "lockNow": "Lock now",
+    "lockNowNote": "Locks every open tab.",
     "device": {
       "on": "On",
       "off": "Off",
       "about": "One touch will open the screen. The PIN stays as a fallback.",
       "none": "This device isn’t offering its own check, so only the PIN opens the screen.",
       "notLoaded": "This setting did not load.",
+      "replaceNote": "If this no longer opens the screen, the key may have been deleted from the device’s passwords. Replace it then.",
       "replace": "Replace",
       "remove": "Remove",
       "removeNote": "Only the PIN will open the screen. The key itself stays among the device’s passwords, and you can delete it there.",
@@ -1691,7 +1696,7 @@
       "failed": "The check didn’t finish, so nothing changed. Start again with your PIN."
     },
     "off": "Turn off the lock",
-    "offNote": "This removes the PIN and opening without it. The screen will be open to anyone holding this device.",
+    "offNote": "The PIN and opening with your face or fingerprint stop working. The screen will be open to anyone holding this device.",
     "done": {
       "enabled": "The PIN is on. The screen closes by itself when you step away.",
       "changed": "The PIN is changed.",

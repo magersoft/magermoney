@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
+import { client, createTrackedLocalUser } from './support/demo-user';
 import { closed, lockScreen, PIN, setPin } from './support/device-lock';
 
 /**
@@ -91,6 +92,7 @@ for (const locale of ['ru', 'en'])
 test('"Forgot PIN" warns before it leaves, and can be given up on both sides', async ({
   page,
   person,
+  environment,
 }) => {
   await page.goto('/sign-in');
   await person.openSession(page);
@@ -110,7 +112,16 @@ test('"Forgot PIN" warns before it leaves, and can be given up on both sides', a
   await press(page, page.getByTestId('reset-start'));
   await page.waitForURL((url) => url.pathname === '/sign-in');
   expect(new URL(page.url()).searchParams.has('reset')).toBe(true);
+  // Also from the page that waits for a letter: the way to ask for another one comes back.
+  await page.locator('#email').fill(person.email);
+  // Auth sends one letter a second to a person, and the session of this test took one.
+  await expect(async () => {
+    await page.locator('form button[type="submit"]').click({ timeout: 1000 });
+    await expect(page.locator('#email')).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+  await letterTo(environment.auth, person.email);
   await press(page, page.getByTestId('keep-pin'));
+  await expect(page.locator('#email')).toBeVisible();
   await expect(page.getByTestId('pin-kept')).toBeVisible();
   const query = new URL(page.url()).searchParams;
   expect([query.has('reset'), query.get('redirect')]).toEqual([false, '/plan']);
@@ -189,6 +200,39 @@ test('an ordinary sign-in takes the forgotten PIN off, sends what waited, and as
   await expect(lockScreen(page)).toHaveCount(0);
 });
 
+test('someone else who signs in after "Forgot PIN" starts on their own Home', async ({
+  page,
+  person,
+  environment,
+  followMagicLink,
+}) => {
+  const account = await person.createAccount('Not theirs');
+  const { user: other, cleanup } = await createTrackedLocalUser(
+    client('E2E_SUPABASE_SERVICE_ROLE_KEY'),
+    process.env.E2E_EMAIL_PREFIX ?? 'task-121-',
+  );
+  try {
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto(`/accounts/${account.id}`);
+    await expect(page.getByTestId('account-card')).toBeVisible();
+    await setPin(page);
+    await closed(page);
+    await page.getByTestId('lock-forgot').click();
+    await page.getByTestId('reset-start').click();
+    await page.waitForURL((url) => url.pathname === '/sign-in');
+    await page.locator('#email').fill(other.email);
+    await page.locator('form button[type="submit"]').click();
+    await expect(page.locator('#email')).toHaveCount(0);
+    await followMagicLink(await letterTo(environment.auth, other.email));
+    await page.waitForURL((url) => url.pathname !== '/auth/callback');
+    expect(new URL(page.url()).pathname).toBe('/');
+    await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
+  } finally {
+    await cleanup();
+  }
+});
+
 /** What does not fit, or is smaller than a finger. Empty is right. */
 const faults = (page: Page) =>
   page.evaluate(() => {
@@ -200,13 +244,13 @@ const faults = (page: Page) =>
     const root = document.querySelector('[data-slot="lock-screen"]') ?? document.documentElement;
     if (root.scrollWidth > root.clientWidth) found.push('scrolls sideways');
     const scope = document.querySelector('[data-slot="lock-screen"] main, main')!;
-    for (const el of scope.querySelectorAll('button, a, input, h1, h2, p, label')) {
+    for (const el of scope.querySelectorAll('button, a, input, summary, h1, h2, p, label')) {
       const box = el.getBoundingClientRect();
       if (!box.width || el.closest('.sr-only')) continue;
       const name = el.getAttribute('data-testid') ?? el.tagName;
       if (box.left < -0.5 || box.right > innerWidth + 0.5) found.push(`${name} leaves the page`);
       if (el.matches('button') && el.scrollWidth > el.clientWidth + 1) found.push(`${name} is cut`);
-      if (el.matches('button, a, input') && box.height < 43.5)
+      if (el.matches('button, a, input, summary') && box.height < 43.5)
         found.push(`${name} is ${box.height} high`);
     }
     return found;
@@ -236,6 +280,7 @@ for (const locale of ['ru', 'en'])
     await page.goto('/settings/lock');
     await expect(page.getByTestId('pin-setup')).toBeVisible();
     await page.getByTestId('lock-enable').click();
+    await page.getByTestId('pin-more').locator('summary').click();
     await look('off, with its refusal');
     await setPin(page);
     await closed(page);
@@ -258,3 +303,77 @@ for (const locale of ['ru', 'en'])
     expect(looked).toBe(36);
     expect(wrong).toEqual([]);
   });
+
+/** How much of it a person sees, from 0 to 1: under the bar, over the tabs, inside the window. */
+const inSight = (page: Page, target: Locator) =>
+  target.evaluate((el) => {
+    const { top, bottom, height } = el.getBoundingClientRect();
+    const bar = document.querySelector('header')!.getBoundingClientRect().bottom;
+    const tabs = [...document.querySelectorAll('nav')]
+      .map((nav) => nav.getBoundingClientRect())
+      .filter((box) => box.height && box.top > innerHeight / 2);
+    const end = Math.min(innerHeight, ...tabs.map((box) => box.top));
+    return (
+      Math.round((100 * Math.max(0, Math.min(bottom, end) - Math.max(top, bar))) / height) / 100
+    );
+  });
+
+for (const [width, height] of [
+  [390, 664],
+  [320, 568],
+])
+  test(`what came of a change is in sight on a phone of ${width}×${height}`, async ({
+    page,
+    person,
+  }) => {
+    await page.setViewportSize({ width: width!, height: height! });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/settings/lock');
+    await fields(page).first().fill(PIN);
+    await fields(page).nth(1).fill(PIN);
+    await page.getByTestId('lock-enable').click();
+    await open(page, PIN);
+    await expect(notice(page)).toBeFocused();
+    await expect.poll(() => inSight(page, notice(page))).toBe(1);
+
+    await row(page, 'change').click();
+    for (const [at, digits] of [PIN, NEXT, NEXT].entries()) await fields(page).nth(at).fill(digits);
+    await page.getByTestId('lock-change').click();
+    await open(page, NEXT);
+    await expect(notice(page)).toBeFocused();
+    await expect.poll(() => inSight(page, notice(page))).toBe(1);
+
+    await row(page, 'off').click();
+    await fields(page).first().fill(NEXT);
+    await page.getByTestId('lock-confirm').click();
+    await expect(notice(page)).toBeFocused();
+    await expect.poll(() => inSight(page, notice(page))).toBe(1);
+  });
+
+test('the fields for a PIN stand on the first screen of a phone', async ({ page, person }) => {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/settings/lock');
+  await expect(fields(page)).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 664 });
+  for (const field of [0, 1]) expect(await inSight(page, fields(page).nth(field))).toBe(1);
+  // The smallest one has room for the first.
+  await page.setViewportSize({ width: 320, height: 568 });
+  expect(await inSight(page, fields(page).first())).toBe(1);
+});
+
+test('the rest about the PIN opens from the keyboard, before the fields', async ({
+  page,
+  person,
+}) => {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/settings/lock');
+  const rest = page.getByTestId('pin-more');
+  await expect(rest.getByRole('listitem').first()).toBeHidden();
+  await press(page, rest.locator('summary'));
+  await expect(rest.getByRole('listitem')).toHaveCount(4);
+  await expect(rest.getByRole('listitem').last()).toBeVisible();
+  await tabTo(page, fields(page).first());
+});

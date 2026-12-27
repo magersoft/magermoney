@@ -7,6 +7,7 @@
  */
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { ChevronDown } from '@lucide/vue';
 import { Button } from '@magermoney/ui';
 import { usePrivacy } from '@/shared/privacy';
 import CheckProgress from '@/shared/privacy/CheckProgress.vue';
@@ -41,20 +42,36 @@ async function enable() {
   pin.value = repeat.value = '';
   emit('done');
 }
+/** The button goes with the wait it ended, and the focus must not go with it. */
+function cancel() {
+  stop();
+  first.value?.focus();
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-6" data-testid="pin-setup">
-    <div class="space-y-3">
-      <p class="text-pretty">
-        {{ t('lockSettings.about.lead') }}
-      </p>
-      <ul class="space-y-2 text-sm leading-relaxed text-pretty text-muted-foreground">
-        <li>{{ t('lockSettings.about.when') }}</li>
-        <li>{{ t('lockSettings.about.limits') }}</li>
-        <li>{{ t('lockSettings.about.forgot') }}</li>
-        <li>{{ t('lockSettings.about.separate') }}</li>
-      </ul>
+    <div class="text-sm leading-relaxed text-pretty">
+      <p>{{ t('lockSettings.about.lead') }}</p>
+      <p>{{ t('lockSettings.about.noCipher') }}</p>
+      <p>{{ t('lockSettings.about.forgot') }}</p>
+      <details class="group mt-1 text-muted-foreground" data-testid="pin-more">
+        <summary
+          class="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-lg font-medium text-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+        >
+          {{ t('lockSettings.about.more') }}
+          <ChevronDown
+            aria-hidden="true"
+            class="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180"
+          />
+        </summary>
+        <ul class="space-y-2 pb-2">
+          <li>{{ t('lockSettings.about.when') }}</li>
+          <li>{{ t('lockSettings.about.reach') }}</li>
+          <li>{{ t('lockSettings.about.anyone') }}</li>
+          <li>{{ t('lockSettings.about.separate') }}</li>
+        </ul>
+      </details>
     </div>
 
     <p v-if="!supported" role="alert" data-testid="pin-setup-unsupported">
@@ -81,7 +98,7 @@ async function enable() {
       <p v-if="problem" role="alert" class="text-sm leading-relaxed text-destructive">
         {{ t(`lockSettings.problem.${problem}`) }}
       </p>
-      <CheckProgress v-if="busy" :slow="slow" @cancel="stop" />
+      <CheckProgress v-if="busy" :slow="slow" @cancel="cancel" />
       <div class="space-y-2">
         <p id="pin-enable-note" class="text-sm leading-relaxed text-muted-foreground">
           {{ t('lockSettings.enableNote') }}

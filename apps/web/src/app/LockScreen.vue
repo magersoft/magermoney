@@ -38,12 +38,13 @@ const heading = useTemplateRef<HTMLElement>('heading');
 const retrying = ref(false);
 
 watch(
-  shut,
-  async (now) => {
+  [shut, failed],
+  async ([now], [before]) => {
     if (!now) return;
-    void load();
+    if (!before) void load();
     await nextTick();
-    // The screen the person was on is gone from under them. A field that took focus itself keeps it.
+    // What the person was on is gone from under them: the screen, or the PIN field once the
+    // lock cannot be read. A field that took focus itself keeps it.
     if (document.activeElement === document.body) heading.value?.focus({ preventScroll: true });
   },
   { immediate: true },

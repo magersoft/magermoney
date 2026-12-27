@@ -58,8 +58,15 @@ function finish(what: Done) {
   show(null);
   done.value = what;
 }
-/** The form that was in use is gone, and so is the screen the lock has closed. */
-const toNotice = () => nextTick(() => noticeText.value?.focus({ preventScroll: true }));
+/**
+ * The form that was in use is gone, and so is the screen the lock has closed.
+ * The page gets its old scroll back first, down where the button was; the news is at the top.
+ */
+const toNotice = () =>
+  nextTick(() => {
+    noticeText.value?.focus({ preventScroll: true });
+    noticeText.value?.scrollIntoView({ block: 'nearest' });
+  });
 onActivated(toNotice);
 watch(notice, (now) => void (now && toNotice()));
 
@@ -108,7 +115,7 @@ async function retry() {
       ref="noticeText"
       role="status"
       tabindex="-1"
-      class="flex items-start gap-3 rounded-xl bg-surface p-4 text-sm leading-relaxed shadow-card outline-none"
+      class="flex scroll-mt-24 scroll-mb-32 items-start gap-3 rounded-xl bg-surface p-4 text-sm leading-relaxed shadow-card outline-none"
       data-testid="lock-notice"
     >
       <component
@@ -197,6 +204,12 @@ async function retry() {
                 class="mb-3 max-w-prose text-sm leading-relaxed text-muted-foreground"
               >
                 {{ t('lockSettings.device.none') }}
+              </p>
+              <p
+                v-else-if="keyStep === 'menu'"
+                class="mb-3 max-w-prose text-sm leading-relaxed text-muted-foreground"
+              >
+                {{ t('lockSettings.device.replaceNote') }}
               </p>
               <div v-if="keyStep === 'menu'" class="flex flex-wrap gap-3">
                 <Button

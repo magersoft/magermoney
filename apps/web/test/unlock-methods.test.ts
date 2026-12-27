@@ -347,6 +347,29 @@ describe('a lock that cannot be read', () => {
   });
 });
 
+it('takes the focus to the news when the field goes with a lock found damaged', async () => {
+  await open();
+  const whole = store.rows.get(OWNER);
+  lock.unlock.mockImplementation(async () => {
+    store.rows.set(OWNER, { version: 1, owner: OWNER, binding: 'broken' });
+    await privacy.resume();
+    return err('unavailable');
+  });
+  pin()!.focus();
+  await type('135790');
+  expect(pin()).toBeNull();
+  const heading = () => document.querySelector('h1');
+  expect(heading()!.textContent).toContain(ru.privacyUnavailable.title);
+  expect(document.activeElement).toBe(heading());
+
+  // And back: the button that read it again goes too.
+  store.rows.set(OWNER, whole);
+  $('lock-retry')!.focus();
+  await press('lock-retry');
+  expect($('lock-retry')).toBeNull();
+  expect(document.activeElement).not.toBe(document.body);
+});
+
 describe('a forgotten PIN', () => {
   const dialog = () => document.querySelector('[role="alertdialog"]');
 
@@ -393,6 +416,24 @@ describe('a forgotten PIN', () => {
     await settle();
     await press('lock-forgot');
     expect(dialog()!.textContent).not.toContain(ru.pinReset.stale);
+  });
+
+  it('does not take the answer of the first try for the answer of the second', async () => {
+    const late: ((answer: Result<void, PinResetError>) => void)[] = [];
+    reset.start.mockImplementation(() => new Promise((resolve) => late.push(resolve)));
+    await open();
+    await press('lock-forgot');
+    await press('reset-start');
+    await press('reset-stay');
+    await press('lock-forgot');
+    await press('reset-start');
+    late[0]!(err('stale'));
+    await settle();
+    expect(dialog()!.textContent).toContain(ru.pinReset.starting);
+    expect(dialog()!.textContent).not.toContain(ru.pinReset.stale);
+    late[1]!(err('offline'));
+    await settle();
+    expect(dialog()!.textContent).toContain(ru.pinReset.offline);
   });
 
   it('says so when it is too late to stay', async () => {
