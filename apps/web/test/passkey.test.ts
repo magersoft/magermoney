@@ -471,3 +471,120 @@ it('rejects a key change without a new revision on the final read', async () => 
   expect(privacy.failed.value).toBe(true);
   expect(privacy.covered.value).toBe(true);
 });
+
+// A focus event calls resume synchronously. Hold its IndexedDB read until after
+// the credential response so the race doesn't depend on machine speed.
+function holdRead(storage: PrivacyStorage) {
+  const started = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const get = storage.get;
+  vi.spyOn(storage, 'get').mockImplementationOnce(async (owner) => {
+    started.resolve();
+    await gate.promise;
+    return get(owner);
+  });
+  return { started: started.promise, release: () => gate.resolve() };
+}
+
+it.each(['passkey', 'PIN'] as const)(
+  'starts %s on first tap and waits for focus before writing',
+  async (method) => {
+    const { privacy, passkeys, pin, enroll, storage, get } = await setup();
+    await enroll();
+    get.mockClear();
+    const hold = holdRead(storage);
+    const write = vi.spyOn(storage, 'update');
+    const focus = privacy.resume();
+    const opening = method === 'PIN' ? pin.unlock(code) : passkeys.unlock();
+    if (method === 'passkey') expect(get).toHaveBeenCalledTimes(1);
+    await hold.started;
+    expect(privacy.covered.value).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+    hold.release();
+    await focus;
+    expect(await opening).toEqual(ok(undefined));
+    expect(privacy.covered.value).toBe(false);
+  },
+);
+
+it.each(['create', 'get'] as const)(
+  'keeps the result when focus returns during %s',
+  async (method) => {
+    const { privacy, passkeys, prepare, enroll, create, get, storage } = await setup();
+    if (method === 'get') await enroll();
+    const start = method === 'get' ? passkeys.unlock : await prepare();
+    const hold = holdRead(storage);
+    const realCreate = create.getMockImplementation()!;
+    const realGet = get.getMockImplementation()!;
+    create.mockImplementationOnce((options) => {
+      void privacy.resume();
+      return realCreate(options);
+    });
+    get.mockImplementationOnce((options) => {
+      void privacy.resume();
+      return realGet(options);
+    });
+    const pending = start();
+    await hold.started;
+    const write = vi.spyOn(storage, 'update');
+    const result = await Promise.race([
+      pending,
+      new Promise<undefined>((resolve) => setTimeout(resolve, 20)),
+    ]);
+    expect(write).not.toHaveBeenCalled();
+    expect(privacy.covered.value).toBe(true);
+    hold.release();
+    if (method === 'get') expect(result).toBeUndefined();
+    expect((await pending).isOk()).toBe(true);
+  },
+);
+
+it.each(['PIN', 'passkey'] as const)(
+  'waits for the newest focus during the final %s read',
+  async (method) => {
+    const { privacy, pin, passkeys, enroll, storage } = await setup();
+    await enroll();
+    const update = storage.update;
+    let hold: ReturnType<typeof holdRead>;
+    const focused = Promise.withResolvers<void>();
+    vi.spyOn(storage, 'update').mockImplementationOnce(async (...args) => {
+      await update(...args);
+      const get = storage.get;
+      vi.spyOn(storage, 'get').mockImplementationOnce(async (owner) => {
+        const raw = await get(owner);
+        hold = holdRead(storage);
+        void privacy.resume();
+        await hold.started;
+        focused.resolve();
+        return raw;
+      });
+    });
+    const result = method === 'PIN' ? pin.unlock(code) : passkeys.unlock();
+    await focused.promise;
+    expect(privacy.covered.value).toBe(true);
+    hold!.release();
+    expect(await result).toEqual(ok(undefined));
+    expect(privacy.covered.value).toBe(false);
+  },
+);
+
+it.each(['same', 'new session', 'new revision'] as const)(
+  'rechecks focus that arrives as IndexedDB starts the write (%s)',
+  async (change) => {
+    const { privacy, passkeys, enroll, storage, read, tab, pin, record } = await setup();
+    await enroll();
+    expect(await pin.unlock(other)).toEqual(err('wrong'));
+    const peer = await tab();
+    const update = storage.update;
+    vi.spyOn(storage, 'update').mockImplementationOnce(async (owner, mutate) => {
+      if (change === 'new revision') await peer.privacy.lockNow();
+      if (change === 'new session') read.mockResolvedValueOnce({ ...session, sessionId: 'later' });
+      void privacy.resume();
+      await update(owner, mutate);
+    });
+    const result = await passkeys.unlock();
+    expect(result).toEqual(change === 'same' ? ok(undefined) : err('stale'));
+    expect(privacy.covered.value).toBe(change !== 'same');
+    expect(record().binding!.failures).toBe(change === 'same' ? 0 : 1);
+  },
+);

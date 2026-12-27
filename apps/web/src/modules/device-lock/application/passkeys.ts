@@ -1,5 +1,11 @@
 import { err, ok, type Result } from 'neverthrow';
-import type { Passkey, PinVerifier, Privacy, PrivacyStorage } from '@/shared/privacy';
+import {
+  StaleCredential as Stale,
+  type Passkey,
+  type PinVerifier,
+  type Privacy,
+  type PrivacyStorage,
+} from '@/shared/privacy';
 import {
   assertPasskey,
   available,
@@ -17,7 +23,6 @@ export type PasskeyResult<T = void> = Result<
 >;
 type Step<T = void> = () => Promise<PasskeyResult<T>>;
 
-class Stale extends Error {}
 function failure(error: unknown): PasskeyResult<never> {
   if (error instanceof Stale) return err('stale');
   if (error instanceof InvalidResponse) return err('rejected');
@@ -51,7 +56,7 @@ export function createPasskeys(
 ) {
   async function save(target: Target, update: { passkey: Passkey } | { pin: PinVerifier } | null) {
     if (!(await target.recheck())) throw new Stale();
-    await storage.update(target.owner, (raw) => {
+    await target.update(storage, (raw) => {
       const row = target.record(raw);
       if (!row?.binding || !target.fresh()) throw new Stale();
       const binding = { ...row.binding, ...update, failures: 0, retryAt: 0 };
@@ -98,7 +103,7 @@ export function createPasskeys(
         await assertPasskey(key);
         // Verify session continuity before consuming another tab's PIN cooldown.
         if (!(await target.recheck())) throw new Stale();
-        await storage.update(target.owner, (raw) => {
+        await target.update(storage, (raw) => {
           const row = target.record(raw);
           if (!row?.binding || !target.fresh()) throw new Stale();
           return { ...row, binding: { ...row.binding, failures: 0, retryAt: 0 } };

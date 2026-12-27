@@ -1,5 +1,5 @@
 import { err, ok, type Result } from 'neverthrow';
-import { privacyStorage, type Privacy } from '@/shared/privacy';
+import { privacyStorage, StaleCredential as Stale, type Privacy } from '@/shared/privacy';
 import { derive, newPin, supported } from '../infrastructure/web-crypto';
 
 export type PinError =
@@ -51,7 +51,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     try {
       const verifier = await newPin(pin);
       if (!(await target.recheck())) return err(privacy.failed.value ? 'unavailable' : 'stale');
-      await storage.update(owner, (raw) => {
+      await target.update(storage, (raw) => {
         const row = target.record(raw);
         if (!row || row.binding) throw new Stale();
         return {
@@ -78,7 +78,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     let { binding } = checked(target, await storage.get(owner));
     // Rebase an implausibly distant deadline once after a wall clock rollback.
     if (binding.retryAt - Date.now() > pause) {
-      await storage.update(owner, (raw) => {
+      await target.update(storage, (raw) => {
         const row = checked(target, raw);
         binding = { ...row.binding, retryAt: Math.min(row.binding.retryAt, Date.now() + pause) };
         return { ...row, binding };
@@ -115,7 +115,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       let result: PinResult = err('stale');
       // Crypto runs outside IndexedDB. Decide against the latest counter and
       // deadline inside the same transaction that records the outcome.
-      await storage.update(target.owner, (raw) => {
+      await target.update(storage, (raw) => {
         const row = checked(target, raw);
         const { binding } = row;
         const time = Date.now();
@@ -177,5 +177,3 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
 
   return { supported, enroll, remaining, unlock, change, disable, passkeys };
 }
-
-class Stale extends Error {}
