@@ -92,10 +92,26 @@ baseline and a new tab starts from the committed state.
 
 The same commit boundary applies to queue ownership. A successful `put` can
 still be rolled back. Only after the transaction completes may the tab treat
-a missing write as evidence that another window took it. If takeover aborts
-on startup, reread the cache without claiming any writes and leave the queue
-for the next turn. Rejecting restoration would tell TanStack to delete the
-entire cache, including the only copy of those writes.
+a missing write as evidence that another window took it.
+
+On startup retry a failed read once. If listing the other windows or claiming
+the queue failed, read without claiming any writes. The next queue turn checks
+again. An unknown set of open windows cannot establish that a holder closed.
+On devices without Web Locks a successful retry restores the queue directly.
+
+TanStack calls `removeClient` for a missing or falsy timestamp, an expired
+cache, a mismatched release, or an exception during restore or hydration.
+None of these warrants deleting the queue. The adapter catches restore
+failures and gives TanStack a no-op removal method. Only explicit sign-out
+deletes the snapshot. A change of owner filters out the previous owner's
+writes and cards (ADR 0011). For old or incompatible answers, `acrossReleases`
+keeps the queue and its bookkeeping and drops the answers and rollback
+snapshots (ADRs 0009 and 0013).
+
+If both reads fail, conversion fails or hydration throws, protect the disk
+from the empty or incomplete client. This window cannot persist new offline
+changes or apply an update until a successful restore or explicit sign-out.
+A stalled storage request and how to notify the person are tracked in TASK-142.
 
 On a queue check, a window retires obsolete actions for versions it previously
 committed or restored. Returning to the window triggers the same check even
