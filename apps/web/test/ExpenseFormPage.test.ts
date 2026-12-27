@@ -8,6 +8,7 @@ import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import { pickCurrency } from './fixtures/currency-picker.js';
+import { profile } from './fixtures/income-mount.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -75,6 +76,7 @@ async function mountForm(
 }
 
 const base = (path: string) => {
+  if (path === '/me') return json(profile);
   if (path === '/me/currencies')
     return json([
       {

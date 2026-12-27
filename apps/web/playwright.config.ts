@@ -63,6 +63,7 @@ export default defineConfig({
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
               '**/entity-forms.spec.ts',
+              '**/new-record-currency.spec.ts',
               '**/device-lock.spec.ts',
               '**/device-lock-return.spec.ts',
               '**/accounts-panes.spec.ts',

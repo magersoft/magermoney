@@ -123,10 +123,12 @@ watch(
   },
   { immediate: true },
 );
-const currencyPicked = useNewRecordCurrency(
-  () => editingId.value === null,
-  (code) => draft.put({ currency: code }),
-);
+useNewRecordCurrency({
+  taken: () =>
+    editingId.value !== null ||
+    (form.currency !== '' && (draft.touched('currency') || draft.touched('openingBalance'))),
+  put: (code) => draft.put({ currency: code }),
+});
 
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
 const currencyLocked = computed(
@@ -177,10 +179,6 @@ const colorLabels = computed(() =>
   Object.fromEntries(ACCOUNT_COLORWAYS.map((c) => [c, t(`accounts.colorway.${c}`)])),
 );
 
-function pickCurrency(code: string) {
-  form.currency = code;
-  currencyPicked();
-}
 const kinds = computed(() =>
   ACCOUNT_KINDS.map((k) => ({ value: k, label: t(ACCOUNT_KIND_KEYS[k]) })),
 );
@@ -403,7 +401,7 @@ async function submit() {
           :frequent="reportingCurrencies"
           :error="errors.currency"
           data-testid="form-currency"
-          @pick="pickCurrency"
+          @pick="form.currency = $event"
         />
       </FieldPair>
       <AppCurrencySelect
@@ -415,7 +413,7 @@ async function submit() {
         :disabled="currencyLocked"
         :error="errors.currency"
         data-testid="form-currency"
-        @pick="pickCurrency"
+        @pick="form.currency = $event"
       />
 
       <SwitchRow

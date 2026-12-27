@@ -226,8 +226,12 @@ function onOpen(value: boolean) {
         <span
           v-if="compact"
           data-testid="currency-value"
-          class="font-mono text-sm font-medium tracking-[0.06em] uppercase"
-          >{{ model }}</span
+          :class="
+            model
+              ? 'font-mono text-sm font-medium tracking-[0.06em] uppercase'
+              : 'text-muted-foreground text-sm'
+          "
+          >{{ model || props.placeholder }}</span
         >
 
         <span v-else class="flex min-w-0 flex-1 flex-col gap-0.5">

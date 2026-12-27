@@ -127,7 +127,7 @@ function del() {
           :label="t('expenses.form.currency')"
           :error="errors.currency"
           data-testid="expense-currency"
-          @pick="expense.pickCurrency"
+          @pick="form.currency = $event"
         />
       </FieldPair>
       <ExpenseFields :expense="expense" />
