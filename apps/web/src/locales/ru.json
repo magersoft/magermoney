@@ -680,7 +680,7 @@
   "accounts": {
     "title": "Счета",
     "detailTitle": "Счёт",
-    "total": "Всего денег",
+    "total": "На счетах",
     "rateDate": "Курсы на {date}",
     "unconvertible": "Без курса: {codes}. Эти счета не вошли в сумму.",
     "count": "{n} счёт | {n} счёта | {n} счетов",

@@ -49,11 +49,7 @@ export default defineConfig(({ command }) => {
         workbox: {
           // The two scripts the interface is written in, so text looks the same offline;
           // the rarer subsets are fetched if a name ever needs them.
-          globPatterns: [
-            '**/*.{js,css,html}',
-            '**/golos-text-{cyrillic,latin}-wght-*.woff2',
-            '**/ibm-plex-mono-*.woff2',
-          ],
+          globPatterns: ['**/*.{js,css,html}', '**/golos-ui-*.woff2', '**/ibm-plex-mono-*.woff2'],
           // Include the first visit among the clients an update waits for.
           clientsClaim: true,
           navigateFallback: '/index.html',

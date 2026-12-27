@@ -680,7 +680,7 @@
   "accounts": {
     "title": "Accounts",
     "detailTitle": "Account",
-    "total": "Total money",
+    "total": "On accounts",
     "rateDate": "Rates for {date}",
     "unconvertible": "No rate: {codes}. These accounts are left out of the total.",
     "count": "{n} account | {n} accounts",

@@ -36,7 +36,7 @@
    */
   --font-sans:
     'Golos Text Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-mono: 'IBM Plex Mono', 'Golos Text Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 
   /*
    * The scale carried over from the reference: 11 / 12 / 14 / 16 / 22 / 28 / 34
