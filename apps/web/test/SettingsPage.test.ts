@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
+import { config, flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createPinia, setActivePinia } from 'pinia';
 import { routerKey } from 'vue-router';
@@ -15,6 +15,8 @@ import SettingsPage from '../src/modules/profile/ui/SettingsPage.vue';
 import { i18n as appI18n } from '../src/app/i18n.js';
 import { applyTheme, useTheme } from '../src/shared/theme';
 import { useSessionStore } from '../src/modules/auth';
+import { PRIVACY_KEY } from '../src/shared/privacy';
+import { privacyDevice } from './fixtures/privacy-tab';
 
 const auth = vi.hoisted(() => ({ signOut: vi.fn(async () => ({ error: null })) }));
 vi.mock('../src/modules/auth/infrastructure/supabase.js', () => ({
@@ -123,6 +125,35 @@ describe('SettingsPage', () => {
     // The address that starts them over, not the one of a step (`provideFirstRun`).
     const again = w.findAllComponents(RouterLinkStub).find((l) => l.props('to') === '/start');
     expect(again?.text()).toContain('First steps');
+  });
+
+  describe('the screen lock', () => {
+    const row = (w: ReturnType<typeof mountSettings>) => w.get('[data-testid="settings-lock"]');
+
+    it('says how it stands and leads to its settings', async () => {
+      const w = mountSettings();
+      await flushPromises();
+      expect(row(w).text()).toContain(en.lockSettings.status.off);
+      expect(
+        w.findAllComponents(RouterLinkStub).some((link) => link.props('to') === '/settings/lock'),
+      ).toBe(true);
+    });
+
+    it('does not call a lock it could not read "off"', async () => {
+      const device = privacyDevice();
+      const privacy = await device.tab('test');
+      config.global.provide = { [PRIVACY_KEY as symbol]: privacy };
+      const w = mountSettings();
+      device.storage.get = async () => {
+        throw new Error('locked');
+      };
+      await privacy.resume();
+      await flushPromises();
+      expect(privacy.enabled.value).toBe(false);
+      expect(privacy.failed.value).toBe(true);
+      expect(row(w).text()).toContain(en.lockSettings.status.unknown);
+      expect(row(w).text()).not.toContain(en.lockSettings.status.off);
+    });
   });
 
   /*

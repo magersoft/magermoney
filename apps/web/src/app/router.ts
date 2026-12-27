@@ -170,6 +170,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/modules/rates').then((m) => m.RatesPage),
     meta: { title: 'rates.title' },
   },
+  {
+    path: '/settings/lock',
+    name: 'device-lock',
+    component: () => import('@/modules/device-lock').then((m) => m.DeviceLockPage),
+    meta: { title: 'lockSettings.title' },
+  },
   // Rates had a tab of its own in phase 2; bookmarks and the installed PWA's history still point here.
   { path: '/rates', redirect: '/settings/rates' },
   {

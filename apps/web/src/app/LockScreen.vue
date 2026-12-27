@@ -22,12 +22,13 @@ import { LockKeyhole } from '@lucide/vue';
 import { Button, ConfigProvider } from '@magermoney/ui';
 import { pageReloader } from '@/shared/layout/route-fallback';
 import { usePrivacy } from '@/shared/privacy';
+import CheckProgress from '@/shared/privacy/CheckProgress.vue';
 import { provideLockGate, UNLOCK_METHODS_KEY } from './lock-gate';
 
 const { t } = useI18n();
 const privacy = usePrivacy();
 const methods = inject(UNLOCK_METHODS_KEY, null);
-const { load, missing, busy, cancel } = provideLockGate(privacy);
+const { load, missing, busy, slow, cancel } = provideLockGate(privacy);
 
 const failed = computed(() => privacy.failed.value);
 const known = computed(() => privacy.enabled.value || failed.value);
@@ -37,12 +38,13 @@ const heading = useTemplateRef<HTMLElement>('heading');
 const retrying = ref(false);
 
 watch(
-  shut,
-  async (now) => {
+  [shut, failed],
+  async ([now], [before]) => {
     if (!now) return;
-    void load();
+    if (!before) void load();
     await nextTick();
-    // The screen the person was on is gone from under them. A field that took focus itself keeps it.
+    // What the person was on is gone from under them: the screen, or the PIN field once the
+    // lock cannot be read. A field that took focus itself keeps it.
     if (document.activeElement === document.body) heading.value?.focus({ preventScroll: true });
   },
   { immediate: true },
@@ -56,6 +58,12 @@ function holdEscape(event: KeyboardEvent) {
 }
 document.addEventListener('keydown', holdEscape);
 onScopeDispose(() => document.removeEventListener('keydown', holdEscape));
+
+/** The button goes away with the wait it ended, and the focus must not go with it. */
+function giveUp() {
+  cancel();
+  heading.value?.focus({ preventScroll: true });
+}
 
 async function retry() {
   if (retrying.value) return;
@@ -81,63 +89,65 @@ async function retry() {
       >
         <main
           v-if="known"
-          class="mx-auto flex min-h-full w-full max-w-sm flex-col justify-center gap-6 px-4 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)]"
+          class="mx-auto flex min-h-full w-full max-w-sm flex-col gap-6 px-4 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)]"
         >
           <p class="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <LockKeyhole class="size-4" aria-hidden="true" />
             {{ t('app.name') }}
           </p>
-          <template v-if="shut">
-            <div v-if="failed" role="alert" class="space-y-3">
-              <h1 ref="heading" tabindex="-1" class="text-xl font-semibold outline-none">
-                {{ t('privacyUnavailable.title') }}
-              </h1>
-              <p>{{ t('privacyUnavailable.status') }}</p>
-              <p>{{ t('storageUnavailable.help') }}</p>
-            </div>
-            <h1 v-else ref="heading" tabindex="-1" class="text-xl font-semibold outline-none">
+          <!-- High enough for a phone's keyboard to leave the PIN in sight. -->
+          <div v-if="shut" class="flex flex-col gap-6 pt-[min(12vh,7rem)]">
+            <template v-if="failed">
+              <div role="alert" class="space-y-3">
+                <h1
+                  ref="heading"
+                  tabindex="-1"
+                  class="text-[1.375rem] leading-tight font-semibold outline-none"
+                >
+                  {{ t('privacyUnavailable.title') }}
+                </h1>
+                <p>{{ t('privacyUnavailable.status') }}</p>
+                <p>{{ t('storageUnavailable.help') }}</p>
+              </div>
+            </template>
+            <h1
+              v-else
+              ref="heading"
+              tabindex="-1"
+              class="text-[1.75rem] leading-tight font-semibold tracking-[-0.01em] outline-none"
+            >
               {{ t('lock.title') }}
             </h1>
-            <component :is="methods" v-if="methods" />
-            <p v-if="missing && !failed" role="alert">
-              {{ t(missing > 1 ? 'lock.reloadHelps' : 'lock.unavailable') }}
-            </p>
-            <div v-if="busy" class="flex flex-wrap items-center justify-between gap-3">
-              <p role="status">
-                {{ t('lock.checking') }}
+            <div v-if="failed || missing" class="space-y-3">
+              <p v-if="missing && !failed" role="alert">
+                {{ t(missing > 1 ? 'lock.reloadHelps' : 'lock.unavailable') }}
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                class="min-h-11"
-                data-testid="lock-cancel"
-                @click="cancel"
-              >
-                {{ t('lock.cancel') }}
-              </Button>
+              <div class="flex flex-wrap gap-3">
+                <Button
+                  type="button"
+                  class="h-auto min-h-11 whitespace-normal"
+                  data-testid="lock-retry"
+                  :disabled="retrying"
+                  @click="retry"
+                >
+                  {{ t('readState.retry') }}
+                </Button>
+                <!-- A file a deploy took away comes back only with a new page. Never by itself: a draft may wait behind the lock. -->
+                <Button
+                  v-if="missing > 1 && !failed"
+                  type="button"
+                  variant="outline"
+                  class="min-h-11"
+                  data-testid="lock-reload"
+                  @click="pageReloader.reload()"
+                >
+                  {{ t('route.reload') }}
+                </Button>
+              </div>
             </div>
-            <Button
-              v-if="failed || missing"
-              type="button"
-              class="min-h-11 self-start"
-              data-testid="lock-retry"
-              :disabled="retrying"
-              @click="retry"
-            >
-              {{ t('readState.retry') }}
-            </Button>
-            <!-- A file a deploy took away comes back only with a new page. Never by itself: a draft may wait behind the lock. -->
-            <Button
-              v-if="missing > 1 && !failed"
-              type="button"
-              variant="outline"
-              class="min-h-11 self-start"
-              data-testid="lock-reload"
-              @click="pageReloader.reload()"
-            >
-              {{ t('route.reload') }}
-            </Button>
-          </template>
+            <component :is="methods" v-if="methods" />
+            <CheckProgress v-if="busy" :slow="slow" @cancel="giveUp" />
+          </div>
         </main>
       </div>
     </ConfigProvider>

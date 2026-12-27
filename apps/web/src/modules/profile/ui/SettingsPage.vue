@@ -38,7 +38,9 @@ import {
 import { useSession } from '@/modules/auth';
 import { CurrencySwitch } from '@/modules/rates';
 import { usePageTitle } from '@/shared/layout/page-bar';
+import { usePrivacy } from '@/shared/privacy';
 import { useAmountsSwitch } from '@/shared/privacy/use-amounts-switch';
+import { useLockStatus } from '@/shared/privacy/use-lock-status';
 import { THEMES, useTheme, type Theme } from '@/shared/theme';
 import { ApiError } from '@/shared/api/client';
 import { LOCALES, type Locale } from '../domain/profile';
@@ -55,6 +57,7 @@ const { theme, set: setTheme } = useTheme();
 const { profile, update } = useProfile();
 /* The switch is the device's setting. This tab may show amounts for a while, and the line under it says so. */
 const { hidden: amountsHidden, saved: hideSaved, tabOnly, hide: hideAmounts } = useAmountsSwitch();
+const { status: lockStatus } = useLockStatus(usePrivacy());
 const { state, retry, retrying } = useReadRegion({ keys: () => [PROFILE_KEY] });
 
 const displayName = ref('');
@@ -330,8 +333,8 @@ async function signOut(): Promise<void> {
 
         <!--
           What keeps the money private stands together, last before the way out:
-          the screen lock (PIN, Face ID) goes right below this row. The choice is
-          the same one as the eye on Home. The switch is small; its row takes the
+          this row and the screen lock below it. The choice is the same one as
+          the eye on Home. The switch is small; its row takes the
           tap.
         -->
         <div class="border-t border-border pt-6 md:pt-5">
@@ -364,6 +367,22 @@ async function signOut(): Promise<void> {
               @update:model-value="hideAmounts"
             />
           </div>
+        </div>
+
+        <div class="border-t border-border pt-6 md:pt-5">
+          <RouterLink
+            to="/settings/lock"
+            data-testid="settings-lock"
+            class="flex min-h-11 items-center justify-between gap-4 rounded-lg outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span>
+              <span class="block text-sm font-medium">{{ t('lockSettings.row') }}</span>
+              <span v-if="lockStatus" class="mt-1 block text-sm text-muted-foreground">{{
+                t(`lockSettings.status.${lockStatus}`)
+              }}</span>
+            </span>
+            <span class="text-muted-foreground" aria-hidden="true">→</span>
+          </RouterLink>
         </div>
 
         <div class="border-t border-border pt-6 md:pt-5">

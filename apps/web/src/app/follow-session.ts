@@ -28,7 +28,8 @@ export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
  *   "Forgot PIN" ends the session the same way, and its number goes along so
  *   that only a sign-in begun here can take the lock off (ADR 0024).
  * - Someone signed in while sign-in is open, as happens when the e-mailed link
- *   opens in another tab: this one goes back where it was headed too.
+ *   opens in another tab: this one goes back where it was headed too. Someone
+ *   other than the person the lapse took from there goes home (ADR 0017).
  * - Someone else's session turned up where this tab's person was, with nobody
  *   signed in between: a phone woke a tab it had frozen while one person
  *   signed out and another in, or the tab read the other person's token on its
@@ -88,7 +89,8 @@ export function followSession(
   watch(session.user, (now, before) => {
     const here = router.currentRoute.value;
     if (!now || before || here.name !== 'sign-in') return;
-    void router.replace(safeRedirect(here.query.redirect) ?? '/');
+    const theirs = !owner || owner === now.id;
+    void router.replace((theirs && safeRedirect(here.query.redirect)) || '/');
   });
 
   watch(
