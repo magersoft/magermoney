@@ -29,9 +29,14 @@ export interface Session {
    * promise, so asking costs nothing.
    */
   whenReady(): Promise<void>;
-  signInWithGoogle(redirect?: string): Promise<void>;
+  /** `keepTab` when leaving this one would lose what only it holds: Google opens in another. */
+  signInWithGoogle(redirect?: string, keepTab?: boolean): Promise<void>;
   signInWithMagicLink(email: string, redirect?: string): Promise<Result<void, Error>>;
-  signOut(): Promise<void>;
+  /**
+   * Says whether it ended the session. `false` when the device is already
+   * someone else's: their session stays, and this tab follows it (ADR 0017).
+   */
+  signOut(): Promise<boolean>;
   getAccessToken(stillCurrent?: () => boolean): Promise<string | null>;
 }
 
@@ -49,12 +54,20 @@ export function useSession(cacheOwner?: () => Promise<string | undefined>): Sess
     ready,
     lapsed,
     whenReady: () => store.init(cacheOwner),
-    signInWithGoogle: async (redirect?: string) => {
-      const { error } = await supabase().auth.signInWithOAuth({
+    signInWithGoogle: async (redirect?: string, keepTab = false) => {
+      // Opened within the press itself: after an answer the browser would block it.
+      const other = keepTab ? window.open('', '_blank') : null;
+      const { data, error } = await supabase().auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: callbackUrl(redirect) },
+        options: { redirectTo: callbackUrl(redirect), skipBrowserRedirect: other !== null },
       });
-      if (error) throw error;
+      if (error) {
+        other?.close();
+        throw error;
+      }
+      if (!other) return;
+      other.opener = null;
+      other.location.href = data.url;
     },
     signInWithMagicLink: async (email: string, redirect?: string) => {
       const { error } = await supabase().auth.signInWithOtp({
@@ -64,6 +77,13 @@ export function useSession(cacheOwner?: () => Promise<string | undefined>): Sess
       return error ? err(error) : ok(undefined);
     },
     signOut: async () => {
+      // The provider ends whatever session the device holds. A tab that missed
+      // a change of person must not end theirs, nor clear their writes.
+      const holder = deviceSession();
+      if (holder && store.identity && holder.user.id !== store.identity.owner) {
+        store.follow(holder.user, holder.sessionId);
+        return false;
+      }
       // Theirs, so not a lapse: nobody is sent to sign-in with an explanation they do not need.
       await store.endedByPerson(async () => {
         const before = store.identity;
@@ -82,6 +102,7 @@ export function useSession(cacheOwner?: () => Promise<string | undefined>): Sess
       // parked on the device for them (ADR 0011).
       await clearClientCaches();
       announceSignOut();
+      return true;
     },
     getAccessToken: async (stillCurrent) => {
       const before = store.identity;

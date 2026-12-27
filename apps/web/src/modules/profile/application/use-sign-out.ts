@@ -9,7 +9,7 @@ import { useOwnerId } from '@/shared/api/use-api';
  * with it; counted at the moment of asking, since a write can land or be
  * refused at any time.
  */
-export function useSignOut(): { unsent: () => number; signOut: () => Promise<void> } {
+export function useSignOut(): { unsent: () => number; signOut: () => Promise<boolean> } {
   const qc = useQueryClient();
   const ownerId = useOwnerId();
   const session = useSession();
