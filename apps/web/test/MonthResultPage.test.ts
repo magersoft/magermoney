@@ -4,9 +4,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
+import { claimJustClosed, markJustClosed } from '../src/modules/savings/application/just-closed.js';
 import MonthResultPage from '../src/modules/savings/ui/MonthResultPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { mountAt } from './fixtures/income-mount.js';
+import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
 import {
   ACC_OLD,
   NOVEMBER_ID,
@@ -69,6 +71,65 @@ describe('MonthResultPage', () => {
     expect(figure('outflows')).toContain('1500');
     expect(wrapper.get('[data-testid="month-comment"]').text()).toContain('Ноябрь');
     wrapper.unmount();
+  });
+
+  it('opens with whether there is more money, and by how much', async () => {
+    const { wrapper } = await open('/results/2026-11');
+    const line = wrapper.get('[data-testid="month-change"]');
+    expect(line.attributes('data-direction')).toBe('more');
+    expect(line.text().replace(/\s+/g, ' ')).toMatch(/^На счетах стало больше на/);
+    expect(digits(line.text())).toContain('500,00');
+    wrapper.unmount();
+  });
+
+  it('draws nothing to compare on the first month, which has nothing before it', async () => {
+    const { wrapper } = await open('/results/2026-10', { snapshots: [octoberClosed] });
+    expect(wrapper.find('[data-testid="month-change"]').exists()).toBe(false);
+    expect(wrapper.find('[data-slot="relief-stage"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="month-now"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  describe('the moment of the close', () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private tell: (entries: unknown[]) => void) {}
+          observe() {
+            this.tell([{ contentRect: { width: 390, height: 192 } }]);
+          }
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('brings the bars out of zero once, with every figure already there', async () => {
+      markJustClosed('2026-11');
+      const { wrapper } = await open('/results/2026-11');
+      const length = (w: typeof wrapper) =>
+        w.get<HTMLElement>('[data-slot="reason-bar"]').element.style.transform;
+      await vi.waitFor(() => expect(length(wrapper)).not.toBe('scaleX(0)'));
+      expect(digits(wrapper.get('[data-testid="month-saved"]').text())).toContain('500');
+      const said = wrapper.get('[data-testid="month-just-closed"]');
+      expect(said.attributes('role')).toBe('status');
+      await vi.waitFor(() => expect(said.text()).toBe('Ноябрь закрыт'));
+      wrapper.unmount();
+
+      const again = await open('/results/2026-11');
+      expect(length(again.wrapper)).not.toBe('scaleX(0)');
+      expect(again.wrapper.find('[data-testid="month-just-closed"]').exists()).toBe(false);
+      again.wrapper.unmount();
+    });
+
+    it('is not given to another month', async () => {
+      markJustClosed('2026-11');
+      const { wrapper } = await open('/results/2026-10');
+      wrapper.unmount();
+      expect(claimJustClosed('2026-11')).toBe(true);
+    });
   });
 
   it('offers a retake of the latest month while it can be retaken', async () => {
@@ -222,5 +283,43 @@ describe('MonthResultPage', () => {
     const { wrapper } = await open('/results/2026-05');
     expect(wrapper.get('[data-testid="month-missing"]').text()).toContain('нет среди закрытых');
     wrapper.unmount();
+  });
+});
+
+describe('a closed month while amounts are hidden', () => {
+  beforeEach(() => giveWidth());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is one page whether the month gained or lost', async () => {
+    const read = async (usd: string) => {
+      const { wrapper } = await open('/results/2026-11', {
+        ...months,
+        snapshots: [
+          octoberClosed,
+          {
+            ...novemberClosed,
+            comment: `Осталось ${usd}`,
+            balances: [
+              { ...octoberClosed.balances[0]!, amount: usd },
+              { ...octoberClosed.balances[1]!, amount: usd === '20000' ? '7' : '7000' },
+            ],
+            rates: [
+              { base: 'EUR', valueInUsd: usd === '20000' ? '1.1' : '1.3' },
+              { base: 'RUB', valueInUsd: '0.01' },
+            ],
+          },
+        ],
+      });
+      const seen = page(wrapper);
+      wrapper.unmount();
+      return seen;
+    };
+    amountsSwitch(false);
+    expect(await read('20000')).not.toBe(await read('10'));
+
+    amountsSwitch(true);
+    const gained = await read('20000');
+    expect(gained).toContain('Изменение на счетах');
+    expect(await read('10')).toBe(gained);
   });
 });

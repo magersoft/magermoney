@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 import AccountCard from '../src/components/account-card/AccountCard.vue';
 import AccountCardStrip from '../src/components/account-card/AccountCardStrip.vue';
 import AccountCardStack from '../src/components/account-card/AccountCardStack.vue';
+import { currencyFill } from '../src/components/account-card/currency-fill';
 import { currencyHue, CURRENCY_TINT_ORDER } from '../src/components/account-card/currency-tint';
 import type { AccountCardItem } from '../src/components/account-card/types';
 import * as ui from '../src/index';
@@ -142,7 +143,7 @@ describe('AccountCard', () => {
     const usd = mount(AccountCard, { props: { account: account() } });
     const eur = mount(AccountCard, { props: { account: account({ code: 'EUR' }) } });
     const hue = (w: typeof usd) => w.get('[data-slot="account-card"]').attributes('style');
-    expect(hue(usd)).toContain(`${currencyHue('USD')}`);
+    expect(hue(usd)).toContain(`--mm-card-hue: ${currencyFill('USD').h}`);
     expect(hue(usd)).not.toBe(hue(eur));
     // A second account in the same currency is the same colour: colour groups.
     const other = mount(AccountCard, { props: { account: account({ id: 'a2', name: 'Cash' }) } });

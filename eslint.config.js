@@ -2,6 +2,7 @@ import tseslint from 'typescript-eslint';
 import boundaries from 'eslint-plugin-boundaries';
 import pluginVue from 'eslint-plugin-vue';
 import vueTsEslintConfig from '@vue/eslint-config-typescript';
+import noRawAmount from './tools/eslint/no-raw-amount.js';
 
 /**
  * The repository root. Every element pattern below is written relative to it,
@@ -125,6 +126,13 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // `shared/money` is where an amount becomes text, and the mask with it.
+    files: ['apps/web/src/**'],
+    ignores: ['apps/web/src/shared/money/**'],
+    plugins: { magermoney: { rules: { 'no-raw-amount': noRawAmount } } },
+    rules: { 'magermoney/no-raw-amount': 'error' },
   },
   {
     // Prettier owns formatting; these `eslint-plugin-vue` rules only judge

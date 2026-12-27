@@ -8,8 +8,12 @@
  * a width transition relayouts on every frame, a scale runs on the compositor.
  * `--duration-base` is already zeroed under `prefers-reduced-motion`; the
  * `motion-reduce` utility says so at the call site too.
+ *
+ * While amounts are hidden only the track is left, unnamed: a label may hold the
+ * share, and the amounts beside the rule already say they are hidden.
  */
 import { computed } from 'vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 
 const props = withDefaults(
@@ -25,6 +29,13 @@ const percent = computed(() => {
 
 <template>
   <div
+    v-if="amountsHidden()"
+    data-slot="progress-rule"
+    aria-hidden="true"
+    :class="cn('h-0.5 w-full rounded-full bg-border', props.class)"
+  />
+  <div
+    v-else
     role="progressbar"
     aria-valuemin="0"
     aria-valuemax="100"

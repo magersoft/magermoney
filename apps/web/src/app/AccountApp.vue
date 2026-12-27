@@ -14,6 +14,7 @@ import { useI18n } from 'vue-i18n';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
 import AppShell from '@/shared/layout/AppShell.vue';
+import RevealPrompt from '@/shared/privacy/RevealPrompt.vue';
 import { useDisplayCurrency } from '@/modules/rates';
 import { ProfileAvatar, useProfileLanguage } from '@/modules/profile';
 import { UnsavedNotice } from '@/modules/unsaved';
@@ -59,6 +60,8 @@ const quickOpen = ref(false);
 </script>
 
 <template>
+  <!-- First, so the answer to «may amounts be shown» is there before anything is drawn. -->
+  <RevealPrompt />
   <AppShell @quick="quickOpen = true">
     <template #lead>
       <RouterLink

@@ -13,7 +13,8 @@ import {
   ACCOUNT_COLORWAY_FILLS,
   type AccountColorway,
 } from '../src/components/account-card/palette';
-import { currencyHue } from '../src/components/account-card/currency-tint';
+import { currencyFill, CURRENCY_FILLS } from '../src/components/account-card/currency-fill';
+import { currencyHue, CURRENCY_TINT_ORDER } from '../src/components/account-card/currency-tint';
 import type { AccountCardItem } from '../src/components/account-card/types';
 
 const account = (over: Partial<AccountCardItem> = {}): AccountCardItem => ({
@@ -24,6 +25,30 @@ const account = (over: Partial<AccountCardItem> = {}): AccountCardItem => ({
   code: 'USD',
   kind: 'fiat',
   ...over,
+});
+
+describe('currencyFill', () => {
+  it('has a hand-picked fill for every currency the app ships', () => {
+    expect(Object.keys(CURRENCY_FILLS).sort()).toEqual([...CURRENCY_TINT_ORDER].sort());
+    expect(currencyFill('usd')).toBe(CURRENCY_FILLS.USD);
+  });
+
+  it('takes a currency it has never heard of from the wheel', () => {
+    expect(currencyFill('ZZZ')).toEqual(fillForHue(currencyHue('ZZZ')));
+  });
+
+  /*
+   * A pure red beside a pure green says "loss" and "gain" about two balances.
+   * The band is the hue of a change going down and up (`--mm-negative` 25,
+   * `--mm-positive` 171) at the strength those are painted in; a garnet or a
+   * mint near them is lighter, darker or quieter enough to be a currency.
+   */
+  it('keeps the three commonest currencies away from the colours of a change', () => {
+    const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+    for (const code of ['USD', 'EUR', 'RUB'])
+      for (const change of [25, 145, 171])
+        expect(apart(currencyFill(code).h, change), `${code} ${change}`).toBeGreaterThan(20);
+  });
 });
 
 describe('cardFill', () => {
@@ -163,9 +188,7 @@ describe('AccountCard, as a bank card', () => {
     expect(painted.attributes('data-colorway')).toBe('red');
 
     const plain = mount(AccountCard, { props: { account: account() } });
-    expect(plain.attributes('style')).toContain(
-      `--mm-card-hue: ${fillForHue(currencyHue('USD')).h}`,
-    );
+    expect(plain.attributes('style')).toContain(`--mm-card-hue: ${currencyFill('USD').h}`);
   });
 });
 

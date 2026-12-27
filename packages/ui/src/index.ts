@@ -3,7 +3,7 @@
  * only; it must never import `@magermoney/domain` or `@magermoney/contracts`.
  *
  * Import `@magermoney/ui/styles` once in the consuming app for the tokens, and
- * load Instrument Sans + IBM Plex Mono there too (see docs/design/direction.md).
+ * load Golos Text + IBM Plex Mono there too (see docs/design/direction.md).
  */
 
 import type { IconifyJSON } from '@iconify/types';
@@ -72,16 +72,33 @@ export { default as RouteError } from './components/async-fallback/RouteError.vu
 
 /* The signature lockup. Every amount on every screen is set through it. */
 export { default as AmountLockup } from './components/amount-lockup/AmountLockup.vue';
+export { default as HeroAmount } from './components/amount-lockup/HeroAmount.vue';
 export {
   formatAmountLockup,
   resolveCurrencySymbol,
+  lockupLabel,
   plainAmount,
+  spokenAmount,
 } from './components/amount-lockup/format-amount';
 export type {
   AmountLocale,
   AmountLockupOptions,
   AmountLockupParts,
 } from './components/amount-lockup/format-amount';
+
+/*
+ * Hiding amounts. Everything above hides itself; these are for what a screen
+ * draws or does by itself (`lib/amount-privacy.ts`).
+ */
+export {
+  AMOUNT_MASK,
+  amountsHidden,
+  bindAmountPrivacy,
+  hiddenAmountLabel,
+  revealFirst,
+} from './lib/amount-privacy';
+export type { AmountPrivacy } from './lib/amount-privacy';
+export { default as AmountFigure } from './components/amount-figure/AmountFigure.vue';
 
 /*
  * The account card and its two layouts. The card is built once here because the
@@ -92,6 +109,7 @@ export { default as AccountCardStrip } from './components/account-card/AccountCa
 export { default as AccountCardStack } from './components/account-card/AccountCardStack.vue';
 export { default as AccountColorPicker } from './components/account-card/AccountColorPicker.vue';
 export { default as CardBrandMark } from './components/account-card/CardBrandMark.vue';
+export { currencyFill, CURRENCY_FILLS } from './components/account-card/currency-fill';
 export { currencyHue, CURRENCY_TINT_ORDER } from './components/account-card/currency-tint';
 export {
   cardFill,

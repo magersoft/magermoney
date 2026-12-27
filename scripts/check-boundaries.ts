@@ -37,6 +37,30 @@ const FIXTURES: Fixture[] = [
     rule: 'boundaries/dependencies',
     why: 'shared code may not reach up into the composition root',
   },
+  {
+    file: 'tools/lint-fixtures/amount-in-template.vue',
+    lintedAs: 'apps/web/src/modules/accounts/ui/BoundaryFixture.vue',
+    rule: 'magermoney/no-raw-amount',
+    why: 'an amount printed as it came stays on screen while amounts are hidden',
+  },
+  {
+    file: 'tools/lint-fixtures/amount-in-name.vue',
+    lintedAs: 'apps/web/src/modules/accounts/ui/BoundaryFixture.vue',
+    rule: 'magermoney/no-raw-amount',
+    why: 'an accessible name may not say the amount the picture hides',
+  },
+  {
+    file: 'tools/lint-fixtures/amount-in-message.ts',
+    lintedAs: 'apps/web/src/modules/accounts/ui/__boundary_fixture__.ts',
+    rule: 'magermoney/no-raw-amount',
+    why: 'a message may not carry an amount past the formatter',
+  },
+  {
+    file: 'tools/lint-fixtures/amount-own-format.ts',
+    lintedAs: 'apps/web/src/modules/accounts/ui/__boundary_fixture__.ts',
+    rule: 'magermoney/no-raw-amount',
+    why: 'numbers are formatted in shared/money, where the mask is',
+  },
 ];
 
 let failed = false;

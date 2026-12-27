@@ -26,6 +26,7 @@ import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
 import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
+import '@/app/styles/fonts';
 import { dropLegacyApiCache } from '@/shared/cache/client-caches';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import '@/app/styles/index.css';

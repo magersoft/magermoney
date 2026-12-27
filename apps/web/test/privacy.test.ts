@@ -95,6 +95,184 @@ describe('amounts in separate tabs', () => {
   });
 });
 
+describe('without a PIN only a choice to hide hides', () => {
+  it('leaves a tab where nothing was hidden alone, away, back and with no answer about the session', async () => {
+    const { tab, storage } = device();
+    const a = tab();
+    expect(a.hidden.value).toBe(true);
+    await a.setSession(alice);
+    const shown = () => expect([a.masked.value, a.hidden.value]).toEqual([false, false]);
+    shown();
+    a.background();
+    shown();
+    a.read.mockReturnValueOnce(new Promise(() => {}));
+    void a.resume();
+    shown();
+    for (const failure of [new Error('offline'), null]) {
+      if (failure) a.read.mockRejectedValueOnce(failure);
+      else a.read.mockResolvedValueOnce(null);
+      a.background();
+      await a.resume();
+      shown();
+    }
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error('blocked'));
+    a.background();
+    await a.resume();
+    shown();
+    await a.resume();
+    expect(a.failed.value).toBe(false);
+    shown();
+    await a.setSession({ ...alice, sessionId: 'signed in again' });
+    shown();
+  });
+
+  it('keeps a reveal through a failed check, and covers it only while the tab is away or unread', async () => {
+    const { tab } = device();
+    const a = tab();
+    await a.setSession(alice);
+    await a.saveMask(true);
+    a.revealHere();
+    a.read.mockRejectedValueOnce(new Error('offline'));
+    await a.resume();
+    expect(a.masked.value).toBe(false);
+    a.background();
+    expect([a.masked.value, a.hidden.value]).toEqual([true, false]);
+    a.read.mockRejectedValueOnce(new Error('offline'));
+    await a.resume();
+    expect(a.masked.value).toBe(true);
+    await a.resume();
+    expect(a.masked.value).toBe(false);
+    await a.setSession(bob);
+    await a.setSession(alice);
+    expect(a.masked.value).toBe(true);
+  });
+
+  it('takes both choices while the session is still being checked', async () => {
+    const { tab, rows } = device();
+    const a = tab();
+    await a.setSession(alice);
+    a.read.mockReturnValue(new Promise(() => {}));
+    void a.resume();
+    const hiding = a.saveMask(true);
+    expect(a.masked.value).toBe(true);
+    expect(await hiding).toBe(true);
+    expect(rows.get(alice.owner)).toMatchObject({ hidden: true, hideGeneration: 1 });
+    expect(await a.saveMask(false)).toBe(true);
+    expect(a.masked.value).toBe(false);
+  });
+
+  it('finds a missed hide on waking without an answer about the session', async () => {
+    const { tab } = device();
+    const a = tab(),
+      sleeping = tab();
+    await Promise.all([a.setSession(alice), sleeping.setSession(alice)]);
+    sleeping.freeze();
+    await a.saveMask(true);
+    sleeping.read.mockReturnValue(new Promise(() => {}));
+    void sleeping.resume();
+    await vi.waitFor(() => expect(sleeping.masked.value).toBe(true));
+  });
+
+  it('closes at once when another account is here on waking, and shows it nothing of the old one', async () => {
+    const { tab } = device();
+    const a = tab();
+    await a.setSession(alice);
+    expect(a.masked.value).toBe(false);
+    a.read.mockResolvedValueOnce(bob);
+    a.background();
+    await a.resume();
+    expect([a.masked.value, a.locked.value, a.failed.value]).toEqual([true, true, true]);
+    await a.setSession(bob);
+    expect([a.masked.value, a.locked.value]).toEqual([false, false]);
+  });
+
+  it('does not let an older read undo what was saved meanwhile', async () => {
+    const { tab, storage } = device();
+    const a = tab();
+    await a.setSession(alice);
+    await a.saveMask(true);
+    const old = Promise.withResolvers<unknown>();
+    const now = vi.mocked(storage.get).getMockImplementation()!;
+    vi.mocked(storage.get).mockReturnValue(old.promise);
+    const before = vi.mocked(storage.get).mock.calls.length;
+    const waking = a.resume();
+    await vi.waitFor(() => expect(storage.get).toHaveBeenCalledTimes(before + 2));
+    await a.saveMask(false);
+    vi.mocked(storage.get).mockImplementation(now);
+    old.resolve({ ...enrolled, binding: null, revision: 0 });
+    await waking;
+    expect([a.masked.value, a.saved.value]).toEqual([false, false]);
+  });
+
+  it('knows what this device keeps apart from what this tab shows', async () => {
+    const { tab, storage } = device();
+    const a = tab();
+    expect(a.saved.value).toBeUndefined();
+    await a.setSession(alice);
+    expect(a.saved.value).toBe(false);
+    await a.saveMask(true);
+    a.revealHere();
+    expect([a.masked.value, a.saved.value]).toEqual([false, true]);
+    await a.saveMask(false);
+    vi.spyOn(storage, 'update').mockRejectedValueOnce(new Error('full'));
+    expect(await a.saveMask(true)).toBe(false);
+    expect([a.masked.value, a.saved.value]).toEqual([true, false]);
+  });
+});
+
+describe('a tab that comes back with a PIN', () => {
+  it('masks while away and until it is read again, and a visible window not at all', async () => {
+    const { a } = await lockedDevice();
+    await a.saveMask(false);
+    expect(a.masked.value).toBe(false);
+    const checking = a.resume();
+    expect([a.covered.value, a.masked.value]).toEqual([true, false]);
+    await checking;
+    a.background();
+    expect([a.masked.value, a.hidden.value]).toEqual([true, false]);
+    const waking = a.resume();
+    expect(a.masked.value).toBe(true);
+    await waking;
+    expect(a.masked.value).toBe(false);
+    a.read.mockResolvedValueOnce(bob);
+    await a.resume();
+    expect(a.masked.value).toBe(true);
+  });
+
+  it.each([
+    ['set', false],
+    ['changed', true],
+  ])('closes for a PIN %s in another tab without waiting for the session', async (_, bound) => {
+    const { tab, rows } = device();
+    const before = { ...enrolled, hidden: false, hideGeneration: 0 };
+    if (bound) rows.set(alice.owner, before);
+    const a = tab();
+    await a.setSession(alice);
+    if (bound) await a.unlock(valid);
+    expect([a.locked.value, a.masked.value]).toEqual([false, false]);
+    const binding = testBinding();
+    binding.pin.digest.fill(1);
+    rows.set(alice.owner, { ...before, revision: 2, binding });
+    a.read.mockReturnValue(new Promise(() => {}));
+    void a.resume();
+    await vi.waitFor(() => expect([a.locked.value, a.masked.value]).toEqual([true, true]));
+    a.revealHere();
+    expect(a.masked.value).toBe(true);
+  });
+
+  it('does not open for a PIN removed in another tab until the session answers', async () => {
+    const { a, rows } = await lockedDevice();
+    rows.set(alice.owner, { ...enrolled, revision: 2, binding: null });
+    const session = Promise.withResolvers<PrivacySession | null>();
+    a.read.mockReturnValueOnce(session.promise);
+    const waking = a.resume();
+    await vi.waitFor(() => expect(a.locked.value).toBe(true));
+    session.resolve(alice);
+    await waking;
+    expect(a.locked.value).toBe(false);
+  });
+});
+
 const enrolled = {
   owner: alice.owner,
   version: 1,
@@ -127,7 +305,9 @@ describe('a tab’s grant', () => {
 
   it('drops the old PIN binding when a wake cannot read it', async () => {
     const { a, storage } = await lockedDevice();
-    vi.mocked(storage.get).mockRejectedValueOnce(new Error('blocked'));
+    vi.mocked(storage.get)
+      .mockRejectedValueOnce(new Error('blocked'))
+      .mockRejectedValueOnce(new Error('blocked'));
     await a.resume();
     expect(a.failed.value).toBe(true);
     expect(a.locked.value).toBe(true);
@@ -397,7 +577,7 @@ describe('owner and device failures', () => {
 
   it('does not restore a grant after a failed read, or mistake a failed save for a reveal', async () => {
     const { a, storage, rows } = await lockedDevice();
-    vi.mocked(storage.get).mockRejectedValueOnce(new Error());
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
     await a.resume();
     expect(a.failed.value).toBe(true);
     expect(a.covered.value).toBe(true);
@@ -592,7 +772,7 @@ describe('wake without a configured PIN', () => {
       await a.resume();
       expect(a.failed.value).toBe(true);
       expect(a.locked.value).toBe(false);
-      expect(a.masked.value).toBe(true);
+      expect(a.masked.value).toBe(false);
       vi.mocked(storage.get).mockRejectedValue(new Error('blocked'));
       await a.setSession(bob);
       expect(a.locked.value).toBe(true);

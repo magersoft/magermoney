@@ -26,6 +26,7 @@
         "eslint.config.js",
         "tsconfig.eslint.json",
         "scripts/check-boundaries.ts",
+        "tools/eslint/**",
         "tools/lint-fixtures/**"
       ]
     }

@@ -214,14 +214,15 @@ export const ACCOUNT_COLORWAYS = Object.keys(ACCOUNT_COLORWAY_FILLS) as readonly
 
 /**
  * The fill a card is drawn in: the colour the owner picked, or — for an account
- * that was never painted — the colour of what it holds.
+ * that was never painted — `base`, the colour of what it holds
+ * (`currencyFill`). A bare number is a hue on the wheel.
  *
  * A name this build does not know falls back the same way, so a card painted in
  * a colour added after this client shipped still renders.
  */
-export function cardFill(hue: number, colorway?: string | null): CardFill {
+export function cardFill(base: number | CardFill, colorway?: string | null): CardFill {
   const named = colorway ? ACCOUNT_COLORWAY_FILLS[colorway as AccountColorway] : undefined;
-  return named ?? fillForHue(hue);
+  return named ?? (typeof base === 'number' ? fillForHue(base) : base);
 }
 
 /**
@@ -229,8 +230,11 @@ export function cardFill(hue: number, colorway?: string | null): CardFill {
  * that goes on it. Written as custom properties rather than a finished colour
  * so the gloss, the edge and the focus ring can all read the same values.
  */
-export function cardFillStyle(hue: number, colorway?: string | null): Record<string, string> {
-  const fill = cardFill(hue, colorway);
+export function cardFillStyle(
+  base: number | CardFill,
+  colorway?: string | null,
+): Record<string, string> {
+  const fill = cardFill(base, colorway);
   return {
     '--mm-card-l': `${fill.l}`,
     '--mm-card-c': `${fill.c}`,

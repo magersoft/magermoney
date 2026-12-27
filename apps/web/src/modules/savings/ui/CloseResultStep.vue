@@ -3,7 +3,7 @@
  * The second step: the month as it will be frozen, and the comment it will be
  * frozen with. Everything above the comment is a live preview — a balance
  * recorded on the first step is already in it — and nothing is stored until
- * the bar's action runs.
+ * the button under it is pressed.
  *
  * Two things hold the action back, and each says so where the person reads:
  * no connection (the close is online only, ADR 0012), and a plan the server
@@ -60,7 +60,7 @@ const nearLimit = computed(() => left.value <= 50);
     </p>
 
     <div class="flex flex-col gap-2">
-      <div class="flex items-baseline justify-between gap-3 px-2">
+      <div class="flex items-baseline justify-between gap-3">
         <label :for="fieldId" class="text-sm font-medium text-ink">
           {{ retake ? t('close.result.retakeComment') : t('close.result.comment') }}
           <span v-if="!retake" class="font-normal text-muted-foreground">
@@ -69,7 +69,7 @@ const nearLimit = computed(() => left.value <= 50);
         </label>
         <span
           v-if="nearLimit"
-          class="font-mono text-[11px] tracking-[0.08em] text-muted-foreground"
+          class="text-xs text-muted-foreground tabular-nums"
           aria-live="polite"
         >
           {{ left }}
@@ -89,7 +89,7 @@ const nearLimit = computed(() => left.value <= 50);
           data-testid="close-comment"
         />
       </div>
-      <p :id="hintId" class="px-2 text-xs text-muted-foreground">
+      <p :id="hintId" class="text-xs text-muted-foreground">
         {{ retake ? t('close.result.retakeHint') : t('close.result.commentHint') }}
       </p>
     </div>

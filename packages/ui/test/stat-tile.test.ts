@@ -153,9 +153,9 @@ describe('StatTile', () => {
    */
   it('sets the amount a step down until there is room for the full size', () => {
     const w = mountTile({ amount: '1240500.00', code: 'RUB', locale: 'ru' });
-    const amount = w.get('[data-amount]').classes();
-    expect(amount).toContain('text-base');
-    expect(amount).toContain('sm:text-lg');
+    const amount = w.get('[data-slot="hero-amount"]').classes();
+    expect(amount).toContain('[--hero-size:var(--text-base)]');
+    expect(amount).toContain('sm:[--hero-size:var(--text-lg)]');
     w.unmount();
   });
 

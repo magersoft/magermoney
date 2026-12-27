@@ -82,7 +82,9 @@ describe('ResultsSegment', () => {
 
   it('sums the year so far, its monthly average and a forecast worded as an estimate', async () => {
     const { wrapper } = await open();
-    expect(wrapper.get('[data-testid="results-year"]').text()).toContain('2026');
+    /* October has the rate moves inside, so the year is a change and nothing here says «Отложено». */
+    expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Изменение за 2026');
+    expect(wrapper.text()).not.toContain('Отложено');
     expect(digits(wrapper.get('[data-testid="results-so-far"]').text())).toContain('+3200,00');
     expect(digits(wrapper.get('[data-testid="results-average"]').text())).toContain('+1066,67');
     // November's 11 200 and one more average month: an estimate, and it says so.
@@ -91,7 +93,7 @@ describe('ResultsSegment', () => {
     expect(forecast.text()).toContain('≈');
     expect(wrapper.get('[data-testid="results-forecast-label"]').text()).toContain('по оценке');
     expect(wrapper.get('[data-testid="results-forecast-hint"]').text()).toContain(
-      'Если откладывать столько же',
+      'Если так пойдёт и дальше',
     );
     wrapper.unmount();
   });

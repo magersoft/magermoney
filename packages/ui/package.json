@@ -9,6 +9,10 @@
       "default": "./src/index.ts"
     },
     "./styles": "./src/styles/index.css",
+    "./test/leaks": {
+      "types": "./test/support/leaks.ts",
+      "default": "./test/support/leaks.ts"
+    },
     "./test/paint": {
       "types": "./test/support/paint.ts",
       "default": "./test/support/paint.ts"

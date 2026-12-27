@@ -4,6 +4,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
+import { PRIVACY_KEY } from '@/shared/privacy';
+import { privacyDevice } from './fixtures/privacy-tab';
 
 /**
  * TASK-086, ADR 0017: a tab learns that someone else is signed in on the
@@ -252,6 +254,7 @@ async function openAsA(slowToSignIn?: Promise<void>): Promise<Tab> {
   app.use(pinia).use(i18n).use(VueQueryPlugin, { queryClient: qc });
   app.provide(API_KEY, api);
   app.provide(OWNER_KEY, ownerId);
+  app.provide(PRIVACY_KEY, await privacyDevice().tab('test'));
   await Promise.all([
     startRouting(app, router, session),
     bindCacheToSession(qc, ownerId, Promise.resolve()),

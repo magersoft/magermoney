@@ -28,6 +28,7 @@ import {
 } from '@magermoney/domain';
 import type { CapitalSummary } from '@/modules/accounts';
 import type { MonthSaving } from '@/modules/snapshots';
+import { debtsOf } from './debts';
 
 export const UPCOMING_DAYS = 30;
 
@@ -63,30 +64,28 @@ export interface UpcomingDay {
   events: UpcomingEvent[];
 }
 /**
- * One tile: a month's figure, the same figure a month earlier, and how far it
- * moved. The ratio is for the badge only — a float made from exact amounts for
- * drawing, never an amount anybody reads (ADR 0001).
+ * One tile: a month's figure and the same figure a month earlier. The two are
+ * shown as amounts and never as a percentage: half a month against a whole one
+ * read as a fall of half, and a smaller saving as a loss.
  */
 export interface MonthStat {
   /** This month, in the display currency. */
   amount: Money;
-  /** The month before, in the display currency. What the delta is measured against. */
-  previous: Money;
-  /** `0.05` is +5 %. `null` when the month before held nothing to compare against. */
-  delta: number | null;
+  /** The month before, in the display currency; null when it held nothing. */
+  previous: Money | null;
 }
-/**
- * What the latest month with a Saved put aside, against the month before it.
- * The ratio is measured from the size of the month before, so a month that
- * lost money and the next that saved reads as a rise, not as a fall.
- */
+/** What the latest month with a Saved put aside, or only changed by, beside the month before it. */
 export interface SavedStat {
   month: YearMonth;
   amount: Money;
-  /** The month before's Saved; null when it has none (the first month, or one the currency cannot show). */
-  previous: Money | null;
-  /** No change when either month leaves accounts out: part of a month is not measured against a whole one. */
-  delta: number | null;
+  /** The rate moves are inside the amount: then it is the month's change, and nothing calls it saved. */
+  withRates: boolean;
+  /**
+   * The month before's Saved; null when it has none (the first month, or one the
+   * currency cannot show), when either month leaves accounts out, and when only
+   * one of them has the rate moves inside: unlike amounts are not set side by side.
+   */
+  previous: { month: YearMonth; amount: Money } | null;
   /** The amount leaves out accounts with no frozen rate; the screen says so. */
   incomplete: boolean;
 }
@@ -100,6 +99,8 @@ export interface DashboardModel {
    */
   capital: CapitalSummary;
   assets: { total: Money; unconvertible: Asset[] };
+  /** Currencies in which more is owed than held; the total has them subtracted. */
+  owed: Money[];
   payday: { date: IsoDate | null; days: number | null; perDay: Money | null };
   plan: MonthPlan;
   /**
@@ -125,39 +126,28 @@ export interface DashboardModel {
 const isUndated = (e: Expense) =>
   e.billingDay === null || (e.period === 'yearly' && e.billingMonth === null);
 
-/**
- * The share a month grew or shrank by. Zero last month is not a fall of 100 %
- * and not a rise of infinity — it is nothing to compare against, and the badge
- * is left out rather than made up.
- */
-function stat(amount: Money, previous: Money): MonthStat {
-  const before = previous.amount;
-  const delta = before.isZero()
-    ? null
-    : amount.amount.minus(before).dividedBy(before).toDecimalPlaces(4).toNumber();
-  return { amount, previous, delta };
-}
+const stat = (amount: Money, previous: Money): MonthStat => ({
+  amount,
+  previous: previous.isZero() ? null : previous,
+});
 
-/** The latest month with a Saved, against the one right before it. Null while no month has one. */
+/** The latest month with a Saved, beside the one right before it. Null while no month has one. */
 function savedStat(savings: readonly MonthSaving[]): SavedStat | null {
   const at = savings.findLastIndex((m) => m.saved !== null);
   const latest = savings[at];
   if (!latest?.saved) return null;
   const before = savings[at - 1];
-  const previous = before?.saved ?? null;
-  const delta =
-    previous === null || previous.amount.isZero() || latest.incomplete || before?.incomplete
-      ? null
-      : latest.saved.amount
-          .minus(previous.amount)
-          .dividedBy(previous.amount.abs())
-          .toDecimalPlaces(4)
-          .toNumber();
   return {
     month: latest.month,
     amount: latest.saved,
-    previous,
-    delta,
+    withRates: latest.withRates,
+    previous:
+      before?.saved &&
+      before.withRates === latest.withRates &&
+      !before.incomplete &&
+      !latest.incomplete
+        ? { month: before.month, amount: before.saved }
+        : null,
     incomplete: latest.incomplete,
   };
 }
@@ -213,10 +203,14 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
   return {
     capital: withAssets,
     assets: owned,
+    owed: debtsOf(capital.groups.flatMap((g) => g.accounts)),
     payday: {
       date: nextPayday(sources, today),
       days,
-      perDay: days === null ? null : perDay(capital.availableUntilPayday, days),
+      perDay:
+        days === null || !capital.availableUntilPayday
+          ? null
+          : perDay(capital.availableUntilPayday, days),
     },
     plan,
     stats: {
