@@ -7,9 +7,15 @@ export interface PrivacySession {
   owner: string;
   sessionId: string | null;
 }
-export type PrivacySignal = { owner: string; kind: 'hide'; generation?: number };
+export type PrivacySignal =
+  | { owner: string; kind: 'hide'; generation?: number }
+  | { owner: string; kind: 'lock'; revision: number };
 
-/** One instance per tab. Only the preference and revocation counters cross reloads. */
+const IDLE = 300_000;
+const AWAY = 60_000;
+export const interactions = ['keydown', 'pointerdown', 'wheel', 'touchstart'];
+
+/** One instance per tab. The credential module owns verification, never the grant. */
 export function createPrivacy(
   storage: PrivacyStorage,
   send: (signal: PrivacySignal) => void,
@@ -19,12 +25,56 @@ export function createPrivacy(
   const row = shallowRef<PrivacyRecord>();
   const checking = ref(true);
   const failed = ref(false);
-  const covered = computed(() => checking.value || !row.value || row.value.binding !== null);
+  const granted = ref(false);
+  const away = ref(false);
+  const locked = computed(() => !row.value || (row.value.binding !== null && !granted.value));
+  const covered = computed(() => checking.value || away.value || locked.value);
   const hidden = ref(true);
   const temporary = ref(false);
   const masked = computed(() => covered.value || (hidden.value && !temporary.value));
   let check = 0;
   let maskAction = 0;
+  let verification = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let idleDeadline = 0;
+  let awayDeadline = Infinity;
+
+  function cancel() {
+    verification++;
+  }
+
+  function revoke() {
+    cancel();
+    maskAction++;
+    clearTimeout(timer);
+    granted.value = false;
+    temporary.value = false;
+  }
+
+  // Check before accepting input too: a suspended tab can miss the timeout.
+  function checkDeadline() {
+    clearTimeout(timer);
+    if (!granted.value) return;
+    const remaining = Math.min(idleDeadline, awayDeadline) - Date.now();
+    if (remaining <= 0) revoke();
+    else timer = setTimeout(checkDeadline, remaining);
+  }
+
+  function interact(event: Pick<Event, 'type' | 'isTrusted'>) {
+    if (!granted.value || covered.value || !event.isTrusted || !interactions.includes(event.type))
+      return;
+    if (Date.now() >= idleDeadline) return revoke();
+    idleDeadline = Date.now() + IDLE;
+    checkDeadline();
+  }
+
+  function background() {
+    if (away.value) return;
+    away.value = true;
+    cancel();
+    awayDeadline = Date.now() + AWAY;
+    checkDeadline();
+  }
 
   function hide() {
     maskAction++;
@@ -32,35 +82,51 @@ export function createPrivacy(
     temporary.value = false;
   }
 
+  /** A message can only withdraw access. Read the actual binding back from the device. */
   function receive(signal: PrivacySignal) {
     if (signal.owner !== session?.owner) return;
-    if (signal.generation === undefined) hide();
+    if (signal.kind === 'lock') {
+      if (row.value && signal.revision <= row.value.revision) return;
+      revoke();
+      void restore(true);
+    } else if (signal.generation === undefined) hide();
     else if (row.value && signal.generation > row.value.hideGeneration) {
       hide();
       row.value = { ...row.value, hidden: true, hideGeneration: signal.generation };
     }
   }
 
-  async function restore(resuming: boolean) {
+  async function restore(recheck: boolean) {
     const current = ++check;
     const action = maskAction;
     const expected = session;
     checking.value = true;
     if (!expected) return;
     try {
-      if (resuming) {
+      if (recheck) {
         const actual = await readSession();
-        if (current !== check || actual?.owner !== expected.owner) return;
+        if (current !== check) return;
+        if (actual?.owner !== expected.owner) {
+          revoke();
+          return;
+        }
+        if (!actual.sessionId || actual.sessionId !== expected.sessionId) {
+          revoke();
+          session = actual;
+        }
       }
       const next = recordOf(expected.owner, await storage.get(expected.owner));
       if (current !== check) return;
+      if (row.value && next.revision !== row.value.revision) revoke();
       if (row.value && next.hideGeneration !== row.value.hideGeneration) hide();
       else if (!row.value && action === maskAction) hidden.value = next.hidden;
       row.value = next;
+      checkDeadline();
       checking.value = false;
       failed.value = false;
     } catch {
       if (current !== check) return;
+      revoke();
       hide();
       failed.value = true;
       row.value = undefined;
@@ -68,11 +134,56 @@ export function createPrivacy(
   }
 
   function setSession(next: PrivacySession | null) {
+    if (next?.sessionId && next.owner === session?.owner && next.sessionId === session.sessionId)
+      return Promise.resolve();
+    revoke();
     session = next;
     hide();
     row.value = undefined;
     failed.value = false;
     return restore(false);
+  }
+
+  function resume() {
+    checking.value = true;
+    checkDeadline();
+    away.value = false;
+    awayDeadline = Infinity;
+    return restore(true);
+  }
+
+  async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
+    if (!session || !row.value?.binding || checking.value || away.value) return false;
+    const attempt = ++verification;
+    if (!(await verify(session.owner, row.value.revision)) || attempt !== verification)
+      return false;
+    // Even a frozen peer may have changed the binding while the prompt was open.
+    await restore(true);
+    if (attempt !== verification || checking.value || away.value) return false;
+    idleDeadline = Date.now() + IDLE;
+    granted.value = true;
+    checkDeadline();
+    return true;
+  }
+
+  async function lockNow() {
+    if (!session || !row.value?.binding) return false;
+    const expected = session;
+    revoke();
+    try {
+      let revision = 0;
+      await storage.update(expected.owner, (raw) => {
+        const prior = recordOf(expected.owner, raw);
+        revision = prior.revision + 1;
+        return { ...prior, revision };
+      });
+      send({ owner: expected.owner, kind: 'lock', revision });
+      if (expected === session) await restore(true);
+      return true;
+    } catch {
+      if (expected === session) failed.value = true;
+      return false;
+    }
   }
 
   async function saveMask(value: boolean) {
@@ -92,6 +203,7 @@ export function createPrivacy(
       });
       if (value) send({ owner: expected.owner, kind: 'hide', generation: saved.hideGeneration });
       if (expected !== session || action !== maskAction) return false;
+      if (saved.revision !== row.value?.revision) revoke();
       row.value = saved;
       hidden.value = value;
       temporary.value = false;
@@ -112,11 +224,18 @@ export function createPrivacy(
 
   return {
     covered,
+    locked,
     masked,
     failed: computed(() => failed.value),
+    enabled: computed(() => !!row.value?.binding),
     receive,
     setSession,
-    resume: () => restore(true),
+    resume,
+    background,
+    interact,
+    unlock,
+    cancel,
+    lockNow,
     saveMask,
     revealHere,
   };
