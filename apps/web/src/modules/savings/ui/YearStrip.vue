@@ -34,7 +34,7 @@ watch(
     ref="strip"
     role="group"
     :aria-label="t('results.years')"
-    class="-mx-4 flex gap-1 overflow-x-auto scroll-px-4 px-4 py-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
+    class="-mx-4 flex gap-1 overflow-x-auto scroll-px-4 px-4 pt-1 pb-2 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
   >
     <button
       v-for="y in years"
