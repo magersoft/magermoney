@@ -104,6 +104,8 @@ export function createPrivacy(
   let check = 0;
   let maskAction = 0;
   let verification = new AbortController();
+  /** The lock has changed, and this tab still holds the one before: a check waits for the new one. */
+  let outdated = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let again: ReturnType<typeof setTimeout> | undefined;
   /** Since when an open tab has waited for a read. Focus asks anew and buys it no more time. */
@@ -188,6 +190,7 @@ export function createPrivacy(
   /** The lock changed elsewhere. That this device had no PIN is no longer known. */
   function relock() {
     if (row.value?.binding === null) row.value = undefined;
+    outdated = true;
     revoke();
   }
 
@@ -296,7 +299,9 @@ export function createPrivacy(
         row.value,
       );
       if (current !== check) return;
-      if (row.value && next.revision !== row.value.revision) revoke(true);
+      // A change already heard of has revoked everything. What was asked since waits for this row.
+      if (row.value && next.revision !== row.value.revision && !outdated) revoke(true);
+      outdated = false;
       if (!catchUp(next.hideGeneration, lastHide(next))) hidden.value ??= next.hidden;
       seen = next.hideGeneration;
       row.value = next;
@@ -412,6 +417,9 @@ export function createPrivacy(
     if (!session || !row.value?.binding || away.value) return false;
     cancel();
     const attempt = verification;
+    const young = shortLived();
+    while (attempt === verification && outdated && checking.value) await pending;
+    if (attempt !== verification || outdated || !row.value?.binding || !young()) return false;
     if (!(await verify(session.owner, row.value.revision)) || attempt !== verification)
       return false;
     // Even a frozen peer may have changed the binding while the prompt was open.

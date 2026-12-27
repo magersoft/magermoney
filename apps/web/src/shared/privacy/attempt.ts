@@ -7,8 +7,8 @@ const SLOW = 5000;
 /**
  * Waits for a part of the check, for as long as the lock stays the one it was
  * asked about. `undefined` once the app has left the screen, the lock has shut
- * again, another person has come or the idle limit has passed: then the attempt
- * is over at once, and what arrives later must not go on to open the screen.
+ * again, another person has come or the idle limit has passed: the check ends
+ * there, at once, and what arrives later must not go on to open the screen.
  */
 export type Hold = <T>(part: Promise<T>) => Promise<T | undefined>;
 
@@ -38,18 +38,12 @@ export function createAttempt(privacy: Pick<Privacy, 'cancel' | 'credentialTarge
     const mine = ++latest;
     const hold: Hold = async (part) => {
       const asked = privacy.credentialTarget();
-      const drop = () => {
-        if (mine !== latest) return;
-        latest++;
-        settle();
-      };
-      asked?.signal.addEventListener('abort', drop);
-      try {
-        const got = await part;
-        return mine === latest && asked?.fresh() ? got : undefined;
-      } finally {
-        asked?.signal.removeEventListener('abort', drop);
-      }
+      if (!asked) return;
+      const ended = new Promise<undefined>((resolve) =>
+        asked.signal.addEventListener('abort', () => resolve(undefined), { once: true }),
+      );
+      const got = await Promise.race([part, ended]);
+      return mine === latest && asked.fresh() ? got : undefined;
     };
     clearTimeout(timer);
     slow.value = false;

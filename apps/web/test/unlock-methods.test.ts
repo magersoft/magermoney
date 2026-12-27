@@ -256,11 +256,11 @@ describe('opening with the device’s own check', () => {
     expect(pin()).not.toBeNull();
   });
 
-  it('says nothing about an answer that came to nothing', async () => {
+  it('says that a check nobody called off came to nothing', async () => {
     keys.unlock.mockResolvedValue(err('stale'));
     await open({ key: true });
     await press('lock-passkey');
-    expect(said()).toBe('');
+    expect(said()).toBe(ru.lock.unfinished);
   });
 
   it('leaves the PIN alone when the device has no check of its own to offer', async () => {

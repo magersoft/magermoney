@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { err } from 'neverthrow';
 import { FingerprintPattern, ScanFace } from '@lucide/vue';
 import { Button } from '@magermoney/ui';
 import type { PasskeyResult, PinResult } from '@/modules/device-lock';
@@ -69,13 +70,16 @@ async function openByPin() {
   // so that whatever ends the wait erases it; and the check itself is held for the same.
   const answer = await gate.attempt<PinResult | undefined>(async (hold) => {
     const lock = await hold(gate.ready());
-    return lock ? hold(lock.unlock(pin.value)) : undefined;
+    // `null`: without the module it is the screen itself that says so.
+    if (lock === null) return;
+    return (lock && (await hold(lock.unlock(pin.value)))) ?? err('stale');
   });
   // Damage comes first: the screen itself says what to do about it.
   if (!answer || gate.failed.value || answer.isOk()) return;
   const { error } = answer;
   if (typeof error === 'object') pause.begin(error.retryAfterMs);
   else if (error === 'wrong') pinProblem.value = 'wrong';
+  else if (error === 'stale') problem.value = 'unfinished';
   else if (error === 'unavailable') problem.value = 'storage';
 }
 
@@ -99,6 +103,8 @@ watch(
 const hasPasskey = computed(() => privacy.hasPasskey.value && offered.value);
 
 const PROBLEMS = {
+  // The lock has shut again, or changed, under a check nobody called off.
+  stale: 'unfinished',
   cancelled: 'unfinished',
   'provider-unavailable': 'unfinished',
   missing: 'keyGone',
@@ -113,15 +119,17 @@ async function openByPasskey() {
   method.value = 'passkey';
   const answer = await gate.attempt<PasskeyResult | 'keyNotLoaded' | 'keyReady' | undefined>(
     async (hold) => {
+      const question = async (keys: Passkeys) => (await hold(keys.unlock())) ?? err('stale');
       // Nothing is awaited before this one: Safari gives the question to a press only.
-      if (passkeys.value) return passkeys.value.unlock();
+      if (passkeys.value) return question(passkeys.value);
       const keys = await hold(
         gate.ready().then((lock) => lock && loadPasskeys().catch(() => 'keyNotLoaded' as const)),
       );
       // Without the module it is the screen itself that says so.
-      if (!keys || keys === 'keyNotLoaded') return keys ?? undefined;
+      if (keys === null || keys === 'keyNotLoaded') return keys ?? undefined;
+      if (!keys) return err('stale');
       // The press is remembered for as long as the browser counts it, and then asked for again.
-      return navigator.userActivation?.isActive === false ? 'keyReady' : keys.unlock();
+      return navigator.userActivation?.isActive === false ? 'keyReady' : question(keys);
     },
   );
   if (!answer || gate.failed.value) return;
