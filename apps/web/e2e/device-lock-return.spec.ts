@@ -1,6 +1,16 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
-import { chunksWith, closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
+import {
+  chunksWith,
+  closed,
+  deviceLock,
+  forget,
+  lockScreen,
+  PIN,
+  seen,
+  setPin,
+  watch,
+} from './support/device-lock';
 
 /**
  * What a person comes back to after the closed screen, and how they get out of
@@ -182,6 +192,107 @@ test('the press that brings a person back lands, and an open sheet keeps its scr
   await closed(page);
   await unlock(page);
   expect(await inside()).toBe(25);
+});
+
+test('two panes come back with the same account, sheet and typed amount', async ({
+  page,
+  person,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 420 });
+  const names = ['Amber', 'Birch', 'Cedar', 'Delta', 'Ember', 'Fjord', 'Grove', 'Heath'];
+  const made = [];
+  for (const name of names) made.push(await person.createAccount(`${name} pocket`));
+  await watch(
+    page,
+    made.map((account) => account.name),
+  );
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/accounts');
+  await setPin(page);
+  await closed(page);
+  await unlock(page);
+
+  const list = page.getByTestId('accounts-list');
+  const card = page.getByTestId('account-card');
+  const row = (id: string) => page.getByTestId(`account-row-${id}`);
+  const marked = page.locator('main [aria-current="true"]');
+  /** Both panes, one account in them, one picture, and nobody's name in the tab. */
+  async function whole(title: string, id: string, name: string) {
+    await expect(list).toBeVisible();
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(name);
+    await expect(marked).toHaveCount(1);
+    await expect(row(id)).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('[data-slot="relief-stage"]')).toHaveCount(1);
+    expect(await page.locator('canvas').count()).toBeLessThanOrEqual(1);
+    await expect(page).toHaveTitle(title);
+  }
+  async function shut() {
+    expect(await deviceLock(page, 'lockNow')).toBe('ok');
+    await closed(page);
+    await forget(page);
+    expect(await seen(page)).toEqual([]);
+    await expect(page).toHaveTitle('Magermoney');
+  }
+
+  // Nobody chose an account, and the first stands open.
+  await expect(marked).toHaveCount(1);
+  const standing = made.find(({ name }) => name === names[0] + ' pocket')!;
+  await whole('Счета — Magermoney', standing.id, standing.name);
+  await shut();
+  await unlock(page);
+  await expect(page).toHaveURL(/\/accounts$/);
+  await whole('Счета — Magermoney', standing.id, standing.name);
+
+  // One is chosen, the list is scrolled to it, and an amount is being typed.
+  const chosen = made.at(-1)!;
+  await row(chosen.id).click();
+  await whole('Счёт — Magermoney', chosen.id, chosen.name);
+  const pane = page.getByTestId('accounts-screen').locator('> section').first();
+  const scrolled = () => pane.evaluate((el) => el.scrollTop);
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  const at = await scrolled();
+  await page.getByTestId('account-record').click();
+  const amount = page.getByRole('dialog').getByRole('textbox').first();
+  await amount.fill('41');
+  await shut();
+  await unlock(page);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(amount).toHaveValue('41');
+  await expect(amount).toBeFocused();
+  await whole('Счёт — Magermoney', chosen.id, chosen.name);
+  expect(await scrolled()).toBe(at);
+
+  // The window gets narrow behind the lock: one pane, and the sheet is still the same.
+  await shut();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await unlock(page);
+  await expect(amount).toHaveValue('41');
+  await expect(list).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(chosen.name);
+  await expect(page).toHaveTitle('Счёт — Magermoney');
+});
+
+test('a window left open over a sleeping computer closes by itself on waking', async ({
+  page,
+  person,
+}) => {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan');
+  await setPin(page);
+  await closed(page);
+  await unlock(page);
+  // Nothing happens in the window longer than it takes to look at the clock.
+  await page.waitForTimeout(2500);
+  await expect(lockScreen(page)).toHaveCount(0);
+  await page.evaluate(() => {
+    const real = Date.now;
+    Date.now = () => real() + 300_000;
+  });
+  await closed(page);
 });
 
 test('the PIN module that did not load is asked for again, for real', async ({
