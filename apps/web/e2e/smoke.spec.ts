@@ -49,6 +49,12 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
     await page.getByRole('combobox', { name: 'Страна или код' }).fill('Россия');
     await page.getByRole('option', { name: 'Россия' }).click();
     await expect(country).toContainText('Россия');
+    // A new account begins in the main currency, the euro, whatever amounts are shown in.
+    const currency = page.getByTestId('form-currency');
+    await expect(currency.getByTestId('currency-value')).toHaveText('EUR');
+    await currency.getByTestId('currency-trigger').click();
+    await page.getByRole('option', { name: 'USD' }).click();
+    await expect(currency.getByTestId('currency-value')).toHaveText('USD');
     await page.getByTestId('form-opening').locator('input').fill(opening);
     await page.getByTestId('form-submit').click();
     await expect(page.getByTestId('account-name')).toHaveText(name);

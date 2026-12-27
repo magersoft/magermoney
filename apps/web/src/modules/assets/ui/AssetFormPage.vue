@@ -66,14 +66,10 @@ draft.fillFrom(
     purchasePrice: a.purchasePrice ?? '',
   }),
 );
-const currencyPicked = useNewRecordCurrency(
-  () => editingId.value === null,
-  (code) => draft.put({ currency: code }),
-);
-function pickCurrency(code: string) {
-  form.currency = code;
-  currencyPicked();
-}
+useNewRecordCurrency({
+  taken: () => editingId.value !== null || (form.currency !== '' && draft.touched('currency')),
+  put: (code) => draft.put({ currency: code }),
+});
 const currencies = useCurrencies();
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
 
@@ -168,7 +164,7 @@ async function submit() {
           :label="t('assets.form.currency')"
           :error="errors.currency"
           data-testid="asset-currency"
-          @pick="pickCurrency"
+          @pick="form.currency = $event"
         />
       </FieldPair>
       <InputRow

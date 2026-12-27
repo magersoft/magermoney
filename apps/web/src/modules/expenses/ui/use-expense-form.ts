@@ -70,14 +70,10 @@ export function useExpenseForm(edited?: {
     const found = categories.value.find((c) => c.id === id);
     return found && { category: found.name };
   });
-  const currencyPicked = useNewRecordCurrency(
-    () => editingId() === null,
-    (code) => draft.put({ currency: code }),
-  );
-  function pickCurrency(code: string) {
-    form.currency = code;
-    currencyPicked();
-  }
+  useNewRecordCurrency({
+    taken: () => editingId() !== null || (form.currency !== '' && draft.touched('currency')),
+    put: (code) => draft.put({ currency: code }),
+  });
 
   const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
   const amountLocale = computed(() => locale.value as AmountLocale);
@@ -146,7 +142,6 @@ export function useExpenseForm(edited?: {
     errors,
     check,
     save,
-    pickCurrency,
     scale,
     amountLocale,
     categories,

@@ -9,6 +9,7 @@ import { PRIVACY_KEY, type PrivacyRecord } from '@/shared/privacy';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { privacyDevice } from './fixtures/privacy-tab';
 import { testBinding } from './fixtures/privacy';
+import { cur, profile } from './fixtures/income-mount';
 import ru from '../src/locales/ru.json';
 
 /**
@@ -79,7 +80,11 @@ const saved = vi.fn();
 /** A form's own "leave without saving?", which stays without an answer. */
 const askToLeave = vi.fn(() => false);
 const asksToLeave = ref(false);
-const api = vi.fn<(path: string) => Promise<Response>>(async () => Response.json([]));
+const api = vi.fn<(path: string) => Promise<Response>>(async (path) =>
+  Response.json(
+    path === '/me' ? profile : path === '/me/currencies' ? [cur('EUR'), cur('USD')] : [],
+  ),
+);
 const Screen = defineComponent({
   setup() {
     mounted();

@@ -85,7 +85,8 @@ const rowList = computed(() =>
 );
 const open = ref(false);
 const base = ref<string | undefined>();
-function edit(code: string) {
+/** With no code the sheet begins in the currency every new record does. */
+function edit(code?: string) {
   base.value = code;
   open.value = true;
 }
@@ -164,7 +165,7 @@ async function removeManual(code: string) {
       variant="outline"
       size="lg"
       data-testid="rates-set-manual"
-      @click="edit(current === 'USD' ? 'EUR' : (rowList[0]?.code ?? 'EUR'))"
+      @click="edit()"
     >
       {{ t('rates.setManual') }}
     </Button>
