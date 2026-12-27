@@ -1,15 +1,15 @@
 import { watch } from 'vue';
 import { useSessionStore, type Session } from '@/modules/auth';
+import { notifyPeers, openChannel } from '@/shared/api/tabs';
 import { createPrivacy, interactions, privacyStorage, type PrivacySignal } from '@/shared/privacy';
 
 /** Follow the existing session and leave cache ownership, routing and replay alone. */
 export function bindPrivacy(session: Session, storage = privacyStorage) {
   const auth = useSessionStore();
-  const channel =
-    typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('magermoney:privacy');
+  const channel = openChannel('magermoney:privacy');
   const privacy = createPrivacy(
     storage,
-    (signal) => channel?.postMessage(signal),
+    (signal) => notifyPeers(channel, signal),
     async (stillCurrent) => {
       // The usual token read catches up with the device even if SDK events were missed.
       const token = await session.getAccessToken(stillCurrent);
