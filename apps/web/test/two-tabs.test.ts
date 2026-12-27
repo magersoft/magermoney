@@ -124,6 +124,8 @@ interface Tab {
   forget(here?: boolean): Promise<void>;
   /** How many times the tab was told that its person is not the one signed in. */
   told: number;
+  /** Whether the device took the tab's last save: an app update reloads the tab only then. */
+  saved(): boolean;
   /** The tab is closed: what it held in memory is gone, and it saves nothing more. */
   close(): void;
 }
@@ -158,6 +160,7 @@ async function openTab(owner: string | null = OWNER, transport = api): Promise<T
   const tab: Tab = {
     qc,
     told: 0,
+    saved: persister.shared.lastSaveSucceeded,
     async hide() {
       await persistQueryClientSave(options);
       await persister.flush();
@@ -811,6 +814,7 @@ describe('a tab that missed a change of owner', () => {
 
     expect(idb.data.get(STORAGE_KEY)).toBe(snapshot);
     expect(a.told).toBeGreaterThan(0);
+    expect(a.saved()).toBe(false);
     a.close();
     const sent: unknown[] = [];
     const next = await openTab(SOMEONE_ELSE, {
@@ -884,6 +888,43 @@ describe('a tab that missed a change of owner', () => {
     expect(storedQuery(goals)).toEqual([]);
     expect(storedWrites()).toEqual([]);
     expect(a.told).toBe(0);
+    expect(a.saved()).toBe(true);
+  });
+
+  it('remembers what a write touched while the device refused to store it', async () => {
+    const { a } = await missedSwitch();
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    a.qc.setQueryData(['transfers', 'all'], []);
+    await later();
+    expect(a.saved()).toBe(false);
+    const back = await openTab(OWNER);
+    back.qc.setQueryData(['transfers', 'one account'], ['may be gone']);
+    await later();
+    expect(storedQuery(['transfers', 'one account'])).toEqual(['may be gone']);
+
+    await a.hide();
+
+    expect(a.saved()).toBe(true);
+    expect(storedQuery(['transfers', 'one account'])).toBeUndefined();
+  });
+
+  it('does not call a save done when the device failed it', async () => {
+    const a = await openTab();
+    await later();
+    expect(a.saved()).toBe(true);
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(idb, 'transaction').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
+
+    await a.hide();
+
+    expect(a.saved()).toBe(false);
+    expect(report).toHaveBeenCalledWith(
+      'Could not save the cache on the device',
+      'QuotaExceededError',
+    );
+    await a.hide();
+    expect(a.saved()).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('keeps the next owner’s queue when word of the sign-out comes late', async () => {

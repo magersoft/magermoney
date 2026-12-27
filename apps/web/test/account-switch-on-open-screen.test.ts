@@ -58,6 +58,7 @@ const A = '99999999-9999-4999-8999-999999999999';
 const B = '88888888-8888-4888-8888-888888888888';
 const A_ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const B_ACCOUNT = '22222222-2222-4222-8222-222222222222';
+const C = '77777777-7777-4777-8777-777777777777';
 
 const base64url = (value: unknown) =>
   btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -402,4 +403,87 @@ describe('a write A left waiting on the device', () => {
     expect(document.body.textContent).not.toContain('250');
     expectNothingOfA();
   });
+
+  /** Every message about the previous person's writes now on the page. */
+  const notices = () =>
+    [...document.body.querySelectorAll('[data-sonner-toast]')]
+      .map((toast) => toast.textContent ?? '')
+      .filter((said) => /могл[аи] не сохраниться/.test(said));
+  const become = async (id: string | null) => {
+    device.session = id === null ? null : sessionOf(id);
+    device.listener?.(id === null ? 'SIGNED_OUT' : 'SIGNED_IN', device.session);
+    await flushPromises();
+  };
+  const parkOne = async (qc: QueryClient) => {
+    const before = qc.getMutationCache().getAll().length;
+    $('[data-testid="record"]')?.click();
+    await vi.waitFor(() =>
+      expect(
+        qc
+          .getMutationCache()
+          .getAll()
+          .filter((m) => m.state.isPaused),
+      ).toHaveLength(before + 1),
+    );
+  };
+  /** A's tab with two balances parked, taken by B while the network is away. */
+  async function takenByB() {
+    const { qc } = await openAsA();
+    onlineManager.setOnline(false);
+    await parkOne(qc);
+    await parkOne(qc);
+    onlineManager.setOnline(true);
+    await become(B);
+    await vi.waitFor(() => expect(notices()).toEqual([expect.stringMatching(/^2 записи/)]));
+    await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Карта Бориса · 100'));
+    return qc;
+  }
+
+  it('is not told to a third person', async () => {
+    await takenByB();
+    await become(C);
+    await vi.waitFor(() => expect(notices()).toEqual([]));
+  });
+
+  it('is not told on the sign-in screen between two people', async () => {
+    await takenByB();
+    await become(null);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('sign-in'));
+    await vi.waitFor(() => expect(notices()).toEqual([]));
+  });
+
+  it('is not told to its person once they are back, and once each time after', async () => {
+    const qc = await takenByB();
+    await become(A);
+    await vi.waitFor(() => expect(notices()).toEqual([]));
+    await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Вклад Анны · 100'));
+
+    onlineManager.setOnline(false);
+    await parkOne(qc);
+    onlineManager.setOnline(true);
+    await become(B);
+    await vi.waitFor(() => expect(notices()).toEqual([expect.stringMatching(/^1 запись/)]));
+  });
+
+  it('tells of each change even when they follow at once', async () => {
+    const qc = await takenByB();
+    onlineManager.setOnline(false);
+    await parkOne(qc);
+    device.session = sessionOf(A);
+    device.listener?.('SIGNED_IN', device.session);
+    onlineManager.setOnline(true);
+    await vi.waitFor(() => expect(notices()).toEqual([expect.stringMatching(/^1 запись/)]));
+    // Past the time the message before it takes to leave.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(notices()).toEqual([expect.stringMatching(/^1 запись/)]);
+  });
+
+  it('stays told after the messages that close by themselves have gone', async () => {
+    await takenByB();
+    expect(document.body.textContent).toContain(SWITCHED_TO_B);
+    await vi.waitFor(() => expect(document.body.textContent).not.toContain(SWITCHED_TO_B), {
+      timeout: 9000,
+    });
+    expect(notices()).toHaveLength(1);
+  }, 12_000);
 });

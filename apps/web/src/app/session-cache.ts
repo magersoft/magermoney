@@ -9,9 +9,9 @@ import { i18n } from './i18n';
 import { replayOfflineMutations } from './query';
 
 /** Stays until it is closed: the switch may happen while nobody is looking. */
-function tellUnsent(n: number): void {
+function tellUnsent(n: number): string | number {
   const { t } = i18n.global;
-  useToast().toast(t('auth.previousUnsent', { n }, n), {
+  return useToast().toast(t('auth.previousUnsent', { n }, n), {
     duration: Infinity,
     action: { label: t('sheet.close'), onClick: () => undefined },
   });
@@ -30,7 +30,8 @@ function tellUnsent(n: number): void {
  *   too (`forgetPreviousAccount`). Legacy worker cleanup is best effort.
  * - When that happens in an open tab, it says how many of the previous person's
  *   writes went. They may exist nowhere else, and only that person can tell
- *   whether they were saved (ADR 0017).
+ *   whether they were saved (ADR 0017). The message is for whoever is signed
+ *   in right after the change, so the next change or end of session takes it.
  * - Then their parked writes go out, and the screens they touch are refetched.
  *
  * Never before the restore: a claim on the empty cache would be overwritten by
@@ -44,6 +45,11 @@ export function bindCacheToSession(
   restored: Promise<void>,
 ): Promise<void> {
   let isRestored = false;
+  /**
+   * The message on screen. Each has its own id: `vue-sonner` would close a new
+   * one raised under the id of a message that is still on its way out.
+   */
+  let told: string | number | undefined;
   const cache = qc.getMutationCache();
   // Without Web Locks a reconnect can resume even a partially hydrated queue.
   if (cache instanceof SessionMutationCache)
@@ -54,13 +60,21 @@ export function bindCacheToSession(
     const before = qc.getQueryData<string>(CACHE_OWNER_KEY);
     const unsent = before && before !== id ? countUnsentWrites(qc, before) : 0;
     const changedHands = claimCache(qc, id);
-    if (unsent) tellUnsent(unsent);
+    if (unsent) told = tellUnsent(unsent);
     if (changedHands) await forgetPreviousAccount();
     replayOfflineMutations(qc).catch((error: unknown) => {
       console.error('Could not replay the writes made offline', error);
     });
   };
-  watch(userId, (id) => void signedIn(id), { flush: 'sync' });
+  watch(
+    userId,
+    (id) => {
+      if (told !== undefined) useToast().toast.dismiss(told);
+      told = undefined;
+      void signedIn(id);
+    },
+    { flush: 'sync' },
+  );
 
   return restored.then(() => {
     isRestored = true;

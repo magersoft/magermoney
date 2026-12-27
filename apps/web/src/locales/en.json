@@ -918,7 +918,9 @@
       "sentBody": "We sent a link to {email}. It works for an hour.",
       "useAnother": "Use a different address",
       "parked": "{n} entry is waiting on this device. | {n} entries are waiting on this device.",
-      "parkedHint": "Sign in to the same account and we'll send it. | Sign in to the same account and we'll send them."
+      "parkedHint": "Sign in to the same account and we'll send it. | Sign in to the same account and we'll send them.",
+      "onlyHere": "{n} entry is only in this tab. | {n} entries are only in this tab.",
+      "onlyHereHint": "Keep the tab open and sign in to the same account."
     },
     "callback": {
       "working": "Signing you in",

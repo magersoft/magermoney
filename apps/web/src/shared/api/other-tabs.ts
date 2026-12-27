@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import type { DehydratedState, Mutation, QueryClient } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
 import { answerVersions, mergeAnswers } from './answer-cache';
@@ -492,7 +493,8 @@ export function sharedWithOtherTabs(
   let leaving: unknown;
   const listeners = new Set<(ids: ReadonlySet<string>, unsure: boolean) => void>();
   let told = '';
-  let saved = true;
+  /** A ref, so that a screen can say when the device refused what this tab holds. */
+  const saved = ref(true);
   let protectedSnapshot = false;
 
   const markOf = (me: string): TabMark => ({
@@ -643,7 +645,7 @@ export function sharedWithOtherTabs(
     protectSnapshot() {
       protectedSnapshot = true;
     },
-    lastSaveSucceeded: () => !protectedSnapshot && saved,
+    lastSaveSucceeded: () => !protectedSnapshot && saved.value,
     persister: {
       restoreClient: () => withinQueueDeadline(restoreClient),
       async persistClient(client) {
@@ -668,7 +670,7 @@ export function sharedWithOtherTabs(
           });
           if (!written) {
             for (const kind of changes) affected.add(kind);
-            saved = false;
+            saved.value = false;
             device?.changed();
             return;
           }
@@ -683,11 +685,11 @@ export function sharedWithOtherTabs(
           hold(held, client);
           owner = ours;
           claim = ours === undefined ? undefined : claimOf(written);
-          saved = true;
+          saved.value = true;
           tell(written);
         } catch (error) {
           for (const kind of changes) affected.add(kind);
-          saved = false;
+          saved.value = false;
           console.error(
             'Could not save the cache on the device',
             error instanceof Error ? error.name : 'unknown',

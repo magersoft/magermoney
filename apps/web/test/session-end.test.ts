@@ -415,22 +415,67 @@ describe('privacy follows the provider without taking over session or queue clea
   });
 });
 
+const key = 'sb-127-auth-token';
+const SOMEONE_ELSE = '88888888-8888-4888-8888-888888888888';
+/** The session as the SDK leaves it on the device. */
+const signInOnDevice = (id: string) => {
+  const claims = { sub: id, session_id: crypto.randomUUID(), exp: 4102444800 };
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      user: { id },
+      access_token: ['x', btoa(JSON.stringify(claims)), 'x'].join('.'),
+      refresh_token: 'fixture',
+      expires_at: claims.exp,
+    }),
+  );
+};
+
+describe('"Sign out" in a tab that missed a change of person', () => {
+  let removeClient: ReturnType<typeof vi.spyOn>;
+  let announce: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(async () => {
+    setActivePinia(createPinia());
+    signOut.mockClear();
+    const channel = await import('../src/modules/auth/infrastructure/sign-out-channel.js');
+    announce = vi.spyOn(channel, 'announceSignOut').mockImplementation(() => undefined);
+    auth.session = signedInAs(OWNER);
+    removeClient = vi.spyOn(persister, 'removeClient').mockResolvedValue(undefined);
+    await useSessionStore().init();
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(key);
+    queryClient.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('leaves the next person’s session and writes, and follows them', async () => {
+    signInOnDevice(SOMEONE_ELSE);
+
+    expect(await useSession().signOut()).toBe(false);
+
+    expect(signOut).not.toHaveBeenCalled();
+    expect(removeClient).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
+    expect(useSessionStore().user?.id).toBe(SOMEONE_ELSE);
+    expect(useSessionStore().lapsed).toBe(false);
+  });
+
+  it.each([OWNER, null])('signs its person out while the device holds %s', async (holder) => {
+    if (holder) signInOnDevice(holder);
+
+    expect(await useSession().signOut()).toBe(true);
+
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(removeClient).toHaveBeenCalledOnce();
+    expect(announce).toHaveBeenCalledOnce();
+    expect(useSessionStore().user).toBeNull();
+  });
+});
+
 describe('word of a sign-out that comes late', () => {
-  const key = 'sb-127-auth-token';
-  const SOMEONE_ELSE = '88888888-8888-4888-8888-888888888888';
-  /** The session as the SDK leaves it on the device. */
-  const signInOnDevice = (id: string) => {
-    const claims = { sub: id, session_id: crypto.randomUUID(), exp: 4102444800 };
-    localStorage.setItem(
-      key,
-      JSON.stringify({
-        user: { id },
-        access_token: ['x', btoa(JSON.stringify(claims)), 'x'].join('.'),
-        refresh_token: 'fixture',
-        expires_at: claims.exp,
-      }),
-    );
-  };
   let removeClient: ReturnType<typeof vi.spyOn>;
   let hear: () => void;
 

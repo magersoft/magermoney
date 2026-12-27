@@ -133,10 +133,7 @@ export function sendInTurns(
     shared: tabPersister.shared,
     tab,
     signedIn,
-    save: async () => {
-      await persistQueryClientSave(persistOptions(client, tabPersister));
-      await tabPersister.flush();
-    },
+    save: () => saveNow(client, tabPersister),
   });
   turnsOf.set(client, turns);
   return () => {
@@ -201,6 +198,15 @@ export function persistOptions(
     await tab.flush();
   });
   return options;
+}
+
+/** Writes the whole cache to the device now, not within the second. */
+export async function saveNow(
+  client: QueryClient = queryClient,
+  tab: PromptPersister & { shared: SharedCache } = persister,
+): Promise<void> {
+  await persistQueryClientSave(persistOptions(client, tab));
+  await tab.flush();
 }
 
 export class CacheUnavailable extends Error {}

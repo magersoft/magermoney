@@ -14,6 +14,7 @@ import {
   clientPersister,
   persister,
   queryClient,
+  saveNow,
   sendInTurns,
   thisTab,
 } from '@/app/query';
@@ -23,6 +24,7 @@ import { startRouting } from '@/app/start-routing';
 import { deviceOwner, useSession, useSessionStore } from '@/modules/auth';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
+import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import { dropLegacyApiCache } from '@/shared/cache/client-caches';
 import { PRIVACY_KEY } from '@/shared/privacy';
@@ -68,6 +70,7 @@ const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken
 
 app.provide(API_KEY, api);
 app.provide(OWNER_KEY, ownerId);
+app.provide(DEVICE_SAVE_KEY, { succeeded: persister.shared.lastSaveSucceeded, save: saveNow });
 // A refused save means this tab missed a change of session. Reading the token
 // is how a tab catches up (ADR 0014), and the open screen goes with it (ADR 0017).
 persister.shared.followDevice({
