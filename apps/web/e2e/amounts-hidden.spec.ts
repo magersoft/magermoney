@@ -362,8 +362,11 @@ test('an Enter held on «show» saves and deletes nothing, and a refusal over am
   for (const button of [form.getByTestId('transfer-delete'), save]) {
     await eye.click();
     await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    // The other window hears of it twice: at once, and when it is on the device.
+    await expect.poll(() => hiddenOnDevice(page)).toBe(true);
     await expect(amount).toHaveCount(0);
     await button.press('Enter');
+    await expect(prompt.getByRole('button', { name: 'Оставить скрытыми' })).toBeFocused();
     await prompt.getByRole('button', { name: 'Показать' }).focus();
     // The second and later ones are the keyboard's own repeats.
     for (let i = 0; i < 25; i++) {
