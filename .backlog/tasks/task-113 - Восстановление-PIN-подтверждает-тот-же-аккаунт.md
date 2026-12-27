@@ -1,10 +1,10 @@
 ---
 id: TASK-113
 title: Восстановление PIN подтверждает тот же аккаунт
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T12:28:23Z'
-updated_date: '2026-12-27T13:56:15Z'
+updated_date: '2026-12-27T15:35:24Z'
 labels:
   - phase-6
   - before-design
