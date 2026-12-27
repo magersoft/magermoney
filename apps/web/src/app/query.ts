@@ -16,7 +16,12 @@ import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/a
 import { mayWait, SessionMutationCache } from '@/shared/api/session-hold';
 import { takeTurns, type QueueTurns } from '@/shared/api/queue-turns';
 import { thisTabInBrowser, type ThisTab } from '@/shared/api/tabs';
-import { isWaitedFor, setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
+import {
+  hasAnswer,
+  isWaitedFor,
+  saveBeforeRefetch,
+  setAsideExpiredWrites,
+} from '@/shared/api/unsaved-writes';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -154,7 +159,7 @@ export function persistOptions(
   client: QueryClient,
   tab: PromptPersister = persister,
 ): PersistQueryClientOptions {
-  return {
+  const options: PersistQueryClientOptions = {
     queryClient: client,
     persister: tab,
     maxAge: Number.POSITIVE_INFINITY,
@@ -163,9 +168,15 @@ export function persistOptions(
     // of an unattended write until it settles, including during retries.
     dehydrateOptions: {
       shouldDehydrateMutation: (m) =>
-        m.state.isPaused || (m.state.status === 'pending' && mayWait(m) && !isWaitedFor(m)),
+        !hasAnswer(m) &&
+        (m.state.isPaused || (m.state.status === 'pending' && mayWait(m) && !isWaitedFor(m))),
     },
   };
+  saveBeforeRefetch(client, async () => {
+    await persistQueryClientSave(options);
+    await tab.flush();
+  });
+  return options;
 }
 
 let cacheRestoredResolve!: () => void;

@@ -3,7 +3,7 @@ import type { PersistedClient, Persister } from '@tanstack/query-persist-client-
 import { CACHE_OWNER_KEY } from './cache-owner';
 import { PENDING_IDS_KEY } from './pending-ids';
 import type { TabsAround, TabSignals } from './tabs';
-import { ownerOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
+import { ownerOf, retryOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
 
 /** Where the cache is kept on the device. `createAsyncStoragePersister` put it there first: it must never change. */
 const CACHE_STORAGE_KEY = 'REACT_QUERY_OFFLINE_CACHE';
@@ -230,13 +230,18 @@ export function withOtherTabs(
     ),
   ].sort((a, b) => a.state.submittedAt - b.state.submittedAt);
 
+  // A retry moves the card into the queue on disk. Keep the live card in
+  // its place while its button waits, but never offer it again on restart.
+  const retrying = new Set(writes.map((w) => retryOf(w.meta)?.id));
   const unsaved = withData(
     queryOf(main, UNSAVED_KEY),
     queryOf(adopting ? ours : stored, UNSAVED_KEY),
     [
       ...unsavedOf(ours).filter((w) => !adopting || isTheirs(w.variables)),
       ...unsavedOf(stored).filter((w) => !held.unsaved.has(w.id) && isTheirs(w.variables)),
-    ].sort((a, b) => a.refusedAt - b.refusedAt),
+    ]
+      .filter((w) => !retrying.has(w.id))
+      .sort((a, b) => a.refusedAt - b.refusedAt),
   );
 
   const oursIds = adopting ? undefined : queryOf(ours, PENDING_IDS_KEY);
