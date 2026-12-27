@@ -178,6 +178,19 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/modules/onboarding').then((m) => m.FirstRunPage),
     meta: { title: 'firstRun.title' },
   },
+  /* The module's own form, inside the question it answers. */
+  {
+    path: '/start/:step/new',
+    name: 'first-run-new',
+    component: () => import('@/modules/onboarding').then((m) => m.FirstRunPage),
+    meta: { title: 'firstRun.title' },
+  },
+  {
+    path: '/start/:step/:id/edit',
+    name: 'first-run-edit',
+    component: () => import('@/modules/onboarding').then((m) => m.FirstRunPage),
+    meta: { title: 'firstRun.title' },
+  },
   {
     path: '/sign-in',
     name: 'sign-in',

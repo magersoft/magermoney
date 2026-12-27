@@ -119,7 +119,7 @@ export async function openApp({
   const router = createRouter({
     history,
     routes: routes.map((route) =>
-      route.name === 'first-run' || !('component' in route)
+      String(route.name).startsWith('first-run') || !('component' in route)
         ? route
         : ({ ...route, component: word(String(route.name)) } as RouteRecordRaw),
     ),

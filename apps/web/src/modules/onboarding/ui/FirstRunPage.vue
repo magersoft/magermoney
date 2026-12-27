@@ -5,17 +5,25 @@
  * moves on by itself: this screen only holds what is the same on every one.
  *
  * What is asked and saved belongs to the modules: a step shows what is there
- * already and leads to the module's own form (`FirstRunForm`).
+ * already and leads to the module's own form. The form stands here in the place
+ * of the question, under the same progress, and once it is saved the person is
+ * back at the question. There is nothing to skip beside a form: its way out is
+ * Back, which asks about what is typed.
  */
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { Motion } from 'motion-v';
 import { ChevronsRightIcon } from '@lucide/vue';
 import { fadeUp, useToast } from '@magermoney/ui';
+import { AccountFormPage } from '@/modules/accounts';
+import { BudgetFormPage } from '@/modules/budgets';
+import { GoalFormPage } from '@/modules/goals';
+import { IncomeSourceFormPage } from '@/modules/income';
+import { provideAfterSave } from '@/shared/forms';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useOnline } from '@/shared/api/online';
-import { isStep, type Step } from '../domain/steps';
+import { isStep, pathOf, type Step } from '../domain/steps';
 import { useFirstRun } from '../application/first-run';
 import AccountsStep from './AccountsStep.vue';
 import BudgetStep from './BudgetStep.vue';
@@ -34,10 +42,17 @@ const SCREENS: Record<Step, Component> = {
   budget: BudgetStep,
   ready: ReadyStep,
 };
+const FORMS: Partial<Record<Step, Component>> = {
+  accounts: AccountFormPage,
+  income: IncomeSourceFormPage,
+  goal: GoalFormPage,
+  budget: BudgetFormPage,
+};
 
 const { t } = useI18n();
 const { toast } = useToast();
 const route = useRoute();
+const router = useRouter();
 const run = useFirstRun();
 const online = useOnline();
 
@@ -45,13 +60,25 @@ const step = computed(() =>
   run.running.value && isStep(route.params.step) ? route.params.step : null,
 );
 
-usePageTitle(() => (step.value ? t('firstRun.title') : null));
+const form = computed(() =>
+  step.value && route.name !== 'first-run' ? FORMS[step.value] : undefined,
+);
+
+/* Back rather than on: the question is the entry before the form, and stepping back leaves one of it. */
+provideAfterSave(async () => {
+  const question = pathOf(step.value!);
+  if (router.options.history.state.back === question) router.back();
+  else await router.replace(question);
+});
+
+/* A form says its own name. */
+usePageTitle(() => (step.value && !form.value ? t('firstRun.title') : null));
 async function skipAll(): Promise<void> {
   if (await run.finish()) toast(() => t('firstRun.again'));
 }
 /* The last step ends the run with its own button, and there is nothing left to skip. */
 usePageAction(() =>
-  step.value && step.value !== 'ready'
+  step.value && step.value !== 'ready' && !form.value
     ? {
         label: t('firstRun.skipAll'),
         ariaLabel: t('firstRun.skipAllLabel'),
@@ -76,8 +103,8 @@ usePageAction(() =>
       {{ t('firstRun.offline') }}
     </p>
     <UnconfirmedEnd v-if="run.unconfirmed.value && step !== 'ready'" @retry="skipAll" />
-    <Motion :key="step" v-bind="fadeUp">
-      <component :is="SCREENS[step]" />
+    <Motion :key="route.path" v-bind="fadeUp">
+      <component :is="form ?? SCREENS[step]" />
     </Motion>
   </section>
 </template>

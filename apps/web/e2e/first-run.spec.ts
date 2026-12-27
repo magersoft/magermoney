@@ -163,6 +163,94 @@ test('Settings open it over what is there: nothing is doubled, cleared or asked 
   expect(await finishedAt(person)).toBe(ended);
 });
 
+test('every question takes its answer, one record each, and Back meets each question once', async ({
+  page,
+  person,
+}) => {
+  await open(page, person);
+  await page.getByTestId('step-next').click();
+  await page.getByTestId('step-add').click();
+  await expect(page).toHaveURL(/\/start\/accounts\/new$/);
+  await expect(page.locator('main h1')).toBeFocused();
+  await page.locator('[data-testid="form-name"] input').fill('Карта');
+  await page.locator('[data-testid="form-bank"] input').fill('Банк');
+  await page.getByTestId('form-country').getByRole('button').click();
+  await page.getByRole('combobox', { name: 'Страна или код' }).fill('Португалия');
+  await page.getByRole('option', { name: 'Португалия' }).click();
+  await page.locator('[data-testid="form-opening"] input').fill('2450');
+  // Enter in a field is the button, and the question is back with the answer in it.
+  await page.locator('[data-testid="form-name"] input').press('Enter');
+  await expect(page).toHaveURL(at('accounts'));
+  await expect(page.getByTestId('first-run-accounts-list')).toContainText('Карта');
+  await expect(page.getByTestId('first-run-picture')).toContainText('2 450');
+  await page.goBack();
+  await expect(page).toHaveURL(at('currencies'));
+  await page.getByTestId('step-next').click();
+  await page.getByTestId('step-next').click();
+
+  await page.getByTestId('step-add').click();
+  await page.locator('[data-testid="source-name"] input').fill('Работа');
+  await page.locator('[data-testid="source-gross"] input').fill('3000');
+  await page.getByTestId('form-submit').click();
+  await expect(page).toHaveURL(at('income'));
+  await expect(page.getByTestId('first-run-income-list')).toContainText('Работа');
+  await page.getByTestId('step-next').click();
+
+  await page.getByTestId('step-add').click();
+  await page.locator('[data-testid="goal-name"] input').fill('Отпуск');
+  await page.locator('[data-testid="goal-target"] input').fill('1500');
+  await page.getByTestId('form-submit').click();
+  await expect(page).toHaveURL(at('goal'));
+  await expect(page.getByTestId('first-run-goal-list')).toContainText('Отпуск');
+  await page.getByTestId('step-next').click();
+  await expect(page).toHaveURL(at('budget'));
+  await page.getByTestId('step-without').click();
+
+  await expect(page.getByTestId('first-run-summary')).toContainText('Работа');
+  await page.getByTestId('first-run-finish').click();
+  await staysHome(page);
+  for (const [path, name] of [
+    ['/accounts', 'Карта'],
+    ['/income-sources', 'Работа'],
+    ['/goals', 'Отпуск'],
+  ] as const) {
+    const list = (await (await person.api('GET', path)).json()) as { name: string }[];
+    expect(list.map((r) => r.name)).toEqual([name]);
+  }
+});
+
+test('a connection lost over a form keeps what is typed, and a reload over it goes Home', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  const account = await person.createAccount('Kept account');
+  await open(page, person, '/settings');
+  await page.getByTestId('settings-first-run').click();
+  await page.getByTestId('step-next').click();
+  await page.getByTestId('step-next').click();
+  await page.getByTestId('step-without').click();
+  await page.getByTestId('step-add').click();
+  const name = page.locator('[data-testid="goal-name"] input');
+  await name.fill('Отпуск');
+  await whileOffline(async () => {
+    await expect(page.getByTestId('form-submit')).toBeDisabled();
+    await expect(name).toHaveValue('Отпуск');
+    await page.goBack();
+    await page.getByTestId('form-stay').click();
+    await expect(name).toHaveValue('Отпуск');
+  });
+  await page.locator('[data-testid="goal-target"] input').fill('1500');
+  await page.getByTestId('form-submit').click();
+  await expect(page).toHaveURL(at('goal'));
+  const goals = (await (await person.api('GET', '/goals')).json()) as { name: string }[];
+  expect(goals.map((g) => g.name)).toEqual(['Отпуск']);
+
+  // The address of a form alone is not a run, and whoever has data is not asked.
+  await page.goto(`/start/accounts/${account.id}/edit`);
+  await staysHome(page);
+});
+
 test('the other tab learns of the end, and its own open question still ends well', async ({
   page,
   person,
