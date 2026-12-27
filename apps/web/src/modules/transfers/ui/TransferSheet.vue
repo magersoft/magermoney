@@ -38,6 +38,7 @@ import { useRates } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
+import { useWriteHold } from '@/shared/forms';
 import {
   useCreateTransfer,
   useDeleteTransfer,
@@ -82,6 +83,8 @@ const registry = useCurrencyRegistry();
 const rates = useRates();
 const { create, isPending: creating } = useCreateTransfer();
 const { update, isPending: updating } = useUpdateTransfer();
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
 
 const from = ref('');
@@ -275,10 +278,13 @@ function messageFor(e: unknown): () => string {
   return () => t(errorKeyFor(e, 'transfers.failed'));
 }
 async function submit() {
+  if (busy.value) return;
   if (!canSubmit.value) {
     showErrors.value = true;
     return;
   }
+  const letGo = hold.take();
+  if (!letGo) return;
   const details = {
     ...(dateTouched.value
       ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
@@ -309,6 +315,7 @@ async function submit() {
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
+    letGo();
     toast(messageFor(e));
   }
 }
@@ -338,7 +345,7 @@ async function del() {
     :type-label="t('quick.type')"
     :confirm-label="props.transfer ? t('transfers.update') : t('transfers.save')"
     :close-label="t('transfers.cancel')"
-    :confirm-disabled="creating || updating || secondaryInvalid"
+    :confirm-disabled="busy || secondaryInvalid"
     data-testid="transfer-form"
     @update:open="emit('update:open', $event)"
     @update:amount="sent = $event"

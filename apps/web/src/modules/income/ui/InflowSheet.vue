@@ -39,6 +39,7 @@ import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import type { DateLocale } from '@/shared/dates/format';
+import { useWriteHold } from '@/shared/forms';
 import { useIncomeSources } from '../application/use-income-sources';
 import { useCreateIncomeSource } from '../application/use-income-source-mutations';
 import {
@@ -202,11 +203,14 @@ function reset() {
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
 }
+/** The source this receipt has already made: a repeat after the receipt failed must not make another. */
+let made: { id: string; name: string; currency: string } | undefined;
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
     currencyPicked.value = false;
+    made = undefined;
     reset();
   },
   { immediate: true },
@@ -277,7 +281,10 @@ const realised = computed(() => {
     () => null,
   );
 });
-const busy = computed(() => creating.value || updating.value || creatingSource.value);
+const hold = useWriteHold(() => props.open);
+const busy = computed(
+  () => hold.held.value || creating.value || updating.value || creatingSource.value,
+);
 const creditInvalid = ref(false);
 const rateInvalid = ref(false);
 const canSubmit = computed(
@@ -294,23 +301,29 @@ async function resolveSourceId(): Promise<string> {
   if (!isNew.value) return source.value;
   // A source born from a receipt expects nothing: no gross, no schedule. It is
   // irregular until the person says otherwise, and it starts the day the money came.
+  const name = newName.value.trim();
+  const currency = newCurrency.value;
+  if (made?.name === name && made.currency === currency) return made.id;
   const created = await createSource({
-    name: newName.value.trim(),
+    name,
     grossAmount: '0',
-    currency: newCurrency.value,
+    currency,
     taxRate: '0',
     commissionRate: '0',
     payDays: [],
     isPrimary: false,
     activeFrom: receivedOn.value,
   });
+  made = { id: created.id, name, currency };
   return created.id;
 }
 
 async function submit() {
-  if (!canSubmit.value) return;
+  if (busy.value || !canSubmit.value) return;
   dateMissing.value = receivedOn.value === '';
   if (dateMissing.value) return;
+  const letGo = hold.take();
+  if (!letGo) return;
   try {
     const credit = account.value
       ? { accountId: account.value.id, ...(cross.value ? { creditedAmount: credited.value } : {}) }
@@ -357,6 +370,7 @@ async function submit() {
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
+    letGo();
     toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
 }

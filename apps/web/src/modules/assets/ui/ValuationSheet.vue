@@ -26,6 +26,7 @@ import {
 import { Decimal } from '@magermoney/domain';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteHold } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
 
 const props = defineProps<{ open: boolean; assetId: string; scale: number }>();
@@ -35,6 +36,8 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { add, isPending } = useAddValuation(props.assetId);
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || isPending.value);
 
 const form = reactive({ value: '', valuedOn: todayIso() });
 const draftInvalid = ref(false);
@@ -56,12 +59,15 @@ const invalid = computed(() => draftInvalid.value || (submitted.value && !hasAmo
 async function submit() {
   if (!revealFirst()) return;
   submitted.value = true;
-  if (invalid.value || isPending.value) return;
+  if (invalid.value || busy.value) return;
+  const letGo = hold.take();
+  if (!letGo) return;
   try {
     await add({ value: form.value, valuedOn: form.valuedOn });
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
   } catch (e) {
+    letGo();
     toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
@@ -105,8 +111,8 @@ async function submit() {
         <Button
           type="submit"
           class="min-h-11 rounded-xl px-5"
-          :disabled="isPending"
-          :aria-busy="isPending ? 'true' : undefined"
+          :disabled="busy"
+          :aria-busy="busy ? 'true' : undefined"
           data-testid="valuation-save"
         >
           {{ t('assets.form.save') }}

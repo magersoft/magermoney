@@ -65,6 +65,70 @@ describe('BudgetFormPage — the wizard', () => {
     wrapper.unmount();
   });
 
+  /* TASK-152. */
+  async function toConfirm(wrapper: Awaited<ReturnType<typeof openWizard>>['wrapper']) {
+    await flushPromises();
+    await next(wrapper);
+    await next(wrapper);
+    await wrapper.get('[data-testid="budget-chip-groceries"]').trigger('click');
+    await wrapper.get('[data-testid="budget-chip-dining"]').trigger('click');
+    await next(wrapper);
+    await wrapper.get('[data-testid="budget-limit-groceries"] input').setValue('300');
+    await wrapper.get('[data-testid="budget-limit-dining"] input').setValue('80');
+    await next(wrapper);
+  }
+  const posting = (answer: (n: number) => Response) => {
+    const posts: { name: string; key: string | null }[] = [];
+    const routes: Parameters<typeof apiOf>[0] = (path, init) => {
+      if (path !== '/budgets' || init?.method !== 'POST') return undefined;
+      const { name } = JSON.parse(String(init.body)) as { name: string };
+      posts.push({ name, key: new Headers(init.headers).get('idempotency-key') });
+      return answer(posts.length);
+    };
+    return { posts, routes };
+  };
+
+  it('writes each budget once however often its button is pressed', async () => {
+    const { posts, routes } = posting(() => json(dto, 201));
+    const { wrapper, router } = await openWizard(routes);
+    await toConfirm(wrapper);
+    let arrive = () => {};
+    router.beforeEach(() => new Promise<boolean>((done) => (arrive = () => done(true))));
+    const button = wrapper.get<HTMLButtonElement>('[data-testid="budget-next"]');
+    for (let i = 0; i < 30; i++) {
+      button.element.click();
+      await new Promise((r) => setTimeout(r));
+    }
+    expect(posts.map((p) => p.name)).toEqual(['Продукты', 'Рестораны']);
+    expect(button.element.disabled).toBe(true);
+    arrive();
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe('/plan?tab=budgets');
+    wrapper.unmount();
+  });
+
+  it('writes only what is left after some of the budgets were saved', async () => {
+    const { posts, routes } = posting((n) =>
+      n === 2 ? new Response('Gateway Timeout', { status: 504 }) : json(dto, 201),
+    );
+    const { wrapper, router } = await openWizard(routes);
+    await toConfirm(wrapper);
+    await next(wrapper);
+    await flushPromises();
+    const summary = wrapper.get('[data-testid="budget-summary"]').text();
+    expect(summary).not.toContain('Продукты');
+    expect(summary).toContain('Рестораны');
+    expect(wrapper.get('[role="alert"]').text()).toContain(ru.offline.unanswered);
+    expect(wrapper.get('[role="alert"]').text()).toContain(ru.budgets.form.partlySaved);
+
+    await next(wrapper);
+    await flushPromises();
+    expect(posts.map((p) => p.name)).toEqual(['Продукты', 'Рестораны', 'Рестораны']);
+    expect(posts[2]!.key).toBe(posts[1]!.key);
+    expect(router.currentRoute.value.fullPath).toBe('/plan?tab=budgets');
+    wrapper.unmount();
+  });
+
   /* Going back is what makes it a wizard rather than five screens in a row. */
   it('keeps what was entered when a step is walked back to', async () => {
     const { wrapper } = await openWizard();

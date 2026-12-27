@@ -5,7 +5,7 @@
  */
 
 import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENCY_TTL_DAYS } from '@magermoney/contracts';
-import { isNetworkFailure } from './client';
+import { ApiError, isNetworkFailure, isSessionLost, isUnanswered } from './client';
 
 const DAY_MS = 24 * 3_600_000;
 
@@ -27,11 +27,24 @@ export const idempotencyHeaders = (key: string | undefined): Record<string, stri
   key ? { [IDEMPOTENCY_KEY_HEADER]: key } : {};
 
 /**
+ * Whether a failure leaves the write open: it may have been saved, now or by an
+ * earlier try, so a repeat has to carry the same key. A failure of the server
+ * counts, whatever it says: the key is kept there only together with the write,
+ * so sending it again is safe either way. So does being turned away at the door
+ * (no session, too many requests): that says nothing of the try before.
+ */
+const leavesOpen = (error: unknown): boolean =>
+  isNetworkFailure(error) ||
+  isUnanswered(error) ||
+  isSessionLost(error) ||
+  (error instanceof ApiError && (error.status >= 500 || error.status === 429));
+
+/**
  * One key per intent. A form holds one and every attempt of the same save goes
  * out under it: the mutation's own retries carry it in their variables, and so
- * does a second tap on «Save» after the first one failed on the network — that
- * first attempt may have landed with only its answer lost, and the API will
- * answer the repeat from it.
+ * does a second tap on «Save» after the first one got no answer — that first
+ * attempt may have landed with only its answer lost, and the API will answer the
+ * repeat from it.
  *
  * Once the outcome is known the intent is over and the next save gets a new
  * key: after a success, after the write was parked (the parked mutation keeps
@@ -48,7 +61,7 @@ export function intentKey() {
         if (key === sent) key = newIdempotencyKey();
         return result;
       } catch (error) {
-        if (!isNetworkFailure(error) && key === sent) key = newIdempotencyKey();
+        if (!leavesOpen(error) && key === sent) key = newIdempotencyKey();
         throw error;
       }
     },

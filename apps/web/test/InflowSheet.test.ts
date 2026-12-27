@@ -310,14 +310,20 @@ describe('InflowSheet', () => {
     });
     try {
       await flushPromises();
-      const credit = body().get('[data-testid="inflow-credited"] input');
-      const rate = body().get('[data-testid="inflow-usd-rate"] input');
+      let credit = body().get('[data-testid="inflow-credited"] input');
+      let rate = body().get('[data-testid="inflow-usd-rate"] input');
       expect(credit.attributes('aria-invalid')).not.toBe('true');
       expect(rate.attributes('aria-invalid')).not.toBe('true');
       await body().get('input[maxlength="1000"]').setValue('Updated');
       await confirm().trigger('click');
       await flushPromises();
       expect(patchBody(calls)).toEqual({ note: 'Updated' });
+      /* The sheet closes on a save; opened on the record again, it asks the same of new digits. */
+      await wrapper.setProps({ open: false });
+      await wrapper.setProps({ open: true });
+      await flushPromises();
+      credit = body().get('[data-testid="inflow-credited"] input');
+      rate = body().get('[data-testid="inflow-usd-rate"] input');
       await credit.setValue('13.4568');
       expect(confirm().attributes('disabled')).toBeDefined();
       await credit.setValue('13.45');

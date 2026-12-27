@@ -38,7 +38,7 @@ const props = withDefaults(
     title: string;
     /** What the button does, with the thing it does it to: «Создать счёт». */
     submitLabel: string;
-    /** From `useDraft`: whether there is something here to lose, and whether it is being saved. */
+    /** From `useDraft`: whether there is something here to lose, and whether its save is done with the form. */
     draft?: FormDraft | undefined;
     /**
      * Whether the save sends an amount or a note. While they are hidden it then
@@ -100,6 +100,8 @@ const orphaned = computed(
 );
 const shown = computed(() => (orphaned.value ? 'ready' : props.state));
 const held = computed(() => orphaned.value || (!online.value && !props.keptOffline));
+/** From the press until the form is gone, not only until the answer. */
+const writing = computed(() => props.busy || props.draft?.held.value === true);
 const heldId = useId();
 const errorId = useId();
 /* A save refused for want of a connection has just said the same thing. */
@@ -116,7 +118,7 @@ function somethingToLose(): boolean {
 }
 
 async function press() {
-  if (props.busy || held.value || (props.sendsHidden && !revealFirst())) return;
+  if (writing.value || held.value || (props.sendsHidden && !revealFirst())) return;
   askUnfinished(form.value);
   emit('submit');
   /* The screen has marked what is wrong by now, if anything is. */
@@ -135,7 +137,7 @@ defineExpose({ toInvalid });
  */
 const pressed = ref(false);
 watch(
-  () => props.busy,
+  writing,
   async (busy) => {
     const button = form.value?.querySelector<HTMLElement>('[type="submit"]');
     if (busy) {
@@ -205,13 +207,13 @@ watch(
             type="submit"
             size="lg"
             class="h-auto min-h-12 w-full rounded-xl text-base whitespace-normal"
-            :disabled="props.busy || held"
+            :disabled="writing || held"
             :aria-describedby="held ? (reason ? heldId : errorId) : undefined"
-            :aria-busy="props.busy ? 'true' : undefined"
+            :aria-busy="writing ? 'true' : undefined"
             data-testid="form-submit"
           >
             <LoaderCircleIcon
-              v-if="props.busy"
+              v-if="writing"
               aria-hidden="true"
               class="size-5 animate-spin motion-reduce:animate-none"
             />
@@ -228,7 +230,7 @@ watch(
       </div>
       <LeaveGuard
         :when="somethingToLose"
-        :sending="() => props.draft?.sending.value === true"
+        :sending="() => props.draft?.maybeSaved.value === true"
         @away="props.draft?.away($event)"
       />
     </div>

@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onlineManager } from '@tanstack/vue-query';
 import { ErrorDtoSchema } from '@magermoney/contracts';
 import {
   ApiError,
+  NotSentError,
   OwnerNotSignedInError,
   createApiClient,
+  isNetworkFailure,
   isSessionLost,
   listOf,
   parse,
@@ -225,5 +228,63 @@ describe('a refusal whose detail does not match the contract', () => {
       'in use',
       undefined,
     ]);
+  });
+});
+
+/* TASK-152: only a request that stayed on the device may be called «nothing saved». */
+describe('a write that got no answer', () => {
+  const failed = () => network.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  const make = () => createApiClient('http://api.test', async () => null);
+  const post = (key: string) => ({
+    method: 'POST',
+    body: '{}',
+    headers: { 'idempotency-key': key },
+  });
+  const why = (sent: Promise<unknown>) => sent.then(String, (e: unknown) => e);
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('never left a device with no connection', async () => {
+    onlineManager.setOnline(false);
+    failed();
+    const error = await why(make().fetch('/goals', post('k')));
+    expect(error).toBeInstanceOf(NotSentError);
+    /* The queue and its retries still see a network failure. */
+    expect(isNetworkFailure(error)).toBe(true);
+  });
+
+  it('may have arrived when the connection went under it', async () => {
+    network.mockImplementationOnce(async () => {
+      onlineManager.setOnline(false);
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await why(make().fetch('/goals', post('k')))).not.toBeInstanceOf(NotSentError);
+  });
+
+  it.each([
+    ['a create, by its key', '/goals', post('k'), post('other')],
+    ['a change, by its record', '/goals/1', { method: 'PATCH' }, { method: 'DELETE' }],
+  ])(
+    'may have arrived the first time, whatever became of the repeat: %s',
+    async (_w, path, init, other) => {
+      const client = make();
+      failed();
+      await why(client.fetch(path, init));
+      onlineManager.setOnline(false);
+      failed();
+      expect(await why(client.fetch(path, init))).not.toBeInstanceOf(NotSentError);
+      failed();
+      expect(await why(client.fetch(path, other))).toBeInstanceOf(NotSentError);
+    },
+  );
+
+  it('is settled by any answer that comes after', async () => {
+    const client = make();
+    const init = { method: 'PATCH' };
+    failed();
+    await why(client.fetch('/goals/1', init));
+    await client.fetch('/goals/1', init);
+    onlineManager.setOnline(false);
+    failed();
+    expect(await why(client.fetch('/goals/1', init))).toBeInstanceOf(NotSentError);
   });
 });

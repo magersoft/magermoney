@@ -34,7 +34,9 @@ import {
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
+import { isUnanswered } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteHold } from '@/shared/forms';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { BUDGET_PALETTE, customId } from '../domain/palette';
 import {
@@ -71,9 +73,15 @@ const draft = ref(emptyDraft(todayIso(), ''));
 const custom = ref('');
 /** What went wrong; the words are put together where it is shown. */
 const failure = shallowRef<unknown>();
-const failed = computed(() =>
-  failure.value === undefined ? '' : t(errorKeyFor(failure.value, 'budgets.form.saveFailed')),
-);
+/** Some of the budgets were saved before one was not: only the rest are still here. */
+const partly = ref(false);
+const failed = computed(() => {
+  if (failure.value === undefined) return '';
+  const why = t(errorKeyFor(failure.value, 'budgets.form.saveFailed'));
+  return partly.value ? `${why} ${t('budgets.form.partlySaved')}` : why;
+});
+const hold = useWriteHold();
+const busy = computed(() => hold.held.value || isPending.value);
 
 /* Theirs once picked, or once they have gone on from the step that shows it. */
 const currencyTaken = ref(false);
@@ -150,24 +158,36 @@ function back() {
 }
 async function forward() {
   askUnfinished(root.value);
-  if ((unseen.value && !revealFirst()) || !canAdvance.value || held.value) return;
+  if ((unseen.value && !revealFirst()) || !canAdvance.value || held.value || busy.value) return;
   if (!isLast.value) {
     if (step.value === 'currency') currencyTaken.value = true;
     step.value = nextStep(step.value);
     return;
   }
+  const letGo = hold.take();
+  if (!letGo) return;
   failure.value = undefined;
+  partly.value = false;
   emit('update:sending', true);
+  let saved = 0;
   try {
     /* One after another rather than at once: each is its own budget, and the
      * first failure says which of them did not make it. */
-    for (const input of budgetInputs(draft.value)) await create(input);
+    for (const input of budgetInputs(draft.value)) {
+      await create(input);
+      saved++;
+    }
     emit('done');
   } catch (e) {
+    letGo();
+    /* What is saved goes from the list, in its order: a repeat must not write it again. */
+    draft.value.picked = draft.value.picked.slice(saved);
+    partly.value = saved > 0;
     failure.value = e;
     toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
   } finally {
-    emit('update:sending', false);
+    /* With no answer it may be saved, and leaving has to say so as well. */
+    emit('update:sending', isUnanswered(failure.value));
   }
 }
 </script>
@@ -348,7 +368,7 @@ async function forward() {
           type="button"
           size="lg"
           class="min-h-12 rounded-full px-6"
-          :disabled="!canAdvance || held || isPending"
+          :disabled="!canAdvance || held || busy"
           :aria-describedby="held ? heldId : undefined"
           data-testid="budget-next"
           @click="forward"

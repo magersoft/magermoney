@@ -813,7 +813,8 @@
       "deleteTitle": "Delete this budget?",
       "deleteBody": "It leaves the month plan.",
       "cancel": "Cancel",
-      "saveFailed": "Could not save",
+      "saveFailed": "Couldn't save. Try again.",
+      "partlySaved": "Some of the budgets are already created. The rest are still here.",
       "notFound": "This budget is gone. It was probably deleted.",
       "nameRequired": "Give the budget a name",
       "limitRequired": "Enter a limit above zero"
@@ -1356,7 +1357,8 @@
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",
     "deleted": "Deleted on this device. It will be sent when you are back online.",
-    "notSaved": "No connection, so nothing was saved. Try again when you're back online."
+    "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
+    "unanswered": "The server didn't answer, but your changes may have been saved. Try again: nothing will be saved twice."
   },
   "unsaved": {
     "notice": "{n} entry not saved | {n} entries not saved",

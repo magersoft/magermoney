@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../src/shared/api/client.js';
+import { ApiError, OwnerNotSignedInError } from '../src/shared/api/client.js';
 import { idempotencyHeaders, intentKey } from '../src/shared/api/idempotency.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -41,6 +41,30 @@ describe('one Idempotency-Key per intent', () => {
     const refused = await keyOf(intent, new ApiError(400, 'recorded_in_future', 'no'));
     const again = await keyOf(intent, 'ok');
     expect(again).not.toBe(refused);
+  });
+
+  /* The server may have written it: a gateway gave up waiting, or the answer broke off on the way. */
+  it.each([
+    ['a gateway that gave up', new ApiError(504, 'UNKNOWN', 'Gateway Timeout')],
+    ['a failure of the server', new ApiError(500, 'internal', 'no')],
+    ['an answer that cannot be read', new ApiError(201, 'MALFORMED_RESPONSE', 'no')],
+    ['the first try still being written', new ApiError(409, 'idempotency_key_in_progress', 'no')],
+  ])('keeps the key after %s', async (_what, error) => {
+    const intent = intentKey();
+    const first = await keyOf(intent, error);
+    expect(await keyOf(intent, 'ok')).toBe(first);
+  });
+
+  /* Turned away at the door, the repeat says nothing of what became of the first try. */
+  it.each([
+    ['a lost session', new ApiError(401, 'unauthorized', 'no')],
+    ['too many requests', new ApiError(429, 'UNKNOWN', 'no')],
+    ['a token that is not its owner’s', new OwnerNotSignedInError()],
+  ])('keeps the key of a lost write through %s', async (_what, error) => {
+    const intent = intentKey();
+    const lost = await keyOf(intent, new TypeError('Failed to fetch'));
+    expect(await keyOf(intent, error)).toBe(lost);
+    expect(await keyOf(intent, 'ok')).toBe(lost);
   });
 
   it('passes the outcome through untouched', async () => {

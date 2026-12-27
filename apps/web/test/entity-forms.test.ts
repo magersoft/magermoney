@@ -460,11 +460,12 @@ describe('with no connection', () => {
     if (at === form.edit) await type(form.name, 'Моё');
     else await form.fresh!.fill();
     await submit(form);
-    await vi.waitFor(() => expect(alert().text()).toBe(ru.offline.notSaved), { timeout: 3000 });
+    /* It had left the device by then, so nobody here knows whether it was saved. */
+    await vi.waitFor(() => expect(alert().text()).toBe(ru.offline.unanswered), { timeout: 3000 });
     expect(button().attributes('aria-busy')).toBeUndefined();
-    /* Said once: the reason beside the button would only repeat it. */
-    expect(why().text()).toBe('');
-    expect(button().attributes('aria-describedby')).toBe(alert().attributes('id'));
+    /* And why the repeat has to wait stands beside the button. */
+    expect(why().text()).toBe(ru.form.offline);
+    expect(button().attributes('aria-describedby')).toBe(why().attributes('id'));
     expect(valueOf(form.name)).toBe('Моё');
   });
 
@@ -491,6 +492,92 @@ describe('with no connection', () => {
     });
     expect(writes).toHaveLength(1);
   });
+});
+
+/*
+ * TASK-152. A save goes out once, however often the button is pressed: before the
+ * answer, and after it while the next screen is still on its way.
+ */
+describe('pressed again', () => {
+  const button = () => page().get('[data-testid="form-submit"]');
+  const pressNow = (form: Form) =>
+    page()
+      .get(`[data-testid="${form.form}"]`)
+      .element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  const SAVES = [
+    ...NEW.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
+    ...FORMS.map((form) => ({ what: `changed: ${form.thing}`, form, at: form.edit })),
+  ];
+
+  it.each(SAVES)('writes once — $what', async ({ form, at }) => {
+    const { writes, router } = await open(form, at);
+    if (at === form.edit) await type(form.name, 'Моё');
+    else await form.fresh!.fill();
+    let arrive = () => {};
+    router.beforeEach(() => new Promise<boolean>((done) => (arrive = () => done(true))));
+
+    pressNow(form);
+    pressNow(form);
+    for (let i = 0; i < 4; i++) {
+      await settle();
+      pressNow(form);
+    }
+    expect(writes).toHaveLength(1);
+    expect(router.currentRoute.value.path).toBe(at);
+    expect(button().attributes('disabled')).toBeDefined();
+    expect(button().attributes('aria-busy')).toBe('true');
+
+    arrive();
+    await settle();
+    expect(router.currentRoute.value.path).not.toBe(at);
+    expect(writes).toHaveLength(1);
+  });
+
+  it('does not say a save failed when it is the next screen that did not come', async () => {
+    const form = NEW.find((f) => f.list === '/goals')!;
+    const { writes, router } = await open(form, form.fresh.path);
+    router.beforeEach(() => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    await form.fresh.fill();
+    await submit(form);
+    pressNow(form);
+    await settle();
+    expect(alert().exists()).toBe(false);
+    expect(writes).toHaveLength(1);
+  });
+});
+
+describe('an answer that never came', () => {
+  it.each(NEW)(
+    'is not called «nothing saved», and the repeat keeps its key — $thing',
+    async (form) => {
+      const keys: (string | null)[] = [];
+      const { router } = await open(form, form.fresh.path, {
+        routes: (_path, init) => {
+          if (!init?.method || init.method === 'GET') return undefined;
+          keys.push(new Headers(init.headers).get('idempotency-key'));
+          if (keys.length === 1) throw new TypeError('Failed to fetch');
+          return undefined;
+        },
+      });
+      await form.fresh.fill();
+      await submit(form);
+      expect(alert().text()).toBe(ru.offline.unanswered);
+
+      /* Leaving now, it is not true either that what was typed will not be saved. */
+      void router.push('/');
+      await settle();
+      expect(page().get('[role="alertdialog"]').text()).toContain(ru.form.leaveSendingBody);
+      await page().get('[data-testid="form-stay"]').trigger('click');
+      await settle();
+
+      await submit(form);
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual([keys[0], keys[0]]);
+      expect(router.currentRoute.value.path).not.toBe(form.fresh.path);
+    },
+  );
 });
 
 /* «С неё начинаются новые записи», says the main currency of the list («Валюты»). */

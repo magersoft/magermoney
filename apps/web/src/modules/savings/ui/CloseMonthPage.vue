@@ -57,6 +57,7 @@ import {
 } from '@/modules/snapshots';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
 import {
   formatDayAndMonth,
@@ -169,7 +170,10 @@ const trimmed = computed(() => comment.value.trim());
 
 const closeMonth = useCloseMonth();
 const retake = useRetake();
-const pending = computed(() => closeMonth.isPending.value || retake.isPending.value);
+const hold = useWriteHold();
+const pending = computed(
+  () => hold.held.value || closeMonth.isPending.value || retake.isPending.value,
+);
 
 const canSubmit = computed(
   () =>
@@ -190,7 +194,9 @@ const ALREADY_CLOSED = 'month_already_closed';
 async function submit() {
   if (!revealFirst()) return;
   const m = month.value;
-  if (!m || !canSubmit.value) return;
+  if (!m || !canSubmit.value || pending.value) return;
+  const letGo = hold.take();
+  if (!letGo) return;
   pinned.value = m;
   try {
     if (retaking.value) {
@@ -200,8 +206,12 @@ async function submit() {
       await closeMonth.close({ month: m, comment: trimmed.value || null });
       markJustClosed(monthKey(m));
     }
-    await router.replace({ name: 'month-result', params: { month: monthKey(m) } });
+    /* A next screen that did not load is the router's to tell, and not a failed close. */
+    await router
+      .replace({ name: 'month-result', params: { month: monthKey(m) } })
+      .catch(() => undefined);
   } catch (e) {
+    letGo();
     pinned.value = null;
     if (!retakeId.value && e instanceof ApiError && e.code === ALREADY_CLOSED) taken.value = m;
     else toast.error(() => t(errorKeyFor(e, 'close.error.title')));

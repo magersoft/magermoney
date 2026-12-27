@@ -5,6 +5,7 @@
  * rows. The same expense as an entity of the plan, new or being changed, is a
  * screen — `ExpenseFormPage` — and both write it through `useExpenseForm`.
  */
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   DayOfMonthPicker,
@@ -16,6 +17,7 @@ import {
 import { AppCurrencySelect } from '@/modules/currencies';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteHold } from '@/shared/forms';
 import ExpenseFields from './ExpenseFields.vue';
 import { useExpenseForm } from './use-expense-form';
 
@@ -39,14 +41,19 @@ const { t } = useI18n();
 const { toast } = useToast();
 const online = useOnline();
 const expense = useExpenseForm();
-const { form, errors, scale, amountLocale, busy } = expense;
+const { form, errors, scale, amountLocale } = expense;
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || expense.busy.value);
 
 async function submit() {
-  if (!expense.check()) return;
+  if (busy.value || !expense.check()) return;
+  const letGo = hold.take();
+  if (!letGo) return;
   try {
     await expense.save();
     emit('done');
   } catch (e) {
+    letGo();
     /* The sheet stays open: a failed save must leave what was typed where it is. */
     toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed')));
   }

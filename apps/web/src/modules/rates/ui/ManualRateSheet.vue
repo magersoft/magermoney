@@ -17,6 +17,7 @@ import {
 import { AppCurrencySelect } from '@/modules/currencies';
 import { formatRate, type MoneyLocale } from '@/shared/money/format';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteHold } from '@/shared/forms';
 import { todayIso } from '../domain';
 import { useManualRate } from '../application/use-manual-rate';
 import { useNewRecordCurrency } from '../application/use-new-record-currency';
@@ -27,6 +28,8 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const { set, isPending } = useManualRate();
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || isPending.value);
 /* Rates are stored against the dollar, so the dollar cannot be the one being priced. */
 const priced = (code: string) => code !== 'USD';
 const base = ref(props.base ?? '');
@@ -71,11 +74,14 @@ const apiValue = computed(() =>
 );
 async function submit() {
   if (!revealFirst()) return;
-  if (invalid.value || value.value === '' || base.value === '') return;
+  if (busy.value || invalid.value || value.value === '' || base.value === '') return;
+  const letGo = hold.take();
+  if (!letGo) return;
   try {
     await set({ base: base.value, date: date.value, value: value.value });
     emit('update:open', false);
   } catch (e) {
+    letGo();
     toast(() => t(errorKeyFor(e, 'rates.failed')));
   }
 }
@@ -124,7 +130,7 @@ async function submit() {
           type="submit"
           size="lg"
           class="w-full"
-          :disabled="!amountsHidden() && (invalid || isPending || value === '' || base === '')"
+          :disabled="!amountsHidden() && (invalid || busy || value === '' || base === '')"
           data-testid="manual-save"
         >
           {{ t('rates.save') }}

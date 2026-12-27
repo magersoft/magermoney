@@ -68,4 +68,5 @@ export const dynamicTranslationKeys = [
   ...Object.keys(KIND_KEYS).map((kind) => goneKey(kind as UnsavedKind)),
   ...NAV.map(({ label }) => label),
   'offline.notSaved',
+  'offline.unanswered',
 ];

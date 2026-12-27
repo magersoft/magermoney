@@ -11,6 +11,7 @@ import {
 } from '@tanstack/vue-query';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
+import { NotSentError } from '../src/shared/api/client.js';
 import { errorKeyFor } from '../src/shared/api/error-messages.js';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import {
@@ -275,7 +276,7 @@ const rows: Row[] = [
 ];
 
 const offlineFetch = vi.fn(async (): Promise<Response> => {
-  throw new TypeError('Failed to fetch');
+  throw new NotSentError();
 });
 
 const clients: QueryClient[] = [];

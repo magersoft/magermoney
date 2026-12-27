@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue';
 import { useRouter, type RouteLocationRaw } from 'vue-router';
+import { isUnanswered } from '@/shared/api/client';
 import { useAfterSave } from './after-save';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -39,6 +40,8 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   const unread = reactive({}) as Partial<Record<Field, boolean>>;
   const saved = ref(false);
   const sending = ref(false);
+  /** The last save got no answer: what is typed may be saved already. */
+  const unanswered = ref(false);
   /** From the first save on: a rollback or a late answer must not change what the refusal is about. */
   let held = false;
 
@@ -113,14 +116,21 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   const changed = (field: Field): boolean =>
     JSON.stringify(state[field]) !== JSON.stringify(under[field]);
 
-  /** Every save goes through here: while it is on its way nothing in the form moves. */
+  /**
+   * Every save goes through here: while it is on its way nothing in the form
+   * moves. One that went through stays `sending` until the form is gone: in the
+   * moment before the next screen comes a second press would write a second record.
+   */
   async function send<R>(write: () => Promise<R>): Promise<R> {
     held = true;
     sending.value = true;
+    unanswered.value = false;
     try {
       return await write();
-    } finally {
+    } catch (error) {
       sending.value = false;
+      unanswered.value = isUnanswered(error);
+      throw error;
     }
   }
 
@@ -143,10 +153,19 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   let going = false;
   onScopeDispose(() => (gone = true));
 
-  /** Where a save that went through takes the person, unless the screen around the form says otherwise. */
+  /**
+   * Where a save that went through takes the person, unless the screen around the
+   * form says otherwise. A next screen that did not load is the router's to tell
+   * (`installChunkReload`), and not a failed save.
+   */
   async function leave(to: RouteLocationRaw): Promise<void> {
     saved.value = true;
-    if (!gone && !going) await (elsewhere ? elsewhere() : router.replace(to));
+    if (gone || going) return;
+    try {
+      await (elsewhere ? elsewhere() : router.replace(to));
+    } catch {
+      /* The router has told of it. */
+    }
   }
 
   return {
@@ -157,7 +176,8 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     follow,
     fillFrom,
     unsaved,
-    sending,
+    held: computed(() => sending.value || saved.value),
+    maybeSaved: computed(() => sending.value || unanswered.value),
     touched,
     changed,
     send,
@@ -169,4 +189,7 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
 }
 
 /** What `EntityForm` needs of a draft. */
-export type FormDraft = Pick<ReturnType<typeof useDraft>, 'unsaved' | 'sending' | 'away'>;
+export type FormDraft = Pick<
+  ReturnType<typeof useDraft>,
+  'unsaved' | 'held' | 'maybeSaved' | 'away'
+>;

@@ -50,6 +50,7 @@ import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
+import { useWriteHold } from '@/shared/forms';
 import { formatMoney } from '@/shared/money/format';
 import { balanceChange } from '../application/balance-change';
 import { useLastSeenAccount } from '../application/use-accounts';
@@ -168,17 +169,21 @@ const change = computed(() => {
 const { record, isPending: recording } = useRecordBalance();
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
-const busy = computed(() => recording.value || editing.value);
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || recording.value || editing.value);
 const confirmDelete = ref(false);
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 
 async function submit() {
-  if (gone.value || amount.value === '' || dateUnfinished.value || dateError.value) return;
+  if (busy.value || gone.value || amount.value === '' || dateUnfinished.value || dateError.value)
+    return;
   if (recordedAt.value === '') {
     dateRefusal.value = 'missing';
     return;
   }
+  const letGo = hold.take();
+  if (!letGo) return;
   const details = {
     ...(dateTouched.value
       ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
@@ -198,6 +203,7 @@ async function submit() {
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
+    letGo();
     if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
     else toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
   }

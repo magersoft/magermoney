@@ -37,8 +37,10 @@ it happens.
   set a state rather than add a row, and need no key.
 - **The client makes one key per intent**: it lives in the mutation's
   variables, so every retry and the offline replay send the same one. It stays
-  the same when the person submits again after a network failure, and is
-  renewed once the server has answered or the write is parked.
+  the same when the person submits again after a write that may have been saved:
+  no answer, an answer that cannot be read, any 5xx, a `409` for a key still in
+  progress, or being turned away at the door (401, 429). It is renewed once the
+  server has taken or refused the write, or the write is parked.
 
 ## Considered options
 

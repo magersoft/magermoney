@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/vue-query';
 import { tokenClaims } from './token-claims';
 
 /**
@@ -6,7 +7,12 @@ import { tokenClaims } from './token-claims';
  * free of app config and of any module's subject matter.
  */
 
-import { CurrencyUsageSchema, ErrorDtoSchema, type CurrencyUsage } from '@magermoney/contracts';
+import {
+  CurrencyUsageSchema,
+  ErrorDtoSchema,
+  IDEMPOTENCY_KEY_HEADER,
+  type CurrencyUsage,
+} from '@magermoney/contracts';
 
 export type GetToken = () => Promise<string | null>;
 
@@ -38,6 +44,22 @@ export class OwnerNotSignedInError extends Error {
     this.name = 'OwnerNotSignedInError';
   }
 }
+
+/**
+ * A write that stayed on the device: there was no connection to send it on, and
+ * no earlier try of the same write may have arrived either. Only then is it true
+ * that nothing was saved. A network failure all the same, for whoever retries.
+ */
+export class NotSentError extends TypeError {
+  constructor(cause?: unknown) {
+    super('There was no connection to send this write on', { cause });
+    this.name = 'NotSentError';
+  }
+}
+
+/** The same write sent again: a create by its key, anything else by what it writes to. */
+const writeId = (method: string, path: string, headers: Headers): string =>
+  headers.get(IDEMPOTENCY_KEY_HEADER) ?? `${method} ${path}`;
 
 /**
  * Who a token was issued to: the `sub` claim of the JWT. Read, never trusted
@@ -99,10 +121,13 @@ export function createApiClient(
   getToken: GetToken,
   signedIn: () => string | null = () => null,
 ): ApiClient {
+  /** The writes that went out and got no answer: each may have been saved. */
+  const unanswered = new Set<string>();
   return {
     async fetch(path: string, { owner, ...init }: ApiRequestInit = {}): Promise<Response> {
       const following = owner === undefined ? signedIn() : null;
-      const read = (init.method ?? 'GET').toUpperCase() === 'GET';
+      const method = (init.method ?? 'GET').toUpperCase();
+      const read = method === 'GET';
       const controller = read && globalThis.navigator?.serviceWorker?.controller;
       if (controller && !(await shellOnly(controller))) throw new TypeError('Unsafe API cache');
       const token = await getToken();
@@ -118,7 +143,22 @@ export function createApiClient(
       if (token) headers.set('authorization', `Bearer ${token}`);
       if (init.body && !headers.has('content-type'))
         headers.set('content-type', 'application/json');
-      return fetch(`${base}${path}`, { ...init, headers, cache: 'no-store' });
+      const request = { ...init, headers, cache: 'no-store' } as const;
+      if (read) return fetch(`${base}${path}`, request);
+
+      const id = writeId(method, path, headers);
+      // Asked before it goes: a connection that drops under a request may have carried it.
+      const online = onlineManager.isOnline();
+      try {
+        const answer = await fetch(`${base}${path}`, request);
+        unanswered.delete(id);
+        return answer;
+      } catch (error) {
+        if (!isNetworkFailure(error)) throw error;
+        if (online) unanswered.add(id);
+        else if (!unanswered.has(id)) throw new NotSentError(error);
+        throw error;
+      }
     },
   };
 }
@@ -144,14 +184,30 @@ export class ApiError extends Error {
 }
 
 /**
- * True when the request never reached the API: `fetch` rejects with a
- * `TypeError` when the device is offline, the DNS fails or the connection
- * drops. An `ApiError` is the opposite — the server answered, and answering
+ * True when no answer came: `fetch` rejects with a `TypeError` when the device
+ * is offline, the DNS fails or the connection drops, before the request arrived
+ * or after. An `ApiError` is the opposite — the server answered, and answering
  * twice would not change its mind — so only the former is worth retrying.
  */
 export function isNetworkFailure(error: unknown): boolean {
   if (error instanceof ApiError) return false;
   return error instanceof TypeError;
+}
+
+/**
+ * True when nobody here knows what became of a write: it left the device and no
+ * answer of the API's came back. The connection broke, a gateway gave up waiting
+ * (its page is not the API's words, hence `UNKNOWN`), the answer broke off
+ * half-way, or an earlier try is still being written. It may well be saved.
+ */
+export function isUnanswered(error: unknown): boolean {
+  if (!(error instanceof ApiError))
+    return isNetworkFailure(error) && !(error instanceof NotSentError);
+  return (
+    error.code === 'MALFORMED_RESPONSE' ||
+    error.code === 'idempotency_key_in_progress' ||
+    (error.status >= 500 && error.code === 'UNKNOWN')
+  );
 }
 
 /**
