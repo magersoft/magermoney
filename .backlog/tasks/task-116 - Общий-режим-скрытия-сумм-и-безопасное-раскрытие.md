@@ -1,11 +1,11 @@
 ---
 id: TASK-116
 title: Общий режим скрытия сумм и безопасное раскрытие
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:29:47Z'
-updated_date: '2026-12-27T15:27:07Z'
+updated_date: '2026-12-27T16:03:53Z'
 labels:
   - phase-6
   - after-design
@@ -60,4 +60,12 @@ Not checked: a real iPhone, screen readers. Screens of TASK-117-119 are not walk
 
 After review (task-143 merged, tip bcf338d): without a PIN only the device record and actions in open tabs hide amounts; session, network, token refresh and a failed check do not. The eye hides in the same frame and the save follows. Fields are untouched in the background unless amounts are hidden or a PIN is set. AlertDialogContent scrolls inside the screen. Home and Settings say when the hide is not saved on the device or when amounts are shown in this tab only.
 Results: web 1710, ui 705 tests passed; eslint, vue-tsc, boundaries-check (6) and vite build clean; Playwright 22 of 22 in Chromium and WebKit, including a lapsed token offline where nobody hid amounts. Awaiting the same reviewer.
+
+Round 3: a PIN set or changed in another tab closes a returning tab at once; owner change without a PIN has its test. After the relief design: ReliefStage, ReasonBars and MonthSteps ask amountsHidden() themselves (no masked prop); Home, account and closed month hide direction, colour, shares, order, notes and comment. Pressing the eye moves nothing at 320-1280 px. e2e/amounts-hidden.spec.ts watches from the first byte on Accounts, Home, account and closed month in Chromium and WebKit.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Amounts can be hidden from Home and Settings with one shared state. The mask lives in the one formatter, fields leave the page, a financial action asks to show amounts first. Without a PIN only a choice to hide hides; with a PIN the tab closes as before, now also when the PIN changed elsewhere. Home, the account screen and a closed month are complete in the new design: relief, reasons, direction, shares, notes. Checked: web Vitest 1841, ui 733, types, lint, 6 boundary rules, full Playwright 38 of 38 in Chromium and WebKit. Not checked: a real iPhone, VoiceOver and TalkBack. Left to TASK-117-119: the other screens and sheets.
+<!-- SECTION:FINAL_SUMMARY:END -->
