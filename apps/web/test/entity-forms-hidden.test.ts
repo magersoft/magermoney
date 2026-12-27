@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
+import ru from '../src/locales/ru.json';
 import { leaks } from '@magermoney/ui/test/leaks';
 import type { Component } from 'vue';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
@@ -22,6 +23,14 @@ const LARGE = '98765432.1';
 
 const period = { activeFrom: '2026-01-01', activeTo: null };
 const thing = { id: ID, name: 'Thing', currency: 'USD', icon: null, color: null, archivedAt: null };
+const category = {
+  id: '22222222-2222-4222-8222-222222222222',
+  name: 'Home',
+  icon: null,
+  color: null,
+  sortOrder: 0,
+  archivedAt: null,
+};
 const forms: { path: string; list: string; screen: Component; row: (amount: string) => object }[] =
   [
     {
@@ -119,6 +128,29 @@ describe.each(forms)('$path while amounts are hidden', ({ path, list, screen, ro
     await flushPromises();
     expect(leaks(document, [SMALL])).toEqual([]);
     expect(wrapper.find('[data-testid="form-note"] textarea').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('takes the words of a refusal over amounts away with them', async () => {
+    const hidden = amountsSwitch();
+    const { wrapper } = await mountAt(
+      screen,
+      path,
+      apiOf((p, init) => {
+        if (init?.method && init.method !== 'GET')
+          return json({ code: 'INSUFFICIENT_FUNDS', message: 'no' }, 422);
+        if (p.startsWith('/expense-categories')) return json([category]);
+        return p.split('?')[0] === list ? json([row(SMALL)]) : undefined;
+      }),
+    );
+    await flushPromises();
+    await wrapper.get('form').trigger('submit');
+    await vi.waitFor(() =>
+      expect(wrapper.get('form [role="alert"]').text()).toBe(ru.errors.insufficientFunds),
+    );
+    hidden.value = true;
+    await flushPromises();
+    expect(wrapper.get('form [role="alert"]').text()).toBe(ru.errors.amountsHidden);
     wrapper.unmount();
   });
 

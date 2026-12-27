@@ -8,12 +8,17 @@
  * fires for the component the route itself resolved to, and the screens here are
  * reached through an async wrapper.
  *
+ * It says nothing of what was typed, nor where: amounts may be hidden, and the
+ * question is asked over them all the same. After «stay» the person is back in
+ * the place they were in.
+ *
  * Never in the way of the session. A screen without one goes to sign-in at once
  * (ADR 0015), and nobody is there to answer.
  */
 import { onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
+import { useAskedFrom } from '@/shared/layout/asked-from';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,11 +36,16 @@ const props = defineProps<{ when: () => boolean }>();
 const { t } = useI18n();
 const router = useRouter();
 
+const { remember, goBack } = useAskedFrom();
+
 const asking = ref(false);
+/* A new dialog each time stands over whatever has been opened since the form was. */
+const asked = ref(0);
 let decide: ((go: boolean) => void) | undefined;
 /* The router waits for an answer, whichever way the question goes away. */
 function answer(go: boolean): void {
   asking.value = false;
+  going = go;
   decide?.(go);
   decide = undefined;
 }
@@ -45,9 +55,17 @@ const stop = router.beforeEach((to, from) => {
   if (!props.when() || to.meta.public || to.path === from.path) return true;
   return new Promise<boolean>((resolve) => {
     decide = resolve;
+    remember();
+    asked.value++;
     asking.value = true;
   });
 });
+/* Gone with the form there is nothing to go back to: the next screen takes the focus. */
+let going = false;
+function closed(event: Event): void {
+  event.preventDefault();
+  if (!going && !asking.value) goBack();
+}
 onScopeDispose(() => {
   stop();
   answer(false);
@@ -56,8 +74,8 @@ onScopeDispose(() => {
 
 <template>
   <!-- Escape is an answer too, and there is no other way out but the two buttons. -->
-  <AlertDialog :open="asking">
-    <AlertDialogContent @escape-key-down="answer(false)">
+  <AlertDialog :key="asked" :open="asking">
+    <AlertDialogContent @close-auto-focus="closed" @escape-key-down="answer(false)">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ t('form.leaveTitle') }}</AlertDialogTitle>
         <AlertDialogDescription>{{ t('form.leaveBody') }}</AlertDialogDescription>
