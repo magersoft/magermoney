@@ -23,10 +23,14 @@ last response put the private data back.
 - A tab merges answers by query hash inside the IndexedDB transaction
   (supersedes the answer replacement rule of ADR 0016). Only answers for
   the same owner and release within the snapshot age limit can join it.
-  The latest `dataUpdatedAt` wins. A new local invalidation also marks a
-  newer stored answer stale. At equal timestamps invalidation wins. Tracking
-  the versions the tab restored or last committed distinguishes an unseen
-  key from a removal. The queue retains its own merge rules.
+  Compare each local answer with the version this tab restored or last
+  committed. A change to the local update counter or invalidation flag,
+  a new key or a removal takes precedence. Otherwise keep the disk version,
+  including a deletion. Wall clocks never decide which edit wins.
+  Drop disk-only answers older than a week. When a write patches or
+  invalidates a list, discard unseen variants of that query family too.
+  For example, an account filter may still contain a deleted transfer.
+  The queue retains its own merge rules.
 - The first answer for a new key starts a 50 ms batch. This lets a screen
   survive a quick full navigation without a separate full write for each
   answer on Home. Repeated reads keep the one-second interval. Flush a new
@@ -55,6 +59,9 @@ all controlled windows lets the new worker take over. An already running
 old document keeps its original code until replaced. A storage failure can
 leave old bytes on the device. This policy protects reads by the new app
 and makes no guarantee of physical erasure.
+
+A GET started in another tab before a DELETE and delivered afterwards
+can still bring the deleted row back offline until a successful refresh.
 
 ## Local verification
 
