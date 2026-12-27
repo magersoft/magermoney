@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** What one unit of each reporting currency is worth in the display currency today, and which of those numbers were typed by hand. */
 import { computed, ref } from 'vue';
+import { RefreshCwIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -54,6 +55,7 @@ async function refreshRates() {
 }
 usePageAction(() => ({
   label: t('rates.refresh'),
+  icon: RefreshCwIcon,
   ariaLabel: t('rates.refreshAria'),
   onSelect: () => void refreshRates(),
   pending: refreshing.value,

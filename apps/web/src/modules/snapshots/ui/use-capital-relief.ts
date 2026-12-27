@@ -2,13 +2,13 @@ import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Currency, Money, MonthResult } from '@magermoney/domain';
 import { amountsHidden, currencyFill } from '@magermoney/ui';
-import { formatMoney, type MoneyLocale } from '@/shared/money/format';
+import type { MoneyLocale } from '@/shared/money/format';
 import {
   REST,
   reasonLimit,
   reasonReach,
   reliefScale,
-  scaleEnd,
+  scaleLabel,
   type ReliefBody,
   type ReliefTint,
 } from '@/shared/relief';
@@ -103,18 +103,8 @@ export function useCapitalRelief(
     return { months, ...reliefScale(months) };
   });
 
-  /** The end of a scale, in the order every amount beside it is set in. */
-  const round = (value: number, signed = false) => {
-    const c = display();
-    if (!c) return '';
-    const { amount, scale } = scaleEnd(value, c.scale);
-    return formatMoney(amount, c.code, locale.value as MoneyLocale, {
-      kind: c.kind,
-      scale,
-      signed,
-      order: 'label',
-    });
-  };
+  const round = (value: number, signed = false) =>
+    scaleLabel(value, display(), locale.value as MoneyLocale, signed);
 
   const limit = computed(() => {
     const more = extra();

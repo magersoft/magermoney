@@ -1,86 +1,94 @@
 <script setup lang="ts">
 /**
- * Every account there is, as the reference's wallet stack (slide 12): the total
- * on top, the filter next to it, and under them the cards dealt so each one
- * peeks out from behind the next.
+ * Every account there is, by provider: the total on top, the filter next to it,
+ * and under them the accounts of each bank on a sheet of their own. The row
+ * says what an account holds and what that is worth in the display currency, so
+ * the largest one is found by reading one column.
  *
- * Two things the reference never had to answer. Its total counts one currency
- * and ours is summed from a dozen, so the footnote — which rate, which date —
- * is part of the figure rather than a caption (docs/design/direction.md). And
- * its «All cards» filters payment cards; here a wallet is narrowed by currency,
- * country, kind, card and balance, which is too much for one control beside
- * the total — so the control is one button, and the questions live in a sheet.
+ * The total is summed from a dozen currencies, so the footnote — which rate,
+ * which date — is part of the figure rather than a caption
+ * (docs/design/direction.md).
  *
  * The filter is stated twice on purpose: the sheet is how it is set, the chips
  * are how it is read and dropped one at a time. What a screen of numbers is
  * filtered by is half of what the numbers mean, and the total, the count and
- * the stack all answer to it together.
+ * the list all answer to it together.
  */
-import { computed, markRaw, ref, useTemplateRef } from 'vue';
-import { SlidersHorizontalIcon } from '@lucide/vue';
-import { ACCOUNTS_KEY } from '../application/use-accounts';
+import { computed, useId, useTemplateRef } from 'vue';
+import { PlusIcon, SlidersHorizontalIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
-import { formatDay } from '@/shared/dates/format';
 import { RouterLink, useRouter } from 'vue-router';
 import {
-  AccountCardStack,
   AmountLockup,
+  amountsHidden,
   Button,
   FilterChipRow,
+  HeroAmount,
   PullToRefresh,
   RouteError,
   Skeleton,
-  amountsHidden,
   useToast,
-  type AccountCardItem,
   type AmountLocale,
   type FilterChipItem,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
-import { ratesKey, useDisplayCurrency, useRefreshRates } from '@/modules/rates';
+import {
+  RateNote,
+  oldestRate,
+  ratesKey,
+  useConvertToDisplay,
+  useRates,
+  useRefreshRates,
+} from '@/modules/rates';
 import { formatMoney } from '@/shared/money/format';
+import { sharedSymbols } from '@/shared/money/shared-symbols';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useReadRegion } from '@/shared/query/screen-state';
 import { useCapitalSummary } from '../application/use-capital-summary';
-import { useAccountCards } from '../application/use-account-cards';
+import { accountSections, archivedRows } from '../application/account-list';
+import { ACCOUNTS_KEY, useAccounts } from '../application/use-accounts';
 import { useFilteredAccounts } from '../application/use-filtered-accounts';
 import { EMPTY_FILTER, activeFilterCount, type AccountFilter } from '../domain/account-filter';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 import AccountsFilterSheet from './AccountsFilterSheet.vue';
 import AccountRow from './AccountRow.vue';
 
+const {
+  pane = false,
+  openId = null,
+  leads = true,
+} = defineProps<{
+  /** Beside an open account: the bar's corner is that account's, so the list keeps its action by itself. */
+  pane?: boolean;
+  /** The account that stands open beside the list. */
+  openId?: string | null;
+  /** Whether the list names the screen. Not once an account was chosen: the heading is that account's. */
+  leads?: boolean;
+}>();
+const filter = defineModel<AccountFilter>('filter', { default: () => EMPTY_FILTER });
+const showArchived = defineModel<boolean>('archive', { default: false });
+
 const { t, locale } = useI18n();
 const router = useRouter();
-const { summary, rateDate, hasRates } = useCapitalSummary();
-/* The skeleton is only for a stack that is on its way; anything else says why it is not. */
+const { summary } = useCapitalSummary();
+/* The skeleton is only for a list that is on its way; anything else says why it is not. */
 const { state, retry, retrying, refreshFailed } = useReadRegion({
   keys: () => [ACCOUNTS_KEY, ratesKey(), CURRENCIES_KEY],
   ready: () => summary.value !== undefined,
 });
-const { current: baseCode } = useDisplayCurrency();
+const { convertToDisplay, current: baseCode } = useConvertToDisplay();
 const amountLocale = computed(() => locale.value as AmountLocale);
-/* A component handed through a prop, so it must not be made reactive on the way. */
-const link = markRaw(RouterLink);
 
-const showArchived = ref(false);
-const filter = ref<AccountFilter>(EMPTY_FILTER);
-const filterOpen = ref(false);
+const listId = useId();
+const filterOpen = defineModel<boolean>('busy', { default: false });
 /* Where focus goes back to when the sheet closes, whichever way it was closed. */
 const filterButton = useTemplateRef<{ $el: HTMLElement }>('filterButton');
-/*
- * Which cards a bound leaves on the screen says which side of it they are on.
- * While amounts are hidden the bounds are out of force and out of sight, and
- * are back with the amounts.
- */
-const inForce = computed<AccountFilter>(() =>
-  amountsHidden() ? { ...filter.value, min: '', max: '' } : filter.value,
-);
-const filterCount = computed(() => activeFilterCount(inForce.value));
 
 const active = computed(() => (summary.value?.groups ?? []).flatMap((g) => g.accounts));
-const { shown, choices, total, unconvertible } = useFilteredAccounts(summary, inForce);
+const { inForce, shown, choices, total, unconvertible } = useFilteredAccounts(summary, filter);
+const filterCount = computed(() => activeFilterCount(inForce.value));
 const currencies = useCurrencies();
 const displayScale = computed(
   () => currencies.value.find((c) => c.code === baseCode.value)?.scale ?? 2,
@@ -91,18 +99,34 @@ function applyFilter(next: AccountFilter) {
   filterOpen.value = false;
 }
 
-/*
- * The summary decides the order, the cards decide what is on them — the colour
- * the owner painted, the scheme, the last digits. Both read the same query, so
- * a card that is still on its way is simply not dealt yet.
- */
-const cardsById = useAccountCards();
-const cards = computed<AccountCardItem[]>(() =>
-  shown.value.flatMap((a) => {
-    const card = cardsById.value.get(a.id);
-    return card ? [card] : [];
-  }),
+const { accounts: dtos } = useAccounts();
+const sections = computed(() =>
+  accountSections(shown.value, dtos.value, convertToDisplay, baseCode.value),
 );
+const archived = computed(() =>
+  archivedRows(summary.value?.archived ?? [], dtos.value, convertToDisplay, baseCode.value),
+);
+
+/*
+ * Every second line on the screen rests on a rate, so the day under the total is
+ * the oldest of them all. Where nothing is converted there is no rate to date.
+ */
+const { rows: rates } = useRates();
+const rateDay = computed(() => {
+  const foreign = [...shown.value, ...(showArchived.value ? (summary.value?.archived ?? []) : [])]
+    .map((a) => a.balance.currency.code)
+    .filter((code) => code !== baseCode.value);
+  return foreign.length === 0 ? null : oldestRate(rates.value, [baseCode.value, ...foreign]);
+});
+/* Counted as nothing in the total over the list. Hidden, the rows do not say it and neither does this. */
+const unwritten = computed(() =>
+  amountsHidden() ? 0 : sections.value.flatMap((s) => s.rows).filter((row) => !row.written).length,
+);
+/* Every account and not only the ones the filter left: a code that comes and goes with a filter is no rule. */
+const needsCode = computed(() =>
+  sharedSymbols([baseCode.value, ...dtos.value.map((a) => a.currency)], amountLocale.value),
+);
+
 /*
  * One chip per value, so each can be dropped on its own. The id says which
  * group the value came from, because «RU» is both a country and, in some
@@ -161,18 +185,24 @@ const isEmpty = computed(
  * says it. The Plan and the settings screen carry a heading of their own and
  * leave the bar's middle alone rather than saying it twice.
  */
-usePageTitle(() => t('accounts.title'));
+usePageTitle(() => (leads ? t('accounts.title') : null));
 
 /*
  * The list's one action. The empty screen keeps its own button — there the
  * invitation is the whole screen, and a word in the corner is not one.
  */
-usePageAction(() => ({
-  label: t('action.add'),
-  ariaLabel: t('accounts.add'),
-  onSelect: () => void router.push('/accounts/new'),
-  testid: 'accounts-add-action',
-}));
+const add = () => void router.push('/accounts/new');
+usePageAction(() =>
+  pane
+    ? null
+    : {
+        label: t('action.add'),
+        icon: PlusIcon,
+        ariaLabel: t('accounts.add'),
+        onSelect: add,
+        testid: 'accounts-add-action',
+      },
+);
 
 /*
  * The total on this screen is every account converted, so the gesture asks for
@@ -194,47 +224,60 @@ async function refreshAccounts() {
     @refresh="refreshAccounts"
   >
     <section class="flex flex-col gap-6 pb-8">
-      <h1 class="sr-only">
+      <h1 v-if="leads" class="sr-only">
         {{ t('accounts.title') }}
       </h1>
 
       <header v-if="state === 'ready' || state === 'loading'" class="flex flex-col gap-1 pt-1">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <h2 class="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
+        <div class="flex flex-wrap items-center justify-between gap-x-3">
+          <h2 class="flex min-h-11 items-center text-base font-medium">
             {{ t('accounts.total') }}
           </h2>
 
-          <!--
-          One quiet button where the select stood: it opens every question at
-          once, and says how many are answered, so a narrowed total is never
-          mistaken for all of it.
-        -->
-          <Button
-            v-if="active.length > 1"
-            ref="filterButton"
-            variant="outline"
-            size="sm"
-            data-testid="accounts-filter-open"
-            aria-haspopup="dialog"
-            :aria-expanded="filterOpen"
-            :aria-label="
-              filterCount > 0
-                ? t('accounts.filter.openActive', { n: filterCount }, filterCount)
-                : undefined
-            "
-            class="min-h-11 shrink-0 gap-2 rounded-full px-4"
-            @click="filterOpen = true"
-          >
-            <SlidersHorizontalIcon aria-hidden="true" class="size-4" />
-            {{ t('accounts.filter.open') }}
-            <span
-              v-if="filterCount > 0"
-              data-testid="accounts-filter-count"
-              aria-hidden="true"
-              class="bg-primary text-primary-foreground grid min-w-5 place-items-center rounded-full px-1.5 font-mono text-xs leading-5 tabular-nums"
-              >{{ filterCount }}</span
+          <div class="flex flex-wrap gap-2">
+            <!--
+            One quiet button where the select stood: it opens every question at
+            once, and says how many are answered, so a narrowed total is never
+            mistaken for all of it.
+          -->
+            <Button
+              v-if="active.length > 1"
+              ref="filterButton"
+              variant="outline"
+              size="sm"
+              data-testid="accounts-filter-open"
+              aria-haspopup="dialog"
+              :aria-expanded="filterOpen"
+              :aria-label="
+                filterCount > 0
+                  ? t('accounts.filter.openActive', { n: filterCount }, filterCount)
+                  : undefined
+              "
+              class="min-h-11 shrink-0 gap-2 rounded-full px-4"
+              @click="filterOpen = true"
             >
-          </Button>
+              <SlidersHorizontalIcon aria-hidden="true" class="size-4" />
+              {{ t('accounts.filter.open') }}
+              <span
+                v-if="filterCount > 0"
+                data-testid="accounts-filter-count"
+                aria-hidden="true"
+                class="bg-primary text-primary-foreground grid min-w-5 place-items-center rounded-full px-1.5 font-mono text-xs leading-5 tabular-nums"
+                >{{ filterCount }}</span
+              >
+            </Button>
+            <Button
+              v-if="pane"
+              variant="outline"
+              size="sm"
+              data-testid="accounts-add-action"
+              :aria-label="t('accounts.add')"
+              class="min-h-11 shrink-0 rounded-full px-4"
+              @click="add"
+            >
+              {{ t('action.add') }}
+            </Button>
+          </div>
         </div>
 
         <Skeleton
@@ -242,57 +285,58 @@ async function refreshAccounts() {
           class="mt-1 h-10 w-48"
           data-testid="accounts-total-loading"
         />
-        <AmountLockup
+        <HeroAmount
           v-else
           data-testid="capital-total"
-          class="text-[40px] leading-[46px] tracking-[-0.01em]"
+          class="[--hero-size:2.5rem]"
+          :show-code="needsCode(total.currency.code)"
           :amount="total.toString()"
           :code="total.currency.code"
           :scale="total.currency.scale"
           :locale="amountLocale"
         />
-        <p
-          v-if="summary && hasRates"
-          class="text-xs text-muted-foreground"
-          data-testid="accounts-rate-note"
+        <!-- How many accounts the figure and the list under it are about, and at which rate. -->
+        <div
+          v-if="summary"
+          class="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground"
         >
-          {{ t('accounts.rateDate', { date: formatDay(rateDate, amountLocale) }) }}
+          <span v-if="shown.length > 0" data-testid="accounts-count">
+            {{ t('accounts.count', { n: shown.length }, shown.length) }}
+          </span>
+          <span v-if="shown.length > 0 && rateDay" aria-hidden="true" class="me-2">·</span>
+          <!-- A finger gets its 44px without the line growing: there is nothing to press right above or below. -->
+          <RateNote
+            v-if="rateDay"
+            :date="rateDay"
+            class="-my-1 pointer-coarse:-my-3"
+            data-testid="accounts-rate-note"
+          />
           <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
-        </p>
+        </div>
         <p
           v-if="summary && unconvertible.length > 0"
-          class="text-xs text-muted-foreground"
+          class="text-sm text-muted-foreground"
           data-testid="accounts-unconvertible"
         >
           {{ t('accounts.unconvertible', { codes: unconvertibleCodes }) }}
         </p>
-        <!--
-        The reference's «3 active cards», in the only unit we have. It counts
-        what the stack below actually shows rather than everything there is:
-        «4 счёта» over a single card is the screen contradicting itself.
-      -->
         <p
-          v-if="shown.length > 0"
-          class="mt-1 text-sm text-muted-foreground"
-          data-testid="accounts-count"
+          v-if="unwritten > 0"
+          class="text-sm text-muted-foreground"
+          data-testid="accounts-unwritten"
         >
-          {{ t('accounts.count', { n: shown.length }, shown.length) }}
+          {{ t('accounts.unwritten', { n: unwritten }, unwritten) }}
         </p>
       </header>
 
       <FilterChipRow
         :chips="chips"
         :aria-label="t('accounts.filter.label')"
-        :clear-label="chips.length > 1 && cards.length > 0 ? t('accounts.filter.clear') : undefined"
+        :clear-label="chips.length > 1 && shown.length > 0 ? t('accounts.filter.clear') : undefined"
         @remove="dropChip"
         @clear="filter = EMPTY_FILTER"
       />
 
-      <!--
-      Three cards' worth of space while the accounts and the rates are still
-      coming: the stack is the shape of this screen, and a page that jumps from
-      nothing to a stack reads as two different screens.
-    -->
       <div v-if="state === 'failed'" data-testid="accounts-error">
         <RouteError
           :title="t('accounts.error.title')"
@@ -322,8 +366,12 @@ async function refreshAccounts() {
         />
       </div>
 
-      <div v-else-if="!summary" class="flex flex-col gap-2" data-testid="accounts-loading">
-        <Skeleton v-for="i in 3" :key="i" class="h-25 w-full rounded-xl" />
+      <!-- The shape of the list while the accounts and the rates are on their way, so nothing jumps. -->
+      <div v-else-if="!summary" class="flex flex-col gap-5" data-testid="accounts-loading">
+        <div v-for="i in 3" :key="i" class="flex flex-col gap-2">
+          <Skeleton class="h-6 w-28" />
+          <Skeleton class="h-16 w-full rounded-xl" />
+        </div>
       </div>
 
       <div v-else-if="isEmpty" class="mt-4 text-center">
@@ -345,7 +393,7 @@ async function refreshAccounts() {
         and the way back is one tap rather than a chip at a time.
       -->
       <div
-        v-else-if="filterCount > 0 && cards.length === 0"
+        v-else-if="filterCount > 0 && shown.length === 0"
         class="flex flex-col items-start gap-3"
         data-testid="accounts-filter-empty"
       >
@@ -362,13 +410,36 @@ async function refreshAccounts() {
         </Button>
       </div>
 
-      <AccountCardStack
-        v-else
-        :accounts="cards"
-        :base-code="baseCode"
-        :locale="amountLocale"
-        :as="link"
-      />
+      <div v-else-if="sections.length > 0" class="flex flex-col gap-5" data-testid="accounts-list">
+        <section
+          v-for="(section, i) in sections"
+          :key="section.bank"
+          :aria-labelledby="`${listId}-${i}`"
+          data-testid="account-provider"
+          class="flex flex-col gap-1.5"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-x-3 px-3">
+            <h2 :id="`${listId}-${i}`" class="min-w-0 text-base font-medium break-words">
+              {{ section.bank || t('accounts.noProvider') }}
+            </h2>
+            <AmountLockup
+              v-if="section.total && (section.written || amountsHidden())"
+              data-testid="account-provider-total"
+              class="ms-auto text-sm font-medium text-muted-foreground"
+              :amount="section.total.round().toString()"
+              :code="section.total.currency.code"
+              :scale="section.total.currency.scale"
+              :locale="amountLocale"
+              :show-code="needsCode(section.total.currency.code)"
+            />
+          </div>
+          <ul class="bg-surface shadow-card rounded-xl p-1">
+            <li v-for="row in section.rows" :key="row.id">
+              <AccountRow :row="row" :needs-code="needsCode" :open="row.id === openId" />
+            </li>
+          </ul>
+        </section>
+      </div>
 
       <div v-if="state === 'ready' && summary && summary.archived.length > 0">
         <Button
@@ -385,9 +456,13 @@ async function refreshAccounts() {
               : t('accounts.archived.show', { n: summary.archived.length })
           }}
         </Button>
-        <ul v-if="showArchived" id="archived-accounts" class="mt-2 divide-y divide-border/60">
-          <li v-for="a in summary.archived" :key="a.id" class="grayscale">
-            <AccountRow :account="a" />
+        <ul
+          v-if="showArchived"
+          id="archived-accounts"
+          class="bg-surface shadow-card mt-2 rounded-xl p-1"
+        >
+          <li v-for="row in archived" :key="row.id" class="grayscale">
+            <AccountRow :row="row" :needs-code="needsCode" :open="row.id === openId" />
           </li>
         </ul>
       </div>

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { h } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
-import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt, type Fetch } from './fixtures/income-mount.js';
 import { leaks } from '@magermoney/ui/test/leaks';
 import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
 import { said } from './fixtures/toasts.js';
@@ -11,6 +12,16 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
   return { ...actual, useToast: () => ({ toast }) };
 });
+
+/** The account of the address, the way `AccountsScreen` hands it over. */
+const mountDetail = (fetch: Fetch, inShell = false) =>
+  mountAt(
+    inShell ? { render: () => h(AccountDetailPage, { accountId: ACCOUNT_ID }) } : AccountDetailPage,
+    `/accounts/${ACCOUNT_ID}`,
+    fetch,
+    (inShell ? {} : { props: { accountId: ACCOUNT_ID } }) as never,
+    inShell,
+  );
 
 /** Every path the mounted screen asked for, in order. */
 const paths: string[] = [];
@@ -45,9 +56,7 @@ const entry = (id: string, amount: string, recordedAt: string, over: object = {}
 /** `journalAnswer` is told which read of the journal this is, the first being 1. */
 const mountAnswering = (journalAnswer: (read: number) => Response) => {
   let reads = 0;
-  return mountAt(
-    AccountDetailPage,
-    `/accounts/${ACCOUNT_ID}`,
+  return mountDetail(
     apiOf((path) => {
       paths.push(path);
       if (path === '/accounts') return json([acc(ACCOUNT_ID, 'USD')]);
@@ -87,9 +96,7 @@ const journal = [
 ];
 
 it('keeps all wallet digits on the account screen', async () => {
-  const { wrapper } = await mountAt(
-    AccountDetailPage,
-    `/accounts/${ACCOUNT_ID}`,
+  const { wrapper } = await mountDetail(
     apiOf((path) => {
       if (path === '/me/currencies')
         return json([
@@ -177,9 +184,7 @@ describe('AccountDetailPage', () => {
     });
     const OUT = '44444444-4444-4444-8444-444444444444';
     const IN = '77777777-7777-4777-8777-777777777777';
-    const { wrapper } = await mountAt(
-      AccountDetailPage,
-      `/accounts/${ACCOUNT_ID}`,
+    const { wrapper } = await mountDetail(
       apiOf((path) => {
         if (path === '/accounts')
           return json([acc(ACCOUNT_ID, 'USD'), acc(SAVINGS, 'USD', { name: 'Накопительный' })]);
@@ -388,13 +393,7 @@ describe('AccountDetailPage', () => {
         return undefined;
       }),
     );
-    const { wrapper, router } = await mountAt(
-      AccountDetailPage,
-      `/accounts/${ACCOUNT_ID}`,
-      fetch,
-      {},
-      true,
-    );
+    const { wrapper, router } = await mountDetail(fetch, true);
     await flushPromises();
 
     expect(wrapper.get('[data-testid="page-title"]').text()).toBe(account.name);
@@ -444,7 +443,7 @@ describe('AccountDetailPage', () => {
         return undefined;
       }),
     );
-    const { wrapper } = await mountAt(AccountDetailPage, `/accounts/${ACCOUNT_ID}`, fetch);
+    const { wrapper } = await mountDetail(fetch);
     await flushPromises();
 
     const star = wrapper.get('[data-testid="account-pin"]');
@@ -476,7 +475,7 @@ describe('AccountDetailPage', () => {
         return undefined;
       }),
     );
-    const { wrapper, router } = await mountAt(AccountDetailPage, `/accounts/${ACCOUNT_ID}`, fetch);
+    const { wrapper, router } = await mountDetail(fetch);
     await flushPromises();
     toast.mockClear();
 
@@ -602,9 +601,7 @@ describe('an account while amounts are hidden', () => {
 
   it('is one page whether the month gained or lost, now and a month before', async () => {
     const read = async (amounts: [string, string, string, string]) => {
-      const { wrapper } = await mountAt(
-        AccountDetailPage,
-        `/accounts/${ACCOUNT_ID}`,
+      const { wrapper } = await mountDetail(
         apiOf((path) => {
           if (path === '/accounts')
             return json([
@@ -661,9 +658,7 @@ describe('an account while amounts are hidden', () => {
 
   it('shows an old card number by its last four digits only', async () => {
     amountsSwitch(false);
-    const { wrapper } = await mountAt(
-      AccountDetailPage,
-      `/accounts/${ACCOUNT_ID}`,
+    const { wrapper } = await mountDetail(
       apiOf((path) => {
         if (path === '/accounts')
           return json([
@@ -693,7 +688,7 @@ describe('an account while amounts are hidden', () => {
     );
     const writes = () =>
       fetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET').length;
-    const { wrapper } = await mountAt(AccountDetailPage, `/accounts/${ACCOUNT_ID}`, fetch);
+    const { wrapper } = await mountDetail(fetch);
     await flushPromises();
     const choose = async (name: string) => {
       await wrapper.get('[data-testid="account-menu"]').trigger('keydown', { key: 'Enter' });

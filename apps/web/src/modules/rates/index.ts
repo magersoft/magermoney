@@ -7,6 +7,7 @@ import { routeComponent } from '@/shared/layout/route-fallback';
  */
 export { todayIso } from './domain';
 export { useRates } from './application/use-rates';
+export { oldestRate } from './application/oldest-rate';
 export { useRateHistory } from './application/use-rate-history';
 export { useManualRate } from './application/use-manual-rate';
 export { useRefreshRates } from './application/use-refresh-rates';
@@ -23,6 +24,7 @@ export {
   type DisplayCurrency,
 } from './application/use-display-currency';
 export { default as CurrencySwitch } from './ui/CurrencySwitch.vue';
+export { default as RateNote } from './ui/RateNote.vue';
 export { default as MoneyText } from './ui/MoneyText.vue';
 /** Routed screen, async: the shell imports this barrel statically for `CurrencySwitch` and `MoneyText`. */
 export const RatesPage = routeComponent(() => import('./ui/RatesPage.vue'));

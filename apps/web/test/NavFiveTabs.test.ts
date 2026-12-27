@@ -17,4 +17,9 @@ describe('the fifth tab', () => {
   it('sends the back button of an asset screen to the tab', () => {
     expect(backTarget('/assets/abc')).toBe('/goals');
   });
+
+  it('sends the back button of a section itself home, never to where it already is', () => {
+    expect(backTarget('/settings')).toBe('/');
+    expect(backTarget('/settings/currencies')).toBe('/settings');
+  });
 });

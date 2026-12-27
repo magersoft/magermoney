@@ -12,6 +12,8 @@ export { SNAPSHOTS_KEY, useClosableMonth, useSnapshots } from './application/use
 export { useCloseMonth } from './application/use-close-month';
 export { useRetake } from './application/use-retake';
 export { useMonthResults } from './application/use-month-results';
+export { useSavingsHistory } from './application/use-savings-history';
+export type { SavedMonth } from './application/use-savings-history';
 export { useMonthSavings } from './application/use-month-savings';
 export { useCapitalHistory } from './application/use-capital-history';
 export type { CapitalMonth } from './application/capital-history';
