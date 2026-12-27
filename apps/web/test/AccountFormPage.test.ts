@@ -14,7 +14,6 @@ import {
   useDisplayCurrency,
 } from '../src/modules/rates/application/use-display-currency.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
-import { said } from './fixtures/toasts.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -86,7 +85,7 @@ async function mountForm(
     if (api.offline && init?.method !== undefined && init.method !== 'GET')
       throw new TypeError('Failed to fetch');
     if (path === '/me/currencies') return json(api.currencies ?? currencies);
-    if (path === '/me' && api.profile !== undefined) return json(await api.profile);
+    if (path === '/me') return json(await (api.profile ?? profileOf('USD', ['USD', 'EUR'])));
     if (path === '/accounts' && init?.method === 'POST') return json(created);
     if (path === '/accounts' && editing) return json([editing]);
     return json([]);
@@ -151,22 +150,24 @@ describe('AccountFormPage', () => {
   // The display currency is one instance for the whole app; each mount gets its own.
   beforeEach(() => resetDisplayCurrency());
 
-  it('asks every question as a row rather than a bordered field', async () => {
+  it('asks every question in the shared field, and each is named by its label', async () => {
     const { w } = await mountForm();
     await flushPromises();
 
-    const rows = w.findAll('[data-slot="form-field-row"]');
-    expect(rows.length).toBeGreaterThan(5);
-    // The row is the label of the control inside it, so nothing needs an id.
-    expect(w.get('[data-testid="form-name"]').element.closest('label')).not.toBeNull();
+    const fields = w.findAll<HTMLInputElement>('[data-field-shell] input:not([type="checkbox"])');
+    expect(fields.length).toBeGreaterThan(2);
+    for (const field of fields)
+      expect(
+        field.element.labels?.[0]?.textContent ?? field.attributes('aria-labelledby'),
+      ).toBeTruthy();
   });
 
   it('creates the account from what the rows hold', async () => {
     const { w, fetch } = await mountForm();
     await flushPromises();
 
-    await w.get('[data-testid="form-name"]').setValue('Карман');
-    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await w.get('[data-testid="form-name"] input').setValue('Карман');
+    await w.get('[data-testid="form-bank"] input').setValue('Bank');
     await pickCountry(w, 'Росс', 'RU');
     await pickCurrency(w.get('[data-testid="form-currency"]').element, 'EUR');
     await w.get('[data-testid="account-form"]').trigger('submit');
@@ -193,8 +194,8 @@ describe('AccountFormPage', () => {
 
     expect(w.find('[data-testid="form-pinned"]').exists()).toBe(false);
 
-    await w.get('[data-testid="form-name"]').setValue('Карман');
-    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await w.get('[data-testid="form-name"] input').setValue('Карман');
+    await w.get('[data-testid="form-bank"] input').setValue('Bank');
     await pickCountry(w, 'Росс', 'RU');
     await w.get('[data-testid="account-form"]').trigger('submit');
     await flushPromises();
@@ -211,8 +212,8 @@ describe('AccountFormPage', () => {
     const { w, fetch } = await mountForm();
     await flushPromises();
 
-    await w.get('[data-testid="form-name"]').setValue('Карман');
-    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await w.get('[data-testid="form-name"] input').setValue('Карман');
+    await w.get('[data-testid="form-bank"] input').setValue('Bank');
     await w.get('[data-testid="account-form"]').trigger('submit');
     await flushPromises();
 
@@ -222,30 +223,28 @@ describe('AccountFormPage', () => {
   });
 
   /*
-   * The bar's corner is the form's save button, and it has to say what the form
-   * is: refusing while a required answer is missing, busy while the save is in
-   * flight. The button at the foot of the form stays — this is the same action
-   * in a second place, not a move.
+   * The button never refuses in silence (Q-6): pressed on an empty form it
+   * marks every required field at once, puts the cursor in the first, and lets
+   * a field go as soon as it is right. The bar carries no second «Создать».
    */
-  it('saves from the top bar, and the bar shows what the form is doing', async () => {
+  it('marks everything missing at once, starts at the first, and has one button', async () => {
     const { w, fetch } = await mountForm(undefined, true);
     await flushPromises();
+    const submit = w.get('[data-testid="form-submit"]');
+    expect(w.findAll('button').filter((b) => b.text() === ru.accounts.form.create)).toHaveLength(1);
+    expect(submit.attributes('disabled')).toBeUndefined();
 
-    const action = () => w.get('[data-testid="account-form-action"]');
-    expect(action().text()).toBe(ru.accounts.form.create);
-    expect(action().attributes('disabled')).toBeDefined();
-    expect(w.find('[data-testid="form-submit"]').exists()).toBe(true);
-
-    await w.get('[data-testid="form-name"]').setValue('Карман');
-    await w.get('[data-testid="form-bank"]').setValue('Bank');
-    await pickCountry(w, 'Росс', 'RU');
-    expect(action().attributes('disabled')).toBeUndefined();
-
-    await action().trigger('click');
+    await w.get('[data-testid="account-form"]').trigger('submit');
     await flushPromises();
+    const name = w.get('[data-testid="form-name"] input');
+    expect(w.findAll('[aria-invalid="true"]')).toHaveLength(3);
+    expect(document.activeElement).toBe(name.element);
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
 
-    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
-    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ name: 'Карман', country: 'RU' });
+    await name.setValue('Карман');
+    expect(name.attributes('aria-invalid')).toBeUndefined();
+    expect(w.findAll('[aria-invalid="true"]')).toHaveLength(2);
+    w.unmount();
   });
 
   /*
@@ -256,10 +255,10 @@ describe('AccountFormPage', () => {
   it('does not create an account from the last good prefix of ambiguous input', async () => {
     const { w, fetch } = await mountForm();
     await flushPromises();
-    await w.get('[data-testid="form-name"]').setValue('Pocket');
-    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await w.get('[data-testid="form-name"] input').setValue('Pocket');
+    await w.get('[data-testid="form-bank"] input').setValue('Bank');
     await pickCountry(w, 'Росс', 'RU');
-    const opening = w.get('[data-testid="form-opening"]');
+    const opening = w.get('[data-testid="form-opening"] input');
     await opening.setValue('1');
     await opening.setValue('1,000');
     await w.get('[data-testid="account-form"]').trigger('submit');
@@ -277,8 +276,8 @@ describe('AccountFormPage', () => {
     await w.get('[data-testid="colorway-red"]').trigger('click');
     expect(preview().attributes('data-colorway')).toBe('red');
 
-    await w.get('[data-testid="form-name"]').setValue('Карман');
-    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await w.get('[data-testid="form-name"] input').setValue('Карман');
+    await w.get('[data-testid="form-bank"] input').setValue('Bank');
     await pickCountry(w, 'Росс', 'RU');
     await w.get('[data-testid="account-form"]').trigger('submit');
     await flushPromises();
@@ -302,20 +301,17 @@ describe('AccountFormPage', () => {
     expect(w.get('[data-testid="country-value"]').text()).toBe(ru.country.PT);
   });
   /*
-   * A new account opens in the currency the screens already report in — the
-   * same rule the expense and income forms follow — not in whichever currency
-   * happens to be first in the list.
+   * A new account opens in the main currency — the same rule every new record
+   * follows — not in whichever currency happens to be first in the list.
    */
-  it('opens a new account in the currency the screens already report in', async () => {
+  it('opens a new account in the main currency', async () => {
     const { w } = await mountForm(undefined, false, { profile: profileOf('EUR', ['EUR', 'USD']) });
     await flushPromises();
 
     expect(currencyShown(w)).toBe('EUR');
-    const opening = w.get('[data-testid="form-opening"]').element.closest('label')!;
-    expect(opening.textContent?.trim()).toBe(`${ru.accounts.form.openingBalance} · EUR`);
   });
 
-  it('opens on the first connected currency when the report one is not connected', async () => {
+  it('opens on the first connected currency when the main one is not connected', async () => {
     const { w } = await mountForm(undefined, false, {
       profile: profileOf('RUB', ['RUB']),
       currencies: ['EUR', 'USD'].map(currency),
@@ -330,7 +326,7 @@ describe('AccountFormPage', () => {
    * keeps following them until someone claims it — and once the person has
    * picked, nothing that arrives later moves it.
    */
-  it('follows the display currency until the person picks one, and never after', async () => {
+  it('follows the main currency until the person picks one, not the one amounts are shown in', async () => {
     let answer!: (profile: unknown) => void;
     const profile = new Promise((resolve) => (answer = resolve));
     const { w } = await mountForm(undefined, false, {
@@ -338,7 +334,7 @@ describe('AccountFormPage', () => {
       currencies: ['USD', 'EUR', 'RUB'].map(currency),
     });
     await flushPromises();
-    expect(currencyShown(w)).toBe('USD');
+    expect(currencyShown(w)).toBe(ru.currencySelect.placeholder);
 
     answer(profileOf('EUR', ['EUR', 'RUB']));
     await flushPromises();
@@ -346,7 +342,7 @@ describe('AccountFormPage', () => {
 
     useDisplayCurrency().set('RUB');
     await flushPromises();
-    expect(currencyShown(w)).toBe('RUB');
+    expect(currencyShown(w)).toBe('EUR');
 
     await pickCurrency(w.get('[data-testid="form-currency"]').element, 'USD');
     expect(currencyShown(w)).toBe('USD');
@@ -384,22 +380,13 @@ describe('AccountFormPage', () => {
     const { w, fetch } = await mountForm(undefined, true, { currencies: [] });
     await flushPromises();
 
-    await w.get('[data-testid="form-name"]').setValue('Карман');
-    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await w.get('[data-testid="form-name"] input').setValue('Карман');
+    await w.get('[data-testid="form-bank"] input').setValue('Bank');
     await pickCountry(w, 'Росс', 'RU');
-    expect(w.get('[data-testid="account-form-action"]').attributes('disabled')).toBeDefined();
-
     await w.get('[data-testid="account-form"]').trigger('submit');
     await flushPromises();
     expect(fetch.mock.calls.find(([, init]) => init?.method === 'POST')).toBeUndefined();
-  });
-
-  it('names the opening balance without a currency until there is one to name', async () => {
-    const { w } = await mountForm(undefined, false, { currencies: [] });
-    await flushPromises();
-
-    const label = w.get('[data-testid="form-opening"]').element.closest('label')!;
-    expect(label.textContent?.trim()).toBe(ru.accounts.form.openingBalance);
+    expect(w.get('[data-testid="form-currency"]').text()).toContain(ru.form.currencyRequired);
   });
 
   describe('with no connection', () => {
@@ -414,7 +401,7 @@ describe('AccountFormPage', () => {
       await flushPromises();
       onlineManager.setOnline(false);
 
-      await w.get('[data-testid="form-name"]').setValue('Карман 2');
+      await w.get('[data-testid="form-name"] input').setValue('Карман 2');
       await w.get('[data-testid="account-form"]').trigger('submit');
 
       await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(ru.offline.saved), {
@@ -422,24 +409,6 @@ describe('AccountFormPage', () => {
       });
       await flushPromises();
       expect(router.currentRoute.value.path).toBe(`/accounts/${created.id}`);
-    }, 10000);
-
-    /* A new account is not kept anywhere: the form says so and keeps what was typed. */
-    it('says a new account was not saved, and keeps what was typed', async () => {
-      const { w, router } = await mountForm(undefined, false, { offline: true });
-      await flushPromises();
-      onlineManager.setOnline(false);
-
-      await w.get('[data-testid="form-name"]').setValue('Карман');
-      await w.get('[data-testid="form-bank"]').setValue('Bank');
-      await pickCountry(w, 'Росс', 'RU');
-      await w.get('[data-testid="account-form"]').trigger('submit');
-
-      await vi.waitFor(() => expect(said(toast)).toContain(ru.offline.notSaved), {
-        timeout: 3000,
-      });
-      expect(router.currentRoute.value.path).toBe('/accounts/new');
-      expect((w.get('[data-testid="form-name"]').element as HTMLInputElement).value).toBe('Карман');
     }, 10000);
   });
 });

@@ -1,4 +1,4 @@
-import { routeComponent } from '@/shared/layout/route-fallback';
+import { routeForm } from '@/shared/layout/route-fallback';
 
 /** Public API of the budgets module: variable categories with a monthly limit. */
 export { toBudget } from './domain/mappers';
@@ -15,4 +15,4 @@ export {
 } from './application/budget-summary';
 export { default as BudgetsSegment } from './ui/BudgetsSegment.vue';
 /** Routed screen, async: the Plan screen imports this barrel statically. */
-export const BudgetFormPage = routeComponent(() => import('./ui/BudgetFormPage.vue'));
+export const BudgetFormPage = routeForm(() => import('./ui/BudgetFormPage.vue'));

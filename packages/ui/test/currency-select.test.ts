@@ -153,6 +153,12 @@ describe('CurrencySelect, row variant', () => {
 });
 
 describe('CurrencySelect, compact variant', () => {
+  it('asks for a currency where there is none yet', () => {
+    const w = mountIt({ variant: 'compact', modelValue: '', placeholder: 'Выбрать валюту' });
+    expect(w.get('[data-testid="currency-value"]').text()).toBe('Выбрать валюту');
+    w.unmount();
+  });
+
   it('shows only the code, and names itself for the screen reader', () => {
     const w = mountIt({ variant: 'compact', modelValue: 'USD' });
     expect(w.get('[data-testid="currency-value"]').text()).toBe('USD');
@@ -267,5 +273,17 @@ describe('CurrencySelect, several at once', () => {
     const w = several([]);
     expect(w.get('[data-testid="currency-value"]').text()).toBe('Выберите валюту');
     expect(chips(w)).toEqual([]);
+  });
+});
+
+describe('taking a currency from the list', () => {
+  /* The model does not change then, and a form that follows a default has to know. */
+  it.each(['EUR', 'USD'])('says so for %s, the chosen one included', async (code) => {
+    const w = mountIt({ modelValue: 'EUR' });
+    await openAndType(w);
+    document.querySelector<HTMLElement>(`[data-testid="currency-option-${code}"]`)!.click();
+    await flushPromises();
+    expect(w.emitted('pick')).toEqual([[code]]);
+    w.unmount();
   });
 });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
-import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 import { said } from './fixtures/toasts.js';
 
@@ -87,14 +87,14 @@ describe('InflowSheet', () => {
     });
     await flushPromises();
     expect((row('inflow-account').element as HTMLSelectElement).value).toBe(USD_ACC);
-    expect(body().find('[data-testid="inflow-credited"]').exists()).toBe(false);
+    expect(body().find('[data-testid="inflow-credited"] input').exists()).toBe(false);
 
     await row('inflow-account').setValue(EUR_ACC);
     await amount().setValue('116');
-    expect(body().find('[data-testid="inflow-credited"]').exists()).toBe(true);
+    expect(body().find('[data-testid="inflow-credited"] input').exists()).toBe(true);
     // 116 USD at 1 EUR = 1.16 USD
     expect(body().get('[data-testid="inflow-hint"]').text()).toContain('100');
-    await body().get('[data-testid="inflow-credited"]').setValue('98');
+    await body().get('[data-testid="inflow-credited"] input').setValue('98');
     expect(body().get('[data-testid="inflow-rate"]').text()).toContain('1 USD = 0,8448 EUR');
 
     await confirm().trigger('click');
@@ -159,6 +159,81 @@ describe('InflowSheet', () => {
     wrapper.unmount();
   });
 
+  /* «С неё начинаются новые записи»: the fixture's main currency is the euro. */
+  it.each([
+    ['the main currency', ['USD', 'EUR'], 'EUR'],
+    ['the first of the list where the main one is not on it', ['GBP', 'USD'], 'GBP'],
+  ])('starts a new source in %s', async (_what, list, code) => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const rest = api(calls);
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      async (path, init) =>
+        path === '/me/currencies' ? json(list.map((c) => cur(c))) : rest(path, init),
+      { props: { open: true } },
+    );
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: code });
+    wrapper.unmount();
+  });
+
+  it('begins a new source in the main currency again the next time it opens', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls), { props: { open: true } });
+    await flushPromises();
+    const currency = () => body().get('[data-testid="inflow-new-currency"]');
+    await row('inflow-source').setValue('__new__');
+    expect(currency().text()).toContain('EUR');
+    await pickCurrency(currency().element, 'RUB');
+    expect(currency().text()).toContain('RUB');
+
+    await wrapper.setProps({ open: false });
+    await flushPromises();
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: 'EUR' });
+    wrapper.unmount();
+  });
+
+  it('holds a new source back until there is a currency to write it in', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const rest = api(calls);
+    const list = Promise.withResolvers<Response>();
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      (path, init) => (path === '/me/currencies' ? list.promise : rest(path, init)),
+      { props: { open: true } },
+    );
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    expect(confirm().attributes('disabled')).toBeDefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')).toEqual([]);
+
+    list.resolve(json([cur('USD'), cur('EUR')]));
+    await flushPromises();
+    expect(confirm().attributes('disabled')).toBeUndefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: 'EUR' });
+    wrapper.unmount();
+  });
+
   it('edits an existing inflow, and says in its own words why a frozen one cannot change', async () => {
     toast.mockClear();
     const calls: [string, RequestInit | undefined][] = [];
@@ -195,17 +270,17 @@ describe('InflowSheet', () => {
     await flushPromises();
     await amount().setValue('116');
     await row('inflow-account').setValue(EUR_ACC);
-    await body().get('[data-testid="inflow-credited"]').setValue('98');
-    expect((body().get('[data-testid="inflow-credited"]').element as HTMLInputElement).value).toBe(
-      '98',
-    );
+    await body().get('[data-testid="inflow-credited"] input').setValue('98');
+    expect(
+      (body().get('[data-testid="inflow-credited"] input').element as HTMLInputElement).value,
+    ).toBe('98');
 
     await row('inflow-account').setValue(GBP_ACC);
     await flushPromises();
     // 98 was typed in euros; nothing of it may travel as pounds.
-    expect((body().get('[data-testid="inflow-credited"]').element as HTMLInputElement).value).toBe(
-      '',
-    );
+    expect(
+      (body().get('[data-testid="inflow-credited"] input').element as HTMLInputElement).value,
+    ).toBe('');
     expect(confirm().attributes('disabled')).toBeDefined();
     wrapper.unmount();
   });
@@ -235,8 +310,8 @@ describe('InflowSheet', () => {
     });
     try {
       await flushPromises();
-      const credit = body().get('[data-testid="inflow-credited"]');
-      const rate = body().get('[data-testid="inflow-usd-rate"]');
+      const credit = body().get('[data-testid="inflow-credited"] input');
+      const rate = body().get('[data-testid="inflow-usd-rate"] input');
       expect(credit.attributes('aria-invalid')).not.toBe('true');
       expect(rate.attributes('aria-invalid')).not.toBe('true');
       await body().get('input[maxlength="1000"]').setValue('Updated');
@@ -262,11 +337,11 @@ describe('InflowSheet', () => {
     });
     await flushPromises();
     // The prefilled credited amount survives the account list arriving.
-    expect((body().get('[data-testid="inflow-credited"]').element as HTMLInputElement).value).toBe(
-      '98',
-    );
+    expect(
+      (body().get('[data-testid="inflow-credited"] input').element as HTMLInputElement).value,
+    ).toBe('98');
     await amount().setValue('600');
-    await body().get('[data-testid="inflow-credited"]').setValue('510');
+    await body().get('[data-testid="inflow-credited"] input').setValue('510');
     await confirm().trigger('click');
     await flushPromises();
     // The API recomputes the account's entry from both, and refuses one without the other.
@@ -322,7 +397,7 @@ describe('InflowSheet', () => {
       expect(value(amount())).toBe('116');
       expect(value(row('inflow-date', 'input'))).toBe('2026-09-01');
       expect(value(row('inflow-account'))).toBe(EUR_ACC);
-      expect(value(body().get('[data-testid="inflow-credited"]'))).toBe('98');
+      expect(value(body().get('[data-testid="inflow-credited"] input'))).toBe('98');
 
       await confirm().trigger('click');
       await flushPromises();
@@ -365,12 +440,12 @@ describe('InflowSheet', () => {
       await flushPromises();
       await wrapper.setProps({ open: true });
       await flushPromises();
-      expect(value(body().get('[data-testid="inflow-credited"]'))).toBe('98');
+      expect(value(body().get('[data-testid="inflow-credited"] input'))).toBe('98');
 
       await row('inflow-source').setValue(SOURCE_ID);
       await flushPromises();
       expect(value(row('inflow-account'))).toBe(EUR_ACC);
-      expect(value(body().get('[data-testid="inflow-credited"]'))).toBe('');
+      expect(value(body().get('[data-testid="inflow-credited"] input'))).toBe('');
     });
 
     it('does not say it saved when it is refused again', async () => {

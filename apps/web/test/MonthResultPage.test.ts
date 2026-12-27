@@ -14,7 +14,9 @@ import {
   NOVEMBER_ID,
   accountsNow,
   closeApi,
+  euroPerson,
   inflow,
+  listOf,
   novemberClosed,
   octoberClosed,
   septemberLegacy,
@@ -54,6 +56,17 @@ afterEach(() => {
 const digits = (text: string) => text.replace(/[^\d.,+−-]/g, '');
 
 describe('MonthResultPage', () => {
+  it('shows the plan a month was closed with to whoever has no dollar on the list', async () => {
+    const seen: string[] = [];
+    for (const list of [listOf('USD', 'EUR', 'RUB'), listOf('EUR', 'RUB')]) {
+      const { wrapper } = await open('/results/2026-10', euroPerson, list);
+      expect(digits(wrapper.get('[data-testid="month-plan"]').text())).toContain('600');
+      seen.push(wrapper.text());
+      wrapper.unmount();
+    }
+    expect(seen[1]).toBe(seen[0]);
+  });
+
   it('names the month and shows it the way the close previewed it, with its comment', async () => {
     const { wrapper } = await open('/results/2026-11');
     /*

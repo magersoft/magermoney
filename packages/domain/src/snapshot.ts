@@ -3,7 +3,7 @@ import { err, ok, type Result } from 'neverthrow';
 import type { Account } from './account.js';
 import { isActiveOn } from './active-period.js';
 import type { Budget } from './budget.js';
-import { RateMissingError, type UnknownCurrencyError } from './errors.js';
+import { RateMissingError } from './errors.js';
 import type { Expense } from './expense.js';
 import { monthPlan } from './plan-read-models.js';
 import {
@@ -15,7 +15,7 @@ import {
   monthOf,
   type YearMonth,
 } from './calendar.js';
-import type { Currency, CurrencyLookup, CurrencyRegistry } from './currency.js';
+import { DOLLAR, type Currency, type CurrencyRegistry } from './currency.js';
 import { exactSum } from './exact.js';
 import { Money } from './money.js';
 import type { IsoDate, Rate } from './rate.js';
@@ -176,24 +176,21 @@ export function monthPlannedOutgoUsd(input: {
   budgets: readonly Budget[];
   month: YearMonth;
   table: RateTable;
-  registry: CurrencyLookup;
-}): Result<Decimal | null, RateMissingError | UnknownCurrencyError> {
+}): Result<Decimal | null, RateMissingError> {
   const { expenses, budgets, table } = input;
   const today = lastDayOf(input.month);
-  return input.registry.get('USD').andThen((usd) => {
-    const planned =
-      expenses.some((e) => isActiveOn(e, today)) || budgets.some((b) => isActiveOn(b, today));
-    if (!planned) return ok(null);
-    const plan = monthPlan({ sources: [], expenses, budgets, table, display: usd, today });
-    const missing = plan.unconvertible[0];
-    if (!missing) return ok(plan.plannedOutgo.amount);
-    // The ref names one of the items passed in, so it is always found.
-    const unpriced =
-      missing.kind === 'budget'
-        ? budgets.find((b) => b.id === missing.id)!.monthlyLimit
-        : expenses.find((e) => e.id === missing.id)!.amount;
-    return err(new RateMissingError(unpriced.currency.code, 'USD', table.date));
-  });
+  const planned =
+    expenses.some((e) => isActiveOn(e, today)) || budgets.some((b) => isActiveOn(b, today));
+  if (!planned) return ok(null);
+  const plan = monthPlan({ sources: [], expenses, budgets, table, display: DOLLAR, today });
+  const missing = plan.unconvertible[0];
+  if (!missing) return ok(plan.plannedOutgo.amount);
+  // The ref names one of the items passed in, so it is always found.
+  const unpriced =
+    missing.kind === 'budget'
+      ? budgets.find((b) => b.id === missing.id)!.monthlyLimit
+      : expenses.find((e) => e.id === missing.id)!.amount;
+  return err(new RateMissingError(unpriced.currency.code, DOLLAR.code, table.date));
 }
 
 /**

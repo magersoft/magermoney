@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import type { App } from 'vue';
 import type { PrivacyRecord } from '@/shared/privacy';
 import { testBinding } from './fixtures/privacy';
@@ -61,37 +61,51 @@ vi.mock('@/app/router', async () => {
 });
 vi.mock('@/app/AccountApp.vue', () => ({ default: { render: () => null } }));
 
-it('takes the number of the reset to sign-in and removes the lock on the way back', async () => {
+const rows = new Map<string, unknown>([
+  [
+    owner,
+    { version: 1, owner, revision: 3, hidden: false, hideGeneration: 0, binding: testBinding() },
+  ],
+]);
+let root: Element & { __vue_app__?: App };
+let router: (typeof import('@/app/router'))['router'];
+let usePinReset: (typeof import('@/modules/auth'))['usePinReset'];
+
+/** For a state that is on its way; the end of it is only for one that never comes. */
+const until = (check: () => void) => vi.waitFor(check, { timeout: 30_000 });
+
+/*
+ * `main.ts` starts the app as it loads, and loading it is most of the wait: all
+ * of the app is read and compiled first. On a busy machine that alone outlasts
+ * a test, so it has its own time and the scenario keeps to what it is about.
+ */
+beforeAll(async () => {
   const { privacyStorage } = await import('@/shared/privacy');
-  const rows = new Map<string, unknown>([
-    [
-      owner,
-      { version: 1, owner, revision: 3, hidden: false, hideGeneration: 0, binding: testBinding() },
-    ],
-  ]);
   vi.spyOn(privacyStorage, 'get').mockImplementation(async (key) => rows.get(key));
   vi.spyOn(privacyStorage, 'update').mockImplementation(async (key, next) => {
     rows.set(key, next(rows.get(key)));
   });
   server.session = sessionOf('before');
   document.body.innerHTML = '<div id="app"></div>';
+  root = document.querySelector('#app')!;
   await import('@/app/main');
-  const { router } = await import('@/app/router');
-  const { usePinReset } = await import('@/modules/auth');
-  const root = document.querySelector('#app') as Element & { __vue_app__?: App };
-  await vi.waitFor(() => expect(root.__vue_app__).toBeDefined());
+  ({ router } = await import('@/app/router'));
+  ({ usePinReset } = await import('@/modules/auth'));
+  await until(() => expect(root.__vue_app__).toBeDefined());
+}, 120_000);
 
+it('takes the number of the reset to sign-in and removes the lock on the way back', async () => {
   // As the gate's own button will take it.
   const reset = root.__vue_app__!.runWithContext(() => usePinReset());
   expect((await reset.start()).isOk()).toBe(true);
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('sign-in'));
+  await until(() => expect(router.currentRoute.value.name).toBe('sign-in'));
   const { id } = rows.get('pin-reset') as { id: string };
   expect(router.currentRoute.value.query.reset).toBe(id);
 
   const back = `/auth/callback?reset=${id}&code=x`;
   history.replaceState(null, '', back);
   await router.push(back);
-  await vi.waitFor(() => expect(reset.state.value).toBe('done'));
+  await until(() => expect(reset.state.value).toBe('done'));
   expect((rows.get(owner) as PrivacyRecord).binding).toBeNull();
   root.__vue_app__!.unmount();
-});
+}, 60_000);

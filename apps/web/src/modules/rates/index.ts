@@ -23,6 +23,7 @@ export {
   useDisplayCurrency,
   type DisplayCurrency,
 } from './application/use-display-currency';
+export { useNewRecordCurrency } from './application/use-new-record-currency';
 export { default as CurrencySwitch } from './ui/CurrencySwitch.vue';
 export { default as RateNote } from './ui/RateNote.vue';
 export { default as MoneyText } from './ui/MoneyText.vue';

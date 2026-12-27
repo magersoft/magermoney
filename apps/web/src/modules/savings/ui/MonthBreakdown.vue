@@ -46,8 +46,6 @@ const props = withDefaults(
     leftAccounts?: readonly string[];
     /** The display currency, to say which one a month from the sheet cannot be shown in. */
     displayCode?: string;
-    /** The plan has no rate today, so the preview has none to show; the step says why. */
-    planUnpriced?: boolean;
     /** The month was closed a moment ago: its two bars come out of zero. */
     arrive?: boolean;
     /** Prefix of the figures' test ids. */
@@ -58,7 +56,6 @@ const props = withDefaults(
     unpricedInflows: () => [],
     leftAccounts: () => [],
     displayCode: '',
-    planUnpriced: false,
     arrive: false,
     testPrefix: 'close',
   },
@@ -275,7 +272,13 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                   />
                 </dd>
                 <dd v-else class="ms-auto text-xs text-muted-foreground" :data-testid="id('plan')">
-                  {{ planUnpriced ? t('close.result.planUnknown') : t('close.result.noPlan') }}
+                  {{
+                    t(
+                      result.unconvertible.plan
+                        ? 'close.result.planUnknown'
+                        : 'close.result.noPlan',
+                    )
+                  }}
                 </dd>
               </div>
             </div>

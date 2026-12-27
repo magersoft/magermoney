@@ -412,13 +412,16 @@ describe('what is hidden while it is open', () => {
     ] as const) {
       hidden.value = false;
       await open(component, at);
-      await type(field, '1,2,3');
+      const input = find(field)!.querySelector('input')!;
+      input.value = '1,2,3';
+      input.dispatchEvent(new Event('input'));
+      await flushPromises();
       expect(text()).toContain(words);
-      expect(find(field)!.getAttribute('aria-invalid')).toBe('true');
+      expect(find(field)!.dataset.invalid).toBe('true');
       hidden.value = true;
       await flushPromises();
       expect(text()).not.toContain(words);
-      expect(find(field)!.getAttribute('aria-invalid')).not.toBe('true');
+      expect(find(field)!.dataset.invalid).toBeUndefined();
       await submit(find(form)!);
       close();
     }

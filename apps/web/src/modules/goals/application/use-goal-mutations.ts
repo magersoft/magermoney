@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { GoalInput, UpdateGoalInput } from '@magermoney/contracts';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
+import { putInList } from '@/shared/api/answered';
 import { intentKey } from '@/shared/api/idempotency';
+import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { goalsApi } from '../infrastructure/goals-api';
 import { GOALS_KEY } from './use-goals';
@@ -12,7 +14,8 @@ export function useCreateGoal() {
   const m = useMutation({
     mutationFn: ({ input, idempotencyKey }: { input: GoalInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
-    onSettled: () => qc.invalidateQueries({ queryKey: GOALS_KEY }),
+    onSuccess: (goal) => putInList(qc, GOALS_KEY, goal),
+    onSettled: () => refreshed(qc, GOALS_KEY),
   });
   const intent = intentKey();
   return {
@@ -27,11 +30,9 @@ export function useUpdateGoal() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateGoalInput }) => api.update(id, input),
+    onSuccess: (goal) => putInList(qc, GOALS_KEY, goal),
     /* Archiving releases the goal's accounts, so the accounts list is stale too. */
-    onSettled: async () => {
-      await qc.invalidateQueries({ queryKey: GOALS_KEY });
-      await qc.invalidateQueries({ queryKey: ACCOUNTS_KEY });
-    },
+    onSettled: () => refreshed(qc, GOALS_KEY, ACCOUNTS_KEY),
   });
   return {
     update: (id: string, input: UpdateGoalInput) => m.mutateAsync({ id, input }),

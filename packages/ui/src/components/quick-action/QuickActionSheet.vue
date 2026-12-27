@@ -29,10 +29,12 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { nextTick, ref, watch, type HTMLAttributes } from 'vue';
+import { computed, nextTick, ref, useId, watch, type HTMLAttributes } from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
+import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
+import FieldNote from '../field-row/FieldNote.vue';
 import MoneyInput from '../money-input/MoneyInput.vue';
 import SegmentedControl from '../segmented-control/SegmentedControl.vue';
 import type { SegmentedOption } from '../segmented-control/types';
@@ -50,6 +52,8 @@ const props = withDefaults(
     /** The exact decimal string being typed. */
     amount: string;
     amountLabel: string;
+    /** What is wrong with the amount and how to put it right, in the screen's words. */
+    amountError?: string | undefined;
     /**
      * The currency of that amount — what the quick amounts are drawn in. How it
      * is chosen is the screen's business: the `currency` slot holds whatever
@@ -71,10 +75,13 @@ const props = withDefaults(
     confirmLabel: string;
     closeLabel: string;
     confirmDisabled?: boolean;
+    /** Why it cannot be written now, when that is not up to the person: no connection. Holds the button. */
+    heldBy?: string | undefined;
     class?: HTMLAttributes['class'];
   }>(),
   {
     description: undefined,
+    amountError: undefined,
     scale: 2,
     locale: 'en',
     allowNegative: false,
@@ -84,6 +91,7 @@ const props = withDefaults(
     quickAmounts: () => [],
     quickLabel: undefined,
     confirmDisabled: false,
+    heldBy: undefined,
     class: '',
   },
 );
@@ -102,6 +110,27 @@ const emit = defineEmits<{
  */
 defineOptions({ inheritAttrs: false });
 const amountInvalid = ref(false);
+const noteId = useId();
+const heldId = useId();
+/*
+ * Hidden, the amount is not said to be wrong, and the button does not tell by being
+ * held that it is empty or cannot be read: pressed, it asks to show the amounts.
+ */
+const amountError = computed(() => (amountsHidden() ? undefined : props.amountError));
+const disabled = computed(
+  () =>
+    Boolean(props.heldBy) || (!amountsHidden() && (props.confirmDisabled || amountInvalid.value)),
+);
+
+/* The screen marks what is wrong; the cursor goes to the first of it. */
+async function press(event: MouseEvent) {
+  if (!revealFirst()) return;
+  const panel = (event.currentTarget as Element).closest('[data-slot="quick-action-sheet"]');
+  askUnfinished(panel);
+  emit('confirm');
+  await nextTick();
+  focusFirstInvalid(panel);
+}
 
 /* The quick amounts go when amounts are hidden; a finger or a Tab left on one of them goes to the amount beside it. */
 watch(amountsHidden, (hidden) => {
@@ -171,6 +200,8 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
             cn(
               'bg-surface-raised text-ink fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-lg',
               'flex max-h-[92dvh] flex-col gap-4 overflow-y-auto rounded-t-2xl p-4',
+              /* The footer stays over the fields: a field brought into view stops short of it. */
+              'scroll-pt-4 scroll-pb-24',
               props.class,
             )
           "
@@ -216,6 +247,9 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
                 :locale="props.locale"
                 :allow-negative="props.allowNegative"
                 class="h-14 rounded-none border-0 bg-transparent px-0 text-3xl focus-visible:ring-0"
+                v-bind="
+                  amountError ? { 'aria-invalid': 'true' as const, 'aria-describedby': noteId } : {}
+                "
                 @invalid-change="amountInvalid = $event"
                 @update:model-value="emit('update:amount', $event)"
               />
@@ -232,6 +266,8 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               <slot name="currency" />
             </div>
           </div>
+
+          <FieldNote :id="noteId" :error="amountError" class="-mt-3" />
 
           <QuickAmountGrid
             :amounts="props.quickAmounts"
@@ -278,17 +314,17 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
             data-slot="quick-action-footer"
             class="bg-surface-raised sticky bottom-0 -mx-4 mt-auto px-4 pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
           >
-            <!--
-              The button the sheet exists for is a 48px target, never the 32px default.
-              Whether it is off can hang on the amount, so while amounts are hidden it is
-              always on: a press then only asks to show them.
-            -->
+            <p :id="heldId" role="status" class="text-ink text-sm" :class="props.heldBy && 'pb-2'">
+              {{ props.heldBy }}
+            </p>
+            <!-- The button the sheet exists for is a 48px target, never the 32px default. -->
             <Button
               data-slot="quick-action-confirm"
               size="lg"
               class="min-h-12 w-full"
-              :disabled="!amountsHidden() && (props.confirmDisabled || amountInvalid)"
-              @click="revealFirst() && emit('confirm')"
+              :disabled="disabled"
+              :aria-describedby="props.heldBy ? heldId : undefined"
+              @click="press"
             >
               {{ props.confirmLabel }}
             </Button>

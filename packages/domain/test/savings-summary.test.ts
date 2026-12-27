@@ -34,7 +34,7 @@ const result = (
   window: null,
   comment: null,
   leftAccounts: [],
-  unconvertible: { accounts: [], inflows: [] },
+  unconvertible: { accounts: [], inflows: [], plan: false },
   notConvertible: false,
   ...over,
 });

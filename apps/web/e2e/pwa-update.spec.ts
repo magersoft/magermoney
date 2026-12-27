@@ -91,7 +91,7 @@ for (const manual of [true, false]) {
       const other = manual ? await context.newPage() : undefined;
       if (other) {
         await other.goto('/accounts/new');
-        await other.getByTestId('form-name').fill('Unfinished');
+        await other.getByTestId('form-name').locator('input').fill('Unfinished');
         await page.bringToFront();
       }
       await page.goto(path);
@@ -163,7 +163,7 @@ for (const manual of [true, false]) {
         await expect(confirm).toBeEnabled();
         await Promise.all([page.waitForEvent('load'), confirm.click()]);
         expect(navigations).toBe(1);
-        await expect(other.getByTestId('form-name')).toHaveValue('Unfinished');
+        await expect(other.getByTestId('form-name').locator('input')).toHaveValue('Unfinished');
         // The old window may need a full navigation to fetch a missing lazy chunk.
         await other.locator('a[href="/plan"]:visible').first().click();
         await expect(other.locator('#plan-panel')).toBeVisible();
