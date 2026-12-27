@@ -33,7 +33,7 @@ import CurrencyIcon from '../currency-icon/CurrencyIcon.vue';
 import type { AmountLocale } from '../amount-lockup/format-amount';
 import CardBrandMark from './CardBrandMark.vue';
 import { cardBrand } from './card-brand';
-import { currencyHue } from './currency-tint';
+import { currencyFill } from './currency-fill';
 import { cardFillStyle } from './palette';
 import type { AccountCardItem } from './types';
 
@@ -97,7 +97,7 @@ const linkAttrs = computed(() => {
     :as-child="asChild"
     :data-foreign="foreign || undefined"
     :data-colorway="props.account.colorway ?? undefined"
-    :style="cardFillStyle(currencyHue(props.account.code), props.account.colorway)"
+    :style="cardFillStyle(currencyFill(props.account.code), props.account.colorway)"
     v-bind="linkAttrs"
     :class="
       cn(

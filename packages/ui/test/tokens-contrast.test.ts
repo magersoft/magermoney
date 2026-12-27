@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { CURRENCY_FILLS } from '../src/components/account-card/currency-fill';
 import {
   contrastOn,
   fillForHue,
@@ -241,6 +242,18 @@ describe('the card palette', () => {
   it.each(ACCOUNT_COLORWAYS)('carries its ink at AA bare, as a profile disc: %s', (name) => {
     const fill = ACCOUNT_COLORWAY_FILLS[name];
     expect(contrastOn(fill.ink, fillLuminance(fill))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(Object.keys(CURRENCY_FILLS))('carries its ink at AA through the sheen: %s', (code) => {
+    expect(worstThroughGloss(CURRENCY_FILLS[code]!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps every currency fill inside sRGB, so the screen paints what was picked', () => {
+    for (const [code, fill] of Object.entries(CURRENCY_FILLS))
+      for (const channel of linearRgb([fill.l, fill.c, fill.h])) {
+        expect(channel, code).toBeGreaterThanOrEqual(-0.0002);
+        expect(channel, code).toBeLessThanOrEqual(1.0002);
+      }
   });
 
   it('carries ink at AA on every hue a currency can land on', () => {
