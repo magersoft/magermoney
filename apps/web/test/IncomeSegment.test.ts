@@ -69,6 +69,17 @@ describe('IncomeSegment', () => {
     wrapper.unmount();
   });
 
+  it('keeps a source that has not started in a group of its own, with its day, and out of the total', async () => {
+    const next = { ...sourceDto, id: irregular.id, name: 'New job', activeFrom: '2099-01-01' };
+    const { wrapper } = await mountSegment([sourceDto, next]);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="income-net"]').text()).toContain('€659,48');
+    const later = wrapper.get('[data-testid="income-later"]');
+    expect(later.text().replace(/\s/g, ' ')).toContain('Начнётся 1 января 2099');
+    expect(later.findAll('[data-testid^="source-row-"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('leaves out a group nobody has a source in', async () => {
     const { wrapper } = await mountSegment([sourceDto]);
     await flushPromises();

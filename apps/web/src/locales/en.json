@@ -188,12 +188,6 @@
       "before": "{amount} in {month}",
       "changed": "Change in {month}"
     },
-    "budget": {
-      "remainder": "left after spending",
-      "caption": "Planned {outgo} of {income}",
-      "over": "The plan spends more than it earns",
-      "noIncome": "Add an income source to see what is left"
-    },
     "capital": {
       "total": "Total money",
       "under": "<1%",
@@ -283,7 +277,19 @@
       "income": "Add income source",
       "expenses": "Add expense",
       "budgets": "Add budget"
-    }
+    },
+    "remainder": {
+      "left": "left after spending",
+      "caption": "Planned spending {outgo} of {income} income",
+      "over": "The plan spends more than it earns",
+      "noIncome": "Add income to see what is left",
+      "incomeFrom": "Income starts {date}, and what is left will show then",
+      "noRate": "The income has no rate, so what is left cannot be worked out",
+      "failed": "Could not work out what is left",
+      "long": "A plan for a month; the last close was {days} ago"
+    },
+    "later": "Starting later",
+    "startsOn": "Starts {date}"
   },
   "savings": {
     "title": "Goals",
@@ -728,29 +734,26 @@
   "expenses": {
     "title": "Expenses",
     "add": "Add expense",
-    "perMonth": "/ mo",
+    "perMonth": "{amount} a month",
     "yearly": "{amount} a year",
     "essential": "essential",
-    "planned": "Per month",
     "essentialTotal": "of which essential",
     "unconvertible": "No rate for: {names}. Left out of the total.",
-    "byCategory": "Expenses by category",
-    "filters": "Active filters",
-    "essentialOf": "Essential: {amount}",
-    "emptyMonth": "Nothing is charged this month",
     "emptyMonthBody": "Nothing is charged this month.",
-    "emptyCategory": "Nothing in this category this month.",
-    "resetFilters": "Clear filters",
+    "emptyNow": "No expense is active now.",
     "rateDate": "Rates for {date}",
-    "startsOn": "Starts {date}",
+    "firstCharge": "first charge {date}",
+    "notCounted": "Not in the total yet, starts {date}",
+    "startsCharged": "Starts and is charged {date}",
+    "startedOn": "Started {date}",
+    "startedCharged": "Started and was charged {date}",
+    "until": "until {date}",
+    "endsOn": "Ends {date}",
     "endedOn": "Ended {date}",
     "month": {
       "prev": "Previous month",
       "next": "Next month",
-      "remove": "Clear filter: {period}"
-    },
-    "category": {
-      "remove": "Clear filter: {name}"
+      "current": "Back to this month"
     },
     "upcoming": {
       "show": "Starting later · {n}",
@@ -803,17 +806,29 @@
       "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don't go here: update the account balance, and they count in the month's result.",
       "quickCreate": "Create regular expense",
       "nameExample": "For example, rent"
+    },
+    "inMonth": "Expenses for {month}",
+    "monthNote": "Everything active for at least a day of this month",
+    "noRate": "no rate",
+    "filter": {
+      "title": "By category",
+      "all": "All categories",
+      "reset": "Show all categories"
+    },
+    "list": {
+      "next": "Next charges",
+      "month": "Charges in {month}",
+      "yearly": "Once a year",
+      "undated": "No billing day",
+      "first": "Charged later",
+      "done": "No more charges"
     }
   },
   "budgets": {
     "title": "Budgets",
     "add": "Add budget",
-    "perMonth": "/ mo",
-    "total": "Limits per month",
     "unconvertible": "No rate for: {names}. Left out of the total.",
-    "monthly": "This month's budget",
     "categories": "Budget categories",
-    "byCategory": "Limits by category",
     "noLimits": "No limits yet",
     "rateDate": "Rates for {date}",
     "endedOn": "Ended {date}",
@@ -826,37 +841,6 @@
       "clothes": "Clothes",
       "home": "Home",
       "gifts": "Gifts"
-    },
-    "wizard": {
-      "stepOf": "Step {step} of {total}",
-      "next": "Next",
-      "back": "Back",
-      "add": "Add",
-      "own": "Your own",
-      "ownHint": "A nanny, say",
-      "open": "no end date",
-      "create": "Create {n} budget | Create {n} budgets",
-      "period": {
-        "title": "Starting when",
-        "body": "The budgets count from this date. An end date is optional."
-      },
-      "currency": {
-        "title": "In which currency",
-        "body": "Every limit in this pass will be in it."
-      },
-      "categories": {
-        "title": "What you spend on",
-        "body": "Pick the categories. Each one becomes its own budget."
-      },
-      "limits": {
-        "title": "How much a month",
-        "body": "A ceiling for each category."
-      },
-      "confirm": {
-        "title": "Does this look right?",
-        "body": "Check it over and create them.",
-        "period": "From {from} · {to}"
-      }
     },
     "ended": {
       "show": "Ended · {n}",
@@ -873,12 +857,14 @@
     "form": {
       "createTitle": "New budget",
       "editTitle": "Edit budget",
-      "name": "Name",
+      "name": "Category",
+      "nameHint": "Nanny, for example",
+      "suggested": "Common categories",
       "limit": "Monthly limit",
       "currency": "Currency",
       "activeFrom": "Start date",
       "activeTo": "End date",
-      "create": "Create",
+      "create": "Create budget",
       "save": "Save",
       "endToday": "End today",
       "delete": "Delete",
@@ -887,9 +873,10 @@
       "cancel": "Cancel",
       "saveFailed": "Could not save",
       "notFound": "This budget is gone. It was probably deleted.",
-      "nameRequired": "Give the budget a name",
+      "nameRequired": "Name the category",
       "limitRequired": "Enter a limit above zero"
-    }
+    },
+    "inMonth": "Limits for the month"
   },
   "theme": {
     "system": "system",

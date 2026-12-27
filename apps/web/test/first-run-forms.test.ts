@@ -25,8 +25,7 @@ const FORMS = {
   accounts: ['account-form', ru.accounts.form.createTitle],
   income: ['source-form', ru.income.form.createTitle],
   goal: ['goal-form', ru.goals.form.newTitle],
-  /* The questions of a new budget are its own headings, and the bar has no name for them. */
-  budget: ['budget-wizard', undefined],
+  budget: ['budget-form', ru.budgets.form.createTitle],
 } as const;
 
 let server: ReturnType<typeof fakeServer>;
@@ -243,6 +242,57 @@ describe('a form in the first run', () => {
     await settle();
     expect(at('form-submit')!.hasAttribute('disabled')).toBe(true);
     expect($<HTMLInputElement>('[data-testid="goal-name"] input')!.value).toBe('Отпуск');
+  });
+
+  it('writes one budget on one screen, returns to the question, and opens a fresh form for the next', async () => {
+    let budgets: Record<string, unknown>[] = [];
+    const posts: unknown[] = [];
+    const usual = server.routes;
+    server.routes = (path, init) => {
+      if (!path.startsWith('/budgets')) return usual(path, init);
+      if ((init?.method ?? 'GET') === 'GET') return path === '/budgets' ? json(budgets) : undefined;
+      const body = JSON.parse(String(init!.body));
+      posts.push(body);
+      budgets = [
+        ...budgets,
+        {
+          id: ID.replace(/^a/, posts.length === 1 ? 'a' : 'b'),
+          icon: null,
+          color: null,
+          sortOrder: 0,
+          activeTo: null,
+          ...body,
+        },
+      ];
+      return json(budgets.at(-1));
+    };
+    await goTo('/start/budget');
+    await press('step-add');
+    await there('budget-form');
+    expect(at('budget-form')!.textContent).not.toMatch(/Шаг|\d из \d/);
+    await tap('budget-chip-groceries');
+    await type('budget-limit', '250');
+    at('form-submit')!.click();
+    at('form-submit')!.click();
+    await settle();
+    await vi.waitFor(() => expect(here()).toBe('/start/budget'));
+    expect(posts).toHaveLength(1);
+    await there(`entry-${ID}`);
+    await aWhile();
+    await press('step-add');
+    await there('budget-form');
+    expect($<HTMLInputElement>('[data-testid="budget-name"] input')!.value).toBe('');
+    expect(at('form-submit')!.hasAttribute('disabled')).toBe(false);
+    await type('budget-name', 'Няня');
+    running.router.back();
+    await settle();
+    expect(at('form-stay')).not.toBeNull();
+    await press('form-stay');
+    await gone('form-stay');
+    await type('budget-limit', '90');
+    await save();
+    await vi.waitFor(() => expect(here()).toBe('/start/budget'));
+    expect(posts).toHaveLength(2);
   });
 
   it('has none where a question is not answered with one', async () => {

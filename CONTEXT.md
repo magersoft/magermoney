@@ -59,7 +59,8 @@ _Avoid_: Salary, job
 The days of the month on which an Income source is expected to pay. The monthly net is split evenly across them; the last payout of the month absorbs the rounding remainder. A pay day beyond the month's length falls on the month's last day. "Days to payday" counts to the primary source's next pay day; payday today is zero.
 
 **Active period**:
-The dates between which an Income source or Expense counts towards current totals. Nothing is deleted when it ends; history keeps referring to it.
+The dates between which an Income source, Expense or Budget counts towards current totals. Nothing is deleted when it ends; history keeps referring to it.
+One rule for every plan figure (Home, the three ledgers of the Plan, the plan a Month close freezes): what is active today counts, what has not started or is over does not; only a ledger read for another month counts what was active on any day of it, and says so.
 _Avoid_: Disabled, archived, deleted
 
 **Inflow**:

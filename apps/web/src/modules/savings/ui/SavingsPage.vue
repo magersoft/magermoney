@@ -13,7 +13,7 @@
  * this module's own, composing the snapshots), and each decides its own
  * loading, its own empty screen and its own failure.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -51,16 +51,20 @@ const tabs = computed(() => TABS.map((value) => ({ value, label: t(`savings.tabs
 const name = computed(() => t(tab.value === 'results' ? 'results.title' : 'savings.title'));
 usePageTitle(name);
 
+/** The open list has nothing in it. Its panel says so as it arrives. */
+const empty = ref(false);
+
 /*
  * One action, and it belongs to whatever is open. On Goals and Assets the bar
  * says "Add" and the open tab says the rest; a screen reader gets the whole
  * phrase because it lands on the button without the tab strip above it. On
  * Итоги the corner is empty: «Закрыть сентябрь» is too long for it, and beside
  * it the name of the screen had no room, so the close is a button on the screen.
+ * An empty list has the way to add in the middle, and then the bar has none (P-5).
  */
 usePageAction(() => {
   const open = tab.value;
-  if (open === 'results') return null;
+  if (open === 'results' || empty.value) return null;
   return {
     label: t('action.add'),
     icon: PlusIcon,
@@ -107,8 +111,8 @@ usePageAction(() => {
       :data-testid="`savings-segment-${tab}`"
       v-bind="fadeUp"
     >
-      <GoalsSegment v-if="tab === 'goals'" />
-      <AssetsSegment v-else-if="tab === 'assets'" />
+      <GoalsSegment v-if="tab === 'goals'" @empty="empty = $event" />
+      <AssetsSegment v-else-if="tab === 'assets'" @empty="empty = $event" />
       <ResultsSegment v-else />
     </Motion>
   </section>
