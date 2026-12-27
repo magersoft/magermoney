@@ -199,7 +199,10 @@ for (const [width, height, keys] of [
     await plus(page);
 
     for (const name of KINDS) {
-      await kind(page, name);
+      /* It opens on the balance: pressing that one again would only take the cursor off the amount. */
+      if (name !== 'balance') await kind(page, name);
+      /* It is measured once it stands: on its way up the edges move by parts of a pixel. */
+      await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
       /* No word of the kinds is shortened. */
       const cut = await page
         .getByRole('radiogroup')
@@ -221,6 +224,7 @@ for (const [width, height, keys] of [
         const footer = sheet.querySelector('[data-slot="quick-action-footer"]')!;
         const box = footer.getBoundingClientRect();
         const found: string[] = [];
+        const opened = body.scrollTop;
         for (const share of [0, 0.35, 0.7, 1]) {
           body.scrollTop = share * body.scrollHeight;
           for (let y = box.top + 1; y < box.bottom; y += 6)
@@ -229,35 +233,35 @@ for (const [width, height, keys] of [
               if (at && !footer.contains(at)) found.push(`${x},${y} ${at.tagName}`);
             }
         }
-        body.scrollTop = 0;
+        body.scrollTop = opened;
         return { found, gap: Math.round(box.top - body.getBoundingClientRect().bottom) };
       });
       expect(under.found).toEqual([]);
       expect(under.gap).toBe(0);
 
-      /* From the amount on with Tab: each field stands whole between the sheet's top and the button. */
-      await amountOf(page).focus();
+      /* From the amount, where the cursor is, on with Tab: each field stands whole over the button. */
+      await expect(amountOf(page)).toBeFocused();
       const passed: (string | undefined)[] = [];
       for (let step = 0; step < 60; step++) {
         const at = await page.evaluate(async () => {
-          await new Promise((done) => setTimeout(done, 60));
           const active = document.activeElement as HTMLElement;
+          const what = active.closest('[data-testid]')?.getAttribute('data-testid');
           const sheet = active.closest('[data-slot="quick-action-sheet"]')!;
           const footer = sheet.querySelector('[data-slot="quick-action-footer"]')!;
           const body = sheet.querySelector('[data-slot="quick-action-body"]')!;
-          if (footer.contains(active)) return { done: true };
-          const box = active.getBoundingClientRect();
-          const room = body.getBoundingClientRect();
-          /* A list taller than the room cannot stand in it whole: its start or its end has to. */
-          const fits = box.height <= room.height;
-          const seen = fits
-            ? box.top >= room.top - 1 && box.bottom <= footer.getBoundingClientRect().top + 1
-            : box.top < room.bottom && box.bottom > room.top;
-          return {
-            done: false,
-            seen,
-            what: active.closest('[data-testid]')?.getAttribute('data-testid') ?? active.tagName,
+          if (footer.contains(active)) return { done: true, seen: true, what };
+          const stands = () => {
+            const box = active.getBoundingClientRect();
+            const room = body.getBoundingClientRect();
+            /* A list taller than the room cannot stand in it whole: its start or its end has to. */
+            return box.height <= room.height
+              ? box.top >= room.top - 1 && box.bottom <= footer.getBoundingClientRect().top + 1
+              : box.top < room.bottom && box.bottom > room.top;
           };
+          /* The keyboard and the scroll that answers it take a few frames. */
+          for (const until = Date.now() + 3000; !stands() && Date.now() < until;)
+            await new Promise((done) => setTimeout(done, 30));
+          return { done: false, seen: stands(), what };
         });
         if (at.done) break;
         expect(at.seen, `${name}: ${at.what}`).toBe(true);
