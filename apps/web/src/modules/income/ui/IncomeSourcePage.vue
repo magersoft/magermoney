@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { formatOwnMoney } from '@/shared/money/format';
 import { useRoute, useRouter } from 'vue-router';
 import type { InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
@@ -23,7 +24,7 @@ import {
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { MoneyText, todayIso } from '@/modules/rates';
+import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
@@ -79,7 +80,7 @@ usePageAction(() =>
     : null,
 );
 const net = computed(() => (source.value ? netMonthly(source.value) : undefined));
-const netText = computed(() => net.value?.amount.toFixed(net.value.currency.scale) ?? '');
+const { current } = useDisplayCurrency();
 const days = computed(() => payDaysLabel(dto.value?.payDays ?? []));
 const isCurrent = computed(() => dto.value?.activeTo == null || dto.value.activeTo >= todayIso());
 const accountName = (accountId: string | null) =>
@@ -130,17 +131,17 @@ async function del() {
         class="mt-4 text-[32px] font-semibold leading-[1.1] tabular-nums"
         data-testid="source-net-monthly"
       >
-        {{ netText }}
-        <span class="font-mono text-[0.6em] uppercase tracking-[0.08em] text-muted-foreground">{{
-          net.currency.code
-        }}</span>
+        {{ formatOwnMoney(net, uiLocale) }}
       </p>
       <p class="text-sm text-muted-foreground">
-        {{ t('income.perMonth') }} ·
-        <MoneyText :amount="net.toString()" :currency="net.currency.code" />
+        {{ t('income.perMonth') }}
+        <template v-if="net.currency.code !== current">
+          ·
+          <MoneyText :amount="net.toString()" :currency="net.currency.code" />
+        </template>
       </p>
       <p class="mt-3 text-sm text-muted-foreground">
-        {{ t('income.gross', { amount: `${dto.grossAmount} ${dto.currency}` }) }}
+        {{ t('income.gross', { amount: formatOwnMoney(source.grossAmount, uiLocale) }) }}
       </p>
       <p class="text-sm text-muted-foreground">
         {{ days ? t('income.payDays', { days }) : t('income.irregular') }}

@@ -132,6 +132,28 @@ describe('QuickActionSheet', () => {
 
   const panel = () => document.body.querySelector('[data-slot="quick-action-sheet"]');
 
+  it('accepts a legacy amount when the account loads, then validates edits and currency switches', async () => {
+    const w = await mountSheet({ amount: '12.3456', code: '' });
+    try {
+      const confirm = panel()!.querySelector<HTMLButtonElement>(
+        '[data-slot="quick-action-confirm"]',
+      )!;
+      await w.setProps({ code: 'EUR' });
+      expect(confirm.disabled).toBe(false);
+      await w.setProps({ code: 'USD' });
+      expect(confirm.disabled).toBe(true);
+      await w.setProps({ code: 'BTC', scale: 8 });
+      expect(confirm.disabled).toBe(false);
+      const input = panel()!.querySelector('input')!;
+      input.value = '0.123456789';
+      input.dispatchEvent(new Event('input'));
+      await nextTick();
+      expect(confirm.disabled).toBe(true);
+    } finally {
+      w.unmount();
+    }
+  });
+
   it('opens from the bottom with the amount first and the button last', async () => {
     const w = await mountSheet();
     const sheet = panel()!;

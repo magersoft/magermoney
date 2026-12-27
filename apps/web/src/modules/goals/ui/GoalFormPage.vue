@@ -11,9 +11,9 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Button, Input, MoneyInput, Skeleton, useToast, type AmountLocale } from '@magermoney/ui';
-import { AppCurrencySelect } from '@/modules/currencies';
+import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
-import { isMarkEmoji, type MarkColor } from '@magermoney/domain';
+import { Decimal, isMarkEmoji, type MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
@@ -42,6 +42,9 @@ const form = reactive({
   currency: current.value,
   targetDate: '',
 });
+const currencies = useCurrencies();
+const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
+const draftInvalid = ref(false);
 const submitted = ref(false);
 
 watch(
@@ -61,28 +64,29 @@ watch(
 
 const isPending = computed(() => creating.value || updating.value);
 const nameInvalid = computed(() => submitted.value && form.name.trim() === '');
-const amountInvalid = computed(
-  () => submitted.value && !(Number(form.targetAmount.replace(',', '.')) > 0),
-);
-const canSubmit = computed(
-  () => form.name.trim() !== '' && Number(form.targetAmount.replace(',', '.')) > 0,
-);
+const hasAmount = computed(() => form.targetAmount !== '' && new Decimal(form.targetAmount).gt(0));
+const amountInvalid = computed(() => draftInvalid.value || (submitted.value && !hasAmount.value));
 
 usePageTitle(() => (editingId.value ? t('goals.form.editTitle') : t('goals.form.newTitle')));
 
 async function submit() {
   submitted.value = true;
-  if (!canSubmit.value || isPending.value) return;
+  if (nameInvalid.value || amountInvalid.value || isPending.value) return;
+  const targetAmount = form.targetAmount;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
     color: form.color,
-    targetAmount: form.targetAmount.replace(',', '.'),
     currency: form.currency,
     targetDate: form.targetDate === '' ? null : form.targetDate,
   };
   try {
-    const saved = editingId.value ? await update(editingId.value, input) : await create(input);
+    const saved = editingId.value
+      ? await update(editingId.value, {
+          ...input,
+          ...(targetAmount === existing.value?.targetAmount ? {} : { targetAmount }),
+        })
+      : await create({ ...input, targetAmount });
     toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
     await router.replace({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
@@ -136,14 +140,16 @@ async function submit() {
         <span class="text-sm font-medium">{{ t('goals.form.target') }}</span>
         <MoneyInput
           v-model="form.targetAmount"
-          :scale="2"
+          :scale="scale"
+          :currency="form.currency"
           :locale="uiLocale"
           data-testid="goal-target"
           :aria-invalid="amountInvalid"
           class="min-h-11"
+          @invalid-change="draftInvalid = $event"
         />
         <span v-if="amountInvalid" class="text-destructive text-xs">{{
-          t('goals.form.targetPositive')
+          draftInvalid ? t('money.checkAmount', { scale }) : t('goals.form.targetPositive')
         }}</span>
       </label>
 

@@ -12,8 +12,6 @@
  * The category is still resolved by name: a known name (case-insensitive) sends
  * its id, anything else sends `categoryName` and the API creates it in the same
  * transaction. That is why the field suggests rather than restricts.
- *
- * Nothing about what is sent changed here; what changed is where it is typed.
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -146,6 +144,7 @@ const months = computed(() =>
     value: String(i + 1),
     label: new Intl.DateTimeFormat(uiLocale.value === 'ru' ? 'ru-RU' : 'en-US', {
       month: 'long',
+      timeZone: 'UTC',
     }).format(new Date(Date.UTC(2026, i, 1))),
   })),
 );
@@ -205,8 +204,11 @@ async function submit() {
     return;
   }
   try {
-    if (props.expenseId) await update(props.expenseId, payload());
-    else await create(payload());
+    const input = payload();
+    if (props.expenseId) {
+      const { amount, ...details } = input;
+      await update(props.expenseId, amount === existing.value?.amount ? details : input);
+    } else await create(input);
     emit('done');
   } catch (e) {
     /* The sheet stays open: a failed save must leave what was typed where it is. */

@@ -4,10 +4,11 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { formatDay } from '@/shared/dates/format';
 import { Badge, Button, CurrencyIcon, PullToRefresh, Skeleton, useToast } from '@magermoney/ui';
 import { CURRENCIES_KEY, toCurrency, useCurrencyList } from '@/modules/currencies';
 import { Money } from '@magermoney/domain';
-import { formatMoney, type MoneyLocale } from '@/shared/money/format';
+import { formatQuote, type MoneyLocale } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useDisplayCurrency } from '../application/use-display-currency';
@@ -63,20 +64,7 @@ const rowList = computed(() =>
     .filter((c) => c.code !== current.value)
     .map((c) => {
       const one = table.value?.convert(Money.of('1', toCurrency(c)), current.value);
-      const target = currencies.value.find((x) => x.code === current.value);
-      const text =
-        one?.isOk() && target
-          ? formatMoney(
-              one.value.amount.toSignificantDigits(6).toFixed(),
-              current.value,
-              uiLocale.value,
-              {
-                kind: target.kind,
-                scale: Math.max(target.scale, 4),
-                symbol: target.symbol,
-              },
-            )
-          : t('rates.noRate');
+      const text = one?.isOk() ? formatQuote(one.value, uiLocale.value) : t('rates.noRate');
       return { code: c.code, kind: c.kind, text, manual: manualBases.value.has(c.code) };
     }),
 );
@@ -102,7 +90,7 @@ async function removeManual(code: string) {
       {{ t('rates.title') }}
     </h1>
     <p v-if="state === 'ready' && rows.length > 0" class="mt-1 text-xs text-muted-foreground">
-      {{ t('rates.asOf', { date, code: current }) }}
+      {{ t('rates.asOf', { date: formatDay(date, uiLocale), code: current }) }}
       <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
     </p>
     <p v-else-if="state === 'ready'" class="mt-1 text-xs text-muted-foreground">
@@ -137,7 +125,7 @@ async function removeManual(code: string) {
           <button
             type="button"
             class="min-h-9 font-mono text-sm tabular-nums pointer-coarse:min-h-11"
-            :aria-label="t('rates.one', { code: r.code })"
+            :aria-label="`${t('rates.one', { code: r.code })} = ${r.text}`"
             @click="edit(r.code)"
           >
             {{ r.text }}

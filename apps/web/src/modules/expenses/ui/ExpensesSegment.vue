@@ -23,6 +23,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { formatOwnMoney } from '@/shared/money/format';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import type { Expense } from '@magermoney/domain';
@@ -208,7 +209,9 @@ const periodLabel = (e: Expense) =>
           :period="monthLabel"
           :prev-label="t('expenses.month.prev')"
           :next-label="t('expenses.month.next')"
-          :caption="t('expenses.essentialOf', { amount: model.essential.round().toString() })"
+          :caption="
+            t('expenses.essentialOf', { amount: formatOwnMoney(model.essential, amountLocale) })
+          "
           :empty-label="t('expenses.emptyMonth')"
           :active-id="categoryId"
           :legend-label="t('expenses.byCategory')"
@@ -254,7 +257,7 @@ const periodLabel = (e: Expense) =>
               :time="
                 expense.period === 'yearly'
                   ? t('expenses.yearly', {
-                      amount: `${own(expense)} ${expense.amount.currency.code}`,
+                      amount: formatOwnMoney(expense.amount, amountLocale),
                     })
                   : undefined
               "

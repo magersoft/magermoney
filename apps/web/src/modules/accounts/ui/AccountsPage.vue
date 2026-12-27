@@ -20,6 +20,7 @@ import { computed, markRaw, ref, useTemplateRef } from 'vue';
 import { SlidersHorizontalIcon } from '@lucide/vue';
 import { ACCOUNTS_KEY } from '../application/use-accounts';
 import { useI18n } from 'vue-i18n';
+import { formatDay } from '@/shared/dates/format';
 import { RouterLink, useRouter } from 'vue-router';
 import {
   AccountCardStack,
@@ -100,7 +101,8 @@ const cards = computed<AccountCardItem[]>(() =>
  */
 const chips = computed<FilterChipItem[]>(() => {
   const f = filter.value;
-  const money = (amount: string) => formatMoney(amount, baseCode.value, amountLocale.value);
+  const money = (amount: string) =>
+    formatMoney(amount, baseCode.value, amountLocale.value, { scale: displayScale.value });
   const labelled = [
     ...f.currencies.map((code) => ({ id: `currencies:${code}`, label: code })),
     ...f.countries.map((code) => ({ id: `countries:${code}`, label: t(`country.${code}`) })),
@@ -245,7 +247,7 @@ async function refreshAccounts() {
           class="text-xs text-muted-foreground"
           data-testid="accounts-rate-note"
         >
-          {{ t('accounts.rateDate', { date: rateDate }) }}
+          {{ t('accounts.rateDate', { date: formatDay(rateDate, amountLocale) }) }}
           <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </p>
         <p

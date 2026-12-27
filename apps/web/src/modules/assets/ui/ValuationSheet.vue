@@ -21,11 +21,12 @@ import {
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
+import { Decimal } from '@magermoney/domain';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useAddValuation } from '../application/use-asset-mutations';
 
-const props = defineProps<{ open: boolean; assetId: string }>();
+const props = defineProps<{ open: boolean; assetId: string; scale: number }>();
 const emit = defineEmits<{ 'update:open': [boolean] }>();
 
 const { t, locale } = useI18n();
@@ -34,6 +35,7 @@ const { toast } = useToast();
 const { add, isPending } = useAddValuation(props.assetId);
 
 const form = reactive({ value: '', valuedOn: todayIso() });
+const draftInvalid = ref(false);
 const submitted = ref(false);
 
 watch(
@@ -46,13 +48,14 @@ watch(
   },
 );
 
-const invalid = computed(() => submitted.value && !(Number(form.value.replace(',', '.')) > 0));
+const hasAmount = computed(() => form.value !== '' && new Decimal(form.value).gt(0));
+const invalid = computed(() => draftInvalid.value || (submitted.value && !hasAmount.value));
 
 async function submit() {
   submitted.value = true;
-  if (!(Number(form.value.replace(',', '.')) > 0) || isPending.value) return;
+  if (invalid.value || isPending.value) return;
   try {
-    await add({ value: form.value.replace(',', '.'), valuedOn: form.valuedOn });
+    await add({ value: form.value, valuedOn: form.valuedOn });
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
   } catch (e) {
@@ -74,14 +77,15 @@ async function submit() {
           <span class="text-sm font-medium">{{ t('assets.worth') }}</span>
           <MoneyInput
             v-model="form.value"
-            :scale="2"
+            :scale="scale"
             :locale="uiLocale"
             data-testid="valuation-value"
             :aria-invalid="invalid"
             class="min-h-11"
+            @invalid-change="draftInvalid = $event"
           />
           <span v-if="invalid" class="text-destructive text-xs">
-            {{ t('assets.worthPositive') }}
+            {{ draftInvalid ? t('money.checkAmount', { scale }) : t('assets.worthPositive') }}
           </span>
         </label>
 

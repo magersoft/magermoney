@@ -13,6 +13,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { useCurrencies } from '@/modules/currencies';
 import { useRoute, useRouter } from 'vue-router';
 import {
   AlertDialog,
@@ -44,6 +45,8 @@ const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
+const currencies = useCurrencies();
+const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale;
 const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
@@ -173,7 +176,7 @@ async function deleteGoal() {
                 <AmountLockup
                   :amount="a.balance ?? '0'"
                   :code="a.currency"
-                  :scale="2"
+                  :scale="scaleOf(a.currency)"
                   :locale="amountLocale"
                   class="text-sm"
                 />

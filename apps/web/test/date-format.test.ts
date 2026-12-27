@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   formatDate,
   formatDateTime,
@@ -12,15 +12,34 @@ import {
 } from '../src/shared/dates/format.js';
 
 describe('date formatting', () => {
-  it('prints dates for the locale', () => {
-    expect(formatDate('2026-09-11T12:00:00.000Z', 'ru')).toMatch(/11\.09\.2026/);
-    expect(formatDate('2026-09-11T12:00:00.000Z', 'en')).toMatch(/Sep 11, 2026/);
-    expect(formatDateTime('2026-09-11T12:00:00.000Z', 'en')).toMatch(/2026/);
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
-  it('formats a calendar date as that day, whatever the zone', () => {
-    expect(formatDay('2026-09-10', 'ru')).toBe('10.09.2026');
-    expect(formatDay('2026-09-10', 'en')).toBe('Sep 10, 2026');
+  it.each([
+    ['America/Los_Angeles', '31 декабря 2025, 16:15', 'Dec 31, 2025'],
+    ['Asia/Tokyo', '1 января, 09:15', 'Jan 1'],
+  ])('keeps the calendar day and shows the local instant in %s', (zone, local, day) => {
+    vi.stubEnv('TZ', zone);
+    vi.setSystemTime(new Date('2026-06-01T12:00:00Z'));
+    const instant = '2026-01-01T00:15:00Z';
+    expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+    expect(formatDate('2026-01-01', 'ru')).toBe('1 января');
+    expect(formatDay('2025-12-31', 'en')).toBe('Dec 31, 2025');
+    expect(formatDayAndMonth('2025-12-31', 'ru')).toBe('31 декабря 2025');
+    expect(formatMonth('2026-01-01', 'en')).toBe('January 2026');
+    expect(formatDateTime(instant, 'ru')).toBe(local);
+    expect(formatDate(instant, 'en')).toBe(day);
+  });
+
+  it('uses the year at the time of display', () => {
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+    expect(formatDay('2026-12-01', 'ru')).toBe('1 декабря');
+    expect(formatDay('2027-01-01', 'en')).toBe('Jan 1, 2027');
+    vi.setSystemTime(new Date(2027, 0, 1));
+    expect(formatDay('2026-12-01', 'ru')).toBe('1 декабря 2026');
+    expect(formatDay('2027-01-01', 'en')).toBe('Jan 1');
   });
 
   it('names a month, and starts it with a capital in both locales', () => {
@@ -49,7 +68,8 @@ describe('date formatting', () => {
     expect(formatMonthIn('2026-11-01', 'en')).toBe('November');
   });
 
-  it('drops the year from a day that already sits under its month', () => {
+  it('drops the year for dates in this year', () => {
+    vi.setSystemTime(new Date(2026, 8, 1));
     expect(formatDayAndMonth('2026-09-10', 'ru')).toBe('10 сентября');
     expect(formatDayAndMonth('2026-09-10', 'en')).toBe('Sep 10');
   });
