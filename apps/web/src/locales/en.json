@@ -521,7 +521,13 @@
     "deleteTitle": "Delete “{name}”?",
     "deleteBody": "It leaves the list and “Total money”, and you won't see its valuation history again. You can't bring it back later.",
     "deleted": "Asset deleted",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "deleteUncounted": "It leaves the list. “Total money” stays the same. You won't see its valuation history again, and you can't bring the asset back later.",
+    "drop": "Delete valuation",
+    "dropTitle": "Delete the valuation of {date}?",
+    "dropOld": "The asset's value stays the same: the latest valuation sets it. You can't bring the deleted one back.",
+    "dropLatest": "The asset goes back to its valuation of {date}. You can't bring the deleted one back.",
+    "dropOnly": "The asset is left without a valuation. You can't bring the deleted one back."
   },
   "income": {
     "title": "Income",
@@ -552,14 +558,16 @@
     "source": {
       "edit": "Edit",
       "end": "End today",
-      "delete": "Delete",
-      "deleteTitle": "Delete this source?",
-      "deleteBody": "Only a source with no inflows can be deleted. If money has already come in, end it instead.",
+      "delete": "Delete source",
+      "deleteTitle": "Delete “{name}”?",
+      "deleteBody": "The source leaves the plan. You can't bring it back later.",
       "cancel": "Cancel",
       "inflows": "Inflows",
       "noInflows": "No inflows yet.",
       "notFound": "This source is gone. It was probably deleted.",
-      "failed": "That didn't work. Try again."
+      "failed": "That didn't work. Try again.",
+      "kept": "This source can't be deleted: money has come in from it.",
+      "keptEnd": "This source can't be deleted: money has come in from it. End it when you expect no more."
     },
     "inflow": {
       "credited": "to {account}",

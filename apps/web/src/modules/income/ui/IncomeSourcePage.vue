@@ -70,9 +70,7 @@ useRecordTitle(
 );
 /*
  * Writing down money that arrived is what this screen is opened for, so it is
- * the bar's action rather than the first of four buttons in a row. The three
- * that are left are rarer or destructive, and they moved into the ⋯ menu —
- * the same place the account screen keeps its own.
+ * the bar's action rather than the first of four buttons in a row.
  */
 usePageAction(() =>
   dto.value
@@ -166,9 +164,8 @@ async function del() {
     </header>
 
     <!--
-      What is left after the bar took "Record": rarer, and one of them
-      destructive, so they sit quietly under the figures rather than competing
-      with them.
+      What is left after the bar took "Record": rarer, so it sits quietly under
+      the figures. The delete is not here but at the foot of the screen.
     -->
     <div class="mt-6 flex flex-wrap gap-2">
       <Button
@@ -188,14 +185,6 @@ async function del() {
         @click="end"
       >
         {{ t('income.source.end') }}
-      </Button>
-      <Button
-        variant="ghost"
-        class="min-h-9 text-destructive pointer-coarse:min-h-11"
-        data-testid="source-delete"
-        @click="confirmDelete = revealFirst()"
-      >
-        {{ t('income.source.delete') }}
       </Button>
     </div>
 
@@ -219,17 +208,46 @@ async function del() {
       </li>
     </ul>
 
+    <!-- A source that has paid is kept by the server, so the screen does not offer what will be refused. -->
+    <p
+      v-if="inflows.length > 0"
+      class="mt-10 text-sm text-pretty text-muted-foreground"
+      data-testid="source-kept"
+    >
+      {{ t(isCurrent ? 'income.source.keptEnd' : 'income.source.kept') }}
+    </p>
+    <div v-else-if="inflowState !== 'loading'" class="mt-10">
+      <Button
+        variant="destructive"
+        class="min-h-11 rounded-xl px-4"
+        :disabled="removing"
+        data-testid="source-delete"
+        @click="confirmDelete = revealFirst()"
+      >
+        {{ t('income.source.delete') }}
+      </Button>
+    </div>
+
     <InflowSheet v-model:open="sheetOpen" :source-id="dto.id" :inflow="editing" />
 
     <AlertDialog v-model:open="confirmDelete">
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{{ t('income.source.deleteTitle') }}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {{ t('income.source.deleteTitle', { name: dto.name }) }}
+          </AlertDialogTitle>
           <AlertDialogDescription>{{ t('income.source.deleteBody') }}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{{ t('income.source.cancel') }}</AlertDialogCancel>
-          <AlertDialogAction :disabled="removing" data-testid="source-delete-confirm" @click="del">
+          <AlertDialogCancel data-testid="source-delete-cancel">
+            {{ t('income.source.cancel') }}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            :disabled="removing"
+            data-testid="source-delete-confirm"
+            @click="del"
+          >
             {{ t('income.source.delete') }}
           </AlertDialogAction>
         </AlertDialogFooter>

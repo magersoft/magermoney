@@ -7,7 +7,7 @@
  * that difference is the only thing that makes the number trustworthy. The
  * latest row is the value everywhere else in the app; the rest is why.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -65,7 +65,7 @@ const {
   retry: journalRetry,
   retrying: journalRetrying,
 } = useReadRegion({ keys: () => [valuationsKey(id.value)] });
-const { remove } = useDeleteValuation(id.value);
+const { remove, isPending: dropping } = useDeleteValuation(id.value);
 const { archive, isPending: deleting } = useArchiveAsset();
 
 const valuing = ref(false);
@@ -117,10 +117,30 @@ async function deleteAsset() {
   }
 }
 
-async function dropValuation(valuationId: string) {
-  if (!revealFirst()) return;
+/** The valuation the person is asked about; kept while the question closes, so its words do not change on the way. */
+const doomed = ref<{ id: string; valuedOn: string }>();
+const confirmDrop = ref(false);
+function askToDrop(valuation: { id: string; valuedOn: string }) {
+  doomed.value = valuation;
+  confirmDrop.value = revealFirst();
+}
+/** What the asset is worth without it: the newest day counts, so only its going changes anything. */
+const dropBody = computed(() => {
+  const [latest, before] = journal.valuations.value;
+  if (doomed.value?.id !== latest?.id) return t('assets.dropOld');
+  return before
+    ? t('assets.dropLatest', { date: formatDay(before.valuedOn, uiLocale.value) })
+    : t('assets.dropOnly');
+});
+
+const history = useTemplateRef<HTMLElement>('history');
+async function dropValuation() {
+  if (!revealFirst() || !doomed.value) return;
   try {
-    await remove(valuationId);
+    await remove(doomed.value.id);
+    /* Its button is gone with the row, and the focus would be with it. */
+    await nextTick();
+    history.value?.focus();
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
@@ -184,7 +204,7 @@ async function dropValuation(valuationId: string) {
       </div>
 
       <section class="flex flex-col gap-2">
-        <h2 class="px-1 text-sm font-medium">
+        <h2 ref="history" tabindex="-1" class="px-1 text-sm font-medium outline-none">
           {{ t('assets.journal') }}
         </h2>
 
@@ -227,7 +247,7 @@ async function dropValuation(valuationId: string) {
                   :aria-label="
                     t('assets.removeValuation', { date: formatDay(v.valuedOn, uiLocale) })
                   "
-                  @click="dropValuation(v.id)"
+                  @click="askToDrop(v)"
                 >
                   {{ t('assets.remove') }}
                 </Button>
@@ -253,7 +273,15 @@ async function dropValuation(valuationId: string) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{{ t('assets.deleteTitle', { name: asset.name }) }}</AlertDialogTitle>
-            <AlertDialogDescription>{{ t('assets.deleteBody') }}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {{
+                t(
+                  asset.countsInTotal && asset.value
+                    ? 'assets.deleteBody'
+                    : 'assets.deleteUncounted',
+                )
+              }}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel data-testid="asset-delete-cancel">
@@ -266,6 +294,30 @@ async function dropValuation(valuationId: string) {
               @click="deleteAsset"
             >
               {{ t('assets.delete') }}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog v-model:open="confirmDrop">
+        <AlertDialogContent v-if="doomed">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {{ t('assets.dropTitle', { date: formatDay(doomed.valuedOn, uiLocale) }) }}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{{ dropBody }}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="valuation-remove-cancel">
+              {{ t('assets.cancel') }}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              :disabled="dropping"
+              data-testid="valuation-remove-confirm"
+              @click="dropValuation"
+            >
+              {{ t('assets.drop') }}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

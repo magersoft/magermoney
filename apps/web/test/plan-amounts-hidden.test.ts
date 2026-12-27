@@ -285,7 +285,8 @@ describe('what the Plan writes', () => {
   ];
   it.each(ACTIONS)('%s only once the amounts are shown', async (_, component, at, act, yes) => {
     const hidden = amountsSwitch(true, ask);
-    await open(component, at);
+    /* A source that has paid is not offered to be deleted at all. */
+    await open(component, at, act === 'source-delete' ? { ...richer, '/inflows': [] } : richer);
     await press(act);
     expect(asked).toBe(1);
     if (yes) {
