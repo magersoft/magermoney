@@ -69,7 +69,7 @@ import { useCurrencies } from '@/modules/currencies';
 import { todayIso, useRefreshRates } from '@/modules/rates';
 import { TransferSheet, useTransfers } from '@/modules/transfers';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { formatMonth, formatMonthIn, formatTime, type DateLocale } from '@/shared/dates/format';
@@ -129,7 +129,10 @@ const { account: seen, gone } = useLastSeenAccount(id);
 const account = computed(() => (gone.value && !covered.value ? undefined : seen.value));
 const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 
-usePageTitle(() => (leads ? (account.value?.name ?? null) : null));
+useRecordTitle(
+  () => (leads ? account.value?.name : null),
+  () => (leads ? t('accounts.detailTitle') : null),
+);
 /*
  * Editing was the first line of the menu, which is a long way round for the
  * one thing you open an account to change. It is the bar's action now; the
@@ -373,6 +376,7 @@ async function del() {
         :heading="leads ? 'h1' : 'h2'"
         :scale="scale"
         :months="journalFailed || isLoading ? [] : year"
+        :loading="isLoading"
         :opening="period.opening"
         :change="period.net"
       >

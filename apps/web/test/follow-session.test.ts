@@ -126,6 +126,11 @@ describe('when the session lapses with a screen open', () => {
   it.each(['a', 'b'])('handles a return as %s while sign-in is still opening', async (owner) => {
     const s = fakeSession('a');
     const { router, shown, shownHistory } = await routedWith('/accounts?view=all', s);
+    /** Where each app was built. */
+    const built: string[] = [];
+    watch(shown, (id) => id && built.push(`${id} ${router.currentRoute.value.path}`), {
+      flush: 'sync',
+    });
     const pending = Promise.withResolvers<void>();
     router.beforeResolve((to) => (to.name === 'sign-in' ? pending.promise : undefined));
     s.lapse();
@@ -137,7 +142,9 @@ describe('when the session lapses with a screen open', () => {
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe(owner === 'a' ? '/accounts?view=all' : '/');
     expect(shown.value).toBe(owner);
-    if (owner === 'b') expect(shownHistory).toEqual(['a', null, 'b']);
+    expect(shownHistory).toEqual(['a', null, owner]);
+    // Not over the screen the other person left: it is somebody's address.
+    if (owner === 'b') expect(built).not.toContain('b /accounts');
   });
 
   it('marks the sign-in as begun for a PIN reset, that time only', async () => {
@@ -282,20 +289,24 @@ describe('when someone else signs in while a screen is open', () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it('keeps the app of the person whose session lapsed until they are taken to sign-in', async () => {
+  it('takes the app away with the session, and builds one for whoever signs in, without a word', async () => {
     const s = fakeSession('a');
-    const { router, shown } = await routedWith('/accounts', s);
+    const { router, shown, shownHistory } = await routedWith('/accounts', s);
+    // A form's question on its way out has nobody to answer it: the app goes before the move.
+    const during: (string | null)[] = [];
+    router.beforeEach(() => void during.push(shown.value));
 
     s.lapse();
     await flushPromises();
 
     expect(router.currentRoute.value.name).toBe('sign-in');
-    expect(shown.value).toBe('a');
+    expect(during).toEqual([null]);
 
     // Someone else signs in from there: their app is built on the screen sign-in leads to.
     s.signIn('b');
     await flushPromises();
     expect(shown.value).toBe('b');
+    expect(shownHistory).toEqual(['a', null, 'b']);
     // Signing in is what the person did; nothing changed under them.
     expect(toast).not.toHaveBeenCalled();
   });

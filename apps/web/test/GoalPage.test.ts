@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
+import ru from '../src/locales/ru.json';
 import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -150,6 +151,27 @@ describe('deleting a goal', () => {
     await settle();
     expect(wrapper.text()).not.toContain('архив');
     expect(wrapper.find('[data-testid="goal-archive"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  /* Named once, in one place: in the bar if it fits there, on the page if it does not. */
+  it.each([
+    ['Everyday', 'Everyday', true],
+    ['Savings for travel and repairs', ru.goals.detailTitle, false],
+  ])('writes «%s» whole, in the bar or on the page', async (name, inBar, hidden) => {
+    const { wrapper } = await mountAt(
+      GoalPage,
+      `/goals/${GOAL_ID}`,
+      apiOf((p) => (p === '/goals' ? json([goalDto({ name })]) : undefined)),
+      {},
+      true,
+    );
+    await flushPromises();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe(inBar);
+    const heading = wrapper.get('main h1');
+    expect(heading.text()).toBe(name);
+    expect(heading.classes().includes('sr-only')).toBe(hidden);
     wrapper.unmount();
   });
 });

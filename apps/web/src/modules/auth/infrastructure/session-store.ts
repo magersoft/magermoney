@@ -184,6 +184,19 @@ export const useSessionStore = defineStore('session', () => {
     else if (sessionId !== identity.value?.sessionId) identify(u?.id, sessionId);
   };
 
+  /**
+   * The provider ends whatever session the device holds. A tab that missed a
+   * change of person must not end theirs, so whoever is about to end the session
+   * asks here first: `true` when it is someone else's, and this tab follows them
+   * instead (ADR 0017).
+   */
+  const followNextPerson = (): boolean => {
+    const holder = deviceSession();
+    if (!holder || !identity.value || holder.user.id === identity.value.owner) return false;
+    follow(holder.user, holder.sessionId);
+    return true;
+  };
+
   function localIdentity() {
     const saved = deviceSession();
     return saved &&
@@ -193,5 +206,16 @@ export const useSessionStore = defineStore('session', () => {
       : null;
   }
 
-  return { user, identity, localOnly, localIdentity, ready, lapsed, init, endedByPerson, follow };
+  return {
+    user,
+    identity,
+    localOnly,
+    localIdentity,
+    ready,
+    lapsed,
+    init,
+    endedByPerson,
+    follow,
+    followNextPerson,
+  };
 });

@@ -91,3 +91,6 @@ Added during the work, not by the owner:
 - A session that lapses and comes back as someone else still goes through
   sign-in, and the redirect there takes B to the screen A was on (ADR 0015).
   B sees B's data there, or "not found" for one of A's ids.
+- Behind a device lock (ADR 0024) the toast waits until the new person opens it.
+  Until then the screen does not say whose it is, and a toast raised under it
+  would be over before anyone could read it.

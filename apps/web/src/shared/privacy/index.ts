@@ -17,6 +17,11 @@ export type PrivacySignal =
 
 const IDLE = 300_000;
 const AWAY = 60_000;
+/** How often an open window compares clocks: a timer stands still while the computer sleeps. */
+const LOOK = 2000;
+/** How long one read may take, and how long a device that failed one is left alone. */
+const READ = 4000;
+const AGAIN = 5000;
 export const interactions = ['keydown', 'pointerdown', 'wheel', 'touchstart'];
 
 // A device may sleep through monotonic time. Wall time alone can move backwards.
@@ -50,6 +55,16 @@ export function createPrivacy(
   /** What the person chose, whatever the lock and the background do meanwhile. */
   const chosen = computed(() => hidden.value !== false && !temporary.value);
   const unread = ref(true);
+  /** Out of sight since it was last read. With a PIN such a tab shows nothing. */
+  const unseen = computed(() => away.value || unread.value);
+  /**
+   * Nothing of the account may be in the document. A device known to have no
+   * lock stays open while it is read again: there is nothing to verify. So does a
+   * window that stayed on screen: whoever looks at it has been looking all along,
+   * and closing it on focus would eat the press that brought the person back. The
+   * idle limit is checked before the read, and the read closes it if it must.
+   */
+  const closed = computed(() => locked.value || (row.value?.binding !== null && unseen.value));
   /*
    * Without a PIN only a choice to hide hides: the session, the network and a
    * failed check have no say, and a form keeps its fields while its tab is away.
@@ -60,7 +75,7 @@ export function createPrivacy(
     () =>
       locked.value ||
       chosen.value ||
-      ((away.value || unread.value) && (row.value?.binding !== null || hidden.value !== false)),
+      (unseen.value && (row.value?.binding !== null || hidden.value !== false)),
   );
   /** The last hide this tab knows of. It outlives a failed read, so none is missed after one. */
   let seen: number | undefined;
@@ -73,6 +88,9 @@ export function createPrivacy(
   let maskAction = 0;
   let verification = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  /** Since when an open tab has waited for a read. Focus asks anew and buys it no more time. */
+  let waiting = now();
   let lastInput = now();
   let hiddenSince = now();
 
@@ -92,7 +110,8 @@ export function createPrivacy(
     temporary.value = false;
   }
 
-  // Check before accepting input too: a suspended tab can miss the timeout.
+  // Check before accepting input too: a suspended tab can miss the timeout. A window
+  // on screen looks at the clock in short steps, as waking brings it no event at all.
   function checkDeadline() {
     clearTimeout(timer);
     if (!granted.value) return;
@@ -101,7 +120,7 @@ export function createPrivacy(
       away.value ? AWAY - elapsed(hiddenSince) : Infinity,
     );
     if (remaining <= 0) revoke();
-    else timer = setTimeout(checkDeadline, remaining);
+    else timer = setTimeout(checkDeadline, away.value ? remaining : Math.min(remaining, LOOK));
   }
 
   function interact(event: Pick<Event, 'type' | 'isTrusted'>) {
@@ -115,6 +134,7 @@ export function createPrivacy(
   function background() {
     if (away.value) return;
     away.value = true;
+    clearTimeout(again);
     cancel();
     hiddenSince = now();
     checkDeadline();
@@ -164,6 +184,14 @@ export function createPrivacy(
     revoke();
   }
 
+  /**
+   * A device that did not answer is asked again by the clock. A window nobody leaves
+   * gets no other event, and may be showing amounts over a lock set in another tab.
+   */
+  function askAgain() {
+    if (failed.value && !away.value) again = setTimeout(() => void restore('resume'), AGAIN);
+  }
+
   /** The record as it is after any save of this tab, never as it was before one. */
   async function read(owner: string) {
     let raw: unknown;
@@ -188,12 +216,17 @@ export function createPrivacy(
 
   async function readPrivacy(reason: 'session' | 'resume' | 'verification', current: number) {
     const expected = session;
+    clearTimeout(again);
+    if (closed.value || !checking.value) waiting = now();
     checking.value = true;
     if (!expected) return;
     // A blocked provider or IndexedDB open must eventually offer retry.
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const stalled = new Promise<never>((_, reject) => {
-      timeout = setTimeout(() => reject(new Error('Privacy read timed out')), 4000);
+      timeout = setTimeout(
+        () => reject(new Error('Privacy read timed out')),
+        READ - elapsed(waiting),
+      );
     });
     // What an open tab missed while it slept does not wait for the session. This
     // read only closes: opening again is for the full check below.
@@ -211,7 +244,10 @@ export function createPrivacy(
       if (reason !== 'session') {
         const actual = await Promise.race([readSession(() => current === check), stalled]);
         if (current !== check) return;
-        if (!actual) return unavailable(reason === 'resume');
+        if (!actual) {
+          unavailable(reason === 'resume');
+          return askAgain();
+        }
         if (actual.owner !== expected.owner) return unavailable();
         // Without a provider id only a fresh check in this tab can open
         // the screen. No existing grant survives the next wake.
@@ -243,6 +279,7 @@ export function createPrivacy(
         unavailable(
           reason === 'resume' && session === expected && !(error instanceof InvalidPrivacyRecord),
         );
+        if (!(error instanceof InvalidPrivacyRecord)) askAgain();
       }
     } finally {
       clearTimeout(timeout);
@@ -269,7 +306,6 @@ export function createPrivacy(
   }
 
   function resume() {
-    checking.value = true;
     checkDeadline();
     if (away.value) unread.value = true;
     away.value = false;
@@ -459,6 +495,7 @@ export function createPrivacy(
 
   return {
     covered,
+    closed,
     locked,
     masked,
     hidden: chosen,
