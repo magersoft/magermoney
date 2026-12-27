@@ -7,8 +7,8 @@
  *
  * The bar is the number beside it: what is left, as a part of the income. When
  * the plan costs more than the income, it is what is missing, in red, and the
- * words say so too. Without an income there is nothing to be a part of, and no
- * bar.
+ * words say so too. Without an income there is nothing to be left of: no figure, no
+ * bar, only what to do about it.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -49,7 +49,7 @@ const lockup = (m: Money) => ({
   <!-- Too narrow for a long amount and its words on one line, it is two for a short or a hidden one as
        well: what is below does not move with the amounts. -->
   <div :data-testid="`${testPrefix}-rule`" :data-over="over" class="@container flex flex-col gap-3">
-    <p class="flex flex-col gap-x-2 @xs:flex-row @xs:flex-wrap @xs:items-baseline">
+    <p v-if="!noIncome" class="flex flex-col gap-x-2 @xs:flex-row @xs:flex-wrap @xs:items-baseline">
       <HeroAmount
         inline
         class="[--hero-size:var(--text-xl)]"

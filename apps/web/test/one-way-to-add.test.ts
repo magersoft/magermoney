@@ -160,6 +160,11 @@ describe('what the plan leaves', () => {
     expect(said[0]!.replace(/\s/g, '')).toContain('1350,00');
   });
 
+  it('is no figure without an income, only what to do about it', async () => {
+    await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/income-sources': [] });
+    expect(norm('plan-remainder-rule')).toBe('Добавьте источник дохода, чтобы видеть остаток');
+  });
+
   it('says how long it has been since the last close once that is more than a month', async () => {
     const closed = (takenOn: string) => ({
       ...FILLED,
