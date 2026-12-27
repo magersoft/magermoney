@@ -1,6 +1,7 @@
-import { effectScope, nextTick, shallowRef } from 'vue';
+import { defineComponent, effectScope, h, nextTick, shallowRef } from 'vue';
+import { mount } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useDraft } from '@/shared/forms';
+import { provideAfterSave, useDraft } from '@/shared/forms';
 
 const replace = vi.hoisted(() => vi.fn());
 vi.mock('vue-router', async (original) => ({
@@ -83,4 +84,29 @@ it('takes nobody back who is on the way to another screen', async () => {
   draft.away(true);
   await draft.leave('/plan');
   expect(replace).not.toHaveBeenCalled();
+});
+
+it('goes where the screen around the form says, not where the form alone would', async () => {
+  const go = vi.fn(async () => undefined);
+  let draft!: ReturnType<typeof useDraft<typeof BLANK>>;
+  const Form = defineComponent(() => {
+    draft = useDraft(BLANK);
+    return () => null;
+  });
+  const wrapper = mount(
+    defineComponent(() => {
+      provideAfterSave(go);
+      return () => h(Form);
+    }),
+  );
+  draft.form.name = 'Работа';
+  await draft.leave('/plan');
+  expect(go).toHaveBeenCalledOnce();
+  expect(replace).not.toHaveBeenCalled();
+  expect(draft.unsaved.value).toBe(false);
+
+  /* The person has gone already: the answer does not bring them back here either. */
+  wrapper.unmount();
+  await draft.leave('/plan');
+  expect(go).toHaveBeenCalledOnce();
 });

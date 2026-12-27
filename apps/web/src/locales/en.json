@@ -75,6 +75,90 @@
     "failed": "Couldn’t update the app. Try again.",
     "later": "Later"
   },
+  "firstRun": {
+    "title": "First steps",
+    "step": "Step {n} of {total}",
+    "last": "Last step",
+    "language": "Language",
+    "end": "Finish",
+    "endLabel": "Finish the first steps",
+    "next": "Next",
+    "again": "You can come back to the first steps in Settings.",
+    "offline": "No connection. You need the internet to save and to finish the first steps.",
+    "unconfirmed": {
+      "title": "Couldn’t finish",
+      "body": "The server didn’t answer. Everything you saved is still there. Try again now, or open Home and finish later.",
+      "retry": "Try again",
+      "home": "Go to Home"
+    },
+    "currencies": {
+      "title": "Which currencies do you use?",
+      "hint": "Add the ones you keep, earn and spend. You can change the list any time."
+    },
+    "accounts": {
+      "title": "Where is your money?",
+      "hint": "A card, a deposit, cash, an exchange: each place gets its own account. Start with the main one.",
+      "add": "Add account",
+      "more": "Add another account",
+      "skip": "No account for now",
+      "list": "Your accounts",
+      "failed": "Couldn’t load accounts"
+    },
+    "income": {
+      "title": "Where does your money come from?",
+      "hint": "A salary, rent, freelance work. Leave the pay days empty if it’s irregular. Nothing here is added to an account.",
+      "add": "Add income",
+      "more": "Add another income",
+      "skip": "No income for now",
+      "list": "Your income",
+      "failed": "Couldn’t load income"
+    },
+    "goal": {
+      "title": "What are you saving for?",
+      "hint": "A goal shows how much you have and how much is left. It counts the accounts you link to it.",
+      "add": "Set a goal",
+      "more": "Add another goal",
+      "skip": "No goal for now",
+      "list": "Your goals",
+      "failed": "Couldn’t load goals",
+      "funding": "Free accounts: {names}",
+      "noAccounts": "There are no accounts to link yet.",
+      "addAccount": "Add account"
+    },
+    "budget": {
+      "title": "How much to spend a month?",
+      "hint": "A budget is a monthly limit for one category, groceries for example. You don’t have to log every purchase.",
+      "add": "Set a budget",
+      "more": "Add another budget",
+      "skip": "No budget for now",
+      "list": "Your budgets",
+      "failed": "Couldn’t load budgets"
+    },
+    "ready": {
+      "title": "All set",
+      "titleEmpty": "Ready to start",
+      "hint": "Here’s what you have so far. Add the rest in Accounts, Plan and Goals when you need it.",
+      "hintEmpty": "Add an account in Accounts, income and a budget in Plan, and a goal in Goals.",
+      "list": "What you have",
+      "currencies": "Currencies",
+      "accounts": "Accounts",
+      "income": "Income",
+      "goal": "Goals",
+      "budget": "Budgets",
+      "finish": "Open Home"
+    },
+    "pin": {
+      "title": "Set a PIN?",
+      "about": "Without one, anyone holding this device can open the app. You can also turn it on later in Settings.",
+      "open": "Choose a PIN",
+      "close": "No PIN for now",
+      "done": "PIN is on. You can add face or fingerprint unlock in Settings."
+    },
+    "picture": {
+      "now": "In your accounts now",
+      "says": "This is your first column. Every month you close will stand next to it."
+    }
+  },
   "nav": {
     "home": "Home",
     "accounts": "Accounts",
@@ -1007,6 +1091,10 @@
     "rates": {
       "label": "Exchange rates",
       "hint": "Today's rates, and your own rate for any date."
+    },
+    "firstRun": {
+      "label": "First steps",
+      "hint": "Currencies, account, income, goal and budget, one by one. Everything you saved stays."
     },
     "signOut": "Sign out",
     "signOutConfirm": {

@@ -26,7 +26,8 @@
  *
  * The "+" is a section, not a button parked on a screen — writing something
  * down is the thing this app is opened for, so it is reachable from every
- * screen and never more than one thumb away. It raises `quick` rather than
+ * screen and never more than one thumb away, the first run excepted
+ * (`meta.quickAdd`). It raises `quick` rather than
  * owning a sheet: the quick actions live once, in the composition root.
  *
  * Wide windows use the bar in the header instead; this is `md:hidden`.
@@ -68,7 +69,7 @@ const route = useRoute();
           that true: a fifth tab here would push the disc off centre.
         -->
         <button
-          v-if="i === 2"
+          v-if="i === 2 && route.meta.quickAdd !== false"
           type="button"
           data-testid="quick-add"
           :aria-label="t('quick.open')"

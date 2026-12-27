@@ -74,6 +74,7 @@ export default defineConfig({
               '**/results.spec.ts',
               '**/top-bar.spec.ts',
               '**/currencies.spec.ts',
+              '**/first-run.spec.ts',
               '**/plan-without-dollar.spec.ts',
             ],
             use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
