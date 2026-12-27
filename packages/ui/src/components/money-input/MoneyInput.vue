@@ -18,7 +18,7 @@ const props = withDefaults(
     allowNegative?: boolean;
     class?: string;
   }>(),
-  { allowNegative: false, class: '' },
+  { currency: undefined, allowNegative: false, class: '' },
 );
 const emit = defineEmits<{
   'update:modelValue': [value: string];
