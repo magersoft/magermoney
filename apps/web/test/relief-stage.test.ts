@@ -335,6 +335,22 @@ describe('the stage without WebGL', () => {
     expect(cliff! / last!).toBeCloseTo(600 / 900, 2);
   });
 
+  it('draws no shape that is empty, whichever colours have a side to show', async () => {
+    const at = (id: string, code: string | null, value: number) => ({
+      id,
+      state: 'closed' as const,
+      january: false,
+      layers: [{ code, value }],
+    });
+    /* Money only rose: of the two colours only the last month's has a side. */
+    const { wrapper } = await stage({
+      body: { ...body, months: [at('2026-01', null, 700), at('2026-02', 'USD', 900)] },
+    });
+    const shapes = wrapper.findAll('.relief-drawing path').map((p) => p.attributes('d'));
+    expect(shapes.length).toBeGreaterThan(0);
+    expect(shapes.filter((d) => !d)).toEqual([]);
+  });
+
   it('draws now in its own colour inside a contour', async () => {
     const { wrapper } = await stage();
 

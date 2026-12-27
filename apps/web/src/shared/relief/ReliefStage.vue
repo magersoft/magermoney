@@ -442,10 +442,10 @@ const shadow = computed(() => {
         >
           <path v-if="shadow" :d="shadow" class="relief-echo" />
           <g v-for="(p, i) in flat" :key="`s${i}`" :opacity="p.quiet ? 0.45 : 1">
-            <path :d="p.side" :fill="p.fill" class="relief-side" />
+            <path v-if="p.side" :d="p.side" :fill="p.fill" class="relief-side" />
           </g>
           <g v-for="(p, i) in flat" :key="i" :opacity="p.quiet ? 0.45 : 1" :fill="p.fill">
-            <path :d="p.up" class="relief-up" />
+            <path v-if="p.up" :d="p.up" class="relief-up" />
             <path :d="p.near" />
           </g>
           <rect
