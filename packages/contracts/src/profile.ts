@@ -60,3 +60,16 @@ export const UpdateProfileInputSchema = z
   )
   .openapi('UpdateProfileInput');
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInputSchema>;
+
+export const OnboardingInputSchema = z
+  .strictObject({ action: z.enum(['check', 'finish']) })
+  .openapi('OnboardingInput');
+export type OnboardingInput = z.infer<typeof OnboardingInputSchema>;
+
+export const OnboardingDtoSchema = z
+  .discriminatedUnion('state', [
+    z.object({ state: z.literal('offer'), onboardingCompletedAt: z.null() }),
+    z.object({ state: z.literal('done'), onboardingCompletedAt: z.iso.datetime() }),
+  ])
+  .openapi('Onboarding');
+export type OnboardingDto = z.infer<typeof OnboardingDtoSchema>;

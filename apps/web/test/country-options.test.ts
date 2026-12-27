@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { createSSRApp, defineComponent, h } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { createI18n } from 'vue-i18n';
 import { COUNTRY_CODES } from '@magermoney/ui';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
-import { countryOptions } from '../src/shared/countries/options';
+import { countryOptions, useCountryOptions } from '../src/shared/countries/options';
 
 describe('countryOptions', () => {
   it('names every country the picker can offer, in both languages', () => {
@@ -37,4 +40,29 @@ describe('countryOptions', () => {
     const options = countryOptions(['PT', 'RU'], (code) => names[code] ?? code, 'ru');
     expect(options).toContainEqual({ code: 'PT', name: 'Португалия' });
   });
+});
+
+it('fails before falling back when the picker looks up a country missing from RU', async () => {
+  const russian = structuredClone(ru) as { country: Record<string, string> };
+  delete russian.country.PT;
+  const i18n = createI18n({
+    legacy: false,
+    locale: 'ru',
+    fallbackLocale: 'en',
+    messages: { ru: russian, en },
+  });
+  const app = createSSRApp(
+    defineComponent({
+      setup() {
+        const options = useCountryOptions();
+        return () =>
+          h(
+            'ul',
+            options.value.map(({ name }) => h('li', name)),
+          );
+      },
+    }),
+  );
+  app.use(i18n);
+  await expect(renderToString(app)).rejects.toThrow('Missing translation ru:country.PT');
 });
