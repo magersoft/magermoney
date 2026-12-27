@@ -44,14 +44,14 @@ const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 class DemoError extends Error {}
 
-function required(name: string): string {
+export function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new DemoError(`${name} is not set`);
   return value;
 }
 
 /** All three endpoints must stay on the local stack. */
-function localUrl(name: string, fallback?: string): URL {
+export function localUrl(name: string, fallback?: string): URL {
   const raw = process.env[name] ?? fallback ?? required(name);
   const url = URL.parse(raw);
   if (
@@ -75,13 +75,13 @@ const localFetch: typeof fetch = async (input, init) => {
   }
 };
 
-const client = (keyName: string) =>
+export const client = (keyName: string) =>
   createClient(localUrl('E2E_SUPABASE_URL').href, required(keyName), {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: localFetch },
   });
 
-async function signIn(admin: SupabaseClient, id: string, email: string): Promise<Session> {
+export async function signIn(admin: SupabaseClient, id: string, email: string): Promise<Session> {
   const { data: link, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
   if (error || link.user.id !== id) throw new DemoError('Could not create a sign-in link');
   const anon = client('E2E_SUPABASE_ANON_KEY');
@@ -335,16 +335,26 @@ function saveState(dir: string, session: Session): void {
   console.log(`Playwright storage state: ${file}`);
 }
 
+export async function createLocalUser(admin: SupabaseClient, prefix: string) {
+  const email = `${prefix}${crypto.randomUUID()}${EMAIL_DOMAIN}`;
+  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+  if (error || !data.user) throw new DemoError('Could not create the demo user');
+  return { id: data.user.id, email };
+}
+
+export async function deleteLocalUser(admin: SupabaseClient, id: string) {
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error && error.status !== 404) throw new DemoError('Could not delete the demo user');
+}
+
 async function createDemoUser(admin: SupabaseClient, empty: boolean): Promise<void> {
   required('E2E_SUPABASE_ANON_KEY');
   if (!empty) localUrl('E2E_API_URL');
   const dir = mkdtempSync(runPrefix);
   let id: string | undefined;
   try {
-    const email = `${EMAIL_PREFIX}${Date.now()}-${crypto.randomUUID()}${EMAIL_DOMAIN}`;
-    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
-    if (error) throw new DemoError('Could not create the demo user');
-    id = data.user.id;
+    const user = await createLocalUser(admin, EMAIL_PREFIX);
+    id = user.id;
     writeFileSync(
       join(dir, 'user.json'),
       JSON.stringify({
@@ -353,7 +363,7 @@ async function createDemoUser(admin: SupabaseClient, empty: boolean): Promise<vo
       }),
       { flag: 'wx', mode: 0o600 },
     );
-    const session = await signIn(admin, id, email);
+    const session = await signIn(admin, id, user.email);
     if (!empty) await fill(admin, session);
     saveState(dir, session);
   } catch (error) {
@@ -395,8 +405,7 @@ async function main([command, argument, ...extra]: string[]): Promise<void> {
     return;
   }
 
-  const { error } = await admin.auth.admin.deleteUser(id);
-  if (error && error.status !== 404) throw new DemoError('Could not delete the demo user');
+  await deleteLocalUser(admin, id);
   rmSync(dir, { recursive: true, force: true });
   console.log('Demo run deleted');
 }
