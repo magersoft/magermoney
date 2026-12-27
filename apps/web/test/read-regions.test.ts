@@ -387,3 +387,33 @@ for (const [screen, path, endpoint, key, missing] of editForms) {
     }
   });
 }
+
+/* The shell says it once for the whole app (`ConnectionMark`), so no screen repeats it. */
+for (const [label, answer, repeats] of [
+  ['a refusal', () => json({}, 500), true],
+  ['a request that never arrived', () => Promise.reject(new TypeError('Failed to fetch')), false],
+  ['a gateway with nobody behind it', () => json({}, 503), false],
+] as const) {
+  it(`${repeats ? 'says' : 'does not repeat'} on the screen that a refresh failed after ${label}`, async () => {
+    let down = false;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { wrapper } = await mountAt(
+      AccountsPage,
+      '/accounts',
+      async (path) => (down ? answer() : data(path)),
+      {},
+      false,
+      qc,
+    );
+    try {
+      await flushPromises();
+      down = true;
+      await qc.refetchQueries({ type: 'active' });
+      await flushPromises();
+      expect(wrapper.text()).toContain(name);
+      expect(wrapper.text().includes(ru.readState.refreshFailed)).toBe(repeats);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+}

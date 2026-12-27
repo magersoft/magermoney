@@ -184,8 +184,9 @@ describe('the notice of writes that were not saved', () => {
     await openApp([balance, transferRemoval, fromAnOldRelease]);
     expect(plaque().text()).toContain('Не сохранились 3 записи');
     const main = body().get('main');
-    const [first] = main.element.children;
-    expect(first?.contains(plaque().element)).toBe(true);
+    const screen = main.get('[data-testid="screen"]').element;
+    const after = plaque().element.compareDocumentPosition(screen);
+    expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(main.find('[data-testid="screen"]').exists()).toBe(true);
   });
 

@@ -39,6 +39,7 @@ async function apply() {
 <template>
   <div
     v-if="update?.available.value"
+    data-notice
     class="bg-surface shadow-card mb-4 flex items-center justify-between gap-2 rounded-xl py-1 ps-4 pe-2 text-sm"
   >
     <span role="status">{{ t('update.available') }}</span>

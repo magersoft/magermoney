@@ -12,7 +12,12 @@
  * accent marks exactly one thing: where you are.
  *
  * Above every screen sits the `notice` slot: what the composition root has
- * to tell whichever screen is open, such as writes the server refused.
+ * to tell whichever screen is open, such as writes the server refused. Several
+ * can be due at once; only the first of them is shown, or on a small phone
+ * they would take the screen. A notice marks its root with `data-notice`.
+ *
+ * The room under the bar that every screen leaves is the `mark` slot: one
+ * quiet line that comes and goes without moving anything.
  *
  * The bar's title and its right-hand corner belong to whichever screen is
  * open. The shell opens both here, once, above the `RouterView` — a screen
@@ -64,9 +69,26 @@ const bar = providePageBar();
     <main
       id="main"
       tabindex="-1"
-      class="mx-auto w-full max-w-(--page) px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:px-6 md:pb-12"
+      class="mx-auto w-full max-w-(--page) px-4 pb-[calc(env(safe-area-inset-bottom)+7rem)] [--rise:1.5rem] has-[[data-notice]]:[--rise:0rem] md:px-6 md:pb-12"
     >
-      <slot name="notice" />
+      <!--
+        The padding above the screen is this line's own height, so the screen
+        stands where it stood with the line empty or not. It stays under the bar
+        while the page goes by, and what is under it can still be pressed.
+      -->
+      <div
+        class="pointer-events-none sticky top-[var(--top-bar,0px)] z-10 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
+        data-testid="shell-mark"
+      >
+        <slot name="mark" />
+      </div>
+      <!--
+        Above the list of accounts, whose pane reaches up here. An account's card
+        climbs to the bar by `--rise`, and there is nowhere to climb past a notice.
+      -->
+      <div class="relative z-1 [&>[data-notice]~[data-notice]]:hidden" data-testid="notices">
+        <slot name="notice" />
+      </div>
       <slot />
     </main>
 

@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ConnectionMark from './ConnectionMark.vue';
 import PinResetDone from './PinResetDone.vue';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
@@ -85,14 +86,18 @@ const quickOpen = ref(false);
     <template #fab>
       <QuickActions v-model:open="quickOpen" />
     </template>
+    <template #mark>
+      <ConnectionMark />
+    </template>
     <!--
-      Writes made offline that the server refused: said above every screen,
-      because the sheet that made them closed long ago.
+      In the order they matter, because one is shown at a time. First the writes
+      made offline that the server refused: the sheet that made them closed long
+      ago. A new version can wait, and the next start brings it anyway.
     -->
     <template #notice>
-      <UpdateNotice />
-      <PinResetDone />
       <UnsavedNotice />
+      <PinResetDone />
+      <UpdateNotice />
     </template>
     <RouterView />
   </AppShell>

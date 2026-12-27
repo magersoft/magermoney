@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, shallowRef } from 'vue';
 import { useQueryClient, type Query, type QueryKey } from '@tanstack/vue-query';
 import { isNetworkFailure } from '@/shared/api/client';
+import { connectionOf } from '@/shared/api/connection';
 
 export type ScreenState = 'ready' | 'loading' | 'failed' | 'offline' | 'missing';
 export type RequestError = 'none' | 'network' | 'server';
@@ -46,6 +47,7 @@ export function useReadRegion(options: {
 }) {
   const client = useQueryClient();
   const cache = client.getQueryCache();
+  const connection = connectionOf(client);
   const version = shallowRef(0);
   onScopeDispose(
     cache.subscribe(() => {
@@ -86,9 +88,11 @@ export function useReadRegion(options: {
   const retryState = shallowRef<ScreenState>();
   const retrying = computed(() => retryState.value !== undefined);
   const state = computed(() => retryState.value ?? result.value);
+  /* Without a network or a server the shell says so for every screen at once (`ConnectionMark`). */
   const refreshFailed = computed(
     () =>
       state.value === 'ready' &&
+      connection.value === 'online' &&
       reads.value.some((q) => q.state.data !== undefined && q.state.status === 'error'),
   );
 

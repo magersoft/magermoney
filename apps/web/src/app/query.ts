@@ -10,6 +10,7 @@ import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
+import { connectionOf } from '@/shared/api/connection';
 import { financialStorage } from '@/shared/api/financial-storage';
 import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
@@ -79,6 +80,8 @@ export const queryClient = new QueryClient({
  * its `gcTime` from here.
  */
 queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
+// From before the first request, so that the time of every answer is known.
+connectionOf(queryClient);
 
 // Bound startup only. A slow ordinary save (or sign-out) must still finish.
 const deviceStore = (connection?: UseStore): DeviceStore => ({
