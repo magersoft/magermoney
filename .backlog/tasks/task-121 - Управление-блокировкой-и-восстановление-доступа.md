@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:30:01Z'
-updated_date: '2026-12-27T19:14:07Z'
+updated_date: '2026-12-27T20:02:21Z'
 labels:
   - phase-6
   - after-design
@@ -54,3 +54,22 @@ ordinal: 119000
 6. Проверки: Vitest, e2e в Chromium (виртуальный аутентификатор) и WebKit, снимки 320/390/1440 в двух темах, 200 %, RU и EN, клавиатура и фокус.
 Каждый шаг: сначала падающий тест, затем код и коммит.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Готово к независимому ревью, не слито. Решения и причины: ADR 0024, разделы «Кнопки замка» и «Забытый PIN». Термины: CONTEXT.md, «On the device».
+
+Вход для TASK-122 (мастер первого запуска)
+- `PinSetup` из `@/modules/device-lock`. Импортировать только динамически: `defineAsyncComponent(() => import('@/modules/device-lock').then((m) => m.PinSetup))`. Статический импорт втянет криптографию в стартовый файл.
+- Монтировать внутри `AccountApp`. Свойств нет. Компонент сам показывает границы защиты, проверяет `supported()`, держит ошибки и отмену.
+- `done` приходит, когда PIN включён. Экран к этому моменту закрывается и просит новый PIN. Мастер живёт в `KeepAlive` и после открытия стоит на том же шаге. Уведомление показывать на странице, а не тостом: тост при закрытии пропадёт.
+- «Пропустить» рисует мастер. Чтобы не предлагать PIN повторно, смотреть `usePrivacy().enabled`, но не при `failed`: тогда `false` ничего не значит (`useLockStatus`).
+- Полные настройки: маршрут `/settings/lock`.
+
+Общие части: `shared/privacy` (`PinField`, `PinPause`, `CheckProgress`, `createAttempt`, `useLockStatus`, `deviceWay`).
+
+При слиянии: конфликты с main в `main.ts`, `ru.json`, `en.json`. После TASK-132 в e2e `budget-stay` станет `form-stay`.
+
+Не проверено без iPhone: запрос Face ID одним нажатием, цифровая клавиатура и видимость поля, отсутствие предложения сохранить PIN, миниатюра приложения, письмо в Safari, чтение поля VoiceOver.
+<!-- SECTION:NOTES:END -->
