@@ -9,6 +9,8 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import {
   Button,
@@ -19,14 +21,14 @@ import {
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
-import { AppCurrencySelect } from '@/modules/currencies';
+import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import type { MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { useCreateAsset, useUpdateAsset } from '../application/use-asset-mutations';
-import { useAssets } from '../application/use-assets';
+import { ASSETS_KEY, useAssets } from '../application/use-assets';
 
 const route = useRoute();
 const router = useRouter();
@@ -34,13 +36,16 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { current } = useDisplayCurrency();
-const { dtos, isLoading, isError } = useAssets();
+const { dtos } = useAssets();
 const { create, isPending: creating } = useCreateAsset();
 const { update, isPending: updating } = useUpdateAsset();
 
+const { state, retry, retrying } = useReadRegion({ keys: () => [ASSETS_KEY] });
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = computed(() => dtos.value.find((a) => a.id === editingId.value));
-const missing = computed(() => editingId.value !== null && !isLoading.value && !existing.value);
+const missing = computed(
+  () => editingId.value !== null && state.value === 'ready' && !existing.value,
+);
 
 const form = reactive({
   name: '',
@@ -51,6 +56,9 @@ const form = reactive({
   acquiredOn: '',
   purchasePrice: '',
 });
+const currencies = useCurrencies();
+const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
+const draftInvalid = ref(false);
 const submitted = ref(false);
 
 watch(
@@ -75,8 +83,8 @@ usePageTitle(() => (editingId.value ? t('assets.form.editTitle') : t('assets.for
 
 async function submit() {
   submitted.value = true;
-  if (form.name.trim() === '' || isPending.value) return;
-  const price = form.purchasePrice.replace(',', '.');
+  if (nameInvalid.value || draftInvalid.value || isPending.value) return;
+  const purchasePrice = form.purchasePrice || null;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
@@ -84,10 +92,14 @@ async function submit() {
     currency: form.currency,
     countsInTotal: form.countsInTotal,
     acquiredOn: form.acquiredOn === '' ? null : form.acquiredOn,
-    purchasePrice: price === '' ? null : price,
   };
   try {
-    const saved = editingId.value ? await update(editingId.value, input) : await create(input);
+    const saved = editingId.value
+      ? await update(editingId.value, {
+          ...input,
+          ...(purchasePrice === existing.value?.purchasePrice ? {} : { purchasePrice }),
+        })
+      : await create({ ...input, purchasePrice });
     toast.success(editingId.value ? t('assets.form.saved') : t('assets.form.created'));
     await router.replace({ name: 'asset', params: { id: saved.id } });
   } catch (e) {
@@ -102,13 +114,16 @@ async function submit() {
       {{ editingId ? t('assets.form.editTitle') : t('assets.form.newTitle') }}
     </h1>
 
-    <Skeleton v-if="editingId && isLoading" class="h-64 w-full rounded-xl" />
+    <Skeleton v-if="editingId && state === 'loading'" class="h-64 w-full rounded-xl" />
 
-    <p
-      v-else-if="isError || missing"
-      class="text-muted-foreground text-sm"
-      data-testid="asset-form-missing"
-    >
+    <ReadProblem
+      v-else-if="editingId && hasReadProblem(state)"
+      :state="state"
+      :title="t('assets.error.title')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="asset-form-missing">
       {{ t('assets.form.missing') }}
     </p>
 
@@ -160,12 +175,17 @@ async function submit() {
         <span class="text-sm font-medium">{{ t('assets.form.price') }}</span>
         <MoneyInput
           v-model="form.purchasePrice"
-          :scale="2"
+          :scale="scale"
+          :currency="form.currency"
           :locale="uiLocale"
           data-testid="asset-price"
           class="min-h-11"
+          @invalid-change="draftInvalid = $event"
         />
-        <span class="text-muted-foreground text-xs">{{ t('assets.form.priceHint') }}</span>
+        <span v-if="draftInvalid" class="text-destructive text-xs">{{
+          t('money.checkAmount', { scale })
+        }}</span>
+        <span v-else class="text-muted-foreground text-xs">{{ t('assets.form.priceHint') }}</span>
       </label>
 
       <div class="flex gap-3 pt-2">

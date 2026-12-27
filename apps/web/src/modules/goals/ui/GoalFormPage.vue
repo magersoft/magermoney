@@ -9,16 +9,18 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import { Button, Input, MoneyInput, Skeleton, useToast, type AmountLocale } from '@magermoney/ui';
-import { AppCurrencySelect } from '@/modules/currencies';
+import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
-import { isMarkEmoji, type MarkColor } from '@magermoney/domain';
+import { Decimal, isMarkEmoji, type MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { useCreateGoal, useUpdateGoal } from '../application/use-goal-mutations';
-import { useGoals } from '../application/use-goals';
+import { GOALS_KEY, useGoals } from '../application/use-goals';
 
 const route = useRoute();
 const router = useRouter();
@@ -26,13 +28,16 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { current } = useDisplayCurrency();
-const { dtos, isLoading, isError } = useGoals();
+const { dtos } = useGoals();
 const { create, isPending: creating } = useCreateGoal();
 const { update, isPending: updating } = useUpdateGoal();
 
+const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = computed(() => dtos.value.find((g) => g.id === editingId.value));
-const missing = computed(() => editingId.value !== null && !isLoading.value && !existing.value);
+const missing = computed(
+  () => editingId.value !== null && state.value === 'ready' && !existing.value,
+);
 
 const form = reactive({
   name: '',
@@ -42,6 +47,9 @@ const form = reactive({
   currency: current.value,
   targetDate: '',
 });
+const currencies = useCurrencies();
+const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
+const draftInvalid = ref(false);
 const submitted = ref(false);
 
 watch(
@@ -61,28 +69,29 @@ watch(
 
 const isPending = computed(() => creating.value || updating.value);
 const nameInvalid = computed(() => submitted.value && form.name.trim() === '');
-const amountInvalid = computed(
-  () => submitted.value && !(Number(form.targetAmount.replace(',', '.')) > 0),
-);
-const canSubmit = computed(
-  () => form.name.trim() !== '' && Number(form.targetAmount.replace(',', '.')) > 0,
-);
+const hasAmount = computed(() => form.targetAmount !== '' && new Decimal(form.targetAmount).gt(0));
+const amountInvalid = computed(() => draftInvalid.value || (submitted.value && !hasAmount.value));
 
 usePageTitle(() => (editingId.value ? t('goals.form.editTitle') : t('goals.form.newTitle')));
 
 async function submit() {
   submitted.value = true;
-  if (!canSubmit.value || isPending.value) return;
+  if (nameInvalid.value || amountInvalid.value || isPending.value) return;
+  const targetAmount = form.targetAmount;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
     color: form.color,
-    targetAmount: form.targetAmount.replace(',', '.'),
     currency: form.currency,
     targetDate: form.targetDate === '' ? null : form.targetDate,
   };
   try {
-    const saved = editingId.value ? await update(editingId.value, input) : await create(input);
+    const saved = editingId.value
+      ? await update(editingId.value, {
+          ...input,
+          ...(targetAmount === existing.value?.targetAmount ? {} : { targetAmount }),
+        })
+      : await create({ ...input, targetAmount });
     toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
     await router.replace({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
@@ -97,13 +106,16 @@ async function submit() {
       {{ editingId ? t('goals.form.editTitle') : t('goals.form.newTitle') }}
     </h1>
 
-    <Skeleton v-if="editingId && isLoading" class="h-64 w-full rounded-xl" />
+    <Skeleton v-if="editingId && state === 'loading'" class="h-64 w-full rounded-xl" />
 
-    <p
-      v-else-if="isError || missing"
-      class="text-muted-foreground text-sm"
-      data-testid="goal-form-missing"
-    >
+    <ReadProblem
+      v-else-if="editingId && hasReadProblem(state)"
+      :state="state"
+      :title="t('goals.error.title')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="goal-form-missing">
       {{ t('goals.form.missing') }}
     </p>
 
@@ -136,14 +148,16 @@ async function submit() {
         <span class="text-sm font-medium">{{ t('goals.form.target') }}</span>
         <MoneyInput
           v-model="form.targetAmount"
-          :scale="2"
+          :scale="scale"
+          :currency="form.currency"
           :locale="uiLocale"
           data-testid="goal-target"
           :aria-invalid="amountInvalid"
           class="min-h-11"
+          @invalid-change="draftInvalid = $event"
         />
         <span v-if="amountInvalid" class="text-destructive text-xs">{{
-          t('goals.form.targetPositive')
+          draftInvalid ? t('money.checkAmount', { scale }) : t('goals.form.targetPositive')
         }}</span>
       </label>
 

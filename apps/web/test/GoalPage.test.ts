@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
-import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -44,6 +44,12 @@ const mountGoal = (accounts: object[], refuse = false) => {
       goals = [goalDto({ archivedAt: '2026-09-24T10:00:00.000Z' })];
       return json(goals[0]);
     }
+    if (p === '/me/currencies')
+      return json([
+        cur('USD'),
+        cur('EUR'),
+        { ...cur('BTC'), kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+      ]);
     if (p === '/goals') return json(goals);
     if (p === '/accounts') return json(accounts);
     return undefined;
@@ -54,6 +60,15 @@ const mountGoal = (accounts: object[], refuse = false) => {
 const settle = async () => {
   for (let i = 0; i < 4; i++) await flushPromises();
 };
+
+it('shows linked wallet balances at their own scale', async () => {
+  const { wrapper } = await mountGoal([
+    acc(ACC_A, 'BTC', { goalId: GOAL_ID, balance: '0.00000001' }),
+  ]);
+  await settle();
+  expect(wrapper.get('li [data-slot="amount-fraction"]').text()).toBe(',00000001');
+  wrapper.unmount();
+});
 
 describe('deleting a goal', () => {
   it('is a button, and asks first, naming how many accounts it lets go', async () => {

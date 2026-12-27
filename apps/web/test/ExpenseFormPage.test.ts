@@ -97,6 +97,38 @@ describe('ExpenseFormPage', () => {
   // The display currency is one instance for the whole app; each mount gets its own.
   beforeEach(() => resetDisplayCurrency());
 
+  it.each(['America/Los_Angeles', 'Asia/Tokyo'])(
+    'names and saves the selected billing month in %s',
+    async (zone) => {
+      vi.stubEnv('TZ', zone);
+      const posts: unknown[] = [];
+      const { w } = await mountForm('/plan/expenses/new', async (path, init) => {
+        if (init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return json(dto, 201);
+        }
+        return base(path) ?? json([]);
+      });
+      try {
+        expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+        await field('expense-name').setValue('Annual');
+        await amount().setValue('30');
+        await field('expense-category').setValue('Housing');
+        await sheet().get('[data-testid="expense-period"] select').setValue('yearly');
+        const month = sheet().get('[data-testid="expense-billing-month"] select');
+        expect(month.get('option[value="1"]').text()).toBe('январь');
+        expect(month.get('option[value="12"]').text()).toBe('декабрь');
+        await month.setValue('1');
+        await confirm().trigger('click');
+        await flushPromises();
+        expect(posts[0]).toMatchObject({ period: 'yearly', billingMonth: 1 });
+      } finally {
+        w.unmount();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it('opens a new expense in the currency the screens already report in', async () => {
     const fetch = vi.fn(async (path: string) => {
       if (path === '/me')
@@ -226,6 +258,27 @@ describe('ExpenseFormPage', () => {
     expect(sheet().find('[data-testid="expense-form"]').exists()).toBe(false);
     expect(w.get('[data-testid="expense-back"]').text()).toContain('Расходы');
     w.unmount();
+  });
+
+  it('renames an expense without resending the stored fraction', async () => {
+    const patches: unknown[] = [];
+    const stored = { ...dto, amount: '12.3456' };
+    const { w } = await mountForm(`/plan/expenses/${ID}/edit`, async (path, init) => {
+      if (init?.method === 'PATCH') {
+        patches.push(JSON.parse(String(init.body)));
+        return json(stored);
+      }
+      return base(path) ?? json([stored]);
+    });
+    try {
+      await field('expense-name').setValue('Updated');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(patches[0]).toMatchObject({ name: 'Updated' });
+      expect(patches[0]).not.toHaveProperty('amount');
+    } finally {
+      w.unmount();
+    }
   });
 
   it('ends an expense today with a PATCH of activeTo', async () => {

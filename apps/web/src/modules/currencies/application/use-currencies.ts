@@ -15,9 +15,17 @@ const DAY_MS = 24 * 3_600_000;
  * entries, and nobody holds Kuwaiti dinars because they exist.
  */
 export function useCurrencies(): Ref<CurrencyDto[]> {
+  return useCurrencyList().currencies;
+}
+
+export function useCurrencyList() {
   const api = currenciesApi(useApi());
   const query = useQuery({ queryKey: CURRENCIES_KEY, queryFn: api.list, staleTime: DAY_MS });
-  return computed(() => query.data.value ?? []);
+  return {
+    currencies: computed(() => query.data.value ?? []),
+    isLoaded: computed(() => query.data.value !== undefined),
+    isError: query.isError,
+  };
 }
 
 /**
@@ -28,6 +36,8 @@ export function useCurrencies(): Ref<CurrencyDto[]> {
 export function useCurrencyCatalogue(enabled?: Ref<boolean>): {
   currencies: Ref<CurrencyDto[]>;
   isLoading: Ref<boolean>;
+  isLoaded: Ref<boolean>;
+  isError: Ref<boolean>;
 } {
   const api = currenciesApi(useApi());
   const query = useQuery({
@@ -39,6 +49,8 @@ export function useCurrencyCatalogue(enabled?: Ref<boolean>): {
   return {
     currencies: computed(() => query.data.value ?? []),
     isLoading: computed(() => query.isLoading.value),
+    isLoaded: computed(() => query.data.value !== undefined),
+    isError: query.isError,
   };
 }
 

@@ -2,21 +2,27 @@
 /** What one unit of each reporting currency is worth in the display currency today, and which of those numbers were typed by hand. */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { formatDay } from '@/shared/dates/format';
 import { Badge, Button, CurrencyIcon, PullToRefresh, Skeleton, useToast } from '@magermoney/ui';
-import { toCurrency, useCurrencies } from '@/modules/currencies';
+import { CURRENCIES_KEY, toCurrency, useCurrencyList } from '@/modules/currencies';
 import { Money } from '@magermoney/domain';
-import { formatMoney, type MoneyLocale } from '@/shared/money/format';
+import { formatQuote, type MoneyLocale } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useDisplayCurrency } from '../application/use-display-currency';
-import { useRates } from '../application/use-rates';
+import { ratesKey, useRates } from '../application/use-rates';
 import { useManualRate } from '../application/use-manual-rate';
 import { useRefreshRates } from '../application/use-refresh-rates';
 import ManualRateSheet from './ManualRateSheet.vue';
 
 const { t, locale } = useI18n();
 const { toast } = useToast();
-const currencies = useCurrencies();
+const { currencies } = useCurrencyList();
+const { state, retry, retrying, refreshFailed } = useReadRegion({
+  keys: () => [ratesKey(), CURRENCIES_KEY],
+});
 const { current } = useDisplayCurrency();
 const { table, date, rows } = useRates();
 
@@ -58,20 +64,7 @@ const rowList = computed(() =>
     .filter((c) => c.code !== current.value)
     .map((c) => {
       const one = table.value?.convert(Money.of('1', toCurrency(c)), current.value);
-      const target = currencies.value.find((x) => x.code === current.value);
-      const text =
-        one?.isOk() && target
-          ? formatMoney(
-              one.value.amount.toSignificantDigits(6).toFixed(),
-              current.value,
-              uiLocale.value,
-              {
-                kind: target.kind,
-                scale: Math.max(target.scale, 4),
-                symbol: target.symbol,
-              },
-            )
-          : t('rates.noRate');
+      const text = one?.isOk() ? formatQuote(one.value, uiLocale.value) : t('rates.noRate');
       return { code: c.code, kind: c.kind, text, manual: manualBases.value.has(c.code) };
     }),
 );
@@ -96,8 +89,12 @@ async function removeManual(code: string) {
     <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
       {{ t('rates.title') }}
     </h1>
-    <p class="mt-1 text-xs text-muted-foreground">
-      {{ t('rates.asOf', { date, code: current }) }}
+    <p v-if="state === 'ready' && rows.length > 0" class="mt-1 text-xs text-muted-foreground">
+      {{ t('rates.asOf', { date: formatDay(date, uiLocale), code: current }) }}
+      <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
+    </p>
+    <p v-else-if="state === 'ready'" class="mt-1 text-xs text-muted-foreground">
+      {{ t('readState.ratesEmpty') }}
     </p>
     <!-- The list is what goes stale, so the list is what is pulled. -->
     <PullToRefresh
@@ -105,8 +102,15 @@ async function removeManual(code: string) {
       :busy-label="t('rates.refreshing')"
       @refresh="refreshRates"
     >
-      <Skeleton v-if="!table" class="mt-4 h-12 w-full" />
-      <ul v-else class="mt-4 divide-y divide-border/60">
+      <ReadProblem
+        v-if="hasReadProblem(state)"
+        :state="state"
+        :title="t('readState.rates')"
+        :pending="retrying"
+        @retry="retry"
+      />
+      <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />
+      <ul v-else-if="rowList.length > 0" class="mt-4 divide-y divide-border/60">
         <li
           v-for="r in rowList"
           :key="r.code"
@@ -121,7 +125,7 @@ async function removeManual(code: string) {
           <button
             type="button"
             class="min-h-9 font-mono text-sm tabular-nums pointer-coarse:min-h-11"
-            :aria-label="t('rates.one', { code: r.code })"
+            :aria-label="`${t('rates.one', { code: r.code })} = ${r.text}`"
             @click="edit(r.code)"
           >
             {{ r.text }}

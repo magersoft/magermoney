@@ -13,7 +13,7 @@ import {
   useToast,
 } from '@magermoney/ui';
 import { AppCurrencySelect } from '@/modules/currencies';
-import type { MoneyLocale } from '@/shared/money/format';
+import { formatRate, type MoneyLocale } from '@/shared/money/format';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { todayIso } from '../domain';
 import { useManualRate } from '../application/use-manual-rate';
@@ -47,7 +47,7 @@ const uiLocale = computed(() => locale.value as MoneyLocale);
 const apiValue = computed(
   () =>
     table.value?.rateOf(base.value).match(
-      (v) => v.toSignificantDigits(6).toFixed(),
+      (v) => formatRate(v, uiLocale.value),
       () => null,
     ) ?? null,
 );

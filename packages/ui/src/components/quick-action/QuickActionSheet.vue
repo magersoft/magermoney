@@ -8,9 +8,9 @@
  *
  * Two things the reference never had to solve are here. A currency sits beside
  * the amount, because Moni is single-currency and this ledger is not — a number
- * without its currency is not an amount. And the sheet holds no state: every
- * value is a model the screen owns, so the same sheet writes an expense, an
- * income and a transfer without knowing what any of them are.
+ * without its currency is not an amount. Each screen owns its values, so
+ * the sheet can write an expense, an income or a transfer without knowing
+ * which one it is.
  *
  * It is built on reka's Dialog, which is what makes Escape, the click outside,
  * the focus trap and the return of focus to whatever opened it true rather than
@@ -29,7 +29,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import type { HTMLAttributes } from 'vue';
+import { ref, type HTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import MoneyInput from '../money-input/MoneyInput.vue';
@@ -100,6 +100,7 @@ const emit = defineEmits<{
  * on the panel people actually see, which is where `$attrs` goes instead.
  */
 defineOptions({ inheritAttrs: false });
+const amountInvalid = ref(false);
 
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
 const swipe = useSwipeDismiss(() => emit('update:open', false));
@@ -199,10 +200,12 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               <span class="text-muted-foreground text-xs font-medium">{{ props.amountLabel }}</span>
               <MoneyInput
                 :model-value="props.amount"
+                :currency="props.code"
                 :scale="props.scale"
                 :locale="props.locale"
                 :allow-negative="props.allowNegative"
                 class="h-14 rounded-none border-0 bg-transparent px-0 text-3xl focus-visible:ring-0"
+                @invalid-change="amountInvalid = $event"
                 @update:model-value="emit('update:amount', $event)"
               />
             </label>
@@ -269,7 +272,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               data-slot="quick-action-confirm"
               size="lg"
               class="min-h-12 w-full"
-              :disabled="props.confirmDisabled"
+              :disabled="props.confirmDisabled || amountInvalid"
               @click="emit('confirm')"
             >
               {{ props.confirmLabel }}

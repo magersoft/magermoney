@@ -2,6 +2,9 @@
 /** One source: what it brings, when it pays, and every receipt that actually came from it. */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { formatOwnMoney } from '@/shared/money/format';
 import { useRoute, useRouter } from 'vue-router';
 import type { InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
@@ -21,18 +24,18 @@ import {
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { MoneyText, todayIso } from '@/modules/rates';
+import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
-import { useIncomeSource, useIncomeSources } from '../application/use-income-sources';
+import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
 import {
   useDeleteIncomeSource,
   useUpdateIncomeSource,
 } from '../application/use-income-source-mutations';
-import { useInflows } from '../application/use-inflows';
+import { inflowsKey, useInflows } from '../application/use-inflows';
 import InflowRow from './InflowRow.vue';
 import InflowSheet from './InflowSheet.vue';
 
@@ -41,11 +44,18 @@ const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => String(route.params.id));
-const dto = useIncomeSource(id);
-const { isLoading, isError } = useIncomeSources();
+const { dtos } = useIncomeSources();
+const dto = computed(() => dtos.value.find((item) => item.id === id.value));
+const { state, retry, retrying } = useReadRegion({ keys: () => [INCOME_SOURCES_KEY] });
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
-const { dtos: inflows, isLoading: inflowsLoading } = useInflows(() => ({ sourceId: id.value }));
+const inflowParams = () => ({ sourceId: id.value });
+const { dtos: inflows } = useInflows(inflowParams);
+const {
+  state: inflowState,
+  retry: inflowRetry,
+  retrying: inflowRetrying,
+} = useReadRegion({ keys: () => [inflowsKey(inflowParams())] });
 const { update, isPending: ending } = useUpdateIncomeSource();
 const { remove, isPending: removing } = useDeleteIncomeSource();
 
@@ -70,7 +80,7 @@ usePageAction(() =>
     : null,
 );
 const net = computed(() => (source.value ? netMonthly(source.value) : undefined));
-const netText = computed(() => net.value?.amount.toFixed(net.value.currency.scale) ?? '');
+const { current } = useDisplayCurrency();
 const days = computed(() => payDaysLabel(dto.value?.payDays ?? []));
 const isCurrent = computed(() => dto.value?.activeTo == null || dto.value.activeTo >= todayIso());
 const accountName = (accountId: string | null) =>
@@ -121,17 +131,17 @@ async function del() {
         class="mt-4 text-[32px] font-semibold leading-[1.1] tabular-nums"
         data-testid="source-net-monthly"
       >
-        {{ netText }}
-        <span class="font-mono text-[0.6em] uppercase tracking-[0.08em] text-muted-foreground">{{
-          net.currency.code
-        }}</span>
+        {{ formatOwnMoney(net, uiLocale) }}
       </p>
       <p class="text-sm text-muted-foreground">
-        {{ t('income.perMonth') }} ·
-        <MoneyText :amount="net.toString()" :currency="net.currency.code" />
+        {{ t('income.perMonth') }}
+        <template v-if="net.currency.code !== current">
+          ·
+          <MoneyText :amount="net.toString()" :currency="net.currency.code" />
+        </template>
       </p>
       <p class="mt-3 text-sm text-muted-foreground">
-        {{ t('income.gross', { amount: `${dto.grossAmount} ${dto.currency}` }) }}
+        {{ t('income.gross', { amount: formatOwnMoney(source.grossAmount, uiLocale) }) }}
       </p>
       <p class="text-sm text-muted-foreground">
         {{ days ? t('income.payDays', { days }) : t('income.irregular') }}
@@ -185,7 +195,14 @@ async function del() {
     <h2 class="mt-8 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
       {{ t('income.source.inflows') }}
     </h2>
-    <Skeleton v-if="inflowsLoading" class="mt-2 h-14 w-full" />
+    <ReadProblem
+      v-if="hasReadProblem(inflowState)"
+      :state="inflowState"
+      :title="t('readState.inflows')"
+      :pending="inflowRetrying"
+      @retry="inflowRetry"
+    />
+    <Skeleton v-else-if="inflowState === 'loading'" class="mt-2 h-14 w-full" />
     <p v-else-if="inflows.length === 0" class="mt-2 text-sm text-muted-foreground">
       {{ t('income.source.noInflows') }}
     </p>
@@ -212,14 +229,21 @@ async function del() {
       </AlertDialogContent>
     </AlertDialog>
   </section>
-  <div v-else-if="isLoading" class="space-y-4">
+  <ReadProblem
+    v-else-if="hasReadProblem(state)"
+    :state="state"
+    :title="t('readState.incomeSource')"
+    :pending="retrying"
+    @retry="retry"
+  />
+  <div v-else-if="state === 'loading'" class="space-y-4">
     <Skeleton class="h-8 w-40" />
     <Skeleton class="h-12 w-64" />
   </div>
   <!-- The list answered and this id is not in it: a stale link, or the source was just deleted. -->
   <div v-else class="mt-10 text-center">
     <p class="text-sm text-muted-foreground">
-      {{ isError ? t('income.source.failed') : t('income.source.notFound') }}
+      {{ t('income.source.notFound') }}
     </p>
     <Button as-child variant="outline" class="mt-4 min-h-9 pointer-coarse:min-h-11">
       <RouterLink :to="{ path: '/plan', query: { tab: 'income' } }" data-testid="source-back">
