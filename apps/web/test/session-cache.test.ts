@@ -220,3 +220,17 @@ describe(
     });
   },
 );
+
+it('a partially hydrated queue cannot resume on reconnect before a successful restore', async () => {
+  const stored = await storedByA();
+  me.value = A;
+  onlineManager.setOnline(false);
+  const { qc, api } = startWith(stored);
+  // A later part of hydration can fail, so the session has not claimed it.
+  hydrate(qc, stored);
+  expect(qc.getMutationCache().getAll()).toHaveLength(1);
+  onlineManager.setOnline(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(balancePosts(api)).toHaveLength(0);
+  expect(qc.getMutationCache().getAll()[0]?.state.isPaused).toBe(true);
+});
