@@ -70,6 +70,7 @@ const capital = {
   total: Money.of('5000', c('USD')),
   availableUntilPayday: Money.of('800', c('USD')),
   unconvertible: [],
+  unwritten: 0,
   groups: [],
   archived: [],
 };

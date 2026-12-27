@@ -74,7 +74,7 @@ describe('MoneyText', () => {
     const wrapper = mountMoneyText();
     await flushPromises();
 
-    expect(wrapper.text()).toContain('$116.00');
+    expect(wrapper.text()).toContain('$\u00a0116.00');
   });
 
   it('identifies an ambiguous dollar exactly once', async () => {
@@ -92,11 +92,11 @@ describe('MoneyText', () => {
     await flushPromises();
     useDisplayCurrency().set('EUR');
     await flushPromises();
-    expect(wrapper.get('[data-amount]').text()).toBe('€9,007,199,254,740,993.13');
+    expect(wrapper.get('[data-amount]').text()).toBe('€\u00a09,007,199,254,740,993.13');
     wrapper.vm.$i18n.locale = 'ru';
     await flushPromises();
     expect(wrapper.get('[data-amount]').text().replace(/\s/g, ' ')).toBe(
-      '9 007 199 254 740 993,13 €',
+      '€ 9 007 199 254 740 993,13',
     );
     expect(useDisplayCurrency().current.value).toBe('EUR');
     expect(wrapper.getComponent(MoneyText).props('amount')).toBe(raw);

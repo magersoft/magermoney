@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
 
 const GOAL_ID = '11111111-1111-4111-8111-111111111111';
 /* Account ids are uuids in the contract, so a short stub fails the client parse. */
 const ACC_A = '22222222-2222-4222-8222-222222222222';
 const ACC_B = '33333333-3333-4333-8333-333333333333';
+const ACC_C = '44444444-4444-4444-8444-444444444444';
 
 const goalDto = (over: object = {}) => ({
   id: GOAL_ID,
@@ -22,10 +24,26 @@ const goalDto = (over: object = {}) => ({
   ...over,
 });
 
-/** Two months of rising closing balances: enough history for a pace. */
+const TODAY = new Date('2026-12-15T09:00:00.000Z');
+beforeEach(() => {
+  amountsSwitch(false);
+  stillClock(TODAY);
+});
+
+/** 1 000 at the end of August and 3 000 from September on: 2 000 over the three months to November. */
 const journal = [
-  { id: 'b2', accountId: ACC_A, amount: '3000', recordedAt: '2026-09-01T00:00:00.000Z' },
-  { id: 'b1', accountId: ACC_A, amount: '1000', recordedAt: '2026-08-01T00:00:00.000Z' },
+  {
+    id: '55555555-5555-4555-8555-555555555552',
+    accountId: ACC_A,
+    amount: '3000',
+    recordedAt: '2026-09-10T09:00:00.000Z',
+  },
+  {
+    id: '55555555-5555-4555-8555-555555555551',
+    accountId: ACC_A,
+    amount: '1000',
+    recordedAt: '2026-08-10T09:00:00.000Z',
+  },
 ].map((e) => ({ ...e, origin: 'manual', transferId: null, inflowId: null, note: null }));
 
 const mountWith = (goals: object[], accounts: object[], balances = journal) =>
@@ -43,24 +61,55 @@ const mountWith = (goals: object[], accounts: object[], balances = journal) =>
     true,
   );
 
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await flushPromises();
+};
+
 describe('GoalsSegment', () => {
-  it('shows what is left, what is saved against the target, and a forecast line', async () => {
+  it('answers first whether the goal is on time, then with how much of how much', async () => {
     const { wrapper } = await mountWith(
-      [goalDto()],
+      [goalDto({ targetDate: '2028-12-15' })],
       [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '3000' })],
     );
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
+    await settle();
 
-    expect(wrapper.get(`[data-testid="goal-remaining-${GOAL_ID}"]`).text()).toContain('7');
+    const card = wrapper.get(`[data-testid="goal-card-${GOAL_ID}"]`);
+    // 7 000 left at 2 000 over three months: 10.5 months, and 24 to go.
+    expect(
+      card.findAll('[data-testid="goal-verdict"] p').map((p) => p.text().replace(/\s/g, ' ')),
+    ).toEqual(['Успеваете к сроку', 'Достаточно откладывать $ 292 в месяц. Сейчас выходит $ 667.']);
     expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
-      'Собрано 3 000,00 $ из 10 000,00 $',
+      'Собрано $ 3 000,00 из $ 10 000,00',
     );
-    expect(wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text().length).toBeGreaterThan(
-      0,
+    expect(card.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('30');
+    // The deadline to the day, the forecast to the month.
+    expect(wrapper.get(`[data-testid="goal-deadline-${GOAL_ID}"]`).text()).toBe(
+      'Срок 15 декабря 2028. С таким темпом соберёте около октября 2027.',
     );
+    const text = card.text();
+    const order = ['Успеваете', 'Собрано', 'Срок'].map((w) => text.indexOf(w));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    wrapper.unmount();
+  });
+
+  it('puts the nearest deadline first and goals without one last', async () => {
+    const ids = [1, 2, 3, 4].map((n) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`);
+    const { wrapper } = await mountWith(
+      [
+        goalDto({ id: ids[0], name: 'Без срока', sortOrder: 0 }),
+        goalDto({ id: ids[1], name: 'Потом', targetDate: '2029-01-01', sortOrder: 1 }),
+        goalDto({ id: ids[2], name: 'Скоро', targetDate: '2027-02-01', sortOrder: 3 }),
+        goalDto({ id: ids[3], name: 'Тоже скоро', targetDate: '2027-02-01', sortOrder: 2 }),
+      ],
+      [],
+    );
+    await settle();
+    expect(wrapper.findAll('h3').map((h) => h.text())).toEqual([
+      'Тоже скоро',
+      'Скоро',
+      'Потом',
+      'Без срока',
+    ]);
     wrapper.unmount();
   });
 
@@ -72,84 +121,179 @@ describe('GoalsSegment', () => {
     await flushPromises();
     await flushPromises();
 
-    const list = wrapper.get(`[data-testid="goal-remaining-${GOAL_ID}"]`).element.closest('ul');
+    const list = wrapper.get(`[data-testid="goal-card-${GOAL_ID}"]`).element.closest('ul');
     expect([...(list?.children ?? [])].map((el) => el.tagName)).toEqual(['LI']);
     wrapper.unmount();
   });
 
-  it('says why there is no forecast rather than leaving the line empty', async () => {
-    // A linked account with no journal reads as six flat months: from what the
-    // app knows, the balance is standing still, which is a reason, not a gap.
+  it('says there is no pace yet instead of making one up', async () => {
+    // Nobody wrote a balance down before today: an empty month is not a month of nothing saved.
     const { wrapper } = await mountWith(
-      [goalDto()],
+      [goalDto({ targetDate: '2027-12-15' })],
       [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '3000' })],
-      [],
+      [{ ...journal[0]!, recordedAt: '2026-12-10T09:00:00.000Z' }],
     );
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
+    await settle();
 
-    const line = wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text();
-    expect(line).not.toBe('');
-    expect(line).toContain('не растёт');
+    const text = wrapper.get('[data-testid="goal-verdict"]').text();
+    expect(text).toContain('Пока рано судить');
+    expect(text).toContain('два полных месяца');
+    expect(text).not.toContain('Сейчас выходит');
+    expect(wrapper.get(`[data-testid="goal-deadline-${GOAL_ID}"]`).text()).toBe(
+      'Срок 15 декабря 2027',
+    );
     wrapper.unmount();
   });
 
-  it('explains when a rising balance puts the goal beyond the forecast horizon', async () => {
-    const now = new Date();
-    const slowJournal = journal.map((entry, index) => ({
-      ...entry,
-      id:
-        index === 0
-          ? '33333333-aaaa-4444-8111-111111111111'
-          : '33333333-aaaa-4444-8111-111111111112',
-      amount: index === 0 ? '1001' : '1000',
-      recordedAt: new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (index === 0 ? 1 : 6), 1),
-      ).toISOString(),
-    }));
+  it('does not count the month going on, which has not been paid into yet', async () => {
     const { wrapper } = await mountWith(
       [goalDto()],
-      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '1001' })],
-      slowJournal,
+      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '9000' })],
+      [
+        {
+          ...journal[0]!,
+          id: '55555555-5555-4555-8555-555555555553',
+          amount: '9000',
+          recordedAt: '2026-12-10T09:00:00.000Z',
+        },
+        ...journal,
+      ],
     );
-    await flushPromises();
-
-    expect(wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text()).toContain('50');
+    await settle();
+    expect(wrapper.get('[data-testid="goal-verdict"]').text()).toContain(
+      'Сейчас выходит $\u00a0667 ',
+    );
     wrapper.unmount();
   });
 
-  it('calls a goal reached rather than forecasting one that is already closed', async () => {
+  it('says a reached goal is reached, with what is over it, and forecasts nothing', async () => {
     const { wrapper } = await mountWith(
       [goalDto({ achievedAt: '2026-09-01T00:00:00.000Z' })],
       [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '12000' })],
     );
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
+    await settle();
 
-    expect(wrapper.find('[data-testid="goal-achieved"]').exists()).toBe(true);
-    expect(wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text()).toContain('закрыта');
+    const verdict = wrapper.get('[data-testid="goal-verdict"]');
+    expect(verdict.text().replace(/\s/g, ' ')).toBe('Цель достигнута, сверху $ 2 000,00');
+    expect(verdict.attributes('data-tone')).toBe('good');
     wrapper.unmount();
   });
 
-  it('names an account it cannot price instead of counting it as nothing', async () => {
+  it('names an account it cannot price or that has no balance, and judges nothing', async () => {
     const { wrapper } = await mountWith(
-      [goalDto()],
+      [goalDto({ targetDate: '2028-12-15' })],
       [
         acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '1000' }),
         acc(ACC_B, 'BTC', { goalId: GOAL_ID, balance: '1' }),
+        acc(ACC_C, 'EUR', { goalId: GOAL_ID, balance: null, balanceRecordedAt: null }),
       ],
     );
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
-    await flushPromises();
+    await settle();
 
-    expect(wrapper.get(`[data-testid="goal-unconvertible-${GOAL_ID}"]`).text()).toContain(
-      'Acc BTC',
+    expect(wrapper.get('[data-testid="goal-left-out-noRate"]').text()).toBe(
+      'Без счёта «Acc BTC»: для BTC нет курса',
+    );
+    expect(wrapper.get('[data-testid="goal-left-out-unwritten"]').text()).toBe(
+      'Без счёта «Acc EUR»: остаток не указан',
+    );
+    expect(wrapper.get('[data-testid="goal-verdict"]').text()).toBe(
+      'Не можем посчитать, успеваете ли',
+    );
+    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
+      'Собрано $ 1 000,00 из $ 10 000,00',
+    );
+    wrapper.unmount();
+  });
+
+  it('shows no amount and no bar when none of the accounts can be counted', async () => {
+    const { wrapper } = await mountWith(
+      [goalDto()],
+      [acc(ACC_B, 'BTC', { goalId: GOAL_ID, balance: '1' })],
+    );
+    await settle();
+    expect(wrapper.find(`[data-testid="goal-of-${GOAL_ID}"]`).exists()).toBe(false);
+    expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says a late goal is late once, and not the month beside it', async () => {
+    const { wrapper } = await mountWith(
+      [goalDto({ targetDate: '2027-06-15' })],
+      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '3000' })],
+    );
+    await settle();
+    const card = wrapper.get(`[data-testid="goal-card-${GOAL_ID}"]`);
+    expect(card.text().replace(/\s/g, ' ')).toContain('Опоздаете примерно на 5 месяцев');
+    expect(card.text()).not.toContain('соберёте');
+    expect(card.get(`[data-testid="goal-deadline-${GOAL_ID}"]`).text()).toBe('Срок 15 июня 2027');
+    expect(card.text()).not.toContain('Осталось');
+    wrapper.unmount();
+  });
+
+  describe('with a goal that is reached', () => {
+    const DONE = '66666666-6666-4666-8666-666666666666';
+    const LATER = '77777777-7777-4777-8777-777777777777';
+    const three = (done: string) =>
+      mountWith(
+        [
+          goalDto({ id: DONE, name: 'Ноутбук', targetAmount: '1800', targetDate: '2027-01-15' }),
+          goalDto({ id: LATER, name: 'Без срока' }),
+          goalDto({ targetDate: '2028-12-15' }),
+        ],
+        [
+          acc(ACC_B, 'USD', { goalId: DONE, balance: done }),
+          acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '3000' }),
+        ],
+      );
+    const names = (w: { findAll: (s: string) => { text: () => string }[] }) =>
+      w.findAll('h3').map((h) => h.text());
+
+    it('keeps it under the ones still to save for, and in one line', async () => {
+      const { wrapper } = await three('2100');
+      await settle();
+      expect(names(wrapper)).toEqual(['Машина', 'Без срока', 'Ноутбук']);
+      const card = wrapper.get(`[data-testid="goal-card-${DONE}"]`);
+      expect(card.findAll('p').map((p) => p.text().replace(/\s/g, ' '))).toEqual([
+        'Цель достигнута, сверху $ 300,00',
+      ]);
+      expect(card.find('[role="progressbar"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('keeps the order of the dates and one kind of card while amounts are hidden', async () => {
+      amountsSwitch(true);
+      const seen: string[] = [];
+      for (const balance of ['2100', '100']) {
+        const { wrapper } = await three(balance);
+        await settle();
+        expect(names(wrapper)).toEqual(['Ноутбук', 'Машина', 'Без срока']);
+        seen.push(screen());
+        wrapper.unmount();
+        document.body.innerHTML = '';
+      }
+      expect(seen[1]).toBe(seen[0]);
+    });
+  });
+
+  it('counts no money in the archive, and says which account that is', async () => {
+    const { wrapper } = await mountWith(
+      [goalDto({ targetAmount: '3000' })],
+      [
+        acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '2600' }),
+        acc(ACC_B, 'USD', {
+          goalId: GOAL_ID,
+          name: 'Старый',
+          balance: '500',
+          archivedAt: '2026-11-01T00:00:00.000Z',
+        }),
+      ],
+    );
+    await settle();
+    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
+      'Собрано $ 2 600,00 из $ 3 000,00',
+    );
+    expect(wrapper.get('[data-testid="goal-left-out-archived"]').text()).toBe(
+      'Счёт «Старый» в архиве и в цель не входит',
     );
     wrapper.unmount();
   });

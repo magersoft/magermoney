@@ -502,7 +502,13 @@ describe('what savings write', () => {
   const ACTIONS: [string, Component, string, string, string?][] = [
     ['lets an account go', GoalPage, GOAL, `goal-release-${ACC_USD}`],
     ['deletes a goal', GoalPage, GOAL, 'goal-delete', 'goal-delete-confirm'],
-    ['drops a valuation', AssetPage, ASSET, `valuation-remove-${FIRST}`],
+    [
+      'drops a valuation',
+      AssetPage,
+      ASSET,
+      `valuation-remove-${FIRST}`,
+      'valuation-remove-confirm',
+    ],
     ['deletes an asset', AssetPage, ASSET, 'asset-delete', 'asset-delete-confirm'],
     ['closes a month', CloseMonthPage, '/close?step=result', 'close-submit'],
     ['retakes a month', CloseMonthPage, `${RETAKE}&step=result`, 'close-submit'],

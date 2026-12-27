@@ -135,7 +135,7 @@ describe('ExpensesSegment', () => {
     expect(text(w, 'expenses-planned')).toContain('110');
     expect(text(w, 'expenses-essential')).toContain('100');
     /* The row says what will be charged, and under it what the total counts of it. */
-    expect(text(w, `expense-row-${B}`)).toMatch(/120,00.*10,00.* в месяц/);
+    expect(text(w, `expense-row-${B}`)).toMatch(/120,00.*\$ 10,00 в месяц/);
     expect(text(w, `expense-row-${A}`)).toContain('Housing · обязательный');
     expect(w.get(`[data-testid="expense-row-${A}"]`).attributes('href')).toBe(
       `/plan/expenses/${A}/edit`,

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onlineManager } from '@tanstack/vue-query';
-import type { GoalDto } from '@magermoney/contracts';
+import type { AccountDto, GoalDto } from '@magermoney/contracts';
 import ru from '../src/locales/ru.json';
-import { json } from './fixtures/income-mount';
+import { acc, json } from './fixtures/income-mount';
 
 /** TASK-122: the modules' own forms inside the first run, and the way back to the question. */
 const device = vi.hoisted(() => ({
@@ -31,6 +31,7 @@ const FORMS = {
 let server: ReturnType<typeof fakeServer>;
 let running: Awaited<ReturnType<typeof openApp>>;
 let goals: GoalDto[];
+let accounts: AccountDto[];
 const goalOf = (name: string): GoalDto => ({
   id: ID,
   name,
@@ -67,10 +68,12 @@ async function goTo(path: string) {
 
 beforeEach(async () => {
   goals = [];
+  accounts = [];
   written = [];
   server = fakeServer();
   server.routes = (path, init) => {
     const method = init?.method ?? 'GET';
+    if (path === '/accounts' && accounts.length > 0) return json(accounts);
     if (!path.startsWith('/goals')) return undefined;
     if (method === 'GET') return path === '/goals' ? json(goals) : undefined;
     const body = JSON.parse(String(init!.body)) as Partial<GoalDto>;
@@ -123,6 +126,33 @@ describe('a form in the first run', () => {
     await there(`entry-${ID}`);
     expect(at(`entry-${ID}`)!.textContent).toContain('Отпуск');
     expect(server.actions()).toEqual(['check']);
+  });
+
+  it('makes a goal with the accounts just written down, and says which are still free', async () => {
+    const card = 'a2222222-2222-4222-8222-222222222222';
+    const free = acc('a3333333-3333-4333-8333-333333333333', 'EUR', { name: 'Наличные' });
+    accounts = [acc(card, 'EUR', { name: 'Карта' }), free] as AccountDto[];
+    await running.queryClient.invalidateQueries();
+    await goTo('/start/goal');
+    expect(at('goal-funding')!.textContent).toContain('Карта, Наличные');
+    await press('step-add');
+    await there('goal-accounts');
+    expect(at('quick-add')).toBeNull();
+    await type('goal-name', 'Отпуск');
+    await type('goal-target', '6000');
+    $('[data-testid="goal-accounts"] button')!.click();
+    await there(`goal-account-${card}`);
+    await press(`goal-account-${card}`);
+    await press('goal-accounts-done');
+    expect(at('goal-accounts')!.textContent).toContain('Карта');
+    accounts = [{ ...accounts[0]!, goalId: ID }, accounts[1]!];
+    await save();
+    await vi.waitFor(() => expect(here()).toBe('/start/goal'));
+    expect(written).toMatchObject([
+      { method: 'POST', path: '/goals', body: { name: 'Отпуск', accountIds: [card] } },
+    ]);
+    await there(`entry-${ID}`);
+    expect(at('goal-funding')!.textContent!.trim()).toBe('Свободные счета: Наличные');
   });
 
   it('does not open the record for a tap too many on the button that saved it', async () => {

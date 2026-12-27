@@ -8,7 +8,6 @@ import {
 import { COUNTRY_CODES } from '@magermoney/ui';
 import { ACCOUNT_KIND_KEYS } from '../src/modules/accounts/domain/labels';
 import { BUDGET_PALETTE } from '../src/modules/budgets/domain/palette';
-import { FORECAST_KEYS } from '../src/modules/goals/ui/forecast-labels';
 import { LOCALES } from '../src/modules/profile/domain/profile';
 import { LOCK_PROBLEMS } from '../src/modules/device-lock/application/use-lock-form';
 import { goneKey, KIND_KEYS } from '../src/modules/unsaved/ui/labels';
@@ -58,7 +57,6 @@ export const dynamicTranslationKeys = [
     values.map((value) => `${prefix}.${value}`),
   ),
   ...Object.values(ACCOUNT_KIND_KEYS),
-  ...Object.values(FORECAST_KEYS),
   ...Object.values(KIND_KEYS),
   ...Object.keys(KIND_KEYS).map((kind) => goneKey(kind as UnsavedKind)),
   ...NAV.map(({ label }) => label),

@@ -21,6 +21,7 @@ export * from './card-number.js';
 export * from './avatar.js';
 export * from './mark.js';
 export * from './goal.js';
+export * from './goal-outlook.js';
 export * from './asset.js';
 export * from './transfer.js';
 export * from './read-models.js';

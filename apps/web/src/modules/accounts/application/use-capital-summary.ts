@@ -26,6 +26,8 @@ export interface CapitalSummary {
   /** Null where no account is for spending: that is not a sum of nothing. */
   availableUntilPayday: Money | null;
   unconvertible: Account[];
+  /** Accounts nobody wrote a balance for: the total has nothing of them, and says so. */
+  unwritten: number;
   groups: GroupSummary[];
   archived: Account[];
 }
@@ -50,6 +52,7 @@ export function summarise(
     total: total.total,
     availableUntilPayday: accounts.some((a) => a.isSpending && !a.archived) ? payday.total : null,
     unconvertible: total.unconvertible,
+    unwritten: dtos.filter((d) => d.archivedAt === null && d.balance === null).length,
     groups,
     archived: accounts.filter((a) => a.archived),
   };

@@ -25,6 +25,7 @@ Personal multi-currency finance tracker. Read `CONTEXT.md` (vocabulary) before n
 - Use cases return `Result` (neverthrow); HTTP mapping lives in `apps/api/src/shared/errors`.
 - TDD: write the failing test first. Domain uses Vitest + fast-check.
 - Commits: use the `/git-commit` skill (Conventional Commits, English).
+- A delete outside the offline queue goes through `useDeletion` (`apps/web/src/shared/api/deletion.ts`), and its failure is worded by `deleteErrorKeyFor`: a 404 is a success, and «nothing was deleted» is said only when no request can have left.
 - Never log amounts, emails or tokens. Never commit real data or `.env*`.
 
 ## Skills to use
