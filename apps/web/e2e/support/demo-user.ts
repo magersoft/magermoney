@@ -304,11 +304,16 @@ function runDirectory(run: string): string {
 }
 
 function writeUserRecord(dir: string, id: string, pid?: number) {
-  writeFileSync(
-    join(dir, 'user.json'),
-    JSON.stringify({ id, stack: localUrl('E2E_SUPABASE_URL').href, pid }),
-    { flag: 'wx', mode: 0o600 },
-  );
+  const pending = join(dir, 'user.pending');
+  try {
+    writeFileSync(pending, JSON.stringify({ id, stack: localUrl('E2E_SUPABASE_URL').href, pid }), {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    renameSync(pending, join(dir, 'user.json'));
+  } finally {
+    rmSync(pending, { force: true });
+  }
 }
 
 function readUserRecord(dir: string): { id: string; stack: string; pid?: number } {
