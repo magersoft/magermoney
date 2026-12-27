@@ -1,13 +1,15 @@
-import { createApp } from 'vue';
+import { createApp, h, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { registerSW } from 'virtual:pwa-register';
 import { APP_UPDATE, createAppUpdate } from '@/app/app-update';
 import App from '@/app/App.vue';
+import StorageError from '@/app/StorageError.vue';
 import { i18n } from '@/app/i18n';
 import { registerOfflineWrites } from '@/app/offline-writes';
 import { bindPrivacy } from '@/app/privacy';
 import {
+  CacheUnavailable,
   cacheRestored,
   clientPersister,
   persister,
@@ -24,7 +26,10 @@ import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import '@/app/styles/index.css';
 
-const app = createApp(App).use(createPinia()).use(i18n);
+let root: Component = App;
+const app = createApp(() => h(root))
+  .use(createPinia())
+  .use(i18n);
 
 const update = createAppUpdate(queryClient, async () => {
   await persister.flush();
@@ -61,7 +66,12 @@ app.use(VueQueryPlugin, { queryClient, clientPersister });
  * whoever signs in — kept if it was theirs, emptied of a previous account's
  * otherwise — before their parked writes go out (ADR 0011).
  */
-const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored);
+const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored).catch(
+  (error: unknown) => {
+    if (!(error instanceof CacheUnavailable)) throw error;
+    root = StorageError;
+  },
+);
 
 /**
  * The guard goes on before the router is installed — installing it is what

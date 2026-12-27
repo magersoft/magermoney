@@ -202,6 +202,8 @@ export function persistOptions(
   return options;
 }
 
+export class CacheUnavailable extends Error {}
+
 let cacheRestoredResolve!: () => void;
 /**
  * Settles once the persisted cache has been read back, paused mutations
@@ -210,6 +212,10 @@ let cacheRestoredResolve!: () => void;
  */
 export const cacheRestored = new Promise<void>((resolve) => {
   cacheRestoredResolve = resolve;
+}).then(() => {
+  // Before the first claim nothing can have saved yet. A protected snapshot
+  // must not activate session replay or let forms promise an offline save.
+  if (!persister.shared.lastSaveSucceeded()) throw new CacheUnavailable('Device cache unavailable');
 });
 
 /**
@@ -218,13 +224,14 @@ export const cacheRestored = new Promise<void>((resolve) => {
  */
 export function clientPersister(client: QueryClient): [() => void, Promise<void>] {
   const [unsubscribe, restored] = persistQueryClient(persistOptions(client));
-  void restored.then(cacheRestoredResolve, () => {
-    // Hydration runs after restoreClient and may have populated only part
-    // of the live cache. Do not publish that partial state.
-    persister.shared.protectSnapshot();
-    cacheRestoredResolve();
-  });
-  return [unsubscribe, restored];
+  const ready = restored
+    .catch(() => {
+      // Hydration runs after restoreClient and may have populated only part
+      // of the live cache. Do not publish that partial state.
+      persister.shared.protectSnapshot();
+    })
+    .then(cacheRestoredResolve);
+  return [unsubscribe, ready];
 }
 
 /**

@@ -25,6 +25,7 @@
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
   },
+  "storageUnavailable": "Не удалось прочитать данные на устройстве. Без сети новые записи не сохраняются.",
   "update": {
     "available": "Доступна новая версия",
     "action": "Обновить",
