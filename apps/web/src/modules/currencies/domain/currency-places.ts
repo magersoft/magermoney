@@ -13,7 +13,8 @@ export interface CurrencyPlace {
  */
 const SCREENS: readonly (readonly [keyof CurrencyUsage, string])[] = [
   ['accounts', '/accounts'],
-  ['archivedAccounts', '/accounts'],
+  /* The archive is folded at the foot of the list, so the way there unfolds it. */
+  ['archivedAccounts', '/accounts?archive=open'],
   ['incomeSources', '/plan?tab=income'],
   ['inflows', '/plan?tab=income'],
   ['expenses', '/plan?tab=expenses'],

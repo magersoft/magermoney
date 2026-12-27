@@ -16,6 +16,10 @@ async function fill(userId: string) {
   const [source] = await sql<{ id: string }[]>`
     insert into income_sources (user_id, name, gross_amount, currency, pay_days, active_from)
     values (${userId}, 'Teaching', 100, 'EUR', '{10}', '2026-01-01') returning id`;
+  /* An ended source, expense or budget still holds its currency: the months it lived through read it. */
+  await sql`
+    insert into income_sources (user_id, name, gross_amount, currency, pay_days, active_from, active_to)
+    values (${userId}, 'Ended', 100, 'EUR', '{10}', '2025-01-01', '2025-06-30')`;
   await sql`
     insert into inflows (user_id, income_source_id, amount, currency, received_on)
     values (${userId}, ${source!.id}, 100, 'EUR', '2026-02-10')`;
@@ -25,8 +29,14 @@ async function fill(userId: string) {
     insert into expenses (user_id, category_id, name, amount, currency, period, active_from)
     values (${userId}, ${category!.id}, 'Flat', 100, 'EUR', 'monthly', '2026-01-01')`;
   await sql`
+    insert into expenses (user_id, category_id, name, amount, currency, period, active_from, active_to)
+    values (${userId}, ${category!.id}, 'Ended', 100, 'EUR', 'monthly', '2025-01-01', '2025-06-30')`;
+  await sql`
     insert into budgets (user_id, name, monthly_limit, currency, active_from)
     values (${userId}, 'Food', 100, 'EUR', '2026-01-01')`;
+  await sql`
+    insert into budgets (user_id, name, monthly_limit, currency, active_from, active_to)
+    values (${userId}, 'Ended', 100, 'EUR', '2025-01-01', '2025-06-30')`;
   await sql`
     insert into goals (user_id, name, target_amount, currency, archived_at) values
       (${userId}, 'Boat', 100, 'EUR', null),
@@ -54,10 +64,10 @@ describe('where a currency is used', () => {
     expect(await repo.usage(me, 'EUR')).toEqual({
       accounts: 2,
       archivedAccounts: 1,
-      incomeSources: 1,
+      incomeSources: 2,
       inflows: 1,
-      expenses: 1,
-      budgets: 1,
+      expenses: 2,
+      budgets: 2,
       goals: 1,
       assets: 1,
     });

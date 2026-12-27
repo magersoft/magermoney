@@ -264,7 +264,7 @@ describe('CurrenciesPage', () => {
     const places = w.findAll('[data-testid="currency-row-EUR"] [role="alert"] a');
     expect(places.map((a) => [a.text(), a.attributes('href')])).toEqual([
       ['Accounts: 2', '/accounts'],
-      ['Archived accounts: 1', '/accounts'],
+      ['Archived accounts: 1', '/accounts?archive=open'],
       ['Income sources: 1', '/plan?tab=income'],
       ['Inflows: 4', '/plan?tab=income'],
       ['Expenses: 3', '/plan?tab=expenses'],

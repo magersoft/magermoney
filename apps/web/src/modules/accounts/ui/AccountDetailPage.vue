@@ -376,6 +376,7 @@ async function del() {
         :heading="leads ? 'h1' : 'h2'"
         :scale="scale"
         :months="journalFailed || isLoading ? [] : year"
+        :loading="isLoading"
         :opening="period.opening"
         :change="period.net"
       >
