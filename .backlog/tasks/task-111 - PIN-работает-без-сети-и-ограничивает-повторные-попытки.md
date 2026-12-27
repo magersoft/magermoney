@@ -4,7 +4,7 @@ title: PIN работает без сети и ограничивает повт
 status: In Progress
 assignee: []
 created_date: '2026-12-27T12:28:18Z'
-updated_date: '2026-12-27T13:39:03Z'
+updated_date: '2026-12-27T13:58:10Z'
 labels:
   - phase-6
   - before-design
@@ -20,7 +20,6 @@ ordinal: 109000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-
 Нужен способ открыть PWA без провайдера ключей. Использовать согласованный контракт локального состояния и стандартные средства проверки.
 
 Спецификация §4.1–4.2. Можно до редизайна. Одна ветка task-111.
@@ -41,14 +40,12 @@ ordinal: 109000
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-
 Проверить контракт модуля device-lock через тесты установки, общей паузы и смены привязки. Прогнать офлайн в Chromium и WebKit, замерить проверку при замедлении CPU и записать решения в ADR 0024.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-
 ### Контракт для экранов и TASK-112/113
 
 Получить `privacy` через `usePrivacy()`. Загружать `await import('@/modules/device-lock')` только для настройки или проверки. Вызвать `createDeviceLock(privacy)`. Есть `enroll(pin, repeat)`, `unlock(pin)`, `change(current, next, repeat)`, `disable(current)`, `remaining()` (миллисекунды). Все возвращают Promise с Result. Ошибки — `invalid`, `mismatch`, `wrong`, `stale`, `unavailable` или `{ retryAfterMs }`. При отмене вызвать `privacy.cancel()`. Состояние экрана по-прежнему задаёт `privacy.covered`.
@@ -76,4 +73,18 @@ Chromium с `Emulation.setCPUThrottlingRate` 4, пять полных откры
 В `apps/web` прошли `node_modules/.bin/vitest run test/{device-lock,privacy,session-end,task-111-extra,unavailable-channel}.test.ts` (108/108, включая временную копию 25 тестов ревью). Регрессии остались в `device-lock.test.ts` и `privacy.test.ts`. Временный сценарий ревью Playwright с синтетической сессией в Chromium и WebKit проверил повреждение при возврате, смене, отключении и последнем чтении после верного PIN. Во всех четырёх случаях экран закрылся, после исправления записи и повтора потребовался свежий PIN.
 
 Из корня прошли `bun run --filter @magermoney/web test` (1 344/1 344 в 143 файлах), `bun run lint` и `bun run typecheck` (по 5/5), `bun run lint:boundaries-check` (2/2). Статус оставлен In Progress до повторного ревью.
+
+### Второе ревью · 3aa8c86
+
+Правки 16bf25a и 195ccac. До исправления падали две проверки r2-clock. После прошли все три. Из apps/web команда node_modules/.bin/vitest run test/{device-lock,privacy,session-end,unavailable-channel}.test.ts прошла 103/103. AC1 — supported() до ввода и crypto-unavailable, отсутствие PIN в консоли, ответах, сигналах и записи. AC2 — срок по Date.now(), местная защита по performance.now(), границы паузы и счётчика, стоимость из записи от 600 000 до 1 200 000. AC3 — проверка сессии, отмена внутри записи и итог повторного чтения. После интеграции main 1f61773 прошли bun run --filter @magermoney/web test (1491/1491), bun run lint и bun run typecheck (5/5), bun run lint:boundaries-check (2/2).
+
+Сценарий критика node r2-browser.mjs на порту 5200 прошёл в Chromium и WebKit. При имитации десятиминутного отставания после перезагрузки осталось 29 950 и 29 971 мс. Соседние вкладки не провели ни одной новой проверки за 30 попыток во время паузы. После обычной паузы верный PIN открыл экран. Chromium ×4 — 47–48 мс за PBKDF2, интервал между кадрами до 24 мс на этом Mac. Замедление рендерера не моделирует скорость Web Crypto на телефоне.
+
+Проверил отдельно без PIN с AuthClient, useSession и authGuard, подменив хранилище, сеть и время. В открытом приложении при невозможности обновить истёкший токен пользователь остался, на холодном старте маршрут ушёл на вход, хотя запись сессии на месте. Для полноценного доступа без сети после истечения токена нужна отдельная проверка владельца при запуске, возврате и выборе кэша с учётом выхода в других вкладках. Авторизацию не менял. Пределы описаны в ADR 0024. Требования по восстановлению и экранам добавлены в TASK-113, TASK-120 и TASK-121.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+PIN проверяется локально, смена и отключение атомарны. Исправлен обход паузы после сна и перезагрузки. Пройдены 1491 тест веба, lint, границы, типы и проверки в Chromium и WebKit. При переводе часов вперёд новая вкладка может пропустить паузу. Для открытия нужен подтверждённый сеанс и возможность записи на диск. Экраны и восстановление остаются отдельным задачам.
+<!-- SECTION:FINAL_SUMMARY:END -->
