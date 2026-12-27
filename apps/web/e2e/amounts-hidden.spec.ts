@@ -111,6 +111,7 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
     { path: '/accounts', holds: row },
     { path: '/', holds: page.getByTestId('capital-total'), relief: true },
     { path: `/accounts/${account.id}`, holds: page.getByTestId('account-card'), relief: true },
+    { path: `/accounts/${account.id}/edit`, holds: page.getByTestId('colorway-preview') },
     { path: `/results/${month}`, holds: page.getByTestId('month-change'), relief: true },
   ];
   await watch(page);

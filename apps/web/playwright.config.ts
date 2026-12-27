@@ -60,6 +60,7 @@ export default defineConfig({
               '**/pwa-webkit.spec.ts',
               '**/storage-startup.spec.ts',
               '**/amounts-hidden.spec.ts',
+              '**/entity-forms.spec.ts',
             ],
             use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
           },
