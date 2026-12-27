@@ -187,7 +187,7 @@ const dot = (code: string | null) => {
             <!-- The headline already says what there is now; a past month has to say it here. -->
             <p
               v-if="reading !== null && month.total"
-              class="text-lg leading-6 font-semibold"
+              class="h-6 text-lg leading-6 font-semibold"
               data-testid="history-total"
             >
               <AmountLockup
@@ -239,7 +239,7 @@ const dot = (code: string | null) => {
         </ReasonBars>
         <p
           v-else-if="month.change"
-          class="text-sm text-muted-foreground"
+          class="text-sm text-balance text-muted-foreground"
           data-testid="history-unsplit-why"
         >
           {{ t('dashboard.capital.unsplit') }}

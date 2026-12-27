@@ -157,7 +157,7 @@ const summary = computed(() => {
 const select = (id: string) => emit('update:activeId', props.activeId === id ? null : id);
 
 const ARROW =
-  'text-muted-foreground hover:bg-surface-sunken hover:text-ink grid size-11 shrink-0 place-items-center rounded-full ' +
+  'text-muted-foreground hover:bg-surface-sunken hover:text-ink grid size-[44px] shrink-0 place-items-center rounded-full ' +
   'duration-fast ease-out-quart transition-colors focus-visible:outline-ring outline-offset-2 focus-visible:outline-2 ' +
   'disabled:pointer-events-none disabled:opacity-40';
 </script>
@@ -168,9 +168,10 @@ const ARROW =
     :data-mode="props.mode"
     :data-empty="empty ? 'true' : 'false'"
     :data-over="over ? 'true' : 'false'"
-    :class="cn('flex w-full flex-col items-center gap-4', props.class)"
+    :class="cn('@container flex w-full flex-col items-center gap-4', props.class)"
   >
-    <div class="flex w-full items-center justify-center gap-1">
+    <!-- In enlarged text the ring takes the whole width and the arrows go under it. -->
+    <div class="flex w-full flex-wrap items-center justify-center gap-1 @[14rem]:flex-nowrap">
       <button
         v-if="props.prevLabel"
         type="button"
@@ -183,7 +184,9 @@ const ARROW =
         <ChevronLeftIcon aria-hidden="true" class="size-5" />
       </button>
 
-      <div class="relative aspect-square w-full max-w-56 min-w-0">
+      <div
+        class="@container relative order-first aspect-square w-full max-w-56 min-w-0 @[14rem]:order-none"
+      >
         <!--
           Rotated so the ring opens at twelve o'clock, where a period is read
           from. The dash pattern does the rest: one circle per slice, each
@@ -237,7 +240,7 @@ const ARROW =
         <!-- The period total sits in the gap of the ring, as on the reference. -->
         <div
           data-slot="donut-centre"
-          class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-8 text-center"
+          class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-[14cqw] text-center"
         >
           <AmountLockup
             :amount="props.amount"
@@ -245,12 +248,12 @@ const ARROW =
             :scale="props.scale"
             :locale="props.locale"
             :variant="props.variant"
-            class="text-lg"
+            class="text-[min(var(--text-lg),10cqw)]"
           />
           <span
             v-if="props.period"
             data-slot="donut-period"
-            class="text-muted-foreground truncate text-xs font-medium"
+            class="text-muted-foreground max-w-full truncate text-[min(var(--text-xs),9cqw)] font-medium"
             >{{ props.period }}</span
           >
         </div>

@@ -69,7 +69,7 @@ const linkAttrs = computed(() => {
     v-bind="linkAttrs"
     :class="
       cn(
-        'text-ink flex min-h-14 w-full flex-wrap items-center text-start gap-x-3 rounded-lg px-2 py-2',
+        'text-ink flex min-h-14 w-full items-center text-start gap-x-3 rounded-lg px-2 py-2',
         'duration-fast ease-out-quart transition-colors outline-offset-[-2px]',
         props.href && 'hover:bg-surface-sunken/60',
         'focus-visible:outline-ring focus-visible:outline-2 motion-reduce:transition-none',
@@ -86,45 +86,47 @@ const linkAttrs = computed(() => {
       <slot name="icon" />
     </span>
 
-    <span class="flex min-w-0 flex-[1_1_4rem] flex-col">
-      <span data-slot="transaction-row-title" class="truncate text-sm font-medium">{{
-        props.title
-      }}</span>
-      <span
-        v-if="props.category"
-        data-slot="transaction-row-category"
-        class="text-muted-foreground truncate text-xs"
-        >{{ props.category }}</span
-      >
-    </span>
-
     <!-- The title gives when the row is too narrow, and in enlarged text the amount goes under it; it is never cut. -->
-    <span
-      data-slot="transaction-row-amount"
-      class="ms-auto flex shrink-0 flex-col items-end gap-0.5"
-    >
-      <AmountLockup
-        :amount="props.amount"
-        :code="props.code"
-        :scale="props.scale"
-        :locale="props.locale"
-        :show-code="props.showCode"
-        :variant="props.variant"
-        class="text-[min(var(--text-sm),7vw)]"
-      />
+    <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+      <span class="flex min-w-0 flex-[1_1_4rem] flex-col">
+        <span data-slot="transaction-row-title" class="truncate text-sm font-medium">{{
+          props.title
+        }}</span>
+        <span
+          v-if="props.category"
+          data-slot="transaction-row-category"
+          class="text-muted-foreground truncate text-xs"
+          >{{ props.category }}</span
+        >
+      </span>
+
       <span
-        v-if="props.time"
-        data-slot="transaction-row-time"
-        class="text-muted-foreground text-xs tabular-nums"
-        >{{ props.time }}</span
+        data-slot="transaction-row-amount"
+        class="ms-auto flex max-w-full shrink-0 flex-col items-end gap-0.5"
       >
+        <AmountLockup
+          :amount="props.amount"
+          :code="props.code"
+          :scale="props.scale"
+          :locale="props.locale"
+          :show-code="props.showCode"
+          :variant="props.variant"
+          class="text-[min(var(--text-sm),7vw)]"
+        />
+        <span
+          v-if="props.time"
+          data-slot="transaction-row-time"
+          class="text-muted-foreground text-end text-xs tabular-nums"
+          >{{ props.time }}</span
+        >
+      </span>
     </span>
 
     <ChevronRightIcon
       v-if="props.href"
       data-slot="row-chevron"
       aria-hidden="true"
-      class="text-muted-foreground pointer-events-none size-5 shrink-0"
+      class="text-muted-foreground pointer-events-none size-[20px] shrink-0"
     />
   </Primitive>
 </template>

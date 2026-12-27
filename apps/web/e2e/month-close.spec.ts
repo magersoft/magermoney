@@ -29,20 +29,6 @@ const NOMINATIVE = [
   'ноябрь',
   'декабрь',
 ];
-const PREPOSITIONAL = [
-  'январе',
-  'феврале',
-  'марте',
-  'апреле',
-  'мае',
-  'июне',
-  'июле',
-  'августе',
-  'сентябре',
-  'октябре',
-  'ноябре',
-  'декабре',
-];
 
 /** The first day of the month `back` months before this one, as the server's UTC calendar has it. */
 function monthBack(back: number) {
@@ -102,6 +88,12 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
 
   await expect(page).toHaveURL(/\/close/);
   await page.getByTestId('close-next').click();
+  // A phone four times slower than this machine, and a person who reads before pressing:
+  // then the save of the old list is due just when the new one arrives (TASK-115).
+  const slow = await page.context().newCDPSession(page);
+  await slow.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await expect(page.getByTestId('close-submit')).toBeEnabled();
+  await page.waitForTimeout(3000);
   await page.getByTestId('close-submit').click();
 
   // The close lands on the month: $10 000 now against the sheet's $9 000.
@@ -109,11 +101,8 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
   await expect(page.getByTestId('month-saved')).toContainText('1 000,00');
 
   // Итоги lists it first, with nothing left to close.
-  // By the tabs, as a person goes: a reload in the same second can be served the list as
-  // the device last saved it, which it does once a second (`savePromptly`).
-  const nav = page.getByRole('navigation').last();
-  await nav.getByTestId('tab-goals').click();
-  await page.getByRole('tab', { name: 'Итоги' }).click();
+  // By a reload in the same second: the device must not answer with the list it had before.
+  await page.goto('/goals?tab=results');
   const newest = page.getByTestId('results-month').first();
   await expect(newest.getByTestId('results-month-name')).toHaveText(
     NOMINATIVE[last.index]!.replace(/^./, (c) => c.toUpperCase()),
@@ -121,9 +110,10 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
   await expect(newest).toContainText('1 000,00');
   await expect(page.getByTestId('results-close')).toHaveCount(0);
 
-  // Home's second tile is what the month put aside.
-  await nav.getByTestId('tab-home').click();
+  // Home's second tile is the month's change: the sheet kept no rates to tell savings from.
+  await page.goto('/');
+  await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const tile = page.getByTestId('dash-stat-saved');
-  await expect(tile).toContainText(`Отложено в ${PREPOSITIONAL[last.index]}`);
+  await expect(tile).toContainText(`Изменение за ${NOMINATIVE[last.index]}`);
   await expect(tile).toContainText('1 000,00');
 });

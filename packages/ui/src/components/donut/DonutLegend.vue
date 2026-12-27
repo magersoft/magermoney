@@ -49,7 +49,7 @@ const emit = defineEmits<{ select: [id: string] }>();
         :aria-pressed="props.activeId === arc.id ? 'true' : 'false'"
         :class="
           cn(
-            'inline-flex max-w-full min-h-9 items-center gap-2 rounded-full px-3 py-1.5',
+            'inline-flex max-w-full min-h-9 items-center gap-2 rounded-[22px] px-3 py-1.5',
             'bg-surface-sunken text-ink text-sm font-medium',
             'duration-fast ease-out-quart transition-opacity',
             'focus-visible:outline-ring outline-offset-2 focus-visible:outline-2',
@@ -71,14 +71,19 @@ const emit = defineEmits<{ select: [id: string] }>();
           class="bg-segment size-2.5 shrink-0 rounded-full"
         />
         <span v-if="arc.emoji" aria-hidden="true">{{ arc.emoji }}</span>
-        <AmountLockup
-          :amount="arc.amount"
-          :code="props.code"
-          :scale="props.scale"
-          :locale="props.locale"
-          class="shrink-0 text-sm"
-        />
-        <span class="text-muted-foreground min-w-0 truncate font-normal">{{ arc.label }}</span>
+        <!-- In enlarged text the name goes under the amount instead of off the chip. -->
+        <span class="flex min-w-0 flex-wrap items-baseline gap-x-2 text-start">
+          <AmountLockup
+            :amount="arc.amount"
+            :code="props.code"
+            :scale="props.scale"
+            :locale="props.locale"
+            class="shrink-0 text-sm"
+          />
+          <span class="text-muted-foreground min-w-0 max-w-full truncate font-normal">{{
+            arc.label
+          }}</span>
+        </span>
       </button>
     </li>
   </ul>

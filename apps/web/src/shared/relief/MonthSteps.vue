@@ -30,7 +30,7 @@ async function step(by: -1 | 1) {
   said.value = says;
 }
 const BUTTON =
-  'grid size-11 place-items-center rounded-full text-foreground outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-ring aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-muted-foreground/50 motion-reduce:transition-none';
+  'grid size-[44px] place-items-center rounded-full text-foreground outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-ring aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-muted-foreground/50 motion-reduce:transition-none';
 </script>
 
 <template>

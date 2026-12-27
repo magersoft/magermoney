@@ -215,7 +215,7 @@ export function groundRuns(
         ? slot.x - slot.half
         : (slots[i - 1]!.x + slots[i - 1]!.half + slot.x - slot.half) / 2;
     if (!known(i) && from !== null) {
-      if (edge > from) runs.push({ from, to: edge });
+      if (edge > from + 2) runs.push({ from, to: edge });
       from = null;
     } else if (known(i) && from === null) from = edge;
   });
