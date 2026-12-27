@@ -120,7 +120,7 @@ for (const viewport of [
     await closed(page);
     await unlock(page);
 
-    const field = page.getByTestId('form-bank');
+    const field = page.getByTestId('form-bank').locator('input');
     await field.fill('Written by hand');
     await field.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 7));
     await page.evaluate(() => scrollTo(0, 150));
