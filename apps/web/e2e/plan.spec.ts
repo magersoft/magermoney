@@ -10,11 +10,11 @@ async function fill(person: Person) {
   await person.api('POST', '/income-sources', {
     ...since,
     name: 'Plan salary',
-    grossAmount: '3000.00',
+    grossAmount: '23000.00',
     payDays: [10],
   });
   const expenses = [
-    ['Аренда квартиры', 'Жильё', 900, 1],
+    ['Аренда квартиры', 'Жильё', 10900, 1],
     ['Электричество', 'Жильё', 80, 14],
     ['Интернет', 'Связь', 32, 8],
     ['Спортзал', 'Здоровье', 35, 2],

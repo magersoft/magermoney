@@ -193,7 +193,7 @@ const STEP =
 
     <div
       v-else-if="model"
-      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-2 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
     >
       <!-- The answers. Beside the list they stay where they are while it scrolls. -->
       <div class="flex min-w-0 flex-col gap-4 lg:sticky lg:gap-5 lg:top-20">
@@ -286,10 +286,10 @@ const STEP =
       <div class="flex min-w-0 flex-col gap-5">
         <section
           v-if="schedule.days.length > 0 || (canFilter && !wide)"
-          class="flex flex-col gap-2"
+          class="flex flex-col lg:gap-2"
           :aria-labelledby="schedule.days.length > 0 ? 'expenses-list-title' : undefined"
         >
-          <div class="flex flex-wrap items-center gap-x-3 px-2 lg:min-h-11 lg:px-0">
+          <div class="flex flex-wrap items-center gap-x-3 px-2 min-h-11 lg:px-0">
             <h3
               v-if="schedule.days.length > 0"
               id="expenses-list-title"

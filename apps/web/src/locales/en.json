@@ -163,7 +163,7 @@
     },
     "remainder": {
       "left": "left after spending",
-      "caption": "Expenses and budgets {outgo} of the income {income}",
+      "caption": "Planned spending {outgo} of {income} income",
       "over": "The plan spends more than it earns",
       "noIncome": "Add an income source to see what is left",
       "failed": "Could not work out what is left",
