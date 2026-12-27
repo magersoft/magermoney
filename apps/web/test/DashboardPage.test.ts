@@ -5,6 +5,7 @@ import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { colourOf, contrast, formPlacements, paint, surfaces } from '@magermoney/ui/test/paint';
+import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -232,6 +233,7 @@ function mountPage(
   },
   failsOn?: string,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  locale: 'ru' | 'en' = 'ru',
 ) {
   resetDisplayCurrency();
   failing = failsOn;
@@ -278,8 +280,8 @@ function mountPage(
         [VueQueryPlugin, { queryClient }],
         createI18n({
           legacy: false,
-          locale: 'ru',
-          messages: { ru },
+          locale,
+          messages: { ru, en },
           pluralRules: { ru: ruPlural },
         }),
         router,
@@ -1244,14 +1246,17 @@ describe('DashboardPage', () => {
 
 describe('Home while amounts are hidden', () => {
   const EURO = '23232323-2323-4232-8232-232323232323';
+  const UNRATED = '24242424-2424-4242-8242-242424242424';
   /** Everything a glance could tell apart: the size, more or less, the reason, the order, the plan. */
-  const home = (usd: string, eur: string, then: string, net: string) => ({
+  const home = (usd: string, eur: string, then: string, net: string, rub = '0') => ({
     sources: [{ ...sourceDto, grossAmount: net, netMonthly: net }],
     inflows: [{ ...inflowDto, amount: net }, lastMonthInflowDto],
     expenses: [expenseDto],
     accounts: [
       { ...account, balance: usd },
       { ...account, id: EURO, name: 'Euro', currency: 'EUR', balance: eur },
+      /* No rate for these, so the money in them can only be named. */
+      { ...account, id: UNRATED, name: 'Roubles', currency: 'RUB', balance: rub },
     ],
     snapshots: [
       {
@@ -1267,6 +1272,11 @@ describe('Home while amounts are hidden', () => {
   });
   const richer = home('80123.45', '100', '700', '3000');
   const poorer = home('7', '4321.09', '98765.4', '500');
+  const others = {
+    'nothing anywhere': home('0', '0', '0', '0'),
+    'one currency run dry': home('80123.45', '0', '700', '3000', '5000'),
+    'more owed than held': home('-900', '-90', '700', '3000'),
+  };
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -1278,8 +1288,8 @@ describe('Home while amounts are hidden', () => {
     vi.unstubAllGlobals();
   });
 
-  async function read(data: ReturnType<typeof home>) {
-    const w = mountPage(data);
+  async function read(data: ReturnType<typeof home>, locale?: 'ru' | 'en') {
+    const w = mountPage(data, undefined, undefined, locale);
     await flushPromises();
     await w.get('[data-testid="history-currencies"]').trigger('click');
     const now = page(w);
@@ -1301,6 +1311,16 @@ describe('Home while amounts are hidden', () => {
     expect(b.now).toBe(a.now);
     expect(b.before).toBe(a.before);
   });
+
+  it.each(['ru', 'en'] as const)(
+    'tells no nought and no debt from the rest (%s)',
+    async (locale) => {
+      amountsSwitch(true);
+      const usual = await read(richer, locale);
+      for (const [what, data] of Object.entries(others))
+        expect(await read(data, locale), what).toEqual(usual);
+    },
+  );
 
   it('takes back what it had said aloud, the bars and the shares in the same render', async () => {
     const hidden = amountsSwitch(false);
