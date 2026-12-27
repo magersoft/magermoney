@@ -1,9 +1,10 @@
 ---
 id: TASK-134
 title: Показывать состояние сети и давность данных в оболочке
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T12:49:41Z'
+updated_date: '2026-12-27T21:28:28Z'
 labels:
   - redesign
   - после дизайна
@@ -20,7 +21,6 @@ ordinal: 132000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-
 Находки S-3. Различить доступный кэш и первое открытие без сети. Состояние сети не подменяет возраст курса.
 
 После дизайна. Внешняя зависимость — принятое направление design-direction и доступная в базе реализация затронутых образцов. Ветка task-134. После изоляции кэша TASK-115, до TASK-120 и TASK-127. С TASK-116 развести изменения AccountApp по времени. Сохранить результат TASK-131.
@@ -39,3 +39,14 @@ ordinal: 132000
 - [ ] #3 Отметка не перекрывает Unsaved notice и не меняет порядок очереди. При смене владельца и на публичном экране нет сведений старого владельца. TASK-120 дополнительно проверяет скрытие под замком.
 
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. shared/api/connection.ts: the state of the connection (online, offline, unreachable) and when each answer was received, taken from the query cache events, so an optimistic patch never counts as an answer.
+2. app/ConnectionMark.vue: one line in the empty padding under the bar, so nothing moves; a pause before it shows and before it goes; the state is announced once, the time is plain text.
+3. The app asks again by itself while the server is silent.
+4. Notices: one card at a time (unsaved, PIN, update); an account card rises only when no notice stands above it.
+5. StoredNote and refreshFailed say only what the mark does not.
+6. Unit tests first, e2e on the built PWA in Chromium and WebKit, direction.md, screenshots.
+<!-- SECTION:PLAN:END -->
