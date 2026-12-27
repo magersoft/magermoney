@@ -902,6 +902,7 @@
     "refreshing": "Обновляем"
   },
   "money": {
+    "checkAmount": "Проверьте сумму. Знаков после запятой должно быть не больше {scale}.",
     "noRate": "Нет курса {code} на {date}"
   },
   "currencySelect": {

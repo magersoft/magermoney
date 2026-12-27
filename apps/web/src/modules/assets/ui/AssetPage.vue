@@ -31,6 +31,7 @@ import {
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { useCurrencies } from '@/modules/currencies';
 import { useAssets } from '../application/use-assets';
 import { useArchiveAsset, useDeleteValuation } from '../application/use-asset-mutations';
 import { useValuations } from '../application/use-valuations';
@@ -45,8 +46,14 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
 const id = computed(() => String(route.params.id));
-const { assets, isLoading, isError, refetch } = useAssets();
+const { assets, dtos, isLoading, isError, refetch } = useAssets();
 const asset = computed(() => assets.value.find((a) => a.id === id.value));
+// Before the first valuation even the purchase price may be absent.
+const currencies = useCurrencies();
+const scale = computed(() => {
+  const code = dtos.value.find((a) => a.id === id.value)?.currency;
+  return currencies.value.find((c) => c.code === code)?.scale ?? 2;
+});
 const journal = useValuations(id);
 const { remove } = useDeleteValuation(id.value);
 const { archive, isPending: deleting } = useArchiveAsset();
@@ -237,7 +244,7 @@ async function dropValuation(valuationId: string) {
         </AlertDialogContent>
       </AlertDialog>
 
-      <ValuationSheet v-model:open="valuing" :asset-id="asset.id" />
+      <ValuationSheet v-model:open="valuing" :asset-id="asset.id" :scale="scale" />
     </template>
   </section>
 </template>

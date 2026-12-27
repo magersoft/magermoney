@@ -19,7 +19,7 @@ import {
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
-import { AppCurrencySelect } from '@/modules/currencies';
+import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import type { MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
@@ -51,6 +51,9 @@ const form = reactive({
   acquiredOn: '',
   purchasePrice: '',
 });
+const currencies = useCurrencies();
+const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
+const draftInvalid = ref(false);
 const submitted = ref(false);
 
 watch(
@@ -75,8 +78,7 @@ usePageTitle(() => (editingId.value ? t('assets.form.editTitle') : t('assets.for
 
 async function submit() {
   submitted.value = true;
-  if (form.name.trim() === '' || isPending.value) return;
-  const price = form.purchasePrice.replace(',', '.');
+  if (nameInvalid.value || draftInvalid.value || isPending.value) return;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
@@ -84,7 +86,7 @@ async function submit() {
     currency: form.currency,
     countsInTotal: form.countsInTotal,
     acquiredOn: form.acquiredOn === '' ? null : form.acquiredOn,
-    purchasePrice: price === '' ? null : price,
+    purchasePrice: form.purchasePrice || null,
   };
   try {
     const saved = editingId.value ? await update(editingId.value, input) : await create(input);
@@ -160,12 +162,16 @@ async function submit() {
         <span class="text-sm font-medium">{{ t('assets.form.price') }}</span>
         <MoneyInput
           v-model="form.purchasePrice"
-          :scale="2"
+          :scale="scale"
           :locale="uiLocale"
           data-testid="asset-price"
           class="min-h-11"
+          @invalid-change="draftInvalid = $event"
         />
-        <span class="text-muted-foreground text-xs">{{ t('assets.form.priceHint') }}</span>
+        <span v-if="draftInvalid" class="text-destructive text-xs">{{
+          t('money.checkAmount', { scale })
+        }}</span>
+        <span v-else class="text-muted-foreground text-xs">{{ t('assets.form.priceHint') }}</span>
       </label>
 
       <div class="flex gap-3 pt-2">

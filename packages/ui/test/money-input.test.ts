@@ -53,6 +53,24 @@ describe('MoneyInput', () => {
     expect(input.element.value).toBe('0.00000001');
     expect(w.emitted('update:modelValue')).toEqual([['0.00000001']]);
   });
+  it('rechecks the typed draft on a currency switch without requiring another keystroke', async () => {
+    const w = mount(MoneyInput, { props: { modelValue: '', scale: 2, locale: 'ru' } });
+    const input = w.get('input');
+    await input.setValue('0,00000001');
+    expect(w.emitted('invalid-change')?.at(-1)).toEqual([true]);
+    await w.setProps({ scale: 8 });
+    expect(w.emitted('invalid-change')?.at(-1)).toEqual([false]);
+    expect(w.emitted('update:modelValue')).toEqual([['0.00000001']]);
+    expect(input.element.value).toBe('0,00000001');
+  });
+  it('rechecks the exact stored value, never the English grouping commas', async () => {
+    const w = mount(MoneyInput, { props: { modelValue: '1234.567', scale: 8, locale: 'en' } });
+    await w.setProps({ scale: 2 });
+    expect(w.get('input').attributes('aria-invalid')).toBe('true');
+    await w.setProps({ scale: 3 });
+    expect(w.get('input').attributes('aria-invalid')).toBeUndefined();
+    expect(w.emitted('update:modelValue')).toBeUndefined();
+  });
   it('uses the decimal keyboard', () => {
     const w = mount(MoneyInput, { props: { modelValue: '', scale: 2, locale: 'en' } });
     expect(w.get('input').attributes('inputmode')).toBe('decimal');

@@ -902,6 +902,7 @@
     "refreshing": "Refreshing"
   },
   "money": {
+    "checkAmount": "Check the amount. Use at most {scale} decimal places.",
     "noRate": "No rate for {code} on {date}"
   },
   "currencySelect": {
