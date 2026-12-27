@@ -1183,6 +1183,67 @@ describe('TanStack restoration cannot erase the device queue', () => {
     source.close();
   }
 
+  it.each(['lock list', 'claim read', 'commit'])(
+    'retires the client even if the %s never answers, and ignores a late answer',
+    async (step) => {
+      await leaveBoth();
+      const tab = new ThisTab(
+        locks.forTab('starting'),
+        { isShown: () => true, subscribe: () => () => {} },
+        channel.forTab('starting'),
+      );
+      const device = createPersister(tab);
+      const client = new QueryClient();
+      const options = persistOptions(client, device);
+      const remove = vi.spyOn(options.persister, 'removeClient');
+      const late = Promise.withResolvers<void>();
+      const transact = idb.transaction;
+      let calls = 0;
+      vi.spyOn(idb, 'transaction').mockImplementation(async (run) => {
+        if (++calls !== 2) return transact(run);
+        if (step === 'claim read') await late.promise;
+        const result = await transact(run);
+        if (step === 'commit') await late.promise;
+        return result;
+      });
+      if (step === 'lock list')
+        vi.spyOn(tab, 'around').mockImplementationOnce(async () => {
+          await late.promise;
+          return { open: new Set(), shown: new Set() };
+        });
+      const [stop, ready] = persistQueryClient(options);
+      const done = vi.fn();
+      void ready.then(done);
+      try {
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(done).toHaveBeenCalledOnce();
+        expect(remove).not.toHaveBeenCalled();
+        expect(device.shared.lastSaveSucceeded()).toBe(false);
+        expect(storedWrites()).toHaveLength(1);
+        tab.close();
+        const peer = await openTab('peer');
+        await goOnline();
+        expect(sent.map((request) => request.tab)).toEqual(['peer']);
+        expect(unsavedWrites(peer.qc)).toHaveLength(1);
+        const before = idb.data.get(STORAGE_KEY);
+        late.resolve();
+        await settle();
+        claimCache(client, OWNER);
+        await device.flush();
+        expect(device.shared.lastSaveSucceeded()).toBe(false);
+        expect(parkedIn(client)).toHaveLength(0);
+        expect(idb.data.get(STORAGE_KEY) === before).toBe(true);
+        expect(sent).toHaveLength(1);
+      } finally {
+        late.resolve();
+        stop();
+        tab.close();
+        vi.restoreAllMocks();
+        client.clear();
+      }
+    },
+  );
+
   it.each([
     'read without locks',
     'lock list',
@@ -1258,3 +1319,82 @@ describe('TanStack restoration cannot erase the device queue', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+it('does not save an empty cache when hidden before the restore and claim', async () => {
+  const hidden = new Set<() => void>();
+  const tab = new ThisTab(
+    locks.forTab('starting'),
+    {
+      isShown: () => false,
+      subscribe: (listener) => {
+        hidden.add(listener);
+        return () => hidden.delete(listener);
+      },
+    },
+    channel.forTab('starting'),
+  );
+  const client = new QueryClient();
+  const device = createPersister(tab);
+  const stop = sendInTurns(client, device, tab, () => OWNER);
+  try {
+    for (const listener of hidden) listener();
+    await settle();
+    expect(idb.data.has(STORAGE_KEY)).toBe(false);
+  } finally {
+    stop();
+    tab.close();
+    locks.close('starting');
+  }
+});
+
+it.each(['none', 'visible', 'online', 'still stuck'])(
+  'releases the queue lock and honours a signal during a stalled lookup (%s)',
+  async (signal) => {
+    const a = await openTab('a');
+    void write(a.qc, RECORD_BALANCE_KEY, balance('2', RECEIPT_KEY));
+    await settle();
+    const late = Promise.withResolvers<Awaited<ReturnType<ThisTab['around']>>>();
+    const around = vi.spyOn(ThisTab.prototype, 'around').mockReturnValueOnce(late.promise);
+    const holdingQueue = async () =>
+      (await locks.forTab('observer').query()).held?.some((lock) =>
+        lock.name?.startsWith('magermoney:queue:'),
+      );
+    try {
+      await goOnline();
+      expect(await holdingQueue()).toBe(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      if (signal === 'still stuck') around.mockReturnValueOnce(late.promise);
+      if (signal === 'online') {
+        network.online = false;
+        onlineManager.setOnline(false);
+        await settle();
+        await goOnline();
+      } else if (signal !== 'none') {
+        a.hide();
+        await settle();
+        a.show();
+        await settle();
+      }
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await holdingQueue()).toBe(false);
+      expect(around).toHaveBeenCalledTimes(signal === 'none' ? 1 : 2);
+      if (signal === 'online' || signal === 'visible') {
+        expect(sent.map((request) => request.tab)).toEqual(['a']);
+        expect(storedWrites()).toHaveLength(0);
+      } else {
+        expect(sent).toHaveLength(0);
+        a.hide();
+        await settle();
+        const peer = await openTab('peer');
+        await settle();
+        expect(sent.map((request) => request.tab)).toEqual(['peer']);
+        peer.close();
+      }
+      late.resolve({ open: new Set(), shown: new Set() });
+      await settle();
+      expect(sent).toHaveLength(1);
+    } finally {
+      around.mockRestore();
+    }
+  },
+);

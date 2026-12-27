@@ -30,6 +30,56 @@ export interface TabsAround {
   shown: ReadonlySet<string>;
 }
 
+export interface QueueWatchdog {
+  progress(): void;
+  /** An open, read or abortable claim can be retried before the hard stop. */
+  onStall?: () => void;
+}
+
+/** Give events queued behind the timer one short window per step.
+ * Only progress can grant another window. */
+export async function withinQueueDeadline<T>(
+  work: (watch: QueueWatchdog) => Promise<T>,
+): Promise<T> {
+  const limit = 5000;
+  const retryAfter = 2000;
+  let expire!: () => void;
+  const deadline = new Promise<never>((_, reject) => {
+    expire = () => reject(new Error('Queue unavailable'));
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const arm = (ms: number, grace: boolean) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (grace) {
+        arm(500, false);
+        return;
+      }
+      if (watch.onStall) {
+        // If abort is no longer possible, the claim may still report its
+        // actual outcome during the rest of this interval.
+        const stall = watch.onStall;
+        delete watch.onStall;
+        arm(limit - retryAfter, false);
+        stall();
+      } else expire();
+    }, ms);
+  };
+  const watch: QueueWatchdog = {
+    progress() {
+      if (!stopped) arm(watch.onStall ? retryAfter : limit, true);
+    },
+  };
+  watch.progress();
+  try {
+    return await Promise.race([work(watch), deadline]);
+  } finally {
+    stopped = true;
+    clearTimeout(timer);
+  }
+}
+
 /** Held for as long as a tab is open; the browser lets go of it when the tab goes, however it goes. */
 const OPEN = 'magermoney:tab:';
 /** Held for as long as the person can see the tab. */

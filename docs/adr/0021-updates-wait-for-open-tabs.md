@@ -108,10 +108,52 @@ writes and cards (ADR 0011). For old or incompatible answers, `acrossReleases`
 keeps the queue and its bookkeeping and drops the answers and rollback
 snapshots (ADRs 0009 and 0013).
 
-If both reads fail, conversion fails or hydration throws, protect the disk
-from the empty or incomplete client. This window cannot persist new offline
-changes or apply an update until a successful restore or explicit sign-out.
-A stalled storage request and how to notify the person are tracked in TASK-142.
+At startup each read or claim opens its own connection to the original
+`keyval-store` database. A shared pending open would strand the retry too.
+A late connection closes without starting a transaction. The claim still
+reads and writes in one transaction. Ordinary saves and sign-out have no
+new deadline.
+
+One watchdog measures inactivity from the first Web Locks query. Listing
+tabs, opening a connection, reading the snapshot (including the read inside
+the claim) and confirming the claim each restart it. A healthy sequence
+can take more than five seconds. There are finitely many steps and at most
+one fallback read. Network, visibility and peer signals cannot extend startup.
+
+The first timer firing always leaves a single 500 ms window for pending
+events. The timer can run before a ready response even after a short pause.
+We do not infer sleep from the wall clock. Only progress grants another window.
+
+- For an IndexedDB open or read, the timer first fires after two seconds.
+  If the window closes without an answer, retry as for a read error. During
+  a claim, retry the read only if abort succeeds. If commit has already
+  started, wait the remaining three seconds without an extra window.
+  Silence leaves the outcome unknown.
+- For the list of tabs the timer first fires after five seconds. If its
+  window closes without an answer, or a commit remains unconfirmed at the
+  final deadline, retire the client. A late result cannot start a claim,
+  publish a snapshot, replay a write or open a form.
+
+During normal replay the watchdog bounds only the tab lookup inside a queue
+turn. An unanswered lookup releases the queue lock without assuming any
+holder closed. Signals received during that turn coalesce into one check
+after unlock. A timeout alone never schedules another turn.
+
+At the limit, after two failed reads, or if conversion or hydration fails,
+protect the disk from the empty or incomplete client. TanStack never sees
+the timeout. Keep the session gate closed, stop taking turns and release
+this window's locks. A peer can then recover from the committed snapshot.
+Retry reloads this window with a fresh client and reads that same source of
+truth. No form has mounted yet, so the reload loses no input.
+
+Explain in the last interface language that this failure leaves entries
+already on the server intact and that new entries cannot be saved offline.
+Warn against uninstalling the app or clearing its data. Either could destroy
+the only copy of a pending write. Suggest closing other app windows, retrying
+and then restarting the phone or browser. We keep the recovery screen even when the
+network works. A separate online viewer for this rare failure would need
+its own privacy checks, fresh reads and write restrictions, increasing the
+risk of disclosing stale data or bypassing the offline queue.
 
 On a queue check, a window retires obsolete actions for versions it previously
 committed or restored. Returning to the window triggers the same check even

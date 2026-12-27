@@ -1,13 +1,15 @@
-import { createApp } from 'vue';
+import { createApp, h, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { registerSW } from 'virtual:pwa-register';
 import { APP_UPDATE, createAppUpdate } from '@/app/app-update';
 import App from '@/app/App.vue';
+import StorageError from '@/app/StorageError.vue';
 import { i18n } from '@/app/i18n';
 import { registerOfflineWrites } from '@/app/offline-writes';
 import { bindPrivacy } from '@/app/privacy';
 import {
+  CacheUnavailable,
   cacheRestored,
   clientPersister,
   persister,
@@ -25,7 +27,10 @@ import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import '@/app/styles/index.css';
 
-const app = createApp(App).use(createPinia()).use(i18n);
+let root: Component = App;
+const app = createApp(() => h(root))
+  .use(createPinia())
+  .use(i18n);
 
 const update = createAppUpdate(queryClient, async () => {
   await persister.flush();
@@ -41,10 +46,12 @@ registerSW({
 });
 
 const auth = useSessionStore();
-const session = useSession(async () => {
-  await cacheRestored;
-  return queryClient.getQueryData<string>(CACHE_OWNER_KEY);
-});
+const session = useSession(() =>
+  cacheRestored.then(
+    () => queryClient.getQueryData<string>(CACHE_OWNER_KEY),
+    () => undefined,
+  ),
+);
 const privacy = bindPrivacy(session);
 app.provide(PRIVACY_KEY, privacy);
 app.onUnmount(privacy.dispose);
@@ -62,7 +69,7 @@ app.provide(OWNER_KEY, ownerId);
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
 // The tabs on the device take turns at the queue; the first turn waits for the claim.
-sendInTurns(queryClient, persister, thisTab, sendingOwner);
+const stopTurns = sendInTurns(queryClient, persister, thisTab, sendingOwner);
 app.use(VueQueryPlugin, { queryClient, clientPersister });
 /**
  * The writes wait while nobody is signed in, and the cache is claimed for
@@ -80,6 +87,22 @@ const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored
  * for the restored cache to be claimed: a screen mounted before that could
  * show the answers a lapsed session of another account left behind.
  */
-void Promise.all([startRouting(app, router, session, privacy.locked), cacheClaimed]).finally(() => {
-  app.mount('#app');
-});
+// Start the provider in parallel. Until storage is readable, a missing
+// owner must not redirect the original URL to sign-in, even on a late reply.
+void session.whenReady();
+const routing = cacheRestored.then(() =>
+  startRouting(app, router, session, privacy.locked).catch((error: unknown) => {
+    console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
+  }),
+);
+void Promise.all([routing, cacheClaimed])
+  .catch((error: unknown) => {
+    if (!(error instanceof CacheUnavailable)) throw error;
+    // Do not wait for the router or the interrupted transaction to finish.
+    stopTurns();
+    thisTab?.close();
+    root = StorageError;
+  })
+  .finally(() => {
+    app.mount('#app');
+  });
