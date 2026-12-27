@@ -139,6 +139,7 @@ async function open([path, list, screen, row]: (typeof FORMS)[number], at = path
         provide: {
           [PRIVACY_KEY as symbol]: {
             masked,
+            closed: ref(false),
             saved: computed(() => true),
             tabOnly: computed(() => false),
             enabled: ref(false),

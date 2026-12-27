@@ -54,6 +54,7 @@ async function open(locale: 'ru' | 'en' = 'ru', amount = '7') {
             tabOnly: computed(() => false),
             enabled: ref(false),
             covered: ref(false),
+            closed: ref(false),
             revealHere: () => (masked.value = false),
           },
         },

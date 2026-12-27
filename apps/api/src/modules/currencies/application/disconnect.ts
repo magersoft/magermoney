@@ -4,32 +4,32 @@ import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError } from '../../../shared/errors/http.js';
 
-/**
- * What the refusal says. The plural names are the screens a person would go to,
- * not table names: "2 accounts" sends them somewhere, "in use" does not.
- */
-const PLACES: [keyof CurrencyUsage, string][] = [
-  ['accounts', 'accounts'],
-  ['budgets', 'budgets'],
-  ['expenses', 'expenses'],
-  ['incomeSources', 'income sources'],
-  ['inflows', 'inflows'],
-];
-
-const describe = (usage: CurrencyUsage): string => {
-  const parts = PLACES.flatMap(([key, label]) => {
-    const n = usage[key] as number;
-    return n > 0 ? [`${n} ${label}`] : [];
-  });
-  return parts.join(', ');
+/** The refusal for the log. The screen writes its own words from the counts beside it. */
+const PLACES: Record<keyof CurrencyUsage, string> = {
+  accounts: 'accounts',
+  archivedAccounts: 'archived accounts',
+  incomeSources: 'income sources',
+  inflows: 'inflows',
+  expenses: 'expenses',
+  budgets: 'budgets',
+  goals: 'goals',
+  assets: 'assets',
 };
+
+const describe = (usage: CurrencyUsage): string =>
+  (Object.keys(PLACES) as (keyof CurrencyUsage)[])
+    .filter((place) => usage[place] > 0)
+    .map((place) => `${usage[place]} ${PLACES[place]}`)
+    .join(', ');
 
 /**
  * Disconnects a currency, unless a record still refers to it.
  *
- * The guard is a use case rather than a foreign key because the answer is a
- * sentence the screen shows: the person needs to know it is two accounts and a
- * budget before they can do anything about it.
+ * The guard is a use case rather than a foreign key because the answer is read
+ * by a person: they need to know it is two accounts and a budget before they
+ * can do anything about it. Goals and assets are in it for the same reason as
+ * accounts: rates arrive only for connected currencies, so without the currency
+ * a goal has no progress and an asset has no place in the total (ADR 0006).
  *
  * The display switch is deliberately not part of that guard. An account is
  * evidence that the currency holds money; a place in the switch is only a
@@ -54,7 +54,9 @@ export const disconnectCurrency =
       const usage = await repos.userCurrencies.usage(userId, code);
       const where = describe(usage);
       if (where)
-        return err(new ConflictError('CURRENCY_IN_USE', `${code} is still used by ${where}`));
+        return err(
+          new ConflictError('CURRENCY_IN_USE', `${code} is still used by ${where}`, { usage }),
+        );
 
       const profile = await repos.profiles.findById(userId);
       if (profile && profile.reportingCurrencies.includes(code)) {

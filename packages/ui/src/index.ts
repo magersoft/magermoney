@@ -26,6 +26,9 @@ for (const collection of Object.values(subset)) {
 
 export { cn } from './lib/utils';
 
+/* For the composition root: where sheets, menus and dialogs are drawn. */
+export { ConfigProvider } from 'reka-ui';
+
 export * from './components/ui/button';
 export * from './components/ui/input';
 export * from './components/ui/select';

@@ -242,6 +242,31 @@ describe('the accounts in a wide window', () => {
     );
   });
 
+  it.each([WIDE, PHONE])(
+    'show the archive at once to a link that asks for it, at %i px',
+    async (width) => {
+      const seen = vi.spyOn(Element.prototype, 'scrollIntoView');
+      await open('/accounts?archive=open', width);
+      expect(rows()).toContain(OLD);
+      /* Beside an account the list scrolls by itself, and the page stays (`accounts-panes.spec.ts`). */
+      const scrolled = width === PHONE ? ['archived-accounts'] : [];
+      expect(seen.mock.contexts.map((el) => (el as Element).id)).toEqual(scrolled);
+      /* Folded again by hand, it stays folded. */
+      await body().get('[aria-controls="archived-accounts"]').trigger('click');
+      expect(rows()).not.toContain(OLD);
+      expect(seen).toHaveBeenCalledTimes(scrolled.length);
+      seen.mockRestore();
+    },
+  );
+
+  it('leave the archive folded, and the page where it is, for any other link', async () => {
+    const seen = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await open('/accounts', PHONE);
+    expect(rows()).not.toContain(OLD);
+    expect(seen).not.toHaveBeenCalled();
+    seen.mockRestore();
+  });
+
   it('put nothing on the page twice: a heading, an action, a scene', async () => {
     for (const [at, title] of [
       ['/accounts', ru.accounts.title],

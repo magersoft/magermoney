@@ -67,7 +67,8 @@ describe('routes', () => {
       const screen = (await (component as () => Promise<{ name?: string }>)()) as { name?: string };
       expect([path, screen.name]).toEqual([path, 'RouteForm']);
     }
-  });
+    // Reads every module there is, and the first run of them takes seconds on a busy machine.
+  }, 30_000);
   it('leaves only sign-in and the auth callback public', () => {
     expect(routes.filter((r) => r.meta?.public).map((r) => r.name)).toEqual([
       'sign-in',

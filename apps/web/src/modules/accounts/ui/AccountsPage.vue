@@ -459,7 +459,7 @@ async function refreshAccounts() {
         <ul
           v-if="showArchived"
           id="archived-accounts"
-          class="bg-surface shadow-card mt-2 rounded-xl p-1"
+          class="bg-surface shadow-card mt-2 scroll-mt-32 rounded-xl p-1"
         >
           <li v-for="row in archived" :key="row.id" class="grayscale">
             <AccountRow :row="row" :needs-code="needsCode" :open="row.id === openId" />

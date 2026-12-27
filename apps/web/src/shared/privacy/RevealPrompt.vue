@@ -8,7 +8,7 @@
  * A yes shows amounts here and changes no setting. It does not repeat what the
  * person pressed: they look at the numbers first (`revealFirst`).
  */
-import { onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import {
@@ -39,6 +39,15 @@ let answered: (() => void) | undefined;
 const { remember, goBack } = useAskedFrom();
 
 /*
+ * Behind the closed screen nothing of this is in the document (ADR 0024). A mask put
+ * on and off there would only replace the field the person was typing in, and lose
+ * their place, so the last look waits, and the true one is back before it is drawn.
+ */
+const masked = computed<boolean>((before) =>
+  privacy.closed.value ? (before ?? true) : privacy.masked.value,
+);
+
+/*
  * A held Enter repeats itself, and a button takes every repeat for a press. The
  * question takes the focus and gives it back within one such press, so the
  * repeats would answer it, or press the button that asked and save what nobody
@@ -65,7 +74,7 @@ onScopeDispose(() => stopHeld());
 
 onScopeDispose(
   bindAmountPrivacy({
-    hidden: () => privacy.masked.value,
+    hidden: () => masked.value,
     label: () => t('privacy.hiddenAmount'),
     reveal: () => t('privacy.show'),
     ask(then) {

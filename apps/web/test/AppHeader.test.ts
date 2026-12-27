@@ -10,7 +10,12 @@ import {
   type RouterHistory,
 } from 'vue-router';
 import AppShell from '../src/shared/layout/AppShell.vue';
-import { usePageAction, usePageTitle, type PageAction } from '../src/shared/layout/page-bar';
+import {
+  usePageAction,
+  usePageTitle,
+  useRecordTitle,
+  type PageAction,
+} from '../src/shared/layout/page-bar';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 
@@ -313,6 +318,42 @@ describe('the top bar', () => {
     const { shell } = await mountShell('/accounts/abc', { default: titling('A long name') });
     const classes = shell.get('[data-testid="page-title"]').classes().join(' ');
     expect(classes).not.toMatch(/truncate|line-clamp|text-ellipsis|overflow-hidden/);
+  });
+
+  /*
+   * A bar that follows the page costs its height on every line of it. Where the
+   * text is large the name leaves the buttons for a line under the bar, and that
+   * line goes away with the page. Which of the two is seen is the stylesheet's
+   * answer (`e2e/top-bar.spec.ts`).
+   */
+  it('keeps the line under the buttons out of what stays on the screen', async () => {
+    const { shell } = await mountShell('/accounts/abc', { default: titling('A long name') });
+    const under = shell.get('[data-testid="page-title-under"]');
+    expect(under.text()).toBe('A long name');
+    expect(under.element.closest('header')).toBeNull();
+    expect(under.element.closest('.sticky')).toBeNull();
+    expect(under.element.closest('main')).toBeNull();
+  });
+
+  /* The bar's height is one for every record, so nothing under it moves when the name arrives. */
+  it('holds the place of a name with a word, and leaves a long name to the screen', async () => {
+    const Record = defineComponent({
+      props: { name: { type: String, default: null } },
+      setup(props) {
+        useRecordTitle(
+          () => props.name,
+          () => 'Account',
+        );
+        return () => h('p', 'record');
+      },
+    });
+    const title = async (name?: string) => {
+      const { shell } = await mountShell('/accounts/abc', { default: () => h(Record, { name }) });
+      return shell.get('[data-testid="page-title"]').text();
+    };
+    expect(await title()).toBe('Account');
+    expect(await title('Everyday')).toBe('Everyday');
+    expect(await title('Everyday account in euros')).toBe('Account');
   });
 
   /* A screen that declares no glyph keeps its word at every width. */

@@ -219,3 +219,43 @@ test('keeps the choice, the order and the main currency, and never drops one by 
     defaultCurrency: 'BAM',
   });
 });
+
+/* An archived account is not on «Счета» at first sight, and a deleted goal is nowhere at all. */
+test('says exactly where a currency is still used, and lets it go once nothing holds it', async ({
+  page,
+  person,
+}) => {
+  await person.api('GET', '/me');
+  await person.api('POST', '/me/currencies', { code: 'EUR' });
+  const account = await person.createAccount('PWA test account');
+  await person.api('POST', `/accounts/${account.id}/archive`);
+  const goal = (await (
+    await person.api('POST', '/goals', { name: 'Лодка', currency: 'EUR', targetAmount: '6000' })
+  ).json()) as { id: string };
+
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/settings/currencies');
+  const remove = async (code: string) => {
+    await page.getByTestId(`currency-more-${code}`).click();
+    await page.getByRole('menuitem', { name: 'Убрать из списка' }).click();
+  };
+
+  await remove('USD');
+  await expect(page.getByTestId('switch-row-USD').getByRole('link')).toHaveText([
+    'Счета в архиве: 1',
+  ]);
+  await remove('EUR');
+  const held = page.getByTestId(/^(switch|currency)-row-EUR$/).getByRole('link');
+  await expect(held).toHaveText(['Цели: 1']);
+  await held.click();
+  await expect(page).toHaveURL(/\/goals\?tab=goals$/);
+  await expect(page.getByText('Лодка').first()).toBeVisible();
+
+  // What the app calls deleting a goal: the row stays in the database, the currency is free.
+  await person.api('PATCH', `/goals/${goal.id}`, { archivedAt: new Date().toISOString() });
+  await page.goto('/settings/currencies');
+  await remove('EUR');
+  await expect(page.getByTestId('currency-more-EUR')).toHaveCount(0);
+});

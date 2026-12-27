@@ -19,7 +19,8 @@
  * Where the bar is narrow for its text something has to give, and nothing is
  * ever cut or laid over something else. The action gives first: its word goes
  * and the glyph the screen declared stands in its place, under the same name.
- * Then the title takes a line of its own. Both steps are measured in `rem`
+ * Then the title takes a line of its own, under the bar: that line goes away
+ * with the page, and only the buttons stay. Both steps are measured in `rem`
  * against the bar, so a small phone and a large text ask the same question.
  *
  * The left corner belongs to the way back whenever there is one. Where there
@@ -53,8 +54,8 @@ const bare = computed(() => wayBack.value === 'never' && !action && !title);
 
 /*
  * How tall the bar is, for what must not end up under it: `scroll-padding` in
- * `styles/index.css`. Measured, because a title on a line of its own makes it
- * taller by as much as the title takes.
+ * `styles/index.css`. Measured, because a long title takes the lines it needs
+ * and makes it taller.
  */
 const bar = useTemplateRef<HTMLElement>('bar');
 const root = document.documentElement;
@@ -109,7 +110,7 @@ const narrow = computed(() =>
       left. Pinned there it used to run under them; here it moves aside instead.
     -->
     <div
-      class="mx-auto grid min-h-14 w-full max-w-6xl grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-x-2 px-4 max-md:@max-[18rem]/bar:flex max-md:@max-[18rem]/bar:flex-wrap md:flex md:px-6"
+      class="mx-auto grid min-h-14 w-full max-w-6xl grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-x-2 px-4 max-md:@max-[18rem]/bar:flex md:flex md:px-6"
     >
       <Button
         v-if="wayBack !== 'never'"
@@ -133,12 +134,12 @@ const narrow = computed(() =>
       <slot v-else name="lead" />
 
       <!--
-        Whole at every width: a name is somebody's own text, and half of it
-        behind an ellipsis names nothing. A long one takes the lines it needs.
+        Whole at every width: half a title behind an ellipsis names nothing.
+        Where the bar is narrow the same words stand under it instead.
       -->
       <h2
         v-if="title"
-        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere max-md:@max-[18rem]/bar:order-last max-md:@max-[18rem]/bar:basis-full max-md:@max-[18rem]/bar:pt-0 md:hidden"
+        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere max-md:@max-[18rem]/bar:hidden md:hidden"
         data-testid="page-title"
       >
         {{ title }}
@@ -213,4 +214,13 @@ const narrow = computed(() =>
       </Button>
     </div>
   </header>
+  <!-- Its sides are in pixels: with twice the text they would take a quarter of a small phone. -->
+  <div v-if="title" class="@container/bar md:hidden">
+    <h2
+      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere @max-[18rem]/bar:block"
+      data-testid="page-title-under"
+    >
+      {{ title }}
+    </h2>
+  </div>
 </template>

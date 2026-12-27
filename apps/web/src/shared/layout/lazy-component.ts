@@ -87,13 +87,19 @@ function failedChunkUrl(error: unknown): string | undefined {
  * a new entry in the module map, a real request, and on a static host the same
  * file. Where no address is named, the plain import is all there is to try.
  *
+ * The address gives the file, not the module: a chunk that several parts import
+ * from exports its modules under short names of the build's own. `name` is an
+ * export of the module asked for, and tells which of them it is.
+ *
  * `byUrl` is the address import itself, a parameter only so a test can watch it.
  */
-export function retryingImport<M>(
+export function retryingImport<M extends object>(
   importer: () => Promise<M>,
+  name: keyof M,
   byUrl: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ url),
 ): () => Promise<M> {
   let failed: string | undefined;
+  let gone: unknown;
   let retries = 0;
   return async () => {
     if (failed) {
@@ -101,11 +107,15 @@ export function retryingImport<M>(
       retries += 1;
       const url = new URL(failed);
       url.searchParams.set('t', `${Date.now()}-${retries}`);
-      return byUrl(url.href) as Promise<M>;
+      const file = (await byUrl(url.href)) as object;
+      for (const part of [file, ...Object.values(file)])
+        if (part && typeof part === 'object' && name in part) return part as M;
+      throw gone;
     }
     try {
       return await importer();
     } catch (error) {
+      gone = error;
       failed = failedChunkUrl(error);
       throw error;
     }

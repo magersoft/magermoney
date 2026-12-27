@@ -6,7 +6,7 @@ import { tokenClaims } from './token-claims';
  * free of app config and of any module's subject matter.
  */
 
-import { ErrorDtoSchema } from '@magermoney/contracts';
+import { CurrencyUsageSchema, ErrorDtoSchema, type CurrencyUsage } from '@magermoney/contracts';
 
 export type GetToken = () => Promise<string | null>;
 
@@ -135,6 +135,8 @@ export class ApiError extends Error {
     message: string,
     /** The field of the request the refusal is about, when it is about one. */
     readonly field?: string,
+    /** The records still holding the currency a `CURRENCY_IN_USE` refusal is about. */
+    readonly usage?: CurrencyUsage,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -170,6 +172,15 @@ export interface ResponseSchema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: Error };
 }
 
+/*
+ * What a refusal says is its code; `usage` only adds to it. The server may be
+ * older than the page and count fewer places, and then the detail is dropped
+ * and the refusal stays the one it is.
+ */
+const RefusalSchema = ErrorDtoSchema.extend({
+  usage: CurrencyUsageSchema.optional().catch(undefined),
+});
+
 /**
  * The single door every response comes through. A body that does not match the
  * contract is a failure here rather than a stray `undefined` three layers up.
@@ -178,9 +189,15 @@ export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promis
   const body: unknown = await res.json().catch(() => null);
 
   if (!res.ok) {
-    const parsed = ErrorDtoSchema.safeParse(body);
+    const parsed = RefusalSchema.safeParse(body);
     throw parsed.success
-      ? new ApiError(res.status, parsed.data.code, parsed.data.message, parsed.data.field)
+      ? new ApiError(
+          res.status,
+          parsed.data.code,
+          parsed.data.message,
+          parsed.data.field,
+          parsed.data.usage,
+        )
       : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
   }
 
