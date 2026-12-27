@@ -135,6 +135,7 @@ test('sign in, see home, switch currency', async ({ page }) => {
     const balance = page.getByTestId('balance-form');
     await balance.locator('[data-slot="quick-action-amount"] input').fill('10');
     await balance.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(balance).toBeHidden();
     await expect(accountCard).toContainText('$10,00');
 
     // Transfer 40 from Alfa to Beta; the total stays 110, Beta shows 50.
@@ -144,6 +145,7 @@ test('sign in, see home, switch currency', async ({ page }) => {
     await selectByText(transfer.getByTestId('transfer-to').locator('select'), 'Beta');
     await transfer.locator('[data-slot="quick-action-amount"] input').fill('40');
     await transfer.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(transfer).toBeHidden();
     await expect(accountCard).toContainText('$50,00');
     await page.goto('/');
     await expect(page.getByTestId('capital-total')).toContainText('110');
@@ -178,6 +180,8 @@ test('sign in, see home, switch currency', async ({ page }) => {
     await inflow.locator('[data-slot="quick-action-amount"] input').fill('1000');
     await selectByText(inflow.getByTestId('inflow-account').locator('select'), 'Beta');
     await inflow.locator('[data-slot="quick-action-confirm"]').click();
+    // The total changes optimistically. Wait for the save before navigating away.
+    await expect(inflow).toBeHidden();
 
     // Home counts it as this month's income, and total capital grew by the credit: 110 -> 1110.
     await expect(page.getByTestId('dash-stat-income')).toContainText('$1 000,00');
