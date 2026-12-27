@@ -74,3 +74,89 @@ it('fails closed without Web Crypto and sanitizes provider exceptions', async ()
   expect(await pin.enroll(code, code)).toEqual(err('unavailable'));
   expect(record().binding).toBeNull();
 });
+
+// Keep production parameters at the call site. Only the test provider does less work.
+async function enrolled() {
+  const derive = crypto.subtle.deriveBits.bind(crypto.subtle);
+  const calls = vi
+    .spyOn(crypto.subtle, 'deriveBits')
+    .mockImplementation((params, key, length) =>
+      derive({ ...(params as Pbkdf2Params), iterations: 1 }, key, length),
+    );
+  const d = device();
+  const a = await d.tab();
+  expect(await a.pin.enroll(code, code)).toEqual(ok(undefined));
+  return { ...d, ...a, calls };
+}
+
+it('shares every fifth failure, including simultaneous attempts, without trusting the wall clock', async () => {
+  let time = 100;
+  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  vi.spyOn(Date, 'now').mockReturnValue(10_000_000);
+  const { pin, tab, calls } = await enrolled();
+  const b = await tab();
+  for (let cycle = 0; cycle < 2; cycle++) {
+    for (let i = 0; i < 3; i++) expect(await pin.unlock(other)).toEqual(err('wrong'));
+    const pair = await Promise.all([pin.unlock(other), b.pin.unlock(other)]);
+    expect(pair).toContainEqual(err('wrong'));
+    expect(pair).toContainEqual(err({ retryAfterMs: 30_000 }));
+    calls.mockClear();
+    time += 15_000;
+    vi.mocked(Date.now).mockReturnValue(1);
+    const fresh = await tab();
+    expect(await fresh.pin.remaining()).toEqual(ok(15_000));
+    vi.mocked(Date.now).mockReturnValue(99_000_000);
+    time += 14_999;
+    expect(await fresh.pin.unlock(code)).toEqual(err({ retryAfterMs: 1 }));
+    expect(calls).not.toHaveBeenCalled();
+    expect(fresh.privacy.covered.value).toBe(true);
+    time++;
+    expect(await pin.remaining()).toEqual(ok(0));
+  }
+  expect(await pin.unlock(other)).toEqual(err('wrong'));
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  expect(b.privacy.covered.value).toBe(true);
+  for (let i = 0; i < 4; i++) expect(await b.pin.unlock(other)).toEqual(err('wrong'));
+});
+
+it('rejects a correct result in flight when a peer starts the pause', async () => {
+  const { tab, pin, calls, privacy } = await enrolled();
+  const b = await tab();
+  for (let i = 0; i < 4; i++) await pin.unlock(other);
+  const hold = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const derive = calls.getMockImplementation()!;
+  calls.mockImplementationOnce(async (...args) => {
+    started.resolve();
+    await hold.promise;
+    return derive(...args);
+  });
+  const result = pin.unlock(code);
+  await started.promise;
+  expect(await b.pin.unlock(other)).toEqual(err({ retryAfterMs: 30_000 }));
+  hold.resolve();
+  expect(await result).toEqual(err({ retryAfterMs: expect.any(Number) }));
+  expect(privacy.locked.value).toBe(true);
+});
+
+it('rejects unreadable bindings, unsupported costs and a missing provider without granting access', async () => {
+  const { pin, record, privacy } = await enrolled();
+  const binding = record().binding!;
+  const valid = binding.pin as Record<string, unknown>;
+  for (const patch of [
+    { version: 2 },
+    { iterations: 1 },
+    { salt: new Uint8Array(1) },
+    { digest: [] },
+  ]) {
+    binding.pin = { ...valid, ...patch };
+    expect(await pin.unlock(code)).toEqual(err('unavailable'));
+  }
+  binding.pin = valid;
+  binding.failures = -1;
+  expect(await pin.unlock(code)).toEqual(err('unavailable'));
+  binding.failures = 0;
+  vi.stubGlobal('crypto', undefined);
+  expect(await pin.unlock(code)).toEqual(err('unavailable'));
+  expect(privacy.covered.value).toBe(true);
+});
