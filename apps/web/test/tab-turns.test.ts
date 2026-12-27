@@ -1120,3 +1120,98 @@ it('keeps the same retry when the optimistic snapshot finishes on a later clock 
   await goOnline();
   expect(sent).toHaveLength(1);
 });
+
+describe('TanStack restoration cannot erase the device queue', () => {
+  const fail = (): never => {
+    throw new DOMException('Aborted', 'AbortError');
+  };
+
+  async function leaveBoth() {
+    const source = await openTab('source', OWNER, 'previous', { fetch: async () => refusal() });
+    void write(source.qc, EDIT_BALANCE_KEY, correction('1'));
+    await settle();
+    await goOnline();
+    expect(unsavedWrites(source.qc)).toHaveLength(1);
+    network.online = false;
+    onlineManager.setOnline(false);
+    void write(source.qc, RECORD_BALANCE_KEY, balance('2', RECEIPT_KEY));
+    await settle();
+    expect(storedWrites()).toHaveLength(1);
+    source.close();
+  }
+
+  it.each([
+    'read without locks',
+    'lock list',
+    'read before claim',
+    'claim transaction',
+    'both reads',
+    'release conversion',
+    'hydration',
+  ])('survives failure during %s and a clean start sends once', async (step) => {
+    await leaveBoth();
+    const before = idb.data.get(STORAGE_KEY);
+    const tab = new ThisTab(
+      locks.forTab('broken'),
+      { isShown: () => true, subscribe: () => () => {} },
+      channel.forTab('broken'),
+    );
+    const client = new QueryClient();
+    const device = createPersister(step === 'read without locks' ? undefined : tab);
+    const options = persistOptions(client, device);
+    const deletion = vi.spyOn(idb.data, 'delete');
+    const read = vi.spyOn(idb.data, 'get');
+    const commit = vi.spyOn(idb.data, 'set');
+    if (step === 'read without locks' || step === 'read before claim')
+      read.mockImplementationOnce(fail);
+    if (step === 'lock list') vi.spyOn(tab, 'around').mockImplementationOnce(fail);
+    if (step === 'claim transaction') commit.mockImplementationOnce(fail);
+    if (step === 'both reads') read.mockImplementationOnce(fail).mockImplementationOnce(fail);
+    if (step === 'release conversion') {
+      vi.spyOn(device.shared.persister, 'restoreClient').mockResolvedValue({
+        timestamp: 1,
+        buster: 'previous',
+        get clientState(): PersistedClient['clientState'] {
+          return fail();
+        },
+      });
+    }
+    if (step === 'hydration')
+      vi.spyOn(client.getMutationCache(), 'build').mockImplementationOnce(fail);
+    const [stop, ready] = persistQueryClient(options);
+    try {
+      // Hydration runs inside TanStack, after restoreClient has returned.
+      if (step === 'hydration') await expect(ready).rejects.toThrow('Aborted');
+      else await expect(ready).resolves.toBeUndefined();
+      expect(deletion).not.toHaveBeenCalled();
+      if (step === 'both reads' || step === 'release conversion') {
+        if (step === 'both reads') expect(read.mock.calls.length).toBeGreaterThanOrEqual(2);
+        claimCache(client, OWNER);
+        await device.flush();
+        expect(commit).not.toHaveBeenCalled();
+        expect(device.shared.lastSaveSucceeded()).toBe(false);
+      } else if (step !== 'hydration') {
+        expect(unsavedWrites(client)).toHaveLength(1);
+        expect(parkedIn(client)).toHaveLength(step === 'read without locks' ? 1 : 0);
+      }
+    } finally {
+      stop();
+      tab.close();
+      locks.close('broken');
+      client.clear();
+      vi.restoreAllMocks();
+    }
+    if (step !== 'hydration') expect(idb.data.get(STORAGE_KEY) === before).toBe(true);
+    const fresh = await openTab('fresh');
+    expect(fresh.restored).toBe(1);
+    expect(unsavedWrites(fresh.qc)).toHaveLength(1);
+    await goOnline();
+    expect(sent.map((request) => request.method)).toEqual(['POST']);
+    expect(storedWrites()).toHaveLength(0);
+    fresh.close();
+    const again = await openTab('again');
+    expect(again.restored).toBe(0);
+    expect(unsavedWrites(again.qc)).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  });
+});
