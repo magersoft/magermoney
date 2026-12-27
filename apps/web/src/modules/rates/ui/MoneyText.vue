@@ -64,7 +64,9 @@ const shown = computed(() =>
         >{{ shown.text }}</span
       >
     </Transition>
-    <span class="font-mono text-[0.6em] uppercase tracking-[0.08em] text-muted-foreground">
+    <span
+      class="font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em] text-muted-foreground"
+    >
       {{ current }}
     </span>
   </span>

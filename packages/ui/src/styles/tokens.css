@@ -89,7 +89,8 @@
   --mm-light-surface-raised: oklch(1 0 0);
   --mm-light-surface-sunken: oklch(0.937 0.003 355);
   --mm-light-ink: oklch(0.254 0.026 284);
-  --mm-light-muted: oklch(0.55 0.02 265);
+  /* Measured on the sunken surface, the darkest it is set on: 4.67. On the page it is 5.30. */
+  --mm-light-muted: oklch(0.515 0.02 265);
   --mm-light-line: oklch(0.915 0.008 265);
   --mm-light-line-strong: oklch(0.645 0.015 265);
   --mm-light-accent: oklch(0.56 0.18 262);

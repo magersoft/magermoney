@@ -122,9 +122,10 @@ async function del() {
         data-testid="source-net-monthly"
       >
         {{ netText }}
-        <span class="font-mono text-[0.6em] uppercase tracking-[0.08em] text-muted-foreground">{{
-          net.currency.code
-        }}</span>
+        <span
+          class="font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em] text-muted-foreground"
+          >{{ net.currency.code }}</span
+        >
       </p>
       <p class="text-sm text-muted-foreground">
         {{ t('income.perMonth') }} ·

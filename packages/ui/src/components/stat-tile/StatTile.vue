@@ -42,6 +42,10 @@ interface Props extends PrimitiveProps {
   upIsGood?: boolean;
   /** Read out after the badge: «к прошлому месяцу». Written by the screen. */
   deltaCaption?: string;
+  /** The amount is itself a change, so it carries a sign and the colour of one. */
+  variant?: 'balance' | 'change';
+  /** A line under the amount: «€ 3 276,00 в ноябре». Written by the screen. */
+  note?: string;
   /** Where the tile leads. Without it the tile is not a control. */
   href?: string;
   class?: HTMLAttributes['class'];
@@ -54,6 +58,8 @@ const props = withDefaults(defineProps<Props>(), {
   delta: null,
   upIsGood: true,
   deltaCaption: undefined,
+  variant: 'balance',
+  note: undefined,
   href: undefined,
   class: '',
 });
@@ -97,7 +103,8 @@ const linkAttrs = computed(() => {
     v-bind="linkAttrs"
     :class="
       cn(
-        'bg-surface text-ink shadow-card flex min-h-28 flex-col gap-2 rounded-xl p-4',
+        'bg-surface text-ink shadow-card flex flex-col gap-2 rounded-xl p-4',
+        (props.delta !== null || $slots.icon) && 'min-h-28',
         'duration-fast ease-out-quart outline-offset-2 transition-transform',
         props.href && 'hover:-translate-y-0.5 focus-visible:-translate-y-0.5',
         'focus-visible:outline-ring focus-visible:outline-2 motion-reduce:transition-none',
@@ -105,7 +112,7 @@ const linkAttrs = computed(() => {
       )
     "
   >
-    <span class="flex items-start justify-between gap-2">
+    <span v-if="badge || $slots.icon" class="flex items-start justify-between gap-2">
       <span
         v-if="$slots.icon"
         data-slot="stat-tile-icon"
@@ -154,8 +161,12 @@ const linkAttrs = computed(() => {
           :code="props.code"
           :scale="props.scale"
           :locale="props.locale"
+          :variant="props.variant"
           class="text-base sm:text-lg"
         />
+        <span v-if="props.note" data-slot="stat-tile-note" class="text-muted-foreground text-xs">{{
+          props.note
+        }}</span>
       </span>
       <ChevronRightIcon
         v-if="props.href"

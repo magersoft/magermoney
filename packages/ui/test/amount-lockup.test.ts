@@ -106,7 +106,7 @@ describe('AmountLockup', () => {
     const w = mount(AmountLockup, { props: { amount: '8254.32', code: 'USD', locale: 'en' } });
     const fraction = w.get('[data-slot="amount-fraction"]');
     expect(fraction.text()).toBe('.32');
-    expect(fraction.classes().join(' ')).toContain('0.6em');
+    expect(fraction.classes().join(' ')).toContain('max(0.6em,0.6875rem)');
     expect(w.attributes('data-amount')).toBeDefined();
     expect(w.get('[data-slot="amount-integer"]').text()).toBe('8,254');
   });
