@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { retryUnsaved, unsavedWrites } from '../src/shared/api/unsaved-writes.js';
+import {
+  dismissUnsaved,
+  retryUnsaved,
+  unsavedWrites,
+  type UnsavedWrite,
+} from '../src/shared/api/unsaved-writes.js';
 import { QueryClient, QueryObserver, onlineManager, type MutationKey } from '@tanstack/vue-query';
 import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
@@ -778,6 +783,126 @@ const orders = [false, true].flatMap((restored) =>
 
 for (const [method, key, variables] of journalWrites) {
   describe(`${method} retry across two windows`, () => {
+    const refuseOnce = async () => {
+      const a = await openTab('a', OWNER, 'previous', { fetch: async () => refusal() });
+      void write(a.qc, key, variables);
+      await settle();
+      await goOnline();
+      const [card] = unsavedWrites(a.qc);
+      expect(card).toBeDefined();
+      return { a, card: card! };
+    };
+
+    const diskCards = () =>
+      (stored()?.clientState.queries.find((q) => q.queryKey[1] === 'unsaved')?.state.data ??
+        []) as UnsavedWrite[];
+
+    it.each([false, true])(
+      'saves a stale list before hearing about a retry (refused twice: %s)',
+      async (refused) => {
+        const { a, card } = await refuseOnce();
+        const b = await openTab(
+          'b',
+          OWNER,
+          __APP_VERSION__,
+          refused ? { fetch: async () => refusal() } : apiFor('b'),
+        );
+        channel.missesWord('a');
+        let previous: string | undefined;
+        for (let attempt = 0; attempt < (refused ? 2 : 1); attempt++) {
+          const result = retryUnsaved(b.qc, card.id).catch(() => 'refused');
+          await settle();
+          expect(await result).toBe(refused ? 'refused' : 'sent');
+          if (refused) {
+            expect(diskCards()[0]?.refusedAt).toBe(card.refusedAt);
+            expect(diskCards()[0]?.revision).not.toBe(previous);
+            previous = diskCards()[0]?.revision;
+          }
+          expect(storedWrites()).toHaveLength(0);
+          expect(diskCards()).toHaveLength(refused ? 1 : 0);
+        }
+        const revision = diskCards()[0]?.revision;
+        expect(unsavedWrites(a.qc)[0]).toEqual(card);
+        // No visibility change: the write must be safe before any sync.
+        a.qc.setQueryData(['probe'], true);
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(stored()?.clientState.queries.some((q) => q.queryKey[0] === 'probe')).toBe(true);
+        expect(diskCards()).toHaveLength(refused ? 1 : 0);
+        if (refused) {
+          expect(diskCards()[0]?.revision).toBe(revision);
+          dismissUnsaved(a.qc, card.id);
+          await settle();
+          expect(diskCards()[0]?.revision).toBe(revision);
+        }
+        a.close();
+        b.close();
+        const next = await openTab('fresh');
+        expect(unsavedWrites(next.qc)).toHaveLength(refused ? 1 : 0);
+        expect(unsavedWrites(next.qc)[0]?.revision).toBe(revision);
+      },
+    );
+
+    // First count all writes on a normal run. Repeat with a single abort at
+    // each commit boundary, including the takeover on an offline cold start.
+    it.each([false, true])(
+      'survives one aborted transaction at each step (offline click: %s)',
+      async (offline) => {
+        const { a, card } = await refuseOnce();
+        a.close();
+        const original = idb.data.get(STORAGE_KEY)!;
+        const run = async (abortAt: number) => {
+          idb.data.set(STORAGE_KEY, original);
+          sent = [];
+          const b = await openTab('b' + abortAt);
+          if (offline) {
+            network.online = false;
+            onlineManager.setOnline(false);
+            await settle();
+          }
+          const set = idb.data.set.bind(idb.data);
+          let index = 0;
+          let aborted = false;
+          const spy = vi.spyOn(idb.data, 'set').mockImplementation((k, v) => {
+            if (++index === abortAt) {
+              aborted = true;
+              throw new DOMException('Aborted', 'AbortError');
+            }
+            return set(k, v);
+          });
+          try {
+            let outcome: string | undefined;
+            void retryUnsaved(b.qc, card.id).then((value) => {
+              outcome = value;
+            });
+            await settle();
+            await vi.advanceTimersByTimeAsync(1200);
+            b.hide();
+            await settle();
+            b.show();
+            await settle();
+            if (outcome === 'sent') expect(sent).toHaveLength(1);
+            expect(diskCards().length + storedWrites().length + sent.length).toBe(1);
+            b.close();
+            const c = await openTab('c' + abortAt);
+            await goOnline();
+            await settle();
+            expect(unsavedWrites(c.qc).length + parkedIn(c.qc).length + sent.length).toBe(1);
+            expect(diskCards().length + storedWrites().length + sent.length).toBe(1);
+            c.close();
+            expect(aborted).toBe(abortAt > 0);
+            return index;
+          } finally {
+            spy.mockRestore();
+          }
+        };
+        const steps = await run(0);
+        expect(steps).toBeGreaterThan(1);
+        for (let step = 1; step <= steps; step++) {
+          await run(step);
+        }
+      },
+    );
+
     it.each(orders)(
       'restored=$restored takeover=$takeover refused=$refused hide=$hide',
       async ({ restored, takeover, refused, hide }) => {
