@@ -22,6 +22,7 @@ import { LockKeyhole } from '@lucide/vue';
 import { Button, ConfigProvider } from '@magermoney/ui';
 import { pageReloader } from '@/shared/layout/route-fallback';
 import { usePrivacy } from '@/shared/privacy';
+import CheckProgress from '@/shared/privacy/CheckProgress.vue';
 import { provideLockGate, UNLOCK_METHODS_KEY } from './lock-gate';
 
 const { t } = useI18n();
@@ -144,24 +145,7 @@ async function retry() {
               </div>
             </div>
             <component :is="methods" v-if="methods" />
-            <!-- A PIN takes a moment to check, and a line that came and went with it would only blink. -->
-            <div
-              v-if="busy"
-              class="flex flex-wrap items-center justify-between gap-3 animate-in fade-in delay-400 fill-mode-backwards"
-            >
-              <p role="status" class="min-w-0 flex-1 basis-40">
-                {{ t(slow ? 'lock.slow' : 'lock.checking') }}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                class="min-h-11"
-                data-testid="lock-cancel"
-                @click="giveUp"
-              >
-                {{ t('lock.cancel') }}
-              </Button>
-            </div>
+            <CheckProgress v-if="busy" :slow="slow" @cancel="giveUp" />
           </div>
         </main>
       </div>

@@ -7,10 +7,11 @@
  * Visually it is the ledger's title page: paper, one rule, the wordmark set in
  * the amount lockup's own type, and the accent spent on exactly one control.
  */
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, inject, onMounted, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { Button, Input } from '@magermoney/ui';
+import { PIN_RESET_KEY } from '../application/pin-reset';
 import { useOnlyHere } from '../application/use-only-here';
 import { useParkedWrites } from '../application/use-parked-writes';
 import { useSession } from '../application/use-session';
@@ -18,6 +19,7 @@ import { safeRedirect } from '../domain/redirect';
 
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const session = useSession();
 
 /*
@@ -51,6 +53,21 @@ const email = ref('');
 const pending = ref(false);
 const sent = ref(false);
 const error = ref<string | null>(null);
+
+/** The person came for a forgotten PIN and may think better of it. */
+const pinReset = inject(PIN_RESET_KEY, null);
+const kept = ref(false);
+async function keepPin(): Promise<void> {
+  const cancelling = pinReset?.cancel(resetId.value);
+  // The address first: without a number no sign-in removes a lock, whatever the
+  // device answers. A letter already sent has the number, so its page goes too.
+  const query = { ...route.query };
+  delete query.reset;
+  sent.value = false;
+  await router.replace({ query });
+  heading.value?.focus({ preventScroll: true });
+  kept.value = !!(await cancelling)?.isOk();
+}
 
 const canSend = computed(() => /.+@.+\..+/.test(email.value.trim()) && !pending.value);
 
@@ -94,10 +111,25 @@ async function google(): Promise<void> {
       tabindex="-1"
       class="mt-3 text-[32px] font-semibold leading-[1.1] tracking-[-0.01em] outline-none"
     >
-      {{ lapsed ? t('auth.signIn.lapsedTitle') : t('auth.signIn.title') }}
+      {{
+        resetId
+          ? t('auth.signIn.resetTitle')
+          : lapsed
+            ? t('auth.signIn.lapsedTitle')
+            : t('auth.signIn.title')
+      }}
     </h1>
     <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
-      {{ lapsed ? t('auth.signIn.lapsedSubtitle') : t('auth.signIn.subtitle') }}
+      {{
+        resetId
+          ? t('auth.signIn.reset')
+          : lapsed
+            ? t('auth.signIn.lapsedSubtitle')
+            : t('auth.signIn.subtitle')
+      }}
+    </p>
+    <p v-if="kept" role="status" class="mt-4 text-sm leading-relaxed" data-testid="pin-kept">
+      {{ t('auth.signIn.pinKept') }}
     </p>
     <!--
       A note in the margin, not an alert: nothing went wrong with these writes,
@@ -127,7 +159,11 @@ async function google(): Promise<void> {
         <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
           {{ t('auth.signIn.sentBody', { email }) }}
         </p>
-        <Button variant="link" type="button" class="mt-4 px-0" @click="sent = false">
+        <!-- An installed app and the browser keep their sign-ins apart. -->
+        <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+          {{ t('auth.signIn.sentSameBrowser') }}
+        </p>
+        <Button variant="link" type="button" class="mt-4 min-h-11 px-0" @click="sent = false">
           {{ t('auth.signIn.useAnother') }}
         </Button>
       </div>
@@ -188,5 +224,16 @@ async function google(): Promise<void> {
         </Button>
       </form>
     </template>
+
+    <Button
+      v-if="resetId"
+      variant="ghost"
+      type="button"
+      class="mt-4 min-h-11 w-full"
+      data-testid="keep-pin"
+      @click="keepPin"
+    >
+      {{ t('auth.signIn.keepPin') }}
+    </Button>
   </div>
 </template>

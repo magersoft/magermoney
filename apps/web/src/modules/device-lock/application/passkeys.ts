@@ -19,7 +19,8 @@ import { digits, type PinError, type PinResult } from './device-lock';
 
 type Target = NonNullable<ReturnType<Privacy['credentialTarget']>>;
 export type PasskeyResult<T = void> = Result<T, PinError | ProviderError['reason'] | 'rejected'>;
-type Step<T = void> = () => Promise<PasskeyResult<T>>;
+/** Runs once, from a press of its own: Safari gives one question to one press. */
+export type Step<T = void> = () => Promise<PasskeyResult<T>>;
 
 function failure(error: unknown): PasskeyResult<never> {
   if (error instanceof Stale) return err('stale');

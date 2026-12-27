@@ -15,10 +15,11 @@ import { usePinReset } from '@/modules/auth';
 import { usePrivacy } from '@/shared/privacy';
 import { deviceWay } from '@/shared/privacy/device-way';
 import PinField, { PIN_LENGTH } from '@/shared/privacy/PinField.vue';
+import PinPause from '@/shared/privacy/PinPause.vue';
+import { usePinPause } from '@/shared/privacy/use-pin-pause';
 import { useLockGate } from './lock-gate';
 import PinResetDialog from './PinResetDialog.vue';
 import PinResetState from './PinResetState.vue';
-import { usePinPause } from './use-pin-pause';
 
 const { t } = useI18n();
 const gate = useLockGate();
@@ -38,7 +39,7 @@ const problem = ref<
 >(null);
 const method = ref<'pin' | 'passkey'>('pin');
 const checkingPin = computed(() => gate.busy.value && method.value === 'pin');
-const pause = usePinPause(gate);
+const pause = usePinPause(gate.lock, gate.failed);
 
 function forget() {
   pinProblem.value = null;
@@ -184,19 +185,9 @@ onMounted(() => {
           :held="checkingPin || pause.on.value"
           @complete="openByPin"
         />
-        <!-- Heard once. The figures below change every second, and a reader would never stop. -->
-        <p v-if="pause.on.value" role="alert" class="sr-only">
-          {{ t('lock.pausedFor', { n: pause.from.value }, pause.from.value) }}
-        </p>
-        <p v-if="pause.on.value" aria-hidden="true" class="text-sm leading-relaxed tabular-nums">
-          {{ t('lock.paused', { time: pause.time.value }) }}
-        </p>
-        <p v-if="pause.on.value" class="text-sm leading-relaxed text-muted-foreground">
+        <PinPause :pause="pause">
           {{ t(hasPasskey ? 'lock.pausedOther' : 'lock.pausedForgot') }}
-        </p>
-        <p v-if="pause.over.value" role="status" class="text-sm">
-          {{ t('lock.pauseOver') }}
-        </p>
+        </PinPause>
       </template>
       <Button
         type="button"

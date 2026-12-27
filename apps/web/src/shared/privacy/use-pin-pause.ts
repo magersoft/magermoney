@@ -1,11 +1,16 @@
-import { computed, onScopeDispose, ref, watch } from 'vue';
-import type { LockGate } from './lock-gate';
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
+import type { Result } from 'neverthrow';
 
 /** Another tab can begin a pause or end it, and says nothing: the device is asked again. */
 const ASK = 5000;
 
+/** Of the PIN module, which `shared` does not know. */
+interface Lock {
+  remaining(): Promise<Result<number, unknown>>;
+}
+
 /** The pause after five wrong PINs, counted down on the screen (ADR 0024). */
-export function usePinPause({ lock, failed }: Pick<LockGate, 'lock' | 'failed'>) {
+export function usePinPause(lock: Readonly<Ref<Lock | null>>, failed: Readonly<Ref<boolean>>) {
   /** In seconds. */
   const left = ref(0);
   const from = ref(0);
@@ -73,3 +78,5 @@ export function usePinPause({ lock, failed }: Pick<LockGate, 'lock' | 'failed'>)
     begin,
   };
 }
+
+export type PinPause = ReturnType<typeof usePinPause>;

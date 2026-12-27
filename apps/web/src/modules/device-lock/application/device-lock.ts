@@ -178,3 +178,6 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
 
   return { supported, enroll, remaining, unlock, change, disable, passkeys };
 }
+
+export type DeviceLock = ReturnType<typeof createDeviceLock>;
+export type Passkeys = Awaited<ReturnType<DeviceLock['passkeys']>>;

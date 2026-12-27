@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { err, ok } from 'neverthrow';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import en from '../src/locales/en.json';
@@ -25,6 +26,7 @@ vi.mock('@/modules/auth/application/use-session', () => ({
   }),
 }));
 
+const { PIN_RESET_KEY } = await import('../src/modules/auth/application/pin-reset');
 const { default: SignInPage } = await import('../src/modules/auth/ui/SignInPage.vue');
 
 const OWNER = '99999999-9999-4999-8999-999999999999';
@@ -52,7 +54,12 @@ afterEach(() => {
 async function mountSignInPage(
   locale: 'en' | 'ru' = 'en',
   qc = signedOutClient(),
-  { attached = false, device = undefined as unknown } = {},
+  {
+    attached = false,
+    device = undefined as unknown,
+    at = '/sign-in',
+    reset = undefined as unknown,
+  } = {},
 ) {
   const i18n = createI18n({
     legacy: false,
@@ -65,7 +72,7 @@ async function mountSignInPage(
     history: createMemoryHistory(),
     routes: [{ path: '/sign-in', name: 'sign-in', component: SignInPage }],
   });
-  router.push('/sign-in');
+  router.push(at);
   await router.isReady();
 
   // In the document, where focus is real.
@@ -74,7 +81,10 @@ async function mountSignInPage(
     attachTo: host,
     global: {
       plugins: [i18n, router, [VueQueryPlugin, { queryClient: qc }]],
-      provide: device ? { [DEVICE_SAVE_KEY as symbol]: device } : {},
+      provide: {
+        ...(device ? { [DEVICE_SAVE_KEY as symbol]: device } : {}),
+        ...(reset ? { [PIN_RESET_KEY as symbol]: reset } : {}),
+      },
     },
   });
   mounted.push({ unmount: () => (wrapper.unmount(), host?.remove()) });
@@ -251,4 +261,43 @@ describe('sign-in while the device refuses what the tab holds', () => {
       expect(signInWithGoogle).toHaveBeenLastCalledWith(undefined, only, undefined);
     },
   );
+});
+
+describe('signing in for a forgotten PIN', () => {
+  const at = '/sign-in?redirect=/plan&reset=number';
+
+  it('says what this sign-in does, over the lapse', async () => {
+    lapsed.value = true;
+    const w = await mountSignInPage('ru', undefined, { at });
+    expect(w.get('h1').text()).toBe(ru.auth.signIn.resetTitle);
+    expect(w.text()).toContain(ru.auth.signIn.reset);
+  });
+
+  it('can be given up: the request ends, the number leaves the address, the way back stays', async () => {
+    const cancel = vi.fn(async () => ok(undefined));
+    const w = await mountSignInPage('ru', undefined, { at, attached: true, reset: { cancel } });
+    await w.get('[data-testid="keep-pin"]').trigger('click');
+    await flushPromises();
+    expect(cancel).toHaveBeenCalledExactlyOnceWith('number');
+    expect(w.vm.$route.query).toEqual({ redirect: '/plan' });
+    expect(w.get('[data-testid="pin-kept"]').text()).toBe(ru.auth.signIn.pinKept);
+    expect(document.activeElement).toBe(w.get('h1').element);
+    expect(w.find('[data-testid="keep-pin"]').exists()).toBe(false);
+    await w
+      .findAll('button')
+      .find((b) => b.text() === ru.auth.signIn.google)!
+      .trigger('click');
+    expect(signInWithGoogle).toHaveBeenLastCalledWith('/plan', false, undefined);
+  });
+
+  it.each([
+    ['refuses', async () => err('unavailable')],
+    ['is silent', () => new Promise(() => undefined)],
+  ])('drops the number and promises nothing when the device %s', async (_, cancel) => {
+    const w = await mountSignInPage('ru', undefined, { at, reset: { cancel } });
+    await w.get('[data-testid="keep-pin"]').trigger('click');
+    await flushPromises();
+    expect(w.vm.$route.query).toEqual({ redirect: '/plan' });
+    expect(w.find('[data-testid="pin-kept"]').exists()).toBe(false);
+  });
 });

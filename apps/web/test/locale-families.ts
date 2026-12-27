@@ -11,6 +11,7 @@ import { BUDGET_STEPS } from '../src/modules/budgets/application/budget-draft';
 import { BUDGET_PALETTE } from '../src/modules/budgets/domain/palette';
 import { FORECAST_KEYS } from '../src/modules/goals/ui/forecast-labels';
 import { LOCALES } from '../src/modules/profile/domain/profile';
+import { LOCK_PROBLEMS } from '../src/modules/device-lock/application/use-lock-form';
 import { goneKey, KIND_KEYS } from '../src/modules/unsaved/ui/labels';
 import { NAV } from '../src/shared/layout/nav';
 import { DEVICE_WAYS } from '../src/shared/privacy/device-way';
@@ -43,6 +44,11 @@ const families = {
   'quick.types': ['transfer', 'expense', 'inflow'],
   theme: THEMES,
   'lock.openBy': DEVICE_WAYS,
+  'deviceWay.name': DEVICE_WAYS,
+  'lockSettings.changeByDevice': DEVICE_WAYS,
+  'lockSettings.problem': LOCK_PROBLEMS,
+  'lockSettings.status': ['on', 'off', 'unknown'],
+  'lockSettings.done': ['enabled', 'changed', 'keyAdded', 'keyRemoved', 'off', 'notEverywhere'],
   lock: ['storage', 'unfinished', 'keyGone', 'keyUnsupported', 'keyNotLoaded', 'keyRejected'],
   pinReset: ['offline', 'later', 'unreadable', 'unavailable', 'stale', 'leaving'],
 };
