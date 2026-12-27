@@ -109,7 +109,11 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
   await expect(page.getByTestId('month-saved')).toContainText('1 000,00');
 
   // Итоги lists it first, with nothing left to close.
-  await page.goto('/goals?tab=results');
+  // By the tabs, as a person goes: a reload in the same second can be served the list as
+  // the device last saved it, which it does once a second (`savePromptly`).
+  const nav = page.getByRole('navigation').last();
+  await nav.getByTestId('tab-goals').click();
+  await page.getByRole('tab', { name: 'Итоги' }).click();
   const newest = page.getByTestId('results-month').first();
   await expect(newest.getByTestId('results-month-name')).toHaveText(
     NOMINATIVE[last.index]!.replace(/^./, (c) => c.toUpperCase()),
@@ -118,7 +122,7 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
   await expect(page.getByTestId('results-close')).toHaveCount(0);
 
   // Home's second tile is what the month put aside.
-  await page.goto('/');
+  await nav.getByTestId('tab-home').click();
   const tile = page.getByTestId('dash-stat-saved');
   await expect(tile).toContainText(`Отложено в ${PREPOSITIONAL[last.index]}`);
   await expect(tile).toContainText('1 000,00');
