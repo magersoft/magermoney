@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import type { DehydratedState, Mutation, QueryClient } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
 import { answerVersions, mergeAnswers } from './answer-cache';
@@ -17,7 +18,14 @@ const CACHE_STORAGE_KEY = 'REACT_QUERY_OFFLINE_CACHE';
 export interface DeviceStore {
   get(key: string): Promise<string | undefined>;
   update(key: string, updater: (stored: string | undefined) => string | undefined): Promise<void>;
-  del(key: string): Promise<void>;
+}
+
+/** The session every tab on the device shares, as the composition root reads it. */
+export interface DeviceOwner {
+  /** Who is signed in on the device now. `undefined` when nobody is, or when it cannot be read. */
+  read(): string | undefined;
+  /** This tab's person is not the one signed in any more: the tab has to follow the session. */
+  changed(): void;
 }
 
 export type DehydratedWrite = DehydratedState['mutations'][number];
@@ -89,6 +97,17 @@ const pendingIdsOf = (query: DehydratedQuery | undefined): object | undefined =>
 /** Whose the cache says it is (`claimCache`), or `undefined` when it does not say. */
 const ownerOfCache = (client: PersistedClient): unknown =>
   queryOf(client, CACHE_OWNER_KEY)?.state.data;
+
+/**
+ * Which claim the stored cache is under: its person and when they took it.
+ * Tabs of one person keep the stored record as it is, so another time means
+ * that someone else had the device in between, and that this person's earlier
+ * writes left the store with them (ADR 0011).
+ */
+const claimOf = (client: PersistedClient | undefined): string | undefined => {
+  const state = client && queryOf(client, CACHE_OWNER_KEY)?.state;
+  return state?.data === undefined ? undefined : JSON.stringify([state.data, state.dataUpdatedAt]);
+};
 
 /** Writes ever held, and the versions in the last committed local list. */
 interface Held {
@@ -303,7 +322,9 @@ function withOtherTabs(
   const queries = owner
     ? mergeAnswers(main, stored, owner === storedOwner, affected, held.answers)
     : main.clientState.queries;
-  const merged = [unsaved, pendingIds].filter((query) => query !== undefined);
+  // One claim, however many tabs of the person made it (`claimOf`).
+  const claim = queryOf(owner === storedOwner ? stored : main, CACHE_OWNER_KEY);
+  const merged = [unsaved, pendingIds, claim].filter((query) => query !== undefined);
   return {
     ...main,
     clientState: {
@@ -311,7 +332,8 @@ function withOtherTabs(
       mutations: writes,
       queries: [
         ...queries.filter(
-          ({ queryKey }) => !sameKey(queryKey, UNSAVED_KEY) && !sameKey(queryKey, PENDING_IDS_KEY),
+          ({ queryKey }) =>
+            ![UNSAVED_KEY, PENDING_IDS_KEY, CACHE_OWNER_KEY].some((key) => sameKey(queryKey, key)),
         ),
         ...merged,
       ],
@@ -377,6 +399,10 @@ export interface QueueLook {
 
 /** The device's one copy of the cache, as one tab shares it with the others. */
 export interface SharedCache {
+  /** Until it is called, a tab replaces another person's snapshot without asking whose the session is. */
+  followDevice(owner: DeviceOwner): void;
+  /** The person `owner` signs out in this tab: the next removal takes their cache whoever claimed it. */
+  signsOut(owner: unknown): void;
   /** Follow the query families the application's writes actually patch or invalidate. */
   watchWrites(client: QueryClient): void;
   /** TanStack rejected the snapshot. Do not write an empty client over it. */
@@ -402,8 +428,12 @@ export interface SharedCache {
     take: (write: StoredWrite) => boolean,
     ours: readonly string[],
   ): Promise<QueueLook>;
-  /** Told the writes another tab has taken from this one, which this tab lets go of unsent. */
-  onTaken(listener: (ids: ReadonlySet<string>) => void): () => void;
+  /**
+   * Told the writes another tab has taken from this one, which this tab lets
+   * go of unsent. `unsure` when they left the store with someone else's claim
+   * instead: nobody can tell whether they were sent before that.
+   */
+  onTaken(listener: (ids: ReadonlySet<string>, unsure: boolean) => void): () => void;
   /** How this tab tells whether a form still waits for one of its writes. */
   knowWaited(waitedFor: (write: DehydratedWrite) => boolean): void;
 }
@@ -457,9 +487,14 @@ export function sharedWithOtherTabs(
   let owner: unknown;
   let affected = new Set<unknown>();
   let stopWatching: (() => void) | undefined;
-  const listeners = new Set<(ids: ReadonlySet<string>) => void>();
+  /** The claim this tab restored or last saved under. */
+  let claim: string | undefined;
+  let device: DeviceOwner | undefined;
+  let leaving: unknown;
+  const listeners = new Set<(ids: ReadonlySet<string>, unsure: boolean) => void>();
   let told = '';
-  let saved = true;
+  /** A ref, so that a screen can say when the device refused what this tab holds. */
+  const saved = ref(true);
   let protectedSnapshot = false;
 
   const markOf = (me: string): TabMark => ({
@@ -469,12 +504,26 @@ export function sharedWithOtherTabs(
     lost,
     waitedFor: (w) => waitedFor(w),
   });
-  const letGo = (taken: ReadonlySet<string>) => {
+  const letGo = (taken: ReadonlySet<string>, unsure: boolean) => {
     const fresh = [...taken].filter((id) => !lost.has(id));
     if (fresh.length === 0) return;
     for (const id of fresh) lost.add(id);
-    for (const listener of listeners) listener(new Set(fresh));
+    for (const listener of listeners) listener(new Set(fresh), unsure);
   };
+  /** Someone else had the device since this tab last saved: an absence says nothing about what was sent. */
+  const claimedAnew = (stored: PersistedClient | undefined) =>
+    claim !== undefined && stored !== undefined && claimOf(stored) !== claim;
+  /**
+   * Another person's snapshot, or none, gives way only to whoever is signed in
+   * on the device (ADR 0011). Any other tab has missed a change of session, and
+   * the queue in the snapshot may be the only copy. The session is read inside
+   * the transaction, and only when the owners differ.
+   */
+  const isOutdated = (ours: unknown, stored: PersistedClient | undefined) =>
+    device !== undefined &&
+    ours !== undefined &&
+    (stored && ownerOfCache(stored)) !== ours &&
+    device.read() !== ours;
   /** Word to the other tabs, once the store says something new about who holds what. */
   const tell = (client: PersistedClient) => {
     const now = holdersOf(client);
@@ -566,11 +615,20 @@ export function sharedWithOtherTabs(
     }
     // A late event must never re-enable this client. Retry creates a new one.
     if (protectedSnapshot) return;
-    if (restored) hold(held, restored);
+    if (restored) {
+      hold(held, restored);
+      claim = claimOf(restored);
+    }
     return restored;
   };
 
   return {
+    followDevice(owner) {
+      device = owner;
+    },
+    signsOut(owner) {
+      leaving = owner;
+    },
     watchWrites(client) {
       stopWatching?.();
       stopWatching = client.getQueryCache().subscribe((event) => {
@@ -587,48 +645,70 @@ export function sharedWithOtherTabs(
     protectSnapshot() {
       protectedSnapshot = true;
     },
-    lastSaveSucceeded: () => !protectedSnapshot && saved,
+    lastSaveSucceeded: () => !protectedSnapshot && saved.value,
     persister: {
       restoreClient: () => withinQueueDeadline(restoreClient),
       async persistClient(client) {
         if (protectedSnapshot) return;
         const changes = affected;
         affected = new Set();
-        const mark = tab && { ...markOf(tab.id), owner: ownerOfCache(client) };
+        const ours = ownerOfCache(client);
+        const mark = tab && { ...markOf(tab.id), owner: ours };
         let taken = new Set<string>();
+        let anew = false;
         let written: PersistedClient | undefined;
         try {
           await store.update(CACHE_STORAGE_KEY, (raw) => {
             const stored = parse(raw);
+            if (isOutdated(ours, stored)) return raw;
+            anew = claimedAnew(stored);
             if (mark) taken = takenFrom(client.clientState.mutations.map(writeId), stored, mark);
-            written = withOtherTabs(client, stored, held, changes, taken, mark);
+            // Cards gone with someone else's claim were not removed by a tab of this person.
+            const known = anew ? { ...held, unsaved: new Map<string, string>() } : held;
+            written = withOtherTabs(client, stored, known, changes, taken, mark);
             return JSON.stringify(written);
           });
+          if (!written) {
+            for (const kind of changes) affected.add(kind);
+            saved.value = false;
+            device?.changed();
+            return;
+          }
           // A put can still abort. Only a committed holder can lose a write
           // to another tab, and only the submitted list was visible here.
-          if (tab && written)
+          if (tab)
             mine = new Set(
               (written.clientState.mutations as StoredWrite[])
                 .filter((w) => w.holder === tab.id)
                 .map(writeId),
             );
           hold(held, client);
-          owner = ownerOfCache(client);
-          saved = true;
-          if (written) tell(written);
+          owner = ours;
+          claim = ours === undefined ? undefined : claimOf(written);
+          saved.value = true;
+          tell(written);
         } catch (error) {
           for (const kind of changes) affected.add(kind);
-          saved = false;
+          saved.value = false;
           console.error(
             'Could not save the cache on the device',
             error instanceof Error ? error.name : 'unknown',
           );
           return;
         }
-        letGo(taken);
+        letGo(taken, anew);
       },
       async removeClient() {
-        await store.del(CACHE_STORAGE_KEY);
+        // Word of a sign-out can arrive after someone has signed in since.
+        // What was claimed after this tab's own claim is not its to delete.
+        await store.update(CACHE_STORAGE_KEY, (raw) => {
+          const current = parse(raw);
+          const known = claimOf(current);
+          if (!current || known === undefined || known === claim) return undefined;
+          return leaving !== undefined && ownerOfCache(current) === leaving ? undefined : raw;
+        });
+        claim = undefined;
+        leaving = undefined;
         mine = new Set();
         held.answers?.clear();
         affected.clear();
@@ -641,7 +721,8 @@ export function sharedWithOtherTabs(
       // not a card another window removed.
       const before = held.unsaved;
       const stored = await read();
-      letGo(takenFrom(ours, stored, markOf(tab.id)));
+      const anew = claimedAnew(stored);
+      letGo(takenFrom(ours, stored, markOf(tab.id)), anew);
       const current = stored && versions(stored);
       return {
         writes: ((stored?.clientState.mutations ?? []) as StoredWrite[]).filter(
@@ -649,6 +730,7 @@ export function sharedWithOtherTabs(
         ),
         retired: (card) =>
           !!stored &&
+          !anew &&
           ownerOfCache(stored) === ownerOf(card.variables) &&
           before.get(card.id) === version(card) &&
           current?.get(card.id) !== version(card),
@@ -660,6 +742,7 @@ export function sharedWithOtherTabs(
         return { taken: [], others: [], owner: undefined, sentIds: undefined };
       let others: StoredWrite[] = [];
       let gone = new Set<string>();
+      let anew = false;
       let storedOwner: unknown;
       let sentIds: object | undefined;
       const taken = await takeOver(
@@ -667,6 +750,7 @@ export function sharedWithOtherTabs(
         (w) => queueOf(w.scope) === queue && take(w),
         (stored) => {
           gone = takenFrom(ours, stored, markOf(tab.id));
+          anew = claimedAnew(stored);
           storedOwner = ownerOfCache(stored);
           sentIds = pendingIdsOf(queryOf(stored, PENDING_IDS_KEY));
           others = (stored.clientState.mutations as StoredWrite[]).filter(
@@ -674,7 +758,7 @@ export function sharedWithOtherTabs(
           );
         },
       );
-      letGo(gone);
+      letGo(gone, anew);
       return {
         taken: taken.map(asRestored),
         others,

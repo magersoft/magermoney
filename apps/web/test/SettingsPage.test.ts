@@ -242,6 +242,33 @@ describe('SettingsPage', () => {
       expect(push).toHaveBeenCalledWith({ name: 'sign-in' });
     });
 
+    it('leaves the way on to the switch when the device is someone else’s by now', async () => {
+      const { w, push } = mountWith(() => undefined);
+      await flushPromises();
+      const store = useSessionStore();
+      store.follow({ id: profile.id }, 'mine');
+      const claims = { sub: OTHER, session_id: crypto.randomUUID(), exp: 4102444800 };
+      localStorage.setItem(
+        'sb-127-auth-token',
+        JSON.stringify({
+          user: { id: OTHER },
+          access_token: ['x', btoa(JSON.stringify(claims)), 'x'].join('.'),
+          refresh_token: 'fixture',
+          expires_at: claims.exp,
+        }),
+      );
+      try {
+        await w.get('[data-testid="settings-sign-out"]').trigger('click');
+        await flushPromises();
+      } finally {
+        localStorage.removeItem('sb-127-auth-token');
+      }
+
+      expect(auth.signOut).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      expect(store.user?.id).toBe(OTHER);
+    });
+
     it('signs out straight away when everything has reached the server', async () => {
       const { w, push } = mountWith((qc) => {
         parked(qc, OTHER);

@@ -126,8 +126,7 @@ function askToSignOut(): void {
 async function signOut(): Promise<void> {
   signingOut.value = true;
   try {
-    await signing.signOut();
-    await router.push({ name: 'sign-in' });
+    if (await signing.signOut()) await router.push({ name: 'sign-in' });
   } finally {
     signingOut.value = false;
   }

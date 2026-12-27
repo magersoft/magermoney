@@ -35,7 +35,7 @@ export interface PrivacyRecord {
   binding: Binding | null;
 }
 
-function counter(value: unknown): value is number {
+export function counter(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 

@@ -27,14 +27,16 @@ export async function dropLegacyApiCache(): Promise<void> {
 }
 
 type Cleanup = () => void | Promise<void>;
+/** Told whether the person signed out in this tab, or in another one that clears the device itself. */
+type SignOutCleanup = (here: boolean) => void | Promise<void>;
 
 /** Only at sign-out: the query cache, which holds the person's parked writes. */
-const onSignOut = new Set<Cleanup>();
+const onSignOut = new Set<SignOutCleanup>();
 /** At sign-out, and whenever another account takes the device. */
 const onAnotherAccount = new Set<Cleanup>();
 
 /** Registers what a sign-out forgets. Returns a function that unregisters it, for tests. */
-export function onClearClientCaches(cleanup: Cleanup): () => void {
+export function onClearClientCaches(cleanup: SignOutCleanup): () => void {
   onSignOut.add(cleanup);
   return () => onSignOut.delete(cleanup);
 }
@@ -54,10 +56,10 @@ export function onAccountChange(cleanup: Cleanup): () => void {
  * with a half-cleared cache, so each cleanup is awaited and its failure logged
  * rather than thrown.
  */
-async function run(cleanups: Iterable<Cleanup>): Promise<void> {
+async function run(cleanups: Iterable<SignOutCleanup>, here = false): Promise<void> {
   for (const cleanup of cleanups) {
     try {
-      await cleanup();
+      await cleanup(here);
     } catch (error) {
       console.error('Failed to clear a client cache', error);
     }
@@ -67,8 +69,8 @@ async function run(cleanups: Iterable<Cleanup>): Promise<void> {
 }
 
 /** Forgets everything: the person signed out. */
-export function clearClientCaches(): Promise<void> {
-  return run([...onSignOut, ...onAnotherAccount]);
+export function clearClientCaches(here = true): Promise<void> {
+  return run([...onSignOut, ...onAnotherAccount], here);
 }
 
 /**

@@ -23,6 +23,8 @@ export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
  *   it would wait for a session with its button spinning (ADR 0015). The form
  *   goes with the screen; its write is held on the device and goes out after
  *   sign-in (ADR 0011), and the sign-in screen says so.
+ *   "Forgot PIN" ends the session the same way, and its number goes along so
+ *   that only a sign-in begun here can take the lock off (ADR 0024).
  * - Someone signed in while sign-in is open, as happens when the e-mailed link
  *   opens in another tab: this one goes back where it was headed too.
  * - Someone else's session turned up where this tab's person was, with nobody
@@ -45,7 +47,11 @@ export const SHOWN_ACCOUNT_KEY: InjectionKey<Readonly<Ref<string | null>>> =
  *
  * Returns whose app the screen is built for (`SHOWN_ACCOUNT_KEY`).
  */
-export function followSession(router: Router, session: Session): Readonly<Ref<string | null>> {
+export function followSession(
+  router: Router,
+  session: Session,
+  takeResetId?: () => string | undefined,
+): Readonly<Ref<string | null>> {
   const shown = ref<string | null>(session.user.value?.id ?? null);
   const { toast } = useToast();
   const { t } = i18n.global;
@@ -54,7 +60,11 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
     const here = router.currentRoute.value;
     if (!lapsed || here.meta.public) return;
     const owner = shown.value;
-    await router.replace({ name: 'sign-in', query: { redirect: here.fullPath } });
+    const reset = takeResetId?.();
+    await router.replace({
+      name: 'sign-in',
+      query: { redirect: here.fullPath, ...(reset && { reset }) },
+    });
 
     // A session can return on either side of the auth guard. Sign-in may
     // have opened, or the guard may already have followed its old redirect.

@@ -11,10 +11,12 @@ vi.mock('@supabase/supabase-js', () => ({
 // Importing the cache owners is what registers their cleanups, so this is also
 // the assertion that the wiring exists.
 const { persister, queryClient } = await import('../src/app/query.js');
+const { CACHE_OWNER_KEY } = await import('../src/shared/api/cache-owner.js');
 const { useSession } = await import('../src/modules/auth/application/use-session.js');
 const { resetDisplayCurrency } =
   await import('../src/modules/rates/application/use-display-currency.js');
-const { forgetPreviousAccount } = await import('../src/shared/cache/client-caches.js');
+const { clearClientCaches, forgetPreviousAccount } =
+  await import('../src/shared/cache/client-caches.js');
 
 describe('signing out on a shared device', () => {
   beforeEach(() => {
@@ -50,6 +52,23 @@ describe('signing out on a shared device', () => {
 
     vi.unstubAllGlobals();
     removeClient.mockRestore();
+  });
+
+  it('names the person to the stored cache only when they signed out in this tab', async () => {
+    const signsOut = vi.spyOn(persister.shared, 'signsOut');
+    const removeClient = vi.spyOn(persister, 'removeClient').mockResolvedValue(undefined);
+
+    queryClient.setQueryData(CACHE_OWNER_KEY, 'me');
+    await clearClientCaches(false);
+    expect(removeClient).toHaveBeenCalledOnce();
+    expect(signsOut).not.toHaveBeenCalled();
+
+    queryClient.setQueryData(CACHE_OWNER_KEY, 'me');
+    await useSession().signOut();
+    expect(signsOut.mock.calls).toEqual([['me']]);
+    expect(signsOut.mock.invocationCallOrder[0]).toBeLessThan(
+      removeClient.mock.invocationCallOrder[1]!,
+    );
   });
 
   it('drops the writes that were still waiting for a connection', async () => {

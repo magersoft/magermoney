@@ -72,8 +72,8 @@ export interface UnsavedRow {
   canRetry: boolean;
   /**
    * Only creates: a correction or a deletion is about a row the person no
-   * longer sees as it was. And not when the answer was lost on the way: the
-   * write may be in the journal already, and only sending it again under its
+   * longer sees as it was. And not when the answer was lost on the way, or the
+   * device changed hands meanwhile: the write may be in the journal already, and only sending it again under its
    * own key cannot make it twice.
    */
   fix: UnsavedFix | null;
@@ -111,6 +111,7 @@ const REASONS: Record<string, string> = {
   unsent_row: 'unsaved.reason.unsentRow',
   network: 'unsaved.reason.network',
   expired: 'unsaved.reason.expired',
+  owner_changed: 'unsaved.reason.ownerChanged',
 };
 
 const sameKey = (a: MutationKey, b: MutationKey) =>
@@ -155,7 +156,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
   const kind = kindOf(write.mutationKey);
   const vars = write.variables;
   const input = field(vars, 'input');
-  const fixable = write.code !== 'network';
+  const fixable = write.code !== 'network' && write.code !== 'owner_changed';
   const row: UnsavedRow = {
     id: write.id,
     kind,
