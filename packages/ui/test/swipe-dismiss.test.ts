@@ -101,6 +101,93 @@ describe('useSwipeDismiss', () => {
     w.unmount();
   });
 
+  /* A palm, or the start of a pinch: the drag is over, and a sheet left halfway down would stay there. */
+  it('settles back when a second finger comes down on the drag', async () => {
+    const onDismiss = vi.fn();
+    const w = await mountSheet(onDismiss);
+    const sheet = w.get('[data-testid="sheet"]').element as HTMLElement;
+    const p = w.get('p').element;
+
+    touchEvent('touchstart', p, 0);
+    touchEvent('touchmove', p, 200);
+    expect(sheet.style.transform).toBe('translate3d(0, 200px, 0)');
+    p.dispatchEvent(
+      Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), {
+        touches: [
+          { clientY: 200, clientX: 0 },
+          { clientY: 300, clientX: 90 },
+        ],
+      }),
+    );
+    touchEvent('touchend', p, 200);
+    touchEvent('touchend', p);
+    vi.runAllTimers();
+    expect(sheet.style.transform).toBe('');
+    expect(sheet.style.transition).toBe('');
+    expect(onDismiss).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it('is not dragged by two fingers that came down together', async () => {
+    const onDismiss = vi.fn();
+    const w = await mountSheet(onDismiss);
+    const sheet = w.get('[data-testid="sheet"]').element as HTMLElement;
+    const p = w.get('p').element;
+    const both = (type: string, y: number) =>
+      p.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          touches: [
+            { clientY: y, clientX: 0 },
+            { clientY: y + 90, clientX: 90 },
+          ],
+        }),
+      );
+
+    both('touchstart', 0);
+    both('touchmove', 200);
+    both('touchmove', 400);
+    expect(sheet.style.transform).toBe('');
+    touchEvent('touchend', p);
+    vi.runAllTimers();
+    expect(onDismiss).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  /* A call, a system gesture: the phone took the finger away, the person did not let go. */
+  it('settles back when the phone takes the finger away, however far it had gone', async () => {
+    const onDismiss = vi.fn();
+    const w = await mountSheet(onDismiss);
+    const sheet = w.get('[data-testid="sheet"]').element as HTMLElement;
+    const p = w.get('p').element;
+
+    touchEvent('touchstart', p, 0);
+    touchEvent('touchmove', p, 200);
+    touchEvent('touchmove', p, 400);
+    touchEvent('touchcancel', p);
+    vi.runAllTimers();
+    expect(sheet.style.transform).toBe('');
+    expect(onDismiss).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  /* Caught on its way back: the end of the first settling must not touch the second drag. */
+  it('is still the finger’s when it is caught while settling back', async () => {
+    const w = await mountSheet(vi.fn());
+    const sheet = w.get('[data-testid="sheet"]').element as HTMLElement;
+    const p = w.get('p').element;
+
+    touchEvent('touchstart', p, 0);
+    touchEvent('touchmove', p, 20);
+    touchEvent('touchend', p);
+    vi.advanceTimersByTime(100);
+    touchEvent('touchstart', p, 0);
+    touchEvent('touchmove', p, 30);
+    vi.advanceTimersByTime(1000);
+    expect(sheet.style.transition).toBe('none');
+    expect(sheet.style.transform).toBe('translate3d(0, 30px, 0)');
+    w.unmount();
+  });
+
   it('leaves a sideways drag alone', async () => {
     const onDismiss = vi.fn();
     const w = await mountSheet(onDismiss);

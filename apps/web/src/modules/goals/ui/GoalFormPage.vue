@@ -217,6 +217,8 @@ async function submit() {
         :label="t('goals.form.by')"
         :optional="t('form.optional')"
         type="date"
+        :empty-text="t('form.dateEmpty')"
+        :clear-label="t('form.dateClear')"
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.date"
         data-testid="goal-date"

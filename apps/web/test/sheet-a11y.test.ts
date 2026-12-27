@@ -53,8 +53,10 @@ describe('the manual rate sheet', () => {
   });
 
   it('names its cross in Russian', async () => {
-    await open(ManualRateSheet, { open: true });
-    expect(cross().textContent?.trim()).toBe('Закрыть');
+    const dialog = await open(ManualRateSheet, { open: true });
+    expect(
+      dialog.querySelector('[data-slot="quick-action-close"]')!.getAttribute('aria-label'),
+    ).toBe('Закрыть');
   });
 });
 

@@ -68,6 +68,7 @@ export default defineConfig({
               '**/entity-forms.spec.ts',
               '**/new-record-currency.spec.ts',
               '**/quick-forms.spec.ts',
+              '**/small-sheets.spec.ts',
               '**/device-lock.spec.ts',
               '**/device-lock-return.spec.ts',
               '**/device-lock-controls.spec.ts',

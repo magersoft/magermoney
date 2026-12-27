@@ -62,6 +62,8 @@ const props = withDefaults(
     amountError?: string | undefined;
     /** What to say when the text is not an amount in this currency. Said at once, as `MoneyRow` does. */
     amountInvalidText?: string | undefined;
+    /** A quiet line under the amount: what it is measured by. */
+    amountHint?: string | undefined;
     /**
      * The currency of that amount, or nothing while there is none yet. Its sign
      * stands before the number and its code after it, by the rule of every
@@ -90,12 +92,15 @@ const props = withDefaults(
     busy?: boolean;
     /** Why it cannot be written now, when that is not up to the person: no connection. Holds the button. */
     heldBy?: string | undefined;
+    /** Enter in a field is the same press as the button, as in a form. */
+    enterSaves?: boolean;
     class?: HTMLAttributes['class'];
   }>(),
   {
     description: undefined,
     amountError: undefined,
     amountInvalidText: undefined,
+    amountHint: undefined,
     codeHint: undefined,
     showCode: false,
     scale: 2,
@@ -108,6 +113,7 @@ const props = withDefaults(
     quickLabel: undefined,
     busy: false,
     heldBy: undefined,
+    enterSaves: false,
     class: '',
   },
 );
@@ -157,7 +163,7 @@ const marks = computed(() =>
 const FITTED = 'text-[length:max(16px,min(1.5rem,calc(100cqw/(max(var(--typed,1),1)*0.62))))]';
 
 /* The screen marks what is wrong; the cursor goes to the first of it. */
-async function press(event: MouseEvent) {
+async function press(event: Event) {
   /* Shown from here with nothing typed, the next thing to do is to type. */
   if (!revealFirst(props.amount === '' ? focusAmount : undefined)) return;
   const panel = (event.currentTarget as Element).closest('[data-slot="quick-action-sheet"]');
@@ -165,6 +171,14 @@ async function press(event: MouseEvent) {
   emit('confirm');
   await nextTick();
   focusFirstInvalid(panel);
+}
+
+function entered(event: KeyboardEvent) {
+  if (!props.enterSaves || props.busy || props.heldBy || event.repeat || event.isComposing) return;
+  /* A button, a list or a search in it has its own use for the key. */
+  if (!(event.target as Element).matches('input:not([role="combobox"])')) return;
+  event.preventDefault();
+  void press(event);
 }
 
 /** The panel is reka's to render, inside a portal: it is found by an element of ours. */
@@ -313,6 +327,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
           <div
             data-slot="quick-action-body"
             class="flex min-h-0 flex-1 scroll-py-4 flex-col gap-4 overflow-y-auto overscroll-contain p-4 group-data-tight/sheet:gap-2 group-data-tight/sheet:pt-2 group-data-whole/sheet:overflow-visible *:shrink-0"
+            @keydown.enter="entered"
           >
             <div
               data-slot="sheet-grip"
@@ -380,6 +395,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               data-slot="quick-action-amount"
               :label="props.amountLabel"
               required
+              :hint="props.amountHint"
               :error="amountError"
             >
               <template #label>
