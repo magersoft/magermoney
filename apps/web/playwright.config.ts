@@ -74,6 +74,7 @@ export default defineConfig({
               '**/accounts-panes.spec.ts',
               '**/goals.spec.ts',
               '**/results.spec.ts',
+              '**/plan.spec.ts',
               '**/top-bar.spec.ts',
               '**/currencies.spec.ts',
               '**/first-run.spec.ts',

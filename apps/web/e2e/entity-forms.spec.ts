@@ -51,6 +51,19 @@ const forms = [
     },
   },
   {
+    list: '/budgets',
+    create: '/plan/budgets/new',
+    name: 'budget-name',
+    missing: 2,
+    /* The suggestions between them are one stop, whatever their number. */
+    async fill(page: Page) {
+      await page.keyboard.type('Alpha');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('12,5');
+    },
+  },
+  {
     list: '/goals',
     create: '/goals/new',
     name: 'goal-name',
@@ -157,6 +170,40 @@ test('a budget opened by its address refuses an empty limit and saves the new on
   await expect(page).toHaveURL(/tab=budgets/);
   const [row] = await (await person.api('GET', '/budgets')).json();
   expect(Number(row.monthlyLimit)).toBe(150);
+});
+
+test('a new budget whose answer was lost is sent again and stays one budget', async ({
+  page,
+  person,
+}) => {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan/budgets/new');
+  await expect(page.getByTestId('currency-trigger')).toContainText('EUR');
+  await page.getByTestId('budget-chip-groceries').click();
+  await field(page, 'budget-limit').fill('250');
+  /* The server writes the budget, and only its first answer never arrives. */
+  const answers: number[] = [];
+  const keys = new Set<string | undefined>();
+  await page.route(
+    (url) => url.pathname.endsWith('/budgets'),
+    async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      keys.add(route.request().headers()['idempotency-key']);
+      const response = await route.fetch();
+      answers.push(response.status());
+      return answers.length === 1 ? route.abort('failed') : route.fulfill({ response });
+    },
+  );
+  await page.getByTestId('form-submit').click();
+  await expect(page).toHaveURL(/tab=budgets/);
+  await expect(page.getByText('Продукты')).toHaveCount(1);
+  /* Once the worker holds the page, WebKit shows its requests to nobody: the
+     form leaves only on an answer, so the second request is known by that. */
+  expect(new Set(answers)).toEqual(new Set([201]));
+  expect(keys.size).toBe(1);
+  expect(keys.has(undefined)).toBe(false);
+  expect(await (await person.api('GET', '/budgets')).json()).toHaveLength(1);
 });
 
 /** One record of each kind, with a date in it, and where it is changed. */
@@ -498,7 +545,7 @@ test('every form fits a small phone with text twice as large', async ({ page, pe
   await largeText(page);
   await page.goto('/sign-in');
   await person.openSession(page);
-  const paths = [...forms.map((f) => f.create), '/plan/budgets/new', ...Object.values(edits)];
+  const paths = [...forms.map((f) => f.create), ...Object.values(edits)];
   for (const path of paths) {
     await page.goto(path);
     const label = page.locator('main [data-slot="field-row-label"]');
@@ -517,7 +564,7 @@ test('every form fits a small phone with text twice as large', async ({ page, pe
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
     expect(cut, path).toBe(0);
     /* The buttons under the form too: their words must stay inside them. */
-    const last = page.getByTestId(path === '/plan/budgets/new' ? 'budget-next' : 'form-submit');
+    const last = page.getByTestId('form-submit');
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport({ ratio: 1 });
   }

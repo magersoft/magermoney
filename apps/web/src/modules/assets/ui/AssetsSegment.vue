@@ -7,7 +7,7 @@
  * for the capital, which is the same number the Home screen adds to the
  * accounts.
  */
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -28,6 +28,9 @@ import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { ASSETS_KEY, useAssets } from '../application/use-assets';
 import AssetRow from './AssetRow.vue';
 
+/** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
+const emit = defineEmits<{ empty: [empty: boolean] }>();
+
 const { t, locale } = useI18n();
 const { assets } = useAssets();
 const { state, retry, retrying, refreshFailed } = useReadRegion({ keys: () => [ASSETS_KEY] });
@@ -40,6 +43,7 @@ const uiLocale = computed(() => locale.value as DateLocale);
 
 const listed = computed(() => assets.value.filter((a) => !a.archived));
 const isEmpty = computed(() => state.value === 'ready' && listed.value.length === 0);
+watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 
 const total = computed(() => {
   const table = rates.table.value;
@@ -130,14 +134,6 @@ const total = computed(() => {
             t('assets.unconvertible', { names: total.unconvertible.map((a) => a.name).join(', ') })
           }}
         </p>
-      </div>
-
-      <div>
-        <Button as-child variant="outline" class="min-h-11 rounded-xl px-4">
-          <RouterLink :to="{ name: 'asset-new' }" data-testid="assets-add">
-            {{ t('assets.add') }}
-          </RouterLink>
-        </Button>
       </div>
     </template>
   </section>

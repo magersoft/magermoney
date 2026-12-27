@@ -323,7 +323,10 @@ test('after a failed start of the cache, Retry leads to the lock and nothing els
 
 test('every install carries the ways to open the lock', async ({ page, person }) => {
   await page.goto('/sign-in');
-  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  /* The install fetches the whole app first, and beside other browsers that takes more than the usual wait. */
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 28_000 })
+    .toBe(true);
   const ways = [...chunksWith('PBKDF2'), ...chunksWith('navigator.credentials')];
   expect(ways.length).toBeGreaterThanOrEqual(2);
   /** Of files nobody has asked for yet: this person has no PIN. */

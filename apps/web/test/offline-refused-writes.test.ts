@@ -146,7 +146,7 @@ const rows: Row[] = [
     },
   },
   {
-    screen: 'BudgetWizard',
+    screen: 'BudgetFormPage',
     write: 'new budget',
     use: () => {
       const { create } = useCreateBudget();

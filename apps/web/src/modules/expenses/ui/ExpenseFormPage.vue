@@ -63,6 +63,10 @@ async function run(action: () => Promise<unknown>) {
 function submit() {
   if (!busy.value && expense.check()) void run(expense.save);
 }
+/** What has not started has no day of its own to end on: it is moved or deleted. */
+const canEnd = computed(
+  () => !!existing.value && !existing.value.activeTo && existing.value.activeFrom <= todayIso(),
+);
 function endToday() {
   if (!revealFirst()) return;
   void run(() => update(editingId.value!, { activeTo: todayIso() }));
@@ -148,7 +152,7 @@ function del() {
 
     <template v-if="editingId" #after>
       <Button
-        v-if="!existing?.activeTo"
+        v-if="canEnd"
         type="button"
         variant="outline"
         class="min-h-11 w-full"

@@ -67,7 +67,7 @@ describe('groupExpenses', () => {
       '2026-09-17',
     )!;
     expect(g.groups).toEqual([]);
-    expect(g.upcoming.map((e) => e.id)).toEqual(['f']);
+    expect(g.upcoming.map((r) => r.expense.id)).toEqual(['f']);
     expect(g.ended).toEqual([]);
     expect(g.planned.toString()).toBe('0');
   });
@@ -86,7 +86,25 @@ describe('groupExpenses', () => {
     const june = groupExpenses(dtos, cats, table, reg, 'USD', '2026-09-17', '2026-06-15')!;
     expect(june.groups[0]?.rows.map((r) => r.expense.id)).toEqual(['gone', 'now']);
     expect(june.ended).toEqual([]);
-    expect(june.upcoming.map((e) => e.id)).toEqual(['later']);
+    expect(june.upcoming.map((r) => r.expense.id)).toEqual(['later']);
+  });
+
+  it('counts in the current month what is active today, whatever else the month has seen', () => {
+    const dtos = [
+      exp({ id: 'now', name: 'Rent' }),
+      exp({ id: 'far', name: 'Camp', activeFrom: '2027-06-01' }),
+      exp({ id: 'soon', name: 'Internet', amount: '40', activeFrom: '2026-09-18' }),
+      exp({ id: 'over', name: 'Gym', amount: '50', activeTo: '2026-09-16' }),
+      exp({ id: 'last', name: 'Pool', amount: '10', activeTo: '2026-09-17' }),
+    ];
+    const now = groupExpenses(dtos, cats, table, reg, 'USD', '2026-09-17')!;
+    expect(now.groups[0]?.rows.map((r) => r.expense.id)).toEqual(['last', 'now']);
+    expect(now.planned.round().toString()).toBe('1212');
+    expect(now.upcoming.map((r) => r.expense.id)).toEqual(['soon', 'far']);
+    expect(now.ended.map((e) => e.id)).toEqual(['over']);
+    /* Read from outside, the month is all that was live in it. */
+    const later = groupExpenses(dtos, cats, table, reg, 'USD', '2026-10-01', '2026-09-01')!;
+    expect(later.planned.round().toString()).toBe('1320');
   });
 
   it('counts an expense in the month it ends in, and not in the one after', () => {

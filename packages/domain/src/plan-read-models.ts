@@ -50,6 +50,8 @@ export interface MonthPlan {
   essential: Money;
   /** netIncome − plannedOutgo; negative when the plan spends more than it earns. */
   remainder: Money;
+  /** The nearest day a source that has not begun starts on; null when none is waiting. */
+  incomeFrom: IsoDate | null;
   unconvertible: PlanItemRef[];
 }
 
@@ -82,6 +84,11 @@ export function monthPlan(input: {
     plannedOutgo: outgo.total,
     essential: essential.total,
     remainder: income.total.subtract(outgo.total)._unsafeUnwrap(),
+    incomeFrom:
+      input.sources
+        .map((s) => s.activeFrom)
+        .filter((from) => from > today)
+        .sort()[0] ?? null,
     unconvertible,
   };
 }

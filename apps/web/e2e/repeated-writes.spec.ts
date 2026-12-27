@@ -8,7 +8,6 @@ import { expect, test, type Person } from './fixtures/local';
  */
 
 const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] input`);
-const next = (page: Page) => page.getByTestId('budget-next');
 
 const SCREENS: {
   what: string;
@@ -36,20 +35,13 @@ const SCREENS: {
     fill: (page) => field(page, 'source-name').fill('Alpha'),
   },
   {
-    what: 'two budgets',
+    what: 'a budget',
     at: '/plan/budgets/new',
-    lists: { '/budgets': 2 },
-    button: '[data-testid="budget-next"]',
+    lists: { '/budgets': 1 },
+    button: '[data-testid="form-submit"]',
     async fill(page) {
-      await next(page).click();
-      await next(page).click();
       await page.getByTestId('budget-chip-groceries').click();
-      await page.getByTestId('budget-chip-dining').click();
-      await next(page).click();
-      await field(page, 'budget-limit-groceries').fill('300');
-      await field(page, 'budget-limit-dining').fill('80');
-      await next(page).click();
-      await expect(page.getByTestId('budget-summary')).toBeVisible();
+      await field(page, 'budget-limit').fill('300');
     },
   },
   {
