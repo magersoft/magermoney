@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
-import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 import { said } from './fixtures/toasts.js';
 
@@ -156,6 +156,30 @@ describe('InflowSheet', () => {
       incomeSourceId: '77777777-7777-4777-8777-777777777777',
       amount: '50',
     });
+    wrapper.unmount();
+  });
+
+  /* «С неё начинаются новые записи»: the fixture's main currency is the euro. */
+  it.each([
+    ['the main currency', ['USD', 'EUR'], 'EUR'],
+    ['the first of the list where the main one is not on it', ['GBP', 'USD'], 'GBP'],
+  ])('starts a new source in %s', async (_what, list, code) => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const rest = api(calls);
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      async (path, init) =>
+        path === '/me/currencies' ? json(list.map((c) => cur(c))) : rest(path, init),
+      { props: { open: true } },
+    );
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: code });
     wrapper.unmount();
   });
 
