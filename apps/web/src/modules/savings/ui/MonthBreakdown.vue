@@ -135,11 +135,11 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
         <div class="flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
           <dl class="flex flex-col">
             <template v-if="compared && before">
-              <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
+              <div class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 px-2 py-2">
                 <dt class="text-sm text-muted-foreground">
                   {{ beforeLabel }}
                 </dt>
-                <dd :data-testid="id('then')">
+                <dd class="ms-auto" :data-testid="id('then')">
                   <AmountLockup v-bind="lockup(before)" class="text-base text-ink" />
                 </dd>
               </div>
@@ -164,12 +164,12 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
           </ReasonBars>
           <dl v-if="result.capital">
             <div
-              class="mt-1 flex min-h-14 items-baseline justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-3"
+              class="mt-1 flex min-h-14 flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-surface-sunken px-3 py-3"
             >
               <dt class="text-sm font-medium text-ink">
                 {{ afterLabel }}
               </dt>
-              <dd :data-testid="id('now')">
+              <dd class="ms-auto" :data-testid="id('now')">
                 <AmountLockup
                   v-bind="lockup(result.capital)"
                   class="text-[22px] leading-6 tracking-[-0.01em] text-ink"
@@ -236,34 +236,34 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
         </div>
         <div class="rounded-xl bg-surface p-2 shadow-card">
           <dl class="flex flex-col">
-            <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
+            <div class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 px-2 py-2">
               <dt class="text-sm text-ink">
                 {{ t('close.result.inflows') }}
               </dt>
-              <dd :data-testid="id('inflows')">
+              <dd class="ms-auto" :data-testid="id('inflows')">
                 <AmountLockup v-bind="lockup(result.inflows)" class="text-base text-ink" />
               </dd>
             </div>
             <div v-if="result.outflows" class="flex flex-col gap-0.5 px-2 py-2">
-              <div class="flex items-baseline justify-between gap-3">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3">
                 <dt class="text-sm text-ink">
                   {{ t('close.result.outflows') }}
                 </dt>
-                <dd :data-testid="id('outflows')">
+                <dd class="ms-auto" :data-testid="id('outflows')">
                   <AmountLockup v-bind="lockup(result.outflows)" class="text-base text-ink" />
                 </dd>
               </div>
-              <div class="flex items-baseline justify-between gap-3">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3">
                 <dt class="text-xs text-muted-foreground" :data-testid="id('plan-label')">
                   {{ planLabel }}
                 </dt>
-                <dd v-if="result.plannedOutgo" :data-testid="id('plan')">
+                <dd v-if="result.plannedOutgo" class="ms-auto" :data-testid="id('plan')">
                   <AmountLockup
                     v-bind="lockup(result.plannedOutgo)"
                     class="text-xs text-muted-foreground"
                   />
                 </dd>
-                <dd v-else class="text-xs text-muted-foreground" :data-testid="id('plan')">
+                <dd v-else class="ms-auto text-xs text-muted-foreground" :data-testid="id('plan')">
                   {{ planUnpriced ? t('close.result.planUnknown') : t('close.result.noPlan') }}
                 </dd>
               </div>

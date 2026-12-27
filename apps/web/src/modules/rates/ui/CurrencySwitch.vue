@@ -53,7 +53,7 @@ const kindOf = computed(
       :aria-pressed="code === current"
       :title="t('a11y.showIn', { code })"
       data-slot="button"
-      class="relative flex min-h-9 items-center justify-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-lg px-2 py-1 text-xs outline-offset-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
+      class="relative flex min-h-9 items-center justify-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-[44px] rounded-lg px-2 py-1 text-xs outline-offset-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
       :class="code === current ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
       @click="set(code)"
     >

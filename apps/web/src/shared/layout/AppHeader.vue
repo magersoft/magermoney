@@ -90,11 +90,12 @@ function goBack(): void {
         sits visibly left of centre on one screen and right of centre on the
         next — which reads as the bar moving rather than the screen changing.
         So it is pinned to the middle and capped at the width that clears both
-        corners; a long name truncates there instead of sliding under a word.
+        corners, in px, as the corners' own words do not grow with the text. A
+        long name takes a second line there before it is cut.
       -->
       <h2
         v-if="title"
-        class="absolute left-1/2 max-w-[calc(100%-15rem)] -translate-x-1/2 truncate text-center text-[17px] font-semibold tracking-[-0.01em] md:hidden"
+        class="absolute left-1/2 line-clamp-2 w-max max-w-[calc(100%-228px)] -translate-x-1/2 text-center text-[17px] leading-[20px] font-semibold tracking-[-0.01em] text-balance break-words md:hidden"
         data-testid="page-title"
       >
         {{ title }}

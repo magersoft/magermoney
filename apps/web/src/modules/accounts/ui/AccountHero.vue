@@ -100,6 +100,10 @@ const lockup = (amount: string) => ({
   locale: amountLocale.value,
 });
 
+/** About as many letters as the bar of a narrow phone holds in its two lines; a longer name is written out here. */
+const BAR_LETTERS = 20;
+const fitsBar = (name: string) => name.length <= BAR_LETTERS;
+
 /** What a payment card is known by, on one line. */
 const cardLine = computed(() =>
   account.kind !== 'card'
@@ -124,11 +128,13 @@ const cardLine = computed(() =>
       :style="paint"
       class="bg-card-fill card-gloss text-card-ink border-card-edge -mx-4 -mt-6 flex flex-col overflow-hidden rounded-b-2xl px-4 pt-3 pb-3 md:mx-0 md:mt-0 md:rounded-2xl md:border md:px-6 md:pt-5 md:pb-5"
     >
-      <div class="flex items-start gap-3">
-        <div class="min-w-0 flex-1 pt-2.5 md:pt-0">
-          <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
+      <!-- The two buttons go under the text where enlarged letters need the whole line. -->
+      <div class="flex flex-wrap items-start gap-x-3">
+        <div class="min-w-0 flex-[1_1_10rem] pt-2.5 md:pt-0">
+          <!-- The bar carries this on a phone, where it fits there; a wide window's bar carries the links. -->
           <h1
-            class="sr-only text-2xl font-semibold tracking-[-0.01em] break-words md:not-sr-only"
+            class="text-lg font-semibold tracking-[-0.01em] break-words md:text-2xl"
+            :class="fitsBar(account.name) && 'sr-only md:not-sr-only'"
             data-testid="account-name"
           >
             {{ account.name }}
@@ -166,7 +172,9 @@ const cardLine = computed(() =>
     >
       <!-- Two lines in every state: what the month did, and between which two balances. -->
       <div v-if="picked" data-testid="account-year-reading" class="flex flex-col">
-        <p class="flex min-h-6 items-baseline justify-between gap-3 text-base font-medium">
+        <p
+          class="flex min-h-6 flex-wrap items-baseline justify-between gap-x-3 text-base font-medium"
+        >
           <span>{{ formatMonth(picked.month, dateLocale) }}</span>
           <AmountLockup
             v-if="picked.balance !== null"

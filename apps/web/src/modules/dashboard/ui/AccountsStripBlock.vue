@@ -46,7 +46,7 @@ const accounts = computed<AccountCardItem[]>(() =>
 </script>
 
 <template>
-  <section data-testid="dash-accounts" class="flex flex-col gap-2">
+  <section data-testid="dash-accounts" class="flex flex-col gap-0 md:gap-2">
     <div class="flex items-baseline justify-between gap-3">
       <h2 class="text-base font-medium">
         {{ t('dashboard.accounts.title') }}

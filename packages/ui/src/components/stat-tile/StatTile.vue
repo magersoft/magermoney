@@ -150,13 +150,14 @@ const linkAttrs = computed(() => {
     </span>
 
     <!-- Under a badge the figures sit at the foot; alone, two tiles side by side start level. -->
-    <span :class="cn('flex items-end justify-between gap-2', (badge || $slots.icon) && 'mt-auto')">
-      <span class="flex min-w-0 flex-col gap-0.5">
-        <span
-          data-slot="stat-tile-label"
-          class="text-muted-foreground line-clamp-2 text-sm font-medium"
-          >{{ props.label }}
-        </span>
+    <span :class="cn('flex flex-col gap-0.5', (badge || $slots.icon) && 'mt-auto')">
+      <span
+        data-slot="stat-tile-label"
+        class="text-muted-foreground line-clamp-2 text-sm font-medium"
+        >{{ props.label }}
+      </span>
+      <!-- The chevron stands by the figure, so the words above and under it have the whole tile. -->
+      <span class="flex flex-wrap items-center justify-between gap-x-1">
         <AmountLockup
           :amount="props.amount"
           :code="props.code"
@@ -165,16 +166,16 @@ const linkAttrs = computed(() => {
           :variant="props.variant"
           class="text-base sm:text-lg"
         />
-        <span v-if="props.note" data-slot="stat-tile-note" class="text-muted-foreground text-xs">{{
-          props.note
-        }}</span>
+        <ChevronRightIcon
+          v-if="props.href"
+          data-slot="stat-tile-chevron"
+          aria-hidden="true"
+          class="text-muted-foreground -me-1.5 ms-auto size-5 shrink-0"
+        />
       </span>
-      <ChevronRightIcon
-        v-if="props.href"
-        data-slot="stat-tile-chevron"
-        aria-hidden="true"
-        class="text-muted-foreground size-5 shrink-0"
-      />
+      <span v-if="props.note" data-slot="stat-tile-note" class="text-muted-foreground text-xs">{{
+        props.note
+      }}</span>
     </span>
   </Primitive>
 </template>

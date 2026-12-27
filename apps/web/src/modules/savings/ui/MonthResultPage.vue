@@ -32,7 +32,7 @@ import {
   type YearMonth,
 } from '@magermoney/domain';
 import { CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
-import { AmountLockup, RouteError, Skeleton, type AmountLocale } from '@magermoney/ui';
+import { HeroAmount, RouteError, Skeleton, type AmountLocale } from '@magermoney/ui';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import {
   capitalTint,
@@ -225,10 +225,15 @@ usePageAction(() => {
         data-testid="month-change"
         :data-direction="change.direction"
       >
-        <i18n-t :keypath="`results.change.${change.direction}`" tag="span" scope="global">
+        <i18n-t
+          :keypath="`results.change.${change.direction}`"
+          tag="span"
+          class="w-full"
+          scope="global"
+        >
           <template #amount>
             <span
-              class="flex items-center gap-2 text-[2.5rem] leading-tight tracking-[-0.02em] lg:text-[4rem]"
+              class="flex items-center gap-2 leading-tight [--hero-size:2.5rem] lg:[--hero-size:4rem]"
               :class="change.direction === 'more' ? 'text-positive' : 'text-negative'"
             >
               <component
@@ -236,12 +241,14 @@ usePageAction(() => {
                 aria-hidden="true"
                 class="size-8 shrink-0 lg:size-12"
               />
-              <AmountLockup
-                :amount="change.amount.round().amount.abs().toFixed()"
-                :code="change.amount.currency.code"
-                :scale="change.amount.currency.scale"
-                :locale="amountLocale"
-              />
+              <span class="min-w-0 flex-1">
+                <HeroAmount
+                  :amount="change.amount.round().amount.abs().toFixed()"
+                  :code="change.amount.currency.code"
+                  :scale="change.amount.currency.scale"
+                  :locale="amountLocale"
+                />
+              </span>
             </span>
           </template>
         </i18n-t>

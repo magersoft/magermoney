@@ -390,7 +390,7 @@ async function del() {
 
       <div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
         <div class="flex flex-col gap-6">
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-2">
             <Button size="lg" class="min-h-11" data-testid="account-record" @click="openRecord()">
               {{ t('accounts.detail.recordBalance') }}
             </Button>
@@ -442,7 +442,7 @@ async function del() {
           </section>
 
           <section v-if="!journalFailed" class="flex flex-col gap-3">
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <h2 class="text-base font-medium">
                 {{ t('accounts.detail.operations') }}
               </h2>
@@ -575,13 +575,16 @@ async function del() {
         a ring reading zero would be a month that looks empty and then is not.
       -->
             <template v-if="isLoading">
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-3">
                 <Skeleton v-for="i in 2" :key="i" class="h-20 w-full rounded-xl" />
               </div>
               <Skeleton class="h-72 w-full rounded-xl" />
             </template>
 
-            <div v-else class="grid grid-cols-2 gap-3">
+            <div
+              v-else
+              class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-3"
+            >
               <StatTile
                 data-testid="account-incoming"
                 :label="t('accounts.detail.incoming')"

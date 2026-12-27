@@ -48,7 +48,7 @@ async function refreshHome() {
 <template>
   <!-- The whole screen is one answer, so the whole screen is what is pulled. -->
   <PullToRefresh :refreshing="refreshing" :busy-label="t('a11y.refreshing')" @refresh="refreshHome">
-    <section class="flex flex-col gap-6 pb-8 md:gap-8">
+    <section class="flex flex-col gap-5 pb-2 md:gap-8 md:pb-8">
       <h1 class="sr-only">
         {{ t('dashboard.title') }}
       </h1>
@@ -119,8 +119,8 @@ async function refreshHome() {
           <AccountsStripBlock :capital="model.capital" :base-code="current" />
         </Motion>
         <Motion v-bind="listStagger(2)">
-          <div class="grid grid-cols-[minmax(0,1fr)] gap-6 md:gap-8 lg:grid-cols-2 lg:items-start">
-            <div class="flex min-w-0 flex-col gap-6 md:gap-8">
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-5 md:gap-8 lg:grid-cols-2 lg:items-start">
+            <div class="flex min-w-0 flex-col gap-5 md:gap-8">
               <!-- Above the month's tiles: the month it is about is the one they compare against. -->
               <CloseReminderBlock v-if="reminder" :reminder="reminder" />
               <MonthStatsBlock

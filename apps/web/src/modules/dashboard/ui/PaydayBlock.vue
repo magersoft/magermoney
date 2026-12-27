@@ -26,7 +26,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
     <dt class="w-full text-sm text-muted-foreground" data-testid="dash-days">
       {{ days === 0 ? t('dashboard.payday.today') : t('dashboard.payday.days', { n: days }, days) }}
     </dt>
-    <dd data-testid="dash-per-day" class="flex items-baseline gap-x-1.5">
+    <dd data-testid="dash-per-day" class="flex flex-wrap items-baseline gap-x-1.5">
       <AmountLockup
         class="text-xl"
         :amount="perDay.toString()"

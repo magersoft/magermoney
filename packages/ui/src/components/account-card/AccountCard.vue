@@ -30,7 +30,7 @@ import type { HTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
 import CurrencyIcon from '../currency-icon/CurrencyIcon.vue';
-import type { AmountLocale } from '../amount-lockup/format-amount';
+import { amountEms, formatAmountLockup, type AmountLocale } from '../amount-lockup/format-amount';
 import CardBrandMark from './CardBrandMark.vue';
 import { cardBrand } from './card-brand';
 import { currencyFill } from './currency-fill';
@@ -64,6 +64,17 @@ const foreign = computed(
   () =>
     props.baseCode !== undefined &&
     props.account.code.toUpperCase() !== props.baseCode.toUpperCase(),
+);
+
+/** How wide the figure sets, in em: what its size is fitted to the card by. */
+const ems = computed(() =>
+  amountEms(
+    formatAmountLockup(props.account.amount, {
+      code: props.account.code,
+      scale: props.account.scale ?? 2,
+      locale: props.locale,
+    }),
+  ),
 );
 
 /** The scheme, when the account is a payment card and the network names one. */
@@ -190,14 +201,24 @@ const linkAttrs = computed(() => {
       </span>
     </span>
 
-    <span class="flex items-baseline justify-between gap-2">
-      <AmountLockup
-        :amount="props.account.amount"
-        :code="props.account.code"
-        :scale="props.account.scale ?? 2"
-        :locale="props.locale"
-        :class="props.size === 'sm' ? 'text-base' : 'text-lg'"
-      />
+    <!--
+      A whole wallet fraction in enlarged text is wider than the card. The badge
+      goes under it first, and past that the figure is set as large as the card
+      lets it: a smaller amount can be read, half of one cannot.
+    -->
+    <span class="flex flex-wrap items-baseline justify-between gap-x-2">
+      <span
+        class="@container min-w-0 flex-[1_1_calc(var(--ems)*var(--size))]"
+        :style="{ '--ems': ems.toFixed(2), '--size': props.size === 'sm' ? '1rem' : '1.125rem' }"
+      >
+        <AmountLockup
+          :amount="props.account.amount"
+          :code="props.account.code"
+          :scale="props.account.scale ?? 2"
+          :locale="props.locale"
+          class="text-[length:min(var(--size),calc(100cqi/var(--ems)))]"
+        />
+      </span>
       <span
         v-if="foreign"
         data-slot="account-card-foreign"

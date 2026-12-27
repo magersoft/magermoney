@@ -63,7 +63,8 @@ const link = markRaw(RouterLink);
 
 <template>
   <section class="flex flex-col gap-2" :aria-label="t('dashboard.stats.title')">
-    <div class="grid grid-cols-2 gap-3">
+    <!-- Side by side while a whole amount fits, one under the other in enlarged text. -->
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-3">
       <StatTile
         data-testid="dash-stat-income"
         :as="link"

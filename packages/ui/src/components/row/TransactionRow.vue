@@ -69,7 +69,7 @@ const linkAttrs = computed(() => {
     v-bind="linkAttrs"
     :class="
       cn(
-        'text-ink flex min-h-14 w-full items-center text-start gap-3 rounded-lg px-2 py-2',
+        'text-ink flex min-h-14 w-full flex-wrap items-center text-start gap-x-3 rounded-lg px-2 py-2',
         'duration-fast ease-out-quart transition-colors outline-offset-[-2px]',
         props.href && 'hover:bg-surface-sunken/60',
         'focus-visible:outline-ring focus-visible:outline-2 motion-reduce:transition-none',
@@ -86,7 +86,7 @@ const linkAttrs = computed(() => {
       <slot name="icon" />
     </span>
 
-    <span class="flex min-w-0 flex-1 flex-col">
+    <span class="flex min-w-0 flex-[1_1_4rem] flex-col">
       <span data-slot="transaction-row-title" class="truncate text-sm font-medium">{{
         props.title
       }}</span>
@@ -98,8 +98,11 @@ const linkAttrs = computed(() => {
       >
     </span>
 
-    <!-- The title gives when the row is too narrow; the amount never does. -->
-    <span data-slot="transaction-row-amount" class="flex shrink-0 flex-col items-end gap-0.5">
+    <!-- The title gives when the row is too narrow, and in enlarged text the amount goes under it; it is never cut. -->
+    <span
+      data-slot="transaction-row-amount"
+      class="ms-auto flex shrink-0 flex-col items-end gap-0.5"
+    >
       <AmountLockup
         :amount="props.amount"
         :code="props.code"

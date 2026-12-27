@@ -22,7 +22,8 @@ const name = computed(() => profile.value?.displayName?.trim());
 </script>
 
 <template>
-  <header class="flex items-center gap-3" data-testid="home-header">
+  <!-- With enlarged text the switch takes a line of its own rather than leave the screen. -->
+  <header class="flex flex-wrap items-center gap-3" data-testid="home-header">
     <RouterLink
       to="/settings"
       :aria-label="t('nav.settings')"
@@ -34,7 +35,7 @@ const name = computed(() => profile.value?.displayName?.trim());
 
     <!-- A greeting cut to its first letters greets nobody: a narrow phone goes without. -->
     <p
-      class="min-w-0 flex-1 truncate text-sm font-medium max-[359px]:invisible"
+      class="min-w-0 flex-1 basis-20 truncate text-sm font-medium max-[359px]:invisible max-[359px]:basis-0"
       data-testid="home-greeting"
     >
       {{ name ? t('dashboard.greeting.named', { name }) : t('dashboard.greeting.plain') }}

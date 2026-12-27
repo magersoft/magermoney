@@ -273,10 +273,12 @@ const dot = (code: string | null) => {
           "
         >
           <span class="font-medium">{{ t('dashboard.capital.byCurrencies') }}</span>
-          <span class="flex min-w-0 flex-1 items-center gap-x-3 text-muted-foreground">
+          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 text-muted-foreground">
             <span v-for="h in held.slice(0, 2)" :key="h.code" class="flex items-center gap-1.5">
               <span aria-hidden="true" class="size-2.5 rounded-[3px]" :style="dot(h.code)" />
-              {{ h.code }} {{ h.percent }}
+              {{ h.code }}
+              <!-- The narrowest phone has the shares in the list this opens. -->
+              <span class="max-[359px]:hidden">{{ h.percent }}</span>
             </span>
             <span v-if="held.length > 2">{{
               t('dashboard.capital.rest', { n: held.length - 2 })
@@ -290,13 +292,13 @@ const dot = (code: string | null) => {
         </button>
         <ul
           v-if="opened && held.length > 0"
-          class="flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-8"
+          class="@container flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-8"
         >
           <li v-for="h in held" :key="h.code">
             <button
               type="button"
               :aria-pressed="h.code === only"
-              class="grid min-h-11 w-full grid-cols-[4rem_minmax(0,1fr)_auto_3rem] items-center gap-2 rounded-lg px-2 text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+              class="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg px-2 text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring @[16rem]:grid @[16rem]:grid-cols-[4rem_minmax(0,1fr)_auto_3rem]"
               :class="h.code === only ? 'bg-foreground/8' : 'hover:bg-surface-sunken'"
               :data-testid="`history-part-${h.code}`"
               @click="chosen = h.code === only ? null : h.code"
@@ -305,14 +307,17 @@ const dot = (code: string | null) => {
                 <span aria-hidden="true" class="size-2.5 rounded-[3px]" :style="dot(h.code)" />
                 {{ h.code }}
               </span>
-              <span aria-hidden="true" class="h-2 rounded-[2px] bg-foreground/7">
+              <span
+                aria-hidden="true"
+                class="hidden h-2 rounded-[2px] bg-foreground/7 @[16rem]:block"
+              >
                 <span
                   class="block h-full rounded-[2px]"
                   :style="{ ...dot(h.code), width: `${h.share * 100}%` }"
                 />
               </span>
               <AmountLockup
-                class="text-right"
+                class="ms-auto text-right"
                 :amount="h.value.round().toString()"
                 :code="h.value.currency.code"
                 :scale="h.value.currency.scale"
