@@ -105,7 +105,9 @@ const deviceStore = (connection?: UseStore): DeviceStore => ({
  * sends it (ADR 0018).
  */
 export function createPersister(tab?: ThisTab): PromptPersister & { shared: SharedCache } {
-  const shared = sharedWithOtherTabs(deviceStore(), tab, deviceStore(financialStorage));
+  const shared = sharedWithOtherTabs(deviceStore(), tab, (watch) =>
+    deviceStore((mode, run) => financialStorage(mode, run, watch)),
+  );
   return Object.assign(
     savePromptly(
       acrossReleases(shared.persister, { release: __APP_VERSION__, maxAge: PERSIST_MAX_AGE }),

@@ -2,7 +2,7 @@ import type { DehydratedState, Mutation } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
 import { CACHE_OWNER_KEY } from './cache-owner';
 import { PENDING_IDS_KEY } from './pending-ids';
-import { withinQueueDeadline, type TabsAround, type TabSignals } from './tabs';
+import { withinQueueDeadline, type QueueWatchdog, type TabsAround, type TabSignals } from './tabs';
 import { ownerOf, retryOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
 
 /** Where the cache is kept on the device. `createAsyncStoragePersister` put it there first: it must never change. */
@@ -436,7 +436,7 @@ const withWrites = (client: PersistedClient, mutations: DehydratedWrite[]): Pers
 export function sharedWithOtherTabs(
   store: DeviceStore,
   tab?: TabOnDevice,
-  startup = store,
+  startup: (watch: QueueWatchdog) => DeviceStore = () => store,
 ): SharedCache {
   const held: Held = { writes: new Set(), unsaved: new Map() };
   /** The writes this tab last stored under its name. */
@@ -483,8 +483,10 @@ export function sharedWithOtherTabs(
     take: (write: StoredWrite) => boolean,
     seen: (stored: PersistedClient) => void,
     source = store,
+    watch?: QueueWatchdog,
   ): Promise<StoredWrite[]> => {
     const peek = await read(source);
+    watch?.progress();
     if (protectedSnapshot) return [];
     const wanted = (w: StoredWrite) => w.holder !== me && take(w);
     if (!peek || !(peek.clientState.mutations as StoredWrite[]).some(wanted)) {
@@ -495,6 +497,7 @@ export function sharedWithOtherTabs(
     let written: PersistedClient | undefined;
     await source.update(CACHE_STORAGE_KEY, (raw) => {
       if (protectedSnapshot) throw new Error('Restore abandoned');
+      watch?.progress();
       const stored = parse(raw);
       if (!stored) return raw;
       const writes = (stored.clientState.mutations as StoredWrite[]).map((write) => {
@@ -523,12 +526,14 @@ export function sharedWithOtherTabs(
     return taken;
   };
 
-  const restoreClient = async (): Promise<PersistedClient | undefined> => {
+  const restoreClient = async (watch: QueueWatchdog): Promise<PersistedClient | undefined> => {
+    const source = startup(watch);
     let restored: PersistedClient | undefined;
     try {
-      if (!tab) restored = await read(startup);
+      if (!tab) restored = await read(source);
       else {
         const { open } = await tab.around();
+        watch.progress();
         if (protectedSnapshot) return;
         const taken = await takeOver(
           tab.id,
@@ -536,7 +541,8 @@ export function sharedWithOtherTabs(
           (stored) => {
             restored = stored;
           },
-          startup,
+          source,
+          watch,
         );
         if (restored) restored = withWrites(restored, taken.map(asRestored));
       }
@@ -544,7 +550,7 @@ export function sharedWithOtherTabs(
       if (protectedSnapshot) return;
       // Retry the read, never the claim. An unknown set of live tabs is
       // not an empty set. With locks the next queue turn checks again.
-      restored = await read(startup);
+      restored = await read(source);
       if (tab && restored) restored = withWrites(restored, []);
     }
     // A late event must never re-enable this client. Retry creates a new one.
@@ -559,7 +565,7 @@ export function sharedWithOtherTabs(
     },
     lastSaveSucceeded: () => !protectedSnapshot && saved,
     persister: {
-      restoreClient: () => withinQueueDeadline(restoreClient()),
+      restoreClient: () => withinQueueDeadline(restoreClient),
       async persistClient(client) {
         if (protectedSnapshot) return;
         const mark = tab && { ...markOf(tab.id), owner: ownerOfCache(client) };

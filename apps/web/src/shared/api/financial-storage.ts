@@ -1,20 +1,23 @@
-import { promisifyRequest, type UseStore } from 'idb-keyval';
+import { promisifyRequest } from 'idb-keyval';
+import { withinQueueDeadline, type QueueWatchdog } from './tabs';
 
 // Keep idb-keyval's original database and store, but never share a pending
 // open. The retry in other-tabs must work even if this request never fires.
-const WAIT_MS = 2000;
-
-export const financialStorage: UseStore = async (mode, run) => {
+export function financialStorage<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => T | PromiseLike<T>,
+  watch?: QueueWatchdog,
+): Promise<T> {
+  if (!watch) return withinQueueDeadline((clock) => financialStorage(mode, run, clock));
   const request = indexedDB.open('keyval-store');
   request.onupgradeneeded = () => request.result.createObjectStore('keyval');
   let expired = false;
   let transaction: IDBTransaction | undefined;
-  let timer: ReturnType<typeof setTimeout>;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+    watch.onStall = () => {
       if (transaction && mode === 'readwrite') {
-        // Never report a failed claim while it could still commit. Once
-        // committing, abort throws and we must wait for the real outcome.
+        // An unsuccessful abort leaves the outcome unknown. The watchdog
+        // can retire the client, but we must not start a second read.
         try {
           transaction.abort();
         } catch {
@@ -23,11 +26,13 @@ export const financialStorage: UseStore = async (mode, run) => {
       }
       expired = true;
       reject(new Error('Device storage timed out'));
-    }, WAIT_MS);
+    };
+    watch.progress();
   });
   const operation = promisifyRequest<IDBDatabase>(request).then((db) => {
     try {
       if (expired) throw new Error('Late database connection');
+      watch.progress();
       transaction = db.transaction('keyval', mode);
       return run(transaction.objectStore('keyval'));
     } finally {
@@ -35,5 +40,8 @@ export const financialStorage: UseStore = async (mode, run) => {
       db.close();
     }
   });
-  return Promise.race([operation, deadline]).finally(() => clearTimeout(timer));
-};
+  return Promise.race([operation, deadline]).finally(() => {
+    delete watch.onStall;
+    watch.progress();
+  });
+}

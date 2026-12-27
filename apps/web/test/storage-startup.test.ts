@@ -111,6 +111,9 @@ it.each([false, true])(
     await vi.advanceTimersByTimeAsync(3000);
     expect(abort).toHaveBeenCalledOnce();
     if (committing) {
+      // A pause while waiting for the real outcome can delay the final timer too.
+      vi.setSystemTime(Date.now() + 6100);
+      await vi.advanceTimersByTimeAsync(2000);
       expect(outcome).not.toHaveBeenCalled();
       transaction.oncomplete();
     }

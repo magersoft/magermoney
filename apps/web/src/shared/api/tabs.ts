@@ -30,17 +30,55 @@ export interface TabsAround {
   shown: ReadonlySet<string>;
 }
 
-/**
- * Bound the whole restore, including Web Locks and an indeterminate commit.
- * During replay use the same bound only for listing tabs under the queue
- * lock. A timeout says nothing about who holds a write or whether it landed.
- */
-export function withinQueueDeadline<T>(work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
+export interface QueueWatchdog {
+  progress(): void;
+  /** An open, read or abortable claim can be retried before the hard stop. */
+  onStall?: () => void;
+}
+
+/** One timer for a finite sequence of steps. A late timer may have slept
+ * with the phone. Give queued events one more interval to run. */
+export async function withinQueueDeadline<T>(
+  work: (watch: QueueWatchdog) => Promise<T>,
+): Promise<T> {
+  const limit = 5000;
+  const retryAfter = 2000;
+  let expire!: () => void;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Queue unavailable')), 5000);
+    expire = () => reject(new Error('Queue unavailable'));
   });
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const arm = (ms: number, grace: boolean) => {
+    clearTimeout(timer);
+    const due = Date.now() + ms;
+    timer = setTimeout(() => {
+      if (grace && Date.now() - due >= 500) {
+        arm(ms, false);
+        return;
+      }
+      if (watch.onStall) {
+        // If abort is no longer possible, the claim may still report its
+        // actual outcome during the rest of this interval.
+        const stall = watch.onStall;
+        delete watch.onStall;
+        arm(limit - retryAfter, grace);
+        stall();
+      } else expire();
+    }, ms);
+  };
+  const watch: QueueWatchdog = {
+    progress() {
+      if (!stopped) arm(watch.onStall ? retryAfter : limit, true);
+    },
+  };
+  watch.progress();
+  try {
+    return await Promise.race([work(watch), deadline]);
+  } finally {
+    stopped = true;
+    clearTimeout(timer);
+  }
 }
 
 /** Held for as long as a tab is open; the browser lets go of it when the tab goes, however it goes. */
