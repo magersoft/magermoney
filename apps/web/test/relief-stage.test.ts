@@ -511,6 +511,18 @@ describe('the stage with WebGL', () => {
     expect(engine().empty).toBe(false);
   });
 
+  /* The canvas is the app's and goes on to the next screen, or to the next person. */
+  it('leaves nothing on the canvas when its screen is left at rest', async () => {
+    const { wrapper } = await stage();
+    await comeOnScreen();
+    await comeOnScreen(false);
+    expect(engine().empty).toBe(false);
+
+    wrapper.unmount();
+    expect(engine().empty).toBe(true);
+    expect(engine().canvas.isConnected).toBe(false);
+  });
+
   describe('put away behind the lock', () => {
     /** As `App.vue` puts the account's app away: out of the document, alive. */
     async function locked() {

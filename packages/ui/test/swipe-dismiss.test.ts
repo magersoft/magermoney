@@ -128,6 +128,31 @@ describe('useSwipeDismiss', () => {
     w.unmount();
   });
 
+  it('is not dragged by two fingers that came down together', async () => {
+    const onDismiss = vi.fn();
+    const w = await mountSheet(onDismiss);
+    const sheet = w.get('[data-testid="sheet"]').element as HTMLElement;
+    const p = w.get('p').element;
+    const both = (type: string, y: number) =>
+      p.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          touches: [
+            { clientY: y, clientX: 0 },
+            { clientY: y + 90, clientX: 90 },
+          ],
+        }),
+      );
+
+    both('touchstart', 0);
+    both('touchmove', 200);
+    both('touchmove', 400);
+    expect(sheet.style.transform).toBe('');
+    touchEvent('touchend', p);
+    vi.runAllTimers();
+    expect(onDismiss).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
   /* A call, a system gesture: the phone took the finger away, the person did not let go. */
   it('settles back when the phone takes the finger away, however far it had gone', async () => {
     const onDismiss = vi.fn();
