@@ -3,9 +3,10 @@ id: TASK-106
 title: >-
   Веб: перезагрузка при обновлении может потерять запись, которая отправляется
   после офлайна
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T01:07:57Z'
+updated_date: '2026-12-27T12:23:31Z'
 labels:
   - web
 dependencies: []
