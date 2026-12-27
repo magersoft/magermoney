@@ -133,7 +133,8 @@ void main() {
   vec3 quiet = mix(mix(vec3(grey), colour, 0.45), ground, 0.52);
   colour = mix(quiet, colour, mix(lit, 1.0, isShaft));
 
-  colour += glowTint * glow * (0.35 + 0.9 * shine);
+  /* It takes the colour over instead of adding to it: blue on green would come out a third colour. */
+  colour = mix(colour, glowTint * (0.75 + 1.4 * shine), glow * 0.9);
 
   gl_FragColor = vec4(colour, 1.0);
   #include <colorspace_fragment>

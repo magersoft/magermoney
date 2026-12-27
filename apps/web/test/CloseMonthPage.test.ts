@@ -94,6 +94,18 @@ describe('CloseMonthPage — the balances', () => {
     wrapper.unmount();
   });
 
+  /* A balance nobody has touched for weeks must not look like yesterday's before it is frozen. */
+  it('marks the balances nobody has looked at for long, and the ones checked this week', async () => {
+    const { wrapper } = await open('/close', november);
+    const row = (id: string) => wrapper.get(`[data-testid="close-account-${id}"]`);
+    expect(row(ACC_EUR).attributes('data-freshness')).toBe('old');
+    expect(row(ACC_USD).attributes('data-freshness')).toBe('checked');
+    expect(wrapper.get('[data-testid="close-old-count"]').text()).toBe(
+      '1 остаток давно не обновляли. В итог он войдёт таким, как сейчас.',
+    );
+    wrapper.unmount();
+  });
+
   it('records a balance from the list, and the row shows the new amount', async () => {
     let euro = '1100';
     const { wrapper, api } = await open('/close', november, (path, init) => {
@@ -161,9 +173,9 @@ describe('CloseMonthPage — the balances', () => {
     wrapper.unmount();
   }, 15000);
 
-  it('moves to the result with the bar action', async () => {
+  it('moves to the result from under the list, where the balances have been read', async () => {
     const { wrapper, router } = await open('/close', november);
-    const next = wrapper.get('[data-testid="close-next"]');
+    const next = wrapper.get('main [data-testid="close-next"]');
     expect(next.text()).toBe('Дальше');
     await next.trigger('click');
     await flushPromises();
@@ -190,6 +202,33 @@ describe('CloseMonthPage — the result', () => {
     wrapper.unmount();
   });
 
+  /* Pressed once a month and taken back only until the month is out: it says so before, not after. */
+  it('closes from a button that names the month and says what it does', async () => {
+    const { wrapper } = await open('/close?step=result', november);
+    expect(wrapper.get('main [data-testid="close-submit"]').text()).toBe('Закрыть ноябрь');
+    expect(wrapper.get('[data-testid="close-consequence"]').text()).toBe(
+      'Сохранятся остатки и курсы на сегодня. Переснять месяц можно до 31 декабря.',
+    );
+    wrapper.unmount();
+  });
+
+  /* From 11 November to 15 December is a month and a bit; the plan beside it is one month. */
+  it('names the length of the period where the spending stands beside a month of plan', async () => {
+    const { wrapper } = await open('/close?step=result', november);
+    expect(wrapper.get('[data-testid="close-window"]').text()).toBe(
+      'с 12 ноября по 15 декабря, 34 дня',
+    );
+    expect(wrapper.get('[data-testid="close-plan-label"]').text()).toBe('План на месяц');
+    wrapper.unmount();
+
+    vi.setSystemTime(new Date('2026-12-27T09:00:00.000Z'));
+    const long = await open('/close?step=result', november);
+    expect(long.wrapper.get('[data-testid="close-plan-label"]').text()).toBe(
+      'План на месяц, а здесь 46 дней',
+    );
+    long.wrapper.unmount();
+  });
+
   it('says why there is no rates line on the first month after the sheet', async () => {
     // September is the sheet's last month, so October is the cut-over.
     const { wrapper } = await open('/close?step=result', { snapshots: [septemberLegacy] });
@@ -207,7 +246,7 @@ describe('CloseMonthPage — the result', () => {
     );
     await wrapper.get('[data-testid="close-comment"]').setValue('  Отпуск позади ');
     const action = wrapper.get('[data-testid="close-submit"]');
-    expect(action.text()).toBe('Закрыть');
+    expect(action.text()).toBe('Закрыть ноябрь');
     await action.trigger('click');
     await flushPromises();
 
@@ -315,7 +354,7 @@ describe('CloseMonthPage — a retake', () => {
     const field = wrapper.get<HTMLTextAreaElement>('[data-testid="close-comment"]');
     expect(field.element.value).toBe('Ноябрь');
     const action = wrapper.get('[data-testid="close-submit"]');
-    expect(action.text()).toBe('Переснять');
+    expect(action.text()).toBe('Переснять ноябрь');
     await field.setValue('   ');
     expect(action.attributes('disabled')).toBeDefined();
     wrapper.unmount();

@@ -149,8 +149,6 @@
     },
     "next": "Next",
     "nextAria": "Next, to the month's result",
-    "submit": "Close",
-    "submitAria": "Close {month}",
     "retake": "Retake",
     "retakeAria": "Retake {month}",
     "closed": "{month} closed",
@@ -166,7 +164,8 @@
       "stale": "before the last close",
       "record": "Update balance: {name}",
       "empty": "There's nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
-      "waiting": "Your accounts will load once you're back online."
+      "waiting": "Your accounts will load once you're back online.",
+      "oldCount": "{n} balance hasn't been updated for a while. It goes into the result as it is. | {n} balances haven't been updated for a while. They go into the result as they are."
     },
     "result": {
       "heading": "Result",
@@ -181,10 +180,10 @@
       "first": "This is the first month, so there is nothing to compare with yet.",
       "now": "Now",
       "flows": "Money this month",
-      "window": "{from} – {to}",
+      "window": "{from} – {to}, {days}",
       "inflows": "Received",
       "outflows": "Spent",
-      "plan": "Planned",
+      "plan": "Plan for a month",
       "noPlan": "no plan",
       "planUnknown": "can't be counted",
       "planUnpriced": "There's no {code} rate for today, so the plan can't be counted. Set the rate by hand on the Rates screen, then close the month.",
@@ -199,7 +198,9 @@
       "offlineRetake": "Retaking a month needs the internet: the server records the amounts and rates.",
       "waiting": "The result will be counted once you're back online.",
       "left": "Archived with money on them, so counted in Spent: {names}",
-      "legacyNotConvertible": "A month from the sheet keeps its total only in USD, EUR and RUB, so it can't be shown in {code}."
+      "legacyNotConvertible": "A month from the sheet keeps its total only in USD, EUR and RUB, so it can't be shown in {code}.",
+      "days": "{n} day | {n} days",
+      "planOther": "Plan for a month, but this is {days}"
     },
     "taken": {
       "title": "{month} is already closed",
@@ -216,7 +217,9 @@
     "error": {
       "title": "Couldn't load what the close needs",
       "retry": "Try again"
-    }
+    },
+    "consequence": "Today's balances and rates will be saved. You can retake the month until {until}.",
+    "consequenceRetake": "This will replace the month's earlier result."
   },
   "results": {
     "screenTitle": "Month result",
@@ -270,6 +273,11 @@
     },
     "segmentOffline": {
       "body": "The results need a connection: this device doesn't have the receipts and rates for these days yet."
+    },
+    "change": {
+      "more": "Capital grew by {amount}",
+      "less": "Capital fell by {amount}",
+      "same": "Capital didn't change"
     }
   },
   "goals": {

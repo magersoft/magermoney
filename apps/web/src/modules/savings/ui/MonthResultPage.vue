@@ -11,20 +11,29 @@
  * таблицы» mark as in the list. It has its capital, its Saved and its
  * comment, and nothing else to show: the sheet kept no receipts and no rates.
  *
+ * It opens with the answer, more or less and by how much, and under it the
+ * shaft that shows why: where the capital ended a close earlier, what was put
+ * aside and what the rates did past that mark, and the collar of this close. The
+ * moment a month is closed those pieces are pressed on (`just-closed.ts`); any
+ * other day the same body simply stands. Every figure is on screen at once
+ * either way.
+ *
  * The bar action is "Переснять" while this is the month that can still be
  * retaken (`retakeableSnapshot`, the API's own rule), and nothing otherwise.
  */
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import {
   compareMonths,
   firstDayOf,
+  monthKey,
   parseMonthKey,
   retakeableSnapshot,
   type YearMonth,
 } from '@magermoney/domain';
-import { RouteError, Skeleton } from '@magermoney/ui';
+import { CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
+import { AmountLockup, RouteError, Skeleton, type AmountLocale } from '@magermoney/ui';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import { useMonthResults, useSnapshots } from '@/modules/snapshots';
 import {
@@ -37,12 +46,15 @@ import {
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useScreenState } from '@/shared/query/screen-state';
+import { ShaftCaptions, ShaftStage, sinceCloseBody } from '@/shared/shaft';
+import { claimJustClosed } from '../application/just-closed';
 import MonthBreakdown from './MonthBreakdown.vue';
 
 const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const dateLocale = computed(() => locale.value as DateLocale);
+const amountLocale = computed(() => locale.value as AmountLocale);
 const today = todayIso();
 
 const month = computed(() => parseMonthKey(String(route.params.month)));
@@ -80,8 +92,45 @@ const labelOf = (s: { month: YearMonth; takenOn: string | null } | null) => {
     month: formatMonthNameStart(firstDayOf(s.month), dateLocale.value),
   });
 };
+/** The same two days on the picture, where a whole phrase has no room. */
+const placeOf = (s: { month: YearMonth; takenOn: string | null } | null) => {
+  if (!s) return '';
+  return s.takenOn
+    ? formatDayAndMonth(s.takenOn, dateLocale.value)
+    : formatMonthNameStart(firstDayOf(s.month), dateLocale.value);
+};
 const beforeLabel = computed(() => labelOf(previous.value));
 const afterLabel = computed(() => labelOf(snapshot.value));
+/** What the capital did over the month; nothing for the first one, or where it cannot be compared. */
+const change = computed(() => {
+  const r = result.value;
+  if (!r?.saved || !r.capital || !before.value) return null;
+  const amount = r.revaluation ? r.saved.add(r.revaluation)._unsafeUnwrap() : r.saved;
+  const direction = amount.round().isZero() ? 'same' : amount.isNegative() ? 'less' : 'more';
+  return { amount, direction } as const;
+});
+/* Floats for drawing only (ADR 0001); what is read stands beside the picture. */
+const body = computed(() => {
+  const r = result.value;
+  if (!change.value || !r?.saved || !before.value) return null;
+  return sinceCloseBody({
+    before: before.value.amount.toNumber(),
+    saved: r.saved.amount.toNumber(),
+    rates: r.revaluation?.amount.toNumber() ?? 0,
+    closes: results.value
+      .slice(0, Math.max(0, index.value - 1))
+      .flatMap((x) => x.capital?.amount.toNumber() ?? []),
+    closed: true,
+  });
+});
+const justClosed = month.value !== null && claimJustClosed(monthKey(month.value));
+/* A live region speaks of what changes in it, so it opens empty and is filled a moment later. */
+const closing = ref('');
+onMounted(() => {
+  if (!justClosed || !month.value) return;
+  const name = formatMonthNameStart(firstDayOf(month.value), dateLocale.value);
+  setTimeout(() => (closing.value = t('close.closed', { month: name })), 50);
+});
 const missed = computed(() =>
   result.value ? unpriced(result.value) : { accounts: [], inflows: [] },
 );
@@ -151,19 +200,64 @@ usePageAction(() => {
     <Skeleton v-else-if="!result" class="h-56 w-full rounded-xl" />
 
     <template v-else>
+      <div v-if="justClosed" role="status" class="-mb-3 min-h-6" data-testid="month-just-closed">
+        <p v-if="closing" class="flex items-center gap-2 text-base font-medium">
+          <CircleCheckIcon aria-hidden="true" class="size-5 shrink-0 text-positive" />
+          {{ closing }}
+        </p>
+      </div>
       <p
-        v-if="month"
-        class="-mb-2 flex items-center gap-2 px-2 font-mono text-2xs tracking-[0.08em] text-muted-foreground uppercase"
+        v-else-if="month"
+        class="-mb-3 flex items-center gap-2 text-sm text-muted-foreground"
         :class="result.kind !== 'legacy' && 'md:hidden'"
       >
         <span class="md:hidden" data-testid="month-year">{{ month.year }}</span>
         <span
           v-if="result.kind === 'legacy'"
-          class="rounded-full border border-line px-2 py-px"
+          class="rounded-full border border-line px-2 py-px text-xs"
           data-testid="month-sheet"
           >{{ t('results.list.sheet') }}</span
         >
       </p>
+      <!-- One block: the answer and the picture of it. -->
+      <div v-if="change && body" class="flex flex-col gap-2">
+        <p
+          class="flex flex-wrap items-baseline gap-x-3 text-lg font-medium"
+          data-testid="month-change"
+          :data-direction="change.direction"
+        >
+          <i18n-t :keypath="`results.change.${change.direction}`" tag="span" scope="global">
+            <template #amount>
+              <span
+                class="flex items-center gap-2 text-[2.5rem] leading-tight tracking-[-0.02em] lg:text-[4rem]"
+                :class="change.direction === 'more' ? 'text-positive' : 'text-negative'"
+              >
+                <component
+                  :is="change.direction === 'more' ? TrendingUpIcon : TrendingDownIcon"
+                  aria-hidden="true"
+                  class="size-8 shrink-0 lg:size-12"
+                />
+                <AmountLockup
+                  :amount="change.amount.round().amount.abs().toFixed()"
+                  :code="change.amount.currency.code"
+                  :scale="change.amount.currency.scale"
+                  :locale="amountLocale"
+                />
+              </span>
+            </template>
+          </i18n-t>
+        </p>
+        <ShaftStage :body="body" :press="justClosed" class="-mx-4 h-48 sm:h-60 md:mx-0 lg:h-80">
+          <template #default="{ x }">
+            <ShaftCaptions
+              :body="body"
+              :x="x"
+              :before="placeOf(previous)"
+              :after="placeOf(snapshot)"
+            />
+          </template>
+        </ShaftStage>
+      </div>
       <MonthBreakdown
         :result="result"
         :before="before"
@@ -176,7 +270,7 @@ usePageAction(() => {
         test-prefix="month"
       />
       <section v-if="result.comment" class="flex flex-col gap-2">
-        <h2 class="px-2 text-sm font-medium text-muted-foreground">
+        <h2 class="text-base font-medium">
           {{ t('results.comment') }}
         </h2>
         <p

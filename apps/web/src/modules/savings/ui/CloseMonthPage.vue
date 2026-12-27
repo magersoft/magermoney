@@ -9,6 +9,14 @@
  * can still be retaken (`retakeableSnapshot`, the rule the API applies): the
  * comment is the reason and is required, and the action says "Переснять".
  *
+ * The way on stands at the foot of each step, not in the bar: a step is read to
+ * its end before it is left, and a word in the corner, «Закрыть», read as a way
+ * out. The button that closes names the month, and the line over it says what
+ * that keeps and until when it can be taken back.
+ *
+ * No toast says that the month is closed: the month's own screen opens on
+ * exactly that, and a toast would lie over it.
+ *
  * Closing is online only (ADR 0012). The action is held back with no
  * connection, and the second step says why. A close the server refuses
  * because the month is already closed — on another device, most likely —
@@ -19,14 +27,17 @@
  * months list before the screen has moved on, and without the pin the screen
  * would flash "nothing to close" on its way out.
  */
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { Motion } from 'motion-v';
+import { Loader2Icon } from '@lucide/vue';
 import {
   compareMonths,
   firstDayOf,
+  lastDayOf,
   monthKey,
+  monthOf,
   retakeableSnapshot,
   type Snapshot,
   type YearMonth,
@@ -50,7 +61,9 @@ import {
   formatMonthNameStart,
   type DateLocale,
 } from '@/shared/dates/format';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageTitle } from '@/shared/layout/page-bar';
+import { prepareEngine } from '@/shared/shaft';
+import { markJustClosed } from '../application/just-closed';
 import CloseBalancesStep from './CloseBalancesStep.vue';
 import CloseResultStep from './CloseResultStep.vue';
 import CloseSteps, { type CloseStep } from './CloseSteps.vue';
@@ -159,7 +172,7 @@ async function submit() {
       toast.success(t('close.retaken', { month: nameStart(m) }));
     } else {
       await closeMonth.close({ month: m, comment: trimmed.value || null });
-      toast.success(t('close.closed', { month: nameStart(m) }));
+      markJustClosed(monthKey(m));
     }
     await router.replace({ name: 'month-result', params: { month: monthKey(m) } });
   } catch (e) {
@@ -179,30 +192,14 @@ usePageTitle(() => {
   return view.value === 'flow' && m ? nameStart(m) : t('close.screenTitle');
 });
 
-usePageAction(() => {
-  const m = month.value;
-  if (view.value !== 'flow' || !m) return null;
-  if (step.value === 'balances')
-    return {
-      label: t('close.next'),
-      ariaLabel: t('close.nextAria'),
-      onSelect: next,
-      disabled:
-        !accounts.isLoaded.value || accounts.accounts.value.every((a) => a.archivedAt !== null),
-      testid: 'close-next',
-    };
-  const label = retakeId.value ? t('close.retake') : t('close.submit');
-  return {
-    label,
-    ariaLabel: retakeId.value
-      ? t('close.retakeAria', { month: name(m) })
-      : t('close.submitAria', { month: name(m) }),
-    onSelect: () => void submit(),
-    disabled: !canSubmit.value,
-    pending: pending.value,
-    testid: 'close-submit',
-  };
-});
+const noAccounts = computed(
+  () => !accounts.isLoaded.value || accounts.accounts.value.every((a) => a.archivedAt !== null),
+);
+/** A close can be taken back until the calendar month it was made in is over. */
+const retakeUntil = computed(() => formatDayAndMonth(lastDayOf(monthOf(today)), dateLocale.value));
+
+/* The month's screen opens with the scene; it is fetched while the comment is written. */
+onMounted(() => void prepareEngine());
 
 /*
  * A step is a new place on the same screen: focus goes to its heading, so a
@@ -282,7 +279,7 @@ watch(step, async () => {
       <CloseSteps :current="step" />
 
       <Motion :key="step" as="div" class="flex flex-col gap-4" v-bind="fadeUp">
-        <h2 ref="stepHeading" tabindex="-1" class="px-1 text-base font-medium outline-none">
+        <h2 ref="stepHeading" tabindex="-1" class="text-base font-medium outline-none">
           {{ step === 'balances' ? t('close.balances.heading') : t('close.result.heading') }}
         </h2>
 
@@ -300,7 +297,7 @@ watch(step, async () => {
           </div>
           <template v-else-if="!accounts.isLoaded.value">
             <Skeleton class="h-40 w-full rounded-xl" />
-            <p v-if="!online" role="status" class="px-1 text-sm text-muted-foreground">
+            <p v-if="!online" role="status" class="text-sm text-muted-foreground">
               {{ t('close.balances.waiting') }}
             </p>
           </template>
@@ -337,13 +334,51 @@ watch(step, async () => {
             <p
               v-if="!online"
               role="status"
-              class="px-1 text-sm text-muted-foreground"
+              class="text-sm text-muted-foreground"
               data-testid="close-offline"
             >
               {{ t('close.result.waiting') }}
             </p>
           </template>
         </template>
+
+        <div class="mt-2 flex flex-col gap-3">
+          <Button
+            v-if="step === 'balances'"
+            size="lg"
+            class="min-h-12 w-full rounded-xl md:w-72"
+            :aria-label="t('close.nextAria')"
+            :disabled="noAccounts"
+            data-testid="close-next"
+            @click="next"
+          >
+            {{ t('close.next') }}
+          </Button>
+          <template v-else>
+            <p class="text-sm text-ink" data-testid="close-consequence">
+              {{
+                retakeId
+                  ? t('close.consequenceRetake')
+                  : t('close.consequence', { until: retakeUntil })
+              }}
+            </p>
+            <Button
+              size="lg"
+              class="min-h-12 w-full rounded-xl md:w-72"
+              :disabled="!canSubmit || pending"
+              :aria-busy="pending ? 'true' : undefined"
+              data-testid="close-submit"
+              @click="submit"
+            >
+              <Loader2Icon v-if="pending" class="size-5 animate-spin" aria-hidden="true" />
+              {{
+                retakeId
+                  ? t('close.retakeTitle', { month: name(month) })
+                  : t('close.title', { month: name(month) })
+              }}
+            </Button>
+          </template>
+        </div>
       </Motion>
     </template>
   </section>

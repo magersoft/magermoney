@@ -104,7 +104,7 @@ function goBack(): void {
       <RouterLink v-slot="{ href, navigate }" to="/" custom>
         <a
           :href="href"
-          class="hidden text-base font-semibold outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring md:inline"
+          class="me-4 hidden text-base font-semibold outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring md:inline"
           @click="navigate"
         >
           {{ t('app.name') }}

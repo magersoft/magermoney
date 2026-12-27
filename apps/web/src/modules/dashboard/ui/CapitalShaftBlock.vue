@@ -20,7 +20,14 @@ import { AmountLockup, SegmentedControl, type AmountLocale } from '@magermoney/u
 import { lastDayOf, type Money } from '@magermoney/domain';
 import type { SinceClose } from '@/modules/snapshots';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
-import { MARKET, ShaftStage, changeMarks, savedTint, type ShaftTint } from '@/shared/shaft';
+import {
+  CauseMark,
+  MARKET,
+  ShaftCaptions,
+  ShaftStage,
+  savedTint,
+  type ShaftTint,
+} from '@/shared/shaft';
 import { ASSETS, type CapitalComposition, type CapitalPart } from '../application/compose-capital';
 import { capitalBody, changeBody, partTint } from './capital-body';
 
@@ -41,7 +48,6 @@ const cuts = computed(() => [
 ]);
 
 const change = computed(() => (since ? changeBody(since) : null));
-const marks = computed(() => (change.value ? changeMarks(change.value) : null));
 const markDay = computed(() =>
   since
     ? formatDayAndMonth(since.takenOn ?? lastDayOf(since.month), locale.value as DateLocale)
@@ -123,24 +129,13 @@ const dot = ({ l, c, h }: ShaftTint) => ({ backgroundColor: `oklch(${l} ${c} ${h
       @pick="takeDisc"
     >
       <template #default="{ x }">
-        <!--
-          The two captions stand back to back, each on the side away from the
-          other, so they never meet however short the way between them is.
-        -->
-        <div v-if="cut === 'change' && marks" class="pointer-events-none absolute inset-0 text-xs">
-          <span
-            class="absolute top-0 whitespace-nowrap text-muted-foreground"
-            :style="{ left: `${x(marks.mark)}px` }"
-            :class="marks.end < marks.mark ? 'pl-1.5' : '-translate-x-full pr-1.5'"
-            >{{ markDay }}</span
-          >
-          <span
-            class="absolute top-0 whitespace-nowrap font-medium text-foreground"
-            :style="{ left: `${x(marks.end)}px` }"
-            :class="marks.end < marks.mark ? '-translate-x-full pr-1.5' : 'pl-1.5'"
-            >{{ t('dashboard.capital.now') }}</span
-          >
-        </div>
+        <ShaftCaptions
+          v-if="cut === 'change' && change"
+          :body="change"
+          :x="x"
+          :before="markDay"
+          :after="t('dashboard.capital.now')"
+        />
       </template>
     </ShaftStage>
 
@@ -161,12 +156,7 @@ const dot = ({ l, c, h }: ShaftTint) => ({ backgroundColor: `oklch(${l} ${c} ${h
           class="flex min-h-12 items-center gap-3"
           :data-testid="`dash-since-${r.id}`"
         >
-          <span
-            aria-hidden="true"
-            class="h-7 w-2 shrink-0 rounded-xs"
-            :class="r.id === 'rates' && 'dash-knurled'"
-            :style="dot(r.tint)"
-          />
+          <CauseMark :tint="r.tint" :knurled="r.id === 'rates'" />
           <dt class="min-w-0 flex-1 leading-tight sm:min-w-40">
             <span class="block text-sm font-medium">{{ r.label }}</span>
             <span class="block text-xs text-muted-foreground">{{ r.hint }}</span>
@@ -251,10 +241,3 @@ const dot = ({ l, c, h }: ShaftTint) => ({ backgroundColor: `oklch(${l} ${c} ${h
     </p>
   </section>
 </template>
-
-<style scoped>
-/* The cut edge the rates' piece carries on the shaft, so the key matches without colour. */
-.dash-knurled {
-  background-image: repeating-linear-gradient(rgb(0 0 0 / 0.35) 0 1px, transparent 1px 4px);
-}
-</style>
