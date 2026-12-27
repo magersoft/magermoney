@@ -76,7 +76,11 @@ function fixed() {
     </button>
   </div>
 
-  <UnsavedSheet v-if="listMounted" v-model:open="listOpen" @fix="putRight" />
+  <UnsavedSheet v-if="listMounted" v-model:open="listOpen" @fix="putRight">
+    <template #update>
+      <slot name="update" />
+    </template>
+  </UnsavedSheet>
 
   <RecordBalanceSheet
     v-if="fixing?.fix.form === 'balance'"
