@@ -36,7 +36,10 @@ const watch = (page: Page) =>
       for (const el of document.querySelectorAll('input, textarea'))
         text.push((el as HTMLInputElement).value);
       // The known one, however it is printed, and any number next to a currency sign.
-      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽]/.test(t));
+      // A sign with the mask after it is a hidden amount: the digit before it is a time or a date.
+      seen.amountSeen = text.some(
+        (t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽](?!\s?•)/.test(t),
+      );
     };
     new MutationObserver(look).observe(document, {
       subtree: true,

@@ -245,10 +245,14 @@ describe('a goal on its own screen', () => {
   });
 
   it('keeps an account in the archive linked and out of every number, and says so by its name', async () => {
-    await open({ ...steady, archived: true });
+    /* It grew by more than the other: counted anywhere, it would show in the pace. */
+    const grew = ['100', '1100', '2100', '3100', '4100', '5100'];
+    await open({ ...steady, dollar: grew, archived: true });
     expect(text('goal-funded')).toContain('2 600');
     // 5 400 to go at the same 400 a month: thirteen and a half.
     expect(text('goal-deadline')).toContain('около января 2028');
+    expect(text('goal-verdict')).toContain('Сейчас выходит € 400.');
+    expect(text('goal-relief-reading')).toContain('€ 2 600');
     expect(text('goal-left-out-archived')).toBe('Счёт «Acc USD» в архиве и в цель не входит');
     expect(text(`goal-archived-${DOLLAR}`)).toContain('в архиве, не учтён');
     expect(w!.find(`[data-testid="goal-archived-${EURO}"]`).exists()).toBe(false);
