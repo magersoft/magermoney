@@ -110,23 +110,34 @@ snapshots (ADRs 0009 and 0013).
 
 At startup each read or claim opens its own connection to the original
 `keyval-store` database. A shared pending open would strand the retry too.
-Each operation gets two seconds, with no delay on success. A late open
-closes without starting a transaction. A claim still reads and writes in
-one transaction. If the deadline expires during it, abort before retrying.
-If commit has already started and the browser refuses to abort, wait for
-the outcome. Ordinary saves and sign-out have no new deadline.
+After two seconds, a stalled open or read gets the same retry as a read
+error. A late connection closes without starting a transaction. A claim
+still reads and writes in one transaction. Retry only after a successful
+abort. If commit has already started, its outcome remains unknown until the
+browser reports it. Ordinary saves and sign-out have no new deadline.
 
-The timeout goes through the same single retry as a read error. If both
-reads fail, conversion fails or hydration throws, protect the disk from the
-empty or incomplete client. TanStack finishes restoration without receiving
-the timeout. The session gate stays closed. A reconnect cannot replay a
-partially hydrated queue and hiding the window cannot save an empty cache.
-The window releases its locks so another window can take over.
+The entire restore has one five-second limit, starting before the Web Locks
+query. It includes the retry and any wait for a commit notification. Hitting
+this limit retires the client even if the notification never arrives. It
+does not decide the transaction's outcome. A late result cannot start a
+claim, publish a snapshot, replay a write or open a form. During normal
+replay, bound the tab lookup inside a queue turn too. An unanswered lookup
+ends that turn and frees the queue lock without assuming any holder closed.
 
-Show a warning in the last interface language that new entries cannot be saved
-offline. Keep forms out of reach until storage is available. Retry reloads
-this window with a fresh query client, so it cannot merge a partial restore
-into the next attempt. No form has mounted yet, so the reload loses no input.
+At the limit, after two failed reads, or if conversion or hydration fails,
+protect the disk from the empty or incomplete client. TanStack never sees
+the timeout. Keep the session gate closed, stop taking turns and release
+this window's locks. A peer can then recover from the committed snapshot.
+Retry reloads this window with a fresh client and reads that same source of
+truth. No form has mounted yet, so the reload loses no input.
+
+Explain in the last interface language that server data is safe and new
+entries cannot be saved offline. Suggest closing other app windows, retrying
+and then restarting the phone or browser. Clearing site data could destroy
+the only copy of a pending write. We keep the recovery screen even when the
+network works. A separate online viewer for this rare failure would need
+its own privacy checks, fresh reads and write restrictions, increasing the
+risk of disclosing stale data or bypassing the offline queue.
 
 On a queue check, a window retires obsolete actions for versions it previously
 committed or restored. Returning to the window triggers the same check even
