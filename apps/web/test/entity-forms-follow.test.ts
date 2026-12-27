@@ -14,7 +14,7 @@ import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
-import { amountsSwitch, wholePage } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt, type Fetch } from './fixtures/income-mount.js';
 
@@ -510,6 +510,7 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
   });
 
   it('is followed in silence while amounts are hidden', async () => {
+    stillClock();
     const hidden = amountsSwitch();
     const { elsewhere } = await open(form);
     hidden.value = true;
