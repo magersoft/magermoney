@@ -1,8 +1,10 @@
 import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
 import { InvalidPrivacyRecord, recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
-export { pinIterations, type PinVerifier } from './binding';
+export { pinIterations, type PinVerifier, type Passkey } from './binding';
 export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
+
+export class StaleCredential extends Error {}
 
 export interface PrivacySession {
   owner: string;
@@ -42,13 +44,15 @@ export function createPrivacy(
   const masked = computed(() => covered.value || (hidden.value !== false && !temporary.value));
   let check = 0;
   let maskAction = 0;
-  let verification = 0;
+  let verification = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastInput = now();
   let hiddenSince = now();
 
   function cancel() {
-    verification++;
+    const previous = verification;
+    verification = new AbortController();
+    previous.abort();
   }
 
   function revoke() {
@@ -117,8 +121,17 @@ export function createPrivacy(
     row.value = undefined;
   }
 
-  async function restore(reason: 'session' | 'resume' | 'verification') {
+  // Focus can arrive just before a tap or while a system prompt is closing.
+  // Keep the cover up, but let the gesture start verification synchronously.
+  let pending = Promise.resolve();
+  function restore(reason: 'session' | 'resume' | 'verification') {
     const current = ++check;
+    const reading = readPrivacy(reason, current);
+    if (current === check) pending = reading;
+    return reading;
+  }
+
+  async function readPrivacy(reason: 'session' | 'resume' | 'verification', current: number) {
     const expected = session;
     checking.value = true;
     if (!expected) return;
@@ -188,14 +201,40 @@ export function createPrivacy(
 
   /** Credential writes must survive neither cancellation nor a missed session change. */
   function credentialTarget() {
-    if (!session || !row.value || checking.value || away.value) return;
+    if (!session || !row.value || away.value) return;
     const attempt = verification;
+    const started = now();
     const { owner, revision } = row.value;
-    const current = () => attempt === verification && !checking.value && !away.value;
+    const current = () => attempt === verification && !away.value;
     async function recheck() {
+      // To avoid freezing the tab, keep pending unsettled during checks and revoke the attempt on failure.
+      while (current() && checking.value) await pending;
       if (!current()) return false;
       await restore('verification');
+      while (current() && checking.value) await pending;
       return current();
+    }
+
+    async function update(store: PrivacyStorage, change: (raw: unknown) => unknown) {
+      // IndexedDB cannot wait inside the callback. If focus arrived after
+      // opening the transaction, leave it untouched and retry after the read.
+      const retry = Symbol();
+      while (current()) {
+        if (checking.value) {
+          await pending;
+          continue;
+        }
+        try {
+          return await store.update(owner, (raw) => {
+            if (!current()) throw new StaleCredential();
+            if (checking.value) throw retry;
+            return change(raw);
+          });
+        } catch (error) {
+          if (error !== retry) throw error;
+        }
+      }
+      throw new StaleCredential();
     }
     // A direct settings check can discover damage while this tab is open.
     // A late read from a previous session must not close the new one.
@@ -209,17 +248,33 @@ export function createPrivacy(
         throw error;
       }
     }
-    return { owner, revision, current, recheck, record };
+    const passkey = row.value.binding?.passkey;
+    const fresh = () => current() && elapsed(started) < IDLE;
+    return {
+      owner,
+      revision,
+      current,
+      fresh,
+      recheck,
+      record,
+      update,
+      signal: attempt.signal,
+      passkey: passkey && structuredClone(passkey),
+    };
   }
 
   async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
-    if (!session || !row.value?.binding || checking.value || away.value) return false;
-    const attempt = ++verification;
+    if (!session || !row.value?.binding || away.value) return false;
+    cancel();
+    const attempt = verification;
     if (!(await verify(session.owner, row.value.revision)) || attempt !== verification)
       return false;
     // Even a frozen peer may have changed the binding while the prompt was open.
+    while (attempt === verification && checking.value) await pending;
+    if (attempt !== verification) return false;
     await restore('verification');
-    if (attempt !== verification || checking.value || away.value) return false;
+    while (attempt === verification && checking.value) await pending;
+    if (attempt !== verification || away.value) return false;
     lastInput = now();
     granted.value = true;
     checkDeadline();
@@ -301,6 +356,7 @@ export function createPrivacy(
     locked,
     masked,
     failed: computed(() => failed.value),
+    hasPasskey: computed(() => !!row.value?.binding?.passkey),
     enabled: computed(() => !!row.value?.binding),
     receive,
     setSession,

@@ -1,26 +1,25 @@
 import { err, ok, type Result } from 'neverthrow';
-import { privacyStorage, type Privacy } from '@/shared/privacy';
+import { privacyStorage, StaleCredential as Stale, type Privacy } from '@/shared/privacy';
 import { derive, newPin, supported } from '../infrastructure/web-crypto';
 
-export type PinResult<T = void> = Result<
-  T,
+export type PinError =
   | 'invalid'
   | 'mismatch'
   | 'crypto-unavailable'
   | 'unavailable'
   | 'stale'
   | 'wrong'
-  | { retryAfterMs: number }
->;
+  | { retryAfterMs: number };
+export type PinResult<T = void> = Result<T, PinError>;
 
 const pause = 30_000;
 type Target = NonNullable<ReturnType<Privacy['credentialTarget']>>;
-type Action = { kind: 'unlock' | 'disable' } | { kind: 'change'; next: string };
+type Action = { kind: 'unlock' | 'disable' | 'confirm' } | { kind: 'change'; next: string };
 
 function failure(error: unknown) {
   return err(error instanceof Stale ? ('stale' as const) : ('unavailable' as const));
 }
-const digits = (value: string) => typeof value === 'string' && /^[0-9]{6}$/.test(value);
+export const digits = (value: string) => typeof value === 'string' && /^[0-9]{6}$/.test(value);
 
 function equalBytes(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length) return false;
@@ -52,7 +51,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     try {
       const verifier = await newPin(pin);
       if (!(await target.recheck())) return err(privacy.failed.value ? 'unavailable' : 'stale');
-      await storage.update(owner, (raw) => {
+      await target.update(storage, (raw) => {
         const row = target.record(raw);
         if (!row || row.binding) throw new Stale();
         return {
@@ -79,7 +78,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     let { binding } = checked(target, await storage.get(owner));
     // Rebase an implausibly distant deadline once after a wall clock rollback.
     if (binding.retryAt - Date.now() > pause) {
-      await storage.update(owner, (raw) => {
+      await target.update(storage, (raw) => {
         const row = checked(target, raw);
         binding = { ...row.binding, retryAt: Math.min(row.binding.retryAt, Date.now() + pause) };
         return { ...row, binding };
@@ -116,7 +115,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       let result: PinResult = err('stale');
       // Crypto runs outside IndexedDB. Decide against the latest counter and
       // deadline inside the same transaction that records the outcome.
-      await storage.update(target.owner, (raw) => {
+      await target.update(storage, (raw) => {
         const row = checked(target, raw);
         const { binding } = row;
         const time = Date.now();
@@ -127,6 +126,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
         }
         if (matches) {
           result = ok(undefined);
+          if (action.kind === 'confirm') return row;
           return {
             ...row,
             revision: action.kind === 'unlock' ? row.revision : row.revision + 1,
@@ -142,7 +142,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
           : err({ retryAfterMs: waitLeft(target.owner, time + pause, time) });
         return { ...row, binding: { ...binding, failures, retryAt: failures ? 0 : time + pause } };
       });
-      if (result.isOk() && action.kind !== 'unlock')
+      if (result.isOk() && action.kind !== 'unlock' && action.kind !== 'confirm')
         await privacy.bindingChanged(target.owner, target.revision + 1);
       return result;
     } catch (error) {
@@ -156,6 +156,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       result = await verify(pin, { kind: 'unlock' });
       return result.isOk();
     });
+    if (result.isErr() && result.error !== 'stale') return result;
     if (!opened && privacy.failed.value) return err('unavailable');
     return opened || result.isErr() ? result : err('stale');
   }
@@ -170,7 +171,10 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     return verify(current, { kind: 'disable' });
   }
 
-  return { supported, enroll, remaining, unlock, change, disable };
-}
+  async function passkeys() {
+    const { createPasskeys } = await import('./passkeys');
+    return createPasskeys(privacy, storage, (pin) => verify(pin, { kind: 'confirm' }));
+  }
 
-class Stale extends Error {}
+  return { supported, enroll, remaining, unlock, change, disable, passkeys };
+}
