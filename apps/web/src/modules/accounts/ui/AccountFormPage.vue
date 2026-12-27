@@ -216,12 +216,14 @@ function payload() {
  * still submits through `submit`, which is what actually reports a missing
  * country and what the Enter key reaches.
  */
+const openingInvalid = ref(false);
 const complete = computed(
   () =>
     form.name.trim() !== '' &&
     form.bank.trim() !== '' &&
     Boolean(form.country) &&
-    form.currency !== '',
+    form.currency !== '' &&
+    !openingInvalid.value,
 );
 
 const submitLabel = computed(() =>
@@ -257,7 +259,7 @@ async function submit() {
     return;
   }
   /* Only before the currency list has arrived: there is nothing to send yet. */
-  if (form.currency === '') return;
+  if (form.currency === '' || openingInvalid.value) return;
   try {
     if (editingId.value) {
       const full = payload();
@@ -426,11 +428,13 @@ async function submit() {
       >
         <MoneyInput
           v-model="form.openingBalance"
+          :currency="form.currency"
           :scale="scale"
           :locale="uiLocale"
           :allow-negative="isCard && form.cardType === 'credit'"
           data-testid="form-opening"
           class="h-auto rounded-none border-0 bg-transparent px-0 py-0 text-sm font-medium shadow-none focus-visible:ring-0"
+          @invalid-change="openingInvalid = $event"
         />
       </FormFieldRow>
     </div>
@@ -440,7 +444,7 @@ async function submit() {
       type="submit"
       size="lg"
       class="h-12 w-full rounded-xl text-base"
-      :disabled="busy"
+      :disabled="busy || openingInvalid"
       data-testid="form-submit"
     >
       {{ submitLabel }}

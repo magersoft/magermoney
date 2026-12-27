@@ -398,8 +398,14 @@ describe('AccountsPage', () => {
     await openFilters(w);
 
     const min = inSheet<HTMLInputElement>('[data-testid="filter-min"]')!;
+    min.value = '1,000';
+    min.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(inSheet<HTMLButtonElement>('[data-testid="filter-apply"]')!.disabled).toBe(true);
     min.value = '1000000';
     min.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(inSheet<HTMLButtonElement>('[data-testid="filter-apply"]')!.disabled).toBe(false);
     await apply();
 
     expect(w.find('[data-slot="account-card"]').exists()).toBe(false);

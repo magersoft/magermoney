@@ -82,6 +82,48 @@ function mountSheet(fetch: Fetch, props: Record<string, unknown> = { fromAccount
 }
 
 describe('TransferSheet', () => {
+  it.each(['', '0'])(
+    'sends the full received amount when clearing a fee (case %#)',
+    async (cleared) => {
+      const transfer = {
+        id: TRANSFER_ID,
+        fromAccountId: USD_ID,
+        toAccountId: USD2_ID,
+        amountSent: '10',
+        amountReceived: '9',
+        fee: '1',
+        occurredAt: '2026-09-11T00:00:00.000Z',
+        note: null,
+      };
+      const patches: unknown[] = [];
+      const w = mountSheet(
+        async (path, init) => {
+          if (path === '/me/currencies') return json([cur('USD')]);
+          if (path.startsWith('/rates')) return json([]);
+          if (init?.method === 'PATCH') {
+            patches.push(JSON.parse(String(init.body)));
+            return json(transfer);
+          }
+          return json([acc(USD_ID, 'USD'), acc(USD2_ID, 'USD')]);
+        },
+        { transfer },
+      );
+      try {
+        await flushPromises();
+        const body = new DOMWrapper(document.body);
+        await body.get('[data-testid="transfer-fee"]').setValue(cleared);
+        await body.get('[data-slot="quick-action-confirm"]').trigger('click');
+        await flushPromises();
+        expect(patches[0]).toMatchObject({
+          amountSent: transfer.amountSent,
+          amountReceived: transfer.amountSent,
+        });
+      } finally {
+        w.unmount();
+      }
+    },
+  );
+
   it('keeps the original pair when editing the note and checks newly entered fractions', async () => {
     const transfer = {
       id: TRANSFER_ID,
