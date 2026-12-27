@@ -173,6 +173,19 @@ describe('without a PIN only a choice to hide hides', () => {
     await vi.waitFor(() => expect(sleeping.masked.value).toBe(true));
   });
 
+  it('closes at once when another account is here on waking, and shows it nothing of the old one', async () => {
+    const { tab } = device();
+    const a = tab();
+    await a.setSession(alice);
+    expect(a.masked.value).toBe(false);
+    a.read.mockResolvedValueOnce(bob);
+    a.background();
+    await a.resume();
+    expect([a.masked.value, a.locked.value, a.failed.value]).toEqual([true, true, true]);
+    await a.setSession(bob);
+    expect([a.masked.value, a.locked.value]).toEqual([false, false]);
+  });
+
   it('does not let an older read undo what was saved meanwhile', async () => {
     const { tab, storage } = device();
     const a = tab();
@@ -225,6 +238,39 @@ describe('a tab that comes back with a PIN', () => {
     await a.resume();
     expect(a.masked.value).toBe(true);
   });
+
+  it.each([
+    ['set', false],
+    ['changed', true],
+  ])('closes for a PIN %s in another tab without waiting for the session', async (_, bound) => {
+    const { tab, rows } = device();
+    const before = { ...enrolled, hidden: false, hideGeneration: 0 };
+    if (bound) rows.set(alice.owner, before);
+    const a = tab();
+    await a.setSession(alice);
+    if (bound) await a.unlock(valid);
+    expect([a.locked.value, a.masked.value]).toEqual([false, false]);
+    const binding = testBinding();
+    binding.pin.digest.fill(1);
+    rows.set(alice.owner, { ...before, revision: 2, binding });
+    a.read.mockReturnValue(new Promise(() => {}));
+    void a.resume();
+    await vi.waitFor(() => expect([a.locked.value, a.masked.value]).toEqual([true, true]));
+    a.revealHere();
+    expect(a.masked.value).toBe(true);
+  });
+
+  it('does not open for a PIN removed in another tab until the session answers', async () => {
+    const { a, rows } = await lockedDevice();
+    rows.set(alice.owner, { ...enrolled, revision: 2, binding: null });
+    const session = Promise.withResolvers<PrivacySession | null>();
+    a.read.mockReturnValueOnce(session.promise);
+    const waking = a.resume();
+    await vi.waitFor(() => expect(a.locked.value).toBe(true));
+    session.resolve(alice);
+    await waking;
+    expect(a.locked.value).toBe(false);
+  });
 });
 
 const enrolled = {
@@ -259,7 +305,9 @@ describe('a tab’s grant', () => {
 
   it('drops the old PIN binding when a wake cannot read it', async () => {
     const { a, storage } = await lockedDevice();
-    vi.mocked(storage.get).mockRejectedValueOnce(new Error('blocked'));
+    vi.mocked(storage.get)
+      .mockRejectedValueOnce(new Error('blocked'))
+      .mockRejectedValueOnce(new Error('blocked'));
     await a.resume();
     expect(a.failed.value).toBe(true);
     expect(a.locked.value).toBe(true);
@@ -529,7 +577,7 @@ describe('owner and device failures', () => {
 
   it('does not restore a grant after a failed read, or mistake a failed save for a reveal', async () => {
     const { a, storage, rows } = await lockedDevice();
-    vi.mocked(storage.get).mockRejectedValueOnce(new Error());
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
     await a.resume();
     expect(a.failed.value).toBe(true);
     expect(a.covered.value).toBe(true);

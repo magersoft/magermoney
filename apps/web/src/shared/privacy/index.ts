@@ -128,12 +128,17 @@ export function createPrivacy(
       // no committed revision to re-read or deduplicate in that case.
       if (signal.revision === undefined) return revoke();
       if (row.value && signal.revision <= row.value.revision) return;
-      if (row.value?.binding === null) row.value = undefined;
-      revoke();
+      relock();
       void restore('resume');
     } else if (signal.generation === undefined) hide();
     else if (missed(signal.generation) && row.value)
       row.value = { ...row.value, hidden: true, hideGeneration: signal.generation };
+  }
+
+  /** The lock changed elsewhere. That this device had no PIN is no longer known. */
+  function relock() {
+    if (row.value?.binding === null) row.value = undefined;
+    revoke();
   }
 
   function missed(generation: number) {
@@ -184,11 +189,16 @@ export function createPrivacy(
     const stalled = new Promise<never>((_, reject) => {
       timeout = setTimeout(() => reject(new Error('Privacy read timed out')), 4000);
     });
-    // A hide missed while the tab slept does not wait for the session either.
-    if (reason === 'resume' && row.value?.binding === null)
+    // What an open tab missed while it slept does not wait for the session. This
+    // read only closes: opening again is for the full check below.
+    if (reason === 'resume' && !locked.value)
       read(expected.owner)
         .then((raw) => {
-          if (current === check) missed(recordOf(expected.owner, raw, row.value).hideGeneration);
+          if (current !== check || !row.value) return;
+          const next = recordOf(expected.owner, raw, row.value);
+          missed(next.hideGeneration);
+          // Within one revision recordOf accepts no other binding.
+          if (next.revision !== row.value.revision) relock();
         })
         .catch(() => {}); // The read below reports it.
     try {
@@ -346,8 +356,7 @@ export function createPrivacy(
   async function bindingChanged(owner: string, revision: number) {
     send({ owner, kind: 'lock', revision });
     if (owner !== session?.owner) return;
-    if (row.value?.binding === null) row.value = undefined;
-    revoke();
+    relock();
     await restore('resume');
   }
 
