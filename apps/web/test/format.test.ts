@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Decimal } from '@magermoney/domain';
-import { formatMoney, formatRate } from '../src/shared/money/format.js';
+import { Decimal, Money } from '@magermoney/domain';
+import { bindAmountPrivacy } from '@magermoney/ui';
+import { formatMoney, formatQuote, formatRate } from '../src/shared/money/format.js';
 
 /**
  * `Intl` separates groups and the currency symbol with non-breaking spaces.
@@ -10,6 +11,14 @@ import { formatMoney, formatRate } from '../src/shared/money/format.js';
 function fmt(...args: Parameters<typeof formatMoney>): string {
   return formatMoney(...args).replace(/ | /g, ' ');
 }
+
+const hideAmounts = () =>
+  bindAmountPrivacy({
+    hidden: () => true,
+    label: () => 'Amount hidden',
+    reveal: () => '',
+    ask: () => {},
+  });
 
 describe('formatMoney', () => {
   it('keeps the last cent beyond binary precision, including a half-up carry', () => {
@@ -31,8 +40,9 @@ describe('formatMoney', () => {
   });
 
   it('keeps a mask through a language change, including the sign and separators', () => {
-    expect(fmt('-1234.5', 'EUR', 'ru', { hide: true })).toBe('•••• €');
-    expect(fmt('-1234.5', 'EUR', 'en', { hide: true })).toBe('€••••');
+    hideAmounts();
+    expect(fmt('-1234.5', 'EUR', 'ru', { signed: true })).toBe('•••• €');
+    expect(fmt('-1234.5', 'EUR', 'en')).toBe('€••••');
   });
 
   it('formats fiat with Intl per locale', () => {
@@ -56,12 +66,24 @@ describe('formatMoney', () => {
     expect(fmt('1234.5', 'USD', 'en', { kind: 'fiat' })).toBe('$1,234.50');
   });
 
-  it('hides digits when asked', () => {
-    expect(fmt('1234.5', 'EUR', 'ru', { hide: true })).toBe('•••• €');
+  it('says a hidden amount in words where only a screen reader listens', () => {
+    hideAmounts();
+    expect(fmt('1234.5', 'EUR', 'en', { spoken: true })).toBe('Amount hidden, €');
   });
 });
 
 it('keeps four significant digits and the locale even on extreme realised rates', () => {
   expect(formatRate(new Decimal('1e-101'), 'ru', true)).toBe('1,000e-101');
   expect(formatRate(new Decimal('2.51e+400'), 'en', true)).toBe('2.510e+400');
+});
+
+it('hides a rate whatever its size', () => {
+  hideAmounts();
+  const usd = { code: 'USD', kind: 'fiat', scale: 2 } as const;
+  for (const value of ['1.1', '1e-101', '123456789012345678901234', '0'])
+    expect([
+      formatRate(new Decimal(value), 'en'),
+      formatRate(new Decimal(value), 'ru', true),
+      formatQuote(Money.of(value, usd), 'en'),
+    ]).toEqual(['••••', '••••', '$••••']);
 });

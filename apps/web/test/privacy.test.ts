@@ -95,6 +95,36 @@ describe('amounts in separate tabs', () => {
   });
 });
 
+describe('a tab that comes back', () => {
+  it('masks an away tab until the setting is read again, and names what the person chose', async () => {
+    const { tab } = device();
+    const a = tab();
+    expect(a.hidden.value).toBe(true);
+    await a.setSession(alice);
+    expect(a.hidden.value).toBe(false);
+    a.background();
+    expect(a.masked.value).toBe(true);
+    expect(a.hidden.value).toBe(false);
+    const waking = a.resume();
+    expect(a.masked.value).toBe(true);
+    await waking;
+    expect(a.masked.value).toBe(false);
+  });
+
+  it('keeps a window that never left as it was while it is checked again', async () => {
+    const { tab } = device();
+    const a = tab();
+    await a.setSession(alice);
+    const checking = a.resume();
+    expect(a.covered.value).toBe(true);
+    expect(a.masked.value).toBe(false);
+    await checking;
+    a.read.mockResolvedValueOnce(bob);
+    await a.resume();
+    expect(a.masked.value).toBe(true);
+  });
+});
+
 const enrolled = {
   owner: alice.owner,
   version: 1,

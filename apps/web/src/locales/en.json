@@ -3,7 +3,6 @@
     "inflows": "Could not load inflows",
     "valuations": "Could not load valuations",
     "refreshFailed": "Could not refresh data",
-
     "retrying": "Retrying…",
     "retry": "Retry",
     "offline": "Cannot reach the server",
@@ -936,6 +935,22 @@
   "money": {
     "checkAmount": "Check the amount. Use at most {scale} decimal places.",
     "noRate": "No rate for {code} on {date}"
+  },
+  "privacy": {
+    "hiddenAmount": "Amount hidden",
+    "hide": "Hide amounts",
+    "show": "Show amounts",
+    "setting": "Hide amounts",
+    "settingHint": "Every screen shows dots instead of numbers. The setting stays on this device.",
+    "prompt": {
+      "title": "Show amounts?",
+      "body": "They will show in this tab only, until you hide them again, reload the page or the app locks. The setting itself stays as it is.",
+      "show": "Show",
+      "keep": "Keep hidden"
+    },
+    "hideNotSaved": "Amounts are hidden, but the setting was not saved. Try again.",
+    "showNotSaved": "The setting was not saved, so amounts stay hidden. Try again.",
+    "unreadable": "The setting could not be read on this device, so amounts are hidden. Try again."
   },
   "currencySelect": {
     "label": "Currency",

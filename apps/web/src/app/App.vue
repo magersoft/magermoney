@@ -24,6 +24,7 @@ import { Toaster } from '@magermoney/ui';
 import { useDocumentTitle } from '@/shared/layout/document-title';
 import { providePageBar } from '@/shared/layout/page-bar';
 import { useScreenFocus } from '@/shared/layout/screen-focus';
+import { usePrivacy } from '@/shared/privacy';
 import { useTheme } from '@/app/theme';
 import AccountApp from '@/app/AccountApp.vue';
 import { SHOWN_ACCOUNT_KEY } from '@/app/follow-session';
@@ -53,7 +54,9 @@ useScreenFocus();
  * shell renders these same places instead of opening its own.
  */
 const bar = providePageBar();
-useDocumentTitle(() => bar.title.value);
+const privacy = usePrivacy();
+/* An account's name is the person's own text. Hidden, the tab is called by its route. */
+useDocumentTitle(() => (privacy.locked.value || privacy.hidden.value ? null : bar.title.value));
 
 const bare = computed(() => Boolean(route.meta.public));
 </script>

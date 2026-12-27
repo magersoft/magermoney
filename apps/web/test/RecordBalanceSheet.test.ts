@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
+import { bindAmountPrivacy } from '@magermoney/ui';
+import { leaks } from '@magermoney/ui/test/leaks';
 import ru from '../src/locales/ru.json';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -50,7 +52,7 @@ const entry = {
   origin: 'manual' as const,
   transferId: null,
   inflowId: null,
-  note: null,
+  note: null as string | null,
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -408,6 +410,52 @@ describe('RecordBalanceSheet', () => {
 
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true);
     expect(w.emitted('saved')).toBeUndefined();
+    w.unmount();
+  });
+});
+
+/** The example of a form while amounts are hidden, for the screens of TASK-117 to TASK-119. */
+describe('RecordBalanceSheet while amounts are hidden', () => {
+  const ask = vi.fn();
+  beforeEach(() => {
+    ask.mockReset();
+    bindAmountPrivacy({
+      hidden: () => true,
+      label: () => 'Сумма скрыта',
+      reveal: () => 'Показать суммы',
+      ask,
+    });
+  });
+
+  it('is the same page whatever the amounts and the note are', async () => {
+    const pages: string[] = [];
+    for (const amount of ['1234567', '-7654321.5', '10']) {
+      const w = mountSheet(api(), { entry: { ...entry, amount, note: `минус ${amount}` } });
+      await flushPromises();
+      expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
+      // Generated ids count up from one mount to the next, and the sheet's
+      // arrival is caught at whichever frame it has reached. Every other style
+      // stays in the comparison: a width can say an amount too.
+      pages.push(
+        document.body.innerHTML
+          .replace(/(reka-|v-)[\w-]*\d+/g, 'id')
+          .replace(/opacity: [\d.]+;|translateY\([\d.]+px\)/g, 'arriving'),
+      );
+      w.unmount();
+      document.body.innerHTML = '';
+    }
+    expect(new Set(pages).size).toBe(1);
+  });
+
+  it('asks to show amounts before it offers to delete one', async () => {
+    const fetch = api();
+    const w = mountSheet(fetch);
+    await flushPromises();
+    await body().get('[data-testid="balance-delete"]').trigger('click');
+    await flushPromises();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(dialog().exists()).toBe(false);
+    expect(deletes(fetch)).toHaveLength(0);
     w.unmount();
   });
 });

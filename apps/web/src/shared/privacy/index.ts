@@ -39,7 +39,15 @@ export function createPrivacy(
   const covered = computed(() => checking.value || away.value || locked.value);
   const hidden = ref<boolean>();
   const temporary = ref(false);
-  const masked = computed(() => covered.value || (hidden.value !== false && !temporary.value));
+  /** What the person chose, whatever the lock and the background do meanwhile. */
+  const chosen = computed(() => hidden.value !== false && !temporary.value);
+  /*
+   * A window that stayed on screen is checked again on every focus. Nothing new
+   * can be seen while that lasts, and a field that vanished under the very click
+   * that focused the window would lose it. Only a tab that was away waits.
+   */
+  const unread = ref(true);
+  const masked = computed(() => locked.value || away.value || unread.value || chosen.value);
   let check = 0;
   let maskAction = 0;
   let verification = 0;
@@ -154,6 +162,7 @@ export function createPrivacy(
       row.value = next;
       checkDeadline();
       checking.value = false;
+      unread.value = false;
       failed.value = false;
     } catch {
       if (current === check) {
@@ -169,6 +178,7 @@ export function createPrivacy(
     if (next?.sessionId && next.owner === session?.owner && next.sessionId === session.sessionId)
       return Promise.resolve();
     checking.value = true;
+    unread.value = true;
     revoke();
     if (!next || next.owner !== session?.owner) {
       hidden.value = undefined;
@@ -182,6 +192,7 @@ export function createPrivacy(
   function resume() {
     checking.value = true;
     checkDeadline();
+    if (away.value) unread.value = true;
     away.value = false;
     return restore('resume');
   }
@@ -300,6 +311,7 @@ export function createPrivacy(
     covered,
     locked,
     masked,
+    hidden: chosen,
     failed: computed(() => failed.value),
     enabled: computed(() => !!row.value?.binding),
     receive,

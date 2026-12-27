@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
 import { useDisplayCurrency, useRefreshRates } from '@/modules/rates';
+import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
@@ -91,7 +92,7 @@ async function refreshHome() {
       <!-- The blocks arrive in reading order once the numbers exist: one
          orchestrated entry, the same preset the account groups use. -->
       <template v-else>
-        <Motion v-bind="listStagger(0)">
+        <Motion v-bind="listStagger(0)" class="relative">
           <TotalBalanceBlock
             :capital="model.capital"
             :assets="model.assets"
@@ -99,6 +100,8 @@ async function refreshHome() {
             :days="model.payday.days"
             :per-day="model.payday.perDay"
           />
+          <!-- Beside the capital's name, over the block and not in it: the block is a link. -->
+          <AmountsToggle class="absolute -top-3.5 right-0" data-testid="home-hide-amounts" />
         </Motion>
         <Motion v-bind="listStagger(1)">
           <AccountsStripBlock :capital="model.capital" :base-code="current" />
