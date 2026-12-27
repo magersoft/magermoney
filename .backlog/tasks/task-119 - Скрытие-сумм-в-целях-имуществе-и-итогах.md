@@ -1,9 +1,11 @@
 ---
 id: TASK-119
 title: Скрытие сумм в целях, имуществе и итогах
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-27T12:29:55Z'
+updated_date: '2026-12-27T16:19:00Z'
 labels:
   - phase-6
   - after-design
