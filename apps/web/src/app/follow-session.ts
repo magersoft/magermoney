@@ -50,10 +50,20 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
   const { toast } = useToast();
   const { t } = i18n.global;
 
-  watch(session.lapsed, (lapsed) => {
+  watch(session.lapsed, async (lapsed) => {
     const here = router.currentRoute.value;
     if (!lapsed || here.meta.public) return;
-    void router.replace({ name: 'sign-in', query: { redirect: here.fullPath } });
+    const owner = shown.value;
+    await router.replace({ name: 'sign-in', query: { redirect: here.fullPath } });
+
+    // A session can return on either side of the auth guard. Sign-in may
+    // have opened, or the guard may already have followed its old redirect.
+    const returned = session.user.value?.id;
+    const landed = router.currentRoute.value;
+    if (!returned) return;
+    if (landed.name === 'sign-in') void router.replace(returned === owner ? here.fullPath : '/');
+    else if (returned !== owner && landed.fullPath === here.fullPath && landed.path !== '/')
+      void router.replace('/');
   });
 
   watch(session.user, (now, before) => {
@@ -67,7 +77,12 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
     async (now, before) => {
       // Nobody now: the rules above take the screen away, or the screen takes itself.
       if (now === null) return;
-      if (before === null || router.currentRoute.value.meta.public) {
+      // A lapse can briefly clear the session while the old screen is
+      // still here. A different owner needs a new app even across that gap.
+      if (
+        (before === null && (!shown.value || shown.value === now)) ||
+        router.currentRoute.value.meta.public
+      ) {
         shown.value = now;
         return;
       }

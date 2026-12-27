@@ -11,7 +11,9 @@ export function bindPrivacy(session: Session, storage = privacyStorage) {
     storage,
     (signal) => notifyPeers(channel, signal),
     async (stillCurrent) => {
-      // The usual token read catches up with the device even if SDK events were missed.
+      // A wake should not wait for proactive token rotation on a slow connection.
+      const saved = auth.localIdentity();
+      if (saved) return saved;
       const token = await session.getAccessToken(stillCurrent);
       return token ? auth.identity : null;
     },

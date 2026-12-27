@@ -123,6 +123,23 @@ describe('when the session lapses with a screen open', () => {
     expect(where(router)).toEqual({ name: 'sign-in', redirect: '/accounts?view=all' });
   });
 
+  it.each(['a', 'b'])('handles a return as %s while sign-in is still opening', async (owner) => {
+    const s = fakeSession('a');
+    const { router, shown, shownHistory } = await routedWith('/accounts?view=all', s);
+    const pending = Promise.withResolvers<void>();
+    router.beforeResolve((to) => (to.name === 'sign-in' ? pending.promise : undefined));
+    s.lapse();
+    await flushPromises();
+    expect(where(router).name).toBe('accounts');
+    s.signIn(owner);
+    await flushPromises();
+    pending.resolve();
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(owner === 'a' ? '/accounts?view=all' : '/');
+    expect(shown.value).toBe(owner);
+    if (owner === 'b') expect(shownHistory).toEqual(['a', null, 'b']);
+  });
+
   it('leaves a public screen where it is', async () => {
     const s = fakeSession('u');
     const router = await routedAt('/auth/callback', s);
