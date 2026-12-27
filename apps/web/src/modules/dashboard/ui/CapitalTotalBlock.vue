@@ -20,25 +20,24 @@ import {
   plainAmount,
   type AmountLocale,
 } from '@magermoney/ui';
-import { daysBetween, lastDayOf, type IsoDate, type Money } from '@magermoney/domain';
-import { ChevronRightIcon, TrendingDownIcon, TrendingUpIcon, TriangleAlertIcon } from '@lucide/vue';
+import { daysBetween, type IsoDate, type Money } from '@magermoney/domain';
+import { ChevronRightIcon, TriangleAlertIcon } from '@lucide/vue';
 import type { CapitalSummary } from '@/modules/accounts';
 import { todayIso } from '@/modules/rates';
-import type { SinceClose } from '@/modules/snapshots';
-import { formatDayAndMonth, formatMonthOf, type DateLocale } from '@/shared/dates/format';
+import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
 
 /** Rates this many days old no longer pass for today's. */
 const STALE_AFTER = 2;
 
-const { capital, assets, owed, rateDate, since } = defineProps<{
+const { capital, assets, owed, rateDate, onAccounts } = defineProps<{
   capital: CapitalSummary;
   /** The owned things that today's rates cannot price, reported by name. */
   assets: { total: Money; unconvertible: { name: string }[] };
   /** Currencies in debt: subtracted from the total, and absent from the picture below. */
   owed: readonly Money[];
   rateDate: IsoDate;
-  /** The way from the last close to now; null while there is no close to measure from. */
-  since: SinceClose | null;
+  /** What of the total is money on the accounts; null while it is on its way. */
+  onAccounts: Money | null;
 }>();
 
 const { t, locale } = useI18n();
@@ -47,29 +46,11 @@ const dateLocale = computed(() => locale.value as DateLocale);
 
 const stale = computed(() => daysBetween(rateDate, todayIso()) >= STALE_AFTER);
 
-const direction = computed(() => {
-  if (!since || since.change.round().isZero()) return 'same';
-  return since.change.isNegative() ? 'less' : 'more';
-});
-/*
- * A close holds the accounts and nothing else. With a flat or a car in the
- * total the line says that it speaks of the accounts, or the two would not add up.
- */
-const SENTENCE = {
-  more: ['more', 'accountsMore'],
-  less: ['less', 'accountsLess'],
-  same: ['same', 'accountsSame'],
-} as const;
-const sentence = computed(
-  () => `dashboard.capital.${SENTENCE[direction.value][assets.total.isZero() ? 0 : 1]}`,
-);
-const sinceWhen = computed(() => {
-  if (!since) return '';
-  return since.takenOn
-    ? t('dashboard.capital.sinceDay', { date: formatDayAndMonth(since.takenOn, dateLocale.value) })
-    : t('dashboard.capital.sinceMonth', {
-        month: formatMonthOf(lastDayOf(since.month), dateLocale.value),
-      });
+const lockup = (m: Money) => ({
+  amount: m.round().toString(),
+  code: m.currency.code,
+  scale: m.currency.scale,
+  locale: amountLocale.value,
 });
 
 const codes = computed(() =>
@@ -99,43 +80,27 @@ const debts = computed(() =>
     </h2>
     <HeroAmount
       data-testid="capital-total"
-      class="[--hero-size:3.5rem] lg:[--hero-size:5.5rem]"
+      class="[--hero-size:3.5rem] lg:[--hero-size:4.25rem]"
       :amount="capital.total.toString()"
       :code="capital.total.currency.code"
       :scale="capital.total.currency.scale"
       :locale="amountLocale"
     />
-    <RouterLink
-      v-if="since"
-      :to="{ name: 'savings', query: { tab: 'results' } }"
-      data-testid="dash-since"
-      :data-direction="direction"
-      class="-mx-2 flex min-h-11 items-center gap-2 rounded-lg px-2 text-base outline-offset-2 hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-ring"
+    <!-- Two sums make the one above, so both are said, on the basis each has. -->
+    <p
+      v-if="onAccounts && !assets.total.isZero()"
+      data-testid="dash-made"
+      class="text-base text-muted-foreground"
     >
-      <component
-        :is="direction === 'more' ? TrendingUpIcon : TrendingDownIcon"
-        v-if="direction !== 'same'"
-        aria-hidden="true"
-        class="size-5 shrink-0"
-        :class="direction === 'more' ? 'text-positive' : 'text-negative'"
-      />
-      <span class="min-w-0">
-        <i18n-t :keypath="sentence" tag="span" class="font-medium" scope="global">
-          <template #amount>
-            <AmountLockup
-              :class="direction === 'more' ? 'text-positive' : 'text-negative'"
-              :amount="since.change.round().amount.abs().toFixed()"
-              :code="since.change.currency.code"
-              :scale="since.change.currency.scale"
-              :locale="amountLocale"
-            />
-          </template>
-        </i18n-t>
-        {{ ' ' }}<span class="whitespace-nowrap text-muted-foreground">{{ sinceWhen }}</span>
-        <span class="sr-only">. {{ t('dashboard.capital.sinceOpen') }}</span>
-      </span>
-      <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
-    </RouterLink>
+      <i18n-t keypath="dashboard.capital.made" scope="global">
+        <template #accounts>
+          <AmountLockup v-bind="lockup(onAccounts)" class="whitespace-nowrap text-ink" />
+        </template>
+        <template #assets>
+          <AmountLockup v-bind="lockup(assets.total)" class="whitespace-nowrap text-ink" />
+        </template>
+      </i18n-t>
+    </p>
     <RouterLink
       :to="{ name: 'rates' }"
       data-testid="dash-rate-note"

@@ -15,10 +15,12 @@ import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
 import {
+  useCapitalHistory,
   useClosableMonth,
   useMonthSavings,
   useSinceClose,
   useSnapshots,
+  type CapitalMonth,
   type SinceClose,
 } from '@/modules/snapshots';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
@@ -42,6 +44,8 @@ export function useDashboard(): {
   rateDate: ComputedRef<string>;
   /** How far the capital has moved since the latest close; null while there is none to measure from. */
   since: ComputedRef<SinceClose | null>;
+  /** The money on the accounts, month by month up to now; null while a list is on its way. */
+  history: ComputedRef<CapitalMonth[] | null>;
   /**
    * Whether last month can be closed yet, or null when there is nothing to
    * close: no month is due, the months have not arrived, or there is no
@@ -75,6 +79,7 @@ export function useDashboard(): {
   const { closable } = useClosableMonth(snapshots);
   const savings = useMonthSavings(snapshots);
   const { since } = useSinceClose(snapshots);
+  const { history: capitalMonths } = useCapitalHistory(snapshots);
 
   /*
    * The history holds the screen back only while its first answer is on its
@@ -157,6 +162,7 @@ export function useDashboard(): {
         ]) ?? capital.rateDate.value,
     ),
     since,
+    history: capitalMonths,
     /*
      * The window above runs from the 1st of last month, so it holds every
      * receipt the reminder matches: pay due from the 1st to the 10th, up to

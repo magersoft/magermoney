@@ -1,0 +1,9 @@
+/**
+ * The one picture of money the app draws (docs/design/direction.md, «Рельеф»).
+ * Three.js lives behind `./engine` and is only ever fetched, never imported.
+ */
+export { default as ReliefStage } from './ReliefStage.vue';
+export { default as ReasonBars } from './ReasonBars.vue';
+export { prepareEngine } from './loan';
+export { niceLimit, reliefScale } from './layout';
+export type { ReliefBody, ReliefLayer, ReliefMonth, ReliefTint } from './layout';

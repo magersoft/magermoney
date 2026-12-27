@@ -17,7 +17,7 @@ import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
 import AccountsStripBlock from './AccountsStripBlock.vue';
-import CapitalShaftBlock from './CapitalShaftBlock.vue';
+import CapitalHistoryBlock from './CapitalHistoryBlock.vue';
 import CapitalTotalBlock from './CapitalTotalBlock.vue';
 import CloseReminderBlock from './CloseReminderBlock.vue';
 import HomeHeader from './HomeHeader.vue';
@@ -27,7 +27,7 @@ import PaydayBlock from './PaydayBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, state, rateDate, reminder, since, retry, retrying } = useDashboard();
+const { model, state, rateDate, reminder, history, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
@@ -96,27 +96,25 @@ async function refreshHome() {
         the screen was opened for. The blocks under them arrive in reading order.
       -->
       <template v-else>
-        <div
-          class="grid grid-cols-[minmax(0,1fr)] gap-y-3 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-end lg:gap-x-8"
-        >
-          <CapitalTotalBlock
-            :capital="model.capital"
-            :assets="model.assets"
-            :owed="model.composition.owed"
-            :rate-date="rateDate"
-            :since="since"
-          />
-          <CapitalShaftBlock
-            :composition="model.composition"
-            :since="since"
-            class="lg:order-3 lg:col-span-2"
-          />
-          <PaydayBlock
-            :available="model.capital.availableUntilPayday"
-            :days="model.payday.days"
-            :per-day="model.payday.perDay"
-          />
-        </div>
+        <!-- One element whether the months have arrived or not, so the total never moves for them. -->
+        <CapitalHistoryBlock :history="history ?? []">
+          <template #lead>
+            <CapitalTotalBlock
+              :capital="model.capital"
+              :assets="model.assets"
+              :owed="model.composition.owed"
+              :rate-date="rateDate"
+              :on-accounts="history?.at(-1)?.total ?? null"
+            />
+          </template>
+          <template #foot>
+            <PaydayBlock
+              :available="model.capital.availableUntilPayday"
+              :days="model.payday.days"
+              :per-day="model.payday.perDay"
+            />
+          </template>
+        </CapitalHistoryBlock>
         <Motion v-bind="listStagger(1)">
           <AccountsStripBlock :capital="model.capital" :base-code="current" />
         </Motion>

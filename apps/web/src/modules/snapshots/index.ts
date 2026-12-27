@@ -12,6 +12,8 @@ export { useCloseMonth } from './application/use-close-month';
 export { useRetake } from './application/use-retake';
 export { useMonthResults } from './application/use-month-results';
 export { useMonthSavings } from './application/use-month-savings';
+export { useCapitalHistory } from './application/use-capital-history';
+export type { CapitalMonth } from './application/capital-history';
 export { useSinceClose } from './application/use-since-close';
 export type { SinceClose } from './application/since-close';
 export type { MonthSaving } from './application/use-month-savings';
