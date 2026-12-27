@@ -4,9 +4,10 @@
  * derived on the client from what the other modules hold (ADR 0003).
  *
  * It opens with the capital and the one picture of it (docs/design/direction.md,
- * «Вал»): how much, is it more than at the last close, and why. Then the order the questions are asked in:
- * what can be spent before payday, where the money is, what the month did, what
- * it will leave and what is coming.
+ * «Рельеф»): how much, is it more than at the last close, why, and how the
+ * years went. Then the order the questions are asked in: what can be spent
+ * before payday, where the money is, what the month did, what it will leave
+ * and what is coming.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -102,7 +103,7 @@ async function refreshHome() {
             <CapitalTotalBlock
               :capital="model.capital"
               :assets="model.assets"
-              :owed="model.composition.owed"
+              :owed="model.owed"
               :rate-date="rateDate"
               :on-accounts="history?.at(-1)?.total ?? null"
             />

@@ -70,7 +70,7 @@
     "capital": {
       "total": "Total money",
       "under": "<1%",
-      "owed": "A debt of {amounts} is subtracted from the total and is not drawn.",
+      "owed": "A debt of {amounts} is already subtracted.",
       "rate": "At the rates of {date}",
       "rateStale": "Rates are out of date: {date}",
       "rateOpen": "Open rates",
@@ -781,7 +781,6 @@
       "incoming": "Came in",
       "outgoing": "Went out",
       "operations": "Operations",
-      "emptyMonth": "Nothing moved",
       "emptyPeriod": "Nothing moved this month.",
       "emptySlice": "No operations like that this month.",
       "resetFilters": "Clear filters",
