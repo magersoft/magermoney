@@ -76,7 +76,7 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
-const { accounts } = useAccounts();
+const { accounts, isLoaded } = useAccounts();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const rates = useRates();
@@ -212,11 +212,16 @@ const realised = computed(() => {
     () => null,
   );
 });
+/* Deleted on another device meanwhile: the rest of what was typed is still good for another account. */
+const isGone = (id: string) =>
+  isLoaded.value && !props.transfer && id !== '' && !accounts.value.some((a) => a.id === id);
 const secondaryInvalid = ref(false);
 const canSubmit = computed(
   () =>
     Boolean(from.value) &&
     Boolean(to.value) &&
+    !isGone(from.value) &&
+    !isGone(to.value) &&
     from.value !== to.value &&
     sent.value !== '' &&
     !secondaryInvalid.value &&
@@ -225,10 +230,12 @@ const canSubmit = computed(
     (!cross.value || received.value !== ''),
 );
 /* Said on the field it is about, and only once the sheet is asked to send. */
-const fromError = computed(() =>
-  showErrors.value && !from.value ? t('transfers.fromRequired') : undefined,
-);
+const fromError = computed(() => {
+  if (isGone(from.value)) return t('transfers.accountGone');
+  return showErrors.value && !from.value ? t('transfers.fromRequired') : undefined;
+});
 const toError = computed(() => {
+  if (isGone(to.value)) return t('transfers.accountGone');
   if (!showErrors.value) return undefined;
   if (!to.value) return t('transfers.toRequired');
   return to.value === from.value ? t('transfers.sameAccount') : undefined;

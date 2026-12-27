@@ -61,7 +61,6 @@ export function useCapitalSummary(): {
   isError: ComputedRef<boolean>;
   refetch: () => void;
   rateDate: ComputedRef<string>;
-  hasRates: ComputedRef<boolean>;
 } {
   const { accounts, isLoaded, isLoading, isError, refetch } = useAccounts();
   const rates = useRates();
@@ -80,6 +79,5 @@ export function useCapitalSummary(): {
       rates.refetch();
     },
     rateDate: rates.date,
-    hasRates: computed(() => rates.rows.value.length > 0),
   };
 }

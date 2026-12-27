@@ -3,7 +3,6 @@ import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import AccountCard from '../src/components/account-card/AccountCard.vue';
 import AccountCardStrip from '../src/components/account-card/AccountCardStrip.vue';
-import AccountCardStack from '../src/components/account-card/AccountCardStack.vue';
 import { currencyFill } from '../src/components/account-card/currency-fill';
 import { currencyHue, CURRENCY_TINT_ORDER } from '../src/components/account-card/currency-tint';
 import type { AccountCardItem } from '../src/components/account-card/types';
@@ -235,78 +234,10 @@ describe('AccountCardStrip', () => {
   });
 });
 
-describe('AccountCardStack', () => {
-  const accounts = [
-    account(),
-    account({ id: 'a2', name: 'Kaspi', code: 'KZT' }),
-    account({ id: 'a3', name: 'Ledger', code: 'BTC', kind: 'crypto', scale: 8 }),
-  ];
-
-  it('builds the overlap from the same card, in the order it was given', () => {
-    const w = mount(AccountCardStack, { props: { accounts } });
-    const cards = w.findAll('[data-slot="account-card"]');
-    expect(cards).toHaveLength(3);
-    expect(cards.map((c) => c.attributes('href'))).toEqual([
-      '/accounts/a1',
-      '/accounts/a2',
-      '/accounts/a3',
-    ]);
-  });
-
-  it('keeps the tab order the visual order: DOM order, and no tabindex of its own', () => {
-    const w = mount(AccountCardStack, { props: { accounts } });
-    const items = w.findAll('li');
-    expect(items.map((i) => i.get('a').attributes('href'))).toEqual([
-      '/accounts/a1',
-      '/accounts/a2',
-      '/accounts/a3',
-    ]);
-    expect(w.findAll('[tabindex]')).toHaveLength(0);
-    w.unmount();
-  });
-
-  it('reserves only the peek for every card but the last, and raises the focused one', () => {
-    const w = mount(AccountCardStack, { props: { accounts } });
-    const items = w.findAll('li');
-    const peeked = items.slice(0, -1);
-    expect(peeked.every((i) => i.attributes('style')?.includes('height'))).toBe(true);
-    expect(items.at(-1)!.attributes('style')).toBeUndefined();
-    expect(items[0]!.classes().join(' ')).toContain('focus-within:z-');
-    w.unmount();
-  });
-
-  /*
-   * Two cards in the same currency are the same colour, so the seam between
-   * them is drawn rather than implied: the canvas-coloured ring, the shadow the
-   * covering card casts upwards, and the card's own hairline edge. The last two
-   * are what carry the dark theme, where the fill has no shadow under it.
-   */
-  it('separates one card from the next with a ring, a shadow and an edge', () => {
-    const w = mount(AccountCardStack, { props: { accounts } });
-    const classes = w.findAll('[data-slot="account-card"]').map((c) => c.classes().join(' '));
-    expect(classes.every((c) => c.includes('ring-background'))).toBe(true);
-    expect(classes.every((c) => c.includes('shadow-stack'))).toBe(true);
-    expect(classes.every((c) => c.includes('border-card-edge'))).toBe(true);
-    // The stack's shadow replaces the card's own; two box-shadows cannot both win.
-    expect(classes.some((c) => c.includes('shadow-card'))).toBe(false);
-    w.unmount();
-  });
-
-  it('passes the base currency down, so a foreign account is marked in the stack too', () => {
-    const w = mount(AccountCardStack, { props: { accounts, baseCode: 'USD' } });
-    expect(w.findAll('[data-slot="account-card-foreign"]').map((m) => m.text())).toEqual([
-      'KZT',
-      'BTC',
-    ]);
-    w.unmount();
-  });
-});
-
 describe('the public surface', () => {
-  it('exports the card, both layouts and the tint', () => {
+  it('exports the card, its strip and the tint', () => {
     expect(ui.AccountCard).toBeTruthy();
     expect(ui.AccountCardStrip).toBeTruthy();
-    expect(ui.AccountCardStack).toBeTruthy();
     expect(ui.currencyHue('USD')).toBe(currencyHue('USD'));
   });
 });
