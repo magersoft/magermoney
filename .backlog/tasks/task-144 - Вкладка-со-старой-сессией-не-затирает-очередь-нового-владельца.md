@@ -1,9 +1,11 @@
 ---
 id: TASK-144
 title: Вкладка со старой сессией не затирает очередь нового владельца
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-27T15:35:19Z'
+updated_date: '2026-12-27T15:49:09Z'
 labels:
   - phase-6
   - before-design
