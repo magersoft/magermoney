@@ -26,7 +26,7 @@ import { useAmountsSwitch } from './use-amounts-switch';
 
 const { t } = useI18n();
 const privacy = usePrivacy();
-const { readable } = useAmountsSwitch();
+const { ready } = useAmountsSwitch();
 
 const asking = ref(false);
 /* A dialog keeps the place in the body it was mounted at, and this one is mounted before any sheet. A new one each time stands over the sheet that asked. */
@@ -54,8 +54,9 @@ watch(privacy.masked, (masked) => {
 
 async function reveal() {
   answered = afterwards;
-  if (await readable()) privacy.revealHere();
-  else answered = undefined;
+  await ready();
+  privacy.revealHere();
+  if (privacy.masked.value) answered = undefined;
 }
 
 /* The closing dialog hands the focus back last, so this is where the field that asked takes it. Safari never focused the button that was pressed, and would leave it on the sheet. */

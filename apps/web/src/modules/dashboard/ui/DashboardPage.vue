@@ -14,6 +14,7 @@ import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@mag
 import { useDisplayCurrency, useRefreshRates } from '@/modules/rates';
 import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
+import { usePrivacy } from '@/shared/privacy';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
 import AccountsStripBlock from './AccountsStripBlock.vue';
@@ -27,6 +28,7 @@ import UpcomingBlock from './UpcomingBlock.vue';
 const { t } = useI18n();
 const { model, state, rateDate, reminder, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
+const { tabOnly } = usePrivacy();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
 /*
@@ -102,6 +104,9 @@ async function refreshHome() {
           />
           <!-- Beside the capital's name, over the block and not in it: the block is a link. -->
           <AmountsToggle class="absolute -top-3.5 -right-3" data-testid="home-hide-amounts" />
+          <p v-if="tabOnly" class="text-ink mt-2 text-sm" data-testid="home-amounts-tab-only">
+            {{ t('privacy.tabOnly') }}
+          </p>
         </Motion>
         <Motion v-bind="listStagger(1)">
           <AccountsStripBlock :capital="model.capital" :base-code="current" />

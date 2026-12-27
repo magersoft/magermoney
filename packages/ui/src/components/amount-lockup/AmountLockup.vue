@@ -15,6 +15,7 @@
  * also the only case that shows a plus.
  */
 import { computed } from 'vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import { formatAmountLockup, spokenAmount, type AmountLocale } from './format-amount';
 
@@ -78,6 +79,8 @@ const MONO = 'font-mono text-[0.6em] uppercase tracking-[0.08em]';
         }}</span>
       </span>
       <span class="inline-flex items-baseline">
+        <!-- The mask has no fraction, and its line is as tall as one that has. -->
+        <span v-if="amountsHidden() && props.scale > 0" class="text-[0.6em]">&#8203;</span>
         <span data-slot="amount-integer">{{ parts.integer }}</span>
         <span v-if="parts.fraction" data-slot="amount-fraction" class="text-[0.6em]">{{
           parts.fraction

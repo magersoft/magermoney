@@ -292,6 +292,40 @@ describe.each(['ru', 'en'] as const)('hiding amounts in the app shell (%s)', (lo
   });
 });
 
+describe('the eye', () => {
+  it('hides in the same frame while the tab is still being checked', async () => {
+    const device = privacyDevice();
+    const privacy = await device.tab(OWNER);
+    await open(privacy);
+    expect(leaks(document, [BALANCE])).not.toEqual([]);
+    vi.spyOn(device.storage, 'get').mockReturnValue(new Promise(() => {}));
+    void privacy.resume();
+    eye().click();
+    await nextTick();
+    expect(leaks(document, amounts)).toEqual([]);
+    await flushPromises();
+    expect(device.rows.get(OWNER)).toMatchObject({ hidden: true });
+  });
+});
+
+describe('a reveal in this tab', () => {
+  it('leaves the setting on in Settings, which says what this tab does', async () => {
+    const privacy = await privacyDevice().tab(OWNER);
+    await privacy.saveMask(true);
+    await open(privacy, { at: '/settings' });
+    expect(setting().getAttribute('aria-checked')).toBe('true');
+    expect(document.querySelector('[data-testid="settings-amounts-now"]')).toBeNull();
+    privacy.revealHere();
+    await nextTick();
+    expect(setting().getAttribute('aria-checked')).toBe('true');
+    expect(get('[data-testid="settings-amounts-now"]').textContent).toBe(ru.privacy.shownHere);
+    setting().click();
+    await flushPromises();
+    expect(privacy.saved.value).toBe(false);
+    expect(privacy.masked.value).toBe(false);
+  });
+});
+
 describe('another tab', () => {
   it('hides an open sheet at once and leaves the reveal to this one', async () => {
     const device = privacyDevice();
@@ -405,8 +439,27 @@ describe('a form that is being filled in', () => {
     expect(leaks(document, [...amounts, DRAFT])).toEqual([]);
   });
 
-  it('comes back by itself with the focus when the tab does', async () => {
+  it('is left alone while its tab is away when nothing was hidden', async () => {
     const { privacy } = await typing();
+    const note = get('[data-testid="balance-note"] input') as HTMLInputElement;
+    for (const input of [field()!, note]) {
+      input.focus();
+      input.setSelectionRange(2, 2);
+      privacy.background();
+      await flushPromises();
+      expect(input.isConnected).toBe(true);
+      await privacy.resume();
+      await flushPromises();
+      expect(document.activeElement).toBe(input);
+      expect(input.selectionStart).toBe(2);
+    }
+  });
+
+  it('is covered with its tab when amounts are shown only for a while, and comes back with the focus', async () => {
+    const { privacy } = await typing();
+    await privacy.saveMask(true);
+    privacy.revealHere();
+    await nextTick();
     field()!.focus();
     privacy.background();
     await flushPromises();
@@ -433,12 +486,33 @@ describe('a device that will not cooperate', () => {
   it('hides anyway when the choice cannot be saved, and says so', async () => {
     const device = privacyDevice();
     const privacy = await device.tab(OWNER);
-    await open(privacy);
+    const router = await open(privacy);
     vi.spyOn(device.storage, 'update').mockRejectedValue(new Error('full'));
     eye().click();
     await flushPromises();
     expect(leaks(document, amounts)).toEqual([]);
     await vi.waitFor(() => expect(document.body.textContent).toContain(ru.privacy.hideNotSaved));
+    // The line stays when the toast is gone, on both screens, and the switch claims no saved choice.
+    expect(get('[data-testid="home-amounts-tab-only"]').textContent).toContain(ru.privacy.tabOnly);
+    await router.push('/settings');
+    await settle();
+    expect(setting().getAttribute('aria-checked')).toBe('false');
+    expect(get('[data-testid="settings-amounts-now"]').textContent).toBe(ru.privacy.tabOnly);
+    await router.push('/');
+    await settle();
+    // Nothing was kept, so nothing on the device has to be undone to show them.
+    eye().click();
+    await flushPromises();
+    expect(leaks(document, [BALANCE])).not.toEqual([]);
+    expect(document.querySelector('[data-testid="home-amounts-tab-only"]')).toBeNull();
+  });
+
+  it('keeps amounts hidden when the choice to show them cannot be saved, and says so', async () => {
+    const device = privacyDevice();
+    const privacy = await device.tab(OWNER);
+    await privacy.saveMask(true);
+    await open(privacy);
+    vi.spyOn(device.storage, 'update').mockRejectedValue(new Error('full'));
     eye().click();
     await flushPromises();
     expect(leaks(document, amounts)).toEqual([]);

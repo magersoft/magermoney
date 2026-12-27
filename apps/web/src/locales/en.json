@@ -959,7 +959,8 @@
     },
     "hideNotSaved": "Amounts are hidden, but the setting was not saved. Try again.",
     "showNotSaved": "The setting was not saved, so amounts stay hidden. Try again.",
-    "unreadable": "The setting could not be read on this device, so amounts are hidden. Try again."
+    "tabOnly": "Amounts are hidden in this tab only. The setting is not saved on this device.",
+    "shownHere": "Amounts are showing for now, in this tab only."
   },
   "currencySelect": {
     "label": "Currency",

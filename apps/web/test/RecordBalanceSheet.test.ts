@@ -427,24 +427,34 @@ describe('RecordBalanceSheet while amounts are hidden', () => {
     });
   });
 
+  /** The whole page as it is with amounts hidden, short of what differs between any two mounts. */
+  async function page(props: Parameters<typeof mountSheet>[1]) {
+    const w = mountSheet(api(), props);
+    await flushPromises();
+    expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
+    // Generated ids count up from one mount to the next, and the sheet's
+    // arrival is caught at whichever frame it has reached. Every other style
+    // stays in the comparison: a width can say an amount too.
+    const html = document.body.innerHTML
+      .replace(/(reka-|v-)[\w-]*\d+/g, 'id')
+      .replace(/opacity: [\d.]+;|translateY\([\d.]+px\)/g, 'arriving');
+    w.unmount();
+    document.body.innerHTML = '';
+    return html;
+  }
+
   it('is the same page whatever the amounts and the note are', async () => {
-    const pages: string[] = [];
-    for (const amount of ['1234567', '-7654321.5', '10']) {
-      const w = mountSheet(api(), { entry: { ...entry, amount, note: `минус ${amount}` } });
-      await flushPromises();
-      expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
-      // Generated ids count up from one mount to the next, and the sheet's
-      // arrival is caught at whichever frame it has reached. Every other style
-      // stays in the comparison: a width can say an amount too.
-      pages.push(
-        document.body.innerHTML
-          .replace(/(reka-|v-)[\w-]*\d+/g, 'id')
-          .replace(/opacity: [\d.]+;|translateY\([\d.]+px\)/g, 'arriving'),
-      );
-      w.unmount();
-      document.body.innerHTML = '';
-    }
-    expect(new Set(pages).size).toBe(1);
+    const pages = new Set<string>();
+    for (const amount of ['1234567', '-7654321.5', '10'])
+      pages.add(await page({ entry: { ...entry, amount, note: `минус ${amount}` } }));
+    expect(pages.size).toBe(1);
+  });
+
+  // The account holds 10. The sign and the colour of the change would tell one from the other.
+  it('does not say whether the new amount is more or less than the old one', async () => {
+    const pages = new Set<string>();
+    for (const amount of ['1234567', '0.5', '10']) pages.add(await page({ draft: { amount } }));
+    expect(pages.size).toBe(1);
   });
 
   it('asks to show amounts before it offers to delete one', async () => {
