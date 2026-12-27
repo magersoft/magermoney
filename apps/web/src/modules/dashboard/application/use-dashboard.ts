@@ -15,7 +15,7 @@ import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
 import { useClosableMonth, useMonthSavings, useSnapshots } from '@/modules/snapshots';
-import { useScreenState, type ScreenState } from '@/shared/query/screen-state';
+import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
@@ -29,6 +29,8 @@ export function useDashboard(): {
   refetch: () => void;
   /** What the screen can show: the numbers, a skeleton, or why neither is coming. */
   state: ComputedRef<ScreenState>;
+  retry: () => Promise<void>;
+  retrying: ComputedRef<boolean>;
   rateDate: ComputedRef<string>;
   /**
    * Whether last month can be closed yet, or null when there is nothing to
@@ -81,7 +83,12 @@ export function useDashboard(): {
    * months: the tile stays the plan, and Home is never held back by them.
    */
   const model = computed(() =>
-    snapshots.isLoading.value
+    snapshots.isLoading.value ||
+    !assets.isLoaded.value ||
+    !sources.isLoaded.value ||
+    !expenses.isLoaded.value ||
+    !budgets.isLoaded.value ||
+    !inflows.isLoaded.value
       ? undefined
       : buildDashboard({
           capital: capital.summary.value,
@@ -130,7 +137,7 @@ export function useDashboard(): {
       inflows.refetch();
       rateHistory.refetch();
     },
-    state: useScreenState({ ready: () => model.value !== undefined, failed: () => isError.value }),
+    ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
     rateDate: capital.rateDate,
     /*
      * The window above runs from the 1st of last month, so it holds every

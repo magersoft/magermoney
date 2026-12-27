@@ -33,6 +33,7 @@ export function useProfile() {
   return {
     profile: query.data,
     isLoading: query.isLoading,
+    isError: query.isError,
     /**
      * Resolves `'parked'` when the change is waiting for a connection, so the
      * screen can say it is kept on the device instead of waiting on a write

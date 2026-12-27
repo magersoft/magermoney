@@ -9,6 +9,8 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import { Button, Input, MoneyInput, Skeleton, useToast, type AmountLocale } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
@@ -18,7 +20,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { useCreateGoal, useUpdateGoal } from '../application/use-goal-mutations';
-import { useGoals } from '../application/use-goals';
+import { GOALS_KEY, useGoals } from '../application/use-goals';
 
 const route = useRoute();
 const router = useRouter();
@@ -26,13 +28,16 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { current } = useDisplayCurrency();
-const { dtos, isLoading, isError } = useGoals();
+const { dtos } = useGoals();
 const { create, isPending: creating } = useCreateGoal();
 const { update, isPending: updating } = useUpdateGoal();
 
+const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = computed(() => dtos.value.find((g) => g.id === editingId.value));
-const missing = computed(() => editingId.value !== null && !isLoading.value && !existing.value);
+const missing = computed(
+  () => editingId.value !== null && state.value === 'ready' && !existing.value,
+);
 
 const form = reactive({
   name: '',
@@ -101,13 +106,16 @@ async function submit() {
       {{ editingId ? t('goals.form.editTitle') : t('goals.form.newTitle') }}
     </h1>
 
-    <Skeleton v-if="editingId && isLoading" class="h-64 w-full rounded-xl" />
+    <Skeleton v-if="editingId && state === 'loading'" class="h-64 w-full rounded-xl" />
 
-    <p
-      v-else-if="isError || missing"
-      class="text-muted-foreground text-sm"
-      data-testid="goal-form-missing"
-    >
+    <ReadProblem
+      v-else-if="editingId && hasReadProblem(state)"
+      :state="state"
+      :title="t('goals.error.title')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="goal-form-missing">
       {{ t('goals.form.missing') }}
     </p>
 

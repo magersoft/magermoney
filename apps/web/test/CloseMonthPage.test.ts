@@ -435,3 +435,13 @@ describe('CloseMonthPage — nothing to close', () => {
     wrapper.unmount();
   });
 });
+
+it.each(['/close', '/close?step=result'])('offers the first Account from %s', async (path) => {
+  const { wrapper } = await open(path, { snapshots: [] }, (url) =>
+    url === '/accounts' ? json([]) : undefined,
+  );
+  expect(wrapper.text()).toContain('Добавьте первый счёт');
+  expect(wrapper.get('a[href="/accounts/new"]').text()).toBe('Добавить первый счёт');
+  expect(wrapper.find('[data-testid="close-submit"]').exists()).toBe(false);
+  wrapper.unmount();
+});

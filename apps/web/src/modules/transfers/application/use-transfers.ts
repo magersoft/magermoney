@@ -10,7 +10,8 @@ export const transfersKey = (accountId?: string) => ['transfers', accountId ?? '
 
 export function useTransfers(accountId?: MaybeRefOrGetter<string | undefined>): {
   transfers: ComputedRef<TransferDto[]>;
-  isLoading: ComputedRef<boolean>;
+  isLoaded: ComputedRef<boolean>;
+  isError: ComputedRef<boolean>;
 } {
   const api = transfersApi(useApi());
   const query = useQuery({
@@ -19,6 +20,7 @@ export function useTransfers(accountId?: MaybeRefOrGetter<string | undefined>): 
   });
   return {
     transfers: computed(() => query.data.value ?? []),
-    isLoading: computed(() => query.isLoading.value),
+    isLoaded: computed(() => query.data.value !== undefined),
+    isError: computed(() => query.isError.value),
   };
 }

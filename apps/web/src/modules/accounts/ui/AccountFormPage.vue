@@ -12,6 +12,9 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Skeleton } from '@magermoney/ui';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import {
   ACCOUNT_COLORWAYS,
@@ -36,7 +39,7 @@ import type { DateLocale } from '@/shared/dates/format';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 import { accountReference, cardExpiry } from '../domain/account-card';
 import { useDisplayCurrency } from '@/modules/rates';
-import { useAccount } from '../application/use-accounts';
+import { ACCOUNTS_KEY, useAccount } from '../application/use-accounts';
 import { useCreateAccount, useUpdateAccount } from '../application/use-account-mutations';
 import FormFieldRow from './FormFieldRow.vue';
 import FormSwitchRow from './FormSwitchRow.vue';
@@ -49,8 +52,10 @@ const currencies = useCurrencies();
 /* The report currencies first: the ones this person already thinks in. */
 const { current: displayCurrency, options: reportingCurrencies } = useDisplayCurrency();
 const countries = useCountryOptions();
+const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
 const existing = useAccount(() => editingId.value ?? '');
+const found = computed(() => editingId.value === null || existing.value !== undefined);
 const { create, isPending: creating } = useCreateAccount();
 const { update, isPending: updating } = useUpdateAccount();
 
@@ -234,13 +239,17 @@ usePageTitle(() => title.value);
  * you have only glanced at should not make you scroll down — so both exist and
  * both are the one `submit`.
  */
-usePageAction(() => ({
-  label: submitLabel.value,
-  onSelect: () => void submit(),
-  disabled: !complete.value,
-  pending: busy.value,
-  testid: 'account-form-action',
-}));
+usePageAction(() =>
+  found.value
+    ? {
+        label: submitLabel.value,
+        onSelect: () => void submit(),
+        disabled: !complete.value,
+        pending: busy.value,
+        testid: 'account-form-action',
+      }
+    : null,
+);
 
 async function submit() {
   if (!form.country) {
@@ -275,7 +284,18 @@ async function submit() {
 </script>
 
 <template>
-  <form class="flex flex-col gap-6 pb-8" data-testid="account-form" @submit.prevent="submit">
+  <ReadProblem
+    v-if="editingId && hasReadProblem(state)"
+    :state="state"
+    :title="t('readState.account')"
+    :pending="retrying"
+    @retry="retry"
+  />
+  <Skeleton v-else-if="editingId && state === 'loading'" class="h-64 w-full rounded-xl" />
+  <p v-else-if="!found" class="mt-10 text-center text-sm text-muted-foreground">
+    {{ t('readState.accountNotFound') }}
+  </p>
+  <form v-else class="flex flex-col gap-6 pb-8" data-testid="account-form" @submit.prevent="submit">
     <!--
       The bar says this on a phone, so the screen does not say it twice. A wide
       window's bar carries the tab links instead, and the heading comes back —

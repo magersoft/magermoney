@@ -21,6 +21,8 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { formatOwnMoney } from '@/shared/money/format';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
@@ -31,7 +33,6 @@ import {
   Button,
   DonutChart,
   FilterChipRow,
-  RouteError,
   RowGroup,
   Skeleton,
   TransactionRow,
@@ -40,15 +41,15 @@ import {
   type DonutSegment,
   type FilterChipItem,
 } from '@magermoney/ui';
-import { useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
+import { ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
 import { formatDay, formatMonth, type DateLocale } from '@/shared/dates/format';
 import { groupExpenses } from '../application/expense-groups';
 import { useExpenseCategories } from '../application/use-expense-categories';
-import { useExpenses } from '../application/use-expenses';
+import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 
 const { t, locale } = useI18n();
-const { dtos, isLoading, isError, refetch } = useExpenses();
+const { dtos, isLoaded } = useExpenses();
 const { categories } = useExpenseCategories();
 const rates = useRates();
 const registry = useCurrencyRegistry();
@@ -79,9 +80,11 @@ const model = computed(() =>
 );
 /* A failed list also answers with no rows, and "no expenses yet" would be a lie
  * about the plan rather than about the request. */
-const isEmpty = computed(
-  () => !isLoading.value && !isError.value && model.value !== undefined && dtos.value.length === 0,
-);
+const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
+const { state, retry, retrying, refreshFailed } = useReadRegion({
+  keys: () => [EXPENSES_KEY, ratesKey(), CURRENCIES_KEY],
+  ready: () => isLoaded.value && (isEmpty.value || model.value !== undefined),
+});
 const unconvertibleNames = computed(() => model.value?.unconvertible.map((e) => e.name).join(', '));
 /** Only rendered while open: a collapsed list must not answer a row query. */
 const endedShown = computed(() => (showEnded.value ? (model.value?.ended ?? []) : []));
@@ -154,15 +157,16 @@ const periodLabel = (e: Expense) =>
       {{ t('expenses.title') }}
     </h2>
 
-    <div v-if="isError" data-testid="expenses-error">
-      <RouteError
+    <div v-if="hasReadProblem(state)" data-testid="expenses-error">
+      <ReadProblem
+        :state="state"
         :title="t('expenses.error.title')"
-        :action-label="t('expenses.error.retry')"
-        @retry="refetch"
+        :pending="retrying"
+        @retry="retry"
       />
     </div>
 
-    <div v-else-if="!model" class="flex flex-col gap-3">
+    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
       <Skeleton class="h-72 w-full rounded-xl" />
       <Skeleton class="h-24 w-full rounded-xl" />
     </div>
@@ -185,7 +189,7 @@ const periodLabel = (e: Expense) =>
       </Button>
     </div>
 
-    <template v-else>
+    <template v-else-if="model">
       <FilterChipRow
         :chips="chips"
         :aria-label="t('expenses.filters')"
@@ -217,6 +221,7 @@ const periodLabel = (e: Expense) =>
         />
         <p class="text-muted-foreground mt-3 text-center text-xs" data-testid="expenses-rate-note">
           {{ t('expenses.rateDate', { date: formatDay(rates.date.value, uiLocale) }) }}
+          <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </p>
       </div>
 

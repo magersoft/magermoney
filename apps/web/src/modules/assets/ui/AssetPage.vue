@@ -9,6 +9,8 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { formatOwnMoney } from '@/shared/money/format';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
@@ -22,7 +24,6 @@ import {
   AlertDialogTitle,
   AmountLockup,
   Button,
-  RouteError,
   RowGroup,
   Skeleton,
   useToast,
@@ -32,7 +33,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useCurrencies } from '@/modules/currencies';
-import { useAssets } from '../application/use-assets';
+import { valuationsKey, ASSETS_KEY, useAssets } from '../application/use-assets';
 import { useArchiveAsset, useDeleteValuation } from '../application/use-asset-mutations';
 import { useValuations } from '../application/use-valuations';
 import AssetRow from './AssetRow.vue';
@@ -46,7 +47,8 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
 const id = computed(() => String(route.params.id));
-const { assets, dtos, isLoading, isError, refetch } = useAssets();
+const { assets, dtos } = useAssets();
+const { state, retry, retrying } = useReadRegion({ keys: () => [ASSETS_KEY] });
 const asset = computed(() => assets.value.find((a) => a.id === id.value));
 // Before the first valuation even the purchase price may be absent.
 const currencies = useCurrencies();
@@ -55,12 +57,17 @@ const scale = computed(() => {
   return currencies.value.find((c) => c.code === code)?.scale ?? 2;
 });
 const journal = useValuations(id);
+const {
+  state: journalState,
+  retry: journalRetry,
+  retrying: journalRetrying,
+} = useReadRegion({ keys: () => [valuationsKey(id.value)] });
 const { remove } = useDeleteValuation(id.value);
 const { archive, isPending: deleting } = useArchiveAsset();
 
 const valuing = ref(false);
 const confirmDelete = ref(false);
-const missing = computed(() => !isLoading.value && !isError.value && !asset.value);
+const missing = computed(() => state.value === 'ready' && !asset.value);
 
 usePageTitle(() => asset.value?.name ?? t('assets.title'));
 usePageAction(() => ({
@@ -117,15 +124,16 @@ async function dropValuation(valuationId: string) {
       {{ asset?.name ?? t('assets.title') }}
     </h1>
 
-    <div v-if="isError" data-testid="asset-error">
-      <RouteError
+    <div v-if="hasReadProblem(state)" data-testid="asset-error">
+      <ReadProblem
+        :state="state"
         :title="t('assets.error.title')"
-        :action-label="t('assets.error.retry')"
-        @retry="refetch"
+        :pending="retrying"
+        @retry="retry"
       />
     </div>
 
-    <Skeleton v-else-if="isLoading" class="h-32 w-full rounded-xl" />
+    <Skeleton v-else-if="state === 'loading'" class="h-32 w-full rounded-xl" />
 
     <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="asset-missing">
       {{ t('assets.form.missing') }}
@@ -168,7 +176,14 @@ async function dropValuation(valuationId: string) {
           {{ t('assets.journal') }}
         </h2>
 
-        <Skeleton v-if="journal.isLoading.value" class="h-24 w-full rounded-xl" />
+        <ReadProblem
+          v-if="hasReadProblem(journalState)"
+          :state="journalState"
+          :title="t('readState.valuations')"
+          :pending="journalRetrying"
+          @retry="journalRetry"
+        />
+        <Skeleton v-else-if="journalState === 'loading'" class="h-24 w-full rounded-xl" />
 
         <p
           v-else-if="journal.valuations.value.length === 0"

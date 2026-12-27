@@ -21,6 +21,7 @@ export function useRates(date?: string): {
   table: ComputedRef<RateTable | undefined>;
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
+  isLoaded: ComputedRef<boolean>;
   refetch: () => void;
   date: ComputedRef<string>;
   /** The rows behind the table, unmodelled — a screen that needs to know which
@@ -42,6 +43,7 @@ export function useRates(date?: string): {
     table,
     isLoading: computed(() => query.isLoading.value),
     isError: computed(() => query.isError.value),
+    isLoaded: computed(() => query.data.value !== undefined),
     refetch: () => void query.refetch(),
     date: computed(() => table.value?.date ?? date ?? todayIso()),
     rows: computed(() => query.data.value ?? []),

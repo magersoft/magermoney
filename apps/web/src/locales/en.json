@@ -1,4 +1,26 @@
 {
+  "readState": {
+    "inflows": "Could not load inflows",
+    "valuations": "Could not load valuations",
+    "refreshFailed": "Could not refresh data",
+
+    "retrying": "Retrying…",
+    "retry": "Retry",
+    "offline": "Cannot reach the server",
+    "missing": "Some data is still missing",
+    "transfers": "Could not load transfers",
+    "account": "Could not load the account",
+    "accountNotFound": "Account not found",
+    "income": "Could not load the income plan",
+    "incomeSource": "Could not load the income source",
+    "settings": "Could not load settings",
+    "rates": "Could not load exchange rates",
+    "ratesEmpty": "No exchange rates yet",
+    "currencies": "Could not load currencies",
+    "currenciesEmpty": "No connected currencies yet",
+    "firstAccountAction": "Add your first account",
+    "firstAccountClose": "Add your first account to close the month."
+  },
   "app": {
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
@@ -255,6 +277,7 @@
     "remainingLabel": "Still to save",
     "reachedLabel": "Saved",
     "progressLabel": "{name}: {percent}% saved",
+    "progressFailed": "Could not calculate goal progress",
     "progressPending": "Working it out at today's rates",
     "fundedOf": "{funded} of {target} saved",
     "unconvertible": "No rate today for: {names}",
@@ -315,7 +338,7 @@
   "assets": {
     "title": "Assets",
     "add": "New asset",
-    "total": "Assets in total",
+    "total": "Only assets counted in capital",
     "valuedOn": "Valued {date}",
     "neverValued": "Not valued yet",
     "notCounted": "outside the capital",

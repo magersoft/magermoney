@@ -1,4 +1,26 @@
 {
+  "readState": {
+    "inflows": "Не удалось загрузить поступления",
+    "valuations": "Не удалось загрузить оценки",
+    "refreshFailed": "Не удалось обновить данные",
+
+    "retrying": "Повторяем…",
+    "retry": "Повторить",
+    "offline": "Нет связи с сервером",
+    "missing": "Данных пока недостаточно",
+    "transfers": "Не удалось загрузить переводы",
+    "account": "Не удалось загрузить счёт",
+    "accountNotFound": "Счёт не найден",
+    "income": "Не удалось загрузить план доходов",
+    "incomeSource": "Не удалось загрузить источник дохода",
+    "settings": "Не удалось загрузить настройки",
+    "rates": "Не удалось загрузить курсы",
+    "ratesEmpty": "Курсов пока нет",
+    "currencies": "Не удалось загрузить валюты",
+    "currenciesEmpty": "Пока нет подключённых валют",
+    "firstAccountAction": "Добавить первый счёт",
+    "firstAccountClose": "Добавьте первый счёт, чтобы закрыть месяц."
+  },
   "app": {
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
@@ -255,6 +277,7 @@
     "remainingLabel": "Осталось собрать",
     "reachedLabel": "Собрано",
     "progressLabel": "{name}: собрано {percent} %",
+    "progressFailed": "Не удалось рассчитать прогресс цели",
     "progressPending": "Считаем по курсам на сегодня",
     "fundedOf": "Собрано {funded} из {target}",
     "unconvertible": "Без сегодняшнего курса: {names}",
@@ -315,7 +338,7 @@
   "assets": {
     "title": "Активы",
     "add": "Новый актив",
-    "total": "Всего в активах",
+    "total": "Только активы, входящие в капитал",
     "valuedOn": "Оценка от {date}",
     "neverValued": "Ещё не оценивали",
     "notCounted": "не входит в капитал",
