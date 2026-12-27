@@ -7,7 +7,7 @@ import { RouterView } from 'vue-router';
 import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
-import { amountsSwitch, screen } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
@@ -182,6 +182,7 @@ describe('the accounts of a new goal', () => {
   });
 
   it('shows the same page whatever the accounts hold while amounts are hidden', async () => {
+    stillClock();
     amountsSwitch(true);
     const pages: string[] = [];
     for (const balance of ['1200', '-7', null]) {
