@@ -281,3 +281,18 @@ it('reports a full device while asking for the link instead of waiting forever',
   server.signInWithOtp.mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
   expect((await session.signInWithMagicLink('person@example.com')).isErr()).toBe(true);
 });
+
+it.each(['//evil.test', 'https://evil.test/accounts', '/\\evil.test'])(
+  'does not put %s into the address the provider sends the person back to',
+  async (redirect) => {
+    const { session } = await atTheGate();
+    server.signInWithOtp.mockResolvedValue({ error: null });
+    await session.signInWithMagicLink('person@example.com', redirect, 'number');
+    await session.signInWithGoogle(redirect, 'number');
+    for (const to of [
+      server.signInWithOtp.mock.lastCall![0].options.emailRedirectTo,
+      server.signInWithOAuth.mock.lastCall![0].options.redirectTo,
+    ])
+      expect(to).toBe(`${location.origin}/auth/callback?reset=number`);
+  },
+);
