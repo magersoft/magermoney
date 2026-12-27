@@ -17,11 +17,13 @@
   /*
    * What stands over the page: the bar at the top and, on a phone, the pill with
    * its "+" at the bottom. A field the browser or `focusFirstInvalid` brings into
-   * view stops short of them, with 8px to spare.
+   * view stops short of them, with 8px to spare. In `em`: here it is the `rem`
+   * the bar is drawn in, but WebKit keeps the old one in this property when the
+   * text is made larger.
    */
   html {
-    scroll-padding-block: calc(env(safe-area-inset-top) + 3.5rem + 9px)
-      calc(env(safe-area-inset-bottom) + 0.75rem + 88px);
+    scroll-padding-block: calc(env(safe-area-inset-top) + 3.5em + 9px)
+      calc(env(safe-area-inset-bottom) + 0.75em + 88px);
   }
   @media (width >= 48rem) {
     html {
