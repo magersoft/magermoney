@@ -327,11 +327,21 @@ export function retryUnsaved(qc: QueryClient, id: string): Promise<WriteOutcome>
   });
   unattended.add(mutation);
   const isPaused = ref(false);
-  const stop = qc.getMutationCache().subscribe((event) => {
-    if (event.type === 'updated' && event.mutation === mutation)
-      isPaused.value = mutation.state.isPaused;
+  // A retry retired before its turn never runs and its TanStack promise
+  // never settles. Release the button just as for an already absent card.
+  let release!: () => void;
+  const retired = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  return settledOrParked(mutation.execute(write.variables), isPaused)
+  const stop = qc.getMutationCache().subscribe((event) => {
+    if (event.mutation !== mutation) return;
+    if (event.type === 'updated') isPaused.value = mutation.state.isPaused;
+    if (event.type === 'removed') {
+      if (unsavedWrites(qc).includes(write)) forget(qc, id);
+      release();
+    }
+  });
+  return settledOrParked(Promise.race([mutation.execute(write.variables), retired]), isPaused)
     .then((outcome) => {
       if (outcome === 'parked') forget(qc, id);
       return outcome;

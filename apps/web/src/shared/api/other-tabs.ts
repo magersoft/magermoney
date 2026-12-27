@@ -210,15 +210,13 @@ const withData = (
  * replays them in that order on the next start; the unsaved list by when each
  * was refused, oldest first, as it keeps them.
  */
-export function withOtherTabs(
+function withOtherTabs(
   ours: PersistedClient,
   stored: PersistedClient | undefined,
   held: Held,
+  taken: Set<string>,
   mark?: TabMark,
 ): PersistedClient {
-  const taken = mark
-    ? takenFrom(ours.clientState.mutations.map(writeId), stored, mark)
-    : new Set<string>();
   const stamp = (write: DehydratedWrite): StoredWrite => {
     // A replay interrupted in flight must restart paused for the owner and
     // key-lifetime checks. Never change the live mutation's state.
@@ -229,10 +227,25 @@ export function withOtherTabs(
       ? { ...parked, holder: mark.me, ...(mark.waitedFor(write) ? { waitedFor: true } : {}) }
       : parked;
   };
-  const ourWrites = ours.clientState.mutations
-    .filter((write) => !taken.has(writeId(write)))
-    .map(stamp);
   stored ??= { ...ours, clientState: { queries: [], mutations: [] } };
+  // Moving a card into the queue is a compare-and-swap. A window may have
+  // missed the other window's answer and still offer the old Retry button.
+  const onDisk = versions(stored);
+  const queued = new Set(stored.clientState.mutations.map(writeId));
+  const ourWrites = ours.clientState.mutations
+    .filter((write) => {
+      const id = writeId(write);
+      const retry = retryOf(write.meta);
+      if (
+        retry &&
+        !queued.has(id) &&
+        held.unsaved.has(retry.id) &&
+        held.unsaved.get(retry.id) !== onDisk.get(retry.id)
+      )
+        taken.add(id);
+      return !taken.has(id);
+    })
+    .map(stamp);
   const owner = ownerOfCache(ours);
   const storedOwner = ownerOfCache(stored);
   const adopting = owner === undefined && storedOwner !== undefined;
@@ -530,7 +543,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
           await store.update(CACHE_STORAGE_KEY, (raw) => {
             const stored = parse(raw);
             if (mark) taken = takenFrom(client.clientState.mutations.map(writeId), stored, mark);
-            const merged = withOtherTabs(client, stored, held, mark);
+            const merged = withOtherTabs(client, stored, held, taken, mark);
             if (tab)
               mine = new Set(
                 (merged.clientState.mutations as StoredWrite[])

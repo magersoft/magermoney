@@ -163,6 +163,13 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     for (;;) {
       const [next] = pending(queue);
       if (!next || next.state.submittedAt > oldestAhead || !canSend()) break;
+      if (retryOf(next.meta)) {
+        // The transaction may retire this click if another window already
+        // moved the same version out of the list. Only grant it after that.
+        await save();
+        if (!canSend() || !shared.lastSaveSucceeded()) break;
+        if (!cache.getAll().includes(next)) continue;
+      }
       await send(next);
       sent = true;
       if (next.state.status === 'pending') break;
