@@ -55,9 +55,9 @@ const { state, retry, retrying } = useReadRegion({ keys: () => [ASSETS_KEY] });
 const asset = computed(() => assets.value.find((a) => a.id === id.value));
 // Before the first valuation even the purchase price may be absent.
 const currencies = useCurrencies();
+const currency = computed(() => dtos.value.find((a) => a.id === id.value)?.currency ?? '');
 const scale = computed(() => {
-  const code = dtos.value.find((a) => a.id === id.value)?.currency;
-  return currencies.value.find((c) => c.code === code)?.scale ?? 2;
+  return currencies.value.find((c) => c.code === currency.value)?.scale ?? 2;
 });
 const journal = useValuations(id);
 const {
@@ -323,7 +323,12 @@ async function dropValuation() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <ValuationSheet v-model:open="valuing" :asset-id="asset.id" :scale="scale" />
+      <ValuationSheet
+        v-model:open="valuing"
+        :asset-id="asset.id"
+        :currency="currency"
+        :scale="scale"
+      />
     </template>
   </section>
 </template>

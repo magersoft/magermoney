@@ -202,6 +202,50 @@
 }
 
 /*
+ * A date that breaks as text does: at the space before its time and nowhere
+ * else. The browsers keep the parts on one line and cut what does not fit, which
+ * with large text is the time, and a box for each part could break inside it.
+ */
+@utility date-wraps {
+  &::-webkit-datetime-edit-fields-wrapper {
+    display: block;
+    white-space: normal;
+  }
+
+  &::-webkit-datetime-edit-text {
+    white-space: normal;
+  }
+
+  &::-webkit-datetime-edit-year-field {
+    display: inline;
+  }
+
+  &::-webkit-datetime-edit-month-field {
+    display: inline;
+  }
+
+  &::-webkit-datetime-edit-day-field {
+    display: inline;
+  }
+
+  &::-webkit-datetime-edit-hour-field {
+    display: inline;
+  }
+
+  &::-webkit-datetime-edit-minute-field {
+    display: inline;
+  }
+
+  &::-webkit-datetime-edit-ampm-field {
+    display: inline;
+  }
+
+  &::-webkit-datetime-edit-meridiem-field {
+    display: inline;
+  }
+}
+
+/*
  * The donut's arcs and the dots that label them, on the same terms: the chart
  * hands in a hue through `--mm-segment-hue` (see `components/donut/segments.ts`)
  * and the theme owns the rest, so one arc separates from its surface at 3:1 in

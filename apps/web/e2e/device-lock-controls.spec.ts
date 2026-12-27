@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
 import { client, createTrackedLocalUser } from './support/demo-user';
-import { closed, lockScreen, PIN, setPin } from './support/device-lock';
+import { chunksWith, closed, lockScreen, PIN, setPin } from './support/device-lock';
 
 /**
  * The lock's own buttons and fields in the built PWA, with nothing but a
@@ -88,6 +88,38 @@ for (const locale of ['ru', 'en'])
     await expect(page.getByTestId('pin-setup')).toBeVisible();
     await expect(lockScreen(page)).toHaveCount(0);
   });
+
+test.describe('while the file that checks the PIN is on its way', () => {
+  // A file the worker has asked for cannot be held in WebKit.
+  test.use({ serviceWorkers: 'block' });
+
+  test('the PIN is not left without a word, and opens the screen once the file is there', async ({
+    page,
+    person,
+    otherTab,
+    context,
+  }) => {
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/settings');
+    await setPin(page);
+    await closed(page);
+
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const [file] = chunksWith('PBKDF2');
+    await context.route(`**${file}`, async (route) => {
+      await released;
+      await route.continue();
+    });
+    const other = await otherTab('/settings');
+    await open(other, PIN);
+    await expect(lockScreen(other).getByRole('status')).toBeVisible();
+    await expect(other.getByTestId('lock-cancel')).toBeVisible();
+    release();
+    await expect(lockScreen(other)).toHaveCount(0);
+  });
+});
 
 test('"Forgot PIN" warns before it leaves, and can be given up on both sides', async ({
   page,

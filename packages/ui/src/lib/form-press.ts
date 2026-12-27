@@ -16,6 +16,40 @@ export function askUnfinished(root: ParentNode | null | undefined): void {
     if (input.validity.badInput) input.dispatchEvent(new Event('invalid', { cancelable: true }));
 }
 
+const touched = () => Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+
+/**
+ * A cursor in a date opens the picker of a phone, and iOS writes today's date the
+ * moment one opens over an empty field. So by touch the focus stops at the
+ * field's edge, which for as long as it is there goes by the field's name and
+ * reason. False where the cursor may go into the field.
+ */
+export function stopAtEdge(control: HTMLElement): boolean {
+  const edge = touched() && control.closest<HTMLElement>('[data-field-shell]');
+  if (!edge) return false;
+  const stand: Record<string, string | null | undefined> = {
+    tabindex: '-1',
+    role: 'group',
+    'aria-labelledby': edge.querySelector('label')?.id,
+    'aria-describedby': control.getAttribute('aria-describedby'),
+  };
+  for (const [name, value] of Object.entries(stand)) if (value) edge.setAttribute(name, value);
+  edge.addEventListener(
+    'blur',
+    () => {
+      for (const name of Object.keys(stand)) edge.removeAttribute(name);
+    },
+    { once: true },
+  );
+  edge.focus({ preventScroll: true });
+  return true;
+}
+const emptyDate = (control: HTMLElement) =>
+  control instanceof HTMLInputElement &&
+  control.type.startsWith('date') &&
+  control.value === '' &&
+  !control.validity.badInput;
+
 /**
  * The cursor goes to the first wrong field, and the whole field comes into
  * view: its label and its reason, not only the line the cursor is in. What
@@ -24,6 +58,6 @@ export function askUnfinished(root: ParentNode | null | undefined): void {
 export function focusFirstInvalid(root: ParentNode | null | undefined): void {
   const control = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
   if (!control) return;
-  control.focus({ preventScroll: true });
+  if (!emptyDate(control) || !stopAtEdge(control)) control.focus({ preventScroll: true });
   (control.closest('[data-field-shell]') ?? control).scrollIntoView({ block: 'nearest' });
 }

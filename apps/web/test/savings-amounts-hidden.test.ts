@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Component } from 'vue';
-import { flushPromises, type VueWrapper } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { leaks } from '@magermoney/ui/test/leaks';
 import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
 import AssetPage from '../src/modules/assets/ui/AssetPage.vue';
@@ -555,29 +555,35 @@ describe('what savings write', () => {
     const hidden = amountsSwitch(false, ask);
     await open(AssetPage, ASSET);
     await press('asset-revalue-open');
-    await submit(find('valuation-sheet')!);
+    const inSheet = (what: string) => find('valuation-sheet')!.querySelector<HTMLElement>(what);
+    const worth = () => inSheet('[data-slot="quick-action-amount"] :is(input, button)');
+    const save = async () => {
+      inSheet('[data-slot="quick-action-confirm"]')!.click();
+      await flushPromises();
+    };
+    await save();
     const wrong = 'Оценка должна быть больше нуля';
     expect(text()).toContain(wrong);
-    expect(find('valuation-value')!.getAttribute('aria-invalid')).toBe('true');
+    expect(worth()!.getAttribute('aria-invalid')).toBe('true');
     hidden.value = true;
     await flushPromises();
     expect(text()).not.toContain(wrong);
-    expect(find('valuation-value')!.getAttribute('aria-invalid')).not.toBe('true');
-    await submit(find('valuation-sheet')!);
+    expect(worth()!.getAttribute('aria-invalid')).not.toBe('true');
+    await save();
     expect(asked).toBe(1);
     expect(writes).toEqual([]);
 
     hidden.value = false;
     await flushPromises();
-    await type('valuation-value', '800');
+    await new DOMWrapper(worth()!).setValue('800');
     hidden.value = true;
     await flushPromises();
-    await submit(find('valuation-sheet')!);
+    await save();
     expect(writes).toEqual([]);
     hidden.value = false;
     await flushPromises();
-    expect((find('valuation-value') as HTMLInputElement).value).toBe('800');
-    await submit(find('valuation-sheet')!);
+    expect((worth() as HTMLInputElement).value).toBe('800');
+    await save();
     expect(writes).toEqual([`POST ${ASSET}/valuations`]);
   });
 

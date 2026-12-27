@@ -102,6 +102,19 @@ describe('the motion presets', () => {
       expect(p.exit.opacity).toBe(0);
     });
 
+    /* Rows that wait their turn are a sequence to watch, which is what was turned off. */
+    it.each([
+      ['listStagger', listStagger],
+      ['columnRise', columnRise],
+    ] as const)('%s brings every row at once', (_, preset) => {
+      const delay = (i: number) =>
+        (preset(i) as { transition: { delay?: number } }).transition.delay ?? 0;
+      prefer('no-preference');
+      expect(delay(5)).toBeGreaterThan(0);
+      prefer('reduce');
+      for (const i of [0, 1, 5, 12]) expect(delay(i)).toBe(0);
+    });
+
     it('leaves `fade` exactly as it was, since it never moved', () => {
       prefer('reduce');
       expect(transforms(fade)).toEqual([]);

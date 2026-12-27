@@ -134,6 +134,40 @@ describe('QuickActionSheet', () => {
 
   const panel = () => document.body.querySelector('[data-slot="quick-action-sheet"]');
 
+  /* A sheet that was a form keeps the key that sends one; the others never had it. */
+  it.each([true, false])(
+    'is sent by Enter in a field only where asked to: %s',
+    async (enterSaves) => {
+      const w = await mountSheet({ amount: '5', enterSaves });
+      const amount = panel()!.querySelector<HTMLInputElement>(
+        '[data-slot="quick-action-amount"] input',
+      )!;
+      const press = (at: Element, init: KeyboardEventInit = {}) =>
+        at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }));
+      press(amount);
+      expect(w.emitted('confirm') ?? []).toHaveLength(enterSaves ? 1 : 0);
+      /* Held down, choosing a word of an input method, or on a button that has a meaning of its own. */
+      press(amount, { repeat: true });
+      press(amount, { isComposing: true });
+      press(panel()!.querySelector('[data-test="currency"]')!);
+      expect(w.emitted('confirm') ?? []).toHaveLength(enterSaves ? 1 : 0);
+      await w.setProps({ busy: true });
+      press(amount);
+      expect(w.emitted('confirm') ?? []).toHaveLength(enterSaves ? 1 : 0);
+      w.unmount();
+    },
+  );
+
+  it('says a hint under the amount and reads it with the field', async () => {
+    const w = await mountSheet({ amountHint: 'Сегодня 1,16' });
+    const amount = panel()!.querySelector<HTMLInputElement>(
+      '[data-slot="quick-action-amount"] input',
+    )!;
+    const hint = document.getElementById(amount.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).toBe('Сегодня 1,16');
+    w.unmount();
+  });
+
   /* The button never goes out over what is typed (Q-6): the amount says what is wrong with it, at once. */
   it('accepts a legacy amount when the account loads, then says which edits and currencies it does not fit', async () => {
     const w = await mountSheet({ amount: '12.3456', code: '', amountInvalidText: 'Проверьте' });

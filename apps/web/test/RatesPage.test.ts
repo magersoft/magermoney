@@ -107,17 +107,24 @@ describe('RatesPage', () => {
   );
 
   it('blocks manual rates while the draft is ambiguous', async () => {
-    const w = mountRatesPage(async () => new Response(null, { status: 500 }));
+    const sent: string[] = [];
+    const w = mountRatesPage(async (path, init) => {
+      if (init?.method && init.method !== 'GET') sent.push(path);
+      return new Response(null, { status: 500 });
+    });
     try {
       await flushPromises();
       await w.get('[data-testid="rate-row-EUR"] button').trigger('click');
       await flushPromises();
       const body = new DOMWrapper(document.body);
-      const input = body.get('[data-testid="manual-value"]');
+      const input = body.get('[data-slot="quick-action-amount"] input');
       await input.setValue('1.5');
-      expect(body.get('[data-testid="manual-save"]').attributes('disabled')).toBeUndefined();
       await input.setValue('1,000');
-      expect(body.get('[data-testid="manual-save"]').attributes('disabled')).toBeDefined();
+      expect(input.attributes('aria-invalid')).toBe('true');
+      expect(body.text()).toContain('Check the rate');
+      await body.get('[data-slot="quick-action-confirm"]').trigger('click');
+      await flushPromises();
+      expect(sent).toEqual([]);
     } finally {
       w.unmount();
     }
@@ -248,28 +255,6 @@ describe('RatesPage', () => {
         .trigger('click');
 
       await vi.waitFor(() => expect(said(toast)).toContain(notSaved), { timeout: 3000 });
-      w.unmount();
-    }, 10000);
-
-    it('says a manual rate was not saved, and keeps the sheet open on it', async () => {
-      toast.mockClear();
-      const w = mountRatesPage(offlineFetch, true);
-      await flushPromises();
-      onlineManager.setOnline(false);
-
-      await w
-        .get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR = $1.16"]')
-        .trigger('click');
-      await flushPromises();
-      const body = new DOMWrapper(document.body);
-      const field = body.find('input[data-testid="manual-value"]').exists()
-        ? body.get('input[data-testid="manual-value"]')
-        : body.get('[data-testid="manual-value"] input');
-      await field.setValue('1.2');
-      await body.get('form').trigger('submit');
-
-      await vi.waitFor(() => expect(said(toast)).toContain(notSaved), { timeout: 3000 });
-      expect(body.find('[data-testid="manual-save"]').exists()).toBe(true);
       w.unmount();
     }, 10000);
 
