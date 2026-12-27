@@ -1,5 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import type { Session } from '@supabase/supabase-js';
+import { closedScreens } from '../support/closed-screen';
 import { client, createTrackedLocalUser, signIn, storageState } from '../support/demo-user';
 import { localEnvironment } from '../support/environment';
 
@@ -108,6 +109,12 @@ export const test = base.extend<
     },
     { auto: true },
   ],
+  /** The errors are taken out above, so what a failed test found on the closed screen is told apart. */
+  page: async ({ page }, use, info) => {
+    await use(page);
+    if (info.status !== info.expectedStatus)
+      info.annotations.push(...(await closedScreens(page.context())));
+  },
   environment: [async ({}, use) => use(localEnvironment()), { scope: 'worker' }],
   person: invented,
   twin: invented,

@@ -83,7 +83,7 @@ describe('the PIN field', () => {
 describe('a check that can be called off', () => {
   const make = () => {
     const cancel = vi.fn();
-    return { cancel, ...createAttempt({ cancel }) };
+    return { cancel, ...createAttempt({ cancel, credentialTarget: () => undefined }) };
   };
 
   it('says after five seconds that the device is slow, and only while it waits', async () => {
