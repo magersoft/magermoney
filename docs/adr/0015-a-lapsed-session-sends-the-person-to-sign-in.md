@@ -58,6 +58,7 @@ after hydration and before a PIN grant. Missing, damaged or conflicting records
 leave the data closed. A storage change or a more recent sign-in supersedes an
 earlier read. Explicit sign-out forgets the session and clears the device even
 when refresh failed (ADR 0011).
+Offline sign-out clears this device. The server session lives on until revoked.
 
 There is no separate time limit for this access. Anyone holding an unlocked
 device without a PIN can read whatever remains cached. With a PIN the account
@@ -69,8 +70,10 @@ owner and waits for a fresh session. On reconnect the SDK refreshes and normal
 owner checks and replay resume. A confirmed refresh refusal for an expired
 session takes the person to sign-in and leaves their queue parked. A timeout,
 network error, 429, server failure or captive portal leaves the session in place
-for retry. The refresh transport treats only explicit provider error codes as
-refusal because auth-js otherwise discards the record on some of these failures.
+for retry. A GoTrue error in a 400, 401 or 403 counts as refusal even if its
+code is new. After 3.5 seconds the matching cache can open. The refresh still
+has up to 25 seconds to finish. Without a matching cache the guard waits for
+the provider. A fresh sign-in accepted by the provider survives a fast clock.
 
 ## Considered options
 

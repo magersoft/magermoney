@@ -39,6 +39,7 @@ describe('auth-js refresh policy', () => {
     network.mockReset();
   });
   afterEach(async () => {
+    vi.useRealTimers();
     disposePinia(pinia);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -99,17 +100,20 @@ describe('auth-js refresh policy', () => {
     }
   });
 
-  it.each(['refresh_token_not_found', 'user_not_found', 'session_expired'])(
-    'goes to sign-in on %s',
-    async (code) => {
-      network.mockResolvedValue(Response.json({ error_code: code }, { status: 400 }));
-      const session = useSession(async () => owner);
-      await session.whenReady();
-      expect(network.mock.calls.length).toBeGreaterThan(0);
-      expect(isStored()).toBe(false);
-      expect(session.user.value).toBeNull();
-    },
-  );
+  it.each([
+    'refresh_token_not_found',
+    'user_not_found',
+    'session_expired',
+    'refresh_token_already_used',
+    'validation_failed',
+  ])('goes to sign-in on %s', async (code) => {
+    network.mockResolvedValue(Response.json({ error_code: code }, { status: 400 }));
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    expect(network.mock.calls.length).toBeGreaterThan(0);
+    expect(isStored()).toBe(false);
+    expect(session.user.value).toBeNull();
+  });
 
   it.each([500, 503, 599, 429, 408, 401, 200])(
     'treats a portal or service failure (%s) as retryable',
@@ -118,6 +122,58 @@ describe('auth-js refresh policy', () => {
       await expect(
         authFetch('http://localhost/auth/v1/token?grant_type=refresh_token'),
       ).rejects.toThrow(TypeError);
+    },
+  );
+
+  it.each([400, 401, 403])(
+    'accepts a new provider rejection on %s but ignores unrelated JSON',
+    async (status) => {
+      const url = 'http://localhost/auth/v1/token?grant_type=refresh_token';
+      for (const body of [
+        { code: 'new_code' },
+        { error: 'unknown' },
+        { code: status, msg: 'Provider error' },
+      ]) {
+        network.mockResolvedValueOnce(Response.json(body, { status }));
+        expect((await authFetch(url)).status).toBe(status);
+      }
+      network.mockResolvedValueOnce(Response.json({ portal: true }, { status }));
+      await expect(authFetch(url)).rejects.toThrow(TypeError);
+    },
+  );
+
+  it('does not pass on a refusal that belongs to a different device session', async () => {
+    network.mockImplementation(async () => {
+      localStorage.removeItem(key);
+      return Response.json({ error_code: 'refresh_token_already_used' }, { status: 400 });
+    });
+    await expect(
+      authFetch('http://localhost/auth/v1/token?grant_type=refresh_token'),
+    ).rejects.toThrow(TypeError);
+  });
+
+  it.each([true, false])(
+    'keeps refreshing at 3.5s, allowing only the matching cache through (cached=%s)',
+    async (cached) => {
+      vi.useFakeTimers();
+      const response = Promise.withResolvers<Response>();
+      network.mockReturnValue(response.promise);
+      const session = useSession(async () => (cached ? owner : undefined));
+      const ready = vi.fn();
+      const started = session.whenReady().then(ready);
+      await vi.advanceTimersByTimeAsync(3501);
+      const exposed = session.user.value?.id;
+      const early = ready.mock.calls.length;
+      expect(network.mock.calls.length).toBe(1);
+      response.resolve(Response.json({ ...fresh, refresh_token: crypto.randomUUID() }));
+      await vi.advanceTimersByTimeAsync(1500);
+      await started;
+      await supabase().auth.getSession();
+      expect(early).toBe(cached ? 1 : 0);
+      expect(exposed).toBe(cached ? owner : undefined);
+      expect(session.user.value?.id).toBe(owner);
+      expect(useSessionStore().localOnly).toBe(false);
+      expect(network.mock.calls.length).toBe(1);
     },
   );
 
@@ -130,7 +186,7 @@ describe('auth-js refresh policy', () => {
     await expect(
       authFetch('http://localhost/auth/v1/token?grant_type=refresh_token'),
     ).rejects.toThrow(TypeError);
-    expect(timeout).toHaveBeenCalledWith(3500);
+    expect(timeout).toHaveBeenCalledWith(25000);
     expect(network.mock.calls[0]?.[1]?.redirect).toBe('error');
   });
 

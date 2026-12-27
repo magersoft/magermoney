@@ -50,10 +50,56 @@ describe('local session after expiry', () => {
     save(stored());
   });
   afterEach(() => {
+    vi.useRealTimers();
     disposePinia(pinia);
     vi.restoreAllMocks();
     localStorage.removeItem(key);
   });
+
+  it.each(['startup', 'SIGNED_IN', 'TOKEN_REFRESHED'])(
+    'trusts a fresh provider session despite a fast device clock on %s',
+    async (event) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const fresh = stored(owner, Math.floor(Date.now() / 1000) + 3600);
+      vi.setSystemTime(Date.now() + 7200000);
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      save(fresh);
+      const session = useSession(async () => undefined);
+      if (event === 'startup') sdk.read.mockResolvedValueOnce({ data: { session: fresh } });
+      await session.whenReady();
+      if (event !== 'startup') sdk.event(event, fresh);
+      expect(session.user.value?.id).toBe(owner);
+      expect(useSessionStore().localOnly).toBe(false);
+    },
+  );
+
+  it.each([-10, 60])(
+    'resumes immediately from the same local session with %s seconds left',
+    async (seconds) => {
+      vi.useFakeTimers();
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      const now = Math.floor(Date.now() / 1000);
+      const fresh = stored(owner, now + 3600);
+      save(fresh);
+      sdk.read.mockResolvedValueOnce({ data: { session: fresh } });
+      const session = useSession(async () => owner);
+      await session.whenReady();
+      const privacy = bindPrivacy(session, { get: async () => undefined, update: vi.fn() });
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(privacy.locked.value).toBe(false);
+        save(stored(owner, now + seconds));
+        const token = vi.spyOn(session, 'getAccessToken').mockReturnValue(new Promise(() => {}));
+        const wake = privacy.resume();
+        await vi.advanceTimersByTimeAsync(4100);
+        await wake;
+        expect(privacy.failed.value).toBe(false);
+        expect(token).not.toHaveBeenCalled();
+      } finally {
+        privacy.dispose();
+      }
+    },
+  );
 
   it('restores only the owner and session id, even after an empty INITIAL_SESSION', async () => {
     const session = useSession(async () => owner);
@@ -100,6 +146,7 @@ describe('local session after expiry', () => {
     { ...stored(), access_token: 'broken' },
     { ...stored(), expires_at: 5 },
     { ...stored(), user: { id: other } },
+    { ...stored(), access_token: stored(other).access_token },
     stored(other),
   ])('refuses missing, damaged and foreign records, case %#', async (value) => {
     if (value) save(value);

@@ -103,7 +103,7 @@ export const useSessionStore = defineStore('session', () => {
           if (
             session &&
             persisted &&
-            (!saved || saved.expired || saved.user.id !== session.user.id || saved.sessionId !== id)
+            (!saved || saved.user.id !== session.user.id || saved.sessionId !== id)
           )
             return;
           change++;
@@ -120,13 +120,11 @@ export const useSessionStore = defineStore('session', () => {
         events.signal.addEventListener('abort', () => subscription.unsubscribe());
         const read = async () => {
           const start = ++change;
-          const session = await readSession();
+          const result = await readSession(cacheOwner);
           if (change !== start) return;
-          if (session || !cacheOwner || !deviceSession()?.expired) return current(session);
-          const owner = await cacheOwner();
-          if (change !== start) return;
+          if ('session' in result) return current(result.session);
           const saved = deviceSession();
-          if (!saved?.expired || saved.user.id !== owner) return current(null);
+          if (!saved?.expired || saved.user.id !== result.owner) return current(null);
           persisted = true;
           localOnly.value = true;
           adopt(saved.user, saved.sessionId);
@@ -187,7 +185,7 @@ export const useSessionStore = defineStore('session', () => {
 
   function localIdentity() {
     const saved = deviceSession();
-    return saved?.expired &&
+    return saved &&
       saved.user.id === identity.value?.owner &&
       saved.sessionId === identity.value.sessionId
       ? identity.value

@@ -4,15 +4,15 @@ import { authStorage, deviceSession, sessionKey } from './device-session';
 let client: SupabaseClient | undefined;
 
 const retrying = new EventTarget();
-const rejected = new Set([
-  'refresh_token_not_found',
-  'refresh_token_already_used',
-  'session_not_found',
-  'session_expired',
-  'user_not_found',
-  'user_banned',
-  'invalid_grant',
-]);
+// GoTrue sends a string code, an OAuth error, or a numeric status and msg.
+function providerError(body: Record<string, unknown> | null, status: number) {
+  return (
+    [body?.code, body?.error_code, body?.error].some(
+      (value) => typeof value === 'string' && value.trim().length > 0,
+    ) ||
+    (body?.code === status && typeof body.msg === 'string' && !!body.msg.trim())
+  );
+}
 
 /**
  * auth-js 2.116 discards expired sessions on non-retryable errors, including
@@ -32,7 +32,7 @@ export const authFetch: typeof fetch = async (input, init) => {
     const response = await fetch(input, {
       ...init,
       redirect: 'error',
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(25_000),
     });
     if (response.status < 500 && response.status !== 429) {
       const body = await response.clone().json();
@@ -46,7 +46,7 @@ export const authFetch: typeof fetch = async (input, init) => {
         return response;
       if (
         [400, 401, 403].includes(response.status) &&
-        rejected.has(body?.error_code ?? body?.code ?? body?.error) &&
+        providerError(body, response.status) &&
         before?.sessionId === deviceSession()?.sessionId
       )
         return response;
@@ -58,20 +58,30 @@ export const authFetch: typeof fetch = async (input, init) => {
   throw new TypeError('Session refresh unavailable');
 };
 
-/** Let local readers proceed on the first failure, before the SDK retry loop ends. */
-export async function readSession(): Promise<Session | null> {
+/** Local data can be shown while the original request is still in flight.
+ * Without a matching cache the guard must wait for the provider's answer. */
+export async function readSession(
+  cacheOwner?: () => Promise<string | undefined>,
+): Promise<{ session: Session | null } | { owner: string }> {
+  const provider = supabase()
+    .auth.getSession()
+    .then(({ data }) => data.session);
+  if (!cacheOwner || !deviceSession()?.expired) return { session: await provider };
+
   const controller = new AbortController();
-  const unavailable = new Promise<null>((resolve) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const delayed = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 3500);
     retrying.addEventListener('retry', () => resolve(null), { signal: controller.signal });
   });
   try {
-    return await Promise.race([
-      supabase()
-        .auth.getSession()
-        .then(({ data }) => data.session),
-      unavailable,
-    ]);
+    const session = await Promise.race([provider, delayed]);
+    if (session) return { session };
+    const owner = await cacheOwner();
+    if (owner && deviceSession()?.user.id === owner) return { owner };
+    return { session: await provider };
   } finally {
+    clearTimeout(timer);
     controller.abort();
   }
 }
