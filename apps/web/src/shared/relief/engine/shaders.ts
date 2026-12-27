@@ -9,10 +9,10 @@
 export const LAYER_VERTEX = /* glsl */ `
 attribute vec3 face;      // front, top, side
 attribute vec4 place;     // middle, half width, low, high: px, heights from the zero line
-attribute vec3 tint;
+attribute vec4 tint;      // the colour, and what the deepest shade leaves of it
 attribute vec4 look;      // lit, open, top, echo
-attribute vec4 light;     // the edge of the shade at the left and at the right of the month, warmth, light after it
-attribute vec3 year;      // px, where its year begins and ends, and how high the month is
+attribute vec4 light;     // the edge of the shade at the left and at the right of the month, warmth, how high the money is after its year
+attribute vec4 year;      // px, where its year begins and ends, how high the month is, how far right its walls are seen
 
 uniform vec2 stage;       // px
 uniform float zero;
@@ -25,11 +25,11 @@ varying float vWide;
 varying float vBack;
 varying float vShade;
 varying float vWarm;
-varying float vGap;
-varying float vSpanTop;   // px, the top of the whole month
-varying vec2 vYear;
+varying float vAfter;
+varying float vSeenX;     // px, where on the stage it is seen: depth goes to the right
+varying vec4 vYear;
 varying vec3 vFace;
-varying vec3 vTint;
+varying vec4 vTint;
 varying vec4 vLook;
 
 void main() {
@@ -43,15 +43,15 @@ void main() {
   vBack = back;
   vShade = mix(light.x, light.y, position.x * 0.5 + 0.5);
   vWarm = light.z;
-  vGap = light.w;
-  vYear = year.xy;
-  vSpanTop = year.z;
+  vAfter = light.w;
+  vYear = year;
   vFace = face;
   vTint = tint;
   vLook = look;
   /* The echo of the whole stands at the back of the body, behind the layer taken out. */
   float depth = back * (1.0 - look.w * 0.5) + look.w * 0.5;
   vec2 px = vec2(x, zero + y) + lean * depth;
+  vSeenX = px.x;
   gl_Position = vec4(px / stage * 2.0 - 1.0, depth * 0.9 - (1.0 - x / stage.x) * 0.0005, 1.0);
 }
 `;
@@ -89,60 +89,65 @@ varying float vWide;
 varying float vBack;
 varying float vShade;
 varying float vWarm;
-varying float vGap;
-varying float vSpanTop;   // px, the top of the whole month
-varying vec2 vYear;
+varying float vAfter;
+varying float vSeenX;
+varying vec4 vYear;
 varying vec3 vFace;
-varying vec3 vTint;
+varying vec4 vTint;
 varying vec4 vLook;
 
 void main() {
+  /*
+   * Past the end of a year there is a wall only where the money fell, and past
+   * a month with nothing after it only a strip of one. The rest is not painted
+   * at all, so what is seen there is the page.
+   */
+  if (vFace.z > 0.5 && (vSeenX > vYear.w || (vSeenX > vYear.y && vAt.y < vAfter))) discard;
+  /* With no wall before it, the upper face of a layer in the middle of the pile would show there. */
+  if (vFace.y > 0.5 && vLook.z < 0.5) discard;
+
+  vec3 tint = vTint.rgb;
   float lit = vLook.x;
   float open = vLook.y;
   float isTop = vLook.z;
   float echo = vLook.w;
   float away = (vAt.x - lamp.x) / reach;
+  /* The month under the finger is lit at once; the lamp may still be on its way to it. */
+  float under = vWarm * near;
   /* Far off, the lamp lights every month alike; close by, those it hangs over. */
-  float pool = mix(1.0, mix(0.62, 1.0, exp(-away * away)), near);
+  float far = near * (1.0 - max(under, exp(-away * away)));
+  float pool = 1.0 - 0.38 * far;
 
   float up = vSpan.y - vAt.y;
-  float down = vShade - vAt.y;
-  float direct = 1.0 - smoothstep(-1.0, 1.5, down);
-  /* Light soaks a little way into the shade, so a body is brightest under its edge. */
-  float soak = exp(-max(down, 0.0) / (tall * 0.2));
-  float u = clamp((vAt.x - vYear.x) / max(vYear.y - vYear.x, 1.0), 0.0, 1.0);
-  float thick = vSpan.y - vSpan.x;
-  float seam = smoothstep(3.0, 7.0, thick);
+  float top = vYear.z;
+  float seam = smoothstep(3.0, 7.0, vSpan.y - vSpan.x);
 
-  float body = mix(mix(0.64, 0.60, dark), mix(1.04, 0.98, dark), soak);
-  /* A year is one block: lighter on the lamp's side. */
-  body *= mix(mix(1.12, 0.90, u), 1.0, near);
   /* A month whose top the lamp does not reach stands in the shade whole: that is the pit. */
-  float pit = smoothstep(0.0, tall * 0.10, vShade - vSpanTop);
-  body *= mix(1.0, 0.56, pit);
-  body = mix(body, 0.8, step(vAt.y, -0.01));
-  /* A new number warms the months around it for a moment; under a finger the colour stays the key's. */
+  float pit = smoothstep(0.5, tall * 0.10, vShade - top) * (1.0 - under);
+  /* Light thins out towards the foot, by the month's own height: equal months are equally lit. */
+  float thin = 0.75 * (1.0 - exp(-max(top - max(vAt.y, 0.0), 0.0) / (tall * 0.6)));
+  float shade = mix(mix(thin, 1.0, pit), 0.5, step(vAt.y, -0.01));
   /*
-   * Shade deepens a colour rather than only dimming it: dimmed alone, two
-   * currencies side by side come closer together than they are in the key.
+   * The two shades together never go below vTint.a: any darker, and this
+   * currency would pass for another (shade.ts).
    */
-  vec3 deep = pow(vTint, vec3(1.0 + 0.6 * max(0.0, 1.0 - body)));
-  vec3 front = deep * body * pool * (1.0 + 0.45 * vWarm * (1.0 - near));
+  float body = mix(1.0, vTint.a, 1.0 - (1.0 - shade) * (1.0 - far));
+  vec3 front = tint * body;
+  /* A new number warms the months around it for a moment; under a finger the colour stays the key's. */
+  front *= 1.0 + 0.45 * vWarm * (1.0 - near);
   float arris = (1.0 - smoothstep(0.7, 1.7, vAt.x - vYear.x)) * step(0.0, vAt.y);
-  front = mix(front, mix(vTint, vec3(1.0), 0.35) * pool, arris * mix(0.25, 0.8, direct));
-  front *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 1.2, vAt.y - vSpan.x)) * seam * step(0.5, vSpan.x);
+  front = mix(front, mix(tint, vec3(1.0), 0.35) * pool, arris * mix(0.8, 0.25, pit));
 
   /* Every currency ends in a thin lit lip: in the shade it is what tells two of them apart. */
-  front = mix(front, mix(vTint, vec3(1.0), 0.30) * mix(0.8, 1.0, soak), 0.75 * seam * (1.0 - smoothstep(0.5, 1.4, up)));
+  front = mix(front, mix(tint, vec3(1.0), 0.30) * mix(1.0, 0.85, shade), 0.75 * seam * (1.0 - smoothstep(0.5, 1.4, up)));
   float rim = (1.0 - smoothstep(1.0, 2.0, up)) * isTop;
-  vec3 crest = mix(vTint, vec3(1.0, 0.97, 0.90), mix(0.30, 0.85, direct) + vWarm * 0.15);
-  crest *= mix(mix(0.92, 0.75, dark), 1.05, direct) * mix(1.0, 0.72, pit);
+  vec3 white = vec3(1.0, 0.97, 0.90);
+  vec3 crest = mix(mix(tint, white, 0.85 + vWarm * 0.15) * 1.05, mix(tint, white, 0.25) * vTint.a, pit);
   front = mix(front, crest * mix(1.0, pool, 0.5), rim);
 
-  vec3 upper = mix(vTint * mix(0.72, 0.5, dark), mix(vTint, vec3(1.0, 0.97, 0.90), mix(0.58, 0.46, dark) + vWarm * 0.2) * 1.02, direct) * pool * mix(1.0, 0.7, pit) * (1.0 - vBack * 0.22);
-  vec3 side = vTint * mix(0.5, 0.30, dark) * mix(1.0, 0.8, vBack);
-  /* Beside a month with nothing on it a side is half gone, or it would pass for that month. */
-  side = mix(side, ground, 0.62 * step(vGap, -1.5e4));
+  vec3 upper = mix(tint, white, mix(0.58, 0.46, dark) + vWarm * 0.2) * 1.02;
+  upper = mix(upper, mix(tint, white, 0.12) * vTint.a, pit) * pool * (1.0 - vBack * 0.22);
+  vec3 side = tint * mix(0.42, 0.30, dark) * mix(1.0, 0.8, vBack);
   /*
    * Not closed yet: the plain colour, the one in the key, inside a light
    * contour. No shade or lamp on it, so the two can be compared.
@@ -150,9 +155,12 @@ void main() {
   float sides = min(vEdge + vWide, vWide - vEdge);
   float foot = vAt.y < 0.0 ? vAt.y - vSpan.x : vAt.y;
   float inset = min(sides, min(foot, mix(1e3, up, isTop)));
-  vec3 plain = mix(vTint, vec3(1.0), 0.6 * (1.0 - smoothstep(1.0, 1.9, inset)));
+  vec3 plain = mix(tint, vec3(1.0), 0.6 * (1.0 - smoothstep(1.0, 1.9, inset)));
   front = mix(front, plain, open);
-  front = mix(mix(vTint, vec3(1.0), rim * 0.4), front, sun);
+  /* Without the sun these are the flat colours of the drawing, which the scene takes over from. */
+  front = mix(mix(tint, vec3(1.0), rim * 0.4), front, sun);
+  upper = mix(mix(tint, vec3(1.0), 0.35), upper, sun);
+  side = mix(tint * 0.27, side, sun);
 
   vec3 colour = front * vFace.x + upper * vFace.y + side * vFace.z;
   float grey = dot(colour, vec3(0.2126, 0.7152, 0.0722));
@@ -162,16 +170,13 @@ void main() {
 
   gl_FragColor = vec4(colour, 1.0);
   #include <colorspace_fragment>
-  /* Between two years there is the lit air behind them, not the side of the earlier one. */
-  float gap = vFace.z * step(vAt.y, vGap) * (1.0 - echo);
-  vec3 through = mix(linearToOutputTexel(vec4(ground, 1.0)).rgb, LIGHT, haze(vAt) * sun);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, through, gap);
 }
 `;
 
 /**
- * The air behind the body: lit where the lamp's rays pass over the ridge,
- * darker where a higher month keeps them off. It is what a fall is seen by.
+ * The air behind the body, lit where the lamp's rays pass over the ridge. Where
+ * they do not there is no light, and that is all: the page as it is. Painted
+ * dark it was an area on a chart that no month and no key accounts for.
  */
 export const AIR_VERTEX = /* glsl */ `
 attribute vec4 span;      // px left and right, the edge of the shade at each
@@ -197,12 +202,9 @@ varying float vShade;
 
 void main() {
   /* The ground is lit under all of the body, or its shade would end in a step at the zero line. */
-  float edge = vAt.y < 0.0 ? 1.0 : smoothstep(-tall * 0.03, tall * 0.03, vAt.y - vShade);
-  float light = edge * haze(vAt);
-  float shade = (1.0 - edge) * mix(0.24, 0.36, dark);
-  vec3 colour = mix(mix(vec3(0.30, 0.34, 0.48), vec3(0.03, 0.03, 0.06), dark), LIGHT, light / max(light + shade, 1e-4));
-  float alpha = (light + shade) * sun;
-  gl_FragColor = vec4(colour * alpha, alpha);
+  float edge = vAt.y < 0.0 ? 1.0 : smoothstep(-tall * 0.16, tall * 0.04, vAt.y - vShade);
+  float light = edge * haze(vAt) * sun;
+  gl_FragColor = vec4(LIGHT * light, light);
 }
 `;
 

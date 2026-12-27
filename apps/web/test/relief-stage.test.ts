@@ -395,7 +395,7 @@ describe('the stage with WebGL', () => {
     engine().onRestored!();
     await flushPromises();
     expect(state(wrapper)).toBe('scene');
-    expect(engine().moves.at(-1)).toBe('rest');
+    expect(engine().moves.at(-1)).toBe('enter');
   });
 
   it('stops off screen and wakes when it comes back', async () => {
@@ -428,7 +428,8 @@ describe('the stage with WebGL', () => {
     mount(ReliefStage, { props: PROPS, attachTo: document.body });
     await flushPromises();
     await comeOnScreen();
-    expect(engine().moves).toContain('rest');
+    /* Coming back it stands where it stood, and only its light comes up. */
+    expect(engine().moves).toContain('enter');
     expect(engine().moves).not.toContain('arrive');
   });
 

@@ -245,6 +245,36 @@ export function groundRuns(
   return runs;
 }
 
+/** How much of the empty place after a month its wall may take. */
+const WALL = 0.4;
+
+/**
+ * How far to the right the walls of every month are seen, px. A wall leans over
+ * what comes after it, and ten years on a phone leave a month less room than
+ * that: a place where nothing stands would be painted over with the side of the
+ * month before. So there the wall stops early, and the page is seen past it.
+ */
+export function wallEnds(
+  slots: readonly ReliefSlot[],
+  stands: (month: number) => boolean,
+  lean: ReliefBox['lean'],
+): number[] {
+  const ends = slots.map(() => Infinity);
+  let next = slots.length;
+  for (let i = slots.length - 1; i >= 0; i -= 1) {
+    if (!stands(i)) continue;
+    const right = slots[i]!.x + slots[i]!.half;
+    if (next > i + 1) {
+      const after = slots[next];
+      const last = slots.at(-1)!;
+      const free = (after ? after.x - after.half : last.x + last.half) - right;
+      ends[i] = right + Math.min(lean.x, free * WALL);
+    } else if (next < slots.length) ends[i] = ends[next]!;
+    next = i;
+  }
+  return ends;
+}
+
 /** The month under a finger: by the even grid, so what opens never slips away from it. */
 export function monthAt(x: number, count: number, box: Pick<ReliefBox, 'from' | 'to'>): number {
   const slots = Math.max(count, LEAST_MONTHS);

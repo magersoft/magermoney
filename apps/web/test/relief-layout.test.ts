@@ -13,6 +13,7 @@ import {
   scaleEnd,
   groundRuns,
   spreadMonths,
+  wallEnds,
   type ReliefBody,
   type ReliefMonth,
 } from '../src/shared/relief/layout.js';
@@ -233,6 +234,37 @@ describe('the months across the stage', () => {
       const room = slots[64]!.x - slots[64]!.half - (slots[60]!.x + slots[60]!.half);
       expect(room - box.lean.x).toBeGreaterThan(width === 390 ? -1 : 4);
     }
+  });
+
+  describe('beside a month with nothing on it', () => {
+    /* Ten years on a phone, 2.6 px a month. */
+    const box = reliefBox(390, 220, { limit: 1, depth: 0 });
+    const slots = spreadMonths(120, box, 119, 1, (i) => i % 12 === 0);
+    const right = (i: number) => slots[i]!.x + slots[i]!.half;
+    const left = (i: number) => slots[i]!.x - slots[i]!.half;
+
+    it.each([
+      ['one', [50]],
+      ['three in a row', [50, 51, 52]],
+      ['the last of a year', [59]],
+      ['the first of a year', [60]],
+    ])('a wall leaves more of the place empty than it takes: %s', (_, empty) => {
+      const ends = wallEnds(slots, (i) => !empty.includes(i), box.lean);
+      const before = empty[0]! - 1;
+      const free = left(empty.at(-1)! + 1) - right(before);
+      const wall = ends[before]! - right(before);
+      expect(wall).toBeGreaterThan(0);
+      expect(wall).toBeLessThan(free / 2);
+      /* The wall of a month further back is not seen past it either. */
+      expect(ends[before - 2]).toBe(ends[before]);
+    });
+
+    it('a wall is whole where there is room for it, and where nothing is missing', () => {
+      const year = spreadMonths(12, box, 11, 1);
+      const ends = wallEnds(year, (i) => i !== 5, box.lean);
+      expect(ends[4]! - (year[4]!.x + year[4]!.half)).toBeCloseTo(box.lean.x);
+      expect(ends[11]).toBe(Infinity);
+    });
   });
 
   it('stand in years with light between them, and still fit', () => {

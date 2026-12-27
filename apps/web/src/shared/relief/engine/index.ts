@@ -4,8 +4,9 @@
  * (`../loan.ts`), so none of it is in the entry chunk.
  *
  * Three draw calls: the air behind the body, its shade on the table and the
- * layers themselves, all instanced. It draws a frame when something changed and then stops: no loop runs while the
- * body rests, while the tab is hidden or while the stage is off screen.
+ * layers themselves, all instanced. It draws a frame when something changed and
+ * then stops: no loop runs while the body rests, while the tab is hidden or
+ * while the stage is off screen.
  */
 import {
   BufferAttribute,
@@ -26,6 +27,7 @@ import {
 import {
   monthWeights,
   placeMonths,
+  wallEnds,
   type PlacedLayer,
   type ReliefBox,
   type ReliefSlot,
@@ -33,6 +35,7 @@ import {
 } from '../layout';
 import { linearRgb } from './colour';
 import { castShade, lampAt } from './light';
+import { shadeDepth } from './shade';
 import {
   AIR_FRAGMENT,
   AIR_VERTEX,
@@ -57,35 +60,40 @@ export interface ReliefFrame {
   /** Px from zero to the end of the scale: what the lamp is hung by. */
   tall: number;
   look: { dark: boolean; ground: ReliefTint };
+  /** Every colour a layer can have here: in the shade none may pass for another. */
+  palette: readonly ReliefTint[];
 }
 
 /**
- * `rest` jumps, `settle` moves there. `arrive` is the first look: a light and
- * an opening run through the years and stop at now, and the latest month grows
- * from where the last close left it. `rise` is the close: the month being read
+ * `rest` jumps, `settle` moves there. `enter` stands still too, and only the
+ * light comes up: the scene takes over from the flat drawing without a flash.
+ * `arrive` is the first look: a light and an opening run through the years and
+ * stop at now, and the latest month grows from where the last close left it. `rise` is the close: the month being read
  * comes up from the ground into its place, and nothing else moves.
  */
-export type ReliefMove = 'rest' | 'settle' | 'arrive' | 'rise';
+export type ReliefMove = 'rest' | 'settle' | 'enter' | 'arrive' | 'rise';
 
 /** The lamp goes with a finger, and takes its time back to its place. */
 const FOLLOW: SpringConfig = { omega: 15, zeta: 0.9 };
 const RETURN: SpringConfig = { omega: 6, zeta: 1 };
-/** How fast a month warms under the lamp, and how slowly it cools after it. */
-const WARM: SpringConfig = { omega: 24, zeta: 1 };
+/** How slowly a month cools after the lamp. It warms at once. */
 const COOL: SpringConfig = { omega: 5, zeta: 1 };
 /** A new number in one month or two is news; in all of them it is another currency or another scale. */
 const NEWS = 2;
 
-/** What stands after a month, where it is not a new year: the next month, or nothing at all. */
+/** How fast the month being read comes under the finger, 1/s: within two frames, where its room takes ten. */
+const UNDER = 60;
+
+/** Nothing to compare with after the last year, and nowhere for its walls to stop, px. */
 const NONE = -1e4;
-const EMPTY = -2e4;
+const FAR = 1e4;
 
 /** The edge of the shade in air that is lit down to the ground, px. */
 const LIT = -40;
 
-/** The further from the finger, the later a month answers and the less it swings. */
+/** The further from the finger, the later a month answers and the less it swings. The one under it is on time. */
 const answer = (away: number): SpringConfig => ({
-  omega: 24 / (1 + 0.22 * Math.min(8, away)),
+  omega: (away === 0 ? 48 : 24) / (1 + 0.22 * Math.min(8, away)),
   zeta: Math.min(1, 0.58 + 0.08 * away),
 });
 
@@ -94,7 +102,8 @@ interface Bed {
   high: Spring;
   lit: Spring;
   layer: ReliefFrame['layers'][number];
-  rgb: [number, number, number];
+  /** Its colour, and what the deepest shade leaves of it. */
+  rgb: [number, number, number, number];
   leaving: boolean;
 }
 
@@ -195,12 +204,17 @@ export class ReliefEngine {
   /** Room each month asks for and how warm it is from the lamp, by month. */
   private weights: Spring[] = [];
   private warmth: Spring[] = [];
+  /** Where the middle of the month being read stands, as a part of the room all of them take. */
+  private under = 0;
   private readonly lampX = new Spring(0, 1, RETURN);
   private readonly lampY = new Spring(0, 0.5, RETURN);
   private readonly near = new Spring(0, 0.01, RETURN);
   private readonly sun = new Spring(1, 0.004, { omega: 9, zeta: 1 });
   /** Runs through the years once, on the first look; resting otherwise. */
   private readonly run = new Spring(0, 0.01, { omega: 9, zeta: 1 });
+  /** The colours of this palette, worked out once: a finger asks for all of them on every month. */
+  private readonly colours = new Map<string, Bed['rgb']>();
+  private palette: ReliefFrame['palette'] = [];
   private shade = new Float32Array(0);
   private heights = new Float32Array(0);
   private frame: ReliefFrame | null = null;
@@ -325,17 +339,19 @@ export class ReliefEngine {
           high: new Spring(first ? layer.high : 0, 0.1),
           lit: new Spring(lit, 0.01, { omega: 22, zeta: 1 }),
           layer,
-          rgb: [0, 0, 0],
+          rgb: [0, 0, 0, 1],
           leaving: false,
         };
         this.beds.set(layer.id, bed);
       }
       bed.layer = layer;
       bed.leaving = false;
-      bed.rgb = linearRgb(layer.tint);
+      bed.rgb = this.colour(layer.tint, frame.palette);
       bed.low.target = layer.low;
       bed.high.target = layer.high;
       bed.lit.target = lit;
+      /* What a finger is on is lit before it has gone on; what it left fades after it. */
+      if (frame.focus === layer.month) bed.lit.snap();
     }
     for (const [id, bed] of this.beds)
       if (!seen.has(id)) {
@@ -345,6 +361,7 @@ export class ReliefEngine {
       }
     this.aim(frame);
     if (move !== 'settle') this.rest();
+    if (move === 'enter' || move === 'arrive' || (first && move === 'rise')) this.sun.value = 0;
     if (move === 'arrive') this.arrive();
     if (move === 'rise') this.rise(frame.focus ?? frame.count - 1, 0);
     if (news.length > 0 && news.length <= NEWS) for (const month of news) this.ring(month);
@@ -393,10 +410,10 @@ export class ReliefEngine {
       if (mesh) mesh.geometry = g;
     });
     this.place = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
-    this.tint = new InstancedBufferAttribute(new Float32Array(this.room * 3), 3);
+    this.tint = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
     this.look = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
     this.light = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
-    this.year = new InstancedBufferAttribute(new Float32Array(this.room * 3), 3);
+    this.year = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
     this.span = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
     for (const g of [this.blocks, this.floor]) {
       g.setAttribute('place', this.place);
@@ -433,6 +450,20 @@ export class ReliefEngine {
     return months;
   }
 
+  private colour(tint: ReliefTint, palette: readonly ReliefTint[]): Bed['rgb'] {
+    if (palette !== this.palette) {
+      this.palette = palette;
+      this.colours.clear();
+    }
+    const key = `${tint.l} ${tint.c} ${tint.h}`;
+    let rgb = this.colours.get(key);
+    if (!rgb) {
+      const own = linearRgb(tint);
+      this.colours.set(key, (rgb = [...own, shadeDepth(own, palette.map(linearRgb))]));
+    }
+    return rgb;
+  }
+
   /** Where the lamp, the widths and the warmth are going. */
   private aim(frame: ReliefFrame): void {
     const { count, box, focus } = frame;
@@ -448,8 +479,10 @@ export class ReliefEngine {
       spring.config = answer(Math.abs(month - at));
       const warm = this.warmth[month]!;
       warm.target = month === focus ? 1 : 0;
-      warm.config = month === focus ? WARM : COOL;
+      warm.config = COOL;
+      if (month === focus) warm.snap();
     });
+    if (focus !== null) this.under = this.middle(focus, 'value');
     const x = focus === null ? null : placeMonths(targets, box, frame.january)[focus]!.x;
     const lamp = lampAt(x, frame.tall, box);
     this.lampX.target = lamp.x;
@@ -467,6 +500,8 @@ export class ReliefEngine {
     }
     for (const s of this.springs()) s.snap();
     this.run.snap(0);
+    const focus = this.frame?.focus ?? null;
+    if (focus !== null) this.under = this.middle(focus, 'target');
   }
 
   private *springs(): Iterable<Spring> {
@@ -479,10 +514,46 @@ export class ReliefEngine {
     yield* this.warmth;
   }
 
+  private middle(month: number, of: 'value' | 'target'): number {
+    let before = 0;
+    let all = 0;
+    this.weights.forEach((w, i) => {
+      if (i < month) before += w[of];
+      all += w[of];
+    });
+    return (before + this.weights[month]![of] / 2) / all;
+  }
+
+  /**
+   * Keeps the month being read under the finger. The months open and close with
+   * a lag, and all that lag adds up along the row: at the speed of a hand the
+   * lit month would stand some 40 px from the finger. So the two sides of it
+   * are made to share the rest of the room as they will once nothing moves.
+   */
+  private follow(seconds: number): boolean {
+    const month = this.frame?.focus ?? null;
+    if (month === null) return false;
+    const goal = this.middle(month, 'target');
+    const all = this.weights.reduce((sum, w) => sum + w.value, 0);
+    this.under += (goal - this.under) * (1 - Math.exp(-UNDER * seconds));
+    if (Math.abs(goal - this.under) * all < 0.1) this.under = goal;
+    const at = this.middle(month, 'value');
+    if (Math.abs(this.under - at) * all > 0.01) {
+      const own = this.weights[month]!.value;
+      const before = at * all - own / 2;
+      const after = all - own - before;
+      const room = Math.min(all - own, Math.max(0, this.under * all - own / 2));
+      this.weights.forEach((w, i) => {
+        if (i < month && before > 0) w.value *= room / before;
+        if (i > month && after > 0) w.value *= (all - own - room) / after;
+      });
+    }
+    return this.under !== goal;
+  }
+
   /** The lamp comes up over the years, an opening runs through them and stops at now. */
   private arrive(): void {
     const frame = this.frame!;
-    this.sun.value = 0;
     this.lampY.value = 0;
     this.lampY.config = { omega: 4, zeta: 1 };
     this.run.value = -(frame.count - 1);
@@ -559,6 +630,7 @@ export class ReliefEngine {
       s.step(seconds);
       moving = true;
     }
+    if (this.follow(seconds)) moving = true;
     for (const [id, bed] of this.beds) {
       if (bed.low.resting && bed.high.resting && bed.lit.resting) {
         if (bed.leaving) this.beds.delete(id);
@@ -593,18 +665,19 @@ export class ReliefEngine {
       if (bed.layer.month < count)
         this.heights[bed.layer.month] = Math.max(this.heights[bed.layer.month]!, bed.high.value);
     castShade(slots, this.heights, { x: this.lampX.value, y: this.lampY.value }, this.shade);
+    const stands = new Set([...this.beds.values()].map((bed) => bed.layer.month));
     const years = this.years(slots, january);
+    const walls = wallEnds(slots, (month) => stands.has(month), box.lean);
     this.reserve(this.beds.size + count + 2);
     let i = 0;
     for (const bed of this.beds.values()) {
       const slot = slots[bed.layer.month];
       if (!slot || bed.high.value - bed.low.value < 0.25) continue;
       this.place.setXYZW(i, slot.x, slot.half, bed.low.value, bed.high.value);
-      this.tint.setXYZ(i, ...bed.rgb);
+      this.tint.setXYZW(i, ...bed.rgb);
       this.look.setXYZW(i, bed.lit.value, bed.layer.open ? 1 : 0, bed.layer.top ? 1 : 0, 0);
       const m = bed.layer.month;
-      const empty = m + 1 < count && this.heights[m + 1]! < 0.5;
-      const after = empty ? EMPTY : m + 1 < count && january(m + 1) ? this.heights[m + 1]! : NONE;
+      const { from, to, after } = years[m]!;
       this.light.setXYZW(
         i,
         this.shade[m * 2]!,
@@ -612,7 +685,7 @@ export class ReliefEngine {
         this.warmth[m]!.value,
         after,
       );
-      this.year.setXYZ(i, ...years[m]!, this.heights[m]!);
+      this.year.setXYZW(i, from, to, this.heights[m]!, Math.min(FAR, walls[m]!));
       i += 1;
     }
     this.floor.instanceCount = i;
@@ -621,14 +694,14 @@ export class ReliefEngine {
         const slot = slots[month];
         if (!slot || high < 0.25) return;
         this.place.setXYZW(i, slot.x, slot.half, 0, high);
-        this.tint.setXYZ(i, 0.5, 0.5, 0.5);
+        this.tint.setXYZW(i, 0.5, 0.5, 0.5, 1);
         this.look.setXYZW(i, 1, 0, 0, 1);
         this.light.setXYZW(i, 0, 0, 0, NONE);
-        this.year.setXYZ(i, 0, 1, high);
+        this.year.setXYZW(i, 0, FAR, high, FAR);
         i += 1;
       });
     this.blocks.instanceCount = i;
-    this.air.instanceCount = this.fillAir(slots);
+    this.air.instanceCount = this.fillAir(slots, stands);
     const u = this.uniforms;
     u.lamp.value.set(this.lampX.value, this.lampY.value);
     u.near.value = this.near.value;
@@ -636,16 +709,17 @@ export class ReliefEngine {
     for (const a of this.buffers()) a.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
-  /** Px where the year of every month begins and ends. */
+  /** Px where the year of every month begins and ends, and how high the money stands after it. */
   private years(slots: readonly ReliefSlot[], january: (month: number) => boolean) {
-    const out: [number, number][] = [];
+    const out: { from: number; to: number; after: number }[] = [];
     let from = 0;
     slots.forEach((_, i) => {
       if (i + 1 < slots.length && !january(i + 1)) return;
-      const year: [number, number] = [
-        slots[from]!.x - slots[from]!.half,
-        slots[i]!.x + slots[i]!.half,
-      ];
+      const year = {
+        from: slots[from]!.x - slots[from]!.half,
+        to: slots[i]!.x + slots[i]!.half,
+        after: this.heights[i + 1] ?? NONE,
+      };
       while (from <= i) {
         out[from] = year;
         from += 1;
@@ -657,9 +731,10 @@ export class ReliefEngine {
   /**
    * The air from one side of the stage to the other, in the stretches the
    * months make. Beyond them it is lit: a shade with nothing to fall on would
-   * only end in a corner of the stage.
+   * only end in a corner of the stage. Where nothing stands it is not lit up
+   * to the months beside it, so an empty place is the page and nothing else.
    */
-  private fillAir(slots: readonly ReliefSlot[]): number {
+  private fillAir(slots: readonly ReliefSlot[], stands: ReadonlySet<number>): number {
     const first = slots[0];
     const last = slots.at(-1);
     if (!first || !last) return 0;
@@ -667,17 +742,25 @@ export class ReliefEngine {
     const put = (from: number, to: number, left: number, right: number) =>
       this.span.setXYZW(i++, from, to, Math.max(LIT, left), Math.max(LIT, right));
     put(0, first.x - first.half, LIT, LIT);
+    let before = 0;
     slots.forEach(({ x, half }, m) => {
       const next = slots[m + 1];
+      const to = next ? next.x - next.half : x + half;
+      if (!stands.has(m)) {
+        let n = m + 1;
+        while (n < slots.length && !stands.has(n)) n += 1;
+        const beside = Math.max(before, this.heights[n] ?? 0, this.shade[m * 2]!);
+        return put(x - half, to, beside, beside);
+      }
+      before = this.heights[m]!;
       const right = this.shade[m * 2 + 1]!;
-      put(
-        x - half,
-        next ? next.x - next.half : x + half,
-        this.shade[m * 2]!,
-        next ? Math.max(right, this.shade[m * 2 + 2]!) : right,
-      );
+      put(x - half, to, this.shade[m * 2]!, next ? Math.max(right, this.shade[m * 2 + 2]!) : right);
     });
-    put(last.x + last.half, this.frame!.box.width, LIT, LIT);
+    /* A shade that goes over the last month goes on past it; its own is not drawn. */
+    const past = this.shade[slots.length * 2 - 1]!;
+    const over = Math.min(1, Math.max(0, (past - this.heights[slots.length - 1]!) / 12));
+    const tail = LIT + (past - LIT) * over;
+    put(last.x + last.half, this.frame!.box.width, tail, tail);
     return i;
   }
 }
