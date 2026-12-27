@@ -1,53 +1,166 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
+import { dynamicTranslationKeys } from './locale-families';
+import { appTranslationKeys, translationReferences } from './locale-source';
 
-/**
- * A leaf key is any string value reachable by dot-path. vue-i18n compiles
- * each message lazily, on first `t()` call, so only actually calling every
- * key catches a bad message (a bare `@`, an unmatched `{`) before a screen
- * does.
- */
-function leafKeys(node: unknown, prefix = ''): string[] {
-  if (typeof node === 'string') return [prefix];
-  if (node && typeof node === 'object') {
-    return Object.entries(node as Record<string, unknown>).flatMap(([key, value]) =>
-      leafKeys(value, prefix ? `${prefix}.${key}` : key),
+type Dictionary = { [key: string]: string | Dictionary };
+
+function leaves(dictionary: Dictionary, prefix = ''): Map<string, string> {
+  const entries = Object.entries(dictionary).flatMap(([name, value]): [string, string][] => {
+    const key = prefix ? `${prefix}.${name}` : name;
+    return typeof value === 'string' ? [[key, value]] : [...leaves(value, key)];
+  });
+  return new Map(entries);
+}
+
+function forms(message: string): string[] {
+  // A pipe inside a literal interpolation, such as {'|'}, is ordinary text.
+  return message.match(/(?:\{'(?:[^'\\]|\\.)*'\}|[^|])+/g) ?? [];
+}
+
+function parameters(message: string): string[] {
+  const names = [...message.matchAll(/\{\s*(\w[\w$-]*)\s*\}/g)].map(([token]) =>
+    token.slice(1, -1).trim(),
+  );
+  return [...new Set(names)].sort();
+}
+
+function translationIssues(messages: { en: Dictionary; ru: Dictionary }, used: string[]): string[] {
+  const enLeaves = leaves(messages.en);
+  const ruLeaves = leaves(messages.ru);
+  const required = new Set([...used, ...enLeaves.keys(), ...ruLeaves.keys()]);
+  const issues: string[] = [];
+  for (const key of required) {
+    for (const [locale, catalogue] of [
+      ['en', enLeaves],
+      ['ru', ruLeaves],
+    ] as const) {
+      const message = catalogue.get(key);
+      if (message === undefined) issues.push(`${locale}:${key} missing`);
+      else if (!message.trim()) issues.push(`${locale}:${key} empty`);
+    }
+
+    const english = enLeaves.get(key);
+    const russian = ruLeaves.get(key);
+    if (!english?.trim() || !russian?.trim()) continue;
+    const enForms = forms(english);
+    // English can put an explicit zero form before the singular and plural.
+    // It may omit the count, but still needs the other interpolation values.
+    const zero = enForms.length === 3 ? enForms.shift() : undefined;
+    const signatures = new Set(
+      [...enForms, ...forms(russian)].map((form) => parameters(form).join(', ')),
     );
+    const withoutCount = (form: string) =>
+      parameters(form)
+        .filter((name) => name !== 'n' && name !== 'count')
+        .join(', ');
+    if (zero !== undefined && withoutCount(zero) !== withoutCount(enForms[0] ?? '')) {
+      issues.push(`${key} zero form parameter mismatch`);
+    }
+    if (signatures.size > 1) issues.push(`${key} parameter mismatch`);
   }
-  return [];
+  return issues;
 }
 
 describe('locale messages', () => {
-  it('compiles every key in both locales without a linked-message or interpolation error', () => {
+  it.each([
+    { label: 'application dictionaries', messages: { ru, en } },
+    {
+      label: 'positional and named interpolation',
+      messages: {
+        ru: { section: 'Раздел {1}', mixed: 'Раздел {0} для {name}' },
+        en: { section: 'Section {1}', mixed: 'Section {0} for {name}' },
+      },
+    },
+  ])('compiles messages in $label', ({ messages }) => {
     const i18n = createI18n({
       legacy: false,
       locale: 'en',
-      fallbackLocale: 'en',
-      messages: { ru, en },
+      fallbackLocale: false,
+      messages,
     });
-    const { t } = i18n.global;
-
-    const failures: string[] = [];
-    for (const [locale, messages] of Object.entries({ ru, en })) {
-      for (const key of leafKeys(messages)) {
-        try {
-          // @ts-expect-error dynamic key
-          t(key, {}, { locale });
-        } catch (e) {
-          failures.push(`${locale}:${key} — ${e instanceof Error ? e.message : String(e)}`);
+    const compilerErrors = vi.spyOn(console, 'error');
+    try {
+      for (const locale of ['ru', 'en'] as const) {
+        for (const [key, message] of leaves(messages[locale])) {
+          const list: string[] = [];
+          const named: Record<string, string> = {};
+          for (const parameter of parameters(message)) {
+            if (/^\d+$/.test(parameter)) list[Number(parameter)] = 'fixture';
+            else named[parameter] = 'fixture';
+          }
+          i18n.global.t(key, list, { locale, named });
         }
       }
+      expect(compilerErrors).not.toHaveBeenCalled();
+    } finally {
+      compilerErrors.mockRestore();
     }
-
-    expect(failures).toEqual([]);
   });
 
-  it('keeps ru and en in parity: every key in one exists in the other', () => {
-    const ruKeys = leafKeys(ru).sort();
-    const enKeys = leafKeys(en).sort();
+  it('still rejects a missing positional value', () => {
+    const { t } = createI18n({
+      legacy: false,
+      locale: 'en',
+      messages: { en: { section: 'Section {0}' } },
+    }).global;
+    expect(() => t('section', [])).toThrow('Missing translation parameter en:section {0}');
+  });
 
-    expect(ruKeys).toEqual(enKeys);
+  it('covers literal calls and dynamic families with non-empty, matching messages', () => {
+    expect(
+      translationIssues({ en, ru }, [...appTranslationKeys(), ...dynamicTranslationKeys]),
+    ).toEqual([]);
+  });
+
+  const fixture = (source: string) => translationReferences('Fixture.vue', source);
+  const used = fixture(
+    `<template><p :title="t('used.title')">{{ translate('used.body') }}</p></template>`,
+  );
+  const complete = { used: { title: 'Title {name}', body: 'Body' } };
+
+  it('reports a key missing only in English', () => {
+    expect(
+      translationIssues({ en: { used: { title: 'Title {name}' } }, ru: complete }, used),
+    ).toEqual(['en:used.body missing']);
+  });
+
+  it('reports a referenced key missing in both dictionaries', () => {
+    const incomplete = { used: { title: 'Title {name}' } };
+    expect(translationIssues({ en: incomplete, ru: incomplete }, used)).toEqual([
+      'en:used.body missing',
+      'ru:used.body missing',
+    ]);
+  });
+
+  it('reports a parameter dropped from just one plural form', () => {
+    expect(
+      translationIssues(
+        {
+          en: { count: '{n} item for {name} | {n} items for {name}' },
+          ru: { count: '{n} вещь для {name} | {n} вещи | {n} вещей для {name}' },
+        },
+        ['count'],
+      ),
+    ).toEqual(['count parameter mismatch']);
+  });
+
+  it('allows an explicit English zero form to omit the count', () => {
+    const messages = {
+      en: { count: 'No accounts | {n} account | {n} accounts' },
+      ru: { count: '{n} счёт | {n} счёта | {n} счетов' },
+    };
+    expect(translationIssues(messages, ['count'])).toEqual([]);
+    const { t } = createI18n({ legacy: false, locale: 'en', messages }).global;
+    expect(t('count', 0)).toBe('No accounts');
+  });
+
+  it('reports a whitespace-only value even when key sets match', () => {
+    expect(
+      translationIssues({ en: { status: '  ' }, ru: { status: 'Ready' } }, ['status']),
+    ).toEqual(['en:status empty']);
   });
 });

@@ -1,0 +1,61 @@
+import {
+  ACCOUNT_COLORWAYS,
+  AVATAR_COLORS,
+  CARD_TYPES,
+  EXPENSE_PERIODS,
+  MARK_COLORS,
+} from '@magermoney/domain';
+import { COUNTRY_CODES } from '@magermoney/ui';
+import { ACCOUNT_KIND_KEYS } from '../src/modules/accounts/domain/labels';
+import { BUDGET_STEPS } from '../src/modules/budgets/application/budget-draft';
+import { BUDGET_PALETTE } from '../src/modules/budgets/domain/palette';
+import { FORECAST_KEYS } from '../src/modules/goals/ui/forecast-labels';
+import { LOCALES } from '../src/modules/profile/domain/profile';
+import { goneKey, KIND_KEYS } from '../src/modules/unsaved/ui/labels';
+import { NAV } from '../src/shared/layout/nav';
+import { THEMES } from '../src/shared/theme/theme';
+import type { UnsavedKind } from '../src/modules/unsaved/application/describe-unsaved';
+
+const expiry = ['any', 'soon', 'expired'];
+const plan = ['income', 'expenses', 'budgets'];
+const savings = ['goals', 'assets', 'results'];
+
+const families = {
+  country: COUNTRY_CODES,
+  'accounts.cardType': CARD_TYPES,
+  'accounts.colorway': ACCOUNT_COLORWAYS,
+  'accounts.filter.cardTypes': CARD_TYPES,
+  'accounts.filter.expiry': expiry,
+  'accounts.filter.expiryOption': expiry,
+  'settings.profile.avatar.colors': ['none', ...AVATAR_COLORS],
+  'settings.language': LOCALES,
+  'marks.colors': MARK_COLORS,
+  'expenses.period': EXPENSE_PERIODS,
+  'dashboard.upcoming': ['payout', 'expense'],
+  'income.groups': ['scheduled', 'irregular'],
+  'budgets.palette': BUDGET_PALETTE.map(({ key }) => key),
+  'plan.tabs': plan,
+  'plan.add': plan,
+  'savings.tabs': savings,
+  'savings.add': ['goals', 'assets'],
+  'close.steps': ['balances', 'result'],
+  'quick.types': ['transfer', 'expense', 'inflow'],
+  theme: THEMES,
+};
+
+// The dynamic sets come from what the UI can emit, independent of dictionary contents.
+export const dynamicTranslationKeys = [
+  ...Object.entries(families).flatMap(([prefix, values]) =>
+    values.map((value) => `${prefix}.${value}`),
+  ),
+  ...BUDGET_STEPS.flatMap((step) => [
+    `budgets.wizard.${step}.title`,
+    `budgets.wizard.${step}.body`,
+  ]),
+  ...Object.values(ACCOUNT_KIND_KEYS),
+  ...Object.values(FORECAST_KEYS),
+  ...Object.values(KIND_KEYS),
+  ...Object.keys(KIND_KEYS).map((kind) => goneKey(kind as UnsavedKind)),
+  ...NAV.map(({ label }) => label),
+  'offline.notSaved',
+];
