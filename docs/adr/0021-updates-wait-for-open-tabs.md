@@ -38,6 +38,9 @@ from a rollback to old answers.
   active writes before reloading. A failed save prevents the reload. Paused
   writes can cross the release. Other windows keep running their own code
   and forms even after the controller changes.
+- On startup, seed TanStack's online manager with an offline browser's
+  reported state before restoring writes. The new document may receive no
+  offline event. Reconnecting resumes the queue without a manual retry.
 - `persistOptions` keeps paused mutations and also pending, unattended writes
   registered for replay. A write being sent stays in memory as running.
   `withOtherTabs` parks its stored copy so restart still applies the owner
@@ -86,6 +89,23 @@ entries seen only in the merge. A failed transaction leaves it untouched.
 No shared deletion log is needed. A tab can forget a removed version after
 its local removal commits or when it closes. Each stale tab still has its own
 baseline and a new tab starts from the committed state.
+
+On a queue check, a window retires obsolete actions for versions it previously
+committed or restored. Returning to the window triggers the same check even
+after a missed broadcast. A click can still race another window's answer.
+When moving a card into the queue the transaction compares its baseline
+version with the stored one. Where Web Locks coordinate turns, the sender
+waits for that transaction before granting a retry. A stale click loses its
+turn as a write taken by another window would. Continuing an already stored
+operation does not require the card it replaced.
+
+Each click creates a separate local `retryAttempt` UUID in mutation metadata.
+That is the queue identity until the attempt settles, including after takeover.
+TanStack can set `submittedAt` twice while the optimistic snapshot is being
+prepared. Using that timestamp to identify a retry could make its second save
+look like a different click after the first save had already removed the card.
+Older queued operations keep the identity from ADR 0016. The API still gets
+the original Idempotency-Key, never the local attempt id.
 
 ## Considered options
 
@@ -138,5 +158,9 @@ single request and journal entry. One leaves the worker waiting until closure.
 The other confirms after the POST and checks the other window's draft and
 navigation. `app-update.test.ts` checks the interval and withdrawn consent.
 `tab-turns.test.ts` covers interruption before the answer, during the next
-read and during a retry for POST, PATCH and DELETE. `two-tabs.test.ts` covers
-recovery without Web Locks.
+read and during a retry for POST, PATCH and DELETE. Its deterministic matrix
+checks each transaction and a fresh start across 72 orders of restoration,
+takeover, response, visibility changes and closure. It also checks a missed
+broadcast and a click on an obsolete card. `two-tabs.test.ts` covers recovery
+without Web Locks. `offline-start.test.ts` covers startup without an offline
+event.
