@@ -23,20 +23,15 @@ const irreplaceable = ({ clientState }: PersistedClient): string =>
       .map(({ queryKey, state }) => [queryKey, state.data]),
   ]);
 
+// Group the first answers arriving together on Home. The deadline runs
+// from the first new key, so another response cannot keep postponing it.
+const FIRST_BATCH_MS = 50;
+
 /**
- * Saves the cache to the device at most once per `interval`, except for what
- * cannot be fetched again, which goes at once.
- *
- * A write parked offline, a pending id, an entry removed from the unsaved list
- * are the only copy of what the person did. Waiting out a throttle window with
- * them would lose them to a tab closed within it. Cached answers can be
- * fetched again, so they keep waiting: writing the whole cache on every fetch
- * would cost more than losing a second of them. Either way the save written is
- * the latest one, and saves go out one at a time, in order, so an older one
- * never lands on a newer one.
- *
- * The throttling is here rather than in the persister it wraps, which should
- * write every save it is given (`throttleTime: 0`).
+ * Queue changes go out immediately. Give new reads a short batch of their
+ * own so a full navigation can restore the screen that just opened. Repeat
+ * reads share the usual one-second interval. Every save takes the latest
+ * snapshot and waits for earlier writes to finish.
  */
 export function savePromptly(persister: Persister, interval: number): PromptPersister {
   /** The newest save not yet handed over. */
@@ -44,6 +39,8 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
   /** What the newest save held that cannot be fetched again. */
   let held = '';
   let lastWrite = Number.NEGATIVE_INFINITY;
+  let keys = new Set<string>();
+  let due = Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writing: Promise<void> = Promise.resolve();
 
@@ -55,11 +52,14 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
   };
   const cancel = () => {
     clearTimeout(timer);
-    timer = undefined;
+    due = Infinity;
   };
   const flush = (): Promise<void> => {
     cancel();
-    if (waiting) lastWrite = Date.now();
+    if (waiting) {
+      lastWrite = Date.now();
+      keys = new Set(waiting.clientState.queries.map((q) => q.queryHash));
+    }
     return queue(() => {
       const client = waiting;
       waiting = undefined;
@@ -75,12 +75,21 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
         held = now;
         return flush();
       }
-      timer ??= setTimeout(() => void flush().catch(ignore), lastWrite + interval - Date.now());
+      const first = client.clientState.queries.some((q) => !keys.has(q.queryHash));
+      const deadline = Math.min(
+        lastWrite + interval,
+        first ? Date.now() + FIRST_BATCH_MS : Infinity,
+      );
+      if (deadline >= due) return;
+      cancel();
+      due = deadline;
+      timer = setTimeout(() => void flush().catch(ignore), due - Date.now());
     },
     restoreClient: () => persister.restoreClient(),
     removeClient() {
       cancel();
       waiting = undefined;
+      keys.clear();
       return queue(() => persister.removeClient());
     },
     flush,
