@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures/local';
+import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
 
 /**
@@ -101,10 +101,41 @@ async function closeMonths(userId: string, accountId: string) {
   return first(1).slice(0, 7);
 }
 
+/** One of each thing the Plan is made of, every one of them with the amount in it. */
+async function makePlan(person: Person) {
+  const add = async (path: string, body: object) =>
+    ((await (await person.api('POST', path, body)).json()) as { id: string }).id;
+  const since = { currency: 'USD', activeFrom: '2026-01-01' };
+  const source = await add('/income-sources', {
+    ...since,
+    name: 'Hidden source',
+    grossAmount: '734.29',
+    payDays: [10],
+  });
+  await add('/inflows', {
+    incomeSourceId: source,
+    amount: '734.29',
+    currency: 'USD',
+    receivedOn: '2026-01-10',
+    note: `Пришло ${AMOUNT}`,
+  });
+  const expense = await add('/expenses', {
+    ...since,
+    name: 'Hidden expense',
+    categoryName: 'Hidden category',
+    amount: '734.29',
+    period: 'monthly',
+    isEssential: true,
+  });
+  const budget = await add('/budgets', { ...since, name: 'Hidden budget', monthlyLimit: '734.29' });
+  return { source, expense, budget };
+}
+
 test('a cold start never shows an amount that was hidden before it', async ({ page, person }) => {
   const account = await person.createAccount('Hidden amounts account');
   await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
   const month = await closeMonths(person.id, account.id);
+  const plan = await makePlan(person);
   const row = page.getByRole('link', { name: account.name });
   const stage = page.locator('[data-slot="relief-stage"]');
   const screens = [
@@ -112,6 +143,17 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
     { path: '/', holds: page.getByTestId('capital-total'), relief: true },
     { path: `/accounts/${account.id}`, holds: page.getByTestId('account-card'), relief: true },
     { path: `/results/${month}`, holds: page.getByTestId('month-change'), relief: true },
+    { path: '/plan', holds: page.getByTestId('income-net') },
+    { path: '/plan?tab=expenses', holds: page.getByTestId('expenses-planned') },
+    { path: '/plan?tab=budgets', holds: page.getByTestId('budgets-total') },
+    {
+      path: `/plan/income/${plan.source}`,
+      holds: page.getByTestId('source-net-monthly'),
+      plain: true,
+    },
+    { path: `/plan/income/${plan.source}/edit`, holds: page.getByTestId('source-form') },
+    { path: `/plan/expenses/${plan.expense}/edit`, holds: page.getByTestId('expense-form') },
+    { path: `/plan/budgets/${plan.budget}/edit`, holds: page.getByTestId('budget-form') },
   ];
   await watch(page);
   await page.goto('/sign-in');
@@ -120,7 +162,7 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
   // The watcher does see the amounts of each screen while they are shown, or the rest proves nothing.
   for (const { path, holds, relief } of screens) {
     await page.goto(path);
-    await expect(holds).toContainText(/\d/);
+    await expect(holds).toBeVisible();
     if (relief) await expect(stage).not.toHaveAttribute('data-masked');
     await expect.poll(() => amountSeen(page)).toBe(true);
   }
@@ -132,9 +174,11 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
   await expect(setting).toBeChecked();
   await expect.poll(() => hiddenOnDevice(page)).toBe(true);
 
-  for (const { path, holds, relief } of screens) {
+  for (const { path, holds, relief, plain } of screens) {
     await page.goto(path);
-    await expect(holds).toContainText('Сумма скрыта');
+    await expect(holds).toContainText('••••');
+    // A sum inside a line of text is only the mask; a figure of its own says it in words too.
+    if (!plain) await expect(holds).toContainText('Сумма скрыта');
     if (relief) {
       await expect(stage).toHaveAttribute('data-masked', 'true');
       await expect(stage.locator('input')).toHaveCount(0);
@@ -145,6 +189,71 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
     await page.waitForLoadState('networkidle');
     expect(await amountSeen(page), path).toBe(false);
   }
+});
+
+test('the scene of hidden amounts is one still picture, whatever they are and however it was reached', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Scene account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  await closeMonths(person.id, account.id);
+  /* Frames asked of WebGL, from before the first script of the page. */
+  await page.addInitScript(() => {
+    const seen = window as unknown as { draws: number };
+    seen.draws = 0;
+    const gl = WebGL2RenderingContext.prototype as unknown as Record<string, () => unknown>;
+    for (const name of Object.getOwnPropertyNames(gl).filter((key) => key.startsWith('draw'))) {
+      const draw = Object.getOwnPropertyDescriptor(gl, name)?.value as (...a: unknown[]) => unknown;
+      if (typeof draw !== 'function') continue;
+      gl[name] = function (this: unknown, ...args: unknown[]) {
+        seen.draws += 1;
+        return draw.apply(this, args);
+      };
+    }
+  });
+  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
+  const stage = page.locator('[data-slot="relief-stage"]');
+  /** The canvas once a second has gone by with nothing drawn on it. */
+  const picture = async () => {
+    await expect(stage).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
+    let last = -1;
+    await expect
+      .poll(
+        async () => {
+          const before = last;
+          last = await draws();
+          return last === before;
+        },
+        { intervals: [1000], timeout: 20_000 },
+      )
+      .toBe(true);
+    expect(last).toBeGreaterThan(0);
+    return (await stage.screenshot({ animations: 'disabled' })).toString('base64');
+  };
+  const same = async (what: string, wanted: string) =>
+    expect((await picture()) === wanted, what).toBe(true);
+
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const rich = await picture();
+  const eye = page.getByTestId('home-hide-amounts');
+  await eye.click();
+  await expect(stage).toHaveAttribute('data-masked', 'true');
+  const hidden = await picture();
+  expect(hidden === rich).toBe(false);
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+
+  await page.reload();
+  await same('after a cold start', hidden);
+  await person.api('POST', `/accounts/${account.id}/balances`, { amount: '3' });
+  await page.reload();
+  await same('with next to nothing left', hidden);
+
+  await eye.click();
+  await expect(stage).not.toHaveAttribute('data-masked');
+  expect((await picture()) === rich).toBe(false);
 });
 
 test('pressing the eye moves nothing on Home', async ({ page, person }) => {
