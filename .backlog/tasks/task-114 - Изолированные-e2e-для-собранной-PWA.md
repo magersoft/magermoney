@@ -1,10 +1,10 @@
 ---
 id: TASK-114
 title: Изолированные e2e для собранной PWA
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T12:28:25Z'
-updated_date: '2026-12-27T12:34:59Z'
+updated_date: '2026-12-27T13:36:41Z'
 labels:
   - phase-6
   - before-design
@@ -63,3 +63,17 @@ Reproduced on `71b5e6d` and merged local main at `13fc280` into the task branch.
 - The CI e2e step delegates startup to Playwright and no longer writes a launcher file. The extracted step passed `bash -n`. The GitHub Actions job, Ubuntu browser installation and fresh Supabase startup remain unverified.
 
 The extracted CI step ran locally with the existing Supabase stack at `7c75302`. A single build and full Playwright run passed both Chromium scenarios and the WebKit scenario. Both Playwright-owned ports were released. `bun run lint`, `bun run lint:boundaries-check` and `bun run typecheck` passed. `bun run --filter @magermoney/api test` passed 438 tests and `bun run --filter @magermoney/web test` passed 1,233.
+
+## Final verification
+
+- `899888f` blocks Playwright debugging through `DEBUG` and any `DEBUG_FILE` before browser startup. Six diagnostic overrides returned 1 and the protocol file stayed empty. This assumes the repository Playwright config and a trusted local Auth endpoint.
+- API startup rejected three invalid `PORT` values with the validation message. Unit tests cover unset and blank values, valid endpoints of the range and invalid numeric syntax.
+- On local main `6168b65` with TASK-109 and TASK-131, the build and one full e2e run at `4b81c17` passed. Chromium smoke checked the Russian currency suffixes and Month close checked localized month labels and decimal totals. WebKit verified sign-in and an Account read. Lint, boundaries, typecheck, 451 API tests and 1,320 web tests passed.
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+
+Playwright owns both local server processes, requires the complete first-attempt matrix and recovers only recorded test UUIDs for the local Auth stack. The private reporter emits failure coordinates while debug and capture overrides are rejected. The full Chromium and WebKit matrix passed after integration with local main. GitHub Actions was not run.
+
+<!-- SECTION:FINAL_SUMMARY:END -->
