@@ -84,7 +84,7 @@ function onBlur() {
 const { hidden, focus } = useHiddenField(useTemplateRef<HTMLElement>('field'));
 const look = computed(() =>
   cn(
-    'h-12 w-full rounded-lg border border-border bg-background px-3 font-mono text-2xl tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
+    'h-12 w-full rounded-lg border border-border bg-background px-3 text-2xl tabular outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
     props.class,
   ),
 );

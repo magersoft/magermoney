@@ -141,14 +141,16 @@ describe('RecordBalanceSheet', () => {
     expect(sheet.attributes('data-testid')).toBe('balance-form');
     expect(sheet.text()).toContain('Обновить остаток');
     expect(sheet.text()).toContain('Alfa');
-    expect(body().get('[data-testid="balance-currency"]').text()).toContain('RUB');
+    expect(body().get('[data-slot="quick-action-amount"] label').text()).toContain('RUB');
+    /* The account is the button's that opened the sheet: nothing to choose here. */
+    expect(body().find('[data-testid="balance-account-list"]').exists()).toBe(false);
     expect(body().get('[data-testid="balance-before"]').text()).toContain('10,00');
     expect(body().find('[data-testid="balance-change"]').exists()).toBe(false);
 
     await amountInput().setValue('12,5');
-    expect(body().get('[data-testid="balance-change"]').text()).toContain('+2,50');
+    expect(body().get('[data-testid="balance-change"]').text()).toMatch(/^\+₽\s2,50$/);
     await amountInput().setValue('7');
-    expect(body().get('[data-testid="balance-change"]').text()).toContain('−3,00');
+    expect(body().get('[data-testid="balance-change"]').text()).toMatch(/^−₽\s3,00$/);
     w.unmount();
   });
 
@@ -192,7 +194,9 @@ describe('RecordBalanceSheet', () => {
     await dateInput().setValue('2999-01-01T10:00');
     const field = body().get('[data-testid="balance-recorded-at"]');
     expect(field.get('[data-slot="field-row-error"]').text()).toBe(ru.errors.recordedInFuture);
-    expect(confirm().attributes('disabled')).toBeDefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
     w.unmount();
   });
 

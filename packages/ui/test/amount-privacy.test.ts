@@ -373,8 +373,8 @@ describe('a financial action', () => {
     expect(amount.contains(document.activeElement)).toBe(true);
   });
 
-  // Off because the amount is missing, zero or badly written: that says something about it.
-  it('has a sheet button that is on whatever the sheet holds', async () => {
+  // Marked because the amount is missing, zero or badly written: that says something about it.
+  it('has a sheet that does not say its amount is missing', async () => {
     const w = mount(QuickActionSheet, {
       attachTo: document.body,
       props: {
@@ -382,24 +382,26 @@ describe('a financial action', () => {
         title: 'New',
         amount: '',
         amountLabel: 'Sum',
+        amountError: 'Fill in the sum',
         code: 'USD',
         confirmLabel: 'Save',
         closeLabel: 'Close',
-        confirmDisabled: true,
       },
     });
     await flushPromises();
+    const sheet = document.querySelector('[data-slot="quick-action-sheet"]')!;
     const save = document.querySelector<HTMLButtonElement>('[data-slot="quick-action-confirm"]')!;
     expect(save.disabled).toBe(false);
+    expect(sheet.textContent).not.toContain('Fill in the sum');
     save.click();
     expect(ask).toHaveBeenCalledOnce();
     expect(w.emitted('confirm')).toBeUndefined();
     hidden.value = false;
     await flushPromises();
-    expect(save.disabled).toBe(true);
+    expect(sheet.textContent).toContain('Fill in the sum');
   });
 
-  it('does not tell by the button of the sheet that the draft cannot be read', async () => {
+  it('does not tell in the sheet that the draft cannot be read', async () => {
     hidden.value = false;
     mount(QuickActionSheet, {
       attachTo: document.body,
@@ -408,6 +410,7 @@ describe('a financial action', () => {
         title: 'New',
         amount: '5',
         amountLabel: 'Sum',
+        amountInvalidText: 'Check the sum',
         code: 'USD',
         confirmLabel: 'Save',
         closeLabel: 'Close',
@@ -420,9 +423,15 @@ describe('a financial action', () => {
     await flushPromises();
     const save = () =>
       document.querySelector<HTMLButtonElement>('[data-slot="quick-action-confirm"]')!;
-    expect(save().disabled).toBe(true);
+    const sheet = document.querySelector('[data-slot="quick-action-sheet"]')!;
+    const told = () => [
+      sheet.textContent!.includes('Check the sum'),
+      sheet.querySelector('[data-slot="quick-action-amount"][data-invalid]') !== null,
+    ];
+    expect(told()).toEqual([true, true]);
     hidden.value = true;
     await flushPromises();
+    expect(told()).toEqual([false, false]);
     expect(save().disabled).toBe(false);
     save().click();
     expect(ask).toHaveBeenCalledOnce();

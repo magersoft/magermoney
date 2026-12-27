@@ -1,33 +1,34 @@
 <script setup lang="ts">
 /**
  * What the "+" opens (reference slide 13): one sheet, and a segment at the top
- * that says which of the three things is being written — a transfer, an
- * expense, an inflow. The inflow took the income source's place: money that
- * arrived is written down every few days, a source is set up once, and the
- * segment belongs to what is written most.
+ * that says which of the four things is being written. A balance comes first,
+ * and is what every opening starts with: the app lives by balances being
+ * brought up to date (Q-1). An expense comes last and is called a regular one:
+ * first and called just «an expense» it was where people wrote their dinner
+ * down, and got an obligation for every month ahead (Q-2).
  *
  * The segment is the whole point of the pattern: picking the kind of operation
- * is part of writing it down, not a menu in front of it. That is what takes
- * «three taps before an expense can be written down» to one.
+ * is part of writing it down, not a menu in front of it.
  *
  * Only one sheet is mounted at a time, so switching kind starts a clean form
  * rather than carrying a half-typed expense into a transfer, where none of its
  * fields mean anything.
  *
- * The Plan owns this because it is where the three modules already meet: it
+ * The Plan owns this because it is where the modules already meet: it
  * composes them through their public barrels, and no data module has to learn
  * about its siblings' screens.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { SegmentedControl } from '@magermoney/ui';
+import { provideSheetSwitch, SegmentedControl } from '@magermoney/ui';
+import { RecordBalanceSheet } from '@/modules/accounts';
 import { ExpenseSheet } from '@/modules/expenses';
 import { TransferSheet } from '@/modules/transfers';
 import { retryingImport, useLazyComponent } from '@/shared/layout/lazy-component';
 import SheetFallback from '@/shared/layout/SheetFallback.vue';
 
 /**
- * Lazy, unlike its two neighbours: the income barrel is otherwise reached only
+ * Lazy, unlike its neighbours: the income barrel is otherwise reached only
  * through routed screens, and a static import here would drag the whole module
  * into the entry chunk for a form most sessions never open.
  *
@@ -44,10 +45,10 @@ const {
   load: loadInflow,
 } = useLazyComponent(() => loadIncome().then((m) => m.InflowSheet));
 
-const TYPES = ['transfer', 'expense', 'inflow'] as const;
+const TYPES = ['balance', 'transfer', 'inflow', 'expense'] as const;
 type OperationType = (typeof TYPES)[number];
 
-const props = withDefaults(defineProps<{ type?: OperationType }>(), { type: 'expense' });
+const props = withDefaults(defineProps<{ type?: OperationType }>(), { type: 'balance' });
 const open = defineModel<boolean>('open', { default: false });
 
 const { t } = useI18n();
@@ -58,6 +59,12 @@ const isType = (v: string): v is OperationType => (TYPES as readonly string[]).i
 function pick(value: string) {
   if (isType(value)) type.value = value;
 }
+const { opened } = provideSheetSwitch();
+watch(open, (now) => {
+  if (!now) return;
+  type.value = props.type;
+  opened();
+});
 
 /*
  * Fetched when the inflow is asked for with the sheet open — never before, and
@@ -74,8 +81,16 @@ watch(
 </script>
 
 <template>
+  <RecordBalanceSheet
+    v-if="type === 'balance'"
+    v-model:open="open"
+    :types="types"
+    :type="type"
+    @update:type="pick"
+  />
+
   <TransferSheet
-    v-if="type === 'transfer'"
+    v-else-if="type === 'transfer'"
     v-model:open="open"
     :types="types"
     :type="type"
@@ -111,6 +126,7 @@ watch(
     @update:open="open = $event"
   >
     <SegmentedControl
+      wrap
       :model-value="type"
       :options="types"
       :aria-label="t('quick.type')"
