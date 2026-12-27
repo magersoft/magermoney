@@ -7,7 +7,7 @@
  * What the goal holds is not here, and cannot be: it is the accounts linked to
  * it, which are chosen on the goal's own screen once it exists (ADR 0003).
  */
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { FieldPair, InputRow, MoneyRow, useToast, type AmountLocale } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
@@ -83,9 +83,9 @@ const { errors, check } = useFormCheck({
 });
 
 /** Why the server refused the last save. */
-const failure = ref('');
+const failure = shallowRef<unknown>();
 async function submit() {
-  failure.value = '';
+  failure.value = undefined;
   if (!check()) return;
   const targetAmount = form.targetAmount;
   const input = {
@@ -105,7 +105,7 @@ async function submit() {
     toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
     await draft.leave({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
-    failure.value = t(errorKeyFor(e, 'goals.form.saveFailed'));
+    failure.value = e;
   }
 }
 </script>
@@ -116,7 +116,7 @@ async function submit() {
     :submit-label="editingId ? t('goals.form.save') : t('goals.form.create')"
     :draft="draft"
     :busy="isPending"
-    :error="failure"
+    :error="failure ? t(errorKeyFor(failure, 'goals.form.saveFailed')) : undefined"
     :state="state"
     :retrying="retrying"
     :problem="t('goals.error.title')"

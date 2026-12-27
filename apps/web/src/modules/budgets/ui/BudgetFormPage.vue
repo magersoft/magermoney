@@ -11,7 +11,7 @@
  * Leaving a half-filled wizard asks first, by the same `LeaveGuard` that is in
  * every form.
  */
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Decimal } from '@magermoney/domain';
 import {
@@ -116,17 +116,17 @@ async function wizardDone() {
 }
 
 /** Why the server refused the last action. */
-const failure = ref('');
+const failure = shallowRef<unknown>();
 /* Only a save turns the button; anything under way holds them all. */
 const saving = ref(false);
 const busy = computed(() => updating.value || removing.value);
 async function run(action: () => Promise<unknown>) {
-  failure.value = '';
+  failure.value = undefined;
   try {
     await action();
     await back();
   } catch (e) {
-    failure.value = t(errorKeyFor(e, 'budgets.form.saveFailed'));
+    failure.value = e;
   }
 }
 async function submit() {
@@ -172,7 +172,7 @@ function del() {
       :submit-label="t('budgets.form.save')"
       :draft="draft"
       :busy="saving"
-      :error="failure"
+      :error="failure ? t(errorKeyFor(failure, 'budgets.form.saveFailed')) : undefined"
       :state="state"
       :retrying="retrying"
       :problem="t('budgets.error.title')"

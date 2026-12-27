@@ -6,7 +6,7 @@
  *
  * A saved source goes to its own screen.
  */
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Decimal, Money, netMonthly } from '@magermoney/domain';
 import {
@@ -136,9 +136,9 @@ const netText = computed(() => {
 });
 
 /** Why the server refused the last save. */
-const failure = ref('');
+const failure = shallowRef<unknown>();
 async function submit() {
-  failure.value = '';
+  failure.value = undefined;
   if (!check()) return;
   const input = {
     name: form.name.trim(),
@@ -159,7 +159,7 @@ async function submit() {
       : await create(input);
     await draft.leave(`/plan/income/${saved.id}`);
   } catch (e) {
-    failure.value = t(errorKeyFor(e, 'income.form.saveFailed'));
+    failure.value = e;
   }
 }
 </script>
@@ -170,7 +170,7 @@ async function submit() {
     :submit-label="editingId ? t('income.form.save') : t('income.form.create')"
     :draft="draft"
     :busy="busy"
-    :error="failure"
+    :error="failure ? t(errorKeyFor(failure, 'income.form.saveFailed')) : undefined"
     :state="state"
     :retrying="retrying"
     :problem="t('readState.incomeSource')"

@@ -10,7 +10,7 @@
  * account's own screen. A switch buried in an editor would be a second way to
  * say the same thing, and the slower of the two.
  */
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   ACCOUNT_COLORWAYS,
@@ -180,7 +180,7 @@ const { errors, check } = useFormCheck({
   cardExpires: () => (invalid.cardExpires ? t('form.dateUnfinished') : undefined),
 });
 /** Why the server refused the last save. */
-const failure = ref('');
+const failure = shallowRef<unknown>();
 
 function payload() {
   const base = {
@@ -206,7 +206,7 @@ function payload() {
 }
 
 async function submit() {
-  failure.value = '';
+  failure.value = undefined;
   if (!check()) return;
   try {
     if (editingId.value) {
@@ -228,7 +228,7 @@ async function submit() {
       await draft.leave(`/accounts/${created.id}`);
     }
   } catch (e) {
-    failure.value = t(errorKeyFor(e, 'accounts.form.saveFailed'));
+    failure.value = e;
   }
 }
 </script>
@@ -240,7 +240,7 @@ async function submit() {
     :draft="draft"
     :kept-offline="editingId !== null"
     :busy="busy"
-    :error="failure"
+    :error="failure ? t(errorKeyFor(failure, 'accounts.form.saveFailed')) : undefined"
     :state="state"
     :retrying="retrying"
     :problem="t('readState.account')"

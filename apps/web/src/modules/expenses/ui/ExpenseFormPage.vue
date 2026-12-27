@@ -4,7 +4,7 @@
  * `/plan/expenses/:id/edit`. An expense has no screen of its own, so saving,
  * ending and deleting all lead back to the Plan.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   AlertDialog,
@@ -48,14 +48,14 @@ const { remove, isPending: removing } = useDeleteExpense();
 const busy = computed(() => saving.value || ending.value || removing.value);
 
 /** Why the server refused the last action. */
-const failure = ref('');
+const failure = shallowRef<unknown>();
 async function run(action: () => Promise<unknown>) {
-  failure.value = '';
+  failure.value = undefined;
   try {
     await action();
     await expense.draft.leave({ name: 'plan', query: { tab: 'expenses' } });
   } catch (e) {
-    failure.value = t(errorKeyFor(e, 'expenses.form.saveFailed'));
+    failure.value = e;
   }
 }
 function submit() {
@@ -79,7 +79,7 @@ function del() {
     :submit-label="editingId ? t('expenses.form.save') : t('expenses.form.create')"
     :draft="expense.draft"
     :busy="saving"
-    :error="failure"
+    :error="failure ? t(errorKeyFor(failure, 'expenses.form.saveFailed')) : undefined"
     :state="state"
     :retrying="retrying"
     :problem="t('expenses.error.title')"

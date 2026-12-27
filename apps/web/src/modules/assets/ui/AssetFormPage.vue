@@ -7,7 +7,7 @@
  * asked here is what the thing is, what currency it is thought of in, whether
  * it counts towards the capital, and — if it is known — what it cost.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   FieldPair,
@@ -86,9 +86,9 @@ const { errors, check } = useFormCheck({
 });
 
 /** Why the server refused the last save. */
-const failure = ref('');
+const failure = shallowRef<unknown>();
 async function submit() {
-  failure.value = '';
+  failure.value = undefined;
   if (!check()) return;
   const purchasePrice = form.purchasePrice || null;
   const input = {
@@ -109,7 +109,7 @@ async function submit() {
     toast.success(editingId.value ? t('assets.form.saved') : t('assets.form.created'));
     await draft.leave({ name: 'asset', params: { id: saved.id } });
   } catch (e) {
-    failure.value = t(errorKeyFor(e, 'assets.form.saveFailed'));
+    failure.value = e;
   }
 }
 </script>
@@ -120,7 +120,7 @@ async function submit() {
     :submit-label="editingId ? t('assets.form.save') : t('assets.form.create')"
     :draft="draft"
     :busy="isPending"
-    :error="failure"
+    :error="failure ? t(errorKeyFor(failure, 'assets.form.saveFailed')) : undefined"
     :state="state"
     :retrying="retrying"
     :problem="t('assets.error.title')"
