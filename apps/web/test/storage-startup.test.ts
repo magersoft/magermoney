@@ -12,9 +12,9 @@ afterEach(() => {
 function snapshot() {
   const source = new QueryClient();
   source.setQueryData(UNSAVED_KEY, [{ id: 'refusal' }]);
-  const write = source.getMutationCache().build(source, { mutationKey: ['parked'] });
+  source.getMutationCache().build(source, { mutationKey: ['parked'] });
   const state = dehydrate(source, { shouldDehydrateMutation: () => true });
-  state.mutations[0]!.state = { ...write.state, status: 'pending', isPaused: true };
+  state.mutations[0]!.state = { ...state.mutations[0]!.state, status: 'pending', isPaused: true };
   source.clear();
   return JSON.stringify({ timestamp: Date.now(), buster: __APP_VERSION__, clientState: state });
 }
@@ -80,3 +80,40 @@ it('stops startup before a session can claim unread data', async () => {
     client.clear();
   }
 });
+
+it.each([false, true])(
+  'times out a claim only while it can abort (committing: %s)',
+  async (committing) => {
+    vi.useFakeTimers();
+    const abort = vi.fn(() => {
+      if (committing) throw new DOMException('Committing', 'InvalidStateError');
+    });
+    const read = { result: 'before', onsuccess: () => {} };
+    const transaction = { abort, oncomplete: () => {}, objectStore: () => store };
+    const store = { get: () => read, put: vi.fn(), transaction };
+    const request = {
+      onsuccess: () => {},
+      result: { transaction: () => transaction, close: vi.fn() },
+    };
+    vi.stubGlobal('indexedDB', { open: () => request });
+    const { update } = await import('idb-keyval');
+    const { financialStorage } = await import('../src/shared/api/financial-storage');
+    const outcome = vi.fn();
+    const claim = update('queue', () => 'after', financialStorage).then(
+      () => outcome('committed'),
+      () => outcome('failed'),
+    );
+    request.onsuccess();
+    await vi.advanceTimersByTimeAsync(0);
+    read.onsuccess();
+    expect(store.put).toHaveBeenCalledWith('after', 'queue');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(abort).toHaveBeenCalledOnce();
+    if (committing) {
+      expect(outcome).not.toHaveBeenCalled();
+      transaction.oncomplete();
+    }
+    await claim;
+    expect(outcome).toHaveBeenCalledWith(committing ? 'committed' : 'failed');
+  },
+);
