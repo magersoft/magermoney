@@ -4,7 +4,7 @@ title: Показывать состояние сети и давность да
 status: In Progress
 assignee: []
 created_date: '2026-12-27T12:49:41Z'
-updated_date: '2026-12-27T21:28:28Z'
+updated_date: '2026-12-27T22:03:19Z'
 labels:
   - redesign
   - после дизайна
@@ -50,3 +50,9 @@ ordinal: 132000
 5. StoredNote and refreshFailed say only what the mark does not.
 6. Unit tests first, e2e on the built PWA in Chromium and WebKit, direction.md, screenshots.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Готово к независимому ревью, не слито. Одна строка о связи и давности данных в пустых 24 px под шапкой (app/ConnectionMark.vue), время из ответов сервера (shared/api/connection.ts), плашка на экране всегда одна, нахлёст карточки счёта закрыт. Проверено: Vitest 3230/3230, связанные e2e в Chromium и WebKit. Два сценария упали под нагрузкой и прошли отдельно: entity-forms:129, first-run:274. Не проверено: настоящий телефон, VoiceOver, холодный запуск без сети в WebKit.
+<!-- SECTION:NOTES:END -->
