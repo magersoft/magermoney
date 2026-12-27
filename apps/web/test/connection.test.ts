@@ -48,7 +48,7 @@ describe('what the connection is', () => {
     expect(connection.value).toBe('online');
   });
 
-  it.each([400, 401, 404, 500])('hears a refusal with %i as an answer', async (status) => {
+  it.each([400, 401, 404, 429, 500])('hears a refusal with %i as an answer', async (status) => {
     const connection = connectionOf(qc);
     await fail(new TypeError('Failed to fetch'));
     await fail(new ApiError(status, 'x', 'x'));
@@ -61,6 +61,35 @@ describe('what the connection is', () => {
     await fail(new TypeError('Failed to fetch'));
     onlineManager.setOnline(true);
     expect(connection.value).toBe('online');
+  });
+
+  /* The line on a drop is of the drop: what was silent before it may well answer after it. */
+  it('forgets a silence once the network goes', async () => {
+    const connection = connectionOf(qc);
+    await fail(new TypeError('Failed to fetch'));
+    expect(connection.value).toBe('unreachable');
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    expect(connection.value).toBe('online');
+  });
+
+  it('believes an answer over a device that says there is no network', async () => {
+    const connection = connectionOf(qc);
+    onlineManager.setOnline(false);
+    await answer([]);
+    expect(connection.value).toBe('online');
+    /* The whole app hears it: the parked writes go out, a form can be sent. */
+    expect(onlineManager.isOnline()).toBe(true);
+  });
+
+  it('does not take an answer asked for before the drop for a network', async () => {
+    const connection = connectionOf(qc);
+    let come!: (data: unknown) => void;
+    const read = qc.fetchQuery({ queryKey: KEY, queryFn: () => new Promise((r) => (come = r)) });
+    onlineManager.setOnline(false);
+    come([]);
+    await read;
+    expect(connection.value).toBe('offline');
   });
 
   it('keeps each client to itself', async () => {
@@ -89,6 +118,17 @@ describe('when an answer was received', () => {
     vi.setSystemTime(T0 + 2000);
     await fail(new ApiError(500, 'x', 'x'));
     expect(receivedAt(qc, queryAt())).toBe(T0 + 1000);
+  });
+
+  /* Nobody watches the times: TanStack would collect them in minutes, before the answers. */
+  it('is kept for as long as the answer is', async () => {
+    qc.setDefaultOptions({ queries: { gcTime: 60 * 60_000 } });
+    qc.clear();
+    connectionOf(qc);
+    qc.setQueryDefaults(KEY, { gcTime: 24 * 60 * 60_000 });
+    await answer([1]);
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+    expect(receivedAt(qc, queryAt())).toBe(T0);
   });
 
   it('is unknown for what the server never gave', () => {

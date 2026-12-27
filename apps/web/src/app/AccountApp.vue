@@ -22,9 +22,13 @@ import { ProfileAvatar, useProfileLanguage } from '@/modules/profile';
 import { provideFirstRun } from '@/modules/onboarding';
 import { UnsavedNotice } from '@/modules/unsaved';
 import QuickActions from '@/app/QuickActions.vue';
+import { followShellReads, ScreenReads } from '@/app/screen-reads';
 
 const route = useRoute();
 const { t } = useI18n();
+
+/* First, so that no reader of the shell is taken for one of the screen's. */
+followShellReads();
 
 /*
  * The display currency is one object for the whole app, and it reads the profile
@@ -92,13 +96,20 @@ const quickOpen = ref(false);
     <!--
       In the order they matter, because one is shown at a time. First the writes
       made offline that the server refused: the sheet that made them closed long
-      ago. A new version can wait, and the next start brings it anyway.
+      ago. A new version can wait, and the next start brings it anyway. It may be
+      just what a refused write needs, so the list of them offers it too.
     -->
     <template #notice>
-      <UnsavedNotice />
+      <UnsavedNotice>
+        <template #update>
+          <UpdateNotice in-list />
+        </template>
+      </UnsavedNotice>
       <PinResetDone />
       <UpdateNotice />
     </template>
-    <RouterView />
+    <ScreenReads>
+      <RouterView />
+    </ScreenReads>
   </AppShell>
 </template>

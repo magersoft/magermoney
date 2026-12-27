@@ -1,9 +1,10 @@
 import { QueryClient, onlineManager, useQuery } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, KeepAlive, ref } from 'vue';
 import ConnectionMark from '../src/app/ConnectionMark.vue';
 import { ASK_EVERY, HIDE_AFTER, OLD_AFTER, SHOW_AFTER } from '../src/app/connection-mark.js';
+import { followShellReads, ScreenReads } from '../src/app/screen-reads.js';
 import { connectionOf } from '../src/shared/api/connection.js';
 import { mountAt } from './fixtures/income-mount.js';
 
@@ -31,9 +32,18 @@ const pass = async (ms: number) => {
   await flushPromises();
 };
 
-/** The mark above a screen that reads `keys`; the profile is read by the app itself, as in `AccountApp`. */
-async function open(keys: string[][] = [['accounts']], locale: 'ru' | 'en' = 'ru', qc = client()) {
+/**
+ * The mark above a screen that reads `keys`. The profile is read by the app
+ * itself, as in `AccountApp`, and `shell` by what stands around the screen.
+ */
+async function open(
+  keys: string[][] = [['accounts']],
+  locale: 'ru' | 'en' = 'ru',
+  qc = client(),
+  shell: string[][] = [],
+) {
   const screen = ref(keys);
+  const locked = ref(false);
   const read = (key: string[]) =>
     defineComponent({
       setup() {
@@ -56,9 +66,21 @@ async function open(keys: string[][] = [['accounts']], locale: 'ru' | 'en' = 'ru
     if (!readers.has(id)) readers.set(id, read(key));
     return h(readers.get(id)!, { key: id });
   };
+  const around = shell.map(read);
+  const Account = defineComponent({
+    setup() {
+      followShellReads();
+      return () => [
+        h(ConnectionMark),
+        reader(['me']),
+        h(ScreenReads, null, { default: () => screen.value.map(reader) }),
+        ...around.map((part) => h(part)),
+      ];
+    },
+  });
   const { wrapper } = await mountAt(
     defineComponent({
-      setup: () => () => [h(ConnectionMark), reader(['me']), ...screen.value.map(reader)],
+      setup: () => () => h(KeepAlive, null, { default: () => (locked.value ? null : h(Account)) }),
     }),
     '/',
     async () => new Response('[]'),
@@ -71,7 +93,7 @@ async function open(keys: string[][] = [['accounts']], locale: 'ru' | 'en' = 'ru
   await pass(SETTLE);
   const text = () => wrapper.get('[data-testid="connection"]').text().replace(/\s+/g, ' ');
   const said = () => wrapper.get('[role="status"]').text();
-  return { wrapper, qc, screen, text, said };
+  return { wrapper, qc, screen, locked, text, said };
 }
 const client = () => {
   const qc = new QueryClient({
@@ -220,7 +242,125 @@ describe('the mark of the connection', () => {
   });
 });
 
+describe('asking again', () => {
+  const lost = () => new TypeError('Failed to fetch');
+  const silence = () => (replies = { accounts: lost(), me: lost() });
+
+  /* The clock of a laptop that slept: the timers stood, and TanStack marked nothing stale. */
+  it('reads anew after the clock has leapt, and says nothing when that helps', async () => {
+    const { text } = await open();
+    asked = [];
+    vi.setSystemTime(T0 + 8 * OLD_AFTER);
+    await pass(60_000);
+    expect(asked).toContain('accounts');
+    await pass(SHOW_AFTER);
+    expect(text()).toBe('');
+  });
+
+  it('goes on trying to renew what is old, once a minute, and only what is old', async () => {
+    replies.goals = [];
+    const { text, qc } = await open([['accounts'], ['goals']]);
+    replies.accounts = new Error('500');
+    await pass(OLD_AFTER + 2 * 60_000);
+    expect(text()).toContain('Данные на 12:40');
+    void qc.refetchQueries({ queryKey: ['goals'] });
+    await pass(0);
+    asked = [];
+    await pass(5 * 60_000);
+    expect(asked).toEqual(Array(5).fill('accounts'));
+    replies.accounts = ['a'];
+    await pass(60_000 + 2 * HIDE_AFTER);
+    expect(text()).toBe('');
+    asked = [];
+    await pass(5 * 60_000);
+    expect(asked).toEqual([]);
+  });
+
+  it('asks nothing behind the lock, and goes on once it opens', async () => {
+    const { text, qc, locked } = await open();
+    silence();
+    void qc.refetchQueries({ queryKey: ['accounts'] });
+    await pass(SHOW_AFTER);
+    locked.value = true;
+    await pass(100);
+    asked = [];
+    await pass(4 * ASK_EVERY);
+    expect(asked).toEqual([]);
+    locked.value = false;
+    await pass(2000);
+    expect(asked).toEqual(['me']);
+    expect(text()).toBe('Сервер не отвечает. Данные на 12:40');
+    replies = { accounts: ['a'], me: { id: 'me' } };
+    await pass(ASK_EVERY + HIDE_AFTER);
+    expect(text()).toBe('');
+  });
+
+  it('stops while nobody looks at the app, and goes on when they are back', async () => {
+    const { qc } = await open();
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    const look = (away: boolean) => {
+      hidden.mockReturnValue(away);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      silence();
+      void qc.refetchQueries({ queryKey: ['accounts'] });
+      await pass(SHOW_AFTER);
+      look(true);
+      asked = [];
+      await pass(4 * ASK_EVERY);
+      expect(asked).toEqual([]);
+      look(false);
+      await pass(2000);
+      expect(asked).toEqual(['me']);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('keeps its pace when the clock is put back', async () => {
+    const { qc } = await open();
+    silence();
+    void qc.refetchQueries({ queryKey: ['accounts'] });
+    await pass(ASK_EVERY);
+    vi.setSystemTime(Date.now() - 2 * OLD_AFTER);
+    replies = { accounts: ['a'], me: { id: 'me' } };
+    await pass(ASK_EVERY);
+    silence();
+    void qc.refetchQueries({ queryKey: ['accounts'] });
+    await pass(0);
+    asked = [];
+    await pass(4 * ASK_EVERY);
+    expect(asked.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('says so in an app built when the server was silent already and nothing is kept', async () => {
+    const qc = client();
+    silence();
+    await qc.fetchQuery({ queryKey: ['x'], queryFn: () => Promise.reject(lost()) }).catch(() => 0);
+    qc.removeQueries();
+    const { text } = await open([['accounts']], 'ru', qc);
+    await pass(SHOW_AFTER);
+    expect(text()).toBe('Сервер не отвечает.');
+  });
+});
+
 describe('the time of a screen', () => {
+  it('is not that of what the shell around it holds', async () => {
+    replies = { ...replies, goals: [] };
+    const { text, screen } = await open([['accounts']], 'ru', client(), [['accounts']]);
+    await pass(10 * 60_000);
+    screen.value = [['goals']];
+    await pass(SETTLE);
+    onlineManager.setOnline(false);
+    await pass(SHOW_AFTER);
+    expect(text()).toContain('12:50');
+    /* The same answer on a screen that is made of it. */
+    screen.value = [['goals'], ['accounts']];
+    await pass(SETTLE);
+    expect(text()).toContain('12:40');
+  });
+
   it('is that of the oldest answer it is made of, and follows the screen', async () => {
     replies = { ...replies, 'balances/1': [], goals: [] };
     const { text, screen } = await open([['balances', '1']]);

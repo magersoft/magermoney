@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { onlineManager } from '@tanstack/vue-query';
-import { UNSAVED_KEY } from '@/shared/api/unsaved-writes';
+import { onlineManager, QueryClient } from '@tanstack/vue-query';
+import { ref } from 'vue';
+import { APP_UPDATE, createAppUpdate } from '@/app/app-update';
+import { UNSAVED_KEY, type UnsavedWrite } from '@/shared/api/unsaved-writes';
 import { testBinding } from './fixtures/privacy';
 import { privacyDevice } from './fixtures/privacy-tab';
 
@@ -21,7 +23,7 @@ vi.mock('@supabase/supabase-js', () => ({
     },
   }),
 }));
-const { $, A, B, at, done, fakeServer, openApp, sessionOf, settle } =
+const { $, A, B, at, done, fakeServer, openApp, press, sessionOf, settle } =
   await import('./fixtures/first-run-app');
 
 const says = async (event: string, session: typeof device.session) => {
@@ -33,6 +35,11 @@ let running: Awaited<ReturnType<typeof openApp>> | undefined;
 async function open(over: Partial<Parameters<typeof openApp>[0]> = {}) {
   const server = fakeServer();
   server.onboarding = () => done();
+  const { fetch } = server;
+  server.fetch = async (path, init) => {
+    if (!onlineManager.isOnline()) throw new TypeError('Failed to fetch');
+    return fetch(path, init);
+  };
   return (running = await openApp({ server, path: '/accounts', ...over }));
 }
 const mark = () => $('[data-mark]')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
@@ -97,19 +104,106 @@ describe('whose it is', () => {
   });
 });
 
+/*
+ * The «+» of the shell holds the accounts from the start on, on every screen.
+ * They are read anew only by a screen that is made of them.
+ */
+it('dates a screen by its own answers, not by those the shell holds', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T12:40:00') });
+  onlineManager.setOnline(true);
+  try {
+    await open({ path: '/accounts', real: ['accounts', 'settings'] });
+    const { queryClient, router } = running!;
+    const accounts = queryClient.getQueryCache().find({ queryKey: ['accounts'] })!;
+    await vi.waitFor(() => expect(accounts.state.status).toBe('success'));
+
+    vi.setSystemTime(new Date('2026-12-27T13:10:00'));
+    await router.push('/settings');
+    const profile = queryClient.getQueryCache().find({ queryKey: ['me'] })!;
+    await queryClient.refetchQueries({ queryKey: ['me'] });
+    expect(accounts.getObserversCount()).toBeGreaterThan(0);
+    expect(new Date(accounts.state.dataUpdatedAt).getMinutes()).toBe(40);
+    expect(new Date(profile.state.dataUpdatedAt).getMinutes()).toBe(10);
+    onlineManager.setOnline(false);
+    await vi.waitFor(() => expect(mark()).toBe('Нет сети. Данные на 13:10'), 5000);
+
+    /* The accounts themselves are of 12:40, whoever else holds them. */
+    await router.push('/accounts');
+    await vi.waitFor(() => expect(mark()).toBe('Нет сети. Данные на 12:40'), 2000);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe('next to the notices', () => {
-  const unsaved = [
-    { id: 'u1', key: ['accounts', 'record-balance'], variables: { ownerId: A }, reason: 'x' },
+  const unsaved: UnsavedWrite[] = [
+    {
+      id: 'u1',
+      mutationKey: ['accounts', 'record-balance'],
+      variables: {
+        ownerId: A,
+        id: 'x',
+        input: { amount: '7', recordedAt: '2026-12-01T10:00:00Z' },
+      },
+      status: 400,
+      code: 'VALIDATION',
+      madeAt: 0,
+      refusedAt: 0,
+    },
   ];
+  const hold = (qc: QueryClient) => qc.setQueryData(UNSAVED_KEY, unsaved);
+  function update() {
+    const apply = vi.fn(async () => undefined);
+    const fake = { ...createAppUpdate(new QueryClient(), apply), available: ref(true), apply };
+    return { apply, provide: (app: import('vue').App) => void app.provide(APP_UPDATE, fake) };
+  }
+  const button = (within: string, words: string) =>
+    [...document.querySelectorAll<HTMLElement>(`${within} button`)].find(
+      (el) => el.textContent!.trim() === words,
+    );
   const shown = () =>
     [...document.querySelectorAll<HTMLElement>('[data-notice]')].map((el) => el.dataset.testid);
 
   it('stands above them and leaves the writes that were not saved first', async () => {
-    await open({ before: (qc) => qc.setQueryData(UNSAVED_KEY, unsaved) });
+    await open({ before: hold });
     expect(shown()[0]).toBe('unsaved-status');
     const line = $('[data-mark]')!;
     const notice = at('unsaved-notice')!;
     expect(line.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(at('shell-mark')!.contains(notice)).toBe(false);
+  });
+
+  it('shows one of them at a time', async () => {
+    await open({ before: hold, provide: update().provide });
+    expect(shown()).toHaveLength(2);
+    /* Tailwind's own rule on the slot, applied by hand: there is no stylesheet here. */
+    const [, rule] = /\[&>(\S+)\]:hidden/.exec(at('notices')!.className)!;
+    const hidden = [...document.querySelectorAll(`[data-testid="notices"] > ${rule}`)];
+    expect(hidden.map((el) => el.textContent)).toEqual([expect.stringContaining('новая версия')]);
+  });
+
+  it('offers the new version in the list of what was not saved, and keeps the list', async () => {
+    const { apply, provide } = update();
+    await open({ before: hold, provide });
+    await press('unsaved-notice');
+    const list = '[data-testid="unsaved-sheet"]';
+    await vi.waitFor(() => expect($(list)).not.toBeNull());
+    expect($(list)!.textContent).toContain('Доступна новая версия');
+    button(list, 'Обновить')!.click();
+    await settle();
+    expect(apply).not.toHaveBeenCalled();
+    const dialog = '[role="alertdialog"]';
+    expect($(dialog)!.textContent).toContain('останутся в списке');
+    button(dialog, 'Обновить')!.click();
+    await settle();
+    expect(apply).toHaveBeenCalledOnce();
+    expect(running!.queryClient.getQueryData(UNSAVED_KEY)).toEqual(unsaved);
+  });
+
+  it('says nothing of a version in the list when there is none', async () => {
+    await open({ before: hold });
+    await press('unsaved-notice');
+    await vi.waitFor(() => expect($('[data-testid="unsaved-sheet"]')).not.toBeNull());
+    expect($('[data-testid="unsaved-sheet"]')!.textContent).not.toContain('версия');
   });
 });

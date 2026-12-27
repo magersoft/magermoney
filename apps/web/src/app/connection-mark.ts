@@ -1,10 +1,20 @@
-import { computed, onScopeDispose, readonly, shallowRef, watch, type Ref } from 'vue';
+import {
+  computed,
+  onActivated,
+  onDeactivated,
+  onScopeDispose,
+  readonly,
+  shallowRef,
+  watch,
+  type Ref,
+} from 'vue';
 import { useQueryClient, type Query } from '@tanstack/vue-query';
 import { CURRENCIES_KEY } from '@/modules/currencies';
 import { PROFILE_KEY } from '@/modules/profile';
 import { RATES_KEY } from '@/modules/rates/offline';
 import { connectionOf, receivedAt, RECEIVED_KEY } from '@/shared/api/connection';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
+import { isOnScreen } from './screen-reads';
 
 /** `old`: there is a connection, and what is on the screen still comes from long ago. */
 export type MarkState = 'offline' | 'unreachable' | 'old';
@@ -40,15 +50,16 @@ export function useConnectionMark(): {
   const connection = connectionOf(client);
 
   /*
-   * A screen is as old as the oldest answer it is made of. One without any
-   * money, such as Settings, is made of the profile.
+   * A screen is as old as the oldest answer it is made of, and what the shell
+   * reads for itself is not one of them. A screen without any money, such as
+   * Settings, is made of the profile, which the app reads for all of them.
    */
   const screenAt = (): number | null => {
     const shown = cache.findAll({
       type: 'active',
       predicate: (query: Query) => query.state.data !== undefined,
     });
-    const money = shown.filter(({ queryKey }) => !APART.has(queryKey[0]));
+    const money = shown.filter((query) => !APART.has(query.queryKey[0]) && isOnScreen(query));
     const from = money.length
       ? money
       : shown.filter(({ queryKey }) => queryKey[0] === PROFILE_KEY[0]);
@@ -79,7 +90,7 @@ export function useConnectionMark(): {
   );
   let turn: ReturnType<typeof setTimeout> | undefined;
   let next: MarkState | null | undefined;
-  watch([state, at], () => {
+  const follow = () => {
     if (state.value === (mark.value?.state ?? null)) {
       clearTimeout(turn);
       next = undefined;
@@ -96,34 +107,70 @@ export function useConnectionMark(): {
       },
       state.value === null ? HIDE_AFTER : SHOW_AFTER,
     );
-  });
+  };
+  /* At once too: the server may have been silent before this app was built. */
+  watch([state, at], follow, { immediate: true });
 
   /*
    * Nothing tells the app that the server is back, or that an open screen has
-   * grown old. The profile is what it asks with: no screen draws a wait for it.
+   * grown old, so it asks by itself for as long as somebody looks at it: not in
+   * the background, and not behind the lock, where `KeepAlive` holds this app.
+   *
+   * A silent server is asked with the profile, for which no screen draws a wait.
+   * What is old is read anew by its age and not by `stale`: TanStack marks that
+   * by a timer, and the timers of a device that slept stood still with it.
    */
-  const refresh = () =>
-    client.refetchQueries({ type: 'active', stale: true }, { cancelRefetch: false });
-  const ask = () => client.refetchQueries({ queryKey: PROFILE_KEY }, { cancelRefetch: false });
+  const away = shallowRef(false);
+  onDeactivated(() => (away.value = true));
+  onActivated(() => {
+    away.value = false;
+    look();
+  });
+  const hidden = shallowRef(document.hidden);
+  const turned = () => {
+    hidden.value = document.hidden;
+    if (!hidden.value) look();
+  };
+  document.addEventListener('visibilitychange', turned);
+  onScopeDispose(() => document.removeEventListener('visibilitychange', turned));
+
+  const isOld = (query: Query) => Date.now() - (receivedAt(client, query) ?? 0) > OLD_AFTER;
+  const calm = { cancelRefetch: false };
+  const asks = {
+    unreachable: {
+      first: ASK_FIRST,
+      every: ASK_EVERY,
+      last: -Infinity,
+      ask: () => client.refetchQueries({ queryKey: PROFILE_KEY }, calm),
+    },
+    old: {
+      first: 0,
+      every: MINUTE,
+      last: -Infinity,
+      ask: () => client.refetchQueries({ type: 'active', predicate: isOld }, calm),
+    },
+  };
   let asking: ReturnType<typeof setTimeout> | undefined;
-  let askedAt = -Infinity;
-  /* At once the first time, then at its own pace, even if the profile alone keeps being answered. */
-  const askNext = () => {
-    asking = setTimeout(
-      () => {
-        askedAt = Date.now();
-        if (!document.hidden) void ask();
-        askNext();
-      },
-      Math.max(ASK_FIRST, askedAt + ASK_EVERY - Date.now()),
-    );
+  /*
+   * At once the first time, then at its own pace, even if the profile alone keeps
+   * being answered. Never later than that pace: the clock can be put back.
+   */
+  const askNext = (is: keyof typeof asks) => {
+    const { first, every, last, ask } = asks[is];
+    const wait = Math.min(every, Math.max(first, last + every - Date.now()));
+    asking = setTimeout(() => {
+      asks[is].last = Date.now();
+      void ask();
+      askNext(is);
+    }, wait);
   };
   watch(
-    state,
-    (is, was) => {
+    [state, () => away.value || hidden.value] as const,
+    ([is, idle], [was]) => {
       clearTimeout(asking);
-      if (is === 'unreachable') askNext();
-      else if (is === 'old' || was === 'unreachable') void refresh();
+      if (!idle && (is === 'unreachable' || is === 'old')) askNext(is);
+      if (is !== 'unreachable' && was === 'unreachable')
+        void client.refetchQueries({ type: 'active', stale: true }, calm);
     },
     { immediate: true },
   );

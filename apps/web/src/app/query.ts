@@ -10,6 +10,7 @@ import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
+import { NoAnswerError } from '@/shared/api/client';
 import { connectionOf } from '@/shared/api/connection';
 import { financialStorage } from '@/shared/api/financial-storage';
 import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
@@ -59,7 +60,13 @@ if (navigator.onLine === false) onlineManager.setOnline(false);
  * (`refuseUnknownWrite`); `parked-writes.json` is what keeps that from shipping.
  */
 export const defaultQueryOptions: DefaultOptions = {
-  queries: { staleTime: 60_000, gcTime: PERSIST_MAX_AGE, networkMode: 'offlineFirst', retry: 1 },
+  queries: {
+    staleTime: 60_000,
+    gcTime: PERSIST_MAX_AGE,
+    networkMode: 'offlineFirst',
+    // One that waited its time out has waited enough: the screen says so and offers to try again.
+    retry: (failures, error) => failures < 1 && !(error instanceof NoAnswerError),
+  },
   mutations: {
     networkMode: 'always',
     retry: retryWhileOnline,

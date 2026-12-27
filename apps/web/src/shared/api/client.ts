@@ -86,6 +86,62 @@ function shellOnly(worker: ServiceWorker): Promise<boolean> {
 }
 
 /**
+ * How long a read may go without an answer. Several times what the API takes
+ * to start from cold (seconds: one bundle, one query for the currencies), and
+ * short enough for the person to be told within fifteen seconds, the second
+ * try of `connection-mark.ts` included.
+ */
+export const READ_LIMIT = 12_000;
+/** And at the very most, for a server that has shown itself to be slow. */
+const READ_LIMIT_MAX = 60_000;
+
+/** The server took a read and did not answer it in time. As good as lost: it is asked again. */
+export class NoAnswerError extends TypeError {
+  constructor() {
+    super('The server did not answer in time');
+    this.name = 'NoAnswerError';
+  }
+}
+
+/**
+ * Ends each read in time, and only reads: what became of a write that is given
+ * up nobody knows. A read asked again at the same limit would never hear a
+ * server that is slower than that, so an address that ran out of time gets
+ * twice as long, and then twice what it really takes.
+ */
+function readsInTime() {
+  const limits = new Map<string, number>();
+  return async (path: string, send: (signal: AbortSignal) => Promise<Response>) => {
+    const limit = limits.get(path) ?? READ_LIMIT;
+    const from = Date.now();
+    const given = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        limits.set(path, Math.min(limit * 2, READ_LIMIT_MAX));
+        reject(new NoAnswerError());
+        given.abort();
+      }, limit);
+    });
+    /* An answer is there once all of it is: the body can stop half way too. */
+    const whole = async () => {
+      const res = await send(given.signal);
+      await res.clone().arrayBuffer();
+      return res;
+    };
+    try {
+      const res = await Promise.race([whole(), late]);
+      const enough = Math.min((Date.now() - from) * 2, READ_LIMIT_MAX);
+      if (enough > READ_LIMIT) limits.set(path, enough);
+      else limits.delete(path);
+      return res;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+/**
  * `signedIn` is who the tab follows. A request that names no owner — a read, or
  * a screen's own write — goes as that person, as the tab saw it when the
  * request was made: reading the token can move the tab to whoever the device
@@ -99,28 +155,38 @@ export function createApiClient(
   getToken: GetToken,
   signedIn: () => string | null = () => null,
 ): ApiClient {
+  const inTime = readsInTime();
   return {
-    async fetch(path: string, { owner, ...init }: ApiRequestInit = {}): Promise<Response> {
-      const following = owner === undefined ? signedIn() : null;
+    fetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
       const read = (init.method ?? 'GET').toUpperCase() === 'GET';
-      const controller = read && globalThis.navigator?.serviceWorker?.controller;
-      if (controller && !(await shellOnly(controller))) throw new TypeError('Unsafe API cache');
-      const token = await getToken();
-      if (read && controller !== globalThis.navigator?.serviceWorker?.controller)
-        throw new TypeError('Service worker changed');
-      // The token checked is the token sent: nothing is awaited in between.
-      const refused =
-        owner !== undefined
-          ? owner === null || subjectOf(token) !== owner
-          : following !== null && token !== null && subjectOf(token) !== following;
-      if (refused) throw new OwnerNotSignedInError();
-      const headers = new Headers(init.headers);
-      if (token) headers.set('authorization', `Bearer ${token}`);
-      if (init.body && !headers.has('content-type'))
-        headers.set('content-type', 'application/json');
-      return fetch(`${base}${path}`, { ...init, headers, cache: 'no-store' });
+      return read
+        ? inTime(path, (signal) => send(path, { signal, ...init }, true))
+        : send(path, init, false);
     },
   };
+
+  async function send(
+    path: string,
+    { owner, ...init }: ApiRequestInit,
+    read: boolean,
+  ): Promise<Response> {
+    const following = owner === undefined ? signedIn() : null;
+    const controller = read && globalThis.navigator?.serviceWorker?.controller;
+    if (controller && !(await shellOnly(controller))) throw new TypeError('Unsafe API cache');
+    const token = await getToken();
+    if (read && controller !== globalThis.navigator?.serviceWorker?.controller)
+      throw new TypeError('Service worker changed');
+    // The token checked is the token sent: nothing is awaited in between.
+    const refused =
+      owner !== undefined
+        ? owner === null || subjectOf(token) !== owner
+        : following !== null && token !== null && subjectOf(token) !== following;
+    if (refused) throw new OwnerNotSignedInError();
+    const headers = new Headers(init.headers);
+    if (token) headers.set('authorization', `Bearer ${token}`);
+    if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+    return fetch(`${base}${path}`, { ...init, headers, cache: 'no-store' });
+  }
 }
 
 /**

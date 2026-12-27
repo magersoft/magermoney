@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/vue-query';
-import { PERSIST_MAX_AGE, persistOptions, persister } from '../src/app/query';
+import { defaultQueryOptions, PERSIST_MAX_AGE, persistOptions, persister } from '../src/app/query';
+import { NoAnswerError } from '../src/shared/api/client';
 
 describe('query persistence', () => {
   it('busts the restored cache with the app version', () => {
@@ -22,4 +23,11 @@ describe('query persistence', () => {
     expect(persistOptions(new QueryClient()).maxAge).toBe(Number.POSITIVE_INFINITY);
     expect(PERSIST_MAX_AGE).toBe(7 * 24 * 3_600_000);
   });
+});
+
+it('asks once more after a lost read, but not after one that waited its time out', () => {
+  const again = defaultQueryOptions.queries!.retry as (failures: number, error: Error) => boolean;
+  expect(again(0, new TypeError('Failed to fetch'))).toBe(true);
+  expect(again(1, new TypeError('Failed to fetch'))).toBe(false);
+  expect(again(0, new NoAnswerError())).toBe(false);
 });
