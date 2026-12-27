@@ -259,6 +259,18 @@ describe('a note', () => {
     expect(document.activeElement).toBe(w.get('input').element);
   });
 
+  it('takes the focus back from the question once it is answered', async () => {
+    text.value = '';
+    const w = mount(Note, { attachTo: document.body });
+    await w.get('button').trigger('click');
+    // The question took the focus and is gone with it.
+    (document.activeElement as HTMLElement).blur();
+    hidden.value = false;
+    ask.mock.calls[0]![0]!();
+    await flushPromises();
+    expect(document.activeElement).toBe(w.get('input').element);
+  });
+
   it('looks the same with a note and without one', () => {
     const pages = ['', `owed ${A}`].map((note) => {
       text.value = note;
@@ -309,6 +321,29 @@ describe('a financial action', () => {
     expect(leaks(document, [A])).not.toEqual([]);
     save();
     expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it('hands the focus from a quick amount to the amount when both are hidden', async () => {
+    hidden.value = false;
+    mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount: A,
+        amountLabel: 'Sum',
+        code: 'USD',
+        quickAmounts: [B],
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+      },
+    });
+    await flushPromises();
+    document.querySelector<HTMLElement>('[data-slot="quick-amount"]')!.focus();
+    hidden.value = true;
+    await flushPromises();
+    const amount = document.querySelector('[data-slot="quick-action-amount"]')!;
+    expect(amount.contains(document.activeElement)).toBe(true);
   });
 
   // Off because the amount is missing, zero or badly written: that says something about it.

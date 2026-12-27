@@ -29,7 +29,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { ref, type HTMLAttributes } from 'vue';
+import { nextTick, ref, watch, type HTMLAttributes } from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
@@ -102,6 +102,16 @@ const emit = defineEmits<{
  */
 defineOptions({ inheritAttrs: false });
 const amountInvalid = ref(false);
+
+/* The quick amounts go when amounts are hidden; a finger or a Tab left on one of them goes to the amount beside it. */
+watch(amountsHidden, (hidden) => {
+  const at = document.activeElement;
+  if (!hidden || !at?.closest('[data-slot="quick-amount-grid"]')) return;
+  const amount = at
+    .closest('[data-slot="quick-action-sheet"]')
+    ?.querySelector('[data-slot="quick-action-amount"]');
+  void nextTick(() => amount?.querySelector<HTMLElement>('input, button')?.focus());
+});
 
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
 const swipe = useSwipeDismiss(() => emit('update:open', false));
