@@ -69,6 +69,8 @@ app.use(VueQueryPlugin, { queryClient, clientPersister });
 const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored).catch(
   (error: unknown) => {
     if (!(error instanceof CacheUnavailable)) throw error;
+    // A partial hydrate may already have claimed writes. Let peers recover them.
+    thisTab?.close();
     root = StorageError;
   },
 );

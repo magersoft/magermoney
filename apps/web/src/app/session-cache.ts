@@ -29,10 +29,12 @@ export function bindCacheToSession(
   userId: () => string | null,
   restored: Promise<void>,
 ): Promise<void> {
-  const cache = qc.getMutationCache();
-  if (cache instanceof SessionMutationCache) cache.holdWhileSignedOut(() => userId() !== null);
-
   let isRestored = false;
+  const cache = qc.getMutationCache();
+  // Without Web Locks a reconnect can resume even a partially hydrated queue.
+  if (cache instanceof SessionMutationCache)
+    cache.holdWhileSignedOut(() => isRestored && userId() !== null);
+
   const signedIn = async (id: string | null): Promise<void> => {
     if (!isRestored || id === null) return;
     // The claim is synchronous; what lies outside the query cache is gone
