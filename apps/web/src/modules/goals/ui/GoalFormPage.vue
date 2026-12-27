@@ -8,12 +8,13 @@
  * 0003). A new goal takes its accounts with it in one request. Of a goal that
  * exists they are changed on its own screen, where each of them is seen.
  */
-import { computed, shallowRef, useTemplateRef } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { FieldPair, InputRow, MoneyRow, useToast, type AmountLocale } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useAccounts } from '@/modules/accounts';
 import { useNewRecordCurrency } from '@/modules/rates';
+import type { AccountDto } from '@magermoney/contracts';
 import { Decimal, isMarkEmoji, type MarkColor } from '@magermoney/domain';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
@@ -82,6 +83,7 @@ const { errors, check } = useFormCheck({
   /* Only before the currency list has arrived: there is nothing to send yet. */
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
   date: () => (invalid.targetDate ? t('form.dateUnfinished') : undefined),
+  accounts: () => deleted.value,
 });
 
 /** Why the server refused the last save. */
@@ -89,11 +91,30 @@ const failure = shallowRef<unknown>();
 const page = useTemplateRef('page');
 
 const { accounts, isLoaded: accountsLoaded } = useAccounts();
-/** One deleted meanwhile is nothing to link, and nothing to ask the person about. */
-const chosen = computed(() =>
+/** Every account as it was last seen: one deleted while the form is open still has to be named. */
+const seen = shallowRef<ReadonlyMap<string, AccountDto>>(new Map());
+watch(
+  accounts,
+  (now) => (seen.value = new Map([...seen.value, ...now.map((a) => [a.id, a] as const)])),
+  { immediate: true, flush: 'sync' },
+);
+/**
+ * The chosen accounts that are there no more. A goal is not made without them
+ * on the quiet: the person takes them off, or chooses others.
+ */
+const gone = computed(() =>
   accountsLoaded.value
-    ? form.accountIds.filter((id) => accounts.value.some((a) => a.id === id))
-    : form.accountIds,
+    ? form.accountIds.flatMap((id) =>
+        accounts.value.some((a) => a.id === id) ? [] : (seen.value.get(id) ?? []),
+      )
+    : [],
+);
+const named = (list: readonly AccountDto[]) =>
+  list.map((a) => (locale.value === 'ru' ? `«${a.name}»` : `“${a.name}”`)).join(', ');
+const deleted = computed(() =>
+  gone.value.length > 0
+    ? t('goals.form.accountsDeleted', { names: named(gone.value) }, gone.value.length)
+    : undefined,
 );
 /**
  * Which of the chosen accounts the server would not take, once it has said so.
@@ -103,11 +124,11 @@ const chosen = computed(() =>
 const notFree = computed(() => {
   const e = failure.value;
   if (!(e instanceof ApiError && /^account_(already_linked|archived)$/.test(e.code))) return;
-  const names = accounts.value
-    .filter((a) => chosen.value.includes(a.id) && (a.goalId !== null || a.archivedAt !== null))
-    .map((a) => (locale.value === 'ru' ? `«${a.name}»` : `“${a.name}”`));
-  return names.length > 0
-    ? t('goals.form.accountsNotFree', { names: names.join(', ') }, names.length)
+  const taken = accounts.value.filter(
+    (a) => form.accountIds.includes(a.id) && (a.goalId !== null || a.archivedAt !== null),
+  );
+  return taken.length > 0
+    ? t('goals.form.accountsNotFree', { names: named(taken) }, taken.length)
     : undefined;
 });
 async function submit() {
@@ -125,13 +146,15 @@ async function submit() {
     const id = editingId.value;
     const saved = id
       ? await draft.sendTouched(input, (touched) => update(id, touched))
-      : await draft.send(() => create({ ...input, accountIds: chosen.value }));
+      : await draft.send(() => create({ ...input, accountIds: [...form.accountIds] }));
     /* Nothing touched, nothing written: nothing to say. */
     if (saved) toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
     await draft.leave({ name: 'goal', params: { id: saved?.id ?? id } });
   } catch (e) {
-    failure.value = e;
-    if (notFree.value) await page.value?.toInvalid();
+    /* The field names the account that is not there; «try again» beside it would be no help. */
+    const said = e instanceof ApiError && e.status === 404 && deleted.value !== undefined;
+    failure.value = said ? undefined : e;
+    if (said || notFree.value) await page.value?.toInvalid();
   }
 }
 </script>
@@ -202,7 +225,8 @@ async function submit() {
       <FundingField
         v-if="!editingId"
         v-model="form.accountIds"
-        :error="notFree"
+        :gone="gone"
+        :error="deleted ?? notFree"
         data-testid="goal-accounts"
       />
     </FormSection>

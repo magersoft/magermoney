@@ -233,6 +233,80 @@ describe('a save that does not go through', () => {
     expect(router.currentRoute.value.path).toBe(`/goals/${GOAL}`);
   });
 
+  const missing = () => json({ code: 'NOT_FOUND', message: 'account not found' }, 404);
+  const deleted = 'Счёт «Вклад» удалён. Уберите его или выберите другой';
+
+  it('names the account that was deleted meanwhile, and makes no goal without it', async () => {
+    const router = await open();
+    await fill();
+    await pick(A, B);
+    answers = [
+      () => {
+        accounts = accounts.filter((a) => a.id !== B);
+        return missing();
+      },
+    ];
+    await submit();
+    expect(get('goal-accounts').text()).toContain('Копилка, Вклад');
+    expect(get('goal-accounts').text()).toContain(deleted);
+    expect(get('goal-form').text()).not.toContain('Цель не сохранилась');
+    expect(document.activeElement).toBe(get('goal-accounts').get('button').element);
+
+    // Pressed again, nothing goes out: which accounts it is saved on is the person's to say.
+    await submit();
+    expect(sent).toHaveLength(1);
+    expect(goals).toHaveLength(1);
+    expect(document.activeElement).toBe(get('goal-accounts').get('button').element);
+
+    await get('goal-accounts').get('button').trigger('click');
+    await settle();
+    const row = get('goal-accounts-sheet')
+      .findAll('li')
+      .find((li) => li.text().includes('Вклад'))!;
+    expect(row.text()).toContain('Счёт удалён');
+    expect(row.text()).not.toContain('300');
+    await get(`goal-account-${B}`).setValue(false);
+    await get('goal-accounts-done').trigger('click');
+    await settle();
+    expect(get('goal-accounts').text()).toContain('Копилка');
+    expect(get('goal-accounts').text()).not.toContain('Вклад');
+    await submit();
+    expect(sent[1]!.body).toMatchObject({ accountIds: [A] });
+    expect(router.currentRoute.value.path).toBe(`/goals/${GOAL}`);
+  });
+
+  it('says it before the save too, once the list has come without the account', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mounted = (await mountAt(GoalFormPage, '/goals/new', api(), {}, true, client)).wrapper;
+    await settle();
+    await fill();
+    await pick(B);
+    accounts = accounts.filter((a) => a.id !== B);
+    await client.invalidateQueries();
+    await settle();
+    expect(get('goal-accounts').text()).toContain(deleted);
+    await submit();
+    expect(sent).toEqual([]);
+  });
+
+  it('asks for the same accounts again when the list did not come after the refusal', async () => {
+    await open();
+    await fill();
+    await pick(B);
+    answers = [
+      () => {
+        stuck = true;
+        return missing();
+      },
+      missing,
+    ];
+    await submit();
+    expect(get('goal-form').text()).toContain('Цель не сохранилась');
+    await submit();
+    expect(sent.map((s) => s.body.accountIds)).toEqual([[B], [B]]);
+    expect(goals).toHaveLength(1);
+  });
+
   it('goes out again under the same key when only the answer was lost', async () => {
     const router = await open();
     await fill();

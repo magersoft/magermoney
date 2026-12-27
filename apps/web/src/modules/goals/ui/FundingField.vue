@@ -36,7 +36,11 @@ import { useGoals } from '../application/use-goals';
 
 /* Two roots, the field and its sheet: what the form puts on this belongs to the field. */
 defineOptions({ inheritAttrs: false });
-defineProps<{ error?: string | undefined }>();
+const { gone = [], error = undefined } = defineProps<{
+  /** Chosen, and deleted since: named until the person takes them off. */
+  gone?: readonly AccountDto[];
+  error?: string | undefined;
+}>();
 /** The ids, in the order they were chosen. */
 const model = defineModel<string[]>({ required: true });
 
@@ -49,21 +53,24 @@ const { goals } = useGoals();
 const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 const open = ref(false);
 
+const known = computed(() => [...accounts.value, ...gone]);
 const names = computed(() =>
-  model.value.flatMap((id) => accounts.value.find((a) => a.id === id)?.name ?? []).join(', '),
+  model.value.flatMap((id) => known.value.find((a) => a.id === id)?.name ?? []).join(', '),
 );
 const said = computed(() => names.value || t('goals.form.accountsNone'));
 
 const isChosen = (a: AccountDto) => model.value.includes(a.id);
+const isGone = (a: AccountDto) => gone.includes(a);
 /** Not to be chosen. What was chosen while it was free can always be taken back. */
 const isLocked = (a: AccountDto) => a.goalId !== null && !isChosen(a);
 const rows = computed(() => {
-  const all = accounts.value.filter((a) => a.archivedAt === null || isChosen(a));
+  const all = known.value.filter((a) => a.archivedAt === null || isChosen(a));
   return [...all.filter((a) => !isLocked(a)), ...all.filter(isLocked)];
 });
 const noneFree = computed(() => rows.value.length > 0 && rows.value.every(isLocked));
 /** What the account is not free for, where there is something to say. */
 function why(a: AccountDto): string | null {
+  if (isGone(a)) return t('goals.form.accountDeleted');
   if (a.goalId !== null)
     return t('goals.takenBy', { name: goals.value.find((g) => g.id === a.goalId)?.name ?? '' });
   return a.archivedAt === null ? null : t('goals.inArchive');
@@ -156,7 +163,8 @@ function toggle(a: AccountDto) {
                 <span class="text-sm font-medium wrap-anywhere">{{ a.name }}</span>
                 <span class="text-muted-foreground flex flex-wrap items-baseline gap-x-2 text-xs">
                   <span class="wrap-anywhere">{{ a.bank }}</span>
-                  <span v-if="a.balance === null && !amountsHidden()">{{
+                  <template v-if="isGone(a)" />
+                  <span v-else-if="a.balance === null && !amountsHidden()">{{
                     t('goals.relief.noBalance')
                   }}</span>
                   <AmountLockup

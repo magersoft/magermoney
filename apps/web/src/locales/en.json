@@ -492,7 +492,9 @@
       "accountsHint": "What they hold counts as saved right away.",
       "accountsTitle": "Accounts you save on",
       "accountsDone": "Done",
-      "accountsNotFree": "{names} is no longer free. Take it off or choose another. | {names} are no longer free. Take them off or choose others."
+      "accountsNotFree": "{names} is no longer free. Take it off or choose another. | {names} are no longer free. Take them off or choose others.",
+      "accountsDeleted": "{names} was deleted. Take it off or choose another. | {names} were deleted. Take them off or choose others.",
+      "accountDeleted": "Deleted"
     },
     "noAccountsAtAll": "No accounts yet. Add one first.",
     "delete": "Delete goal",
