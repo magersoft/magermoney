@@ -787,6 +787,7 @@
       "noMonth": "Not set",
       "category": "Category",
       "categoryHint": "Pick one or type a new one",
+      "categoryKept": "Stays the same",
       "essential": "Essential",
       "activeFrom": "Start date",
       "activeTo": "End date",
