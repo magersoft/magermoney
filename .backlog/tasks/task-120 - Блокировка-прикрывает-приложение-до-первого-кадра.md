@@ -1,10 +1,11 @@
 ---
 id: TASK-120
 title: Блокировка прикрывает приложение до первого кадра
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-27T12:29:58Z'
-updated_date: '2026-12-27T14:27:12Z'
+updated_date: '2026-12-27T16:47:44Z'
 labels:
   - phase-6
   - after-design
