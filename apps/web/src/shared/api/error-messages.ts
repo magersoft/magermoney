@@ -45,6 +45,8 @@ const KEY_BY_CODE: Record<string, string> = {
   month_already_closed: 'errors.monthAlreadyClosed',
   no_accounts: 'errors.noAccounts',
   full_card_number: 'errors.fullCardNumber',
+  CURRENCY_IN_USE: 'errors.currencyInUse',
+  LAST_CURRENCY: 'errors.lastCurrency',
   snapshot_not_retakeable: 'errors.snapshotNotRetakeable',
 };
 

@@ -14,6 +14,7 @@
  * loading, its own empty screen and its own failure.
  */
 import { computed } from 'vue';
+import { CalendarCheckIcon, PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Motion } from 'motion-v';
@@ -74,12 +75,14 @@ usePageAction(() => {
       label: t('close.title', {
         month: formatMonthName(firstDayOf(month), locale.value as DateLocale),
       }),
+      icon: CalendarCheckIcon,
       onSelect: () => void router.push({ name: 'close-month' }),
       testid: 'results-close',
     };
   }
   return {
     label: t('action.add'),
+    icon: PlusIcon,
     ariaLabel: t(`savings.add.${open}`),
     onSelect: () => void router.push({ name: ADD_ROUTE[open] }),
     testid: 'savings-add',

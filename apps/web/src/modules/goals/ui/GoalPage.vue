@@ -10,6 +10,7 @@
  * the free ones and the ones already here.
  */
 import { computed, ref } from 'vue';
+import { PencilIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { ratesKey } from '@/modules/rates';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -83,6 +84,7 @@ const missing = computed(() => state.value === 'ready' && !goal.value);
 usePageTitle(() => goal.value?.name ?? t('goals.title'));
 usePageAction(() => ({
   label: t('goals.edit'),
+  icon: PencilIcon,
   ariaLabel: t('goals.editNamed', { name: goal.value?.name ?? '' }),
   onSelect: () => void router.push({ name: 'goal-edit', params: { id: id.value } }),
   disabled: !goal.value,
