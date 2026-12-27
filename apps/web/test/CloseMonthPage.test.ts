@@ -10,7 +10,7 @@ import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
-import { json, mountAt } from './fixtures/income-mount.js';
+import { cur, json, mountAt } from './fixtures/income-mount.js';
 import {
   ACC_EUR,
   ACC_OLD,
@@ -91,6 +91,19 @@ describe('CloseMonthPage — the balances', () => {
     // Not touched since October was closed on 11 November: said in words, not only in colour.
     expect(rows[0]!.text()).toContain('до прошлого закрытия');
     expect(rows[1]!.text()).not.toContain('до прошлого закрытия');
+    wrapper.unmount();
+  });
+
+  it('shows the full wallet fraction when checking balances', async () => {
+    const wallet = { ...accountsNow[0], currency: 'BTC', balance: '0.18450001' };
+    const { wrapper } = await open('/close', { ...november, accounts: [wallet] }, (path) =>
+      path === '/me/currencies'
+        ? json([cur('USD'), { ...cur('BTC'), kind: 'crypto', scale: 8, rateSource: 'coingecko' }])
+        : undefined,
+    );
+    const row = wrapper.get(`[data-testid="close-account-${ACC_USD}"]`);
+    expect(row.get('[data-slot="amount-fraction"]').text()).toBe(',18450001');
+    expect(row.get('.sr-only').text()).toContain('0,18450001');
     wrapper.unmount();
   });
 

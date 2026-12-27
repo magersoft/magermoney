@@ -59,19 +59,14 @@ const rowList = computed(() =>
     .filter((c) => c.code !== current.value)
     .map((c) => {
       const one = table.value?.convert(Money.of('1', toCurrency(c)), current.value);
-      const target = currencies.value.find((x) => x.code === current.value);
+      const quote = one?.isOk() ? one.value : null;
+      const price = quote?.amount.toSignificantDigits(6);
       const text =
-        one?.isOk() && target
-          ? formatMoney(
-              one.value.amount.toSignificantDigits(6).toFixed(),
-              current.value,
-              uiLocale.value,
-              {
-                kind: target.kind,
-                scale: Math.max(target.scale, 4),
-                symbol: target.symbol,
-              },
-            )
+        quote && price
+          ? formatMoney(price.toFixed(), current.value, uiLocale.value, {
+              ...quote.currency,
+              scale: price.decimalPlaces(),
+            })
           : t('rates.noRate');
       return { code: c.code, kind: c.kind, text, manual: manualBases.value.has(c.code) };
     }),
@@ -122,7 +117,7 @@ async function removeManual(code: string) {
           <button
             type="button"
             class="min-h-9 font-mono text-sm tabular-nums pointer-coarse:min-h-11"
-            :aria-label="t('rates.one', { code: r.code })"
+            :aria-label="`${t('rates.one', { code: r.code })} = ${r.text}`"
             @click="edit(r.code)"
           >
             {{ r.text }}

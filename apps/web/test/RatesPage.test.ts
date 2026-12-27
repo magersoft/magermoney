@@ -38,6 +38,7 @@ const currency = (code: string): CurrencyDto => ({
 });
 
 const rates: RateDto[] = [
+  { base: 'KZT', quote: 'USD', value: '0.000000012345678', date: '2026-09-11', source: 'api' },
   { base: 'EUR', quote: 'USD', value: '1.16', date: '2026-09-11', source: 'manual' },
 ];
 
@@ -52,7 +53,10 @@ function mountRatesPage(
       : { queries: { retry: false }, mutations: { retry: false } },
   });
   queryClient.setQueryData(['me'], profile);
-  queryClient.setQueryData(['currencies', 'connected'], [currency('USD'), currency('EUR')]);
+  queryClient.setQueryData(
+    ['currencies', 'connected'],
+    [currency('USD'), currency('EUR'), currency('KZT')],
+  );
   queryClient.setQueryData(['rates', null], rates);
 
   return mount(RatesPage, {
@@ -78,11 +82,14 @@ describe('RatesPage', () => {
     const w = mountRatesPage(fetch);
     await flushPromises();
 
+    const tiny = w.get('[data-testid="rate-row-KZT"] button');
+    expect(tiny.text()).toBe('$0.0000000123457');
+    expect(tiny.attributes('aria-label')).toBe('1 KZT = $0.0000000123457');
     const row = w.get('[data-testid="rate-row-EUR"]');
     expect(row.text()).toContain('manual');
 
     // The rate itself is a button too: without a label it is read out as just a number.
-    expect(row.get('button[aria-label="1 EUR"]').text()).toBe('$1.16');
+    expect(row.get('button[aria-label="1 EUR = $1.16"]').text()).toBe('$1.16');
 
     await row.get('button[aria-label="Remove manual rate"]').trigger('click');
     await flushPromises();
@@ -199,7 +206,9 @@ describe('RatesPage', () => {
       await flushPromises();
       onlineManager.setOnline(false);
 
-      await w.get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR"]').trigger('click');
+      await w
+        .get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR = $1.16"]')
+        .trigger('click');
       await flushPromises();
       const body = new DOMWrapper(document.body);
       const field = body.find('input[data-testid="manual-value"]').exists()

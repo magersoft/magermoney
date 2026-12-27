@@ -13,6 +13,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatRate } from '@/shared/money/format';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
 import { Money, deriveTransfer } from '@magermoney/domain';
 import {
@@ -176,7 +177,7 @@ const realised = computed(() => {
     amountSent: Money.of(sent.value, f.value),
     amountReceived: Money.of(received.value, tc.value),
   }).match(
-    (d) => d.realisedRate?.toFixed() ?? null,
+    (d) => (d.realisedRate ? formatRate(d.realisedRate, uiLocale.value, true) : null),
     () => null,
   );
 });

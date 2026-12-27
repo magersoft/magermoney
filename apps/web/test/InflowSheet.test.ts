@@ -94,7 +94,7 @@ describe('InflowSheet', () => {
     // 116 USD at 1 EUR = 1.16 USD
     expect(body().get('[data-testid="inflow-hint"]').text()).toContain('100');
     await body().get('[data-testid="inflow-credited"]').setValue('98');
-    expect(body().get('[data-testid="inflow-rate"]').text()).toContain('0.8448275862');
+    expect(body().get('[data-testid="inflow-rate"]').text()).toContain('1 USD = 0,8448 EUR');
 
     await confirm().trigger('click');
     await flushPromises();

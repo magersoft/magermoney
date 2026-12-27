@@ -15,6 +15,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useCurrencies } from '@/modules/currencies';
 import { ChevronRightIcon } from '@lucide/vue';
 import type { AccountDto } from '@magermoney/contracts';
 import { daysBetween, type IsoDate } from '@magermoney/domain';
@@ -31,6 +32,8 @@ const props = defineProps<{
 }>();
 
 const { t, locale } = useI18n();
+const currencies = useCurrencies();
+const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale;
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 /** The day a balance was written down; the instant is UTC, as `todayIso` is. */
@@ -102,6 +105,7 @@ function record(id: string) {
           <AmountLockup
             :amount="row.account.balance ?? '0'"
             :code="row.account.currency"
+            :scale="scaleOf(row.account.currency)"
             :locale="amountLocale"
             class="shrink-0 text-sm text-ink"
           />

@@ -128,7 +128,12 @@ describe('TransferSheet', () => {
     expect(body.find('[data-testid="transfer-received"]').exists()).toBe(true);
     await body.get('[data-slot="quick-action-amount"] input').setValue('100');
     expect(body.get('[data-testid="transfer-hint"]').text()).toContain('86');
+    await body.get('[data-slot="quick-action-amount"] input').setValue('3');
+    await body.get('[data-testid="transfer-received"]').setValue('2');
+    expect(body.text()).toContain('1 USD = 0,6667 EUR');
+    await body.get('[data-slot="quick-action-amount"] input').setValue('100');
     await body.get('[data-testid="transfer-received"]').setValue('86');
+    expect(body.text()).toContain('1 USD = 0,8600 EUR');
     await body.get('[data-slot="quick-action-confirm"]').trigger('click');
     await flushPromises();
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');

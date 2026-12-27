@@ -11,6 +11,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatRate } from '@/shared/money/format';
 import { Motion } from 'motion-v';
 import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
@@ -216,7 +217,7 @@ const realised = computed(() => {
     accountCurrency,
     creditedAmount: Money.of(credited.value, accountCurrency),
   }).match(
-    (d) => d.realisedRate?.toFixed() ?? null,
+    (d) => (d.realisedRate ? formatRate(d.realisedRate, uiLocale.value, true) : null),
     () => null,
   );
 });
