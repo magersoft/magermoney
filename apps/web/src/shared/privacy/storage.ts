@@ -39,6 +39,7 @@ export function recordOf(owner: string, raw: unknown): PrivacyRecord {
     row.owner !== owner ||
     typeof row.hidden !== 'boolean' ||
     !counter(row.hideGeneration) ||
+    (row.hidden && row.hideGeneration === 0) ||
     !counter(row.revision) ||
     (row.binding !== null &&
       (typeof row.binding !== 'object' || Array.isArray(row.binding) || !row.revision))

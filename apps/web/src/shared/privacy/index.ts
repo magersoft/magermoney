@@ -9,7 +9,7 @@ export interface PrivacySession {
 }
 export type PrivacySignal =
   | { owner: string; kind: 'hide'; generation?: number }
-  | { owner: string; kind: 'lock'; revision: number };
+  | { owner: string; kind: 'lock'; revision?: number };
 
 const IDLE = 300_000;
 const AWAY = 60_000;
@@ -96,6 +96,9 @@ export function createPrivacy(
   function receive(signal: PrivacySignal) {
     if (signal.owner !== session?.owner) return;
     if (signal.kind === 'lock') {
+      // A failed manual lock still asks live peers to close. There is
+      // no committed revision to re-read or deduplicate in that case.
+      if (signal.revision === undefined) return revoke();
       if (row.value && signal.revision <= row.value.revision) return;
       revoke();
       void restore('resume');
@@ -118,9 +121,14 @@ export function createPrivacy(
     const expected = session;
     checking.value = true;
     if (!expected) return;
+    // A blocked provider or IndexedDB open must eventually offer retry.
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('Privacy read timed out')), 4000);
+    });
     try {
       if (reason !== 'session') {
-        const actual = await readSession(() => current === check);
+        const actual = await Promise.race([readSession(() => current === check), stalled]);
         if (current !== check) return;
         if (actual?.owner !== expected.owner) return unavailable();
         // Without a provider id only a fresh check in this tab can open
@@ -133,7 +141,10 @@ export function createPrivacy(
           session = actual;
         }
       }
-      const next = recordOf(expected.owner, await storage.get(expected.owner));
+      const next = recordOf(
+        expected.owner,
+        await Promise.race([storage.get(expected.owner), stalled]),
+      );
       if (current !== check) return;
       if (row.value && next.revision !== row.value.revision) revoke();
       if (row.value && next.hideGeneration !== row.value.hideGeneration) hide();
@@ -143,7 +154,12 @@ export function createPrivacy(
       checking.value = false;
       failed.value = false;
     } catch {
-      if (current === check) unavailable();
+      if (current === check) {
+        check++; // A late provider read must not follow its old session.
+        unavailable();
+      }
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
@@ -204,6 +220,7 @@ export function createPrivacy(
       await bindingChanged(expected.owner, revision);
       return true;
     } catch {
+      send({ owner: expected.owner, kind: 'lock' });
       if (expected === session) failed.value = true;
       return false;
     }

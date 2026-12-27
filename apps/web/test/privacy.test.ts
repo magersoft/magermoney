@@ -170,6 +170,20 @@ describe('a tab’s grant', () => {
     expect(a.covered.value).toBe(false);
   });
 
+  it('times out a stuck provider read before it can change a retried session', async () => {
+    const { a } = await lockedDevice();
+    const previous = Promise.withResolvers<PrivacySession>();
+    a.read.mockReturnValueOnce(previous.promise);
+    const waking = a.resume();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(a.failed.value).toBe(true);
+    await a.resume();
+    expect(await a.unlock(valid)).toBe(true);
+    previous.resolve(bob);
+    await waking;
+    expect(a.covered.value).toBe(false);
+  });
+
   it('revokes both live grants and reports a failed manual lock without inventing a revision', async () => {
     const { a, rows, tab, storage } = await lockedDevice();
     const peer = tab();
@@ -317,9 +331,13 @@ describe('owner and device failures', () => {
   it('discards late reads and verifications across switches, including a return to the same owner', async () => {
     const { a, storage } = await lockedDevice();
     const old = Promise.withResolvers<unknown>();
-    vi.mocked(storage.get).mockImplementationOnce(() => old.promise);
+    const reading = Promise.withResolvers<void>();
+    vi.mocked(storage.get).mockImplementationOnce(() => {
+      reading.resolve();
+      return old.promise;
+    });
     const restoring = a.resume();
-    await Promise.resolve();
+    await reading.promise;
     await a.setSession(bob);
     expect(a.covered.value).toBe(false);
     old.resolve(enrolled);
