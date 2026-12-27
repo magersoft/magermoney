@@ -17,15 +17,15 @@ import { useCurrencyOptions } from '../application/use-currency-options';
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'row' | 'compact';
+    variant?: 'row' | 'pair' | 'compact';
     /** Overrides the label when the screen calls this something else. */
     label?: string;
     /** Codes to offer first: usually the currencies already on screen. */
     frequent?: readonly string[];
     /** Narrows the list — the rates screen has no use for the dollar it quotes against. */
     filter?: (currency: CurrencyDto) => boolean;
-    error?: string;
-    hint?: string;
+    error?: string | undefined;
+    hint?: string | undefined;
     disabled?: boolean;
   }>(),
   {
@@ -40,6 +40,8 @@ const props = withDefaults(
 );
 
 const model = defineModel<string>({ required: true });
+/** Taken from the list by a person, even if it was the chosen one already. */
+const emit = defineEmits<{ pick: [code: string] }>();
 
 const { t } = useI18n();
 const connected = useCurrencies();
@@ -65,5 +67,6 @@ const options = useCurrencyOptions(shown);
     :error="props.error"
     :hint="props.hint"
     :disabled="props.disabled"
+    @pick="emit('pick', $event)"
   />
 </template>

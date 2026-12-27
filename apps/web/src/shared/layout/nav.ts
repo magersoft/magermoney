@@ -103,12 +103,24 @@ export const backShown = (path: string): 'always' | 'phone' | 'never' => {
 };
 
 /**
+ * A section of several segments opens on its first; a record of another one
+ * goes back to the list it is in.
+ */
+const SEGMENTS: readonly (readonly [owns: string, to: string])[] = [
+  ['/plan/expenses/', '/plan?tab=expenses'],
+  ['/plan/budgets/', '/plan?tab=budgets'],
+  ['/assets/', '/goals?tab=assets'],
+];
+
+/**
  * Where "back" goes when there is no history to step through: a screen opened
  * from a link, a notification or a reloaded tab still owes the person a way
  * out, and the section that owns the path is the one they would have come
  * from. A section itself is left for home.
  */
 export const backTarget = (path: string): string => {
+  const segment = SEGMENTS.find(([owns]) => path.startsWith(owns))?.[1];
+  if (segment !== undefined) return segment;
   const owner = NAV.find((item) => item.owns.some((p) => path === p || path.startsWith(`${p}/`)));
   return owner === undefined || owner.to === path ? '/' : owner.to;
 };

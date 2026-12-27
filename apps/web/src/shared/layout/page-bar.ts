@@ -1,6 +1,7 @@
 /**
  * What the open screen puts in the top bar: its title, and the one action in
- * the right-hand corner.
+ * the right-hand corner. A screen of one record gives its name with
+ * `useRecordTitle`, every other screen its title with `usePageTitle`.
  *
  * The bar owns the places, the screen owns the meaning. The shell has no way
  * of knowing that this screen is called "Exchange rates" and that one saves an
@@ -56,6 +57,8 @@ export type PageAction = {
 
 export type PageBar = {
   readonly title: ShallowRef<string | null>;
+  /** The record's whole name, for the tab, whatever word the bar has for it. */
+  readonly name: ShallowRef<string | null>;
   readonly action: ShallowRef<PageAction | null>;
 };
 
@@ -74,7 +77,11 @@ const KEY: InjectionKey<PageBar> = Symbol('mm:page-bar');
 export function providePageBar(): PageBar {
   const open = inject(KEY, null);
   if (open) return open;
-  const bar: PageBar = { title: shallowRef(null), action: shallowRef(null) };
+  const bar: PageBar = {
+    title: shallowRef(null),
+    name: shallowRef(null),
+    action: shallowRef(null),
+  };
   provide(KEY, bar);
   return bar;
 }
@@ -115,6 +122,37 @@ function claim<T>(
 /** The screen's name, shown in the bar on a phone and in the tab's title everywhere. */
 export function usePageTitle(source: MaybeRefOrGetter<string | null>): void {
   claim((bar) => bar.title, source);
+}
+
+/**
+ * As many letters as the bar of a narrow phone holds in the height it has
+ * anyway: two lines beside the buttons, or the one line under them where the
+ * text is large (296px at 320px and twice the text; thirteen letters take 263).
+ */
+const BAR_LETTERS = 13;
+export const fitsBar = (name: string): boolean => name.length <= BAR_LETTERS;
+
+/**
+ * The title of a screen about one record, whose name is somebody's own text and
+ * arrives with the data. Until then the bar holds the word for such a record
+ * («Счёт»), and it keeps that word when the name is too long for it. So the bar
+ * is as high before the name as after it and nothing under it moves. A long
+ * name is the screen's to write, whole: its heading is
+ * `fitsBar(name) && 'sr-only md:not-sr-only'`. Both are `null` while the record
+ * stands beside the list that names the screen.
+ */
+export function useRecordTitle(
+  name: MaybeRefOrGetter<string | null | undefined>,
+  kind: MaybeRefOrGetter<string | null>,
+): void {
+  usePageTitle(() => {
+    const known = toValue(name);
+    return known && fitsBar(known) ? known : toValue(kind);
+  });
+  claim(
+    (bar) => bar.name,
+    () => toValue(name) ?? null,
+  );
 }
 
 /** The screen's one action, shown in the bar's right-hand corner. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CurrencyDto } from '@magermoney/contracts';
+import type { CurrencyDto, CurrencyUsage } from '@magermoney/contracts';
 import { connectCurrency } from '../src/modules/currencies/application/connect.js';
 import { disconnectCurrency } from '../src/modules/currencies/application/disconnect.js';
 import { listConnected } from '../src/modules/currencies/application/list-connected.js';
@@ -10,6 +10,17 @@ import { memoryUnitOfWork } from '../src/shared/db/unit-of-work.js';
 import { memoryRepos } from './helpers/deps.js';
 
 const USER = 'u1';
+
+const nothing: CurrencyUsage = {
+  accounts: 0,
+  archivedAccounts: 0,
+  incomeSources: 0,
+  inflows: 0,
+  expenses: 0,
+  budgets: 0,
+  goals: 0,
+  assets: 0,
+};
 
 const catalogue: CurrencyDto[] = [
   {
@@ -124,20 +135,18 @@ describe('disconnect', () => {
     expect((await listConnected(repo)(USER)).map((c) => c.code)).toEqual(['USD']);
   });
 
-  it('refuses while accounts still hold it, and says where', async () => {
-    const repo = repoWith(['USD', 'COP']);
-    repo.usageByCode['COP'] = {
-      accounts: 2,
-      budgets: 0,
-      expenses: 0,
-      incomeSources: 0,
-      inflows: 0,
-      profile: false,
-    };
-    const err = (await disconnectCurrency(uowFor(repo).uow)(USER, 'COP'))._unsafeUnwrapErr();
-    expect(err.code).toBe('CURRENCY_IN_USE');
-    expect(err.message).toMatch(/account/i);
-  });
+  it.each(Object.keys(nothing) as (keyof CurrencyUsage)[])(
+    'refuses while %s hold it, and hands over where and how many',
+    async (place) => {
+      const repo = repoWith(['USD', 'COP']);
+      const usage = { ...nothing, [place]: 2 };
+      repo.usageByCode['COP'] = usage;
+      const err = (await disconnectCurrency(uowFor(repo).uow)(USER, 'COP'))._unsafeUnwrapErr();
+      expect(err).toMatchObject({ code: 'CURRENCY_IN_USE', details: { usage } });
+      expect(err.message).toMatch(/used by 2 \w+/);
+      expect(repo.codesOf(USER)).toContain('COP');
+    },
+  );
 
   it('takes it out of the display switch rather than refusing over a preference', async () => {
     const repo = repoWith(['USD', 'COP']);

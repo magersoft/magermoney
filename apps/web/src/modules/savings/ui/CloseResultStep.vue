@@ -54,7 +54,6 @@ const { hidden, focus } = useHiddenField(useTemplateRef<HTMLElement>('field'));
       :after-label="t('close.result.now')"
       :unpriced-accounts="unpriced.accounts"
       :unpriced-inflows="unpriced.inflows"
-      :plan-unpriced="unpricedPlan !== null"
     />
 
     <p

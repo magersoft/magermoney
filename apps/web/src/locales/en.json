@@ -24,6 +24,13 @@
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
   },
+  "lock": {
+    "title": "Screen locked",
+    "checking": "Checking…",
+    "cancel": "Cancel the check",
+    "unavailable": "The PIN check did not load. Try again.",
+    "reloadHelps": "The PIN check did not load again. Check your connection and retry. If that doesn’t help, reload the page. Anything you haven’t saved will be lost."
+  },
   "privacyUnavailable": {
     "title": "Couldn’t check the app lock",
     "status": "Your data is hidden. Try again. Clearing app data could erase unsent entries."
@@ -357,6 +364,7 @@
   },
   "goals": {
     "title": "Goals",
+    "detailTitle": "Goal",
     "add": "New goal",
     "achieved": "Reached",
     "remainingLabel": "Still to save",
@@ -405,12 +413,12 @@
       "targetPositive": "The amount has to be above zero",
       "currency": "Currency",
       "by": "Wanted by",
-      "byHint": "Optional.",
       "save": "Save",
-      "saving": "Saving…",
       "saved": "Goal updated",
       "created": "Goal created",
-      "missing": "No such goal."
+      "missing": "No such goal.",
+      "create": "Create goal",
+      "saveFailed": "The goal was not saved. Try again."
     },
     "noAccountsAtAll": "No accounts yet. Add one first.",
     "delete": "Delete goal",
@@ -422,6 +430,7 @@
   },
   "assets": {
     "title": "Assets",
+    "detailTitle": "Asset",
     "add": "New asset",
     "total": "Only what counts in “Total money”",
     "valuedOn": "Valued {date}",
@@ -460,12 +469,12 @@
       "countsHint": "It will count towards your total on the Home screen.",
       "acquired": "When you got it",
       "price": "What it cost",
-      "priceHint": "Optional.",
       "save": "Save",
-      "saving": "Saving…",
       "saved": "Asset updated",
       "created": "Asset created",
-      "missing": "No such asset."
+      "missing": "No such asset.",
+      "create": "Create asset",
+      "saveFailed": "The asset was not saved. Try again."
     },
     "gainedSince": "{amount} above the {price} it cost",
     "lostSince": "{amount} below the {price} it cost",
@@ -519,7 +528,7 @@
     },
     "form": {
       "createTitle": "New source",
-      "editTitle": "Income source",
+      "editTitle": "Edit source",
       "name": "Name",
       "gross": "Monthly amount before tax",
       "currency": "Currency",
@@ -530,13 +539,12 @@
       "payDaysHint": "The amount is split evenly between the days. With no days the source counts as irregular.",
       "primary": "Primary source",
       "primaryHint": "Days to payday are counted from it.",
-      "activeFrom": "Active from",
-      "activeTo": "Until (optional)",
+      "activeFrom": "Start date",
+      "activeTo": "End date",
       "defaultAccount": "Where it usually lands",
       "noAccount": "None",
-      "create": "Create",
+      "create": "Create source",
       "save": "Save",
-      "cancel": "Cancel",
       "nameRequired": "Give it a name",
       "saveFailed": "Couldn't save. Try again."
     }
@@ -581,7 +589,7 @@
     },
     "form": {
       "createTitle": "New expense",
-      "editTitle": "Expense",
+      "editTitle": "Edit expense",
       "name": "Name",
       "amount": "Amount",
       "currency": "Currency",
@@ -592,9 +600,9 @@
       "category": "Category",
       "categoryHint": "Pick one or type a new one",
       "essential": "Essential",
-      "activeFrom": "Active from",
-      "activeTo": "Until (optional)",
-      "create": "Create",
+      "activeFrom": "Start date",
+      "activeTo": "End date",
+      "create": "Create expense",
       "save": "Save",
       "endToday": "End today",
       "delete": "Delete",
@@ -649,10 +657,6 @@
       "ownHint": "A nanny, say",
       "open": "no end date",
       "create": "Create {n} budget | Create {n} budgets",
-      "leaveTitle": "Leave the wizard?",
-      "leaveBody": "The categories and limits you picked will not be kept.",
-      "leave": "Leave",
-      "stay": "Stay",
       "period": {
         "title": "Starting when",
         "body": "The budgets count from this date. An end date is optional."
@@ -689,12 +693,12 @@
     },
     "form": {
       "createTitle": "New budget",
-      "editTitle": "Budget",
+      "editTitle": "Edit budget",
       "name": "Name",
       "limit": "Monthly limit",
       "currency": "Currency",
-      "activeFrom": "Active from",
-      "activeTo": "Until (optional)",
+      "activeFrom": "Start date",
+      "activeTo": "End date",
       "create": "Create",
       "save": "Save",
       "endToday": "End today",
@@ -703,7 +707,9 @@
       "deleteBody": "It leaves the month plan.",
       "cancel": "Cancel",
       "saveFailed": "Could not save",
-      "notFound": "This budget is gone. It was probably deleted."
+      "notFound": "This budget is gone. It was probably deleted.",
+      "nameRequired": "Give the budget a name",
+      "limitRequired": "Enter a limit above zero"
     },
     "inMonth": "Limits for the month"
   },
@@ -874,9 +880,9 @@
       "countryClear": "Clear the country",
       "countryRequired": "Pick where the account is held",
       "currency": "Currency",
-      "currencyLocked": "Currency cannot change once there are balances",
+      "currencyLocked": "The currency is fixed: this account already has balances.",
       "kind": "Type",
-      "spending": "Spending: counted as available until payday",
+      "spending": "Spending account",
       "namePlaceholder": "New account",
       "colorSection": "Colour",
       "color": "Card colour",
@@ -889,9 +895,14 @@
       "cardExpires": "Expires",
       "note": "Note",
       "openingBalance": "Current balance",
+      "openingNegative": "Only a credit card can be below zero",
       "save": "Save",
-      "create": "Create",
+      "create": "Create account",
       "saveFailed": "That did not save. Try again.",
+      "nameRequired": "Give the account a name",
+      "bankRequired": "Enter the bank or provider",
+      "cardLast4Invalid": "Enter exactly four digits",
+      "spendingHint": "Its money counts as available until payday.",
       "cardNumberRefused": "We don't keep full card numbers. The last four digits are enough.",
       "cardFieldRefused": "The server didn't accept this. Correct it and save again."
     },
@@ -1083,7 +1094,18 @@
     "moveDown": "Move down",
     "moved": "{name}: {n} of {total}",
     "actions": "Actions for {name}",
-    "othersHint": "Tick a currency to see amounts in it too."
+    "othersHint": "Tick a currency to see amounts in it too.",
+    "usedIn": {
+      "accounts": "Accounts: {n}",
+      "archivedAccounts": "Archived accounts: {n}",
+      "incomeSources": "Income sources: {n}",
+      "inflows": "Inflows: {n}",
+      "expenses": "Expenses: {n}",
+      "budgets": "Budgets: {n}",
+      "goals": "Goals: {n}",
+      "assets": "Assets: {n}",
+      "ended": "Ended ones count too."
+    }
   },
   "rates": {
     "note": {
@@ -1120,7 +1142,7 @@
     "to": "To",
     "sent": "Sent",
     "received": "Received",
-    "fee": "Fee (optional)",
+    "fee": "Fee",
     "hint": "Today's rate ≈ {amount}",
     "rate": "Actual rate: 1 {from} = {rate} {to}",
     "occurredAt": "When",
@@ -1145,6 +1167,7 @@
     "close": "Close",
     "source": "From",
     "newSource": "New source…",
+    "newSourceOffline": "No connection. A new source can be saved once it is back. An inflow from a source in the list can be saved now.",
     "newName": "Source name",
     "newCurrency": "Source currency",
     "amount": "Amount received",
@@ -1212,7 +1235,7 @@
     "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends.",
     "amountsHidden": "Refused because of the amount. Show amounts to see why.",
     "fullCardNumber": "This holds a full card number, which can't be stored. Leave the last 4 digits.",
-    "currencyInUse": "It can't be taken off: some of your records are in this currency. Look in accounts, income, expenses and budgets, archived ones too.",
+    "currencyInUse": "It can't be taken off: some of your records are in this currency.",
     "lastCurrency": "This is your only currency, so it stays on the list."
   },
   "offline": {
@@ -1552,5 +1575,20 @@
   "relief": {
     "prev": "Previous month",
     "next": "Next month"
+  },
+  "form": {
+    "optional": "optional",
+    "dateRequired": "Pick a date",
+    "currencyRequired": "Pick a currency",
+    "dateUnfinished": "Finish the date: day, month and year",
+    "dateTimeUnfinished": "Finish the date and time",
+    "offline": "No connection. You can save once it is back, and what you typed will stay here.",
+    "gone": "This record has been deleted, so the changes can no longer be saved.",
+    "leaveTitle": "Leave without saving?",
+    "leaveBody": "What you entered will not be saved.",
+    "leaveSendingTitle": "Leave before it is saved?",
+    "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
+    "leave": "Leave",
+    "stay": "Stay"
   }
 }

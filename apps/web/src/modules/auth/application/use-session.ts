@@ -92,13 +92,8 @@ export function useSession(cacheOwner?: () => Promise<string | undefined>): Sess
       }
     },
     signOut: async () => {
-      // The provider ends whatever session the device holds. A tab that missed
-      // a change of person must not end theirs, nor clear their writes.
-      const holder = deviceSession();
-      if (holder && store.identity && holder.user.id !== store.identity.owner) {
-        store.follow(holder.user, holder.sessionId);
-        return false;
-      }
+      // The next person's writes stay too: nothing below runs.
+      if (store.followNextPerson()) return false;
       // Theirs, so not a lapse: nobody is sent to sign-in with an explanation they do not need.
       await store.endedByPerson(async () => {
         const before = store.identity;

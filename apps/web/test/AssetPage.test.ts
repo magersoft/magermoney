@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import ru from '../src/locales/ru.json';
 import AssetPage from '../src/modules/assets/ui/AssetPage.vue';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 
@@ -121,6 +122,27 @@ describe('deleting an asset', () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.fullPath).toBe(`/assets/${ID}`);
     expect(wrapper.find(`[data-testid="asset-row-${ID}"]`).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  /* Named once, in one place: in the bar if it fits there, on the page if it does not. */
+  it.each([
+    ['Everyday', 'Everyday', true],
+    ['Savings for travel and repairs', ru.assets.detailTitle, false],
+  ])('writes «%s» whole, in the bar or on the page', async (name, inBar, hidden) => {
+    const { wrapper } = await mountAt(
+      AssetPage,
+      `/assets/${ID}`,
+      apiOf((p) => (p === '/assets' ? json([assetDto({ name })]) : undefined)),
+      {},
+      true,
+    );
+    await flushPromises();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe(inBar);
+    const heading = wrapper.get('main h1');
+    expect(heading.text()).toBe(name);
+    expect(heading.classes().includes('sr-only')).toBe(hidden);
     wrapper.unmount();
   });
 });

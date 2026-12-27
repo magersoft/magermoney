@@ -8,8 +8,9 @@
  * A yes shows amounts here and changes no setting. It does not repeat what the
  * person pressed: they look at the numbers first (`revealFirst`).
  */
-import { onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,7 +22,7 @@ import {
   AlertDialogTitle,
   bindAmountPrivacy,
 } from '@magermoney/ui';
-import { focusQuietly } from '../layout/screen-focus';
+import { useAskedFrom } from '../layout/asked-from';
 import { usePrivacy } from './index';
 import { useAmountsSwitch } from './use-amounts-switch';
 
@@ -35,19 +36,16 @@ const asked = ref(0);
 let afterwards: (() => void) | undefined;
 let answered: (() => void) | undefined;
 
-/** The button of another question («Delete?») goes away with it, so it is no place to come back to. */
-const control = (el: Element | null) => {
-  const found = el?.closest<HTMLElement>('a, button, input, select, textarea') ?? null;
-  return found?.closest('[role="alertdialog"]') ? null : found;
-};
-/* Safari does not focus a button that was pressed, so what was pressed is remembered here. */
-let pressed: HTMLElement | null = null;
-let askedFrom: HTMLElement | null = null;
-const press = (event: Event) => {
-  pressed = control(event.target as Element) ?? pressed;
-};
-document.addEventListener('click', press, true);
-onScopeDispose(() => document.removeEventListener('click', press, true));
+const { remember, goBack } = useAskedFrom();
+
+/*
+ * Behind the closed screen nothing of this is in the document (ADR 0024). A mask put
+ * on and off there would only replace the field the person was typing in, and lose
+ * their place, so the last look waits, and the true one is back before it is drawn.
+ */
+const masked = computed<boolean>((before) =>
+  privacy.closed.value ? (before ?? true) : privacy.masked.value,
+);
 
 /*
  * A held Enter repeats itself, and a button takes every repeat for a press. The
@@ -76,16 +74,38 @@ onScopeDispose(() => stopHeld());
 
 onScopeDispose(
   bindAmountPrivacy({
-    hidden: () => privacy.masked.value,
+    hidden: () => masked.value,
     label: () => t('privacy.hiddenAmount'),
     reveal: () => t('privacy.show'),
     ask(then) {
       afterwards = then;
-      askedFrom = control(document.activeElement);
+      remember();
       ignoreHeldEnter();
       asked.value++;
       asking.value = true;
     },
+  }),
+);
+
+/*
+ * The question goes before the screen does. Back is what a phone closes a
+ * question with, so over this one it closes it and no more: what was typed
+ * stays, and a form never asks its own question on top of this. Any other move
+ * — to signing in, above all — goes through and takes the question away.
+ */
+const router = useRouter();
+let back = false;
+onScopeDispose(
+  router.options.history.listen(() => {
+    back = true;
+  }),
+);
+onScopeDispose(
+  router.beforeEach(() => {
+    const only = back && asking.value;
+    back = false;
+    asking.value = false;
+    return !only;
   }),
 );
 
@@ -100,32 +120,6 @@ async function reveal() {
   await ready();
   privacy.revealHere();
   if (privacy.masked.value) answered = undefined;
-}
-
-/** The nearest thing a person can go on from: a field of the same form or sheet, or else its first button. */
-function near(place: HTMLElement) {
-  const around = place.closest('[role="dialog"], form, main');
-  for (const what of ['input, select, textarea', 'button, a[href]'])
-    for (const element of around?.querySelectorAll<HTMLElement>(what) ?? [])
-      if (!element.matches(':disabled') && element.tabIndex >= 0) return element;
-  return undefined;
-}
-
-/**
- * Back to where the person asked from, or to the name of the screen: never to
- * nowhere. A button that asked may be disabled by now — over an amount that is
- * missing — and cannot take the focus itself.
- */
-function goBack() {
-  for (const asker of [askedFrom, pressed]) {
-    if (!asker?.isConnected) continue;
-    const place = asker.matches(':disabled') ? near(asker) : asker;
-    place?.focus();
-    if (place && document.activeElement === place) return;
-  }
-  const screen = document.querySelector('main');
-  const name = screen?.querySelector('h1') ?? screen;
-  if (name) focusQuietly(name);
 }
 
 /* The closing dialog hands the focus back last, so this is where the field that asked takes it. Safari never focused the button that was pressed, and would leave it on the sheet. */

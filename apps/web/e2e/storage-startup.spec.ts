@@ -161,6 +161,8 @@ for (const step of ['open', 'commit', 'locks'] as const) {
           );
         }
         if (step === 'locks') {
+          // WebKit collects an unreferenced wrapper together with the patch on it.
+          Object.defineProperty(navigator, 'locks', { value: navigator.locks });
           const query = navigator.locks.query.bind(navigator.locks);
           navigator.locks.query = () => {
             navigator.locks.query = query;
@@ -193,13 +195,15 @@ for (const step of ['open', 'commit', 'locks'] as const) {
       await expect(retry).toBeVisible({ timeout: 8000 });
       await expect(record).toHaveCount(0);
       expect(await counts()).toEqual([1, 1]);
+      // Nothing that keeps another tab from the queue. The lock on a worker that is
+      // still installing may be held for as long as the browser likes, and stops nobody.
       expect(
         await page.evaluate(async () =>
-          (await navigator.locks.query()).held?.some((lock) =>
-            lock.name?.startsWith('magermoney:'),
+          (await navigator.locks.query()).held?.filter((lock) =>
+            /^magermoney:(tab|shown|queue):/.test(lock.name ?? ''),
           ),
         ),
-      ).toBe(false);
+      ).toEqual([]);
 
       // A peer can recover without ever receiving the original event.
       const peer = await context.newPage();
@@ -215,6 +219,8 @@ for (const step of ['open', 'commit', 'locks'] as const) {
       await retry.click();
     } else {
       await page.addInitScript(() => {
+        // WebKit collects an unreferenced wrapper together with the patch on it.
+        Object.defineProperty(window, 'indexedDB', { value: indexedDB });
         const open = indexedDB.open.bind(indexedDB);
         let held = sessionStorage.getItem('held') === 'true';
         indexedDB.open = (name, version) => {

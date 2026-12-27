@@ -31,8 +31,10 @@ import {
   OCTOBER_ID,
   budget,
   closeApi,
+  euroPerson,
   expense,
   inflow,
+  listOf,
   novemberClosed,
   octoberClosed,
   septemberLegacy,
@@ -316,6 +318,39 @@ describe('useClosePreview', () => {
     expect(state().preview.value?.window).toEqual({ from: '2026-10-13', to: '2026-12-15' });
   });
 
+  it('previews the same plan with no dollar on the list, and still closes', async () => {
+    const seen = await Promise.all(
+      [listOf('USD', 'EUR', 'RUB'), listOf('EUR', 'RUB')].map(async (list) => {
+        const { state } = probe(
+          () => ({
+            ...useClosePreview(useClosableMonth().closable),
+            closed: useMonthResults().results,
+          }),
+          closeApi(euroPerson, list).fetch,
+        );
+        await flushPromises();
+        expect(state().unpricedPlan.value).toBeNull();
+        return { preview: state().preview.value, closed: state().closed.value };
+      }),
+    );
+    const own = seen[1]!;
+    // 500 + 100 EUR now, at 1.25 there and back; 720 USD frozen at 1.2 in October.
+    expect(own.preview?.plannedOutgo?.toString()).toBe('600');
+    expect(own.closed.at(-1)?.plannedOutgo?.toString()).toBe('600');
+    expect(own).toEqual(seen[0]);
+  });
+
+  it('names a currency of the plan without a rate with no dollar on the list too', async () => {
+    const data = { ...euroPerson, expenses: [{ ...expense, currency: 'GBP' }] };
+    const { state } = probe(
+      () => useClosePreview(useClosableMonth().closable),
+      closeApi(data, listOf('EUR', 'RUB', 'GBP')).fetch,
+    );
+    await flushPromises();
+    expect(state().unpricedPlan.value).toBe('GBP');
+    expect(state().preview.value?.unconvertible.plan).toBe(true);
+  });
+
   it('names a plan it cannot price instead of leaving it out', async () => {
     const { state } = previewOf({
       snapshots: [septemberLegacy, octoberClosed],
@@ -324,6 +359,8 @@ describe('useClosePreview', () => {
     await flushPromises();
     expect(state().unpricedPlan.value).toBe('GBP');
     expect(state().preview.value?.plannedOutgo).toBeNull();
+    /* Not a month without a plan. */
+    expect(state().preview.value?.unconvertible.plan).toBe(true);
   });
 
   it.each([

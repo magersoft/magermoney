@@ -112,7 +112,7 @@ describe('TransferSheet', () => {
       try {
         await flushPromises();
         const body = new DOMWrapper(document.body);
-        await body.get('[data-testid="transfer-fee"]').setValue(cleared);
+        await body.get('[data-testid="transfer-fee"] input').setValue(cleared);
         await body.get('[data-slot="quick-action-confirm"]').trigger('click');
         await flushPromises();
         expect(patches[0]).toMatchObject({
@@ -153,7 +153,7 @@ describe('TransferSheet', () => {
       await flushPromises();
       const body = new DOMWrapper(document.body);
       const confirm = body.get('[data-slot="quick-action-confirm"]');
-      const received = body.get('[data-testid="transfer-received"]');
+      const received = body.get('[data-testid="transfer-received"] input');
       await body.get('input[maxlength="200"]').setValue('Updated');
       await confirm.trigger('click');
       await flushPromises();
@@ -214,16 +214,16 @@ describe('TransferSheet', () => {
     // DialogPortal), outside `w.element` — query the body, not the wrapper.
     const body = new DOMWrapper(document.body);
     await body.get('[data-testid="transfer-to"] select').setValue(USD2_ID);
-    expect(body.find('[data-testid="transfer-received"]').exists()).toBe(false);
+    expect(body.find('[data-testid="transfer-received"] input').exists()).toBe(false);
     await body.get('[data-testid="transfer-to"] select').setValue(EUR_ID);
-    expect(body.find('[data-testid="transfer-received"]').exists()).toBe(true);
+    expect(body.find('[data-testid="transfer-received"] input').exists()).toBe(true);
     await body.get('[data-slot="quick-action-amount"] input').setValue('100');
     expect(body.get('[data-testid="transfer-hint"]').text()).toContain('86');
     await body.get('[data-slot="quick-action-amount"] input').setValue('3');
-    await body.get('[data-testid="transfer-received"]').setValue('2');
+    await body.get('[data-testid="transfer-received"] input').setValue('2');
     expect(body.text()).toContain('1 USD = 0,6667 EUR');
     await body.get('[data-slot="quick-action-amount"] input').setValue('100');
-    await body.get('[data-testid="transfer-received"]').setValue('86');
+    await body.get('[data-testid="transfer-received"] input').setValue('86');
     expect(body.text()).toContain('1 USD = 0,8600 EUR');
     await body.get('[data-slot="quick-action-confirm"]').trigger('click');
     await flushPromises();
@@ -457,7 +457,7 @@ describe('TransferSheet', () => {
       expect(valueOf('[data-testid="transfer-from"] select')).toBe(USD_ID);
       expect(valueOf('[data-testid="transfer-to"] select')).toBe(EUR_ID);
       expect(valueOf('[data-slot="quick-action-amount"] input')).toBe('100');
-      expect(valueOf('[data-testid="transfer-received"]')).toBe('86');
+      expect(valueOf('[data-testid="transfer-received"] input')).toBe('86');
       expect(valueOf('[data-testid="transfer-occurred-at"] input')).toBe(toLocalInput(occurredAt));
 
       await body().get('[data-slot="quick-action-confirm"]').trigger('click');
@@ -486,7 +486,7 @@ describe('TransferSheet', () => {
       mounted.push(w);
       await flushPromises();
 
-      expect(valueOf('[data-testid="transfer-fee"]')).toBe('1,5');
+      expect(valueOf('[data-testid="transfer-fee"] input')).toBe('1,5');
       await body().get('[data-slot="quick-action-confirm"]').trigger('click');
       await flushPromises();
       expect(posted(fetch)).toMatchObject({ amountSent: '100', amountReceived: '98.5' });
@@ -508,7 +508,7 @@ describe('TransferSheet', () => {
       await flushPromises();
       await body().get('[data-testid="transfer-to"] select').setValue(USD2_ID);
 
-      expect(valueOf('[data-testid="transfer-fee"]')).toBe('');
+      expect(valueOf('[data-testid="transfer-fee"] input')).toBe('');
       await body().get('[data-slot="quick-action-confirm"]').trigger('click');
       await flushPromises();
       expect(posted(fetch)).toMatchObject({ toAccountId: USD2_ID, amountSent: '100' });

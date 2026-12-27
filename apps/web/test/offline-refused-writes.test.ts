@@ -169,7 +169,7 @@ const rows: Row[] = [
     },
   },
   {
-    screen: 'IncomeSourceSheet, InflowSheet',
+    screen: 'IncomeSourceFormPage, InflowSheet',
     write: 'new income source',
     use: () => {
       const { create } = useCreateIncomeSource();
@@ -177,7 +177,7 @@ const rows: Row[] = [
     },
   },
   {
-    screen: 'IncomeSourceSheet, IncomeSourcePage',
+    screen: 'IncomeSourceFormPage, IncomeSourcePage',
     write: 'edit or end an income source',
     use: () => {
       const { update } = useUpdateIncomeSource();

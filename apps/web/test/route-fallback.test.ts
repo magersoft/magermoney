@@ -3,12 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, type Component } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import {
   isChunkLoadError,
   pageReloader,
   routeComponent,
+  routeForm,
 } from '../src/shared/layout/route-fallback.js';
 
 const i18n = () =>
@@ -49,6 +51,43 @@ describe('routeComponent', () => {
     expect(w.get('[role="alert"]').text()).toContain('Reload');
     await w.get('[data-testid="route-reload"]').trigger('click');
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('routeForm', () => {
+  it('is a new form at every address, and none on the way out', async () => {
+    const opened: string[] = [];
+    const Form = defineComponent({
+      setup() {
+        const typed = `form ${opened.push('form')}`;
+        return () => h('p', typed);
+      },
+    });
+    const Page = routeForm(() => Promise.resolve({ default: Form, __esModule: true }));
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/new', component: Page },
+        { path: '/:id/edit', component: Page },
+        { path: '/', component: { template: '<i />' } },
+      ],
+    });
+    await router.push('/new');
+    const w = mount(defineComponent({ setup: () => () => h(RouterView) }), {
+      global: { plugins: [i18n(), router] },
+    });
+    await flushPromises();
+    expect(w.text()).toBe('form 1');
+    await router.push('/a/edit');
+    expect(w.text()).toBe('form 2');
+    await router.push('/b/edit');
+    expect(w.text()).toBe('form 3');
+    /* The same record with something more in the address is still the same form. */
+    await router.push('/b/edit?unsaved=1');
+    expect(w.text()).toBe('form 3');
+    await router.push('/');
+    await flushPromises();
+    expect(opened).toHaveLength(3);
   });
 });
 

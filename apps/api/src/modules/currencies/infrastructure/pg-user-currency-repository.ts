@@ -32,38 +32,25 @@ export class PgUserCurrencyRepository implements UserCurrencyRepository {
   }
 
   /*
-   * One round trip rather than six: the refusal has to name every place at
+   * One round trip rather than eight: the refusal has to name every place at
    * once, so asking table by table would only pay latency to learn the same
    * thing more slowly.
+   *
+   * An archived account is one the person still sees, in the archive, and can
+   * bring back. An archived goal or asset is what the app calls deleted: no
+   * screen shows it and nothing is counted from it, so it holds nothing here.
    */
   async usage(userId: string, code: string): Promise<CurrencyUsage> {
-    const [row] = await this.sql<
-      {
-        accounts: number;
-        budgets: number;
-        expenses: number;
-        incomeSources: number;
-        inflows: number;
-        profile: boolean;
-      }[]
-    >`
+    const [row] = await this.sql<[CurrencyUsage]>`
       select
-        (select count(*) from accounts where user_id = ${userId} and currency = ${code})::int as accounts,
-        (select count(*) from budgets where user_id = ${userId} and currency = ${code})::int as budgets,
-        (select count(*) from expenses where user_id = ${userId} and currency = ${code})::int as expenses,
+        (select count(*) from accounts where user_id = ${userId} and currency = ${code} and archived_at is null)::int as accounts,
+        (select count(*) from accounts where user_id = ${userId} and currency = ${code} and archived_at is not null)::int as archived_accounts,
         (select count(*) from income_sources where user_id = ${userId} and currency = ${code})::int as income_sources,
         (select count(*) from inflows where user_id = ${userId} and currency = ${code})::int as inflows,
-        (select default_currency = ${code} or ${code} = any(reporting_currencies)
-           from profiles where id = ${userId}) as profile`;
-    return (
-      row ?? {
-        accounts: 0,
-        budgets: 0,
-        expenses: 0,
-        incomeSources: 0,
-        inflows: 0,
-        profile: false,
-      }
-    );
+        (select count(*) from expenses where user_id = ${userId} and currency = ${code})::int as expenses,
+        (select count(*) from budgets where user_id = ${userId} and currency = ${code})::int as budgets,
+        (select count(*) from goals where user_id = ${userId} and currency = ${code} and archived_at is null)::int as goals,
+        (select count(*) from assets where user_id = ${userId} and currency = ${code} and archived_at is null)::int as assets`;
+    return row;
   }
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { computed, defineComponent, h, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { amountsHidden, revealFirst } from '@magermoney/ui';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -39,7 +40,13 @@ async function open(locale: 'ru' | 'en' = 'ru', amount = '7') {
     {
       attachTo: document.body,
       global: {
-        plugins: [createI18n({ legacy: false, locale, messages: { ru, en } })],
+        plugins: [
+          createI18n({ legacy: false, locale, messages: { ru, en } }),
+          createRouter({
+            history: createMemoryHistory(),
+            routes: [{ path: '/', component: Screen }],
+          }),
+        ],
         provide: {
           [PRIVACY_KEY as symbol]: {
             masked,
@@ -47,6 +54,7 @@ async function open(locale: 'ru' | 'en' = 'ru', amount = '7') {
             tabOnly: computed(() => false),
             enabled: ref(false),
             covered: ref(false),
+            closed: ref(false),
             revealHere: () => (masked.value = false),
           },
         },

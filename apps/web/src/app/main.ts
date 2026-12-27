@@ -21,6 +21,7 @@ import {
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
+import { clearStrandedInstall } from '@/app/stranded-install';
 import {
   createPinReset,
   deviceOwner,
@@ -48,13 +49,15 @@ const update = createAppUpdate(queryClient, async () => {
 });
 app.provide(APP_UPDATE, update);
 void dropLegacyApiCache();
-registerSW({
-  immediate: true,
-  onRegisteredSW: update.registered,
-  onNeedRefresh: update.offer,
-  // Another window may activate the worker. Only the confirming one reloads.
-  onNeedReload: update.offer,
-});
+void clearStrandedInstall().then(() =>
+  registerSW({
+    immediate: true,
+    onRegisteredSW: update.registered,
+    onNeedRefresh: update.offer,
+    // Another window may activate the worker. Only the confirming one reloads.
+    onNeedReload: update.offer,
+  }),
+);
 
 const auth = useSessionStore();
 const session = useSession(() =>
@@ -111,7 +114,7 @@ const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored
 // owner must not redirect the original URL to sign-in, even on a late reply.
 void session.whenReady();
 const routing = cacheRestored.then(() =>
-  startRouting(app, router, session, privacy.locked, pinReset.takeId).catch((error: unknown) => {
+  startRouting(app, router, session, privacy.closed, pinReset.takeId).catch((error: unknown) => {
     console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
   }),
 );

@@ -9,7 +9,7 @@ export interface UserCurrencyRepository {
   connect(userId: string, code: string): Promise<void>;
   disconnect(userId: string, code: string): Promise<void>;
   /**
-   * Where this currency is still used by this person. Counted rather than
+   * Where this person's records still hold this currency. Counted rather than
    * flagged so the refusal can say what to deal with first.
    */
   usage(userId: string, code: string): Promise<CurrencyUsage>;

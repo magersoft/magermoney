@@ -97,33 +97,46 @@ describe('retryingImport', () => {
   it('imports the usual way while nothing has failed', async () => {
     const importer = vi.fn(() => Promise.resolve({ a: 1 }));
     const byUrl = vi.fn();
-    const load = retryingImport(importer, byUrl);
+    const load = retryingImport(importer, 'a', byUrl);
     await expect(load()).resolves.toEqual({ a: 1 });
     expect(byUrl).not.toHaveBeenCalled();
   });
 
   it('after a failure, asks for the same chunk under a fresh address', async () => {
-    const importer = vi.fn(() => Promise.reject(chunkGone(URL_GONE)));
-    const byUrl = vi.fn((url: string) => Promise.resolve({ url }));
-    const load = retryingImport(importer, byUrl);
+    const importer = vi.fn((): Promise<{ a: string }> => Promise.reject(chunkGone(URL_GONE)));
+    const byUrl = vi.fn((url: string) => Promise.resolve({ a: url }));
+    const load = retryingImport(importer, 'a', byUrl);
     await expect(load()).rejects.toThrow(URL_GONE);
 
-    const first = (await load()) as { url: string };
-    const second = (await load()) as { url: string };
+    const first = new URL((await load()).a);
+    const second = new URL((await load()).a);
     expect(importer).toHaveBeenCalledTimes(1);
-    expect(new URL(first.url).pathname).toBe('/assets/income-abc123.js');
-    expect(new URL(first.url).searchParams.get('t')).toBeTruthy();
-    expect(second.url).not.toBe(first.url);
+    expect(first.pathname).toBe('/assets/income-abc123.js');
+    expect(first.searchParams.get('t')).toBeTruthy();
+    expect(second.href).not.toBe(first.href);
+  });
+
+  /** A built chunk that several parts import from gives its module under a short name of its own. */
+  it('finds the module inside a chunk whose exports the build renamed', async () => {
+    const module = { a: 1 };
+    const importer = () => Promise.reject<typeof module>(chunkGone(URL_GONE));
+    const load = retryingImport(importer, 'a', () => Promise.resolve({ h: () => 0, i: module }));
+    await expect(load()).rejects.toThrow();
+    await expect(load()).resolves.toBe(module);
+
+    const other = retryingImport(importer, 'a', () => Promise.resolve({ h: null }));
+    await expect(other()).rejects.toThrow();
+    await expect(other()).rejects.toThrow(URL_GONE);
   });
 
   /** Safari names no URL; the plain import is all there is left to try. */
   it('falls back to the plain import when the error names no address', async () => {
     const importer = vi
-      .fn<() => Promise<unknown>>()
+      .fn<() => Promise<{ a: number }>>()
       .mockRejectedValueOnce(new TypeError('Importing a module script failed.'))
       .mockResolvedValueOnce({ a: 1 });
     const byUrl = vi.fn();
-    const load = retryingImport(importer, byUrl);
+    const load = retryingImport(importer, 'a', byUrl);
     await expect(load()).rejects.toThrow();
     await expect(load()).resolves.toEqual({ a: 1 });
     expect(byUrl).not.toHaveBeenCalled();

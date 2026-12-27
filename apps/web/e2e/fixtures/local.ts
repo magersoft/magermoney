@@ -12,9 +12,68 @@ export type Person = Awaited<ReturnType<typeof createTrackedLocalUser>>['user'] 
   createAccount: (name: string) => Promise<{ id: string; name: string }>;
 };
 
+/** A person made for one test and removed after it. */
+const invented = async (
+  { environment }: { environment: Environment },
+  use: (person: Person) => Promise<void>,
+) => {
+  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
+  const { user, cleanup } = await createTrackedLocalUser(
+    admin,
+    process.env.E2E_EMAIL_PREFIX ?? 'task-114-',
+  );
+  try {
+    let signedIn: Promise<Session> | undefined;
+    const session = () => (signedIn ??= signIn(admin, user.id, user.email));
+    const api: Person['api'] = async (method, path, body) => {
+      if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid API path');
+      const res = await fetch(environment.api + path, {
+        method,
+        redirect: 'error',
+        headers: {
+          authorization: `Bearer ${(await session()).access_token}`,
+          'content-type': 'application/json',
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      expect(res.ok, `Local API response status ${res.status}`).toBe(true);
+      return res;
+    };
+    await use({
+      ...user,
+      session,
+      api,
+      openSession: async (page) => {
+        if (new URL(page.url()).origin !== environment.web)
+          throw new Error('Page must be on the local PWA origin');
+        const origin = storageState(await session()).origins[0]!;
+        await page.evaluate(
+          ({ name, value }) => localStorage.setItem(name, value),
+          origin.localStorage[0]!,
+        );
+      },
+      createAccount: async (name) => {
+        const res = await api('POST', '/accounts', {
+          name,
+          bank: 'PWA test provider',
+          country: 'PT',
+          currency: 'USD',
+          kind: 'bank_account',
+          openingBalance: { amount: '734.29' },
+        });
+        return res.json();
+      },
+    });
+  } finally {
+    await cleanup();
+  }
+};
+
 export const test = base.extend<
   {
     person: Person;
+    /** A second one, for a test that sets two people side by side. */
+    twin: Person;
     otherTab: (path: string) => Promise<Page>;
     whileOffline: (run: () => Promise<void>) => Promise<void>;
     followMagicLink: (link: string) => Promise<void>;
@@ -50,58 +109,8 @@ export const test = base.extend<
     { auto: true },
   ],
   environment: [async ({}, use) => use(localEnvironment()), { scope: 'worker' }],
-  person: async ({ environment }, use) => {
-    const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
-    const { user, cleanup } = await createTrackedLocalUser(
-      admin,
-      process.env.E2E_EMAIL_PREFIX ?? 'task-114-',
-    );
-    try {
-      let signedIn: Promise<Session> | undefined;
-      const session = () => (signedIn ??= signIn(admin, user.id, user.email));
-      const api: Person['api'] = async (method, path, body) => {
-        if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid API path');
-        const res = await fetch(environment.api + path, {
-          method,
-          redirect: 'error',
-          headers: {
-            authorization: `Bearer ${(await session()).access_token}`,
-            'content-type': 'application/json',
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        expect(res.ok, `Local API response status ${res.status}`).toBe(true);
-        return res;
-      };
-      await use({
-        ...user,
-        session,
-        api,
-        openSession: async (page) => {
-          if (new URL(page.url()).origin !== environment.web)
-            throw new Error('Page must be on the local PWA origin');
-          const origin = storageState(await session()).origins[0]!;
-          await page.evaluate(
-            ({ name, value }) => localStorage.setItem(name, value),
-            origin.localStorage[0]!,
-          );
-        },
-        createAccount: async (name) => {
-          const res = await api('POST', '/accounts', {
-            name,
-            bank: 'PWA test provider',
-            country: 'PT',
-            currency: 'USD',
-            kind: 'bank_account',
-            openingBalance: { amount: '734.29' },
-          });
-          return res.json();
-        },
-      });
-    } finally {
-      await cleanup();
-    }
-  },
+  person: invented,
+  twin: invented,
   otherTab: async ({ context, environment }, use) => {
     await use(async (path) => {
       const url = new URL(path, environment.web);
