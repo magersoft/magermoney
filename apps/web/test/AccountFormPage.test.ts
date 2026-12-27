@@ -14,6 +14,7 @@ import {
   useDisplayCurrency,
 } from '../src/modules/rates/application/use-display-currency.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
+import { said } from './fixtures/toasts.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -434,7 +435,7 @@ describe('AccountFormPage', () => {
       await pickCountry(w, 'Росс', 'RU');
       await w.get('[data-testid="account-form"]').trigger('submit');
 
-      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(ru.offline.notSaved), {
+      await vi.waitFor(() => expect(said(toast)).toContain(ru.offline.notSaved), {
         timeout: 3000,
       });
       expect(router.currentRoute.value.path).toBe('/accounts/new');

@@ -58,17 +58,30 @@ const press = (event: Event) => {
 document.addEventListener('click', press, true);
 onScopeDispose(() => document.removeEventListener('click', press, true));
 
-/** Back to where the person asked from, or to the name of the screen: never to nowhere. */
-function goBack() {
-  for (const place of [askedFrom, pressed]) {
-    if (!place?.isConnected) continue;
-    place.focus();
-    if (document.activeElement === place) return;
-  }
-  const screen = document.querySelector('main');
-  const name = screen?.querySelector('h1') ?? screen;
-  if (name) focusQuietly(name);
+/*
+ * A held Enter repeats itself, and a button takes every repeat for a press. The
+ * question takes the focus and gives it back within one such press, so the
+ * repeats would answer it, or press the button that asked and save what nobody
+ * has looked at. From the question on, only a new press counts.
+ */
+let stopHeld = () => {};
+function ignoreHeldEnter() {
+  stopHeld();
+  const onDown = (event: KeyboardEvent) => {
+    if (!event.repeat) return stopHeld();
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const onUp = (event: KeyboardEvent) => event.key === 'Enter' && !asking.value && stopHeld();
+  stopHeld = () => {
+    window.removeEventListener('keydown', onDown, true);
+    window.removeEventListener('keyup', onUp, true);
+  };
+  window.addEventListener('keydown', onDown, true);
+  window.addEventListener('keyup', onUp, true);
 }
+onScopeDispose(() => stopHeld());
 
 onScopeDispose(
   bindAmountPrivacy({
@@ -78,6 +91,7 @@ onScopeDispose(
     ask(then) {
       afterwards = then;
       askedFrom = control(document.activeElement);
+      ignoreHeldEnter();
       asked.value++;
       asking.value = true;
     },
@@ -90,10 +104,37 @@ watch(privacy.masked, (masked) => {
 });
 
 async function reveal() {
+  ignoreHeldEnter();
   answered = afterwards;
   await ready();
   privacy.revealHere();
   if (privacy.masked.value) answered = undefined;
+}
+
+/** The nearest thing a person can go on from: a field of the same form or sheet, or else its first button. */
+function near(place: HTMLElement) {
+  const around = place.closest('[role="dialog"], form, main');
+  for (const what of ['input, select, textarea', 'button, a[href]'])
+    for (const element of around?.querySelectorAll<HTMLElement>(what) ?? [])
+      if (!element.matches(':disabled') && element.tabIndex >= 0) return element;
+  return undefined;
+}
+
+/**
+ * Back to where the person asked from, or to the name of the screen: never to
+ * nowhere. A button that asked may be disabled by now — over an amount that is
+ * missing — and cannot take the focus itself.
+ */
+function goBack() {
+  for (const asker of [askedFrom, pressed]) {
+    if (!asker?.isConnected) continue;
+    const place = asker.matches(':disabled') ? near(asker) : asker;
+    place?.focus();
+    if (place && document.activeElement === place) return;
+  }
+  const screen = document.querySelector('main');
+  const name = screen?.querySelector('h1') ?? screen;
+  if (name) focusQuietly(name);
 }
 
 /* The closing dialog hands the focus back last, so this is where the field that asked takes it. Safari never focused the button that was pressed, and would leave it on the sheet. */
@@ -113,7 +154,7 @@ function closed(event: Event) {
         <AlertDialogDescription>{{ t('privacy.prompt.body') }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel class="min-h-11">
+        <AlertDialogCancel class="min-h-11" @click="ignoreHeldEnter">
           {{ t('privacy.prompt.keep') }}
         </AlertDialogCancel>
         <AlertDialogAction class="min-h-11" @click="reveal">

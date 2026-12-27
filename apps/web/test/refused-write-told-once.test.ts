@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, RouterView, useRoute, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import type { AuthChangeEvent } from '@supabase/supabase-js';
+import { said } from './fixtures/toasts.js';
 
 /**
  * TASK-088, ADR 0010: a write the server refuses is told once. A write that
@@ -247,7 +248,7 @@ const settle = async () => {
   await new Promise((r) => setTimeout(r, 20));
   await flushPromises();
 };
-const told = () => toast.mock.calls.map(([message]) => message as string);
+const told = () => said(toast);
 /** A balance recorded a moment before on another account, ahead in the journal's queue. */
 const recordAhead = (device: Device) =>
   void device.qc

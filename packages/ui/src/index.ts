@@ -164,6 +164,7 @@ export type { DeltaTone } from './components/stat-tile/delta';
  */
 export { default as FieldRow } from './components/field-row/FieldRow.vue';
 export { default as InputRow } from './components/field-row/InputRow.vue';
+export { default as NoteRow } from './components/field-row/NoteRow.vue';
 export { default as SelectRow } from './components/field-row/SelectRow.vue';
 export type { SelectRowOption } from './components/field-row/SelectRow.vue';
 export { default as QuickAmountGrid } from './components/quick-action/QuickAmountGrid.vue';

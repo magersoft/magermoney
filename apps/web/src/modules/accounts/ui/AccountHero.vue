@@ -12,7 +12,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AccountDto } from '@magermoney/contracts';
-import type { IsoDate } from '@magermoney/domain';
+import { maskCardNumber, type IsoDate } from '@magermoney/domain';
 import {
   AmountLockup,
   HeroAmount,
@@ -122,7 +122,10 @@ const cardLine = computed(() =>
   account.kind !== 'card'
     ? null
     : [
-        [account.cardNetwork, account.cardTier].filter(Boolean).join(' '),
+        [account.cardNetwork, account.cardTier]
+          .map((text) => maskCardNumber(text ?? ''))
+          .filter(Boolean)
+          .join(' '),
         account.cardLast4 ? `•• ${account.cardLast4}` : '',
         cardExpiry(account.cardExpires) ?? '',
       ]

@@ -108,7 +108,7 @@ async function deleteAsset() {
     toast.success(t('assets.deleted'));
     await router.replace({ name: 'savings', query: { tab: 'assets' } });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 
@@ -117,7 +117,7 @@ async function dropValuation(valuationId: string) {
   try {
     await remove(valuationId);
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 </script>

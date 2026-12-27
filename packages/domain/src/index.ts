@@ -17,6 +17,7 @@ export * from './inflow.js';
 export * from './expense.js';
 export * from './budget.js';
 export * from './account.js';
+export * from './card-number.js';
 export * from './avatar.js';
 export * from './mark.js';
 export * from './goal.js';

@@ -5,7 +5,17 @@ import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { formatDay } from '@/shared/dates/format';
-import { Badge, Button, CurrencyIcon, PullToRefresh, Skeleton, useToast } from '@magermoney/ui';
+import {
+  Badge,
+  Button,
+  CurrencyIcon,
+  PullToRefresh,
+  Skeleton,
+  amountsHidden,
+  hiddenAmountLabel,
+  revealFirst,
+  useToast,
+} from '@magermoney/ui';
 import { CURRENCIES_KEY, toCurrency, useCurrencyList } from '@/modules/currencies';
 import { Money } from '@magermoney/domain';
 import { formatQuote, type MoneyLocale } from '@/shared/money/format';
@@ -65,7 +75,10 @@ const rowList = computed(() =>
     .map((c) => {
       const one = table.value?.convert(Money.of('1', toCurrency(c)), current.value);
       const text = one?.isOk() ? formatQuote(one.value, uiLocale.value) : t('rates.noRate');
-      return { code: c.code, kind: c.kind, text, manual: manualBases.value.has(c.code) };
+      /* What a screen reader is told in place of bullets. */
+      const spoken =
+        one?.isOk() && amountsHidden() ? `${hiddenAmountLabel()}, ${current.value}` : text;
+      return { code: c.code, kind: c.kind, text, spoken, manual: manualBases.value.has(c.code) };
     }),
 );
 const open = ref(false);
@@ -75,10 +88,11 @@ function edit(code: string) {
   open.value = true;
 }
 async function removeManual(code: string) {
+  if (!revealFirst()) return;
   try {
     await remove(code, manualDate(code) ?? date.value);
   } catch (e) {
-    toast(t(errorKeyFor(e, 'rates.failed')));
+    toast(() => t(errorKeyFor(e, 'rates.failed')));
   }
 }
 </script>
@@ -125,7 +139,7 @@ async function removeManual(code: string) {
           <button
             type="button"
             class="min-h-9 font-mono text-sm tabular-nums pointer-coarse:min-h-11"
-            :aria-label="`${t('rates.one', { code: r.code })} = ${r.text}`"
+            :aria-label="`${t('rates.one', { code: r.code })} = ${r.spoken}`"
             @click="edit(r.code)"
           >
             {{ r.text }}
