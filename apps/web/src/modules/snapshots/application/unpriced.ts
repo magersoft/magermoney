@@ -13,7 +13,7 @@ export interface Unpriced {
  * not arrived names nothing.
  */
 export function unpricedNames(
-  ids: MonthResult['unconvertible'],
+  ids: Pick<MonthResult['unconvertible'], 'accounts' | 'inflows'>,
   lists: {
     accounts: readonly { id: string; name: string }[];
     sources: readonly { id: string; name: string }[];

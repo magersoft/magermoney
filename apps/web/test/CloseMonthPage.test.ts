@@ -10,6 +10,7 @@ import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import ru from '../src/locales/ru.json';
 import { cur, json, mountAt, profile } from './fixtures/income-mount.js';
 import {
   ACC_EUR,
@@ -20,8 +21,10 @@ import {
   accountsNow,
   budget,
   closeApi,
+  euroPerson,
   expense,
   inflow,
+  listOf,
   novemberClosed,
   octoberClosed,
   septemberLegacy,
@@ -370,7 +373,31 @@ describe('CloseMonthPage — the result', () => {
       expenses: [{ ...expense, currency: 'GBP' }],
     });
     expect(wrapper.get('[data-testid="close-plan-unpriced"]').text()).toContain('GBP');
+    expect(wrapper.get('[data-testid="close-plan"]').text()).toBe(ru.close.result.planUnknown);
     expect(wrapper.get('[data-testid="close-submit"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  /* It used to say «плана не было» to whoever took the dollar off the list (TASK-147). */
+  it('is the same screen with the dollar on the list and without it', async () => {
+    const seen: string[] = [];
+    for (const list of [listOf('USD', 'EUR', 'RUB'), listOf('EUR', 'RUB')]) {
+      const { wrapper } = await open('/close?step=result', euroPerson, list);
+      expect(wrapper.get('[data-testid="close-plan"]').text()).toContain('600');
+      expect(wrapper.get('[data-testid="close-submit"]').attributes('disabled')).toBeUndefined();
+      seen.push(wrapper.text());
+      wrapper.unmount();
+    }
+    expect(seen[1]).toBe(seen[0]);
+  });
+
+  it('says there was no plan only when there was none', async () => {
+    const { wrapper } = await open(
+      '/close?step=result',
+      { ...euroPerson, budgets: [], expenses: [] },
+      listOf('EUR', 'RUB'),
+    );
+    expect(wrapper.get('[data-testid="close-plan"]').text()).toBe(ru.close.result.noPlan);
     wrapper.unmount();
   });
 

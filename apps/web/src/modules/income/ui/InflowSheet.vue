@@ -35,6 +35,7 @@ import {
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
+import { useProfile } from '@/modules/profile';
 import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import type { DateLocale } from '@/shared/dates/format';
@@ -79,6 +80,7 @@ const { toast } = useToast();
 const { dtos: sources } = useIncomeSources();
 const { accounts } = useAccounts();
 const currencies = useCurrencies();
+const { profile } = useProfile();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
 const rates = useRates();
@@ -89,7 +91,17 @@ const { create: createSource, isPending: creatingSource } = useCreateIncomeSourc
 
 const source = ref('');
 const newName = ref('');
-const newCurrency = ref('USD');
+/** What the person chose for a new source; until then it is the main currency, the way every new record begins. */
+const pickedCurrency = ref<string>();
+const newCurrency = computed({
+  get: () => {
+    if (pickedCurrency.value) return pickedCurrency.value;
+    const codes = currencies.value.map((c) => c.code);
+    const main = profile.value?.defaultCurrency ?? '';
+    return codes.includes(main) ? main : (codes[0] ?? '');
+  },
+  set: (code) => (pickedCurrency.value = code),
+});
 const amount = ref('');
 const receivedOn = ref(todayIso());
 /** The server's "today" is the truth for an untouched date; the field's default is only what the person sees. */
@@ -184,7 +196,9 @@ function reset() {
 watch(
   () => props.open,
   (open) => {
-    if (open) reset();
+    if (!open) return;
+    pickedCurrency.value = undefined;
+    reset();
   },
   { immediate: true },
 );
@@ -261,7 +275,7 @@ const canSubmit = computed(
   () =>
     amount.value !== '' &&
     new Decimal(amount.value).gt(0) &&
-    (isNew.value ? newName.value.trim() !== '' : source.value !== '') &&
+    (isNew.value ? newName.value.trim() !== '' && newCurrency.value !== '' : source.value !== '') &&
     !rateInvalid.value &&
     (!cross.value || (credited.value !== '' && !creditInvalid.value)),
 );
