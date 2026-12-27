@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:29:50Z'
-updated_date: '2026-12-27T16:24:33Z'
+updated_date: '2026-12-27T16:24:41Z'
 labels:
   - phase-6
   - after-design
@@ -70,4 +70,6 @@ ordinal: 115000
 - С TASK-118 возможны пересечения в `test/fixtures/hidden-amounts.ts` и `income-mount.ts`: добавлены `wholePage`, `ask` и язык.
 
 task-observer: записей нет, поправок от людей и повторяющихся сбоев не было.
+
+Уточнение к проверкам: своих поломок было 22, сразу поймана 21, для последней добавлен тест.
 <!-- SECTION:NOTES:END -->
