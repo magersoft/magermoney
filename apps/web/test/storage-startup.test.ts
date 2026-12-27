@@ -39,7 +39,9 @@ it.each([false, true])(
     const remove = vi.spyOn(options.persister, 'removeClient');
     const ready = vi.fn();
     const restored = persistQueryClientRestore(options).then(ready);
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(2499);
+    expect(open).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
     expect(open).toHaveBeenCalledTimes(2);
     if (!stuck) {
       retry.onsuccess();
@@ -167,9 +169,14 @@ it('restores a card and claims a write when each step takes 1750 ms', async () =
   client.clear();
 });
 
-it.each([false, true])(
-  'allows one overdue timer after waking (still stalled: %s)',
-  async (stuck) => {
+it.each([
+  { late: 0, stuck: false },
+  { late: 200, stuck: false },
+  { late: 350, stuck: false },
+  { late: 6100, stuck: true },
+])(
+  'allows one short window for events after the timer fires $late ms late (stalled: $stuck)',
+  async ({ late, stuck }) => {
     vi.useFakeTimers();
     const lookup = Promise.withResolvers<LockManagerSnapshot>();
     const tab = startingTab(() => lookup.promise);
@@ -186,8 +193,9 @@ it.each([false, true])(
     vi.stubGlobal('indexedDB', { open: () => open });
     const ready = vi.fn();
     void persistQueryClientRestore(persistOptions(client, device)).then(ready);
-    vi.setSystemTime(Date.now() + 6100);
+    vi.setSystemTime(Date.now() + late);
     await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(499);
     expect(ready).not.toHaveBeenCalled();
     if (!stuck) {
       lookup.resolve({ held: [] });
@@ -198,7 +206,7 @@ it.each([false, true])(
     }
     // Even a second late firing cannot extend the same wait again.
     vi.setSystemTime(Date.now() + 6100);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(1);
     expect(ready).toHaveBeenCalledOnce();
     expect(device.shared.lastSaveSucceeded()).toBe(!stuck);
     tab.close();
