@@ -88,9 +88,6 @@
       "total": "Total money",
       "under": "<1%",
       "owed": "A debt of {amounts} is already subtracted.",
-      "rate": "At the rates of {date}",
-      "rateStale": "Rates are out of date: {date}",
-      "rateOpen": "Open rates",
       "more": "Up {amount}",
       "less": "Down {amount}",
       "same": "No change",
@@ -116,7 +113,9 @@
       "back": "Back to now",
       "noCurrencies": "Currencies were not recorded for this month",
       "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
-      "debt": "debt"
+      "debt": "debt",
+      "openResults": "Open results",
+      "openMonth": "Open this month"
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
@@ -251,7 +250,8 @@
       "left": "Archived with money on them, so counted in Spent: {names}",
       "legacyNotConvertible": "A month from the sheet keeps its total only in USD, EUR and RUB, so it can't be shown in {code}.",
       "days": "{n} day | {n} days",
-      "planOther": "Plan for a month, but this is {days}"
+      "planOther": "Plan for a month, but this is {days}",
+      "outflowsBeyond": "grew by {amount} more than was recorded"
     },
     "taken": {
       "title": "{month} is already closed",
@@ -287,22 +287,17 @@
     },
     "title": "Results",
     "summary": {
-      "title": "Saved in {year}",
+      "saved": "Saved in {year}",
       "none": "The first closed month is only a starting point. Savings show up once you close the next one.",
       "notConvertible": "can't convert",
       "average": "Monthly average",
-      "forecast": "By year end, estimated",
-      "forecastHint": "If you keep saving at this pace",
-      "yearEnd": "On accounts at year end",
-      "unknown": "can't calculate",
-      "withRates": "{n} month includes rate moves, as in the sheet | {n} months include rate moves, as in the sheet",
+      "withRates": "{n} month includes rate moves, as in your old spreadsheet | {n} months include rate moves, as in your old spreadsheet",
       "notConvertibleMonths": "{n} month can't be shown in {code} and is left out of the sum | {n} months can't be shown in {code} and are left out of the sum",
       "unpriced": "No rate, so left out of the sum: {names}",
-      "changed": "Change in {year}",
-      "changeHint": "If it keeps changing like this"
+      "changed": "Change in {year}"
     },
     "bars": {
-      "title": "Saved by month in {year}",
+      "saved": "Saved by month in {year}",
       "withRates": "including rate moves",
       "open": "not closed",
       "start": "starting point",
@@ -316,7 +311,9 @@
       "notConvertible": "can't convert",
       "partial": "excl. {n} mo.",
       "unpricedMonth": "not all accounts: no rate",
-      "unpricedYear": "not all accounts"
+      "unpricedYear": "not all accounts",
+      "best": "highest",
+      "scale": "Bars: from {less} to {more}"
     },
     "empty": {
       "title": "No closed months yet",
@@ -326,14 +323,42 @@
       "title": "Couldn't load the results"
     },
     "segmentOffline": {
-      "body": "The results need a connection: this device doesn't have the receipts and rates for these days yet."
+      "body": "This device doesn't have the results yet. Open them once with a connection, and after that they'll open without one."
     },
     "change": {
       "more": "On accounts: up {amount}",
       "less": "On accounts: down {amount}",
       "same": "On accounts: no change",
       "hidden": "Change on accounts {amount}"
-    }
+    },
+    "years": "Years",
+    "reading": {
+      "open": "Open {month}",
+      "says": "{month}: {what}",
+      "saved": "saved",
+      "withRates": "with rate moves"
+    },
+    "end": {
+      "estimate": "On accounts at the end of {year}, estimated",
+      "yearEnd": "On accounts at the end of {year}",
+      "monthEnd": "On accounts, {month}",
+      "estimateHint": "This is all the money on your accounts, not what you saved this year. It assumes every month ahead adds the monthly average.",
+      "actualHint": "This is all the money on your accounts, not what you saved this year.",
+      "first": "No estimate yet: one month doesn't show how much you save. It appears once you close the next one.",
+      "currency": "Can't be shown in {code}: the latest month doesn't convert to it."
+    },
+    "stored": {
+      "offline": "No connection. Showing data from {date}.",
+      "failed": "Couldn't refresh. Showing data from {date}."
+    },
+    "table": {
+      "month": "Month",
+      "capital": "On accounts",
+      "none": "no data",
+      "waiting": "Received and spent need a connection: the receipts aren't on this device yet.",
+      "failed": "Couldn't load the receipts, so received and spent are missing."
+    },
+    "closeWhy": "{month} is over but isn't in the results yet."
   },
   "goals": {
     "title": "Goals",
@@ -694,8 +719,8 @@
     "title": "Accounts",
     "detailTitle": "Account",
     "total": "On accounts",
-    "rateDate": "Rates for {date}",
     "unconvertible": "No rate: {codes}. These accounts are left out of the total.",
+    "unwritten": "No balance: {n} account. It is left out of the total. | No balance: {n} accounts. They are left out of the total.",
     "count": "{n} account | {n} accounts",
     "filter": {
       "label": "Active filters",
@@ -760,6 +785,9 @@
       "hide": "Hide archived"
     },
     "noBalance": "No balance recorded",
+    "noRate": "No rate",
+    "noProvider": "No provider",
+    "credit": "Credit card",
     "kind": {
       "bank_account": "Account",
       "card": "Card",
@@ -772,7 +800,6 @@
       "debit": "debit",
       "credit": "credit"
     },
-    "spending": "Spending",
     "pinned": "On Home",
     "colorway": {
       "default": "Currency colour ({code})",
@@ -872,6 +899,7 @@
       "cardFieldRefused": "The server didn't accept this. Correct it and save again."
     },
     "balance": {
+      "accountGone": "This account was deleted, so the balance cannot be saved. The amount stays here until you close this.",
       "title": "Update balance",
       "editTitle": "Edit entry",
       "amount": "How much is on it now",
@@ -1061,6 +1089,11 @@
     "othersHint": "Tick a currency to see amounts in it too."
   },
   "rates": {
+    "note": {
+      "at": "At the rates of {date}",
+      "stale": "Rates are out of date: {date}",
+      "open": "Open rates"
+    },
     "title": "Rates",
     "asOf": "Rates for {date}, in {code}",
     "manual": "manual",
@@ -1082,6 +1115,7 @@
     "refreshFailed": "Could not fetch the rates. Try again in a moment."
   },
   "transfers": {
+    "accountGone": "This account is gone. Pick another one.",
     "title": "Transfers",
     "sheetTitle": "Transfer",
     "editTitle": "Edit transfer",

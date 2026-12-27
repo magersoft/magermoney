@@ -16,7 +16,7 @@ import { QueryClient } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
-import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
+import AccountsScreen from '../src/modules/accounts/ui/AccountsScreen.vue';
 import AssetPage from '../src/modules/assets/ui/AssetPage.vue';
 import AssetsSegment from '../src/modules/assets/ui/AssetsSegment.vue';
 import BudgetsSegment from '../src/modules/budgets/ui/BudgetsSegment.vue';
@@ -131,7 +131,7 @@ vi.mock('idb-keyval', () => ({
 for (const [label, screen, route] of [
   ...matrix,
   ['home', DashboardPage, '/'],
-  ['account detail', AccountDetailPage, '/accounts/' + id],
+  ['account detail', AccountsScreen, '/accounts/' + id],
   ['source detail', IncomeSourcePage, '/plan/income/' + sourceDto.id],
 ] as const) {
   it(label + ' reopens offline after a failed refresh with only the saved queries', async () => {
@@ -230,7 +230,7 @@ it('keeps focus and the retry status during a failed retry', async () => {
 for (const [label, screen, route, target, network] of [
   ['source inflows', IncomeSourcePage, '/plan/income/' + sourceDto.id, '/inflows', false],
   ['asset valuations', AssetPage, '/assets/' + id, '/assets/' + id + '/valuations', false],
-  ['account journal', AccountDetailPage, '/accounts/' + id, '/accounts/' + id + '/balances', true],
+  ['account journal', AccountsScreen, '/accounts/' + id, '/accounts/' + id + '/balances', true],
   ['month close', CloseMonthPage, '/close?step=result', '/snapshots', true],
 ] as const) {
   it(label + ' reports the failed read in its own region', async () => {

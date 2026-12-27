@@ -467,6 +467,7 @@ describe('DashboardPage', () => {
       const block = reminder(w);
       expect(block.text().replace(/\s+/g, ' ')).toContain('Август не закрыт · ждём: Job');
       expect(block.attributes('href')).toBe('/close');
+      expect(w.get('[data-testid="dash-history"]').element.contains(block.element)).toBe(false);
       const tiles = w.get('[data-testid="dash-stat-income"]').element;
       expect(
         block.element.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -477,6 +478,11 @@ describe('DashboardPage', () => {
       const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
       await flushPromises();
       expect(reminder(w).text()).toContain('Можно закрыть август');
+      expect(w.findAll('[data-testid="dash-close-reminder"]')).toHaveLength(1);
+      /* There is something to do now, so it is above the accounts, with the capital. */
+      expect(w.get('[data-testid="dash-history"]').element.contains(reminder(w).element)).toBe(
+        true,
+      );
     });
 
     it('says nothing while the income sources are on their way, rather than "can close"', async () => {
@@ -715,6 +721,37 @@ describe('DashboardPage', () => {
       const w = await open('600');
       expect(text(w, 'dash-since')).toMatch(/^Стало больше на 198,00 \$.* с 3 сентября$/);
       expect(w.get('[data-testid="dash-since"]').attributes('data-direction')).toBe('more');
+    });
+
+    it('opens Итоги from the change, and the month that is being read from its own', async () => {
+      const w = await open('600');
+      const link = () => w.find('[data-testid="dash-since-link"]');
+      expect(link().attributes('href')).toBe('/goals?tab=results');
+      /* The name says what it opens, beside the change itself. */
+      expect(norm(link().text())).toMatch(/Стало больше на .*Открыть итоги$/);
+
+      await slider(w).setValue('0');
+      expect(link().attributes('href')).toBe('/results/2026-08');
+      expect(norm(link().text())).toMatch(/Открыть этот месяц$/);
+    });
+
+    it('leads nowhere from a month nobody recorded, or before there is a month to open', async () => {
+      const gap = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        accounts: [account, euro],
+        snapshots: [{ ...august('600'), month: '2026-07' }],
+      });
+      await flushPromises();
+      expect(gap.find('[data-testid="dash-since-link"]').exists()).toBe(true);
+      await slider(gap).setValue('1');
+      expect(gap.find('[data-testid="dash-since-link"]').exists()).toBe(false);
+
+      const first = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
+      await flushPromises();
+      expect(text(first, 'dash-since')).toBe('Первый записанный месяц');
+      expect(first.find('[data-testid="dash-since-link"]').exists()).toBe(false);
     });
 
     it('splits it into what was put aside and what the rates did, on one scale', async () => {

@@ -15,12 +15,12 @@ import {
   TransactionRow,
   formatAmountLockup,
   lockupLabel,
-  resolveCurrencySymbol,
   type AmountLocale,
 } from '@magermoney/ui';
 import type { Money, UpcomingEvent } from '@magermoney/domain';
 import { useConvertToDisplay } from '@/modules/rates';
 import DayRail from '@/shared/dates/DayRail.vue';
+import { sharedSymbols } from '@/shared/money/shared-symbols';
 import type { UpcomingDay } from '../application/build-dashboard';
 import { countEvents, firstEvents } from '../application/first-events';
 
@@ -39,14 +39,12 @@ const count = computed(() => countEvents(days));
 const signed = (e: UpcomingEvent) =>
   (e.kind === 'expense' ? '-' : '') + e.amount.round().toString();
 
-/** A code is there to tell two dollars apart; beside a sign nothing else on the list has, it is noise. */
-const twins = computed(() => {
-  const codes = new Set(days.flatMap((d) => d.events.map((e) => e.amount.currency.code)));
-  const symbols = [...codes].map((c) => resolveCurrencySymbol(c, amountLocale.value));
-  return new Set(symbols.filter((s, i) => s !== null && symbols.indexOf(s) !== i));
-});
-const needsCode = (code: string) =>
-  twins.value.has(resolveCurrencySymbol(code, amountLocale.value));
+const needsCode = computed(() =>
+  sharedSymbols(
+    days.flatMap((d) => d.events.map((e) => e.amount.currency.code)),
+    amountLocale.value,
+  ),
+);
 
 /** Only worth writing when it is not the same figure twice. */
 const inDisplay = (amount: Money): string | undefined => {

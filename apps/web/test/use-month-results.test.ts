@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { QueryClient, VueQueryPlugin, dehydrate, onlineManager } from '@tanstack/vue-query';
+import {
+  QueryClient,
+  VueQueryPlugin,
+  dehydrate,
+  hydrate,
+  onlineManager,
+} from '@tanstack/vue-query';
 import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
 import type { YearMonth } from '@magermoney/domain';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -16,6 +22,7 @@ import {
   useClosePreview,
   useMonthResults,
   useRetake,
+  useSavingsHistory,
 } from '../src/modules/snapshots/index.js';
 import { json, type Fetch } from './fixtures/income-mount.js';
 import {
@@ -101,14 +108,42 @@ describe('useMonthResults', () => {
     expect(state().summary.value?.soFar?.currency.code).toBe('EUR');
   });
 
-  it('asks for inflows and rates from the start of the first closed window to today', async () => {
+  it('asks for inflows and rates of the closed windows alone, so tomorrow asks for the same', async () => {
     const { api } = results({ snapshots: [septemberLegacy, octoberClosed] });
     await flushPromises();
-    // The sheet's last row was written on 12 October, so October's window opens on the 13th.
-    expect(api.calls.map((c) => c.path)).toContain('/rates/history?from=2026-10-13&to=2026-12-15');
+    // The sheet's last row was written on 12 October, so October's window opens on the 13th;
+    // it was closed on 11 November, and nothing after that day is in any month here.
+    expect(api.calls.map((c) => c.path)).toContain('/rates/history?from=2026-10-13&to=2026-11-11');
     expect(api.calls.map((c) => c.path)).toContain(
-      '/inflows?limit=200&from=2026-10-13&to=2026-12-15',
+      '/inflows?limit=200&from=2026-10-13&to=2026-11-11',
     );
+  });
+
+  it('counts the months offline on another day from what the device kept', async () => {
+    const online = results({
+      snapshots: [septemberLegacy, octoberClosed],
+      inflows: [inflow('f1111111-1111-4111-8111-111111111111', '2026-10-20', '2000')],
+    });
+    await flushPromises();
+    const kept = JSON.parse(JSON.stringify(dehydrate(online.queryClient)));
+    online.wrapper.unmount();
+
+    vi.setSystemTime(new Date('2026-12-17T09:00:00.000Z'));
+    onlineManager.setOnline(false);
+    const queryClient = new QueryClient({ defaultOptions: defaultQueryOptions });
+    hydrate(queryClient, kept);
+    const { state } = probe(
+      () => useMonthResults(),
+      async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      queryClient,
+    );
+    await flushPromises();
+    expect(state().isReady.value).toBe(true);
+    expect(state().results.value.at(-1)?.inflows?.toString()).toBe('2000');
+    /* It is the answer of the 15th, and it says so. */
+    expect(new Date(state().savedAt.value!).toISOString()).toBe('2026-12-15T09:00:00.000Z');
   });
 
   it('asks for no rate history and no inflows while every month is from the sheet', async () => {
@@ -194,6 +229,37 @@ describe('useMonthResults', () => {
       expect(state().isError.value).toBe(true);
     },
   );
+});
+
+describe('useSavingsHistory', () => {
+  it('has what was put aside and what there was from the months alone', async () => {
+    const api = closeApi({ snapshots: [septemberLegacy, octoberClosed] });
+    const { state } = probe(() => useSavingsHistory(), api.fetch);
+    await flushPromises();
+    const [september, october] = state().months.value;
+    expect(september?.saved).toBeNull();
+    expect(october?.saved?.toString()).toBe('700');
+    expect(october?.capital?.toString()).toBe('10700');
+    expect(state().isReady.value).toBe(true);
+    expect(state().savedAt.value).toBe(Date.now());
+    /* Neither is known without the receipts, so neither is there to be shown by mistake. */
+    expect(october).not.toHaveProperty('inflows');
+    expect(october).not.toHaveProperty('outflows');
+    const asked = api.calls.map((c) => c.path);
+    expect(asked.filter((p) => p.startsWith('/inflows') || p.startsWith('/rates/history'))).toEqual(
+      [],
+    );
+  });
+
+  it('has no months while the list has not arrived, and is not ready', async () => {
+    const api = closeApi({ snapshots: [] }, (p) =>
+      p === '/snapshots' ? new Promise<Response>(() => {}) : undefined,
+    );
+    const { state } = probe(() => useSavingsHistory(), api.fetch);
+    await flushPromises();
+    expect(state().isReady.value).toBe(false);
+    expect(state().savedAt.value).toBeNull();
+  });
 });
 
 describe('useClosePreview', () => {

@@ -1,6 +1,6 @@
 /**
  * What the Accounts screen is narrowed to, and the narrowing itself — pure, so
- * the sheet that edits a filter and the stack that obeys one can both be
+ * the sheet that edits a filter and the list that obeys one can both be
  * tested without the other.
  *
  * Within a group the values are alternatives (EUR or USD); across groups they

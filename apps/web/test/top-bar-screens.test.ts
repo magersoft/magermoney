@@ -80,7 +80,7 @@ const SCREENS: [path: string, action: string | null][] = [
   [`/plan/budgets/${budget.id}/edit`, null],
   ['/goals', 'Добавить'],
   ['/goals?tab=assets', 'Добавить'],
-  ['/goals?tab=results', 'Закрыть ноябрь'],
+  ['/goals?tab=results', null],
   ['/close', null],
   ['/results/2026-10', 'Переснять'],
   ['/goals/new', null],
@@ -97,6 +97,12 @@ const SCREENS: [path: string, action: string | null][] = [
 const STARTS = ['/', '/accounts', '/plan', '/goals'];
 
 let shell: VueWrapper | undefined;
+/** A phone's: from 64rem up the accounts have one of them open beside the list, and the corner is that account's. */
+const PHONE = 390;
+const setWidth = (width: number) =>
+  (window as unknown as { happyDOM: { setViewport(v: object): void } }).happyDOM.setViewport({
+    width,
+  });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T10:00:00Z') });
@@ -106,9 +112,11 @@ afterEach(() => {
   shell = undefined;
   document.body.innerHTML = '';
   vi.useRealTimers();
+  setWidth(1024);
 });
 
-async function open(path: string, locale: 'ru' | 'en') {
+async function open(path: string, locale: 'ru' | 'en', width = PHONE) {
+  setWidth(width);
   const { fetch } = closeApi(
     {
       snapshots: [septemberLegacy, { ...octoberClosed, takenOn: '2026-12-02' }],
@@ -176,6 +184,12 @@ describe.each(['ru', 'en'] as const)('the bar of every screen, in %s', (locale) 
     /* On a narrow phone the glyph is all there is to see, so every action has one. */
     expect(action.find('[data-testid="page-action-icon"]').exists()).toBe(true);
   });
+});
+
+it('gives the corner of a wide window to the account that is open beside the list', async () => {
+  const { shell, actions } = await open('/accounts', 'ru', 1024);
+  await vi.waitFor(() => expect(actions().map((b) => b.text())).toEqual(['Изменить']));
+  expect(shell.findAll('main [data-testid="accounts-add-action"]')).toHaveLength(1);
 });
 
 /* Adding is the list's first row. The same thing twice on one screen is two things to tell apart. */

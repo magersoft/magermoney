@@ -111,7 +111,7 @@ describe('QuickActions', () => {
   });
 
   /** The floating button is the wide window's trigger only, and it keeps its two screens. */
-  it('shows the floating button on the two screens about money on hand, and nowhere else', async () => {
+  it('shows the floating button on the screens about money on hand, and nowhere else', async () => {
     const fetch = apiOf((p) =>
       p === '/accounts' ? json([acc('33333333-3333-4333-8333-333333333333', 'USD')]) : undefined,
     );
@@ -126,6 +126,23 @@ describe('QuickActions', () => {
     await flushPromises();
     expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(true);
     home.wrapper.unmount();
+  });
+
+  /* The list and an account are one screen: choosing an account takes nothing off it. */
+  it.each([
+    ['/accounts', true],
+    ['/accounts/33333333-3333-4333-8333-333333333333', true],
+    ['/accounts/33333333-3333-4333-8333-333333333333/edit', false],
+    ['/accounts/new', false],
+  ])('keeps the floating button while an account is chosen: %s, %s', async (at, there) => {
+    const { wrapper } = await mountAt(
+      QuickActions,
+      at,
+      apiOf(() => undefined),
+    );
+    await flushPromises();
+    expect(wrapper.find('[data-testid="fab"]').exists()).toBe(there);
+    wrapper.unmount();
   });
 
   describe('when the inflow form chunk is gone', () => {

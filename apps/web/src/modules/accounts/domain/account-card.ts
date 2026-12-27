@@ -1,9 +1,9 @@
 /**
  * An account DTO, as the design system's card.
  *
- * Three screens draw the same card — the Home strip, the Accounts stack and the
+ * Two screens draw the same card — the Home strip and the
  * account's own screen — and a card that said different things on each would
- * stop being one object seen three times. So the assembly happens here, once,
+ * stop being one object seen twice. So the assembly happens here, once,
  * as a pure function: what the card is painted in, what its foot says, and
  * which scheme mark it carries.
  *

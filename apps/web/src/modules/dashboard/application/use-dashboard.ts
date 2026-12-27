@@ -13,7 +13,13 @@ import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
-import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
+import {
+  oldestRate,
+  todayIso,
+  useDisplayCurrency,
+  useRateHistory,
+  useRates,
+} from '@/modules/rates';
 import {
   useCapitalHistory,
   useClosableMonth,
@@ -23,7 +29,6 @@ import {
 } from '@/modules/snapshots';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
-import { oldestRate } from './oldest-rate';
 
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
 export function useDashboard(): {
