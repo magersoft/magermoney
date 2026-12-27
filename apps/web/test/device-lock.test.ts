@@ -160,3 +160,86 @@ it('rejects unreadable bindings, unsupported costs and a missing provider withou
   expect(await pin.unlock(code)).toEqual(err('unavailable'));
   expect(privacy.covered.value).toBe(true);
 });
+
+it('requires a fresh check for each change, preserves other fields and revokes both tabs', async () => {
+  const { pin, privacy, tab, record, send } = await enrolled();
+  const peer = await tab();
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  expect(await peer.pin.unlock(code)).toEqual(ok(undefined));
+  await privacy.saveMask(true);
+  privacy.revealHere();
+  expect(privacy.masked.value).toBe(false);
+  const old = record().binding!;
+  old.passkey = { label: 'fixture' };
+  expect(await pin.change(other, other, other)).toEqual(err('wrong'));
+  expect(await pin.disable(other)).toEqual(err('wrong'));
+  expect(await pin.change(code, other, code)).toEqual(err('mismatch'));
+  expect(await pin.change(code, 'short', 'short')).toEqual(err('invalid'));
+  expect(record().binding?.failures).toBe(2);
+
+  expect(await pin.change(code, other, other)).toEqual(ok(undefined));
+  expect(record().binding?.passkey).toEqual(old.passkey);
+  expect((record().binding?.pin as { salt: Uint8Array }).salt).not.toEqual(
+    (old.pin as { salt: Uint8Array }).salt,
+  );
+  expect(record().revision).toBe(2);
+  expect(privacy.locked.value).toBe(true);
+  expect(send).toHaveBeenLastCalledWith({ owner: session.owner, kind: 'lock', revision: 2 });
+  peer.privacy.receive(send.mock.calls.at(-1)![0]);
+  expect(peer.privacy.covered.value).toBe(true);
+  expect(await pin.unlock(code)).toEqual(err('wrong'));
+  expect(await pin.unlock(other)).toEqual(ok(undefined));
+  expect(privacy.masked.value).toBe(true);
+  expect(await pin.disable(code)).toEqual(err('wrong'));
+  expect(await pin.disable(other)).toEqual(ok(undefined));
+  expect(record()).toMatchObject({ binding: null, hidden: true, revision: 3 });
+  expect(privacy.enabled.value).toBe(false);
+  expect(send).toHaveBeenLastCalledWith({ owner: session.owner, kind: 'lock', revision: 3 });
+  expect(await pin.unlock(other)).toEqual(err('stale'));
+});
+
+it.each(['change', 'disable'] as const)(
+  'keeps the previous PIN on an aborted %s transaction',
+  async (action) => {
+    const { pin, privacy, record, storage, send } = await enrolled();
+    const before = structuredClone(record());
+    send.mockClear();
+    const write = vi.spyOn(storage, 'update').mockImplementationOnce(async (owner, change) => {
+      change(await storage.get(owner));
+      throw new Error(code); // abort after the updater returned, before commit
+    });
+    const result = await (action === 'change' ? pin.change(code, other, other) : pin.disable(code));
+    expect(result).toEqual(err('unavailable'));
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(record()).toEqual(before);
+    expect(send).not.toHaveBeenCalled();
+    expect(privacy.locked.value).toBe(true);
+    expect(await pin.unlock(code)).toEqual(ok(undefined));
+  },
+);
+
+it('ignores a cancelled operation, a missed session switch and a missed peer revision', async () => {
+  const { pin, privacy, tab, record, read } = await enrolled();
+  const pending = pin.change(code, other, other);
+  privacy.cancel();
+  expect(await pending).toEqual(err('stale'));
+  read.mockResolvedValueOnce({ ...session, sessionId: 'new' });
+  expect(await pin.disable(code)).toEqual(err('stale'));
+  expect(record().revision).toBe(1);
+  const peer = await tab();
+  expect(await peer.pin.change(code, other, other)).toEqual(ok(undefined));
+  expect(await pin.disable(code)).toEqual(err('stale'));
+  expect(record().revision).toBe(2);
+  expect(await peer.pin.unlock(other)).toEqual(ok(undefined));
+});
+
+it('counts wrong confirmations toward the same pause and never replaces on a crypto failure', async () => {
+  const { pin, calls } = await enrolled();
+  const derive = calls.getMockImplementation()!;
+  calls.mockImplementationOnce(derive).mockRejectedValueOnce(new Error(other));
+  expect(await pin.change(code, other, other)).toEqual(err('unavailable'));
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  for (let i = 0; i < 4; i++) expect(await pin.disable(other)).toEqual(err('wrong'));
+  expect(await pin.change(other, other, other)).toEqual(err({ retryAfterMs: 30_000 }));
+  expect(await pin.disable(code)).toEqual(err({ retryAfterMs: expect.any(Number) }));
+});

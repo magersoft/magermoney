@@ -12,6 +12,7 @@ const pause = 30_000;
 // Shared monotonic timeline across windows and reloads, independent of Date.now().
 const now = () => Math.floor(performance.timeOrigin + performance.now());
 type Target = NonNullable<ReturnType<Privacy['credentialTarget']>>;
+type Action = { kind: 'unlock' | 'disable' } | { kind: 'change'; next: string };
 
 function failure(error: unknown) {
   return err(error instanceof Stale ? ('stale' as const) : ('unavailable' as const));
@@ -75,7 +76,8 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     }
   }
 
-  async function verify(pin: string): Promise<PinResult> {
+  async function verify(pin: string, action: Action): Promise<PinResult> {
+    if (!digits(pin)) return err('invalid');
     const target = privacy.credentialTarget();
     if (!target) return err('stale');
     try {
@@ -83,6 +85,11 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       const wait = before.retryAt - now();
       if (wait > 0) return err({ retryAfterMs: wait });
       const digest = await derive(pin, before.pin.salt);
+      let difference = 0;
+      for (const [i, byte] of digest.entries()) difference |= byte ^ before.pin.digest[i]!;
+      const replacement =
+        !difference && action.kind === 'change' ? await newPin(action.next) : undefined;
+      if (!difference && action.kind !== 'unlock' && !(await target.recheck())) return err('stale');
       let result: PinResult = err('stale');
       // Crypto runs outside IndexedDB. Decide against the latest counter and
       // deadline inside the same transaction that records the outcome.
@@ -94,16 +101,23 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
           result = err({ retryAfterMs: binding.retryAt - time });
           return row;
         }
-        let difference = 0;
-        for (const [i, byte] of digest.entries()) difference |= byte ^ binding.pin.digest[i]!;
         if (!difference) {
           result = ok(undefined);
-          return { ...row, binding: { ...binding, failures: 0, retryAt: 0 } };
+          return {
+            ...row,
+            revision: action.kind === 'unlock' ? row.revision : row.revision + 1,
+            binding:
+              action.kind === 'disable'
+                ? null
+                : { ...binding, pin: replacement ?? binding.pin, failures: 0, retryAt: 0 },
+          };
         }
         const failures = (binding.failures + 1) % 5;
         result = failures ? err('wrong') : err({ retryAfterMs: pause });
         return { ...row, binding: { ...binding, failures, retryAt: failures ? 0 : time + pause } };
       });
+      if (result.isOk() && action.kind !== 'unlock')
+        await privacy.bindingChanged(target.owner, target.revision + 1);
       return result;
     } catch (error) {
       return failure(error);
@@ -111,16 +125,25 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
   }
 
   async function unlock(pin: string): Promise<PinResult> {
-    if (!digits(pin)) return err('invalid');
     let result: PinResult = err('stale');
     const opened = await privacy.unlock(async () => {
-      result = await verify(pin);
+      result = await verify(pin, { kind: 'unlock' });
       return result.isOk();
     });
     return opened || result.isErr() ? result : err('stale');
   }
 
-  return { enroll, remaining, unlock };
+  async function change(current: string, next: string, repeat: string): Promise<PinResult> {
+    if (!digits(next) || !digits(repeat)) return err('invalid');
+    if (next !== repeat) return err('mismatch');
+    return verify(current, { kind: 'change', next });
+  }
+
+  function disable(current: string) {
+    return verify(current, { kind: 'disable' });
+  }
+
+  return { enroll, remaining, unlock, change, disable };
 }
 
 class Stale extends Error {}
