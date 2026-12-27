@@ -48,6 +48,15 @@ export function moveInSwitch(current: SwitchList, code: string, by: -1 | 1): Swi
   return { ...current, reportingCurrencies: next };
 }
 
+/** Puts a currency first, where the switch starts. `null` when it is there already, or not in the switch. */
+export function moveToStart(current: SwitchList, code: string): SwitchList | null {
+  if (current.reportingCurrencies.indexOf(code) < 1) return null;
+  return {
+    ...current,
+    reportingCurrencies: [code, ...current.reportingCurrencies.filter((c) => c !== code)],
+  };
+}
+
 /** Makes a currency the main one. `null` when it already is, or is not in the switch. */
 export function makeMain(current: SwitchList, code: string): SwitchList | null {
   if (code === current.defaultCurrency) return null;

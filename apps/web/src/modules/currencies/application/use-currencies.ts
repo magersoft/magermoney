@@ -2,6 +2,7 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CurrencyDto } from '@magermoney/contracts';
 import { CurrencyRegistry } from '@magermoney/domain';
+import { refreshProfile } from '@/modules/profile';
 import { useApi } from '@/shared/api/use-api';
 import { currenciesApi } from '../infrastructure/currencies-api';
 import { toCurrency } from '../domain/mappers';
@@ -76,10 +77,15 @@ export function useConnectedCurrencies() {
       void qc.invalidateQueries({ queryKey: ['rates'] });
     },
   });
-  /** A 204 carries no list, so this one does have to go back and read it. */
+  /**
+   * A 204 carries no list, so this one does have to go back and read it. The
+   * profile as well: the server takes the currency out of the switch in the
+   * same transaction, and names another one main if it was that.
+   */
   const disconnect = useMutation({
     mutationFn: api.disconnect,
-    onSuccess: () => qc.invalidateQueries({ queryKey: CURRENCIES_KEY }),
+    onSuccess: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: CURRENCIES_KEY }), refreshProfile(qc)]),
   });
 
   return {

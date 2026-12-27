@@ -79,6 +79,13 @@ function mountPage(
   });
 }
 
+/** Something a request waits for until the test lets it go. */
+function deferred() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => (release = resolve));
+  return { promise, release };
+}
+
 const listed = () =>
   [...document.querySelectorAll('[data-slot="combobox-item"]')].map((el) =>
     el.getAttribute('data-testid')?.replace('currency-option-', ''),
@@ -374,28 +381,217 @@ describe('CurrenciesPage, the display switch', () => {
     w.unmount();
   });
 
+  it('puts a currency first in one step', async () => {
+    const calls: { path: string; body: unknown }[] = [];
+    const three = [...CONNECTED, cur('COP')];
+    const w = mountPage(patched(calls, ['USD', 'EUR', 'COP'], three), three, ['USD', 'EUR', 'COP']);
+    await flushPromises();
+    await choose(w, 'COP', 'switch-first-COP');
+    expect(calls.map((c) => c.body)).toEqual([
+      { reportingCurrencies: ['COP', 'USD', 'EUR'], defaultCurrency: 'USD' },
+    ]);
+    expect(w.get('[data-testid="currencies-said"]').text()).toBe('Colombian Peso: 1 of 3');
+    await openMenu(w, 'COP');
+    expect(inMenu('switch-first-COP')?.getAttribute('data-disabled')).not.toBeNull();
+    w.unmount();
+  });
+
+  /*
+   * A browser drops the focus of a row it moves; this DOM does not, so the test
+   * drops it.
+   */
+  it('gives focus back to the menu of a row that has moved', async () => {
+    const net = deferred();
+    const answer = patched([], ['USD', 'EUR']);
+    const w = mountPage(
+      async (path, init) => {
+        if (init?.method === 'PATCH') await net.promise;
+        return answer(path, init);
+      },
+      CONNECTED,
+      ['USD', 'EUR'],
+    );
+    await flushPromises();
+    await openMenu(w, 'EUR');
+    const row = w.get('[data-testid="switch-row-EUR"]').element;
+    const moved = new MutationObserver(() => {
+      if (row.previousElementSibling === null) (document.activeElement as HTMLElement).blur();
+    });
+    moved.observe(row.parentElement!, { childList: true });
+    inMenu('switch-up-EUR')!.click();
+    await vi.waitFor(() => expect(row.previousElementSibling).toBeNull());
+    await new Promise((r) => setTimeout(r, 0));
+    moved.disconnect();
+    (document.activeElement as HTMLElement).blur();
+    net.release();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(w.get('[data-testid="currency-more-EUR"]').element),
+    );
+    w.unmount();
+  });
+
+  /*
+   * The server takes a removed currency out of the switch as well, and may name
+   * another one main. The screen has to know before the next press.
+   */
+  it('counts, orders and names the main currency as the server does after a removal', async () => {
+    const all = [...CONNECTED, cur('COP'), cur('GEL'), cur('KZT'), cur('KPW')];
+    let connected = all;
+    let stored = profile(['USD', 'EUR', 'COP', 'GEL', 'KZT']);
+    const patches: unknown[] = [];
+    const w = mountPage(
+      async (path, init) => {
+        if (init?.method === 'DELETE') {
+          connected = connected.filter((c) => c.code !== 'USD');
+          stored = profile(['EUR', 'COP', 'GEL', 'KZT']);
+          return json(null, 204);
+        }
+        if (init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body));
+          patches.push(body);
+          if (body.reportingCurrencies.includes('USD'))
+            return json({ code: 'VALIDATION', message: 'USD is not connected' }, 400);
+          stored = { ...stored, ...body };
+          return json(stored);
+        }
+        if (path === '/currencies') return json(all);
+        return json(path === '/me' ? stored : connected);
+      },
+      connected,
+      stored.reportingCurrencies,
+    );
+    await flushPromises();
+    expect(w.get('[data-testid="switch-count"]').text()).toBe('5 of 5');
+
+    await choose(w, 'USD', 'currency-remove-USD');
+    await vi.waitFor(() => expect(w.get('[data-testid="switch-count"]').text()).toBe('4 of 5'));
+    expect(w.find('[data-testid="main-note-EUR"]').exists()).toBe(true);
+    expect(w.get('[data-testid="switch-toggle-KPW"]').attributes('disabled')).toBeUndefined();
+    expect(w.get('[data-testid="currencies-said"]').text()).toBe(
+      'USD is off the list. Main currency now: EUR',
+    );
+
+    await choose(w, 'KZT', 'switch-up-KZT');
+    expect(patches).toEqual([
+      { reportingCurrencies: ['EUR', 'COP', 'KZT', 'GEL'], defaultCurrency: 'EUR' },
+    ]);
+    expect(toast).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it('holds a press made while a currency is leaving until the server has let it go', async () => {
+    const net = deferred();
+    let connected = [...CONNECTED, cur('COP')];
+    let stored = profile(['USD', 'EUR', 'COP']);
+    const patches: unknown[] = [];
+    const w = mountPage(
+      async (path, init) => {
+        if (init?.method === 'DELETE') {
+          await net.promise;
+          connected = connected.filter((c) => c.code !== 'EUR');
+          stored = profile(['USD', 'COP']);
+          return json(null, 204);
+        }
+        if (init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body));
+          patches.push(body);
+          stored = { ...stored, ...body };
+          return json(stored);
+        }
+        if (path === '/currencies') return json(CATALOGUE);
+        return json(path === '/me' ? stored : connected);
+      },
+      connected,
+      stored.reportingCurrencies,
+    );
+    await flushPromises();
+    await choose(w, 'EUR', 'currency-remove-EUR');
+    await choose(w, 'COP', 'switch-first-COP');
+    expect(patches).toEqual([]);
+    net.release();
+    await vi.waitFor(() =>
+      expect(patches).toEqual([{ reportingCurrencies: ['COP', 'USD'], defaultCurrency: 'USD' }]),
+    );
+    w.unmount();
+  });
+
+  it('says which currency became the main one, chosen or by itself', async () => {
+    const w = mountPage(patched([], ['USD', 'EUR']), CONNECTED, ['USD', 'EUR']);
+    await flushPromises();
+    const said = () => w.get('[data-testid="currencies-said"]').text();
+    await choose(w, 'EUR', 'switch-main-EUR');
+    await vi.waitFor(() => expect(said()).toBe('Main currency now: EUR'));
+    await w.get('[data-testid="switch-toggle-EUR"]').setValue(false);
+    await vi.waitFor(() => expect(said()).toBe('Main currency now: USD'));
+    w.unmount();
+  });
+
+  /*
+   * The ticked row leaves for the other list, and the one below is under the
+   * finger a moment later: the second tap of a double tap would untick that.
+   */
+  it('lets a second quick tap go when another row has come under the finger', async () => {
+    const calls: { path: string; body: unknown }[] = [];
+    const three = [...CONNECTED, cur('COP')];
+    const w = mountPage(patched(calls, ['USD', 'EUR', 'COP'], three), three, ['USD', 'EUR', 'COP']);
+    await flushPromises();
+    const tap = (code: string, detail = 1) =>
+      w
+        .get(`[data-testid="currency-choice-${code}"]`)
+        .element.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, detail }),
+        );
+    const now = vi.spyOn(performance, 'now');
+    now.mockReturnValue(1000);
+    tap('EUR');
+    await flushPromises();
+    now.mockReturnValue(1140);
+    tap('COP');
+    await flushPromises();
+    expect(calls.map((c) => c.body)).toEqual([
+      { reportingCurrencies: ['USD', 'COP'], defaultCurrency: 'USD' },
+    ]);
+    // Aimed at on purpose, a little later, it counts.
+    now.mockReturnValue(1500);
+    tap('COP');
+    await flushPromises();
+    expect(calls).toHaveLength(2);
+    now.mockRestore();
+    w.unmount();
+  });
+
   it('offers a place and the main role only to the currencies amounts are shown in', async () => {
     const w = mountPage(async () => json([]), [...CONNECTED, cur('COP')], ['USD', 'EUR']);
     await flushPromises();
     await openMenu(w, 'COP');
     expect(inMenu('currency-remove-COP')).not.toBeNull();
-    for (const id of ['switch-up-COP', 'switch-down-COP', 'switch-main-COP'])
+    for (const id of ['switch-first-COP', 'switch-up-COP', 'switch-down-COP', 'switch-main-COP'])
       expect(inMenu(id), id).toBeNull();
     w.unmount();
   });
 
   /* The row leaves for the other list under the person's hand, and the key press after it belongs to the same currency. */
-  it('keeps focus on the choice when it moves the row to the other list', async () => {
-    const w = mountPage(patched([], ['USD']), CONNECTED, ['USD']);
+  it('keeps focus on the choice when it moves the row to the other list, before the server answers', async () => {
+    const net = deferred();
+    const answer = patched([], ['USD']);
+    const w = mountPage(
+      async (path, init) => {
+        if (init?.method === 'PATCH') await net.promise;
+        return answer(path, init);
+      },
+      CONNECTED,
+      ['USD'],
+    );
     await flushPromises();
     const tick = w.get<HTMLInputElement>('[data-testid="switch-toggle-EUR"]');
     tick.element.focus();
     await tick.setValue(true);
-    await flushPromises();
     await vi.waitFor(() => expect(w.find('[data-testid="switch-row-EUR"]').exists()).toBe(true));
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(w.get('[data-testid="switch-toggle-EUR"]').element),
     );
+    net.release();
+    await flushPromises();
     w.unmount();
   });
 

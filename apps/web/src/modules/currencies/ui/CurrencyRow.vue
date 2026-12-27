@@ -45,7 +45,7 @@ defineProps<{
 }>();
 const emit = defineEmits<{
   toggle: [];
-  move: [by: -1 | 1];
+  move: [to: 'first' | -1 | 1];
   makeMain: [];
   remove: [];
 }>();
@@ -115,6 +115,14 @@ const item = 'min-h-11 px-3 text-base';
                 {{ t('currencies.makeMain') }}
                 <span class="text-muted-foreground text-xs">{{ t('currencies.mainHint') }}</span>
               </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              :class="item"
+              :disabled="first"
+              :data-testid="`switch-first-${currency.code}`"
+              @select="emit('move', 'first')"
+            >
+              {{ t('currencies.moveFirst') }}
             </DropdownMenuItem>
             <DropdownMenuItem
               :class="item"

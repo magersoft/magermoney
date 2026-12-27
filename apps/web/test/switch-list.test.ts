@@ -3,6 +3,7 @@ import {
   addToSwitch,
   makeMain,
   moveInSwitch,
+  moveToStart,
   removeFromSwitch,
 } from '../src/modules/currencies/domain/switch-list.js';
 
@@ -62,6 +63,21 @@ describe('moveInSwitch', () => {
   it('refuses at either end', () => {
     expect(moveInSwitch(list(['USD', 'EUR']), 'USD', -1)).toBeNull();
     expect(moveInSwitch(list(['USD', 'EUR']), 'EUR', 1)).toBeNull();
+  });
+});
+
+describe('moveToStart', () => {
+  it('puts a currency first and leaves the rest in their order and the main one alone', () => {
+    const list = { reportingCurrencies: ['USD', 'EUR', 'RUB'], defaultCurrency: 'EUR' };
+    expect(moveToStart(list, 'RUB')).toEqual({
+      reportingCurrencies: ['RUB', 'USD', 'EUR'],
+      defaultCurrency: 'EUR',
+    });
+  });
+  it('does nothing for the first one, or one that is not in the switch', () => {
+    const list = { reportingCurrencies: ['USD', 'EUR'], defaultCurrency: 'USD' };
+    expect(moveToStart(list, 'USD')).toBeNull();
+    expect(moveToStart(list, 'KPW')).toBeNull();
   });
 });
 

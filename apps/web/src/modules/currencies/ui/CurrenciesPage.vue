@@ -12,7 +12,7 @@
  * Everything else follows underneath. A row is one choice; the rest of what can
  * be done to it is in its menu (`CurrencyRow`).
  */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { CURRENCIES_KEY, CATALOGUE_KEY } from '../application/query-keys';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -26,6 +26,7 @@ import {
   addToSwitch,
   makeMain,
   moveInSwitch,
+  moveToStart,
   removeFromSwitch,
   type SwitchList,
 } from '../domain/switch-list';
@@ -104,9 +105,9 @@ const said = ref('');
 const root = ref<HTMLElement | null>(null);
 
 /*
- * A row that changes lists or leaves takes the focus with it, and the next key
- * press would start from the top of the page. Focus goes back only when that is
- * what happened: somebody who has moved on since is left alone.
+ * A row that changes lists, moves or leaves takes the focus with it, and the
+ * next key press would start from the top of the page. Focus goes back only
+ * when that is what happened: somebody who has moved on since is left alone.
  */
 function refocus(testid: string) {
   const at = document.activeElement;
@@ -115,59 +116,136 @@ function refocus(testid: string) {
     ?.querySelector<HTMLElement>(`[data-testid="${testid}"]`)
     ?.focus({ preventScroll: true });
 }
+/* The rows move before the server answers, and once more if it refuses. */
+const held = ref<string>();
+watch(
+  switchRows,
+  () => {
+    if (held.value) refocus(held.value);
+  },
+  { flush: 'post' },
+);
+
+/** What is being taken off the list now. */
+let leaving: Promise<unknown> | undefined;
+const removing = ref(false);
+/** Changes of the switch the server has not answered yet. */
+const saving = new Set<Promise<unknown>>();
+
+/** The words for a main currency that is no longer the one it was, or nothing. */
+const newMain = (before: string): string[] => {
+  const now = switchList.value.defaultCurrency;
+  return now === before
+    ? []
+    : [t('currencies.nowMain', { name: byCode.value.get(now)?.name ?? now })];
+};
 
 async function remove(code: string) {
   delete refusals.value[code];
   const order = [...switchRows.value, ...otherRows.value];
   const at = order.findIndex((r) => r.code === code);
   const neighbour = order[at + 1] ?? order[at - 1];
+  const main = switchList.value.defaultCurrency;
+  removing.value = true;
   try {
-    await disconnect(code);
+    /* An order on its way may still name this currency: it goes first. */
+    leaving = Promise.allSettled([...saving]).then(() => disconnect(code));
+    await leaving;
   } catch (e) {
     refusals.value[code] = errorKeyFor(e, 'currencies.removeFailed');
     return;
+  } finally {
+    leaving = undefined;
+    removing.value = false;
   }
-  said.value = t('currencies.removed', { name: order[at]?.name ?? code });
   await nextTick();
+  said.value = [t('currencies.removed', { name: order[at]?.name ?? code }), ...newMain(main)].join(
+    '. ',
+  );
   if (neighbour) refocus(`currency-more-${neighbour.code}`);
 }
 
-/* One toast for a run of moves kept on the device, not one per arrow press. */
+/* One toast for a run of moves kept on the device, not one per arrow press. The same for a run refused together. */
 const PARKED_TOAST = 'switch-parked';
+const FAILED_TOAST = 'switch-failed';
 
 /**
  * Every change to the switch goes through here, so the disabled states above
  * and the request below cannot disagree: a move the rules refuse returns null,
- * and nothing is sent.
+ * and nothing is sent. A change made while a currency is leaving waits for it:
+ * the server would refuse a list that still names it. `keep` is what the focus
+ * stays on. Says whether anything was changed.
  */
-async function applySwitch(next: SwitchList | null) {
-  if (!next) return;
+async function applySwitch(
+  change: (now: SwitchList) => SwitchList | null,
+  keep: string,
+): Promise<boolean> {
+  await leaving?.catch(() => undefined);
+  const next = change(switchList.value);
+  if (!next) return false;
+  held.value = keep;
+  const sending = update(next);
+  saving.add(sending);
   try {
     // Kept on the device until there is a connection: the list shows it already.
-    if ((await update(next)) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
+    if ((await sending) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
   } catch (e) {
-    toast(() => t(errorKeyFor(e, 'currencies.switchFailed')));
+    toast(() => t(errorKeyFor(e, 'currencies.switchFailed')), { id: FAILED_TOAST });
+  } finally {
+    saving.delete(sending);
   }
+  await nextTick();
+  refocus(keep);
+  if (saving.size === 0) held.value = undefined;
+  return true;
+}
+
+/*
+ * A row that is ticked leaves for the other list, and the next one comes under
+ * the finger. The second tap of a double tap is not a choice of that one. Only
+ * a pointer has this trouble (`detail` counts its clicks): the keyboard goes
+ * with its row.
+ */
+const DOUBLE_TAP_MS = 350;
+let lastTap = { code: '', at: Number.NEGATIVE_INFINITY };
+function guardTap(event: MouseEvent) {
+  const code = (event.target as Element)
+    .closest('[data-testid^="currency-choice-"]')
+    ?.getAttribute('data-testid');
+  if (!code || event.detail === 0) return;
+  const at = performance.now();
+  if (code !== lastTap.code && at - lastTap.at < DOUBLE_TAP_MS) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  lastTap = { code, at };
 }
 
 async function toggle(code: string) {
-  const held = document.activeElement?.getAttribute('data-testid') === `switch-toggle-${code}`;
+  const main = switchList.value.defaultCurrency;
   await applySwitch(
-    inSwitch.value.includes(code)
-      ? removeFromSwitch(switchList.value, code)
-      : addToSwitch(switchList.value, code),
+    (now) =>
+      now.reportingCurrencies.includes(code) ? removeFromSwitch(now, code) : addToSwitch(now, code),
+    `switch-toggle-${code}`,
   );
-  await nextTick();
-  if (held) refocus(`switch-toggle-${code}`);
+  const words = newMain(main);
+  if (words.length > 0) said.value = words.join('. ');
 }
 
-async function move(code: string, by: -1 | 1) {
-  const next = moveInSwitch(switchList.value, code, by);
-  if (!next) return;
-  await applySwitch(next);
-  await nextTick();
-  refocus(`currency-more-${code}`);
-  /* Read back rather than taken from `next`: a refused move says the place it went back to. */
+async function makeItMain(code: string) {
+  const main = switchList.value.defaultCurrency;
+  await applySwitch((now) => makeMain(now, code), `currency-more-${code}`);
+  said.value = newMain(main).join('. ');
+}
+
+async function move(code: string, to: 'first' | -1 | 1) {
+  const moved = await applySwitch(
+    (now) => (to === 'first' ? moveToStart(now, code) : moveInSwitch(now, code, to)),
+    `currency-more-${code}`,
+  );
+  if (!moved) return;
+  /* Read back rather than remembered: a refused move says the place it went back to. */
   said.value = t('currencies.moved', {
     name: byCode.value.get(code)?.name ?? code,
     n: inSwitch.value.indexOf(code) + 1,
@@ -177,7 +255,7 @@ async function move(code: string, by: -1 | 1) {
 </script>
 
 <template>
-  <section ref="root" class="pb-8">
+  <section ref="root" class="pb-8" @click.capture="guardTap">
     <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
     <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
       {{ t('currencies.title') }}
@@ -258,11 +336,11 @@ async function move(code: string, by: -1 | 1) {
             :first="i === 0"
             :last="i === switchRows.length - 1"
             :only="connected.length < 2"
-            :busy="isPending"
+            :busy="isPending || removing"
             :refusal="refusalOf(c.code)"
             @toggle="toggle(c.code)"
             @move="move(c.code, $event)"
-            @make-main="applySwitch(makeMain(switchList, c.code))"
+            @make-main="makeItMain(c.code)"
             @remove="remove(c.code)"
           />
         </RowGroup>
@@ -293,7 +371,7 @@ async function move(code: string, by: -1 | 1) {
             :shown="false"
             :locked="full"
             :only="connected.length < 2"
-            :busy="isPending"
+            :busy="isPending || removing"
             :refusal="refusalOf(c.code)"
             @toggle="toggle(c.code)"
             @remove="remove(c.code)"
