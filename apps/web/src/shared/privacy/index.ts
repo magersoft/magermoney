@@ -190,6 +190,7 @@ export function createPrivacy(
   function credentialTarget() {
     if (!session || !row.value || checking.value || away.value) return;
     const attempt = verification;
+    const started = now();
     const { owner, revision } = row.value;
     const current = () => attempt === verification && !checking.value && !away.value;
     async function recheck() {
@@ -210,7 +211,8 @@ export function createPrivacy(
       }
     }
     const passkey = row.value.binding?.passkey;
-    return { owner, revision, current, recheck, record, passkey: passkey && { ...passkey } };
+    const fresh = () => current() && elapsed(started) < IDLE;
+    return { owner, revision, current, fresh, recheck, record, passkey: passkey && { ...passkey } };
   }
 
   async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {

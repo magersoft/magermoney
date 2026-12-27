@@ -174,3 +174,65 @@ it('requires a fresh PIN, verifies a trial before storing only public data and o
   expect(privacy.covered.value).toBe(false);
   expect(challenges.size).toBe(3);
 });
+
+it('rotates on a new handle, revokes peers and removes with a new PIN check even without WebAuthn', async () => {
+  const { pin, passkeys, privacy, tab, send, enroll, record, prepare } = await setup();
+  await enroll();
+  const peer = await tab();
+  success(await peer.passkeys.unlock());
+  success(await passkeys.unlock());
+  const old = record().binding!.passkey!;
+  expect(await passkeys.prepare(other)).toEqual(err('wrong'));
+  const start = await prepare();
+  const test = success(await start());
+  expect(await start()).toEqual(err('stale'));
+  expect(record().binding!.passkey?.id === old.id).toBe(true);
+  success(await test());
+  expect(await test()).toEqual(err('stale'));
+  expect(record().binding!.passkey?.handle === old.handle).toBe(false);
+  expect(record().binding!.passkey?.id === old.id).toBe(false);
+  expect(record().revision).toBe(3);
+  peer.privacy.receive(send.mock.calls.at(-1)![0]);
+  expect(peer.privacy.covered.value).toBe(true);
+  expect(privacy.covered.value).toBe(true);
+  success(await passkeys.unlock());
+  vi.stubGlobal('PublicKeyCredential', undefined);
+  expect(await passkeys.remove(other)).toEqual(err('wrong'));
+  expect(privacy.hasPasskey.value).toBe(true);
+  success(await passkeys.remove(code));
+  expect(privacy.hasPasskey.value).toBe(false);
+  expect(record().revision).toBe(4);
+  expect(record().binding).not.toHaveProperty('passkey');
+  expect(privacy.covered.value).toBe(true);
+  expect(await passkeys.unlock()).toEqual(err('missing'));
+  success(await pin.unlock(code));
+});
+
+it('requires a fresh assertion to change a forgotten PIN, preserving the key and lock on failed writes', async () => {
+  const { passkeys, pin, record, storage, get, enroll, privacy } = await setup();
+  await enroll();
+  const id = record().binding!.passkey!.id;
+  expect(await passkeys.changePin('123', '123')).toEqual(err('invalid'));
+  expect(await passkeys.changePin(other, code)).toEqual(err('mismatch'));
+  get.mockRejectedValueOnce(new DOMException('private', 'NotAllowedError'));
+  expect(await passkeys.changePin(other, other)).toEqual(err('cancelled'));
+  vi.spyOn(storage, 'update').mockRejectedValueOnce(new Error('private'));
+  expect(await passkeys.changePin(other, other)).toEqual(err('unavailable'));
+  expect(record().revision).toBe(2);
+  expect(privacy.covered.value).toBe(true);
+  success(await pin.unlock(code));
+  success(await passkeys.changePin(other, other));
+  expect(record().binding!.passkey!.id === id).toBe(true);
+  expect(privacy.covered.value).toBe(true);
+  expect(await pin.unlock(code)).toEqual(err('wrong'));
+  success(await pin.unlock(other));
+  success(await passkeys.unlock());
+});
+
+it('expires an unused PIN confirmation even when the tab started locked', async () => {
+  const { prepare, create } = await setup();
+  const start = await prepare();
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300_001);
+  expect(await start()).toEqual(err('stale'));
+  expect(create).not.toHaveBeenCalled();
+});

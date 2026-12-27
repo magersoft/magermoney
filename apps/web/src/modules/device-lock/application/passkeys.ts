@@ -1,5 +1,5 @@
 import { err, ok, type Result } from 'neverthrow';
-import type { Passkey, Privacy, PrivacyStorage } from '@/shared/privacy';
+import type { Passkey, PinVerifier, Privacy, PrivacyStorage } from '@/shared/privacy';
 import {
   assertPasskey,
   available,
@@ -7,7 +7,8 @@ import {
   register,
   supported,
 } from '../infrastructure/webauthn';
-import type { PinError, PinResult } from './device-lock';
+import { newPin } from '../infrastructure/web-crypto';
+import { digits, type PinError, type PinResult } from './device-lock';
 
 type Target = NonNullable<ReturnType<Privacy['credentialTarget']>>;
 export type PasskeyResult<T = void> = Result<
@@ -31,7 +32,7 @@ function failure(error: unknown): PasskeyResult<never> {
 function once<T>(target: Target, run: () => Promise<T>): Step<T> {
   let used = false;
   return async () => {
-    if (used || !target.current()) return err('stale');
+    if (used || !target.fresh()) return err('stale');
     used = true;
     try {
       if (!available()) return err('unsupported');
@@ -47,15 +48,17 @@ export function createPasskeys(
   storage: PrivacyStorage,
   confirm: (pin: string) => Promise<PinResult>,
 ) {
-  async function save(target: Target, passkey: Passkey) {
+  async function save(target: Target, update: { passkey: Passkey } | { pin: PinVerifier } | null) {
     if (!(await target.recheck())) throw new Stale();
     await storage.update(target.owner, (raw) => {
       const row = target.record(raw);
-      if (!row?.binding) throw new Stale();
+      if (!row?.binding || !target.fresh()) throw new Stale();
+      const binding = { ...row.binding, ...update, failures: 0, retryAt: 0 };
+      if (!update) delete binding.passkey;
       return {
         ...row,
         revision: row.revision + 1,
-        binding: { ...row.binding, passkey, failures: 0, retryAt: 0 },
+        binding,
       };
     });
     await privacy.bindingChanged(target.owner, target.revision + 1);
@@ -68,14 +71,14 @@ export function createPasskeys(
     if (!available()) return err('unsupported');
     const checked = await confirm(pin);
     if (checked.isErr()) return err(checked.error);
-    if (!target.current()) return err('stale');
+    if (!target.fresh()) return err('stale');
     return ok(
       once(target, async () => {
         const key = await register();
-        if (!target.current()) throw new Stale();
+        if (!target.fresh()) throw new Stale();
         return once(target, async () => {
           await assertPasskey(key);
-          await save(target, key);
+          await save(target, { passkey: key });
         });
       }),
     );
@@ -94,7 +97,7 @@ export function createPasskeys(
         await assertPasskey(key);
         await storage.update(target.owner, (raw) => {
           const row = target.record(raw);
-          if (!row?.binding) throw new Stale();
+          if (!row?.binding || !target.fresh()) throw new Stale();
           return { ...row, binding: { ...row.binding, failures: 0, retryAt: 0 } };
         });
       })();
@@ -104,5 +107,34 @@ export function createPasskeys(
     return opened || result.isErr() ? result : err('stale');
   }
 
-  return { supported, prepare, unlock };
+  async function remove(pin: string): Promise<PasskeyResult> {
+    privacy.cancel();
+    const target = privacy.credentialTarget();
+    if (!target) return err('stale');
+    if (!target.passkey) return err('missing');
+    const checked = await confirm(pin);
+    if (checked.isErr()) return err(checked.error);
+    try {
+      await save(target, null);
+      return ok(undefined);
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async function changePin(next: string, repeat: string): Promise<PasskeyResult> {
+    if (!digits(next) || !digits(repeat)) return err('invalid');
+    if (next !== repeat) return err('mismatch');
+    privacy.cancel();
+    const target = privacy.credentialTarget();
+    if (!target) return err('stale');
+    const key = target.passkey;
+    if (!key) return err('missing');
+    return once(target, async () => {
+      await assertPasskey(key);
+      await save(target, { pin: await newPin(next) });
+    })();
+  }
+
+  return { supported, prepare, unlock, remove, changePin };
 }

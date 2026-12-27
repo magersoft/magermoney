@@ -19,7 +19,7 @@ type Action = { kind: 'unlock' | 'disable' | 'confirm' } | { kind: 'change'; nex
 function failure(error: unknown) {
   return err(error instanceof Stale ? ('stale' as const) : ('unavailable' as const));
 }
-const digits = (value: string) => typeof value === 'string' && /^[0-9]{6}$/.test(value);
+export const digits = (value: string) => typeof value === 'string' && /^[0-9]{6}$/.test(value);
 
 function equalBytes(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length) return false;
