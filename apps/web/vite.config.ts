@@ -31,7 +31,9 @@ export default defineConfig(({ command, mode }) => {
       tailwindcss(),
       Icons({ compiler: 'vue3' }),
       VitePWA({
-        registerType: 'autoUpdate',
+        // Never skip waiting. Even a tab running the old auto-reload code
+        // keeps its worker until the last controlled window closes (ADR 0021).
+        registerType: 'prompt',
         manifest: {
           name: 'Magermoney',
           short_name: 'Magermoney',
@@ -55,6 +57,8 @@ export default defineConfig(({ command, mode }) => {
         // PWA problem is only ever found after `vite build`.
         devOptions: { enabled: true, type: 'module', suppressWarnings: true },
         workbox: {
+          // Include the first visit among the clients an update waits for.
+          clientsClaim: true,
           navigateFallback: '/index.html',
           // No API origin configured means no rule at all, rather than a rule
           // that matches nothing.

@@ -29,7 +29,8 @@ Decided by the owner on 2026-12-03: each save merges what is already stored.
   (`withOtherTabs`, `shared/api/other-tabs.ts`). From the stored cache it
   takes the paused writes, the unsaved entries and the pending ids that this
   tab never held. A write is matched by what it is: its key, its queue, when
-  it was made and its variables. An unsaved entry is matched by its id, and
+  it was made and its variables. ADR 0021 now matches an unsaved entry by
+  its id and refusal revision against the tab's last committed local list, and
   the pending ids are a union. Whatever this tab held and no longer holds
   stays gone: a write that went out, an entry the person removed, what a
   claim took away. A cache the tab restored counts as held.
@@ -96,9 +97,9 @@ Decided by the owner on 2026-12-03: each save merges what is already stored.
   wrong order, so an older value can land after a newer one. Left for a
   later task, as the owner asked; ADR 0018 closes both where the browser has
   Web Locks.
-- An entry removed from the unsaved list in one tab comes back from another
-  tab that restored it and still holds it, until that tab reloads. This was
-  already the case before.
+- ADR 0021 closes the original unsaved-list limitation. Saving an unchanged
+  local copy cannot restore a removed entry, and removing a previous version
+  cannot erase a later refusal in another tab.
 - If a stale tab of a previous person (ADR 0014) saves before it learns who is
   signed in, the current person's stored writes that no open tab holds are
   dropped.
