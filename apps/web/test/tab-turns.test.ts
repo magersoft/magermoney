@@ -764,3 +764,107 @@ for (const [method, key, variables] of journalWrites) {
     );
   });
 }
+
+// Enumerate the legal orders around one retry. B can have missed the first
+// refusal or restored it. Either A sends or B takes over. The other window
+// saves its stale view before the reply, after it, or after the sender closes.
+const orders = [false, true].flatMap((restored) =>
+  [false, true].flatMap((takeover) =>
+    [false, true].flatMap((refused) =>
+      ['during', 'after', 'after close'].map((hide) => ({ restored, takeover, refused, hide })),
+    ),
+  ),
+);
+
+for (const [method, key, variables] of journalWrites) {
+  describe(`${method} retry across two windows`, () => {
+    it.each(orders)(
+      'restored=$restored takeover=$takeover refused=$refused hide=$hide',
+      async ({ restored, takeover, refused, hide }) => {
+        const attempts: string[] = [];
+        const release = holdAnswers();
+        const api = (name: string): ApiClient => ({
+          fetch: async (path, init) => {
+            attempts.push(name);
+            if (attempts.length === 1) return refusal();
+            await answering;
+            return refused ? refusal() : apiFor(name).fetch(path, init);
+          },
+        });
+        const startB = () => openTab('b', OWNER, __APP_VERSION__, api('b'));
+        const early = restored ? undefined : await startB();
+        const a = await openTab('a', OWNER, 'previous', api('a'));
+        void write(a.qc, key, variables);
+        await settle();
+        await goOnline();
+        const [original] = unsavedWrites(a.qc);
+        expect(original).toBeDefined();
+        const b = early ?? (await startB());
+        expect(unsavedWrites(b.qc)).toHaveLength(restored ? 1 : 0);
+
+        const state = (): [number, number] => {
+          const snapshot = stored()!.clientState;
+          const cards = snapshot.queries.find((q) => q.queryKey[1] === 'unsaved')?.state.data;
+          return [snapshot.mutations.length, Array.isArray(cards) ? cards.length : 0];
+        };
+        expect(state()).toEqual([0, 1]);
+        const histories: [number, number][] = [];
+        const set = idb.data.set.bind(idb.data);
+        const spy = vi.spyOn(idb.data, 'set').mockImplementation((k, v) => {
+          set(k, v);
+          histories.push(state());
+          return idb.data;
+        });
+        try {
+          network.online = false;
+          onlineManager.setOnline(false);
+          await vi.advanceTimersByTimeAsync(10);
+          const retry = retryUnsaved(a.qc, original!.id);
+          await settle();
+          expect(await retry).toBe('parked');
+          expect(state()).toEqual([1, 0]);
+          const [sender, stale] = takeover ? [b, a] : [a, b];
+          stale.hide();
+          await settle();
+          await goOnline();
+          expect(attempts).toEqual(['a', sender.name]);
+          expect(state()).toEqual([1, 0]);
+          const saveStale = async () => {
+            stale.show();
+            await settle();
+            stale.hide();
+            await settle();
+          };
+          if (hide === 'during') await saveStale();
+          expect(histories.every(([q, n]) => q + n === 1)).toBe(true);
+          release();
+          await settle();
+          const final = [0, refused ? 1 : 0];
+          expect(state()).toEqual(final);
+          if (hide === 'after') await saveStale();
+          sender.close();
+          if (hide === 'after close') await saveStale();
+          stale.close();
+          expect(state()).toEqual(final);
+          const next = await openTab('next');
+          expect(next.restored).toBe(0);
+          expect(unsavedWrites(next.qc).map((w) => w.id)).toEqual(refused ? [original!.id] : []);
+          if (refused)
+            expect(unsavedWrites(next.qc)[0]?.refusedAt).toBeGreaterThan(original!.refusedAt);
+          expect(attempts).toHaveLength(2);
+          // No transaction duplicates a copy or drops it before the final
+          // accepted state. No later transaction can undo acceptance.
+          let accepted = false;
+          for (const [queued, cards] of histories) {
+            const count = queued + cards;
+            if (!refused && count === 0) accepted = true;
+            expect(count).toBe(accepted ? 0 : 1);
+          }
+        } finally {
+          release();
+          spy.mockRestore();
+        }
+      },
+    );
+  });
+}
