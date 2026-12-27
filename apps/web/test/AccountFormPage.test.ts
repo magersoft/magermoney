@@ -85,7 +85,7 @@ async function mountForm(
     if (api.offline && init?.method !== undefined && init.method !== 'GET')
       throw new TypeError('Failed to fetch');
     if (path === '/me/currencies') return json(api.currencies ?? currencies);
-    if (path === '/me' && api.profile !== undefined) return json(await api.profile);
+    if (path === '/me') return json(await (api.profile ?? profileOf('USD', ['USD', 'EUR'])));
     if (path === '/accounts' && init?.method === 'POST') return json(created);
     if (path === '/accounts' && editing) return json([editing]);
     return json([]);
@@ -301,18 +301,17 @@ describe('AccountFormPage', () => {
     expect(w.get('[data-testid="country-value"]').text()).toBe(ru.country.PT);
   });
   /*
-   * A new account opens in the currency the screens already report in — the
-   * same rule the expense and income forms follow — not in whichever currency
-   * happens to be first in the list.
+   * A new account opens in the main currency — the same rule every new record
+   * follows — not in whichever currency happens to be first in the list.
    */
-  it('opens a new account in the currency the screens already report in', async () => {
+  it('opens a new account in the main currency', async () => {
     const { w } = await mountForm(undefined, false, { profile: profileOf('EUR', ['EUR', 'USD']) });
     await flushPromises();
 
     expect(currencyShown(w)).toBe('EUR');
   });
 
-  it('opens on the first connected currency when the report one is not connected', async () => {
+  it('opens on the first connected currency when the main one is not connected', async () => {
     const { w } = await mountForm(undefined, false, {
       profile: profileOf('RUB', ['RUB']),
       currencies: ['EUR', 'USD'].map(currency),
@@ -327,7 +326,7 @@ describe('AccountFormPage', () => {
    * keeps following them until someone claims it — and once the person has
    * picked, nothing that arrives later moves it.
    */
-  it('follows the display currency until the person picks one, and never after', async () => {
+  it('follows the main currency until the person picks one, not the one amounts are shown in', async () => {
     let answer!: (profile: unknown) => void;
     const profile = new Promise((resolve) => (answer = resolve));
     const { w } = await mountForm(undefined, false, {
@@ -335,7 +334,7 @@ describe('AccountFormPage', () => {
       currencies: ['USD', 'EUR', 'RUB'].map(currency),
     });
     await flushPromises();
-    expect(currencyShown(w)).toBe('USD');
+    expect(currencyShown(w)).toBe(ru.currencySelect.placeholder);
 
     answer(profileOf('EUR', ['EUR', 'RUB']));
     await flushPromises();
@@ -343,7 +342,7 @@ describe('AccountFormPage', () => {
 
     useDisplayCurrency().set('RUB');
     await flushPromises();
-    expect(currencyShown(w)).toBe('RUB');
+    expect(currencyShown(w)).toBe('EUR');
 
     await pickCurrency(w.get('[data-testid="form-currency"]').element, 'USD');
     expect(currencyShown(w)).toBe('USD');

@@ -35,8 +35,7 @@ import {
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import { useProfile } from '@/modules/profile';
-import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import type { DateLocale } from '@/shared/dates/format';
@@ -82,7 +81,6 @@ const online = useOnline();
 const { dtos: sources } = useIncomeSources();
 const { accounts } = useAccounts();
 const currencies = useCurrencies();
-const { profile } = useProfile();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
 const rates = useRates();
@@ -93,18 +91,16 @@ const { create: createSource, isPending: creatingSource } = useCreateIncomeSourc
 
 const source = ref('');
 const newName = ref('');
-/** What the person chose for a new source; until then it is the main currency, the way every new record begins. */
-const pickedCurrency = ref<string>();
-const newCurrency = computed({
-  get: () => {
-    if (pickedCurrency.value) return pickedCurrency.value;
-    const codes = currencies.value.map((c) => c.code);
-    const main = profile.value?.defaultCurrency ?? '';
-    return codes.includes(main) ? main : (codes[0] ?? '');
-  },
-  set: (code) => (pickedCurrency.value = code),
-});
+/** The currency of a new source. */
+const newCurrency = ref('');
+const currencyPicked = ref(false);
 const amount = ref('');
+const amountTyped = ref(false);
+useNewRecordCurrency({
+  taken: () =>
+    !props.open || (newCurrency.value !== '' && (currencyPicked.value || amountTyped.value)),
+  put: (code) => (newCurrency.value = code),
+});
 const receivedOn = ref(todayIso());
 /** The server's "today" is the truth for an untouched date; the field's default is only what the person sees. */
 const dateTouched = ref(false);
@@ -162,6 +158,11 @@ const accountOptions = computed(() => [
  */
 let priming = false;
 
+function typeAmount(value: string) {
+  amount.value = value;
+  amountTyped.value = true;
+}
+
 function pickDate(value: string) {
   receivedOn.value = value;
   dateTouched.value = true;
@@ -188,6 +189,7 @@ function reset() {
   source.value = i?.incomeSourceId ?? props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
   newName.value = '';
   amount.value = i?.amount ?? '';
+  amountTyped.value = false;
   receivedOn.value = i?.receivedOn ?? todayIso();
   dateMissing.value = false;
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
@@ -204,7 +206,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    pickedCurrency.value = undefined;
+    currencyPicked.value = false;
     reset();
   },
   { immediate: true },
@@ -392,7 +394,7 @@ async function del() {
     :held-by="isNew && !online ? t('inflows.newSourceOffline') : undefined"
     data-testid="inflow-form"
     @update:open="emit('update:open', $event)"
-    @update:amount="amount = $event"
+    @update:amount="typeAmount"
     @update:type="emit('update:type', $event)"
     @confirm="submit"
   >
@@ -405,6 +407,7 @@ async function del() {
         :label="t('inflows.newCurrency')"
         :frequent="reportingCurrencies"
         data-testid="inflow-new-currency"
+        @pick="currencyPicked = true"
       />
       <p
         v-else

@@ -153,6 +153,12 @@ describe('CurrencySelect, row variant', () => {
 });
 
 describe('CurrencySelect, compact variant', () => {
+  it('asks for a currency where there is none yet', () => {
+    const w = mountIt({ variant: 'compact', modelValue: '', placeholder: 'Выбрать валюту' });
+    expect(w.get('[data-testid="currency-value"]').text()).toBe('Выбрать валюту');
+    w.unmount();
+  });
+
   it('shows only the code, and names itself for the screen reader', () => {
     const w = mountIt({ variant: 'compact', modelValue: 'USD' });
     expect(w.get('[data-testid="currency-value"]').text()).toBe('USD');

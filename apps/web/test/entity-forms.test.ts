@@ -16,7 +16,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import { pickCurrency } from './fixtures/currency-picker.js';
 import { amountsSwitch } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
-import { acc, apiOf, json, mountAt, profile } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt, profile } from './fixtures/income-mount.js';
 
 /**
  * What every form of an entity keeps to, asked of all six at once: what is
@@ -58,6 +58,8 @@ interface Form {
   form: string;
   name: string;
   currency: string;
+  /** Absent where a new one is written in a wizard. */
+  amount?: string;
   /** Every date on it, by its test id, and what an empty one is sent as. */
   dates: [testId: string, sentAs: string, whenEmpty: null | 'refused'][];
   /** Absent where a new one is written in a wizard. */
@@ -78,6 +80,7 @@ const FORMS: Form[] = [
     form: 'account-form',
     name: 'form-name',
     currency: 'form-currency',
+    amount: 'form-opening',
     dates: [['form-card-expires', 'cardExpires', null]],
     fresh: {
       path: '/accounts/new',
@@ -99,6 +102,7 @@ const FORMS: Form[] = [
     form: 'source-form',
     name: 'source-name',
     currency: 'source-currency',
+    amount: 'source-gross',
     dates: [
       ['source-active-from', 'activeFrom', 'refused'],
       ['source-active-to', 'activeTo', null],
@@ -126,6 +130,7 @@ const FORMS: Form[] = [
     form: 'expense-form',
     name: 'expense-name',
     currency: 'expense-currency',
+    amount: 'expense-amount',
     dates: [
       ['expense-active-from', 'activeFrom', 'refused'],
       ['expense-active-to', 'activeTo', null],
@@ -177,6 +182,7 @@ const FORMS: Form[] = [
     form: 'goal-form',
     name: 'goal-name',
     currency: 'goal-currency',
+    amount: 'goal-target',
     dates: [['goal-date', 'targetDate', null]],
     fresh: {
       path: '/goals/new',
@@ -203,6 +209,7 @@ const FORMS: Form[] = [
     form: 'asset-form',
     name: 'asset-name',
     currency: 'asset-currency',
+    amount: 'asset-price',
     dates: [['asset-acquired', 'acquiredOn', null]],
     fresh: { path: '/assets/new', fill: () => type('asset-name', 'Моё') },
   },
@@ -486,31 +493,101 @@ describe('with no connection', () => {
   });
 });
 
+/* «С неё начинаются новые записи», says the main currency of the list («Валюты»). */
 describe.each(NEW)('the currency of a new record: $thing', (form) => {
   const shown = () =>
     page().get(`[data-testid="${form.currency}"] [data-testid="currency-value"]`).text();
-  const withLateProfile = async () => {
-    let arrive!: () => void;
-    const late = new Promise<Response>((resolve) => (arrive = () => resolve(json(profile))));
-    await open(form, form.fresh.path, { routes: (path) => (path === '/me' ? late : undefined) });
-    return async () => {
+  const me = (defaultCurrency: string) =>
+    json({ ...profile, defaultCurrency, reportingCurrencies: ['EUR', 'USD', 'RUB'] });
+  /** A new form whose `/me` answers when it is told to, and whenever it is read again. */
+  async function openNew({ list = ['USD', 'EUR', 'RUB'] } = {}) {
+    let main = '';
+    let arrive = () => {};
+    const waiting = new Promise<void>((resolve) => (arrive = resolve));
+    const writes: Record<string, unknown>[] = [];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await open(form, form.fresh.path, {
+      client,
+      writes,
+      routes: (path) => {
+        if (path === '/me') return waiting.then(() => me(main));
+        if (path === '/me/currencies') return json(list.map(cur));
+        return undefined;
+      },
+    });
+    const profileSays = async (code: string) => {
+      main = code;
       arrive();
+      await client.invalidateQueries({ queryKey: ['me'] });
       await settle();
     };
-  };
+    return { profileSays, writes };
+  }
 
-  it('is the one of the profile, however late the profile is', async () => {
-    const profileArrives = await withLateProfile();
-    await profileArrives();
+  it('is the main one, whatever the amounts are shown in', async () => {
+    localStorage.setItem('displayCurrency', 'USD');
+    const { profileSays } = await openNew();
+    await profileSays('EUR');
     expect(shown()).toBe('EUR');
   });
 
+  it('is the first of the list where the main one is not on it', async () => {
+    const { profileSays } = await openNew({ list: ['GEL', 'USD'] });
+    await profileSays('EUR');
+    expect(shown()).toBe('GEL');
+  });
+
+  it('is none until the profile says which, and none is never sent', async () => {
+    const { profileSays, writes } = await openNew();
+    expect(shown()).toBe(ru.currencySelect.placeholder);
+    await form.fresh.fill();
+    await submit(form);
+    expect(writes).toEqual([]);
+    expect(page().get(`[data-testid="${form.currency}"]`).text()).toContain(
+      ru.form.currencyRequired,
+    );
+    await profileSays('EUR');
+    await submit(form);
+    expect(writes).toEqual([expect.objectContaining({ currency: 'EUR' })]);
+  });
+
+  it('follows the profile until a person has picked one', async () => {
+    const { profileSays } = await openNew();
+    await profileSays('EUR');
+    await profileSays('RUB');
+    expect(shown()).toBe('RUB');
+  });
+
   it.each(['RUB', 'USD'])('stays %s once a person has picked it', async (code) => {
-    const profileArrives = await withLateProfile();
-    /* USD is what stands there before the profile: picking it is a choice all the same. */
+    const { profileSays } = await openNew();
     await pickCurrency(page().get(`[data-testid="${form.currency}"]`).element, code);
-    await profileArrives();
+    await profileSays('EUR');
     expect(shown()).toBe(code);
+  });
+
+  it('stays the one it was when it is picked again', async () => {
+    const { profileSays } = await openNew();
+    await profileSays('EUR');
+    await pickCurrency(page().get(`[data-testid="${form.currency}"]`).element, 'EUR');
+    await profileSays('RUB');
+    expect(shown()).toBe('EUR');
+  });
+
+  it.each(['5', 'abc'])('does not change under an amount (%s)', async (typed) => {
+    const { profileSays } = await openNew();
+    await profileSays('EUR');
+    await type(form.amount!, typed);
+    await profileSays('RUB');
+    expect(shown()).toBe('EUR');
+  });
+
+  it('comes to an amount that was typed before it, and stays', async () => {
+    const { profileSays } = await openNew();
+    await type(form.amount!, '5');
+    await profileSays('EUR');
+    expect([shown(), valueOf(form.amount!)]).toEqual(['EUR', '5']);
+    await profileSays('RUB');
+    expect(shown()).toBe('EUR');
   });
 });
 

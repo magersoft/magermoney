@@ -59,7 +59,7 @@ async function submit() {
     :title="t('expenses.form.createTitle')"
     :amount="form.amount"
     :amount-label="t('expenses.form.amount')"
-    :amount-error="errors.amount"
+    :amount-error="errors.amount ?? errors.currency"
     :code="form.currency"
     :scale="scale"
     :locale="amountLocale"
@@ -81,8 +81,9 @@ async function submit() {
         variant="compact"
         :model-value="form.currency"
         :label="t('expenses.form.currency')"
+        :error="errors.currency"
         data-testid="expense-currency"
-        @pick="expense.pickCurrency"
+        @pick="form.currency = $event"
       />
     </template>
 
