@@ -1,4 +1,4 @@
-import { QueryClient, type DefaultOptions } from '@tanstack/vue-query';
+import { onlineManager, QueryClient, type DefaultOptions } from '@tanstack/vue-query';
 import {
   persistQueryClient,
   persistQueryClientSave,
@@ -33,6 +33,10 @@ const WEEK_MS = 7 * 24 * 3_600_000;
 export const PERSIST_MAX_AGE = WEEK_MS;
 /** Cached answers are saved at most this often; what cannot be fetched again goes at once (`savePromptly`). */
 const SAVE_INTERVAL = 1000;
+
+// A document opened offline gets no initial offline event. Seed the manager
+// before restoring the queue. Its normal listeners handle the next change.
+if (navigator.onLine === false) onlineManager.setOnline(false);
 
 /**
  * `offlineFirst` is the point of the PWA: a cached answer is served without a
