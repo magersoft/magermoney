@@ -360,7 +360,11 @@ export interface SharedCache {
    * The writes stored that other tabs hold. `ours` are this tab's writes in
    * memory: those another tab has taken are let go of (`onTaken`).
    */
-  others(ours: readonly string[]): Promise<StoredWrite[]>;
+  others(ours: readonly string[]): Promise<{
+    writes: StoredWrite[];
+    /** A previously committed card that no longer exists in this version. */
+    retired(card: UnsavedWrite): boolean;
+  }>;
   /**
    * Takes, in one transaction, the writes of `queue` that `take` selects and
    * another tab holds, and says which of the queue's other tabs still hold.
@@ -557,12 +561,23 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     },
 
     async others(ours) {
-      if (!tab) return [];
+      if (!tab) return { writes: [], retired: () => false };
+      // Capture before the read: a refusal committed while reading is new,
+      // not a card another window removed.
+      const before = held.unsaved;
       const stored = await read();
       letGo(takenFrom(ours, stored, markOf(tab.id)));
-      return ((stored?.clientState.mutations ?? []) as StoredWrite[]).filter(
-        (w) => w.holder !== tab.id,
-      );
+      const current = stored && versions(stored);
+      return {
+        writes: ((stored?.clientState.mutations ?? []) as StoredWrite[]).filter(
+          (w) => w.holder !== tab.id,
+        ),
+        retired: (card) =>
+          !!stored &&
+          ownerOfCache(stored) === ownerOf(card.variables) &&
+          before.get(card.id) === version(card) &&
+          current?.get(card.id) !== version(card),
+      };
     },
 
     async look(queue, take, ours) {
