@@ -143,12 +143,10 @@ describe('buildDashboard', () => {
   it('sets this month against the one before it, on both tiles', () => {
     const d = buildDashboard(input({ inflows: [inflow, lastMonthInflow] }))!;
     expect(d.stats.income.amount.round().toString()).toBe('1500');
-    expect(d.stats.income.previous.round().toString()).toBe('1000');
-    expect(d.stats.income.delta).toBeCloseTo(0.5);
+    expect(d.stats.income.previous!.round().toString()).toBe('1000');
     // Nothing started or ended between the two months, so the plan did not move.
     expect(d.stats.outgo.amount.round().toString()).toBe('1530');
-    expect(d.stats.outgo.previous.round().toString()).toBe('1530');
-    expect(d.stats.outgo.delta).toBe(0);
+    expect(d.stats.outgo.previous!.round().toString()).toBe('1530');
   });
 
   it('reads an obligation that started this month as the plan growing', () => {
@@ -157,15 +155,13 @@ describe('buildDashboard', () => {
         expenses: [expense(), expense({ id: 'e3', name: 'Coworking', activeFrom: '2026-09-01' })],
       }),
     )!;
-    expect(d.stats.outgo.previous.round().toString()).toBe('1500');
+    expect(d.stats.outgo.previous!.round().toString()).toBe('1500');
     expect(d.stats.outgo.amount.round().toString()).toBe('2700');
-    expect(d.stats.outgo.delta).toBeCloseTo(0.8);
   });
 
-  it('has no delta to show when the month before held nothing', () => {
+  it('has nothing to set beside when the month before held nothing', () => {
     const d = buildDashboard(input({ inflows: [inflow] }))!;
-    expect(d.stats.income.previous.isZero()).toBe(true);
-    expect(d.stats.income.delta).toBeNull();
+    expect(d.stats.income.previous).toBeNull();
   });
 
   it('groups upcoming events by date and counts expenses that have no date', () => {
@@ -221,26 +217,20 @@ describe('buildDashboard', () => {
         .saved!;
       expect(tile.month).toEqual({ year: 2026, month: 8 });
       expect(tile.amount.toString()).toBe('500');
-      expect(tile.previous?.toString()).toBe('1000');
-      expect(tile.delta).toBe(-0.5);
-    });
-
-    it('measures the change from a month that lost money by its size, so a recovery reads as a rise', () => {
-      const tile = buildDashboard(input({ savings: [saved(7, '-500'), saved(8, '500')] }))!.stats
-        .saved!;
-      expect(tile.delta).toBe(2);
+      expect(tile.previous?.amount.toString()).toBe('1000');
+      expect(tile.previous?.month).toEqual({ year: 2026, month: 7 });
     });
 
     it('says when the month leaves accounts out, and compares no part of a month with a whole one', () => {
       const partNow = buildDashboard(input({ savings: [saved(7, '1000'), saved(8, '500', true)] }))!
         .stats.saved!;
       expect(partNow.incomplete).toBe(true);
-      expect(partNow.delta).toBeNull();
+      expect(partNow.previous).toBeNull();
       const partBefore = buildDashboard(
         input({ savings: [saved(7, '1000', true), saved(8, '500')] }),
       )!.stats.saved!;
       expect(partBefore.incomplete).toBe(false);
-      expect(partBefore.delta).toBeNull();
+      expect(partBefore.previous).toBeNull();
     });
 
     it('passes over a last month it cannot show, and has no change for a month with nothing before it', () => {
@@ -249,7 +239,6 @@ describe('buildDashboard', () => {
       )!.stats.saved!;
       expect(tile.month).toEqual({ year: 2026, month: 7 });
       expect(tile.previous).toBeNull();
-      expect(tile.delta).toBeNull();
     });
   });
 });

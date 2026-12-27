@@ -55,15 +55,14 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
 
 <template>
   <section data-testid="dash-plan" class="flex flex-col gap-3">
-    <h2 class="text-base font-medium">
-      {{ t('dashboard.plan.title') }}
-    </h2>
-
     <div
       v-if="empty"
       class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
       data-testid="dash-plan-empty"
     >
+      <h2 class="text-sm text-muted-foreground">
+        {{ t('dashboard.plan.title') }}
+      </h2>
       <p class="text-sm text-muted-foreground">
         {{ t('dashboard.plan.empty') }}
       </p>
@@ -75,7 +74,10 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
       </RouterLink>
     </div>
 
-    <div v-else class="bg-surface shadow-card flex flex-col gap-2 rounded-xl p-5">
+    <div v-else class="bg-surface shadow-card flex flex-col gap-2 rounded-xl p-4">
+      <h2 class="text-sm text-muted-foreground">
+        {{ t('dashboard.plan.title') }}
+      </h2>
       <div data-testid="dash-plan-rule" :data-over="over" class="flex flex-col gap-3">
         <p class="flex flex-wrap items-baseline gap-x-2">
           <AmountLockup

@@ -35,7 +35,11 @@ const name = computed(() => greetingName(profile.value, user.value?.email ?? nul
       <ProfileAvatar class="shadow-card size-11 text-base" />
     </RouterLink>
 
-    <p class="min-w-0 flex-1 truncate text-sm font-medium" data-testid="home-greeting">
+    <!-- A greeting cut to its first letters greets nobody: a narrow phone goes without. -->
+    <p
+      class="min-w-0 flex-1 truncate text-sm font-medium max-[359px]:invisible"
+      data-testid="home-greeting"
+    >
       {{ name ? t('dashboard.greeting.named', { name }) : t('dashboard.greeting.plain') }}
     </p>
 

@@ -263,11 +263,7 @@ async function signOut(): Promise<void> {
               {{ t('settings.display.hint') }}
             </span>
           </div>
-          <CurrencySwitch
-            :rates-link="false"
-            class="self-start"
-            data-testid="settings-display-currency"
-          />
+          <CurrencySwitch class="self-start" data-testid="settings-display-currency" />
         </div>
 
         <div class="border-t border-border pt-6 md:pt-5">

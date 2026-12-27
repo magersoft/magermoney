@@ -40,9 +40,32 @@ export interface SlotDisc extends DiscBase {
   height: number;
 }
 
+/** One reason the length changed: what was put aside, or what the rates did. Negative is a loss. */
+export interface ChangeMove extends DiscBase {
+  amount: number;
+}
+
+/**
+ * A body read by its length. It comes in from beyond the near edge of the
+ * stage, is marked where it ended at `before`, and goes on or stops short from
+ * there: a gain is a disc put on, a loss is the length turned down to a neck.
+ */
+export interface ChangeBody {
+  kind: 'change';
+  before: number;
+  /** What it came to at earlier closes, oldest first: the body is cut there. */
+  cuts: readonly number[];
+  /** The metal of what was there before. */
+  tint: ShaftTint;
+  moves: readonly ChangeMove[];
+  /** The end is a close as well, so it gets a mark of its own. */
+  closed?: boolean;
+}
+
 export type ShaftBody =
   | { kind: 'shares'; discs: readonly ShareDisc[] }
-  | { kind: 'slots'; slots: number; discs: readonly SlotDisc[] };
+  | { kind: 'slots'; slots: number; discs: readonly SlotDisc[] }
+  | ChangeBody;
 
 /** A disc in its place. `from`/`to` run 0..1 along the body, `radius` 0..1 of its full radius. */
 export interface PlacedDisc {
@@ -54,6 +77,8 @@ export interface PlacedDisc {
   knurled: boolean;
   /** Nothing is picked, or this one is. */
   lit: boolean;
+  /** It came after the mark: put on, or turned down. What an opening plays. */
+  arrives?: 'added' | 'cut';
 }
 
 /** The parting between two discs, and the wider one on either side of the picked disc. */
@@ -140,11 +165,148 @@ function placeSlots(
     }));
 }
 
+/** Where the mark of the close stands on the stage, unless what came after needs the room. */
+const MARK_AT = 0.5;
+/** A stage's length is at least this much of the capital, so that a small change looks small. */
+const WINDOW = 0.12;
+const FAR_END = 0.88;
+const NEAR_END = 0.16;
+/** What is left of a length that was lost: wider than the shaft, plainly not the body. */
+const NECK = 0.44;
+/** The mark is a collar, a little proud of the body. */
+const COLLAR = { half: 0.005, radius: 1.07 };
+const COLLAR_TINT: ShaftTint = { l: 0.42, c: 0.02, h: 265 };
+/** How far beyond the near edge the body starts, so that its first face is never seen. */
+const OFF_STAGE = -0.6;
+
+const finite = (n: number) => (Number.isFinite(n) ? n : 0);
+
+function changeScale(body: ChangeBody) {
+  const before = Math.max(0, finite(body.before));
+  const moves = body.moves.map((m) => finite(m.amount));
+  const gains = moves.reduce((sum, m) => sum + Math.max(0, m), 0);
+  const losses = moves.reduce((sum, m) => sum + Math.max(0, -m), 0);
+  /* With no body to run off the stage there is nothing to keep room for before the mark. */
+  const mark = before > 0 ? MARK_AT : NEAR_END;
+  const length = Math.max(
+    WINDOW * Math.max(before, before + gains - losses),
+    gains / (FAR_END - mark),
+    before > 0 ? (losses - gains) / (mark - NEAR_END) : 0,
+    Number.MIN_VALUE,
+  );
+  return { before, gains, losses, mark, length };
+}
+
+/** Where on the stage the last close and the body's end are, 0..1: what a caption stands by. */
+export function changeMarks(body: ChangeBody): { mark: number; end: number } {
+  const { gains, losses, mark, length } = changeScale(body);
+  return { mark, end: mark + (gains - losses) / length };
+}
+
+function placeChange(body: ChangeBody, active: string | null): PlacedDisc[] {
+  const { before, gains, losses, mark, length } = changeScale(body);
+  const at = (value: number) => mark + (value - before) / length;
+  const now = before + gains - losses;
+  const end = at(now);
+  const placed: PlacedDisc[] = [];
+  const put = (
+    from: number,
+    to: number,
+    disc: Pick<PlacedDisc, 'id' | 'radius' | 'tint'> & Partial<PlacedDisc>,
+  ) =>
+    placed.push({ knurled: false, lit: active === null || disc.id === active, ...disc, from, to });
+
+  if (before > 0) {
+    const last = Math.min(end, mark);
+    let from = OFF_STAGE;
+    /* Only a close the capital has grown from is still in the body; a higher one is not. */
+    const kept = body.cuts.filter(
+      (cut, i) =>
+        at(cut) > 0 &&
+        at(cut) < last - MIN_THICKNESS &&
+        body.cuts.slice(i + 1).every((c) => c > cut),
+    );
+    [...kept, null].forEach((cut, i) => {
+      const to = cut === null ? last : at(cut) - PARTING / 2;
+      put(from, to, { id: `before-${kept.length - i}`, radius: 1, tint: body.tint });
+      from = to + PARTING;
+    });
+  }
+
+  /*
+   * What was gained goes on from the mark. What was lost is taken off the end:
+   * past `end` nothing stands at full width, and each loss holds its own length
+   * of the neck. A gain the losses ate is still seen, as neck, past the mark.
+   */
+  let along = mark;
+  for (const m of body.moves) {
+    const amount = finite(m.amount);
+    if (amount <= 0) continue;
+    const to = along + amount / length;
+    const whole = Math.min(to, end);
+    const kept = whole > along + 1e-9;
+    put(along, kept ? whole : to, {
+      ...discOf(m),
+      radius: kept ? 1 : NECK,
+      arrives: 'added',
+    });
+    along = to;
+  }
+  let neck = Math.max(end, 0);
+  const lost = Math.min(at(before + gains), gains > losses ? Infinity : mark) - neck;
+  for (const m of body.moves) {
+    const amount = -finite(m.amount);
+    if (amount <= 0) continue;
+    const to = neck + (amount / losses) * lost;
+    put(neck, to, { ...discOf(m), radius: NECK, arrives: 'cut' });
+    neck = to;
+  }
+  return tidyChange(placed, mark, body.closed ? end : null);
+}
+
+const discOf = (m: ChangeMove) => ({ id: m.id, tint: m.tint, knurled: m.knurled ?? false });
+
+/** Partings between the pieces, a sliver for the least of them, and the collars. */
+function tidyChange(placed: PlacedDisc[], mark: number, closedAt: number | null): PlacedDisc[] {
+  const moved = placed.filter((d) => d.arrives);
+  const pieces = moved.map((d) => {
+    const short = MIN_THICKNESS - (d.to - d.from);
+    return short > 0 ? { ...d, to: d.to + short } : d;
+  });
+  /* A sliver held up to the minimum pushes what stands after it along. */
+  pieces.sort((a, b) => a.from - b.from);
+  for (let i = 1; i < pieces.length; i += 1) {
+    const behind = pieces[i - 1]!.to - pieces[i]!.from;
+    if (behind > 0) pieces[i] = shift(pieces[i]!, behind);
+  }
+  const gap = PARTING / 2;
+  const parted = pieces.map((d) => ({ ...d, from: d.from + gap / 2, to: d.to - gap / 2 }));
+  const collar = (id: string, x: number): PlacedDisc => ({
+    id,
+    from: x - COLLAR.half,
+    to: x + COLLAR.half,
+    radius: COLLAR.radius,
+    tint: COLLAR_TINT,
+    knurled: false,
+    lit: true,
+  });
+  const body = placed.filter((d) => !d.arrives);
+  const marks = body.length > 0 ? [collar('mark', mark)] : [];
+  if (closedAt !== null) marks.push({ ...collar('mark-now', closedAt), arrives: 'added' });
+  return [...body, ...parted, ...marks];
+}
+
+const shift = (d: PlacedDisc, by: number): PlacedDisc => ({
+  ...d,
+  from: d.from + by,
+  to: d.to + by,
+});
+
 /** Puts every disc in its place. `active` is the one being read, if any. */
 export function placeDiscs(body: ShaftBody, active: string | null = null): PlacedDisc[] {
-  return body.kind === 'shares'
-    ? placeShares(body.discs, active)
-    : placeSlots(body.slots, body.discs, active);
+  if (body.kind === 'shares') return placeShares(body.discs, active);
+  if (body.kind === 'slots') return placeSlots(body.slots, body.discs, active);
+  return placeChange(body, active);
 }
 
 /**
@@ -156,6 +318,7 @@ export function placeDiscs(body: ShaftBody, active: string | null = null): Place
  * not which is the larger, and not which month was the better one.
  */
 export function maskBody(body: ShaftBody): ShaftBody {
+  if (body.kind === 'change') return { ...body, before: 1, cuts: [], moves: [], closed: false };
   if (body.kind === 'slots')
     return { ...body, discs: body.discs.map((d) => ({ ...d, height: 0.6 })) };
   return {

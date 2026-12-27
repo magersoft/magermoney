@@ -4,7 +4,7 @@
  * derived on the client from what the other modules hold (ADR 0003).
  *
  * It opens with the capital and the one picture of it (docs/design/direction.md,
- * «Вал»): how much, and made of what. Then the order the questions are asked in:
+ * «Вал»): how much, is it more than at the last close, and why. Then the order the questions are asked in:
  * what can be spent before payday, where the money is, what the month did, what
  * it will leave and what is coming.
  */
@@ -27,7 +27,7 @@ import PaydayBlock from './PaydayBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, state, rateDate, reminder } = useDashboard();
+const { model, state, rateDate, reminder, since } = useDashboard();
 const { current } = useDisplayCurrency();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
@@ -50,7 +50,7 @@ const { refresh: retry } = useScreenRefresh();
 <template>
   <!-- The whole screen is one answer, so the whole screen is what is pulled. -->
   <PullToRefresh :refreshing="refreshing" :busy-label="t('a11y.refreshing')" @refresh="refreshHome">
-    <section class="flex flex-col gap-8 pb-8">
+    <section class="flex flex-col gap-6 pb-8 md:gap-8">
       <h1 class="sr-only">
         {{ t('dashboard.title') }}
       </h1>
@@ -104,8 +104,13 @@ const { refresh: retry } = useScreenRefresh();
             :assets="model.assets"
             :owed="model.composition.owed"
             :rate-date="rateDate"
+            :since="since"
           />
-          <CapitalShaftBlock :composition="model.composition" class="lg:order-3 lg:col-span-2" />
+          <CapitalShaftBlock
+            :composition="model.composition"
+            :since="since"
+            class="lg:order-3 lg:col-span-2"
+          />
           <PaydayBlock
             :available="model.capital.availableUntilPayday"
             :days="model.payday.days"
@@ -116,8 +121,8 @@ const { refresh: retry } = useScreenRefresh();
           <AccountsStripBlock :capital="model.capital" :base-code="current" />
         </Motion>
         <Motion v-bind="listStagger(2)">
-          <div class="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-2 lg:items-start">
-            <div class="flex min-w-0 flex-col gap-8">
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-6 md:gap-8 lg:grid-cols-2 lg:items-start">
+            <div class="flex min-w-0 flex-col gap-6 md:gap-8">
               <!-- Above the month's tiles: the month it is about is the one they compare against. -->
               <CloseReminderBlock v-if="reminder" :reminder="reminder" />
               <MonthStatsBlock

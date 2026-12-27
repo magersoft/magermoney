@@ -3,8 +3,7 @@
  * What is next: payouts and charges for thirty days, as one sheet with the days
  * down its left edge. The first few answer the question; the rest open in place.
  *
- * Each amount is in the currency it will actually be paid in, with its code, and
- * the sign carries the direction so the list stays ink rather than turning into
+ * Each amount is in the currency it will actually be paid in, and the sign carries the direction so the list stays ink rather than turning into
  * a traffic light (docs/design/direction.md). The converted figure follows
  * underneath only when the two currencies differ.
  */
@@ -15,6 +14,7 @@ import {
   TransactionRow,
   formatAmountLockup,
   plainAmount,
+  resolveCurrencySymbol,
   type AmountLocale,
 } from '@magermoney/ui';
 import type { Money, UpcomingEvent } from '@magermoney/domain';
@@ -29,7 +29,7 @@ const { convertToDisplay, current } = useConvertToDisplay();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 /** How many days answer "what is next"; the rest are a tap away. */
-const FIRST = 5;
+const FIRST = 3;
 const all = ref(false);
 const shown = computed(() => (all.value ? days : days.slice(0, FIRST)));
 /** The day's number and its month, apart: the number is what the eye runs down. */
@@ -46,6 +46,15 @@ const parts = (iso: string) => {
 /** A charge leaves; the sign says so, and the row stays ink. */
 const signed = (e: UpcomingEvent) =>
   (e.kind === 'expense' ? '-' : '') + e.amount.round().toString();
+
+/** A code is there to tell two dollars apart; beside a sign nothing else on the list has, it is noise. */
+const twins = computed(() => {
+  const codes = new Set(days.flatMap((d) => d.events.map((e) => e.amount.currency.code)));
+  const symbols = [...codes].map((c) => resolveCurrencySymbol(c, amountLocale.value));
+  return new Set(symbols.filter((s, i) => s !== null && symbols.indexOf(s) !== i));
+});
+const needsCode = (code: string) =>
+  twins.value.has(resolveCurrencySymbol(code, amountLocale.value));
 
 /** Only worth writing when it is not the same figure twice. */
 const inDisplay = (amount: Money): string | undefined => {
@@ -65,7 +74,7 @@ const inDisplay = (amount: Money): string | undefined => {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3">
+  <section class="flex flex-col gap-2">
     <h2 class="text-base font-medium">
       {{ t('dashboard.upcoming.title') }}
     </h2>
@@ -111,7 +120,7 @@ const inDisplay = (amount: Money): string | undefined => {
               :code="e.amount.currency.code"
               :scale="e.amount.currency.scale"
               :locale="amountLocale"
-              show-code
+              :show-code="needsCode(e.amount.currency.code)"
               :time="inDisplay(e.amount)"
             />
           </li>

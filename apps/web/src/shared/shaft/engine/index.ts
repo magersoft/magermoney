@@ -62,9 +62,17 @@ export interface ShaftFrame {
   look: ShaftLook;
 }
 
-/** `rest` jumps, `settle` moves there, `inspect` lets the discs breathe, `seat` presses one on. */
+/**
+ * `rest` jumps, `settle` moves there, `inspect` lets the discs breathe. `arrive`
+ * plays what came after the mark, one piece at a time: gains are put on, losses
+ * are turned down. With `press` it is the close itself: the pieces come in hot
+ * and the push runs back through the body.
+ */
 export type ShaftMove =
-  { kind: 'rest' } | { kind: 'settle' } | { kind: 'inspect' } | { kind: 'seat'; id: string };
+  { kind: 'rest' } | { kind: 'settle' } | { kind: 'inspect' } | { kind: 'arrive'; press: boolean };
+
+/** Seconds between one piece arriving and the next. */
+const ARRIVAL_STEP = 0.26;
 
 interface Body {
   x: Spring;
@@ -331,7 +339,7 @@ export class ShaftEngine {
     }
     if (move.kind === 'rest') this.rest();
     if (move.kind === 'inspect') this.inspect();
-    if (move.kind === 'seat') this.seat(move.id);
+    if (move.kind === 'arrive') this.arrive(move.press);
     this.wake();
   }
 
@@ -403,33 +411,46 @@ export class ShaftEngine {
   }
 
   /**
-   * The month is pressed on: the disc comes along the bare shaft from the open
-   * end, seats, and the push runs back through the months already there.
+   * What came after the mark, in the order it stands on the shaft. A gain comes
+   * along the bare shaft from the open end and seats; a loss starts at the full
+   * width and is turned down to its neck.
    */
-  private seat(id: string): void {
-    const pressed = this.bodies.get(id);
-    if (!pressed) return;
-    const travel = this.width / ALONG + pressed.half.target * 2 - pressed.x.target;
-    pressed.x.value = pressed.x.target + travel;
-    pressed.x.velocity = 0;
-    pressed.x.config = SEAT;
-    pressed.radius.snap();
-    pressed.half.snap();
-    pressed.turn.value = -4.5;
-    pressed.turn.target = 0;
-    pressed.turn.config = { omega: 8, zeta: 1 };
-    pressed.glow.value = 1;
-    pressed.glow.target = 0;
-    const before = [...this.bodies.values()]
-      .filter((b) => b !== pressed && b.x.target < pressed.x.target)
-      .sort((a, b) => b.x.target - a.x.target);
-    before.forEach((b, i) => {
-      b.wait = 0.3 + i * 0.03;
-      b.x.config = SEAT;
-      /* The push fades as it goes: the first neighbour takes most of it. */
-      b.x.velocity = -110 * 0.78 ** i;
-      b.glow.value = 0.35 * 0.7 ** i;
+  private arrive(press: boolean): void {
+    const pieces = [...this.bodies.values()]
+      .filter((b) => b.disc.arrives && !b.leaving)
+      .sort((a, b) => a.x.target - b.x.target);
+    const full = this.frame!.radius;
+    pieces.forEach((b, i) => {
+      b.x.snap();
+      b.half.snap();
+      b.wait = 0.12 + i * ARRIVAL_STEP;
+      if (b.disc.arrives === 'cut') b.radius.value = full;
+      else {
+        b.radius.snap();
+        b.x.value = this.width / ALONG + b.half.target * 2 + full;
+        b.x.config = SEAT;
+      }
+      b.turn.value = -4.5;
+      b.turn.target = 0;
+      b.turn.config = { omega: 8, zeta: 1 };
+      if (press) {
+        b.glow.value = 1;
+        b.glow.target = 0;
+      }
     });
+    if (press && pieces.length > 0) {
+      const first = pieces[0]!;
+      const before = [...this.bodies.values()]
+        .filter((b) => !b.disc.arrives && !b.leaving && b.x.target < first.x.target)
+        .sort((a, b) => b.x.target - a.x.target);
+      before.forEach((b, i) => {
+        b.wait = 0.4 + i * 0.03;
+        b.x.config = SEAT;
+        /* The push fades as it goes: the first neighbour takes most of it. */
+        b.x.velocity = -110 * 0.78 ** i;
+        b.glow.value = 0.35 * 0.7 ** i;
+      });
+    }
     this.lampX.value = this.width / ALONG;
     this.lampX.target = this.restingLamp();
   }

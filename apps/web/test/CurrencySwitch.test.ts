@@ -146,13 +146,8 @@ describe('CurrencySwitch', () => {
     }
   });
 
-  it('links to the rates screen, which no longer has a tab of its own', async () => {
+  it('holds currencies and nothing else', async () => {
     const wrapper = mountSwitch();
-    await flushPromises();
-
-    const link = wrapper.getComponent(RouterLinkStub);
-
-    expect(link.props('to')).toBe('/settings/rates');
-    expect(link.attributes('aria-label')).toBe('Exchange rates');
+    expect(wrapper.findAll('a')).toHaveLength(0);
   });
 });

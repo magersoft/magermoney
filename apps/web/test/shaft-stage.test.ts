@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShaftBody } from '@/shared/shaft';
+import { sinceCloseBody } from '../src/shared/shaft/since-close-body';
 
 const tint = { l: 0.5, c: 0.1, h: 200 };
 const body: ShaftBody = {
@@ -10,14 +11,8 @@ const body: ShaftBody = {
     { id: 'BTC', weight: 4, tint, knurled: true },
   ],
 };
-const year: ShaftBody = {
-  kind: 'slots',
-  slots: 12,
-  discs: [
-    { id: '2026-01', slot: 0, height: 0.5, tint },
-    { id: '2026-02', slot: 1, height: 1, tint },
-  ],
-};
+/** A month being closed: it grew, and what was put aside is still to be pressed on. */
+const closing = sinceCloseBody({ before: 100, saved: 5, rates: -1, closed: true });
 
 /** An engine that records what it was asked to do; the real one is measured in a browser. */
 class FakeEngine {
@@ -139,10 +134,10 @@ describe('the stage without WebGL', () => {
   });
 
   it('presses the closed month on by itself', async () => {
-    const { wrapper } = await stage({ body: year, press: '2026-02' });
+    const { wrapper } = await stage({ body: closing, press: true });
 
-    expect(wrapper.get('[data-disc="2026-02"]').attributes('data-press')).toBe('play');
-    expect(wrapper.get('[data-disc="2026-01"]').attributes('data-press')).toBeUndefined();
+    expect(wrapper.get('[data-disc="saved"]').attributes('data-press')).toBe('play');
+    expect(wrapper.get('[data-disc="mark"]').attributes('data-press')).toBeUndefined();
   });
 
   it('shows equal discs while amounts are hidden', async () => {
@@ -172,11 +167,11 @@ describe('the stage with WebGL', () => {
 
   it('keeps the drawing where the engine refuses the device', async () => {
     FakeEngine.refuse = true;
-    const { wrapper } = await stage({ body: year, press: '2026-02' });
+    const { wrapper } = await stage({ body: closing, press: true });
     await comeOnScreen();
 
     expect(state(wrapper)).toBe('drawing');
-    expect(wrapper.get('[data-disc="2026-02"]').attributes('data-press')).toBe('play');
+    expect(wrapper.get('[data-disc="saved"]').attributes('data-press')).toBe('play');
   });
 
   it('goes back to the drawing when the context is lost, and to the scene when it returns', async () => {
@@ -207,19 +202,19 @@ describe('the stage with WebGL', () => {
 
   it('only ever rests when motion is reduced', async () => {
     reduced = true;
-    const { wrapper } = await stage({ body: year, press: '2026-02' });
+    const { wrapper } = await stage({ body: closing, press: true });
     await comeOnScreen();
-    await wrapper.setProps({ active: '2026-01' });
+    await wrapper.setProps({ active: 'saved' });
 
     expect(new Set(FakeEngine.made[0]!.moves)).toEqual(new Set(['rest']));
   });
 
   it('presses the closed month on, and does not wait for the scene for ever', async () => {
-    const { wrapper } = await stage({ body: year, press: '2026-02' });
-    expect(wrapper.get('[data-disc="2026-02"]').attributes('data-press')).toBe('waiting');
+    const { wrapper } = await stage({ body: closing, press: true });
+    expect(wrapper.get('[data-disc="saved"]').attributes('data-press')).toBe('waiting');
 
     await vi.advanceTimersByTimeAsync(1300);
-    expect(wrapper.get('[data-disc="2026-02"]').attributes('data-press')).toBe('play');
+    expect(wrapper.get('[data-disc="saved"]').attributes('data-press')).toBe('play');
   });
 
   it('gives the engine a body with nothing to read off it while amounts are hidden', async () => {

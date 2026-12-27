@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * What the total cannot answer on its own: how much of it is there to spend
- * before the next payday, and what that leaves for a day.
+ * What the total cannot answer on its own: how much a day there is to spend
+ * until the next payday, and what that is a share of.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -21,39 +21,33 @@ const amountLocale = computed(() => locale.value as AmountLocale);
   <dl
     v-if="days !== null && perDay"
     data-testid="dash-available"
-    class="grid grid-cols-2 gap-x-4 rounded-xl bg-surface p-4 shadow-card"
+    class="flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl bg-surface p-4 shadow-card"
   >
-    <div class="flex min-w-0 flex-col gap-1">
-      <dt class="text-sm text-muted-foreground">
-        {{ t('dashboard.payday.available') }}
-      </dt>
-      <dd class="mt-auto">
-        <AmountLockup
-          class="text-lg"
-          :amount="available.toString()"
-          :code="available.currency.code"
-          :scale="available.currency.scale"
-          :locale="amountLocale"
-        />
-      </dd>
-    </div>
-    <div class="flex min-w-0 flex-col gap-1">
-      <dt class="text-sm text-muted-foreground" data-testid="dash-days">
-        {{
-          days === 0 ? t('dashboard.payday.today') : t('dashboard.payday.days', { n: days }, days)
-        }}
-      </dt>
-      <dd data-testid="dash-per-day" class="mt-auto flex flex-wrap items-baseline gap-x-1.5">
-        <AmountLockup
-          class="text-lg"
-          :amount="perDay.toString()"
-          :code="perDay.currency.code"
-          :scale="perDay.currency.scale"
-          :locale="amountLocale"
-        />
-        <span class="text-sm text-muted-foreground">{{ t('dashboard.payday.perDay') }}</span>
-      </dd>
-    </div>
+    <dt class="w-full text-sm text-muted-foreground" data-testid="dash-days">
+      {{ days === 0 ? t('dashboard.payday.today') : t('dashboard.payday.days', { n: days }, days) }}
+    </dt>
+    <dd data-testid="dash-per-day" class="flex items-baseline gap-x-1.5">
+      <AmountLockup
+        class="text-xl"
+        :amount="perDay.toString()"
+        :code="perDay.currency.code"
+        :scale="perDay.currency.scale"
+        :locale="amountLocale"
+      />
+      <span class="text-sm">{{ t('dashboard.payday.perDay') }}</span>
+    </dd>
+    <dd class="text-sm text-muted-foreground">
+      <i18n-t keypath="dashboard.payday.whole" scope="global">
+        <template #amount>
+          <AmountLockup
+            :amount="available.toString()"
+            :code="available.currency.code"
+            :scale="available.currency.scale"
+            :locale="amountLocale"
+          />
+        </template>
+      </i18n-t>
+    </dd>
   </dl>
   <RouterLink
     v-else

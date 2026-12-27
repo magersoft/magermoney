@@ -4,5 +4,6 @@
  */
 export { default as ShaftStage } from './ShaftStage.vue';
 export { prepareEngine } from './loan';
-export { stageBox } from './layout';
-export type { ShaftBody, ShareDisc, SlotDisc, ShaftTint } from './layout';
+export { changeMarks, stageBox } from './layout';
+export type { ChangeBody, ShaftBody, ShareDisc, SlotDisc, ShaftTint } from './layout';
+export { MARKET, STEEL, savedTint, sinceCloseBody } from './since-close-body';

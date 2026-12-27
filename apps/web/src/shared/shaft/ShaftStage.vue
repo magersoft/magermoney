@@ -4,8 +4,8 @@
  * it can be had (docs/design/direction.md, «Вал»).
  *
  * Everything here is decoration as far as a screen reader is concerned: the
- * stage is hidden from it whole, holds no text, and whatever it shows is also
- * written beside it by the screen that put it there. Picking a disc is an extra
+ * stage is hidden from it whole, and whatever it shows, a caption in its slot
+ * included, is also written beside it by the screen that put it there. Picking a disc is an extra
  * for a finger; the screen owns the real control.
  *
  * The scene is fetched when the stage is on screen and the page has nothing
@@ -35,14 +35,14 @@ const props = withDefaults(
     active?: string | null;
     /** Amounts are hidden: draw every disc alike, so the picture tells nothing. */
     masked?: boolean;
-    /** The disc to press on as the stage opens: the month that was just closed. */
-    press?: string | null;
+    /** The month is being closed right now: what came after the mark is pressed on as the stage opens. */
+    press?: boolean;
     /** What the stage stands on, when it is not the page: a panel, and whether its colour is deep. */
     panel?: { tint: ShaftTint; deep: boolean } | null;
     /** Px kept clear at both ends. */
     gutter?: number;
   }>(),
-  { active: null, masked: false, press: null, panel: null, gutter: 16 },
+  { active: null, masked: false, press: false, panel: null, gutter: 16 },
 );
 const emit = defineEmits<{ pick: [id: string | null] }>();
 
@@ -114,8 +114,9 @@ function drop() {
 }
 
 function opening(): ShaftMove {
-  if (press.value === 'waiting' && props.press) return { kind: 'seat', id: props.press };
-  return claimFirstLook() ? { kind: 'inspect' } : { kind: 'rest' };
+  if (press.value === 'waiting') return { kind: 'arrive', press: true };
+  if (!claimFirstLook()) return { kind: 'rest' };
+  return props.body.kind === 'change' ? { kind: 'arrive', press: false } : { kind: 'inspect' };
 }
 
 async function light() {
@@ -196,6 +197,8 @@ function leave() {
   if (!still.value) engine?.point(null);
 }
 
+const across = (at: number) => box.value.from + at * (box.value.to - box.value.from);
+
 /** The drawing's own placing, in px, off the same numbers the engine gets. */
 const flat = computed(() => {
   const { from, to, radius } = box.value;
@@ -221,6 +224,7 @@ const flat = computed(() => {
     class="shaft-stage"
     :data-state="state"
     :data-ground="lightsOut ? 'deep' : 'pale'"
+    :data-body="props.body.kind"
     @pointermove="follow"
     @pointerleave="leave"
     @click="emit('pick', discAt(at($event).x, placed, box))"
@@ -241,10 +245,12 @@ const flat = computed(() => {
         :data-disc="d.disc.id"
         :data-lit="d.disc.lit || undefined"
         :data-knurled="d.disc.knurled || undefined"
-        :data-press="d.disc.id === props.press && press !== 'none' ? press : undefined"
+        :data-press="d.disc.arrives && press !== 'none' ? press : undefined"
         :style="d.style"
       />
     </div>
+    <!-- For a mark's caption: `x` turns a place on the body into px on the stage. -->
+    <slot v-if="width > 0" :x="across" />
   </div>
 </template>
 
@@ -259,6 +265,16 @@ const flat = computed(() => {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+.shaft-drawing,
+.shaft-stage :deep(canvas) {
+  mask-image: var(--shaft-mask, none);
+}
+/* A body read by its length comes in from beyond the edge; in the middle of a wide window it fades in. */
+@media (min-width: 48rem) {
+  .shaft-stage[data-body='change'] {
+    --shaft-mask: linear-gradient(to right, transparent, black 9rem);
+  }
 }
 .shaft-drawing {
   position: absolute;

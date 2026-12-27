@@ -55,6 +55,12 @@ export const formatMonthIn = (isoDate: string, locale: DateLocale): string => {
   return locale === 'ru' ? prepositional(name) : name;
 };
 
+/** The month a day belongs to, after «конец»: «октября» in «с конца октября», "October". */
+export const formatMonthOf = (isoDate: string, locale: DateLocale): string =>
+  locale === 'ru'
+    ? formatDayAndMonth(isoDate, locale).replace(/^\d+\s/, '')
+    : formatMonthName(isoDate, locale);
+
 /** A day under a heading that already named the month: «10 сентября», "Sep 10". */
 export const formatDayAndMonth = (isoDate: string, locale: DateLocale): string =>
   new Intl.DateTimeFormat(

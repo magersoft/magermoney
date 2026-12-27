@@ -152,7 +152,11 @@ const cardLine = computed(() =>
       {{ t('accounts.noBalance') }}
     </p>
 
-    <div v-if="body.discs.length > 0" data-testid="account-year" class="mt-1 flex flex-col">
+    <div
+      v-if="months.some((m) => m.balance !== null)"
+      data-testid="account-year"
+      class="mt-1 flex flex-col"
+    >
       <div
         ref="stage"
         class="relative -mx-4 h-48 rounded-xl outline-current has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 md:mx-0 lg:h-64"
