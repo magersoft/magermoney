@@ -8,6 +8,7 @@ import {
   DonutChart,
   formatAmountLockup,
   MoneyInput,
+  NoteRow,
   PercentInput,
   plainAmount,
   ProgressRule,
@@ -222,6 +223,52 @@ describe('a field', () => {
   });
 });
 
+describe('a note', () => {
+  const text = ref('');
+  const Note = defineComponent(
+    () => () =>
+      h(NoteRow, {
+        label: 'Note',
+        modelValue: text.value,
+        'onUpdate:modelValue': (v: string) => (text.value = v),
+        maxlength: 40,
+      }),
+  );
+
+  it('keeps its label and place, and gives the draft back with the focus', async () => {
+    hidden.value = false;
+    text.value = '';
+    const w = mount(Note, { attachTo: document.body });
+    const typed = w.get('input');
+    expect(typed.attributes('maxlength')).toBe('40');
+    await typed.setValue(`owed ${A}`);
+    typed.element.focus();
+
+    hidden.value = true;
+    await flushPromises();
+    expect(leaks(document, [A])).toEqual([]);
+    const stand = w.get('button');
+    expect(document.activeElement).toBe(stand.element);
+    expect(w.get(`label[for="${stand.attributes('id')}"]`).text()).toBe('Note');
+    await stand.trigger('click');
+    expect(ask).toHaveBeenCalledOnce();
+
+    hidden.value = false;
+    await flushPromises();
+    expect(w.get('input').element.value).toBe(`owed ${A}`);
+    expect(document.activeElement).toBe(w.get('input').element);
+  });
+
+  it('looks the same with a note and without one', () => {
+    const pages = ['', `owed ${A}`].map((note) => {
+      text.value = note;
+      const w = mount(Note);
+      return w.html().replace(/v-\d+/g, 'id');
+    });
+    expect(pages[0]).toBe(pages[1]);
+  });
+});
+
 describe('a financial action', () => {
   it('asks to show the amounts instead of going through', () => {
     const then = () => {};
@@ -262,5 +309,31 @@ describe('a financial action', () => {
     expect(leaks(document, [A])).not.toEqual([]);
     save();
     expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  // Off because the amount is missing, zero or badly written: that says something about it.
+  it('has a sheet button that is on whatever the sheet holds', async () => {
+    const w = mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount: '',
+        amountLabel: 'Sum',
+        code: 'USD',
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+        confirmDisabled: true,
+      },
+    });
+    await flushPromises();
+    const save = document.querySelector<HTMLButtonElement>('[data-slot="quick-action-confirm"]')!;
+    expect(save.disabled).toBe(false);
+    save.click();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(w.emitted('confirm')).toBeUndefined();
+    hidden.value = false;
+    await flushPromises();
+    expect(save.disabled).toBe(true);
   });
 });
