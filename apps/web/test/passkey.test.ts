@@ -21,14 +21,31 @@ function success<T>(result: Result<T, unknown>) {
 function authenticator() {
   const keys = new Map<string, { handle: ArrayBuffer; signData(data: Buffer): Buffer }>();
   const challenges = new Set<string>();
+  // Mutate BEFORE signing so a valid signature cannot mask a missing policy check.
+  const input = {
+    client: {} as Record<string, unknown>,
+    rp: 'local.test',
+    flags: 5,
+    handle: 'original',
+    algorithm: -7,
+    wrongId: false,
+    wrongKey: false,
+    badDer: false,
+  };
   function client(type: string, challenge: BufferSource) {
     challenges.add(encode(challenge));
     return Buffer.from(
-      JSON.stringify({ type, challenge: encode(challenge), origin, crossOrigin: false }),
+      JSON.stringify({
+        type,
+        challenge: encode(challenge),
+        origin,
+        crossOrigin: false,
+        ...input.client,
+      }),
     );
   }
   const header = (flags: number) =>
-    Buffer.concat([hash('local.test'), Buffer.from([flags, 0, 0, 0, 0])]);
+    Buffer.concat([hash(input.rp), Buffer.from([flags | input.flags, 0, 0, 0, 0])]);
   const create = vi.fn(
     async ({ publicKey: options }: { publicKey: PublicKeyCredentialCreationOptions }) => {
       const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -39,10 +56,10 @@ function authenticator() {
         signData: (data) => sign('sha256', data, privateKey),
       });
       const auth = Buffer.concat([
-        header(0x45),
+        header(0x40),
         Buffer.alloc(16),
         Buffer.from([0, 32]),
-        Buffer.from(rawId),
+        input.wrongId ? randomBytes(32) : Buffer.from(rawId),
         Buffer.from([0xa0]),
       ]);
       return {
@@ -52,7 +69,7 @@ function authenticator() {
         response: {
           clientDataJSON: bytes(client('webauthn.create', options.challenge)),
           getPublicKey: () => bytes(publicKey.export({ format: 'der', type: 'spki' })),
-          getPublicKeyAlgorithm: () => -7,
+          getPublicKeyAlgorithm: () => input.algorithm,
           getAuthenticatorData: () => bytes(auth),
         },
       };
@@ -64,16 +81,25 @@ function authenticator() {
       const id = encode(rawId);
       const key = keys.get(id)!;
       const json = client('webauthn.get', options.challenge);
-      const auth = header(5);
+      const auth = header(0);
+      const signature = key.signData(Buffer.concat([auth, hash(json)]));
+      if (input.wrongKey) signature[signature.length - 1] = signature[signature.length - 1]! ^ 1;
+      if (input.badDer) signature[0] = 0;
+      const returned = input.wrongId ? bytes(randomBytes(32)) : rawId;
       return {
         type: 'public-key',
-        id,
-        rawId,
+        id: encode(returned),
+        rawId: returned,
         response: {
           clientDataJSON: bytes(json),
           authenticatorData: bytes(auth),
-          userHandle: key.handle,
-          signature: bytes(key.signData(Buffer.concat([auth, hash(json)]))),
+          userHandle:
+            input.handle === 'null'
+              ? null
+              : input.handle === 'other'
+                ? bytes(randomBytes(32))
+                : key.handle,
+          signature: bytes(signature),
         },
       };
     },
@@ -92,7 +118,7 @@ function authenticator() {
       getAuthenticatorData() {}
     },
   );
-  return { create, get, challenges };
+  return { create, get, challenges, input };
 }
 
 async function setup() {
@@ -235,4 +261,166 @@ it('expires an unused PIN confirmation even when the tab started locked', async 
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300_001);
   expect(await start()).toEqual(err('stale'));
   expect(create).not.toHaveBeenCalled();
+});
+
+const invalid = [
+  ['wrong type', { client: { type: 'other' } }],
+  ['wrong challenge', { client: { challenge: 'other' } }],
+  ['wrong port', { client: { origin: 'https://local.test' } }],
+  ['cross-origin ceremony', { client: { crossOrigin: true } }],
+  ['top origin', { client: { topOrigin: origin } }],
+  ['wrong RP hash', { rp: 'other.test' }],
+  ['no user presence', { flags: 4 }],
+  ['no user verification', { flags: 1 }],
+  ['invalid backup flags', { flags: 21 }],
+  ['wrong credential', { wrongId: true }],
+] as const;
+
+it.each([...invalid, ['wrong algorithm', { algorithm: -257 }] as const])(
+  'refuses registration with %s',
+  async (_, override) => {
+    const { prepare, input, get, pin, record } = await setup();
+    const start = await prepare();
+    Object.assign(input, override);
+    expect(await start()).toEqual(err('rejected'));
+    expect(get).not.toHaveBeenCalled();
+    expect(record().revision).toBe(1);
+    success(await pin.unlock(code));
+  },
+);
+
+it.each([
+  ...invalid,
+  ['foreign handle', { handle: 'other' }] as const,
+  ['invalid signature', { wrongKey: true }] as const,
+  ['malformed DER', { badDer: true }] as const,
+])('rejects assertion with %s at trial and unlock', async (_, override) => {
+  const { enroll, trial, input, passkeys, privacy, record, pin } = await setup();
+  await enroll();
+  const test = await trial();
+  Object.assign(input, override);
+  expect(await test()).toEqual(err('rejected'));
+  expect(record().revision).toBe(2);
+  expect(await passkeys.unlock()).toEqual(err('rejected'));
+  expect(record().binding?.failures).toBe(0);
+  expect(privacy.covered.value).toBe(true);
+  success(await pin.unlock(code));
+});
+
+it('refuses reuse of a valid trial in this tab, another tab and a different action', async () => {
+  const { enroll, get, passkeys, tab, privacy, input } = await setup();
+  await enroll();
+  const assertion = await get.mock.results[0]!.value;
+  get
+    .mockResolvedValueOnce(assertion)
+    .mockResolvedValueOnce(assertion)
+    .mockResolvedValueOnce(assertion);
+  expect(await passkeys.unlock()).toEqual(err('rejected'));
+  expect(await (await tab()).passkeys.unlock()).toEqual(err('rejected'));
+  expect(await passkeys.changePin(other, other)).toEqual(err('rejected'));
+  expect(privacy.covered.value).toBe(true);
+  input.handle = 'null';
+  success(await passkeys.unlock());
+});
+
+it.each([
+  'cancel',
+  'background',
+  'new session',
+  'missed owner change',
+  'lock signal',
+  'missed lock',
+] as const)('discards a signed result after %s', async (reason) => {
+  const { enroll, get, read, privacy, tab, passkeys } = await setup();
+  await enroll();
+  const peer = await tab();
+  const realGet = get.getMockImplementation()!;
+  get.mockImplementationOnce(async (options) => {
+    const response = await realGet(options);
+    if (reason === 'cancel') privacy.cancel();
+    if (reason === 'background') privacy.background();
+    if (reason === 'new session') await privacy.setSession({ ...session, sessionId: 'new' });
+    if (reason === 'missed owner change') read.mockResolvedValue({ ...session, owner: 'other' });
+    if (reason === 'lock signal') privacy.receive({ owner: session.owner, kind: 'lock' });
+    if (reason === 'missed lock') expect(await peer.privacy.lockNow()).toBe(true);
+    return response;
+  });
+  expect((await passkeys.unlock()).isErr()).toBe(true);
+  expect(privacy.covered.value).toBe(true);
+});
+
+it('does not install a pending key after cancellation or an unseen change in another tab', async () => {
+  const { trial, privacy, tab, record } = await setup();
+  const late = await trial();
+  privacy.cancel();
+  expect(await late()).toEqual(err('stale'));
+  const missed = await trial();
+  success(await (await tab()).pin.change(code, other, other));
+  expect(await missed()).toEqual(err('stale'));
+  expect(record().binding?.passkey).toBeUndefined();
+});
+
+it('shares the PIN cooldown but allows passkey unlock and resets attempts on success', async () => {
+  const { enroll, tab, pin, passkeys, record, get } = await setup();
+  await enroll();
+  const peer = await tab();
+  for (let i = 0; i < 5; i++) expect((await peer.pin.unlock(other)).isErr()).toBe(true);
+  expect(success(await pin.remaining())).toBeGreaterThan(0);
+  const retryAt = record().binding!.retryAt;
+  get.mockRejectedValueOnce(new DOMException('private', 'AbortError'));
+  expect(await passkeys.unlock()).toEqual(err('cancelled'));
+  expect(record().binding!.retryAt).toBe(retryAt);
+  expect((await passkeys.prepare(code)).isErr()).toBe(true);
+  success(await passkeys.unlock());
+  expect(success(await peer.pin.remaining())).toBe(0);
+  expect(record().binding!.failures).toBe(0);
+  success(await peer.pin.unlock(code));
+});
+
+it.each(['cancel', 'offline', 'missing', 'unsupported', 'insecure', 'write failure'] as const)(
+  'keeps PIN usable after %s without leaking provider details or consuming an attempt',
+  async (reason) => {
+    const { enroll, passkeys, pin, record, privacy, get, storage } = await setup();
+    await enroll();
+    expect(await pin.unlock(other)).toEqual(err('wrong'));
+    const secret = record().binding!.passkey!.id;
+    const logs = [vi.spyOn(console, 'log'), vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')];
+    if (reason === 'cancel') get.mockRejectedValueOnce(new DOMException(secret, 'NotAllowedError'));
+    if (reason === 'offline') get.mockRejectedValueOnce(new DOMException(secret, 'NetworkError'));
+    if (reason === 'missing') get.mockRejectedValueOnce(new DOMException(secret, 'NotFoundError'));
+    if (reason === 'unsupported') vi.stubGlobal('PublicKeyCredential', undefined);
+    if (reason === 'insecure') vi.stubGlobal('isSecureContext', false);
+    if (reason === 'write failure')
+      vi.spyOn(storage, 'update').mockRejectedValueOnce(new Error(secret));
+    if (reason === 'unsupported' || reason === 'insecure')
+      expect(await passkeys.supported()).toBe(false);
+    const result = await passkeys.unlock();
+    expect(result.isErr()).toBe(true);
+    expect(JSON.stringify(result).includes(secret)).toBe(false);
+    expect(logs.every((log) => !log.mock.calls.length)).toBe(true);
+    expect(privacy.covered.value).toBe(true);
+    expect(record().binding!.failures).toBe(1);
+    success(await pin.unlock(code));
+  },
+);
+
+it('keeps the previous credential working if the provider cancels or the final write aborts', async () => {
+  const { passkeys, enroll, prepare, trial, storage, create, record } = await setup();
+  await enroll();
+  const old = record().binding!.passkey!;
+  const start = await prepare();
+  create.mockRejectedValueOnce(new DOMException('private', 'AbortError'));
+  expect(await start()).toEqual(err('cancelled'));
+  const test = await trial();
+  const update = storage.update;
+  vi.spyOn(storage, 'update')
+    .mockImplementationOnce(async (owner, change) => {
+      change(await storage.get(owner));
+      throw new Error('transaction aborted');
+    })
+    .mockImplementation(update);
+  expect(await test()).toEqual(err('unavailable'));
+  expect(record().revision).toBe(2);
+  expect(record().binding!.passkey!.id === old.id).toBe(true);
+  success(await passkeys.unlock());
 });
