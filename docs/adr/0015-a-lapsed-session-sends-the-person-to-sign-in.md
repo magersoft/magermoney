@@ -1,6 +1,6 @@
 # 0015 — A lapsed session sends the person to sign-in
 
-Status: accepted · 2026-12-03 · TASK-081
+Status: accepted · 2026-12-03 · TASK-081 · updated 2026-12-27 · TASK-143
 
 ## Context
 
@@ -10,7 +10,7 @@ person where they were. With the connection up and a screen open, the app did
 not leave it: queries went out without a session, and a form saved on it held
 its write for a session nobody was asked for, with its button spinning.
 
-The app learns of a lapse from the auth SDK alone. auth-js (2.116) reports
+The auth SDK, auth-js 2.116, reports
 every end of a session as `SIGNED_OUT` with no reason: a refresh refused once
 the access token has expired, a session the server no longer knows, another
 tab signing out. A refresh refused while the access token is still valid keeps
@@ -47,6 +47,30 @@ Added during the work, not by the owner:
   write has its code only in its screen: held, it would be stored and come back
   after a restart with nothing to send it, and the sign-in page would count it
   as waiting. It goes out instead and fails with the 401.
+
+### Reading saved data without a connection (TASK-143)
+
+When refresh cannot reach the provider, the session store decides whether the
+person can open the local copy. It requires the Supabase session still on this
+device, a consistent user id, token subject, expiry and session id, a refresh
+credential and a matching owner in the restored cache. It reads the record again
+after hydration and before a PIN grant. Missing, damaged or conflicting records
+leave the data closed. A storage change or a more recent sign-in supersedes an
+earlier read. Explicit sign-out forgets the session and clears the device even
+when refresh failed (ADR 0011).
+
+There is no separate time limit for this access. Anyone holding an unlocked
+device without a PIN can read whatever remains cached. With a PIN the account
+stays closed until the local check succeeds (ADR 0024). Normal cache eviction
+still applies. A device offline cannot learn of remote revocation.
+
+The local hints confer no API rights. The queue keeps new writes under their
+owner and waits for a fresh session. On reconnect the SDK refreshes and normal
+owner checks and replay resume. A confirmed refresh refusal for an expired
+session takes the person to sign-in and leaves their queue parked. A timeout,
+network error, 429, server failure or captive portal leaves the session in place
+for retry. The refresh transport treats only explicit provider error codes as
+refusal because auth-js otherwise discards the record on some of these failures.
 
 ## Considered options
 
