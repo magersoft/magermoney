@@ -314,6 +314,48 @@ it('a double tap starts one reset', async () => {
   expect(here.reset.takeId()).toBe((rows.get('pin-reset') as { id: string }).id);
 });
 
+it('cancelled while the server is slow, it does not end the session later', async () => {
+  const { here, rows } = await locked();
+  const answer = Promise.withResolvers<{ error: null }>();
+  here.provider.getUser.mockReturnValueOnce(answer.promise);
+  const first = here.reset.start();
+  await vi.waitFor(() => expect(here.provider.getUser).toHaveBeenCalledOnce());
+  await here.reset.cancel();
+  answer.resolve({ error: null });
+  expect(await first).toEqual(err('stale'));
+  expect(here.provider.signOut).not.toHaveBeenCalled();
+  expect(here.auth.identity).toMatchObject({ owner, sessionId: 'before' });
+  expect(rows.get('pin-reset')).toBeUndefined();
+});
+
+it('cancelled while the request is being stored, it leaves nothing behind', async () => {
+  const { here, rows, storage } = await locked();
+  const read = storage.get;
+  storage.get = async (key) => {
+    storage.get = read;
+    await here.reset.cancel();
+    return read(key);
+  };
+  expect(await here.reset.start()).toEqual(err('stale'));
+  expect(here.auth.user).not.toBeNull();
+  expect(rows.get('pin-reset')).toBeUndefined();
+  expect(here.reset.takeId()).toBeUndefined();
+});
+
+it('asked again after a cancel, it does not wait for the stalled attempt', async () => {
+  const { here, rows } = await locked();
+  const answer = Promise.withResolvers<{ error: null }>();
+  here.provider.getUser.mockReturnValueOnce(answer.promise);
+  const first = here.reset.start();
+  await vi.waitFor(() => expect(here.provider.getUser).toHaveBeenCalledOnce());
+  await here.reset.cancel();
+  const id = await forgot(here);
+  answer.resolve({ error: null });
+  await first;
+  // The late end of the first attempt does not take the second one's request with it.
+  expect(rows.get('pin-reset')).toMatchObject({ id });
+});
+
 it('has nothing to reset without a lock', async () => {
   const d = device();
   const here = d.tab();

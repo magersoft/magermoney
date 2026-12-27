@@ -46,7 +46,9 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
   const state = ref<PinResetState>(null);
   // A finished sign-in of this tab. In memory only: after a reload the person asks again.
   let proof: (PrivacySession & { id: string }) | undefined;
+  // The number for the sign-in address, and the attempt `cancel` can still stop.
   let carried: string | undefined;
+  let active: string | undefined;
   let starting: ReturnType<typeof begin> | undefined;
 
   function dismiss() {
@@ -66,7 +68,7 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
     const before = auth.identity;
     if (!before) return err('stale');
     if (!navigator.onLine) return err('offline');
-    const id = crypto.randomUUID();
+    const id = (active = crypto.randomUUID());
     try {
       const revision = await lockRevision(storage, before.owner);
       if (revision === undefined || auth.identity !== before) return err('stale');
@@ -75,7 +77,7 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
     } catch {
       return err('unavailable');
     }
-    carried = id;
+    if (active === id) carried = id;
     try {
       const provider = client().auth;
       // The SDK drops the local session even when the server cannot be
@@ -84,19 +86,25 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
       const status = error?.status ?? 0;
       const answered = !error || (status >= 400 && status < 500 && status !== 429);
       // Not the app's own sign-out: that one clears the device (ADR 0011).
-      if (answered && auth.identity === before) await provider.signOut({ scope: 'local' });
+      if (answered && active === id && auth.identity === before)
+        await provider.signOut({ scope: 'local' });
     } catch {
       // Whether the session is still here decides below.
     }
-    if (!auth.identity) return ok(undefined);
-    carried = undefined;
+    const wanted = active === id;
+    if (wanted && !auth.identity) return ok(undefined);
+    if (carried === id) carried = undefined;
     await discard(id).catch(() => undefined);
-    return err(auth.identity === before ? 'offline' : 'stale');
+    return err(wanted && auth.identity === before ? 'offline' : 'stale');
   }
 
   /** Ends the session as a lapse does (ADR 0015). The router then opens sign-in. */
   function start() {
-    return (starting ??= begin().finally(() => (starting = undefined)));
+    if (starting) return starting;
+    const attempt = begin().finally(() => {
+      if (starting === attempt) starting = undefined;
+    });
+    return (starting = attempt);
   }
 
   /** The number for the sign-in address, handed out once. */
@@ -106,7 +114,10 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
     return id;
   }
 
-  async function cancel(id: string): Promise<Result<void, 'unavailable'>> {
+  /** On sign-in with the number from its address, so an old page cannot end a
+   * newer request. At the gate, before leaving, without one. */
+  async function cancel(id?: string): Promise<Result<void, 'unavailable'>> {
+    if (id === undefined || id === active) active = carried = starting = undefined;
     try {
       await discard(id);
       return ok(undefined);
