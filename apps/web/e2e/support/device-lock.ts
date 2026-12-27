@@ -32,8 +32,9 @@ type Action =
 
 /** `ok`, or the name of the refusal. */
 export async function deviceLock(page: Page, ...action: Action): Promise<string> {
-  const [url] = chunksWith('PBKDF2');
-  if (!url) throw new Error('The PIN module is not in the build');
+  const [url, another] = chunksWith('PBKDF2');
+  // A chunk left by an earlier build would start a second app over the one on the page.
+  if (!url || another) throw new Error('Expected the PIN module of one clean build');
   return page.evaluate(
     async ({ url, action: [name, ...args] }) => {
       /* eslint-disable @typescript-eslint/no-explicit-any */
