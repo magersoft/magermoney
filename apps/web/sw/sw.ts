@@ -28,10 +28,7 @@ clientsClaim();
 // Only the precached shell. Private answers never pass through here.
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
-registerRoute(
-  new NavigationRoute(
-    createHandlerBoundToURL('/index.html'),
-    // The dev server answers every other address itself.
-    import.meta.env.DEV ? { allowlist: [/^\/$/] } : {},
-  ),
-);
+// The dev server precaches nothing, and binding to a missing page would throw.
+if (import.meta.env.PROD) {
+  registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')));
+}
