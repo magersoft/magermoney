@@ -92,13 +92,16 @@ const preview = useClosePreview(month);
 /** The month a close was refused for because it is already closed. Kept across the refetch that follows. */
 const taken = shallowRef<YearMonth | null>(null);
 
-type View = 'error' | 'loading' | 'taken' | 'not-retakeable' | 'nothing' | 'flow';
+type View = 'error' | 'loading' | 'taken' | 'not-retakeable' | 'nothing' | 'first-account' | 'flow';
 const view = computed((): View => {
   if (taken.value) return 'taken';
   if (pinned.value) return 'flow';
   if (snapshots.isError.value) return 'error';
   if (!snapshots.isLoaded.value) return 'loading';
   if (retakeId.value) return retaking.value ? 'flow' : 'not-retakeable';
+  if (accounts.isLoaded.value && !accounts.isError.value && accounts.accounts.value.length === 0) {
+    return 'first-account';
+  }
   return closable.value ? 'flow' : 'nothing';
 });
 
@@ -256,6 +259,20 @@ watch(step, async () => {
       <Button as-child class="mt-2 min-h-11 rounded-xl px-4">
         <RouterLink :to="RESULTS">
           {{ t('close.toResults') }}
+        </RouterLink>
+      </Button>
+    </div>
+
+    <div
+      v-else-if="view === 'first-account'"
+      class="mt-6 flex flex-col items-center gap-2 text-center"
+    >
+      <p class="max-w-xs text-sm text-balance text-muted-foreground">
+        {{ t('readState.firstAccountClose') }}
+      </p>
+      <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
+        <RouterLink :to="{ name: 'account-new' }">
+          {{ t('readState.firstAccountAction') }}
         </RouterLink>
       </Button>
     </div>

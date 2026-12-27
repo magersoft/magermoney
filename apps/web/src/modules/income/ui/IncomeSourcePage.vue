@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  RouteError,
   Skeleton,
   useToast,
 } from '@magermoney/ui';
@@ -25,9 +26,11 @@ import { MoneyText, todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { useScreenState } from '@/shared/query/screen-state';
+import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
-import { useIncomeSource, useIncomeSources } from '../application/use-income-sources';
+import { useIncomeSources } from '../application/use-income-sources';
 import {
   useDeleteIncomeSource,
   useUpdateIncomeSource,
@@ -41,8 +44,10 @@ const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => String(route.params.id));
-const dto = useIncomeSource(id);
-const { isLoading, isError } = useIncomeSources();
+const { dtos, isLoaded, isError } = useIncomeSources();
+const dto = computed(() => dtos.value.find((item) => item.id === id.value));
+const state = useScreenState({ ready: () => isLoaded.value, failed: () => isError.value });
+const { refresh: retry } = useScreenRefresh();
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
 const { dtos: inflows, isLoading: inflowsLoading } = useInflows(() => ({ sourceId: id.value }));
@@ -212,14 +217,28 @@ async function del() {
       </AlertDialogContent>
     </AlertDialog>
   </section>
-  <div v-else-if="isLoading" class="space-y-4">
+  <RouteError
+    v-else-if="state === 'failed' || state === 'offline' || state === 'missing'"
+    :title="
+      t(
+        state === 'offline'
+          ? 'readState.offline'
+          : state === 'missing'
+            ? 'readState.missing'
+            : 'readState.incomeSource',
+      )
+    "
+    :action-label="t('readState.retry')"
+    @retry="retry"
+  />
+  <div v-else-if="state === 'loading'" class="space-y-4">
     <Skeleton class="h-8 w-40" />
     <Skeleton class="h-12 w-64" />
   </div>
   <!-- The list answered and this id is not in it: a stale link, or the source was just deleted. -->
   <div v-else class="mt-10 text-center">
     <p class="text-sm text-muted-foreground">
-      {{ isError ? t('income.source.failed') : t('income.source.notFound') }}
+      {{ t('income.source.notFound') }}
     </p>
     <Button as-child variant="outline" class="mt-4 min-h-9 pointer-coarse:min-h-11">
       <RouterLink :to="{ path: '/plan', query: { tab: 'income' } }" data-testid="source-back">

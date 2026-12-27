@@ -4,10 +4,12 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
-import { Skeleton } from '@magermoney/ui';
+import { RouteError, Skeleton } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { formatDateTime } from '@/shared/dates/format';
 import { usePageTitle } from '@/shared/layout/page-bar';
+import { useScreenState } from '@/shared/query/screen-state';
+import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useTransfers } from '../application/use-transfers';
 import TransferSheet from './TransferSheet.vue';
 
@@ -16,7 +18,9 @@ const { t, locale } = useI18n();
 const accountId = computed(() =>
   typeof route.query.accountId === 'string' ? route.query.accountId : undefined,
 );
-const { transfers, isLoading } = useTransfers(accountId);
+const { transfers, isLoaded, isError } = useTransfers(accountId);
+const state = useScreenState({ ready: () => isLoaded.value, failed: () => isError.value });
+const { refresh: retry } = useScreenRefresh();
 const { accounts } = useAccounts();
 const nameOf = (id: string) => accounts.value.find((a) => a.id === id)?.name ?? '?';
 const currencyOf = (id: string) => accounts.value.find((a) => a.id === id)?.currency ?? '';
@@ -36,7 +40,21 @@ function edit(tr: TransferDto) {
     <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
       {{ t('transfers.title') }}
     </h1>
-    <Skeleton v-if="isLoading" class="mt-4 h-12 w-full" />
+    <RouteError
+      v-if="state === 'failed' || state === 'offline' || state === 'missing'"
+      :title="
+        t(
+          state === 'offline'
+            ? 'readState.offline'
+            : state === 'missing'
+              ? 'readState.missing'
+              : 'readState.transfers',
+        )
+      "
+      :action-label="t('readState.retry')"
+      @retry="retry"
+    />
+    <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />
     <p v-else-if="transfers.length === 0" class="mt-4 text-sm text-muted-foreground">
       {{ t('transfers.empty') }}
     </p>

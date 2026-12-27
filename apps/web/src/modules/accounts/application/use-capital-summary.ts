@@ -60,14 +60,17 @@ export function useCapitalSummary(): {
   isError: ComputedRef<boolean>;
   refetch: () => void;
   rateDate: ComputedRef<string>;
+  hasRates: ComputedRef<boolean>;
 } {
-  const { accounts, isLoading, isError, refetch } = useAccounts();
+  const { accounts, isLoaded, isLoading, isError, refetch } = useAccounts();
   const rates = useRates();
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
   return {
     summary: computed(() =>
-      summarise(accounts.value, rates.table.value, registry.value, current.value),
+      isLoaded.value
+        ? summarise(accounts.value, rates.table.value, registry.value, current.value)
+        : undefined,
     ),
     isLoading: computed(() => isLoading.value || rates.isLoading.value),
     isError: computed(() => isError.value || rates.isError.value),
@@ -76,5 +79,6 @@ export function useCapitalSummary(): {
       rates.refetch();
     },
     rateDate: rates.date,
+    hasRates: computed(() => rates.rows.value.length > 0),
   };
 }

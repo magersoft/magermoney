@@ -33,7 +33,7 @@ describe('first read fails and can be retried in place', () => {
       '/income-sources',
       ru.income.source.notFound,
     ],
-    ['settings', SettingsPage, '/settings', '/me', ru.settings.title],
+    ['settings', SettingsPage, '/settings', '/me', ru.settings.profile.title],
     ['rates', RatesPage, '/settings/rates', '/rates', '2026-09-17'],
     ['currencies', CurrenciesPage, '/settings/currencies', '/me/currencies', 'EUR'],
   ] as const;
@@ -42,7 +42,7 @@ describe('first read fails and can be retried in place', () => {
       let calls = 0;
       let failing = true;
       const fetch = apiOf((path) => {
-        if (path !== endpoint) return undefined;
+        if (path.split('?')[0] !== endpoint) return undefined;
         calls++;
         if (failing) return json({}, 500);
         return endpoint === '/accounts' ? json([acc(id, 'EUR')]) : undefined;
@@ -123,6 +123,37 @@ it('offers sign-in again without displaying the callback error from the provider
     await wrapper.get('button').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('sign-in');
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('explains an empty rates response without showing a date or an error', async () => {
+  const { wrapper } = await mountAt(
+    RatesPage,
+    '/settings/rates',
+    apiOf((path) => (path === '/rates' ? json([]) : undefined)),
+  );
+  try {
+    await flushPromises();
+    expect(wrapper.text()).toContain(ru.readState.ratesEmpty);
+    expect(wrapper.text()).not.toContain('Курсы на');
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('tells an unreachable transfers endpoint apart from an empty list and an HTTP error', async () => {
+  const api = apiOf(() => undefined);
+  const { wrapper } = await mountAt(TransfersPage, '/transfers', (path) => {
+    if (path.startsWith('/transfers?')) throw new TypeError('Failed to fetch');
+    return api(path);
+  });
+  try {
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(ru.readState.offline);
+    expect(wrapper.text()).not.toContain(ru.transfers.empty);
   } finally {
     wrapper.unmount();
   }

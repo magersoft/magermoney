@@ -24,6 +24,7 @@ import { netMonthly } from '@magermoney/domain';
 import {
   AmountLockup,
   Button,
+  RouteError,
   RowGroup,
   Skeleton,
   TransactionRow,
@@ -33,12 +34,14 @@ import {
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { useScreenState } from '@/shared/query/screen-state';
+import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { payDaysLabel } from '../domain/labels';
 import { groupIncome } from '../application/income-groups';
 import { useIncomeSources } from '../application/use-income-sources';
 
 const { t, locale } = useI18n();
-const { dtos, isLoading } = useIncomeSources();
+const { dtos, isLoaded, isError } = useIncomeSources();
 const rates = useRates();
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
@@ -49,7 +52,12 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const model = computed(() =>
   groupIncome(dtos.value, rates.table.value, registry.value, current.value, todayIso()),
 );
-const isEmpty = computed(() => !isLoading.value && dtos.value.length === 0);
+const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
+const state = useScreenState({
+  ready: () => isLoaded.value && (isEmpty.value || model.value !== undefined),
+  failed: () => isError.value || (!isEmpty.value && rates.isError.value),
+});
+const { refresh: retry } = useScreenRefresh();
 const unconvertibleNames = computed(() => model.value?.unconvertible.map((s) => s.name).join(', '));
 /** Only rendered while open: a collapsed list must not answer a row query. */
 const endedShown = computed(() => (showEnded.value ? (model.value?.ended ?? []) : []));
@@ -65,7 +73,21 @@ const schedule = (payDays: number[]) => {
       {{ t('income.title') }}
     </h2>
 
-    <div v-if="isLoading || !model" class="flex flex-col gap-3">
+    <RouteError
+      v-if="state === 'failed' || state === 'offline' || state === 'missing'"
+      :title="
+        t(
+          state === 'offline'
+            ? 'readState.offline'
+            : state === 'missing'
+              ? 'readState.missing'
+              : 'readState.income',
+        )
+      "
+      :action-label="t('readState.retry')"
+      @retry="retry"
+    />
+    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
       <Skeleton v-for="i in 2" :key="i" class="h-24 w-full rounded-xl" />
     </div>
 
@@ -87,7 +109,7 @@ const schedule = (payDays: number[]) => {
       </Button>
     </div>
 
-    <template v-else>
+    <template v-else-if="model">
       <Motion
         v-for="(g, i) in model.groups"
         :key="g.kind"

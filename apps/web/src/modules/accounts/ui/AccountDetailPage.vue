@@ -49,6 +49,7 @@ import {
   FilterChipRow,
   PullToRefresh,
   RowGroup,
+  RouteError,
   Skeleton,
   StatTile,
   TransactionRow,
@@ -63,6 +64,7 @@ import { useCurrencies } from '@/modules/currencies';
 import { todayIso, useRefreshRates } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { useScreenState } from '@/shared/query/screen-state';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import {
   formatDate,
@@ -79,7 +81,7 @@ import {
   periodShare,
   type MovementOrigin,
 } from '../application/account-period';
-import { useAccount } from '../application/use-accounts';
+import { useAccounts } from '../application/use-accounts';
 import { useAccountBalances } from '../application/use-account-balances';
 import {
   useArchiveAccount,
@@ -110,7 +112,13 @@ const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => String(route.params.id));
-const account = useAccount(id);
+const { accounts, isLoaded: accountsLoaded, isError: accountsFailed } = useAccounts();
+const account = computed(() => accounts.value.find((item) => item.id === id.value));
+const state = useScreenState({
+  ready: () => accountsLoaded.value,
+  failed: () => accountsFailed.value && !accountsLoaded.value,
+});
+const { refresh: retry } = useScreenRefresh();
 
 usePageTitle(() => account.value?.name ?? null);
 /*
@@ -655,6 +663,23 @@ async function del() {
         </AlertDialogContent>
       </AlertDialog>
     </section>
-    <Skeleton v-else class="h-24 w-full" />
+    <RouteError
+      v-else-if="state === 'failed' || state === 'offline' || state === 'missing'"
+      :title="
+        t(
+          state === 'offline'
+            ? 'readState.offline'
+            : state === 'missing'
+              ? 'readState.missing'
+              : 'readState.account',
+        )
+      "
+      :action-label="t('readState.retry')"
+      @retry="retry"
+    />
+    <Skeleton v-else-if="state === 'loading'" class="h-24 w-full" />
+    <p v-else class="mt-10 text-center text-sm text-muted-foreground">
+      {{ t('readState.accountNotFound') }}
+    </p>
   </PullToRefresh>
 </template>

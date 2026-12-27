@@ -50,7 +50,7 @@ import AccountRow from './AccountRow.vue';
 
 const { t, locale } = useI18n();
 const router = useRouter();
-const { summary, rateDate, isError } = useCapitalSummary();
+const { summary, rateDate, hasRates, isError } = useCapitalSummary();
 /* The skeleton is only for a stack that is on its way; anything else says why it is not. */
 const state = useScreenState({
   ready: () => summary.value !== undefined,
@@ -240,7 +240,11 @@ const { refresh: retry } = useScreenRefresh();
           :scale="total.currency.scale"
           :locale="amountLocale"
         />
-        <p class="text-xs text-muted-foreground" data-testid="accounts-rate-note">
+        <p
+          v-if="summary && hasRates"
+          class="text-xs text-muted-foreground"
+          data-testid="accounts-rate-note"
+        >
           {{ t('accounts.rateDate', { date: rateDate }) }}
         </p>
         <p

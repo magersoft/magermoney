@@ -28,12 +28,15 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  RouteError,
   Skeleton,
   useToast,
 } from '@magermoney/ui';
 import { useSession } from '@/modules/auth';
 import { CurrencySwitch } from '@/modules/rates';
 import { usePageTitle } from '@/shared/layout/page-bar';
+import { useScreenState } from '@/shared/query/screen-state';
+import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { THEMES, useTheme, type Theme } from '@/shared/theme';
 import { ApiError } from '@/shared/api/client';
 import { LOCALES, type Locale } from '../domain/profile';
@@ -47,7 +50,12 @@ const { toast } = useToast();
 const router = useRouter();
 const session = useSession();
 const { theme, set: setTheme } = useTheme();
-const { profile, isLoading, update } = useProfile();
+const { profile, isError, update } = useProfile();
+const state = useScreenState({
+  ready: () => !!profile.value,
+  failed: () => isError.value && !profile.value,
+});
+const { refresh: retry } = useScreenRefresh();
 
 const displayName = ref('');
 const saving = ref(false);
@@ -133,7 +141,21 @@ async function signOut(): Promise<void> {
       {{ t('settings.title') }}
     </h1>
 
-    <template v-if="isLoading && !profile">
+    <RouteError
+      v-if="state === 'failed' || state === 'offline' || state === 'missing'"
+      :title="
+        t(
+          state === 'offline'
+            ? 'readState.offline'
+            : state === 'missing'
+              ? 'readState.missing'
+              : 'readState.settings',
+        )
+      "
+      :action-label="t('readState.retry')"
+      @retry="retry"
+    />
+    <template v-else-if="state === 'loading'">
       <div class="flex flex-col gap-4 md:mt-8">
         <Skeleton class="h-11 w-full" />
         <Skeleton class="h-11 w-full" />

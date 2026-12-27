@@ -10,6 +10,7 @@ export {
   useConnectedCurrencies,
   useCurrencies,
   useCurrencyCatalogue,
+  useCurrencyList,
   useCurrencyRegistry,
 } from './application/use-currencies';
 export { toCurrencyOption, useCurrencyOptions } from './application/use-currency-options';
