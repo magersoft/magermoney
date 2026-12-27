@@ -41,6 +41,15 @@ const cardFieldsOnlyOnCards = (
 ) => v.kind === 'card' || CARD_FIELDS.every((f) => v[f] === undefined || v[f] === null);
 const CARD_MESSAGE = { message: 'card fields require kind=card', path: ['kind'] };
 
+/** A whole card number has twelve digits or more, however it is spaced. */
+const cardText = z
+  .string()
+  .trim()
+  .max(40)
+  .refine((v) => v.replace(/\D/g, '').length < 12, { message: 'no full card numbers' })
+  .nullable()
+  .optional();
+
 const accountFields = {
   name: z.string().trim().min(1).max(80),
   bank: z.string().trim().min(1).max(80),
@@ -55,8 +64,8 @@ const accountFields = {
     .regex(/^\d{4}$/)
     .nullable()
     .optional(),
-  cardNetwork: z.string().trim().max(40).nullable().optional(),
-  cardTier: z.string().trim().max(40).nullable().optional(),
+  cardNetwork: cardText,
+  cardTier: cardText,
   cardExpires: IsoDateSchema.nullable().optional(),
   /*
    * Not under `cardFieldsOnlyOnCards`: every account gets a card on screen, so
