@@ -84,6 +84,12 @@ and the shade worked out from the heights on the CPU, one pass over the months
 a frame. At the same setting: 115 to 120 fps, worst frame 26.3 ms, no long
 task, no frames at rest. The first look now draws for 2.0 s.
 
+After the critique of the same day the shade is no longer painted in the air,
+its depth is worked out per colour, and the light comes up when a person
+returns to a screen. The scene chunk is 138.9 KB, the entry chunk did not
+change. At the same setting: 114 to 120 fps, worst frame 25.6 ms, no long
+task. A month left by the finger cools for about a second, then no frames.
+
 The engine asks for a context that is not slow
 (`failIfMajorPerformanceCaveat`), so a device that would draw in software
 normally keeps the drawing. One whose driver refuses the shaders keeps it too:
