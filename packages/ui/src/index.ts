@@ -3,7 +3,7 @@
  * only; it must never import `@magermoney/domain` or `@magermoney/contracts`.
  *
  * Import `@magermoney/ui/styles` once in the consuming app for the tokens, and
- * load Instrument Sans + IBM Plex Mono there too (see docs/design/direction.md).
+ * load Golos Text + IBM Plex Mono there too (see docs/design/direction.md).
  */
 
 import type { IconifyJSON } from '@iconify/types';
@@ -72,6 +72,7 @@ export { default as RouteError } from './components/async-fallback/RouteError.vu
 
 /* The signature lockup. Every amount on every screen is set through it. */
 export { default as AmountLockup } from './components/amount-lockup/AmountLockup.vue';
+export { default as HeroAmount } from './components/amount-lockup/HeroAmount.vue';
 export {
   formatAmountLockup,
   resolveCurrencySymbol,

@@ -19,6 +19,7 @@ import { startRouting } from '@/app/start-routing';
 import { useSession } from '@/modules/auth';
 import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
+import '@/app/styles/fonts';
 import '@/app/styles/index.css';
 
 registerSW({ immediate: true });

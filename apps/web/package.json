@@ -13,6 +13,8 @@
     "lint": "eslint src test"
   },
   "dependencies": {
+    "@fontsource-variable/golos-text": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
     "@lucide/vue": "^1.45.0",
     "@magermoney/contracts": "workspace:*",
     "@magermoney/domain": "workspace:*",

@@ -55,6 +55,13 @@ export default defineConfig(({ command, mode }) => {
         // PWA problem is only ever found after `vite build`.
         devOptions: { enabled: true, type: 'module', suppressWarnings: true },
         workbox: {
+          // The two scripts the interface is written in, so text looks the same offline;
+          // the rarer subsets are fetched if a name ever needs them.
+          globPatterns: [
+            '**/*.{js,css,html}',
+            '**/golos-text-{cyrillic,latin}-wght-*.woff2',
+            '**/ibm-plex-mono-*.woff2',
+          ],
           navigateFallback: '/index.html',
           // No API origin configured means no rule at all, rather than a rule
           // that matches nothing.

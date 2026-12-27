@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import {
+  amountEms,
   formatAmountLockup,
   resolveCurrencySymbol,
 } from '../src/components/amount-lockup/format-amount';
 import AmountLockup from '../src/components/amount-lockup/AmountLockup.vue';
+import HeroAmount from '../src/components/amount-lockup/HeroAmount.vue';
 import * as ui from '../src/index';
 
 describe('resolveCurrencySymbol', () => {
@@ -154,5 +156,25 @@ describe('AmountLockup', () => {
     });
     expect(w.classes()).toContain('text-3xl');
     expect(w.classes().join(' ')).not.toMatch(/\btext-(xs|sm|base|lg|xl|2xl)\b/);
+  });
+});
+
+describe('HeroAmount', () => {
+  const ems = (amount: string, code: string) =>
+    amountEms(formatAmountLockup(amount, { code, locale: 'ru' }));
+
+  it('makes room for a longer figure, and for a code where there is no symbol', () => {
+    expect(ems('3112345.67', 'RUB')).toBeGreaterThan(ems('39396.37', 'USD'));
+    expect(ems('100.00', 'USDT')).toBeGreaterThan(ems('100.00', 'USD'));
+    expect(ems('-100.00', 'USD')).toBeGreaterThan(ems('100.00', 'USD'));
+  });
+
+  it('is limited by its container, and shows the whole figure from the start', () => {
+    const w = mount(HeroAmount, { props: { amount: '39396.37', code: 'USD', locale: 'en' } });
+
+    const lockup = w.get('[data-slot="amount-lockup"]');
+    expect(lockup.classes().join(' ')).toContain('100cqi/var(--hero-ems)');
+    expect(lockup.attributes('style')).toMatch(/--hero-ems: \d/);
+    expect(w.get('.sr-only').text()).toBe('$39,396.37');
   });
 });
