@@ -52,7 +52,13 @@ function toggle(day: number) {
     role="group"
     :aria-label="ariaLabel"
     data-slot="day-of-month-picker"
-    :class="cn('grid grid-cols-7 gap-1', props.class)"
+    :class="
+      cn(
+        /* Seven in a row, and fewer once large text needs the room. */
+        'grid grid-cols-[repeat(auto-fill,minmax(max(2rem,calc((100%-1.5rem)/7)),1fr))] gap-1',
+        props.class,
+      )
+    "
   >
     <button
       v-for="day in DAYS"

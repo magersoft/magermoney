@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
-import IncomeSourceSheet from '../src/modules/income/ui/IncomeSourceSheet.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import { sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
@@ -12,11 +11,11 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
   return { ...actual, useToast: () => ({ toast: vi.fn() }) };
 });
 
-/** The sheet is portalled to the body, so that is where the form is read from. */
+/** The currency list is portalled, so the form is read from the body too. */
 const sheet = () => new DOMWrapper(document.body);
 const field = (testid: string) => sheet().get(`[data-testid="${testid}"] input`);
-const amount = () => sheet().get('[data-slot="quick-action-amount"] input');
-const confirm = () => sheet().get('[data-slot="quick-action-confirm"]');
+const amount = () => field('source-gross');
+const save = () => sheet().get('[data-testid="source-form"]').trigger('submit');
 
 describe('IncomeSourceFormPage', () => {
   // The display currency is one instance for the whole app; each mount gets its own.
@@ -76,7 +75,7 @@ describe('IncomeSourceFormPage', () => {
     expect(sheet().get('[data-testid="source-net"]').text().replace(/\s/g, ' ')).toContain(
       '765,00 €',
     );
-    await confirm().trigger('click');
+    await save();
     await flushPromises();
     expect(body).toMatchObject({
       name: 'Salary',
@@ -107,23 +106,22 @@ describe('IncomeSourceFormPage', () => {
       return undefined;
     });
     const { wrapper } = await mountAt(
-      IncomeSourceSheet,
-      '/',
+      IncomeSourceFormPage,
+      `/plan/income/${stored.id}/edit`,
       (path, init) => (path === '/income-sources' ? pending.promise : api(path, init)),
-      { props: { open: true, sourceId: stored.id } },
     );
     try {
       await flushPromises();
-      expect(sheet().get('[data-testid="currency-value"]').text()).toBe('EUR');
+      /* Nothing to write in before the source is here: a late one would overwrite it. */
+      expect(sheet().find('[data-testid="source-form"]').exists()).toBe(false);
       pending.resolve(json([stored]));
       await flushPromises();
       expect(sheet().get('[data-testid="currency-value"]').text()).toBe('USD');
       expect(amount().attributes('aria-invalid')).not.toBe('true');
       await field('source-name').setValue('Updated');
-      await confirm().trigger('click');
+      await save();
       await flushPromises();
-      expect(patches[0]).toMatchObject({ name: 'Updated', currency: 'USD' });
-      expect(patches[0]).not.toHaveProperty('grossAmount');
+      expect(patches[0]).toEqual({ name: 'Updated' });
     } finally {
       wrapper.unmount();
     }
@@ -150,7 +148,7 @@ describe('IncomeSourceFormPage', () => {
     expect((field('source-name').element as HTMLInputElement).value).toBe('Salary');
     expect(sheet().get('[data-testid="day-10"]').attributes('aria-pressed')).toBe('true');
     await field('source-name').setValue('Updated');
-    await confirm().trigger('click');
+    await save();
     await flushPromises();
     expect(method).toBe(`PATCH /income-sources/${sourceDto.id}`);
     expect(body).toMatchObject({ name: 'Updated' });

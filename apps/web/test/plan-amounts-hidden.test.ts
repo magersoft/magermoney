@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Component } from 'vue';
+import { defineComponent, h, type Component } from 'vue';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { leaks } from '@magermoney/ui/test/leaks';
+import ru from '../src/locales/ru.json';
 import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
+import ExpenseSheet from '../src/modules/expenses/ui/ExpenseSheet.vue';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
@@ -224,40 +226,66 @@ describe('a form of the Plan that is hidden while it is open', () => {
     expect(find('source-net')!.outerHTML.replace('€', '$')).toBe(filled);
   });
 
-  it('does not say of a hidden expense that its amount is missing', async () => {
-    const hidden = amountsSwitch(false);
-    await open(ExpenseFormPage, '/plan/expenses/new');
-    await press(confirm());
-    expect(find('expense-amount-error')).not.toBeNull();
-    hidden.value = true;
-    await flushPromises();
-    expect(find('expense-amount-error')).toBeNull();
-  });
+  /** The same expense in its two places: the screen of the plan and the sheet of the «+». */
+  const EXPENSES: [string, Component, () => HTMLButtonElement, string][] = [
+    [
+      'the screen',
+      ExpenseFormPage,
+      () => find('form-submit') as HTMLButtonElement,
+      '[data-testid=expense-amount]',
+    ],
+    [
+      'the sheet',
+      defineComponent(() => () => h(ExpenseSheet, { open: true })),
+      confirm,
+      '[data-slot=quick-action-sheet]',
+    ],
+  ];
+  it.each(EXPENSES)(
+    'does not say of a hidden expense that its amount is missing — %s',
+    async (_, component, save, around) => {
+      const hidden = amountsSwitch(false);
+      await open(component, '/plan/expenses/new');
+      await press(save());
+      const said = () => document.querySelector(around)!.textContent;
+      expect(said()).toContain(ru.expenses.form.amountRequired);
+      hidden.value = true;
+      await flushPromises();
+      expect(said()).not.toContain(ru.expenses.form.amountRequired);
+      expect(document.querySelector(`${around}[data-invalid]`)).toBeNull();
+    },
+  );
 
-  it('does not tell by its button that an amount cannot be read', async () => {
-    const hidden = amountsSwitch(false, ask);
-    await open(ExpenseFormPage, `/plan/expenses/${RENT}/edit`);
-    await type('[data-slot=quick-action-amount] input', '1,2,3');
-    expect(confirm().disabled).toBe(true);
-    hidden.value = true;
-    await flushPromises();
-    expect(confirm().disabled).toBe(false);
-    await press(confirm());
-    expect(asked).toBe(1);
-    expect(writes).toEqual([]);
-  });
+  it.each(EXPENSES)(
+    'does not tell of a hidden expense that its amount cannot be read — %s',
+    async (_, component, save, around) => {
+      const hidden = amountsSwitch(false, ask);
+      await open(component, '/plan/expenses/new');
+      await type('[data-slot=money-input]', '1,2,3');
+      hidden.value = true;
+      await flushPromises();
+      expect(save().disabled).toBe(false);
+      expect(document.querySelector(around)!.textContent).not.toContain('Проверьте сумму');
+      expect(document.querySelector(`${around}[data-invalid]`)).toBeNull();
+      await press(save());
+      expect(asked).toBe(1);
+      expect(writes).toEqual([]);
+    },
+  );
 
-  it('does not tell by its button that a budget has no limit', async () => {
+  it('does not tell of a hidden budget that it has no limit', async () => {
     const hidden = amountsSwitch(false, ask);
     await open(BudgetFormPage, `/plan/budgets/${FOOD}/edit`);
-    const save = () => find('budget-submit') as HTMLButtonElement;
-    await type('[data-testid=budget-limit]', '');
-    expect(save().disabled).toBe(true);
+    const save = () => find('form-submit') as HTMLButtonElement;
+    await type('[data-testid=budget-limit] input', '');
+    await press(save());
+    expect(find('budget-limit')!.dataset.invalid).toBe('true');
     hidden.value = true;
     await flushPromises();
+    expect(find('budget-limit')!.dataset.invalid).toBeUndefined();
+    expect(find('budget-limit')!.textContent).not.toContain(ru.budgets.form.limitRequired);
     expect(save().disabled).toBe(false);
-    find('budget-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await flushPromises();
+    await press(save());
     expect(asked).toBe(1);
     expect(writes).toEqual([]);
   });
@@ -316,7 +344,7 @@ describe('what the Plan writes', () => {
     await press('budget-chip-groceries');
     await press('budget-chip-dining');
     await press(next());
-    await type('[data-testid=budget-limit-groceries]', '7654321');
+    await type('[data-testid=budget-limit-groceries] input', '7654321');
     expect(next().disabled).toBe(true);
 
     hidden.value = true;
@@ -331,7 +359,7 @@ describe('what the Plan writes', () => {
 
     hidden.value = false;
     await flushPromises();
-    await type('[data-testid=budget-limit-dining]', '80');
+    await type('[data-testid=budget-limit-dining] input', '80');
     await press(next());
     expect(find('budget-summary')!.textContent).toMatch(/\d/);
     hidden.value = true;
