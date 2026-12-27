@@ -282,7 +282,7 @@ describe('ExpensesSegment', () => {
       const w = mountSegment([
         exp(A, { name: 'Flat', amount: '800', billingDay: 5 }),
         exp(B, { name: 'Internet', amount: '40', billingDay: 5, activeFrom: '2026-03-14' }),
-        exp(C, { name: 'Pool', billingDay: 1, activeFrom: '2026-04-01' }),
+        exp(C, { name: 'Pool', billingDay: 1, activeFrom: '2026-05-01' }),
       ]);
       await flushPromises();
       expect(text(w, 'expenses-planned')).toContain('800,00');
@@ -294,7 +294,56 @@ describe('ExpensesSegment', () => {
       expect(later.text()).toContain('Начнутся позже');
       expect(later.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
       expect(under(w, B)).toBe('Начнётся 14 марта · первое списание 5 апреля');
-      expect(under(w, C)).toBe('Начнётся и спишется 1 апреля');
+      expect(under(w, C)).toBe('Начнётся и спишется 1 мая');
+    });
+
+    it('names tomorrow’s charge first though it starts tomorrow, and says the sum has it not', async () => {
+      const w = mountSegment([
+        exp(A, { name: 'Flat', amount: '800', billingDay: 5 }),
+        exp(B, { name: 'Gym', amount: '55', billingDay: 2, activeFrom: '2026-03-02' }),
+      ]);
+      await flushPromises();
+      expect(text(w, 'expenses-planned')).toContain('800,00');
+      const days = w.findAll('[data-testid="expenses-days"] [data-testid^="expense-row-"]');
+      expect(days.map((d) => d.attributes('data-testid'))).toEqual([
+        `expense-row-${B}`,
+        `expense-row-${A}`,
+      ]);
+      expect(under(w, B)).toBe('Пока не в сумме, начнётся 2 марта');
+      expect(under(w, A)).toBe('Housing');
+      expect(w.findAll(`[data-testid="expense-row-${B}"]`)).toHaveLength(1);
+      expect(w.find('[data-testid="expenses-later"]').exists()).toBe(false);
+      /* The sum of April has it. */
+      await w.get('[data-testid="expenses-month-next"]').trigger('click');
+      expect(text(w, 'expenses-planned')).toContain('855,00');
+      expect(under(w, B)).toBe('Housing');
+    });
+
+    it('tells the dates of another month by today, not by that month', async () => {
+      const w = mountSegment([
+        exp(A, { billingDay: 5, activeTo: '2026-03-20' }),
+        exp(B, { billingDay: 25, activeFrom: '2026-02-20' }),
+        exp(C, { billingDay: 20, activeFrom: '2026-02-20' }),
+      ]);
+      await flushPromises();
+      await w.get('[data-testid="expenses-month-next"]').trigger('click');
+      await w.get('[data-testid="expenses-ended-toggle"]').trigger('click');
+      expect(under(w, A)).toBe('Закончится 20 марта');
+      for (let back = 0; back < 3; back++)
+        await w.get('[data-testid="expenses-month-prev"]').trigger('click');
+      await w.get('[data-testid="expenses-upcoming-toggle"]').trigger('click');
+      expect(under(w, B)).toBe('Начался 20 февраля · первое списание 25 февраля');
+      expect(under(w, C)).toBe('Начался и списался 20 февраля');
+    });
+
+    it('keeps the focus by the month when the button back to it goes', async () => {
+      const w = mountSegment([exp(A, {})]);
+      await flushPromises();
+      await w.get('[data-testid="expenses-month-next"]').trigger('click');
+      await w.get('[data-testid="expenses-month-current"]').trigger('click');
+      await flushPromises();
+      expect(document.activeElement).toBe(w.get('[data-testid="expenses-month-prev"]').element);
+      w.unmount();
     });
 
     it('says «not charged again» only of what ends before its day, and until when', async () => {

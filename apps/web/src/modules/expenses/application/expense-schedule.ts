@@ -16,7 +16,10 @@ export interface ExpenseDay {
 export type DatedExpense = ExpenseRowModel & { next: IsoDate | null };
 
 export interface ExpenseSchedule {
-  /** What is charged on a day of the stretch being read, in the order of the days. */
+  /**
+   * What is charged on a day of the stretch being read, in the order of the days.
+   * In the current month that takes in what starts by its charge: no total has it yet.
+   */
   days: ExpenseDay[];
   /** Yearly expenses whose day is not in it. */
   yearly: DatedExpense[];
@@ -26,7 +29,7 @@ export interface ExpenseSchedule {
   first: DatedExpense[];
   /** They end before their day comes: part of the plan, and never charged again. */
   done: ExpenseRowModel[];
-  /** Not started yet, the nearest first. `next` is their first charge. */
+  /** Not started yet and not among the days, the nearest first. `next` is their first charge. */
   later: DatedExpense[];
 }
 
@@ -50,8 +53,9 @@ const hasDay = (e: Expense) =>
  * of the 1st is four rows down rather than among the days gone by. Any other
  * month is read by its own days.
  *
- * What has not started is not among the days even when its first charge is
- * near: the total over the list does not count it, and the list says so.
+ * What has not started by today is in no total, but a near charge of it is still
+ * the next thing to pay, as it is on Home: it stands on its day, and the row
+ * says the total has it not.
  */
 export function scheduleExpenses(
   rows: readonly ExpenseRowModel[],
@@ -73,10 +77,16 @@ export function scheduleExpenses(
     later: [],
   };
 
-  for (const row of [...rows].sort((a, b) => a.expense.name.localeCompare(b.expense.name))) {
+  const waiting = new Set(upcoming);
+  for (const row of [...rows, ...upcoming].sort((a, b) =>
+    a.expense.name.localeCompare(b.expense.name),
+  )) {
     const { expense } = row;
     const date = occurrencesBetween(expense, from, to)[0]?.date;
-    if (date) byDay.set(date, [...(byDay.get(date) ?? []), row]);
+    if (date) {
+      byDay.set(date, [...(byDay.get(date) ?? []), row]);
+      waiting.delete(row);
+    } else if (waiting.has(row)) continue;
     else if (!hasDay(expense)) {
       if (expense.period === 'yearly') out.yearly.push({ ...row, next: null });
       else out.undated.push(row);
@@ -90,7 +100,7 @@ export function scheduleExpenses(
       else out.done.push(row);
     }
   }
-  out.later = upcoming.map((row) => ({
+  out.later = [...waiting].map((row) => ({
     ...row,
     next: chargeFrom(row.expense, row.expense.activeFrom),
   }));

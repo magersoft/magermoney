@@ -90,6 +90,25 @@ describe('scheduleExpenses', () => {
     ]);
   });
 
+  it('stands what has not started among the days once its first charge is near, and only there', () => {
+    const got = read([row('Rent', { billingDay: 1 })], '2026-12-27', '2026-12-27', [
+      row('New gym', { billingDay: 28, activeFrom: '2026-12-28' }),
+      row('Archive', { billingDay: 1, activeFrom: '2026-12-29' }),
+      row('Internet', { billingDay: 5, activeFrom: '2027-01-06' }),
+      row('Tax', { period: 'yearly', billingDay: 9, billingMonth: 1, activeFrom: '2027-01-01' }),
+      row('Cash', { activeFrom: '2026-12-28' }),
+    ]);
+    expect(got.days).toEqual([
+      ['2026-12-28', 'New gym'],
+      ['2027-01-01', 'Archive', 'Rent'],
+      ['2027-01-09', 'Tax'],
+    ]);
+    expect(got.later).toEqual([
+      ['Internet', '2027-02-05'],
+      ['Cash', null],
+    ]);
+  });
+
   it('says of a yearly one that ends before its day that it is not charged again', () => {
     const got = read([
       row('Domain', { period: 'yearly', billingDay: 15, billingMonth: 6, activeTo: '2027-03-01' }),

@@ -1,9 +1,17 @@
 import { expect, it } from 'vitest';
-import { CurrencyRegistry, Decimal, RateTable, addDays, monthPlan } from '@magermoney/domain';
+import {
+  CurrencyRegistry,
+  Decimal,
+  RateTable,
+  addDays,
+  monthPlan,
+  upcomingEvents,
+} from '@magermoney/domain';
 import type { BudgetDto, ExpenseDto, IncomeSourceDto } from '@magermoney/contracts';
 import { summariseBudgets } from '../src/modules/budgets/application/budget-summary.js';
 import { toBudget } from '../src/modules/budgets/domain/mappers.js';
 import { groupExpenses } from '../src/modules/expenses/application/expense-groups.js';
+import { scheduleExpenses } from '../src/modules/expenses/application/expense-schedule.js';
 import { toExpense } from '../src/modules/expenses/domain/mappers.js';
 import { groupIncome } from '../src/modules/income/application/income-groups.js';
 import { toIncomeSource } from '../src/modules/income/domain/mappers.js';
@@ -91,4 +99,58 @@ it('the expenses and the budgets come to what stands under the remainder, the in
       income.groups.flatMap((g) => g.rows).length + income.later.length + income.ended.length,
     ).toBe(sources.length);
   }
+});
+
+it('the Plan and Home name the same charges as the next ones, and the Plan names each expense once', () => {
+  let begun = 0;
+  for (let run = 0; run < 400; run++) {
+    const today = pick(['2026-03-01', '2026-03-31', '2026-12-27', '2028-02-29']);
+    const expenses = Array.from({ length: 1 + random(5) }, (_, i): ExpenseDto => {
+      const yearly = random(4) === 0;
+      return {
+        id: String(i),
+        categoryId: 'c',
+        name: String(i),
+        ...money(),
+        period: yearly ? 'yearly' : 'monthly',
+        billingDay: random(6) ? 1 + random(31) : null,
+        billingMonth: yearly ? 1 + random(12) : null,
+        isEssential: false,
+        ...period(today),
+      };
+    });
+    const home = upcomingEvents({
+      sources: [],
+      expenses: expenses.map((e) => toExpense(e, reg)),
+      today,
+    });
+    const model = groupExpenses(expenses, [], table, reg, 'EUR', today)!;
+    const plan = scheduleExpenses(
+      model.groups.flatMap((g) => g.rows),
+      model.upcoming,
+      { today, month: today },
+    );
+    const said = `run ${run}, ${today}`;
+    const next = home.filter((e) => e.date === home[0]?.date);
+    if (next.length > 0)
+      expect([plan.days[0]?.date, plan.days[0]?.rows.map((r) => r.expense.id)], said).toEqual([
+        next[0]?.date,
+        next.map((e) => e.refId),
+      ]);
+    begun += next.filter((e) => expenses[Number(e.refId)]!.activeFrom > today).length;
+    const { days, yearly, undated, first, done, later } = plan;
+    const shown = [
+      ...days.flatMap((d) => d.rows),
+      ...yearly,
+      ...undated,
+      ...first,
+      ...done,
+      ...later,
+    ];
+    expect(shown.map((r) => r.expense.id).sort(), said).toEqual(
+      expenses.filter((e) => !model.ended.some((x) => x.id === e.id)).map((e) => e.id),
+    );
+  }
+  /* The plans hold the case this is about: the next charge is of what has not started. */
+  expect(begun).toBeGreaterThan(20);
 });

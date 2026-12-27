@@ -743,8 +743,12 @@
     "emptyNow": "Сейчас ни один расход не действует.",
     "rateDate": "Курсы на {date}",
     "firstCharge": "первое списание {date}",
+    "notCounted": "Пока не в сумме, начнётся {date}",
     "startsCharged": "Начнётся и спишется {date}",
+    "startedOn": "Начался {date}",
+    "startedCharged": "Начался и списался {date}",
     "until": "до {date}",
+    "endsOn": "Закончится {date}",
     "endedOn": "Закончился {date}",
     "month": {
       "prev": "Предыдущий месяц",

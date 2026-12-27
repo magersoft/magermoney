@@ -164,18 +164,33 @@ function stepMonth(by: -1 | 1) {
       : firstOfMonth(addDays(lastOfMonth(month.value), 1));
 }
 
+const prev = useTemplateRef<HTMLButtonElement>('prev');
+/** The button goes with the other month, so the focus moves to the ones that turn the months. */
+function backToNow() {
+  month.value = thisMonth;
+  prev.value?.focus();
+}
+
 /** What the plan says of an expense under its name. */
 const about = (e: Expense) => [
   categoryOf(e.categoryId),
   e.isEssential ? t('expenses.essential') : undefined,
 ];
 const day = (date: string) => formatDay(date, uiLocale.value);
-/** When it enters the total, and when it is first charged, which may be weeks apart. */
+/** On the day of its charge. What has not started by today is not in the total over the list. */
+const charged = (e: Expense) =>
+  isNow.value && e.activeFrom > today
+    ? [t('expenses.notCounted', { date: day(e.activeFrom) })]
+    : about(e);
+/**
+ * When it enters the total, and when it is first charged, which may be weeks
+ * apart. By a month gone by it starts later, and by today it may have started.
+ */
 const starts = ({ expense: { activeFrom }, next }: DatedExpense) =>
   next === activeFrom
-    ? [t('expenses.startsCharged', { date: day(next) })]
+    ? [t(next > today ? 'expenses.startsCharged' : 'expenses.startedCharged', { date: day(next) })]
     : [
-        t('plan.startsOn', { date: day(activeFrom) }),
+        t(activeFrom > today ? 'plan.startsOn' : 'expenses.startedOn', { date: day(activeFrom) }),
         next ? t('expenses.firstCharge', { date: day(next) }) : undefined,
       ];
 
@@ -230,6 +245,7 @@ const STEP =
             </h2>
             <div class="-me-2 flex shrink-0">
               <button
+                ref="prev"
                 type="button"
                 :class="STEP"
                 :aria-label="t('expenses.month.prev')"
@@ -292,7 +308,7 @@ const STEP =
             variant="outline"
             class="min-h-11 rounded-xl px-4"
             data-testid="expenses-month-current"
-            @click="month = thisMonth"
+            @click="backToNow"
           >
             {{ t('expenses.month.current') }}
           </Button>
@@ -387,7 +403,7 @@ const STEP =
           >
             <DayRail v-for="d in schedule.days" :key="d.date" :day="d.date">
               <li v-for="r in d.rows" :key="r.expense.id">
-                <ExpenseRow v-bind="r" :about="about(r.expense)" :display="current" />
+                <ExpenseRow v-bind="r" :about="charged(r.expense)" :display="current" />
               </li>
             </DayRail>
           </ul>
@@ -511,7 +527,9 @@ const STEP =
               <ExpenseRow
                 :expense="e"
                 :about="[
-                  t('expenses.endedOn', { date: formatDay(e.activeTo ?? e.activeFrom, uiLocale) }),
+                  t((e.activeTo ?? '') < today ? 'expenses.endedOn' : 'expenses.endsOn', {
+                    date: day(e.activeTo ?? e.activeFrom),
+                  }),
                 ]"
                 :display="current"
                 class="opacity-70"

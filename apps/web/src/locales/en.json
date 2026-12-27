@@ -743,8 +743,12 @@
     "emptyNow": "No expense is active now.",
     "rateDate": "Rates for {date}",
     "firstCharge": "first charge {date}",
+    "notCounted": "Not in the total yet, starts {date}",
     "startsCharged": "Starts and is charged {date}",
+    "startedOn": "Started {date}",
+    "startedCharged": "Started and was charged {date}",
     "until": "until {date}",
+    "endsOn": "Ends {date}",
     "endedOn": "Ended {date}",
     "month": {
       "prev": "Previous month",
