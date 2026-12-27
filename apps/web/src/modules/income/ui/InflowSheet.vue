@@ -43,7 +43,10 @@ import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { DateLocale } from '@/shared/dates/format';
 import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import { useIncomeSources } from '../application/use-income-sources';
-import { useCreateIncomeSource } from '../application/use-income-source-mutations';
+import {
+  useCreateIncomeSource,
+  useUpdateIncomeSource,
+} from '../application/use-income-source-mutations';
 import {
   useCreateInflow,
   useDeleteInflow,
@@ -87,10 +90,15 @@ const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
 const rates = useRates();
-const { create, isPending: creating } = useCreateInflow();
+const { create, fresh, isPending: creating } = useCreateInflow();
 const { update, isPending: updating } = useUpdateInflow();
 const { remove } = useDeleteInflow();
-const { create: createSource, isPending: creatingSource } = useCreateIncomeSource();
+const {
+  create: createSource,
+  fresh: freshSource,
+  isPending: creatingSource,
+} = useCreateIncomeSource();
+const { update: updateSource, isPending: updatingSource } = useUpdateIncomeSource();
 
 const source = ref('');
 const newName = ref('');
@@ -232,6 +240,8 @@ useSheetStart(
   () => {
     currencyPicked.value = false;
     made = undefined;
+    fresh();
+    freshSource();
     forget();
     reset();
   },
@@ -315,7 +325,12 @@ const realised = computed(() => {
 const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
 const busy = computed(
-  () => hold.held.value || creating.value || updating.value || creatingSource.value,
+  () =>
+    hold.held.value ||
+    creating.value ||
+    updating.value ||
+    creatingSource.value ||
+    updatingSource.value,
 );
 async function resolveSourceId(): Promise<string> {
   if (!isNew.value) return source.value;
@@ -324,18 +339,40 @@ async function resolveSourceId(): Promise<string> {
   const name = newName.value.trim();
   const currency = newCurrency.value;
   if (made?.name === name && made.currency === currency) return made.id;
-  const created = await createSource({
-    name,
-    grossAmount: '0',
-    currency,
-    taxRate: '0',
-    commissionRate: '0',
-    payDays: [],
-    isPrimary: false,
-    activeFrom: receivedOn.value,
-  });
-  made = { id: created.id, name, currency };
-  return created.id;
+  /* Named as one that is there, it is that one: a new one beside it would be made by a repeat alone. */
+  const listed = currentSources.value.find(
+    (s) => s.name.toLowerCase() === name.toLowerCase() && s.currency === currency,
+  );
+  const id = listed?.id ?? (await makeSource(name, currency));
+  made = { id, name, currency };
+  return id;
+}
+/**
+ * The answer about the source may be lost as well, and the name changed since.
+ * The person writes one receipt from one source, so the one that was saved
+ * becomes what is typed now. There is nothing to ask: the receipt is not
+ * written yet, and nothing of it is lost.
+ */
+async function makeSource(name: string, currency: string): Promise<string> {
+  const typed = { name, currency, activeFrom: receivedOn.value };
+  const create = () =>
+    createSource({
+      ...typed,
+      grossAmount: '0',
+      taxRate: '0',
+      commissionRate: '0',
+      payDays: [],
+      isPrimary: false,
+    });
+  try {
+    return (await create()).id;
+  } catch (e) {
+    if (!(e instanceof SavedBeforeError)) throw e;
+    /* An older server does not say which one it is. */
+    if (e.saved && !e.same) await updateSource(e.saved.id, typed);
+    e.settle();
+    return e.saved?.id ?? (await create()).id;
+  }
 }
 
 async function submit() {
@@ -390,6 +427,7 @@ async function submit() {
           note: noteValue,
         })) === 'parked';
     }
+    hold.done();
     emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
@@ -399,7 +437,7 @@ async function submit() {
       saved.value = e;
       return;
     }
-    toast(() => t(errorKeyFor(e, 'inflows.failed')));
+    hold.told(toast(() => t(errorKeyFor(e, 'inflows.failed'))));
   }
 }
 

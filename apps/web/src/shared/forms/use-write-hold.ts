@@ -1,4 +1,5 @@
 import { computed, shallowRef, watch } from 'vue';
+import { useToast } from '@magermoney/ui';
 
 /**
  * One press, one record, on a screen that keeps no `useDraft`. The button is held
@@ -10,18 +11,32 @@ import { computed, shallowRef, watch } from 'vue';
  *   const hold = useWriteHold(() => props.open);
  *   const letGo = hold.take();
  *   if (!letGo) return;
- *   try { await create(…); emit('update:open', false); } catch { letGo(); … }
+ *   try {
+ *     await create(…);
+ *     hold.done();
+ *     emit('update:open', false);
+ *   } catch (e) {
+ *     letGo();
+ *     hold.told(toast(() => t(errorKeyFor(e, …))));
+ *   }
  *
  * Only a failure lets go. A sheet that stays mounted names what opens it, and is
- * free again when it is opened for the next record.
+ * free again when it is opened for the next record: after `done`, and not when it
+ * is only come back to, from another kind, with its write still on the way.
+ *
+ * What a toast said of one try is not true of the next, and may lie over what
+ * has to be read then: the next press takes it away.
  */
 export function useWriteHold(open?: () => boolean) {
+  const { toast } = useToast();
   const holder = shallowRef<symbol>();
+  let finished = false;
+  let said: string | number | undefined;
   if (open)
     watch(
       open,
       (now) => {
-        if (now) holder.value = undefined;
+        if (now && finished) holder.value = undefined;
       },
       { flush: 'sync' },
     );
@@ -32,9 +47,20 @@ export function useWriteHold(open?: () => boolean) {
       if (holder.value) return undefined;
       const mine = Symbol('write');
       holder.value = mine;
+      finished = false;
+      if (said !== undefined) toast.dismiss(said);
+      said = undefined;
       return () => {
         if (holder.value === mine) holder.value = undefined;
       };
+    },
+    /** It is written, and the sheet is on its way out. */
+    done(): void {
+      finished = true;
+    },
+    /** The toast that says why this try failed. */
+    told(id: string | number): void {
+      said = id;
     },
   };
 }

@@ -200,9 +200,11 @@ const { errors, check, forget } = useFormCheck({
     return recordedAt.value === '' ? t('form.dateRequired') : dateError.value;
   },
 });
+const { record, fresh, isPending: recording } = useRecordBalance();
 useSheetStart(
   () => props.open,
   () => {
+    fresh();
     const draft = props.entry ? undefined : props.draft;
     amount.value = props.entry?.amount ?? draft?.amount ?? '';
     recordedAt.value = toLocalInput(
@@ -252,7 +254,6 @@ const change = computed(() => {
   };
 });
 
-const { record, isPending: recording } = useRecordBalance();
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
@@ -283,6 +284,7 @@ async function submit() {
       const patch = props.entry.amount === amount.value ? details : input;
       parked = (await edit(accountId.value, props.entry.id, patch)) === 'parked';
     } else parked = (await record(accountId.value, input)) === 'parked';
+    hold.done();
     emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
@@ -293,7 +295,7 @@ async function submit() {
       return;
     }
     if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
-    else toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
+    else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
 async function del() {

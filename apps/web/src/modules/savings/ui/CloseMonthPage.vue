@@ -215,7 +215,8 @@ async function submit() {
     letGo();
     /* Closed by a try whose answer was lost, with the comment it had then. */
     if (e instanceof SavedBeforeError) {
-      toast(() => t(errorKeyFor(e, 'close.error.title')));
+      if (e.same) markJustClosed(monthKey(m));
+      else toast(() => t(errorKeyFor(e, 'close.error.title')));
       await router
         .replace({ name: 'month-result', params: { month: monthKey(m) } })
         .catch(() => undefined);
@@ -223,7 +224,7 @@ async function submit() {
     }
     pinned.value = null;
     if (!retakeId.value && e instanceof ApiError && e.code === ALREADY_CLOSED) taken.value = m;
-    else toast.error(() => t(errorKeyFor(e, 'close.error.title')));
+    else hold.told(toast.error(() => t(errorKeyFor(e, 'close.error.title'))));
   }
 }
 

@@ -11,6 +11,7 @@ import {
   CurrencyUsageSchema,
   ErrorDtoSchema,
   IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
   SavedBeforeSchema,
   type CurrencyUsage,
   type SavedBefore,
@@ -62,6 +63,21 @@ export class NotSentError extends TypeError {
 /** The same write sent again: a create by its key, anything else by what it writes to. */
 const writeId = (method: string, path: string, headers: Headers): string =>
   headers.get(IDEMPOTENCY_KEY_HEADER) ?? `${method} ${path}`;
+
+/** The keys whose stored answer has to be told from a new one. */
+const asked = new Set<string>();
+
+/**
+ * From now until it is called off, a write under this key that was saved before
+ * fails with `idempotency_key_reused` and the record it made, even when it is the
+ * same request: the server answers that one from what it keeps, as if it had
+ * written it just now. Kept beside the write and not in it: one parked on the
+ * device goes out later with nobody there to be told, and is then simply saved.
+ */
+export function askWhetherSaved(key: string): () => void {
+  asked.add(key);
+  return () => void asked.delete(key);
+}
 
 /**
  * Who a token was issued to: the `sub` claim of the JWT. Read, never trusted
@@ -154,6 +170,15 @@ export function createApiClient(
       try {
         const answer = await fetch(`${base}${path}`, request);
         unanswered.delete(id);
+        if (asked.has(id) && answer.headers.get(IDEMPOTENT_REPLAYED_HEADER) === 'true')
+          throw new ApiError(
+            answer.status,
+            'idempotency_key_reused',
+            'This was saved by an earlier try',
+            undefined,
+            undefined,
+            SavedBeforeSchema.safeParse(await answer.json().catch(() => null)).data,
+          );
         return answer;
       } catch (error) {
         if (!isNetworkFailure(error)) throw error;
@@ -200,9 +225,10 @@ export function isNetworkFailure(error: unknown): boolean {
 
 /**
  * True when nobody here knows what became of a write: it left the device and no
- * answer of the API's came back. The connection broke, a gateway gave up waiting
- * (its page is not the API's words, hence `UNKNOWN`), the answer broke off
- * half-way, or an earlier try is still being written. It may well be saved.
+ * answer of the API's came back. The connection broke, something on the way
+ * answered in its place (a page that is not the API's words, hence `UNKNOWN`,
+ * whatever its status), the answer broke off half-way, or an earlier try is still
+ * being written. It may well be saved.
  */
 export function isUnanswered(error: unknown): boolean {
   if (!(error instanceof ApiError))
@@ -210,7 +236,7 @@ export function isUnanswered(error: unknown): boolean {
   return (
     error.code === 'MALFORMED_RESPONSE' ||
     error.code === 'idempotency_key_in_progress' ||
-    (error.status >= 500 && error.code === 'UNKNOWN')
+    error.code === 'UNKNOWN'
   );
 }
 

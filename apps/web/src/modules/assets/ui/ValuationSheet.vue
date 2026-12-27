@@ -36,13 +36,17 @@ const emit = defineEmits<{ 'update:open': [boolean] }>();
 const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
-const { add, isPending } = useAddValuation(props.assetId);
+const { add, fresh, isPending } = useAddValuation(props.assetId);
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
 const busy = computed(() => hold.held.value || isPending.value);
 
 const form = reactive({ value: '', valuedOn: todayIso() });
+/** The days the tries before this one were for: one of them is saved. */
+const triedDays = new Set<string>();
+/** What another one cannot be: there is one a day. */
+const oneADay = ref(false);
 const draftInvalid = ref(false);
 const submitted = ref(false);
 
@@ -53,6 +57,8 @@ watch(
     form.value = '';
     form.valuedOn = todayIso();
     submitted.value = false;
+    triedDays.clear();
+    fresh();
   },
 );
 
@@ -66,17 +72,21 @@ async function submit() {
   const letGo = hold.take();
   if (!letGo) return;
   saved.value = undefined;
+  const day = form.valuedOn;
   try {
-    await add({ value: form.value, valuedOn: form.valuedOn });
+    await add({ value: form.value, valuedOn: day });
+    hold.done();
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
   } catch (e) {
     letGo();
     if (e instanceof SavedBeforeError) {
+      oneADay.value = e.same || triedDays.has(day);
       saved.value = e;
       return;
     }
-    toast.error(() => t(errorKeyFor(e, 'assets.valueFailed')));
+    triedDays.add(day);
+    hold.told(toast.error(() => t(errorKeyFor(e, 'assets.valueFailed'))));
   }
 }
 function openSaved() {
@@ -130,7 +140,12 @@ function openSaved() {
         </Button>
       </form>
 
-      <SavedBefore :failure="saved" @open="openSaved" @another="submit" />
+      <SavedBefore
+        :failure="saved"
+        :only="oneADay ? t('assets.valuationOneADay') : undefined"
+        @open="openSaved"
+        @another="submit"
+      />
     </SheetContent>
   </Sheet>
 </template>

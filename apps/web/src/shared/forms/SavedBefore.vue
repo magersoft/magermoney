@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * An answer was lost, the person changed what they had typed and pressed again:
- * the first try is saved, with the values it had. Writing the changed ones as a
- * record of their own is a thing to ask about and never to do by itself, so
- * every such press ends in this question, however many there are.
+ * An answer was lost, and the person changed what they had typed and pressed
+ * again, or wrote the same anew in a form opened afresh: the first try is saved,
+ * with the values it had. Writing one more record is a thing to ask about and
+ * never to do by itself, so every such press ends in this question, however many
+ * there are.
  *
  * It takes any failure and asks about this one alone. It stands in the form from
  * the start: the button that was pressed is where the person comes back to. A
@@ -33,6 +34,8 @@ const props = defineProps<{
   failure: unknown;
   /** Where the saved record is to be seen and put right. */
   to?: (saved: SavedBefore) => RouteLocationRaw;
+  /** Why there cannot be one more, where there cannot: it is not offered then. */
+  only?: string | undefined;
 }>();
 const emit = defineEmits<{
   /** To the saved record: what is written here is left. */
@@ -49,6 +52,13 @@ const { remember, goBack } = useAskedFrom();
 const before = computed(() =>
   props.failure instanceof SavedBeforeError ? props.failure : undefined,
 );
+/** What is saved, and what can be done about it: only what the question has a button for. */
+const body = computed(() => {
+  const same = before.value?.same;
+  const next =
+    props.only ?? t(`form.savedBefore.${same ? 'twin' : before.value?.saved ? 'fix' : 'find'}`);
+  return `${t(`form.savedBefore.${same ? 'same' : 'changed'}`)} ${next}`;
+});
 const asking = ref(false);
 watch(
   before,
@@ -65,6 +75,7 @@ let away = false;
 function open(saved: SavedBefore) {
   away = true;
   asking.value = false;
+  before.value?.settle();
   emit('open', saved);
   if (props.to) void router?.push(props.to(saved));
 }
@@ -73,7 +84,7 @@ function another() {
   const failure = before.value;
   if (!failure || !revealFirst()) return;
   asking.value = false;
-  failure.another();
+  failure.settle();
   emit('another');
 }
 function closed(event: Event) {
@@ -87,7 +98,7 @@ function closed(event: Event) {
     <AlertDialogContent data-testid="saved-before" @close-auto-focus="closed">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ t('form.savedBefore.title') }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ t('form.savedBefore.body') }}</AlertDialogDescription>
+        <AlertDialogDescription>{{ body }}</AlertDialogDescription>
       </AlertDialogHeader>
       <!-- Three answers in words do not fit in a row. -->
       <AlertDialogFooter class="sm:flex-col-reverse">
@@ -95,6 +106,7 @@ function closed(event: Event) {
           {{ t('form.savedBefore.back') }}
         </AlertDialogCancel>
         <AlertDialogAction
+          v-if="props.only === undefined"
           variant="outline"
           class="min-h-11"
           data-testid="saved-before-another"

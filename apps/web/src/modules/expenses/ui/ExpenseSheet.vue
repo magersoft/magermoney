@@ -57,6 +57,7 @@ async function submit() {
   saved.value = undefined;
   try {
     await expense.save();
+    hold.done();
     emit('done');
   } catch (e) {
     letGo();
@@ -65,7 +66,7 @@ async function submit() {
       return;
     }
     /* The sheet stays open: a failed save must leave what was typed where it is. */
-    toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed')));
+    hold.told(toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed'))));
   }
 }
 function openSaved() {

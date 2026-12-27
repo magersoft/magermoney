@@ -626,6 +626,7 @@
     "worthPositive": "The valuation has to be above zero",
     "valuedOnLabel": "As of",
     "valuationSaved": "Valuation recorded",
+    "valuationOneADay": "There can be one valuation a day: delete the saved one and record it again, or pick another day.",
     "journal": "Valuation history",
     "journalEmpty": "No valuations yet.",
     "remove": "Delete",
@@ -1904,7 +1905,11 @@
     "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
     "savedBefore": {
       "title": "This is already saved",
-      "body": "The answer to your first try got lost, but it was saved, with the earlier values. Open that entry and fix it, or create one more with the new values.",
+      "changed": "The answer to your first try got lost, but it was saved, with the earlier values.",
+      "same": "The answer to your last try got lost, but it was saved, with the same values. Nothing was saved a second time.",
+      "fix": "Open that entry and fix it, or create one more with the new values.",
+      "find": "Find that entry and fix it, or create one more with the new values.",
+      "twin": "If this is another entry, create one more.",
       "open": "Open the saved one",
       "another": "Create one more",
       "back": "Go back"

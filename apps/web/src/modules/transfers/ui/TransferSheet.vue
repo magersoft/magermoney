@@ -84,7 +84,7 @@ const { accounts, isLoaded } = useAccounts();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const rates = useRates();
-const { create, isPending: creating } = useCreateTransfer();
+const { create, fresh, isPending: creating } = useCreateTransfer();
 const { update, isPending: updating } = useUpdateTransfer();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
@@ -161,6 +161,7 @@ function lostOnTheWay(draft: CreateTransferInput): string {
 useSheetStart(
   () => props.open,
   () => {
+    fresh();
     const draft = props.transfer ? undefined : props.draft;
     from.value = props.transfer?.fromAccountId ?? draft?.fromAccountId ?? props.fromAccountId ?? '';
     to.value = props.transfer?.toAccountId ?? draft?.toAccountId ?? '';
@@ -309,6 +310,7 @@ async function submit() {
           ...amounts(),
           ...details,
         })) === 'parked';
+    hold.done();
     emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
@@ -318,7 +320,7 @@ async function submit() {
       saved.value = e;
       return;
     }
-    toast(messageFor(e));
+    hold.told(toast(messageFor(e)));
   }
 }
 async function del() {

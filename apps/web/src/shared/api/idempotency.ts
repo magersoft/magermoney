@@ -4,8 +4,11 @@
  * so a POST whose answer was lost on a flaky connection can be sent again.
  */
 
+import { useQueryClient, type QueryClient } from '@tanstack/vue-query';
 import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENCY_TTL_DAYS } from '@magermoney/contracts';
-import { ApiError, isNetworkFailure, isSessionLost, isUnanswered } from './client';
+import { onAccountChange } from '@/shared/cache/client-caches';
+import { ApiError, askWhetherSaved, isNetworkFailure, isSessionLost, isUnanswered } from './client';
+import { useOwnerId } from './use-api';
 
 const DAY_MS = 24 * 3_600_000;
 
@@ -27,19 +30,24 @@ export const idempotencyHeaders = (key: string | undefined): Record<string, stri
   key ? { [IDEMPOTENCY_KEY_HEADER]: key } : {};
 
 /**
- * The key has already made a record, out of other values: an answer was lost, and
- * the person changed something before pressing again. The key stays, so that no
- * press writes a second record by itself; `another` is for when they say they
- * want one (`SavedBefore` asks).
+ * The key has already made a record, by a try whose answer was lost: out of
+ * other values, when the person changed something before pressing again, or out
+ * of the same ones, when they wrote it all anew in a form opened afresh. The key
+ * stays, so that no press writes a second record by itself, until the person
+ * says what they want (`SavedBefore` asks).
  */
 export class SavedBeforeError extends ApiError {
+  /** What is saved is what is written here now, to the last value. */
+  readonly same: boolean;
   constructor(
     refusal: ApiError,
-    /** The next send goes out under a key of its own. */
-    readonly another: () => void,
+    /** The person has decided: the next send goes out under a key of its own. */
+    readonly settle: () => void,
   ) {
     super(refusal.status, refusal.code, refusal.message, refusal.field, undefined, refusal.saved);
     this.name = 'SavedBeforeError';
+    /* Other values are a refusal of the server's; the same ones are its first answer, told as one. */
+    this.same = refusal.status < 400;
   }
 }
 
@@ -56,36 +64,118 @@ const leavesOpen = (error: unknown): boolean =>
   isSessionLost(error) ||
   (error instanceof ApiError && (error.status >= 500 || error.status === 429));
 
+/** A write that went out and whose outcome is not known. */
+interface Intent {
+  readonly key: string;
+  readonly owner: string | null;
+  readonly kind: string;
+  readonly madeAt: number;
+  /** Every try under the key: what was written, by how the person would know it, and the request it went as. */
+  readonly tries: Map<string, unknown>;
+}
+
 /**
- * One key per intent. A form holds one and every attempt of the same save goes
- * out under it: the mutation's own retries carry it in their variables, and so
- * does a second tap on «Save» after the first one got no answer — that first
- * attempt may have landed with only its answer lost, and the API will answer the
- * repeat from it.
+ * The writes nobody knows the outcome of, above the forms that made them: a
+ * sheet is closed and built anew, and what it sent may be saved all the same.
+ * In memory only, for as long as the page lives: they hold amounts. Nothing of
+ * one account is left for the next: they are named by their owner, and thrown
+ * away at sign-out.
+ */
+let unsettled = new WeakMap<QueryClient, Set<Intent>>();
+onAccountChange(() => {
+  unsettled = new WeakMap();
+});
+function unsettledOf(qc: QueryClient): Set<Intent> {
+  const found = unsettled.get(qc) ?? new Set<Intent>();
+  unsettled.set(qc, found);
+  return found;
+}
+
+/** One text for one set of values, whatever order they were put in. */
+const textOf = (value: unknown): string =>
+  JSON.stringify(value, (_name, v: unknown) =>
+    typeof v === 'object' && v !== null && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  );
+
+/**
+ * One key per intent. Every attempt of the same save goes out under it: the
+ * mutation's own retries carry it in their variables, and so does a second tap
+ * on «Save» after the first one got no answer — that first attempt may have
+ * landed with only its answer lost, and the API will answer the repeat from it.
  *
  * Once the outcome is known the intent is over and the next save gets a new
  * key: after a success, after the write was parked (the parked mutation keeps
  * its key in its variables), and after a refusal from the server, which wrote
  * nothing. The one refusal that says the opposite is `SavedBeforeError`.
+ *
+ * Until then the intent outlives its form (ADR 0007). The same thing written in
+ * a form opened anew goes out under the same key, so it is never saved twice in
+ * silence. Nor is it dropped in silence, for it may be meant as another one:
+ * where it turns out to be saved already, that too is a `SavedBeforeError`.
+ * Anything else written there is a new record. `fresh` is that new opening, for
+ * a sheet that stays mounted between two of them.
+ *
+ * `kind` tells apart what is written where. `known` is what the values are to
+ * the person, where a request can say one thing in two ways: a category is sent
+ * by its name until the list has it, and by its id from then on. A repeat goes
+ * out as the request it was the first time, or the server takes it for another.
  */
-export function intentKey() {
-  let key = newIdempotencyKey();
+export function useIntent<I>(kind: string, known: (input: I) => unknown = (input) => input) {
+  const qc = useQueryClient();
+  const ownerId = useOwnerId();
+  let mine: Intent | undefined;
+  /** Taken over from a form that is gone: the person here has not seen it fail. */
+  let inherited = false;
+
+  function inherit(owner: string | null, text: string): Intent | undefined {
+    for (const intent of unsettledOf(qc)) {
+      if (intent.owner !== owner || Date.now() - intent.madeAt > KEY_LIFETIME)
+        unsettledOf(qc).delete(intent);
+      else if (intent.kind === kind && intent.tries.has(text)) return intent;
+    }
+    return undefined;
+  }
+
   return {
-    async send<T>(write: (key: string) => Promise<T>): Promise<T> {
-      const sent = key;
+    async send<T>(input: I, write: (key: string, input: I) => Promise<T>): Promise<T> {
+      const text = textOf(known(input));
+      if (!mine) {
+        const owner = ownerId();
+        const found = inherit(owner, text);
+        inherited = found !== undefined;
+        mine = found ?? {
+          key: newIdempotencyKey(),
+          owner,
+          kind,
+          madeAt: Date.now(),
+          tries: new Map(),
+        };
+        unsettledOf(qc).add(mine);
+      }
+      const intent = mine;
+      if (!intent.tries.has(text)) intent.tries.set(text, input);
+      const settle = () => {
+        unsettledOf(qc).delete(intent);
+        if (mine === intent) mine = undefined;
+      };
+      const asked = inherited ? askWhetherSaved(intent.key) : undefined;
       try {
-        const result = await write(sent);
-        if (key === sent) key = newIdempotencyKey();
+        const result = await write(intent.key, intent.tries.get(text) as I);
+        settle();
         return result;
       } catch (error) {
-        const renew = () => {
-          if (key === sent) key = newIdempotencyKey();
-        };
         if (error instanceof ApiError && error.code === 'idempotency_key_reused')
-          throw new SavedBeforeError(error, renew);
-        if (!leavesOpen(error)) renew();
+          throw new SavedBeforeError(error, settle);
+        if (!leavesOpen(error)) settle();
         throw error;
+      } finally {
+        asked?.();
       }
+    },
+    fresh(): void {
+      mine = undefined;
     },
   };
 }

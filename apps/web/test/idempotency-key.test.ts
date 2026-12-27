@@ -1,8 +1,17 @@
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { createApp } from 'vue';
 import { describe, expect, it } from 'vitest';
 import { ApiError, OwnerNotSignedInError } from '../src/shared/api/client.js';
-import { idempotencyHeaders, intentKey, SavedBeforeError } from '../src/shared/api/idempotency.js';
+import { idempotencyHeaders, SavedBeforeError, useIntent } from '../src/shared/api/idempotency.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** A form's intent, in an app of its own unless one is given. */
+function intentKey(client = new QueryClient()) {
+  const app = createApp({}).use(VueQueryPlugin, { queryClient: client });
+  const { send } = app.runWithContext(() => useIntent<object>('a record'));
+  return { send: <T>(write: (key: string) => Promise<T>) => send({}, write) };
+}
 
 /** Sends through the intent and returns the key the write was given, whatever became of it. */
 async function keyOf(intent: ReturnType<typeof intentKey>, outcome: 'ok' | Error): Promise<string> {
@@ -47,6 +56,8 @@ describe('one Idempotency-Key per intent', () => {
   it.each([
     ['a gateway that gave up', new ApiError(504, 'UNKNOWN', 'Gateway Timeout')],
     ['a failure of the server', new ApiError(500, 'internal', 'no')],
+    ['a gateway that would not let it through', new ApiError(403, 'UNKNOWN', 'Forbidden')],
+    ['a refusal that broke off on the way', new ApiError(422, 'UNKNOWN', 'no')],
     ['an answer that cannot be read', new ApiError(201, 'MALFORMED_RESPONSE', 'no')],
     ['the first try still being written', new ApiError(409, 'idempotency_key_in_progress', 'no')],
   ])('keeps the key after %s', async (_what, error) => {
@@ -67,7 +78,7 @@ describe('one Idempotency-Key per intent', () => {
     const told = await intent.send(() => Promise.reject(refusal)).catch((e: unknown) => e);
     expect(told).toBeInstanceOf(SavedBeforeError);
     expect((told as SavedBeforeError).saved).toEqual(saved);
-    (told as SavedBeforeError).another();
+    (told as SavedBeforeError).settle();
     expect(await keyOf(intent, 'ok')).not.toBe(lost);
   });
 

@@ -79,10 +79,11 @@ async function submit() {
   if (!letGo) return;
   try {
     await set({ base: base.value, date: date.value, value: value.value });
+    hold.done();
     emit('update:open', false);
   } catch (e) {
     letGo();
-    toast(() => t(errorKeyFor(e, 'rates.failed')));
+    hold.told(toast(() => t(errorKeyFor(e, 'rates.failed'))));
   }
 }
 </script>
