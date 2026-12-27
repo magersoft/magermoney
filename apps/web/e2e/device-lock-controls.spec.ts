@@ -194,8 +194,9 @@ const faults = (page: Page) =>
   page.evaluate(() => {
     const found: string[] = [];
     // A button takes its new size over a transition, and until it ends measures as before.
-    for (const change of document.getAnimations())
-      if (change instanceof CSSTransition) change.finish();
+    const still = new CSSStyleSheet();
+    still.replaceSync('* { transition: none !important }');
+    document.adoptedStyleSheets = [still];
     const root = document.querySelector('[data-slot="lock-screen"]') ?? document.documentElement;
     if (root.scrollWidth > root.clientWidth) found.push('scrolls sideways');
     const scope = document.querySelector('[data-slot="lock-screen"] main, main')!;
