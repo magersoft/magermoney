@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { IncomeSourceInput, UpdateIncomeSourceInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
+import { useDeletion } from '@/shared/api/deletion';
 import { intentKey } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -46,11 +47,8 @@ export function useUpdateIncomeSource() {
 
 export function useDeleteIncomeSource() {
   const api = incomeSourcesApi(useApi());
-  const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: api.remove,
-    onSuccess: (_answer, id) => dropFromList(qc, INCOME_SOURCES_KEY, id),
-    onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
+  return useDeletion(api.remove, {
+    drop: (qc, id) => dropFromList(qc, INCOME_SOURCES_KEY, id),
+    lists: [INCOME_SOURCES_KEY],
   });
-  return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
 }

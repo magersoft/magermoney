@@ -288,6 +288,9 @@ for (const endpoint of ['/accounts', '/rates']) {
           calls++;
           if (failing) return Promise.resolve(json({}, 500));
         }
+        /* A goal nothing funds has no bar at all, so this one is funded by an empty account. */
+        if (path === '/accounts')
+          return Promise.resolve(json([acc(id, currency, { name, goalId: id, balance: '0' })]));
         return data(path);
       });
       try {

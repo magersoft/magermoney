@@ -34,7 +34,6 @@ export function useAccountMoney(): {
         kind: currency?.kind,
         scale: currency?.scale,
         showCode: needsCode.value(code),
-        order: 'label',
       });
     },
   };

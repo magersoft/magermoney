@@ -41,7 +41,7 @@ const says = computed(() => {
     ? t(`results.list.${month.state}`)
     : amountsHidden()
       ? hiddenAmountLabel()
-      : formatOwnMoney(month.saved, locale.value as MoneyLocale);
+      : formatOwnMoney(month.saved, locale.value as MoneyLocale, { spoken: true });
   return t('results.reading.says', { month: formatMonth(day.value, dateLocale.value), what });
 });
 </script>

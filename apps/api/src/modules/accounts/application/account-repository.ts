@@ -31,7 +31,8 @@ export interface AccountRow {
 
 /*
  * `goalId` is not part of a new Account: an Account is linked to a Goal from
- * the Goal's own screen, once both exist. It is patchable, and only patchable.
+ * the Goal's side, by a new Goal or from its own screen. It is patchable, and
+ * only patchable.
  */
 export type NewAccount = Omit<
   AccountRow,

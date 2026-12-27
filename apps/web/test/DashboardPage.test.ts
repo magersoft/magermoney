@@ -14,7 +14,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
-import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, giveWidth, page, stillClock } from './fixtures/hidden-amounts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -1316,8 +1316,7 @@ describe('Home while amounts are hidden', () => {
   };
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-09-17T09:00:00.000Z'));
+    stillClock(new Date('2026-09-17T09:00:00.000Z'));
     giveWidth();
   });
   afterEach(() => {
@@ -1402,6 +1401,41 @@ describe('Home while amounts are hidden', () => {
       expect(await tiles(data), what).toEqual(usual);
     /* The line keeps its place while there is nothing to say, so hiding moves nothing. */
     expect(blank.notes).toHaveLength(usual.notes.length);
+  });
+
+  it('says which accounts have no balance and are not in the total, and nothing of it hidden', async () => {
+    const unwritten = (...balances: (string | null)[]) => ({
+      ...richer,
+      accounts: balances.map((balance, i) => ({
+        ...account,
+        id: `2525252${i}-2525-4252-8252-252525252525`,
+        name: `Account ${i}`,
+        balance,
+      })),
+    });
+    const note = async (data: ReturnType<typeof unwritten>) => {
+      const w = mountPage(data);
+      await flushPromises();
+      const found = w.find('[data-testid="dash-unwritten"]');
+      const said = found.exists() ? found.text() : null;
+      const all = page(w);
+      w.unmount();
+      return { said, all };
+    };
+
+    amountsSwitch(false);
+    expect((await note(unwritten('800', null))).said).toBe(
+      'Без остатка: 1 счёт. Он не вошёл в сумму.',
+    );
+    /* A balance of nought was written, and an archived account is not in the total anyway. */
+    expect((await note(unwritten('800', '0'))).said).toBeNull();
+    const archived = unwritten('800', null);
+    archived.accounts[1]!.archivedAt = '2026-09-01T00:00:00.000Z' as never;
+    expect((await note(archived)).said).toBeNull();
+
+    amountsSwitch(true);
+    const usual = await note(unwritten('800', '55'));
+    expect(await note(unwritten('800', null))).toEqual(usual);
   });
 
   it('takes back what it had said aloud, the bars and the shares in the same render', async () => {

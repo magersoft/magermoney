@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * One goal in full: how far it has got, when it lands at the pace it is
- * actually being funded at, and — the part that only exists here — which
- * accounts are doing the funding.
+ * One goal in full: whether it is on time and what it takes, then how much
+ * there is, the year it was put aside in under the line it has to reach, and
+ * the accounts it is kept on.
  *
  * Linking is done from this side rather than from the account's screen because
  * the question a person is answering is "what pays for this", not "what is this
@@ -30,18 +30,18 @@ import {
   Button,
   RowGroup,
   Skeleton,
+  amountsHidden,
   revealFirst,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
-import { errorKeyFor } from '@/shared/api/error-messages';
-import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { useGoalProgress } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
-import GoalCard from './GoalCard.vue';
+import GoalSummary from './GoalSummary.vue';
 import LinkAccountSheet from './LinkAccountSheet.vue';
 
 const route = useRoute();
@@ -51,7 +51,6 @@ const { toast } = useToast();
 const currencies = useCurrencies();
 const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale;
 const amountLocale = computed(() => locale.value as AmountLocale);
-const uiLocale = computed(() => locale.value as DateLocale);
 
 const id = computed(() => String(route.params.id));
 const { goals } = useGoals();
@@ -100,7 +99,7 @@ async function release(accountId: string) {
     const outcome = await update(accountId, { goalId: null });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.releaseFailed')));
   }
 }
 
@@ -122,7 +121,7 @@ async function deleteGoal() {
     toast.success(t('goals.deleted'));
     await router.replace({ name: 'savings' });
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
   }
 }
 </script>
@@ -152,7 +151,7 @@ async function deleteGoal() {
     </p>
 
     <template v-else-if="goal">
-      <GoalCard
+      <GoalSummary
         :goal="goal"
         :progress="progress"
         :linked="linked"
@@ -166,16 +165,8 @@ async function deleteGoal() {
         @retry="retryRates"
       />
 
-      <p
-        v-if="goal.targetDate"
-        class="text-muted-foreground px-1 text-sm"
-        data-testid="goal-target-date"
-      >
-        {{ t('goals.wantedBy', { date: formatDay(goal.targetDate, uiLocale) }) }}
-      </p>
-
       <section class="flex flex-col gap-2">
-        <h2 class="px-1 text-sm font-medium">
+        <h2 class="text-sm font-medium">
           {{ t('goals.funding') }}
         </h2>
 
@@ -189,7 +180,7 @@ async function deleteGoal() {
         <Skeleton v-else-if="fundingState === 'loading'" class="h-12 w-full" />
         <p
           v-else-if="linked.length === 0"
-          class="text-muted-foreground px-1 text-sm"
+          class="text-muted-foreground text-sm"
           data-testid="goal-no-accounts"
         >
           {{ t('goals.noAccounts') }}
@@ -197,30 +188,40 @@ async function deleteGoal() {
 
         <RowGroup v-else :aria-label="t('goals.funding')">
           <li v-for="a in linked" :key="a.id" class="min-w-0">
-            <div class="flex min-h-11 items-center justify-between gap-3 px-4 py-3">
-              <div class="flex min-w-0 flex-col">
-                <span class="truncate text-sm font-medium">{{ a.name }}</span>
-                <span class="text-muted-foreground text-xs">{{ a.bank }}</span>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
+            <!-- The amount is under the name in every row: beside the button only a short one would fit. -->
+            <div class="flex min-h-11 flex-wrap items-center gap-x-3 px-4 py-3">
+              <div class="flex min-w-0 flex-[1_1_8rem] flex-col gap-0.5">
+                <span class="text-sm font-medium wrap-anywhere">{{ a.name }}</span>
+                <span
+                  v-if="a.balance === null && !amountsHidden()"
+                  class="text-muted-foreground text-sm"
+                  >{{ t('goals.relief.noBalance') }}</span
+                >
                 <AmountLockup
+                  v-else
                   :amount="a.balance ?? '0'"
                   :code="a.currency"
                   :scale="scaleOf(a.currency)"
                   :locale="amountLocale"
-                  class="text-sm"
+                  class="self-start text-sm"
                 />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  class="min-h-11 px-2"
-                  :data-testid="`goal-release-${a.id}`"
-                  :aria-label="t('goals.releaseNamed', { name: a.name })"
-                  @click="release(a.id)"
-                >
-                  {{ t('goals.release') }}
-                </Button>
+                <span class="text-muted-foreground text-xs">
+                  {{ a.bank }}
+                  <span v-if="a.archivedAt" :data-testid="`goal-archived-${a.id}`"
+                    >· {{ t('goals.inArchive') }}</span
+                  >
+                </span>
               </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="-me-2 ms-auto min-h-11 px-2"
+                :data-testid="`goal-release-${a.id}`"
+                :aria-label="t('goals.releaseNamed', { name: a.name })"
+                @click="release(a.id)"
+              >
+                {{ t('goals.release') }}
+              </Button>
             </div>
           </li>
         </RowGroup>
@@ -240,10 +241,10 @@ async function deleteGoal() {
       <div class="pt-2">
         <Button
           variant="destructive"
-          class="min-h-11 rounded-xl px-4"
-          :disabled="deleting"
+          class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
+          :aria-disabled="deleting || undefined"
           data-testid="goal-delete"
-          @click="confirmDelete = revealFirst()"
+          @click="confirmDelete = !deleting && revealFirst()"
         >
           {{ t('goals.delete') }}
         </Button>

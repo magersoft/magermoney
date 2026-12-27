@@ -8,6 +8,7 @@
 
 import { amountsHidden } from '@magermoney/ui';
 import { ApiError, isNetworkFailure } from './client';
+import { DeletionUnknownError } from './deletion';
 
 /** Codes from `apps/api/src/shared/errors` and `packages/domain`, in the order the spec lists them. */
 const KEY_BY_CODE: Record<string, string> = {
@@ -17,6 +18,8 @@ const KEY_BY_CODE: Record<string, string> = {
   entry_not_manual: 'errors.entryNotManual',
   transfer_not_latest: 'errors.transferNotLatest',
   INSUFFICIENT_FUNDS: 'errors.insufficientFunds',
+  account_already_linked: 'errors.accountAlreadyLinked',
+  account_archived: 'errors.accountArchived',
   account_has_history: 'errors.accountHasHistory',
   account_has_transfers: 'errors.accountHasTransfers',
   accounts_immutable: 'errors.accountsImmutable',
@@ -71,6 +74,16 @@ export function errorKeyFor(e: unknown, fallbackKey: string): string {
   if (isNetworkFailure(e)) return 'offline.notSaved';
   if (!(e instanceof ApiError)) return fallbackKey;
   return errorKeyForCode(e.code, fallbackKey);
+}
+
+/**
+ * The same for a delete. What was not deleted is not «not saved»: the person
+ * asks whether the record is still there. That it is, is said only when the
+ * request never left the device or the server refused it (`useDeletion`).
+ */
+export function deleteErrorKeyFor(e: unknown, fallbackKey: string): string {
+  if (e instanceof DeletionUnknownError) return 'offline.deleteUnknown';
+  return isNetworkFailure(e) ? 'offline.notDeleted' : errorKeyFor(e, fallbackKey);
 }
 
 /**

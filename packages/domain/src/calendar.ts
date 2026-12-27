@@ -109,6 +109,33 @@ export function addMonths(m: YearMonth, n: number): YearMonth {
   return { year, month: index - year * 12 + 1 };
 }
 
+/** The same day `n` months later; the month's last one where it is shorter. */
+export function addMonthsToDay(d: IsoDate, n: number): IsoDate {
+  const m = addMonths(monthOf(d), n);
+  return clampDay(m.year, m.month, parseIso(d).day);
+}
+
+/**
+ * From `from` to a day no earlier than it: the whole months, and what is left
+ * over as `days` of the `of` days the next month would take. So 27 December to
+ * 27 December is twelve months exactly, whatever the lengths of them.
+ */
+export function monthsUntil(
+  from: IsoDate,
+  to: IsoDate,
+): { whole: number; days: number; of: number } {
+  const a = parseIso(from);
+  const b = parseIso(to);
+  let whole = b.year * 12 + b.month - (a.year * 12 + a.month);
+  if (addMonthsToDay(from, whole) > to) whole -= 1;
+  const at = addMonthsToDay(from, whole);
+  return {
+    whole,
+    days: daysBetween(at, to),
+    of: daysBetween(at, addMonthsToDay(from, whole + 1)),
+  };
+}
+
 /** Negative when `a` is earlier, zero for the same month, positive when later. Only the sign means anything. */
 export function compareMonths(a: YearMonth, b: YearMonth): number {
   return a.year - b.year || a.month - b.month;

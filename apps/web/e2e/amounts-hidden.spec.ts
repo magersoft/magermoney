@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
+import { hiddenOnDevice, onDevice } from './support/privacy';
 
 /**
  * Hidden amounts in the built PWA (phase 6, spec §3), in Chromium and WebKit:
@@ -35,7 +36,10 @@ const watch = (page: Page) =>
       for (const el of document.querySelectorAll('input, textarea'))
         text.push((el as HTMLInputElement).value);
       // The known one, however it is printed, and any number next to a currency sign.
-      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽]/.test(t));
+      // A sign with the mask after it is a hidden amount: the digit before it is a time or a date.
+      seen.amountSeen = text.some(
+        (t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽](?!\s?•)/.test(t),
+      );
     };
     new MutationObserver(look).observe(document, {
       subtree: true,
@@ -47,23 +51,34 @@ const watch = (page: Page) =>
 const amountSeen = (page: Page) =>
   page.evaluate(() => (window as unknown as { amountSeen: boolean }).amountSeen);
 
-/** The choice reached the device. The page masks first and writes after, so its look does not tell. */
-const hiddenOnDevice = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<boolean>((resolve, reject) => {
-        const request = indexedDB.open('magermoney-privacy');
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const rows = db.transaction('owners').objectStore('owners').getAll();
-          rows.onsuccess = () => {
-            db.close();
-            resolve(rows.result.some((row: { hidden: boolean }) => row.hidden));
-          };
+/** Holds what this window sends to the device from now on, until it is let go. */
+const holdWrites = (page: Page) =>
+  page.evaluate(() => {
+    const open = IDBFactory.prototype.open;
+    const held: (() => void)[] = [];
+    IDBFactory.prototype.open = function (this: IDBFactory, name: string, version?: number) {
+      if (name !== 'magermoney-privacy') return open.call(this, name, version);
+      const later = {} as Record<'onsuccess' | 'onerror' | 'result' | 'error', unknown>;
+      held.push(() => {
+        const request = open.call(this, name, version);
+        request.onsuccess = (event) => {
+          later.result = request.result;
+          (later.onsuccess as (event: Event) => void)(event);
         };
-      }),
-  );
+        request.onerror = (event) => {
+          later.error = request.error;
+          (later.onerror as (event: Event) => void)(event);
+        };
+      });
+      return later as unknown as IDBOpenDBRequest;
+    };
+    (window as unknown as { letGo: () => number }).letGo = () => {
+      IDBFactory.prototype.open = open;
+      return held.splice(0).map((write) => write()).length;
+    };
+  });
+const letGo = (page: Page) =>
+  page.evaluate(() => (window as unknown as { letGo: () => number }).letGo());
 
 /** Two months before now: a total from the sheet, then a close, so there is a change and its reasons. */
 async function closeMonths(userId: string, accountId: string) {
@@ -284,7 +299,7 @@ test('a cold start of goals, assets and closed months never shows a hidden amoun
   const { goal, asset } = await makeSavings(person, account.id);
   await walk(page, person, [
     { path: '/goals', holds: page.getByTestId(`goal-card-${goal}`) },
-    { path: `/goals/${goal}`, holds: page.getByTestId(`goal-card-${goal}`) },
+    { path: `/goals/${goal}`, holds: page.getByTestId('goal-summary') },
     { path: `/goals/${goal}/edit`, holds: page.getByTestId('goal-form') },
     { path: '/goals?tab=assets', holds: page.getByTestId(`asset-row-${asset}`) },
     { path: `/assets/${asset}`, holds: page.getByTestId(`asset-row-${asset}`) },
@@ -558,6 +573,56 @@ test('hiding in one window hides the other, whose reveal and draft are its own',
   await field.click();
   await reveal.click();
   await expect(amount).toHaveValue('55');
+});
+
+test('the last choice of two windows rules the next start, whichever is written last', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  await person.createAccount('Last choice account');
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const eyeOf = (one: Page) => one.getByTestId('home-hide-amounts');
+  const pressed = (one: Page, value: boolean) =>
+    expect(eyeOf(one)).toHaveAttribute('aria-pressed', String(value));
+  const other = await otherTab('/');
+  await pressed(page, false);
+  await pressed(other, false);
+
+  // Hidden everywhere, then shown again here: the other window stays hidden.
+  await eyeOf(page).click();
+  await pressed(other, true);
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  await eyeOf(page).click();
+  await pressed(page, false);
+
+  // Shown there, but the device is slow. Hidden here before that is written.
+  await holdWrites(other);
+  await eyeOf(other).click();
+  await eyeOf(page).click();
+  await pressed(page, true);
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  expect(await letGo(other)).toBe(1);
+  await expect.poll(() => hiddenOnDevice(other)).toBe(true);
+  await pressed(other, true);
+  const hiddenStart = await otherTab('/');
+  await pressed(hiddenStart, true);
+  await expect(hiddenStart.getByText(AMOUNT)).toHaveCount(0);
+
+  // The other way round: hidden here with a slow device, and shown there after it.
+  await eyeOf(page).click();
+  await pressed(page, false);
+  await holdWrites(page);
+  await eyeOf(page).click();
+  await pressed(page, true);
+  await eyeOf(other).click();
+  await pressed(other, false);
+  expect(await letGo(page)).toBe(1);
+  await expect.poll(async () => (await onDevice(page)).hides).toBe(3);
+  await pressed(other, false);
+  await pressed(await otherTab('/'), false);
 });
 
 test('a transfer open in another window hides with its note, and comes back where it was left', async ({
