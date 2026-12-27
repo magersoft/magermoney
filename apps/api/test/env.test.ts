@@ -7,6 +7,21 @@ const base = {
 };
 
 describe('env', () => {
+  it.each([undefined, '', '  '])('defaults to port 3000 for PORT=%j', (PORT) => {
+    expect(loadEnv({ ...base, PORT }).PORT).toBe(3000);
+  });
+
+  it.each(['1', '3197', '65535'])('accepts PORT=%s', (PORT) => {
+    expect(loadEnv({ ...base, PORT }).PORT).toBe(Number(PORT));
+  });
+
+  it.each(['invalid', '0', '-1', '65536', '3.5', '0xBB8', '3e3'])(
+    'rejects PORT=%s with a configuration error',
+    (PORT) => {
+      expect(() => loadEnv({ ...base, PORT })).toThrow(/PORT.*whole number from 1 to 65535/s);
+    },
+  );
+
   it('loads without SUPABASE_JWT_SECRET when SUPABASE_URL provides JWKS', () => {
     const env = loadEnv({ ...base, SUPABASE_URL: 'http://127.0.0.1:54321' });
     expect(env.SUPABASE_JWT_SECRET).toBeUndefined();
