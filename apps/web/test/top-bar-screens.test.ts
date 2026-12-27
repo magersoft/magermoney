@@ -92,6 +92,7 @@ const SCREENS: [path: string, action: string | null][] = [
   ['/settings', null],
   ['/settings/currencies', null],
   ['/settings/rates', 'Обновить'],
+  ['/settings/lock', null],
 ];
 /** Sections of the phone's pill: a visit starts there, so nothing lies behind them. */
 const STARTS = ['/', '/accounts', '/plan', '/goals'];

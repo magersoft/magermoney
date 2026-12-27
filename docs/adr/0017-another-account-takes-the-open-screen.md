@@ -63,8 +63,13 @@ Added during the work, not by the owner:
   The provider would end the session the device holds, which is B's.
   `signOut()` compares its person with the device's first, and if they differ
   the tab goes to B's app and nobody is signed out.
-- Not on a public screen: the auth callback that made B's session takes B
-  where the link said. Not for the same person with a fresh token.
+- Not on a public screen, and not for the same person with a fresh token.
+- **A sign-in after a lapse takes B home too** (TASK-121). The address carried
+  through sign-in is a screen of A's. The auth callback compares its new
+  session with the owner of the cache, read before the exchange, and a tab
+  waiting on sign-in with the person it lapsed for. If they differ, the
+  address is dropped. With no previous owner it is a plain deep link and is
+  followed.
 
 ## Considered options
 
@@ -88,9 +93,9 @@ Added during the work, not by the owner:
 - For a moment between the two apps nothing is shown.
 - A write A sent just before the switch may still be saved, in A's account,
   under A's token. Nothing on screen tells either of them.
-- A session that lapses and comes back as someone else still goes through
-  sign-in, and the redirect there takes B to the screen A was on (ADR 0015).
-  B sees B's data there, or "not found" for one of A's ids.
+- A sign-in tab that was reloaded no longer knows whose lapse opened it. If B
+  signs in from another tab, that one still goes to A's address and shows B's
+  data there, or "not found" for one of A's ids.
 - Behind a device lock (ADR 0024) the toast waits until the new person opens it.
   Until then the screen does not say whose it is, and a toast raised under it
   would be over before anyone could read it.

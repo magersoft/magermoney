@@ -69,6 +69,7 @@ export default defineConfig({
               '**/new-record-currency.spec.ts',
               '**/device-lock.spec.ts',
               '**/device-lock-return.spec.ts',
+              '**/device-lock-controls.spec.ts',
               '**/accounts-panes.spec.ts',
               '**/results.spec.ts',
               '**/top-bar.spec.ts',
