@@ -1,10 +1,10 @@
 ---
 id: TASK-108
 title: Проверка переводов ловит пропущенные обращения до fallback
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T12:28:09Z'
-updated_date: '2026-12-27T12:43:13Z'
+updated_date: '2026-12-27T13:03:15Z'
 labels:
   - phase-6
   - before-design
@@ -54,4 +54,13 @@ bun run lint, bun run lint:boundaries-check, bun run typecheck и bun run build 
 Временные мутации: GoalsSegment.test.ts падает на too_farr в GoalCard, router.test.ts падает на close.title без month, locales.test.ts ловит пропущенный ключ translate(...). Корректная нулевая форма EN проходит на реальном словаре и в фикстуре. strict-i18n.test.ts падает без проверки параметров в рантайме.
 
 В apps/web: bun run test — 1153 теста в 134 файлах за 24,21 с. Lint, boundaries, typecheck и build прошли. E2E закрытия месяца прошёл. Smoke остановился в smoke.spec.ts:194 на сумме в карточке счёта и повторил тот же сбой с GoalCard до правки.
+
+Независимый критик одобрил b34fb11. Контрольные мутации подтвердили позиционные параметры и проверку meta.title у components.default. После обновления от локальной main 2236921 прошли lint, lint:boundaries-check, typecheck и полный Vitest веба (1184 теста в 136 файлах).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+
+Обычный набор веб-тестов проверяет ключи переводов и обязательные параметры до fallback, включая динамические ключи, позиционные параметры и заголовки именованных представлений. Исправлены русские сообщения для составных чисел и проверена явная форма нуля в EN. Все критерии подтверждены, независимое ревью завершено, финальные проверки прошли.
+<!-- SECTION:FINAL_SUMMARY:END -->
