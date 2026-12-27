@@ -140,7 +140,7 @@
       "ago": "Updated {n} day ago | Updated {n} days ago",
       "never": "Never updated",
       "stale": "before the last close",
-      "record": "Update balance: {name}",
+      "record": "Update balance",
       "empty": "There's nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
       "waiting": "Your accounts will load once you're back online."
     },
@@ -256,7 +256,7 @@
     "reachedLabel": "Saved",
     "progressLabel": "{name}: {percent}% saved",
     "progressPending": "Working it out at today's rates",
-    "fundedOf": "{funded} of {target} {code} saved",
+    "fundedOf": "{funded} of {target} saved",
     "unconvertible": "No rate today for: {names}",
     "forecast": {
       "on": "At this pace: {date}",
@@ -359,8 +359,8 @@
       "created": "Asset created",
       "missing": "No such asset."
     },
-    "gainedSince": "{amount} {code} above the {price} it cost",
-    "lostSince": "{amount} {code} below the {price} it cost",
+    "gainedSince": "{amount} above the {price} it cost",
+    "lostSince": "{amount} below the {price} it cost",
     "delete": "Delete asset",
     "deleteTitle": "Delete “{name}”?",
     "deleteBody": "It leaves the list and your capital, and you won't see its valuation history again. You can't bring it back later.",
@@ -902,6 +902,7 @@
     "refreshing": "Refreshing"
   },
   "money": {
+    "checkAmount": "Check the amount. Use at most {scale} decimal places.",
     "noRate": "No rate for {code} on {date}"
   },
   "currencySelect": {
@@ -984,7 +985,7 @@
     "delete": "Delete transfer",
     "empty": "No transfers yet",
     "failed": "That did not transfer. Try again.",
-    "option": "{name} · {balance} {currency}",
+    "option": "{name} · {balance}",
     "row": "{from} → {to}"
   },
   "inflows": {

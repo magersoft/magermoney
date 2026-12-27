@@ -114,6 +114,10 @@ describe('ExpensesSegment', () => {
     expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
     expect(w.get('[data-testid="expenses-planned"]').text()).toContain('110');
     expect(w.get('[data-testid="expenses-essential"]').text()).toContain('100');
+    expect(w.text().replace(/\s/g, ' ')).toContain('Обязательные: 100,00 $');
+    expect(w.get(`[data-testid="expense-row-${B}"]`).text().replace(/\s/g, ' ')).toContain(
+      '120,00 $',
+    );
     expect(w.text()).toContain('Housing');
     expect(w.get(`[data-testid="expense-row-${B}"]`).text()).toContain('год');
     expect(w.get(`[data-testid="expense-row-${A}"]`).attributes('href')).toBe(

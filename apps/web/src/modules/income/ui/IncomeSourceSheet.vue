@@ -11,6 +11,7 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatOwnMoney } from '@/shared/money/format';
 import { Decimal, Money, netMonthly } from '@magermoney/domain';
 import {
   DayOfMonthPicker,
@@ -132,7 +133,7 @@ const net = computed(() => {
     commissionRate: new Decimal(form.commissionRate),
   });
 });
-const netText = computed(() => net.value?.amount.toFixed(scale.value) ?? '—');
+const netText = computed(() => (net.value ? formatOwnMoney(net.value, amountLocale.value) : '—'));
 
 const showErrors = ref(false);
 const nameError = computed(() =>
@@ -158,7 +159,10 @@ async function submit() {
     defaultAccountId: form.defaultAccountId || null,
   };
   try {
-    const saved = props.sourceId ? await update(props.sourceId, input) : await create(input);
+    const { grossAmount, ...details } = input;
+    const saved = props.sourceId
+      ? await update(props.sourceId, grossAmount === existing.value?.grossAmount ? details : input)
+      : await create(input);
     emit('saved', saved.id);
   } catch (e) {
     /* The sheet stays open: a failed save must leave what was typed where it is. */
@@ -237,9 +241,7 @@ async function submit() {
 
       <p class="flex items-baseline justify-between px-3 py-1" aria-live="polite">
         <span class="text-muted-foreground text-sm">{{ t('income.form.net') }}</span>
-        <span class="font-mono text-base tabular-nums" data-testid="source-net"
-          >{{ netText }} {{ form.currency }}</span
-        >
+        <span class="font-mono text-base tabular-nums" data-testid="source-net">{{ netText }}</span>
       </p>
 
       <SelectRow

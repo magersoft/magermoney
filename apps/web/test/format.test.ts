@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney } from '../src/shared/money/format.js';
+import { Decimal } from '@magermoney/domain';
+import { formatMoney, formatRate } from '../src/shared/money/format.js';
 
 /**
  * `Intl` separates groups and the currency symbol with non-breaking spaces.
@@ -11,19 +12,46 @@ function fmt(...args: Parameters<typeof formatMoney>): string {
 }
 
 describe('formatMoney', () => {
+  it('keeps the last cent beyond binary precision, including a half-up carry', () => {
+    expect(fmt('9007199254740993.125', 'EUR', 'ru')).toBe('9 007 199 254 740 993,13 €');
+    expect(fmt('-9007199254740993.995', 'USD', 'en')).toBe('−$9,007,199,254,740,994.00');
+  });
+
+  it('honours the catalogue scale, suppresses rounded signs and distinguishes shared symbols', () => {
+    expect(fmt('-0.004', 'EUR', 'ru')).toBe('0,00 €');
+    expect(fmt('12.3455', 'USD', 'en', { scale: 3 })).toBe('$12.346');
+    expect(fmt('12.5', 'JPY', 'en', { scale: 0 })).toBe('¥13');
+    expect(fmt('12', 'CAD', 'en')).toBe('$12.00 CAD');
+    expect(fmt('12', 'USD', 'ru', { showCode: true })).toBe('12,00 $ USD');
+  });
+
+  it('keeps codes for currencies whose usual symbol is the code itself', () => {
+    expect(fmt('100', 'SEK', 'ru')).toBe('100,00 kr SEK');
+    expect(fmt('100', 'NOK', 'en')).toBe('kr100.00 NOK');
+  });
+
+  it('keeps a mask through a language change, including the sign and separators', () => {
+    expect(fmt('-1234.5', 'EUR', 'ru', { hide: true })).toBe('•••• €');
+    expect(fmt('-1234.5', 'EUR', 'en', { hide: true })).toBe('€••••');
+  });
+
   it('formats fiat with Intl per locale', () => {
     expect(fmt('1234.5', 'EUR', 'ru')).toBe('1 234,50 €');
     expect(fmt('1234.5', 'USD', 'en')).toBe('$1,234.50');
   });
 
-  it('formats crypto with the given scale and symbol', () => {
-    expect(fmt('0.01570000', 'BTC', 'en', { scale: 8, symbol: '₿' })).toBe('₿0.0157');
-    expect(fmt('24715', 'USDT', 'ru', { scale: 2, symbol: '₮' })).toBe('24 715,00 ₮');
+  it('uses crypto codes even when the catalogue has a symbol for search', () => {
+    expect(fmt('0.01570000', 'BTC', 'en', { kind: 'crypto', scale: 8, symbol: '₿' })).toBe(
+      'BTC 0.0157',
+    );
+    expect(fmt('24715', 'USDT', 'ru', { kind: 'crypto', scale: 2, symbol: '₮' })).toBe(
+      '24 715,00 USDT',
+    );
   });
 
   it('does not round a three-letter crypto code like fiat', () => {
     // XRP, SOL and TRX are ISO-shaped, so only `kind` tells them apart.
-    expect(fmt('0.000001', 'SOL', 'en', { kind: 'crypto', scale: 6 })).toBe('SOL0.000001');
+    expect(fmt('0.000001', 'SOL', 'en', { kind: 'crypto', scale: 6 })).toBe('SOL 0.000001');
     expect(fmt('1234.5', 'XRP', 'ru', { kind: 'crypto', scale: 6 })).toBe('1 234,50 XRP');
     expect(fmt('1234.5', 'USD', 'en', { kind: 'fiat' })).toBe('$1,234.50');
   });
@@ -31,4 +59,9 @@ describe('formatMoney', () => {
   it('hides digits when asked', () => {
     expect(fmt('1234.5', 'EUR', 'ru', { hide: true })).toBe('•••• €');
   });
+});
+
+it('keeps four significant digits and the locale even on extreme realised rates', () => {
+  expect(formatRate(new Decimal('1e-101'), 'ru', true)).toBe('1,000e-101');
+  expect(formatRate(new Decimal('2.51e+400'), 'en', true)).toBe('2.510e+400');
 });

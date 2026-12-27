@@ -2,6 +2,8 @@
 /** Every transfer, newest first; tap one to change or remove it while it still can be. */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatMoney, type MoneyLocale } from '@/shared/money/format';
+import { useCurrencies } from '@/modules/currencies';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
 import { Skeleton } from '@magermoney/ui';
@@ -19,7 +21,13 @@ const accountId = computed(() =>
 const { transfers, isLoading } = useTransfers(accountId);
 const { accounts } = useAccounts();
 const nameOf = (id: string) => accounts.value.find((a) => a.id === id)?.name ?? '?';
-const currencyOf = (id: string) => accounts.value.find((a) => a.id === id)?.currency ?? '';
+const currencies = useCurrencies();
+function amountFor(id: string, value: string) {
+  const code = accounts.value.find((a) => a.id === id)?.currency;
+  if (!code) return '—';
+  const currency = currencies.value.find((c) => c.code === code);
+  return formatMoney(value, code, locale.value as MoneyLocale, { ...currency, signed: true });
+}
 const open = ref(false);
 const editing = ref<TransferDto | undefined>();
 
@@ -58,12 +66,12 @@ function edit(tr: TransferDto) {
             >
           </span>
           <span class="text-right">
-            <span class="block font-mono text-[15px] tabular-nums"
-              >−{{ tr.amountSent }} {{ currencyOf(tr.fromAccountId) }}</span
-            >
-            <span class="block font-mono text-xs tabular-nums text-muted-foreground"
-              >+{{ tr.amountReceived }} {{ currencyOf(tr.toAccountId) }}</span
-            >
+            <span class="block font-mono text-[15px] tabular-nums">{{
+              amountFor(tr.fromAccountId, '-' + tr.amountSent)
+            }}</span>
+            <span class="block font-mono text-xs tabular-nums text-muted-foreground">{{
+              amountFor(tr.toAccountId, tr.amountReceived)
+            }}</span>
           </span>
         </button>
       </li>
