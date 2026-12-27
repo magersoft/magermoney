@@ -226,13 +226,22 @@ describe('the months across the stage', () => {
     expect(slots[0]!.x).toBeGreaterThan(box.from + ((LEAST_MONTHS - 3) / LEAST_MONTHS) * 320);
   });
 
-  it('leave a cut before every January and still fit', () => {
+  it('stand in years with light between them, and still fit', () => {
     const january = (m: number) => m % 12 === 0;
-    const slots = spreadMonths(36, box, 35, 1, january);
-    const space = (i: number) =>
+    const space = (slots: { x: number; half: number }[], i: number) =>
       slots[i]!.x - slots[i]!.half - (slots[i - 1]!.x + slots[i - 1]!.half);
-    expect(space(12) - space(11)).toBeCloseTo(1.6);
-    expect(slots.at(-1)!.x + slots.at(-1)!.half).toBeLessThanOrEqual(box.to + 0.01);
+    for (const years of [2, 3, 10]) {
+      const slots = spreadMonths(years * 12, box, years * 12 - 1, 1, january);
+      expect(space(slots, 12) - space(slots, 11)).toBeGreaterThan(3.5);
+      expect(slots.at(-1)!.x + slots.at(-1)!.half).toBeLessThanOrEqual(box.to + 0.01);
+    }
+  });
+
+  it('give no more than a sixth of the stage to the light between the years, however many', () => {
+    const january = (m: number) => m % 12 === 0;
+    const slots = spreadMonths(480, box, 479, 1, january);
+    const months = slots.reduce((sum, s) => sum + s.half * 2, 0);
+    expect(months).toBeGreaterThan(320 * 0.75);
   });
 
   it('are found under a finger by the even grid', () => {

@@ -27,7 +27,7 @@ export interface ReliefMonth {
   id: string;
   /** `open` is now, not closed yet; `gap` is a month nothing is known about. */
   state: 'closed' | 'open' | 'gap';
-  /** The first month of a year: a cut is left before it, so the years can be counted. */
+  /** The first month of a year: light is left before it, so the years can be counted. */
   january?: boolean;
   layers: readonly ReliefLayer[];
 }
@@ -144,17 +144,70 @@ const OPEN = 22;
 /** How wide now stays while another month is read: it is what every other one is compared with. */
 const NOW = 10;
 
-/** The cut before a January, px: the side of December shows in it as a dark line. */
-const CUT = 1.6;
+/**
+ * Light between two years, px: enough to count the years by, and no more than
+ * a sixth of the stage for all of them together.
+ */
+function yearGap(across: number, years: number): number {
+  return years === 0 ? 0 : Math.min(9, Math.max(4, across * 0.015), across / 6 / years);
+}
 
 /**
- * The months across the stage. The one being read opens and its neighbours
- * make room, so ten years on a phone, three px each, can still be read one by
- * one. Only widths change: heights and the zero line never do.
+ * How much room every month asks for, px before they are made to fit. The one
+ * being read opens and its neighbours make way, so ten years on a phone, three
+ * px each, can still be read one by one.
  *
  * `focus` is a place among the months, between two of them while a finger
  * moves; `open` is how far they have parted, 0 to 1.
  */
+export function monthWeights(
+  count: number,
+  box: Pick<ReliefBox, 'from' | 'to'>,
+  focus: number,
+  open: number,
+): number[] {
+  const pitch = (box.to - box.from) / Math.max(count, LEAST_MONTHS);
+  const extra = (Math.max(0, OPEN - pitch) + pitch * 0.16) * open;
+  const now = Math.max(0, NOW - pitch) * open;
+  return Array.from({ length: count }, (_, i) => {
+    const away = i - focus;
+    return pitch + Math.max(extra * Math.exp(-(away * away) / 1.1), i === count - 1 ? now : 0);
+  });
+}
+
+/**
+ * The months in the room they asked for, years apart. Only widths come out of
+ * it: heights and the zero line never change.
+ */
+export function placeMonths(
+  weights: readonly number[],
+  box: Pick<ReliefBox, 'from' | 'to'>,
+  january: (month: number) => boolean = () => false,
+): ReliefSlot[] {
+  const count = weights.length;
+  const slots = Math.max(count, LEAST_MONTHS);
+  const across = box.to - box.from;
+  const pitch = across / slots;
+  let years = 0;
+  for (let i = 1; i < count; i += 1) if (january(i)) years += 1;
+  const gap = yearGap(across, years);
+  /* Fewer months than a year stand at the end, next to now. */
+  const missing = (slots - count) * pitch;
+  const sum = weights.reduce((total, w) => total + w, missing);
+  const fit = sum > 0 ? Math.max(0, across - gap * years) / sum : 0;
+  const opened = Math.max(0, OPEN - pitch) + pitch * 0.16;
+  let x = box.from + missing * fit;
+  return weights.map((weight, i) => {
+    if (i > 0 && january(i)) x += gap;
+    const w = weight * fit;
+    const parted = Math.min(1.2, Math.max(0, (weight - pitch) / opened));
+    const air = Math.min(2.5, Math.max(0, (w - 8) * 0.14)) + 3 * parted * parted;
+    x += w;
+    return { x: x - w / 2, half: Math.max(0.35, (w - air) / 2) };
+  });
+}
+
+/** Where the months stand once nothing moves: what the drawing and the marks are placed by. */
 export function spreadMonths(
   count: number,
   box: Pick<ReliefBox, 'from' | 'to'>,
@@ -162,39 +215,7 @@ export function spreadMonths(
   open: number,
   january: (month: number) => boolean = () => false,
 ): ReliefSlot[] {
-  const slots = Math.max(count, LEAST_MONTHS);
-  const missing = slots - count;
-  const pitch = (box.to - box.from) / slots;
-  const extra = (Math.max(0, OPEN - pitch) + pitch * 0.16) * open;
-  const cut = (i: number) => (i > missing && january(i - missing) ? CUT : 0);
-  const weights: number[] = [];
-  let sum = 0;
-  let cuts = 0;
-  for (let i = 0; i < slots; i += 1) {
-    /* Fewer months than a year stand at the end, next to now. */
-    const away = i - missing - focus;
-    const w =
-      pitch +
-      Math.max(
-        extra * Math.exp(-(away * away) / 1.1),
-        i === slots - 1 ? Math.max(0, NOW - pitch) * open : 0,
-      );
-    weights.push(w);
-    sum += w;
-    cuts += cut(i);
-  }
-  const fit = sum > 0 ? Math.max(0, box.to - box.from - cuts) / sum : 0;
-  const placed: ReliefSlot[] = [];
-  let x = box.from;
-  for (let i = 0; i < slots; i += 1) {
-    x += cut(i);
-    const w = weights[i]! * fit;
-    const away = Math.abs(i - missing - focus);
-    const air = Math.min(2.5, Math.max(0, (w - 8) * 0.14)) + open * 3 * Math.exp(-away * away * 2);
-    if (i >= missing) placed.push({ x: x + w / 2, half: Math.max(0.35, (w - air) / 2) });
-    x += w;
-  }
-  return placed;
+  return placeMonths(monthWeights(count, box, focus, open), box, january);
 }
 
 /**
