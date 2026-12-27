@@ -80,26 +80,33 @@ test('Back leads out through the same questions, and nothing is written down by 
   await staysHome(page);
 });
 
-test('a link to another screen opens that screen, and the first press beats a late answer', async ({
-  page,
-  person,
-}) => {
+test('a link to another screen opens that screen', async ({ page, person }) => {
   await open(page, person, '/accounts');
   await expect(page.locator('main h1')).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(page).toHaveURL(/\/accounts$/);
+});
 
-  let answered = false;
-  await page.context().route('**/me/onboarding', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    await route.continue();
-    answered = true;
+test.describe('with the answer held back', () => {
+  // WebKit sends a request past `route` while a worker controls the page.
+  test.use({ serviceWorkers: 'block' });
+
+  test('the first press on Home beats a late answer', async ({ page, person }) => {
+    await person.api('GET', '/me');
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    let answered = false;
+    await page.context().route('**/me/onboarding', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+      answered = true;
+    });
+    await page.goto('/');
+    await home(page);
+    await page.getByTestId('capital-total').click();
+    await expect.poll(() => answered).toBe(true);
+    await staysHome(page);
   });
-  await page.goto('/');
-  await home(page);
-  await page.getByTestId('capital-total').click();
-  await expect.poll(() => answered).toBe(true);
-  await staysHome(page);
 });
 
 test('without a connection the end is not claimed, and home is open all the same', async ({
