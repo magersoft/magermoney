@@ -1,4 +1,5 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
+import { MotionGlobalConfig } from 'motion-v';
 import { ref } from 'vue';
 import { onTestFinished, vi } from 'vitest';
 import { bindAmountPrivacy } from '@magermoney/ui';
@@ -35,10 +36,18 @@ export function giveWidth(width = 390, height = 220) {
  * operation offers the present minute and a journal says when a balance was
  * written, so two pages on the two sides of a minute differ with no amount in
  * it. Only `Date` stands still: timers and frames go on.
+ *
+ * Motion lands at once for the same reason. How far a block has faded in says
+ * how fast the machine was, and leaving that style out of the comparison would
+ * leave out an amount drawn with it too.
  */
 export function stillClock(at = new Date()) {
   vi.setSystemTime(at);
-  onTestFinished(() => void vi.useRealTimers());
+  MotionGlobalConfig.skipAnimations = true;
+  onTestFinished(() => {
+    vi.useRealTimers();
+    MotionGlobalConfig.skipAnimations = false;
+  });
 }
 
 /**
@@ -63,17 +72,13 @@ export function wholePage() {
     for (const { name } of all) element.removeAttribute(name);
     for (const attribute of all) element.setAttributeNode(attribute);
   }
-  return comparable(copy.innerHTML).replace(FADING, '');
+  return comparable(copy.innerHTML);
 }
 
 /**
  * The whole page as text, attributes and geometry, without the ids a component
  * counts up. Hidden, two sets of amounts have to give the same one: the size,
  * the sign, the order and the share of an amount all give it away.
- *
- * How far a block has faded in is left out too: `fadeUp` runs on real frames,
- * so it says how fast the machine was between two mounts. Only that style, as
- * a whole: any other one stays, an amount can be drawn with it.
  */
 export const page = (wrapper: VueWrapper) => comparable(wrapper.html());
 
@@ -84,18 +89,8 @@ export const screen = () =>
     .map((field) => (field as HTMLInputElement).value)
     .join('|');
 
-/* `fadeUp`, and what an open sheet and the shade under it add to theirs. */
-const ARRIVING = [
-  / style="(pointer-events: auto; )?opacity: [\d.e-]+; transform: (translateY\([\d.e-]+px\)|none);( pointer-events: auto;)?"/g,
-  / style="pointer-events: auto; opacity: [\d.e-]+;"/g,
-];
-/* `fade` alone: what a sheet swaps inside itself comes in with it. */
-const FADING = / style="opacity: [\d.e-]+;"/g;
 function comparable(html: string) {
   if (!vi.getMockedSystemTime())
     throw new Error('Pages are compared under a stopped clock: call stillClock() first');
-  return ARRIVING.reduce(
-    (left, style) => left.replace(style, ''),
-    html.replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id'),
-  );
+  return html.replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id');
 }
