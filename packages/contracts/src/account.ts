@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi';
-import { ACCOUNT_COLORWAYS, ACCOUNT_KINDS, CARD_TYPES } from '@magermoney/domain';
+import { ACCOUNT_COLORWAYS, ACCOUNT_KINDS, CARD_TYPES, holdsCardNumber } from '@magermoney/domain';
 import { CurrencyCodeSchema, DecimalString, IsoDateSchema } from './common.js';
 
 export const AccountKindSchema = z.enum(ACCOUNT_KINDS);
@@ -41,6 +41,18 @@ const cardFieldsOnlyOnCards = (
 ) => v.kind === 'card' || CARD_FIELDS.every((f) => v[f] === undefined || v[f] === null);
 const CARD_MESSAGE = { message: 'card fields require kind=card', path: ['kind'] };
 
+/** The most a card's network or tier may be; its form stops at the same length. */
+export const CARD_TEXT_MAX = 40;
+/** The code a whole card number is refused with, so its field can say why. */
+export const FULL_CARD_NUMBER = 'full_card_number';
+const cardText = z
+  .string()
+  .trim()
+  .max(CARD_TEXT_MAX)
+  .refine((v) => !holdsCardNumber(v), { message: FULL_CARD_NUMBER })
+  .nullable()
+  .optional();
+
 const accountFields = {
   name: z.string().trim().min(1).max(80),
   bank: z.string().trim().min(1).max(80),
@@ -55,8 +67,8 @@ const accountFields = {
     .regex(/^\d{4}$/)
     .nullable()
     .optional(),
-  cardNetwork: z.string().trim().max(40).nullable().optional(),
-  cardTier: z.string().trim().max(40).nullable().optional(),
+  cardNetwork: cardText,
+  cardTier: cardText,
   cardExpires: IsoDateSchema.nullable().optional(),
   /*
    * Not under `cardFieldsOnlyOnCards`: every account gets a card on screen, so

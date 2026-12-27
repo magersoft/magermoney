@@ -67,6 +67,30 @@ describe('accounts', () => {
     expect((await stripped.json()).colorway).toBeNull();
   });
 
+  it.each(['cardNetwork', 'cardTier'])(
+    'names %s when it holds a whole card number, on a new account and on an old one',
+    async (field) => {
+      const app = mk();
+      const card = { ...alfa, kind: 'card', cardType: 'debit' };
+      const created = await (await authed(app, 'POST', '/accounts', card)).json();
+      const body = { kind: 'card', [field]: 'Visa 4111 1111 1111 1234' };
+      for (const res of [
+        await authed(app, 'POST', '/accounts', { ...card, ...body }),
+        await authed(app, 'PATCH', `/accounts/${created.id}`, body),
+      ]) {
+        expect(res.status).toBe(400);
+        const answer = await res.json();
+        expect(answer).toMatchObject({ code: 'full_card_number', field });
+        expect(JSON.stringify(answer)).not.toContain('4111');
+      }
+    },
+  );
+  it('answers any other refused field as a validation error that names it', async () => {
+    const res = await authed(mk(), 'POST', '/accounts', { ...alfa, name: '' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'VALIDATION', field: 'name' });
+  });
+
   it('refuses a colour that is not one of ours, and paints accounts that are not cards', async () => {
     const app = mk();
     expect((await authed(app, 'POST', '/accounts', { ...alfa, colorway: 'puce' })).status).toBe(

@@ -10,6 +10,9 @@
  *
  * The currency beside the amount is the sending account's and only ever that:
  * a transfer cannot be made in a currency the account is not kept in.
+ *
+ * While amounts are hidden the accounts are told by name and currency, and
+ * nothing worked out from the amounts is there: neither hint nor rate.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,8 +23,11 @@ import {
   Button,
   InputRow,
   MoneyInput,
+  NoteRow,
   QuickActionSheet,
   SelectRow,
+  amountsHidden,
+  revealFirst,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -153,12 +159,14 @@ const cross = computed(() =>
 const label = (a: (typeof accounts.value)[number]) =>
   t('transfers.option', {
     name: a.name,
-    balance: formatMoney(
-      a.balance ?? '0',
-      a.currency,
-      uiLocale.value,
-      currencies.value.find((c) => c.code === a.currency),
-    ),
+    balance: amountsHidden()
+      ? a.currency
+      : formatMoney(
+          a.balance ?? '0',
+          a.currency,
+          uiLocale.value,
+          currencies.value.find((c) => c.code === a.currency),
+        ),
   });
 const fromOptions = computed(() => active.value.map((a) => ({ value: a.id, label: label(a) })));
 const toOptions = computed(() =>
@@ -166,7 +174,14 @@ const toOptions = computed(() =>
 );
 
 const hint = computed(() => {
-  if (!cross.value || !fromAcc.value || !toAcc.value || sent.value === '' || !rates.table.value)
+  if (
+    amountsHidden() ||
+    !cross.value ||
+    !fromAcc.value ||
+    !toAcc.value ||
+    sent.value === '' ||
+    !rates.table.value
+  )
     return null;
   const fromCur = registry.value.get(fromAcc.value.currency);
   if (fromCur.isErr()) return null;
@@ -176,7 +191,14 @@ const hint = computed(() => {
   );
 });
 const realised = computed(() => {
-  if (!cross.value || !fromAcc.value || !toAcc.value || sent.value === '' || received.value === '')
+  if (
+    amountsHidden() ||
+    !cross.value ||
+    !fromAcc.value ||
+    !toAcc.value ||
+    sent.value === '' ||
+    received.value === ''
+  )
     return null;
   const f = registry.value.get(fromAcc.value.currency);
   const tc = registry.value.get(toAcc.value.currency);
@@ -233,10 +255,10 @@ function amounts() {
  * an existing transfer can no longer be edited, while a new one simply needs a
  * later date than the balances already on its accounts.
  */
-function messageFor(e: unknown): string {
+function messageFor(e: unknown): () => string {
   if (!props.transfer && e instanceof ApiError && e.code === 'transfer_not_latest')
-    return t('errors.transferBackdated');
-  return t(errorKeyFor(e, 'transfers.failed'));
+    return () => t('errors.transferBackdated');
+  return () => t(errorKeyFor(e, 'transfers.failed'));
 }
 async function submit() {
   if (!canSubmit.value) {
@@ -277,7 +299,7 @@ async function submit() {
   }
 }
 async function del() {
-  if (!props.transfer) return;
+  if (!props.transfer || !revealFirst()) return;
   try {
     const outcome = await remove(props.transfer.id);
     emit('update:open', false);
@@ -393,7 +415,7 @@ async function del() {
         data-testid="transfer-occurred-at"
         @update:model-value="dateTouched = true"
       />
-      <InputRow v-model="note" :label="t('transfers.note')" maxlength="200" />
+      <NoteRow v-model="note" :label="t('transfers.note')" maxlength="200" />
     </template>
 
     <Button

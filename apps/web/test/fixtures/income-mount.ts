@@ -148,7 +148,7 @@ export async function mountAt<C extends Component>(
         }),
         router,
       ],
-      provide: { [API_KEY as unknown as string]: { fetch } },
+      provide: { [API_KEY as unknown as string]: { fetch }, ...options.global?.provide },
     },
     attachTo: document.body,
   } as ComponentMountingOptions<C>);

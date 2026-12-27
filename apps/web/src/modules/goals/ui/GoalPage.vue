@@ -10,6 +10,7 @@
  * the free ones and the ones already here.
  */
 import { computed, ref } from 'vue';
+import { PencilIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { ratesKey } from '@/modules/rates';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -83,6 +84,7 @@ const missing = computed(() => state.value === 'ready' && !goal.value);
 usePageTitle(() => goal.value?.name ?? t('goals.title'));
 usePageAction(() => ({
   label: t('goals.edit'),
+  icon: PencilIcon,
   ariaLabel: t('goals.editNamed', { name: goal.value?.name ?? '' }),
   onSelect: () => void router.push({ name: 'goal-edit', params: { id: id.value } }),
   disabled: !goal.value,
@@ -95,7 +97,7 @@ async function release(accountId: string) {
     const outcome = await update(accountId, { goalId: null });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 
@@ -117,7 +119,7 @@ async function deleteGoal() {
     toast.success(t('goals.deleted'));
     await router.replace({ name: 'savings' });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 </script>

@@ -14,6 +14,7 @@
  * loading, its own empty screen and its own failure.
  */
 import { computed } from 'vue';
+import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Motion } from 'motion-v';
@@ -62,6 +63,7 @@ usePageAction(() => {
   if (open === 'results') return null;
   return {
     label: t('action.add'),
+    icon: PlusIcon,
     ariaLabel: t(`savings.add.${open}`),
     onSelect: () => void router.push({ name: ADD_ROUTE[open] }),
     testid: 'savings-add',

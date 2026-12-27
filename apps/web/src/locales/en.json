@@ -180,8 +180,8 @@
       "results": "Results"
     },
     "add": {
-      "goals": "New goal",
-      "assets": "New asset"
+      "goals": "Add a goal",
+      "assets": "Add an asset"
     }
   },
   "close": {
@@ -885,7 +885,9 @@
       "openingBalance": "Current balance",
       "save": "Save",
       "create": "Create",
-      "saveFailed": "That did not save. Try again."
+      "saveFailed": "That did not save. Try again.",
+      "cardNumberRefused": "We don't keep full card numbers. The last four digits are enough.",
+      "cardFieldRefused": "The server didn't accept this. Correct it and save again."
     },
     "balance": {
       "title": "Update balance",
@@ -1029,7 +1031,7 @@
     "settingHint": "Every screen shows dots instead of numbers. The setting stays on this device.",
     "prompt": {
       "title": "Show amounts?",
-      "body": "They will show in this tab only, until you hide them again, reload the page or the app locks. The setting itself stays as it is.",
+      "body": "They will show in this tab only, until you hide them again, reload the page or the app locks. The setting itself stays as it is. If you were saving or deleting something, press the button again afterwards.",
       "show": "Show",
       "keep": "Keep hidden"
     },
@@ -1051,27 +1053,30 @@
     "title": "Currencies",
     "hint": "What you can hold, earn and spend. Everything else on the app offers exactly this list.",
     "add": "Add a currency",
-    "addAria": "Add a currency to your list",
     "alreadyAdded": "added",
-    "loading": "Loading the catalogue",
     "noRateSource": "No rate available. Set one by hand on the rates screen.",
-    "remove": "Remove {code}",
+    "remove": "Take off the list",
     "addFailed": "Could not add that currency.",
     "removeFailed": "Could not remove that currency.",
     "settingsHint": "Add the currencies you use, and take off the ones you don't.",
-    "inSwitch": "In the switch",
-    "inSwitchAria": "Show {code} in the currency switch",
-    "switchSection": "Currency switch",
-    "switchHint": "Amounts on every screen switch between these. Tap one to add it.",
+    "switchSection": "For showing amounts",
+    "switchHint": "Amounts on every screen switch between these. Pick up to five.",
     "switchCount": "{n} of {max}",
-    "switchFull": "Take one off to add another.",
+    "switchFull": "Five are picked. Untick one to tick another.",
     "lastInSwitch": "Keep at least one.",
     "main": "main currency",
-    "makeMain": "Make {code} the main currency",
-    "reorder": "Reorder {code}",
-    "reorderHint": "Drag the handle to change the order, or use the up and down arrow keys.",
+    "makeMain": "Make it the main one",
     "others": "Everything else",
-    "switchFailed": "Could not change the switch."
+    "switchFailed": "Could not save the choice. It is back to what it was.",
+    "removed": "{name} is off the list",
+    "mainHint": "New entries start with it",
+    "nowMain": "Main currency now: {name}",
+    "moveFirst": "Move to the top",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moved": "{name}: {n} of {total}",
+    "actions": "Actions for {name}",
+    "othersHint": "Tick a currency to see amounts in it too."
   },
   "rates": {
     "title": "Rates",
@@ -1191,7 +1196,11 @@
     "monthNotClosable": "This month can't be closed now: months are closed in order, and only once they're over.",
     "monthAlreadyClosed": "This month is already closed.",
     "noAccounts": "There's nothing to close the month with: no accounts yet.",
-    "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends."
+    "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends.",
+    "amountsHidden": "Refused because of the amount. Show amounts to see why.",
+    "fullCardNumber": "This holds a full card number, which can't be stored. Leave the last 4 digits.",
+    "currencyInUse": "It can't be taken off: some of your records are in this currency. Look in accounts, income, expenses and budgets, archived ones too.",
+    "lastCurrency": "This is your only currency, so it stays on the list."
   },
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",

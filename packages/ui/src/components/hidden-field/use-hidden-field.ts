@@ -1,4 +1,11 @@
-import { computed, nextTick, watch, type ComponentPublicInstance, type ShallowRef } from 'vue';
+import {
+  computed,
+  nextTick,
+  toValue,
+  watch,
+  type ComponentPublicInstance,
+  type MaybeRefOrGetter,
+} from 'vue';
 import { amountsHidden } from '../../lib/amount-privacy';
 
 /**
@@ -6,10 +13,10 @@ import { amountsHidden } from '../../lib/amount-privacy';
  * whichever of the two is on the page holds it if the other one did.
  */
 export function useHiddenField(
-  field: Readonly<ShallowRef<HTMLElement | ComponentPublicInstance | null>>,
+  field: MaybeRefOrGetter<HTMLElement | ComponentPublicInstance | null | undefined>,
 ) {
-  const element = (): HTMLElement | null => {
-    const now = field.value;
+  const element = (): HTMLElement | null | undefined => {
+    const now = toValue(field);
     return now && '$el' in now ? (now.$el as HTMLElement) : now;
   };
   const focus = () => void nextTick(() => element()?.focus());

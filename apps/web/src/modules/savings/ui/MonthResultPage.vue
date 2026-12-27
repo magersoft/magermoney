@@ -31,7 +31,7 @@ import {
   retakeableSnapshot,
   type YearMonth,
 } from '@magermoney/domain';
-import { CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
+import { CircleCheckIcon, RotateCcwIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
 import { HeroAmount, RouteError, Skeleton, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import {
@@ -162,6 +162,7 @@ usePageAction(() => {
   if (!s) return null;
   return {
     label: t('close.retake'),
+    icon: RotateCcwIcon,
     ariaLabel: t('close.retakeAria', {
       month: formatMonthName(firstDayOf(s.month), dateLocale.value),
     }),

@@ -105,7 +105,7 @@ async function submit() {
     toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
     await router.replace({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
   }
 }
 </script>

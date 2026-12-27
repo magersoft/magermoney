@@ -7,6 +7,7 @@ import { API_KEY } from '../src/shared/api/use-api.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { toLocalInput } from '../src/shared/dates/format.js';
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
+import { said } from './fixtures/toasts.js';
 
 /**
  * `vue-sonner` isn't a direct dependency of `apps/web` (only of
@@ -393,8 +394,8 @@ describe('TransferSheet', () => {
     await body.get('[data-slot="quick-action-confirm"]').trigger('click');
     await flushPromises();
 
-    expect(toast).toHaveBeenCalledWith(ru.errors.transferBackdated);
-    expect(toast).not.toHaveBeenCalledWith(ru.errors.transferNotLatest);
+    expect(said(toast)).toContain(ru.errors.transferBackdated);
+    expect(said(toast)).not.toContain(ru.errors.transferNotLatest);
     w.unmount();
   });
 

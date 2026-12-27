@@ -8,6 +8,7 @@
  * latest row is the value everywhere else in the app; the rest is why.
  */
 import { computed, ref } from 'vue';
+import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -74,6 +75,7 @@ const missing = computed(() => state.value === 'ready' && !asset.value);
 usePageTitle(() => asset.value?.name ?? t('assets.title'));
 usePageAction(() => ({
   label: t('assets.revalue'),
+  icon: PlusIcon,
   ariaLabel: t('assets.revalueNamed', { name: asset.value?.name ?? '' }),
   onSelect: () => (valuing.value = true),
   disabled: !asset.value,
@@ -108,7 +110,7 @@ async function deleteAsset() {
     toast.success(t('assets.deleted'));
     await router.replace({ name: 'savings', query: { tab: 'assets' } });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 
@@ -117,7 +119,7 @@ async function dropValuation(valuationId: string) {
   try {
     await remove(valuationId);
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
 }
 </script>
