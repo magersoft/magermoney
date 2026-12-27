@@ -13,7 +13,7 @@ import AccountsScreen from '../src/modules/accounts/ui/AccountsScreen.vue';
 import AppShell from '../src/shared/layout/AppShell.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { acc, apiOf, json } from './fixtures/income-mount.js';
-import { amountsSwitch, giveWidth, wholePage } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, giveWidth, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
@@ -566,6 +566,8 @@ describe('a sheet open over the account beside the list', () => {
 });
 
 describe('two panes while amounts are hidden', () => {
+  beforeEach(() => stillClock());
+
   it('are the same page for an account nobody wrote a balance for and for one written long ago', async () => {
     const page = async (first: string | null, entries: unknown[], at: string) => {
       await open(

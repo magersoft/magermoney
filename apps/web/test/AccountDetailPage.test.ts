@@ -5,7 +5,7 @@ import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
 import { acc, apiOf, cur, json, mountAt, type Fetch } from './fixtures/income-mount.js';
 import { leaks } from '@magermoney/ui/test/leaks';
-import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, giveWidth, page, stillClock } from './fixtures/hidden-amounts.js';
 import { said } from './fixtures/toasts.js';
 
 const toast = vi.fn();
@@ -621,7 +621,10 @@ describe('AccountDetailPage', () => {
 });
 
 describe('an account while amounts are hidden', () => {
-  beforeEach(() => giveWidth());
+  beforeEach(() => {
+    stillClock();
+    giveWidth();
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it('is one page whether the month gained or lost, now and a month before', async () => {

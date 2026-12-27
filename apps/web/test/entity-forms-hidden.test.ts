@@ -9,7 +9,7 @@ import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
-import { amountsSwitch, page } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, page, stillClock } from './fixtures/hidden-amounts.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 import { sourceDto } from './fixtures/income.js';
 
@@ -156,6 +156,7 @@ describe.each(forms)('$path while amounts are hidden', ({ path, list, screen, ro
   });
 
   it('is the same page whatever the amount is', async () => {
+    stillClock();
     amountsSwitch(true);
     const small = await open(SMALL);
     const first = page(small);
