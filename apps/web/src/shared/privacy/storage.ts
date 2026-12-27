@@ -1,4 +1,4 @@
-import { createStore, get, update } from 'idb-keyval';
+import { get, promisifyRequest, update, type UseStore } from 'idb-keyval';
 
 /** Each update runs synchronously inside one IndexedDB read/write transaction. */
 export interface PrivacyStorage {
@@ -7,7 +7,19 @@ export interface PrivacyStorage {
 }
 
 // Independent of the financial cache, its buster and its sign-out cleanup.
-const store = createStore('magermoney-privacy', 'owners');
+// createStore caches even a stalled open. Give each attempt its own connection.
+const store: UseStore = async (mode, run) => {
+  const request = indexedDB.open('magermoney-privacy');
+  request.onupgradeneeded = () => request.result.createObjectStore('owners');
+  const db = await promisifyRequest<IDBDatabase>(request);
+  try {
+    return run(db.transaction('owners', mode).objectStore('owners'));
+  } finally {
+    // close waits for the transaction, including when open succeeded after timeout.
+    db.close();
+  }
+};
+
 export const privacyStorage: PrivacyStorage = {
   get: (owner) => get<unknown>(owner, store),
   update: (owner, change) => update<unknown>(owner, change, store),

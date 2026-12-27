@@ -506,3 +506,55 @@ it('a late manual lock failure does not mark the new owner’s state as failed',
   expect(a.failed.value).toBe(false);
   expect(a.covered.value).toBe(false);
 });
+
+it.each([false, true])(
+  'retries a stalled IndexedDB open and closes late connections (PIN: %s)',
+  async (pin) => {
+    // Keep the real idb-keyval adapter. Only the browser's open and read events are manual.
+    function opening(value: unknown) {
+      const read = { result: value, onsuccess: () => {} };
+      const close = vi.fn();
+      const db = { close, transaction: () => ({ objectStore: () => ({ get: () => read }) }) };
+      return { request: { result: db, onsuccess: () => {} }, read, close };
+    }
+    const first = opening(pin ? undefined : enrolled);
+    const retry = opening(pin ? enrolled : undefined);
+    const open = vi.fn().mockReturnValueOnce(first.request).mockReturnValueOnce(retry.request);
+    vi.stubGlobal('indexedDB', { open });
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      const { privacyStorage } = await import('@/shared/privacy');
+      const state = createPrivacy(privacyStorage, vi.fn(), async () => alice);
+      const start = state.setSession(alice);
+      await vi.advanceTimersByTimeAsync(5000);
+      await start;
+      expect(state.failed.value).toBe(true);
+      expect(state.covered.value).toBe(true);
+      const resumed = state.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(open).toHaveBeenCalledTimes(2);
+      retry.request.onsuccess();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.covered.value).toBe(true);
+      retry.read.onsuccess();
+      await resumed;
+      expect(state.failed.value).toBe(false);
+      expect(state.enabled.value).toBe(pin);
+      expect(state.covered.value).toBe(pin);
+
+      first.request.onsuccess();
+      await vi.advanceTimersByTimeAsync(0);
+      first.read.onsuccess();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(first.close).toHaveBeenCalledOnce();
+      expect(retry.close).toHaveBeenCalledOnce();
+      expect(state.failed.value).toBe(false);
+      expect(state.enabled.value).toBe(pin);
+      expect(state.covered.value).toBe(pin);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  },
+);
