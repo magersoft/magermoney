@@ -18,6 +18,7 @@ import AppShell from '@/shared/layout/AppShell.vue';
 import RevealPrompt from '@/shared/privacy/RevealPrompt.vue';
 import { useDisplayCurrency } from '@/modules/rates';
 import { ProfileAvatar, useProfileLanguage } from '@/modules/profile';
+import { provideFirstRun } from '@/modules/onboarding';
 import { UnsavedNotice } from '@/modules/unsaved';
 import QuickActions from '@/app/QuickActions.vue';
 
@@ -40,6 +41,12 @@ useDisplayCurrency();
  * own: this root is built again for it.
  */
 useProfileLanguage();
+
+/*
+ * The first run is this account's: whether it is offered is asked for this
+ * person, and the step they are on goes with their app.
+ */
+provideFirstRun();
 
 /**
  * The person sits in the bar's left corner on the screens with no way back —

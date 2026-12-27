@@ -226,7 +226,10 @@ test('someone else who signs in after "Forgot PIN" starts on their own Home', as
     await expect(page.locator('#email')).toHaveCount(0);
     await followMagicLink(await letterTo(environment.auth, other.email));
     await page.waitForURL((url) => url.pathname !== '/auth/callback');
-    expect(new URL(page.url()).pathname).toBe('/');
+    // They have nothing yet, so their Home asks its first questions, and it is Home behind them.
+    await expect(page).toHaveURL(/\/start\/currencies$/);
+    await page.getByTestId('first-run-skip').click();
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
   } finally {
     await cleanup();
