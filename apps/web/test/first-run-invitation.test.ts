@@ -350,6 +350,18 @@ describe('an invitation nobody has touched', () => {
     expect(here()).toBe(FIRST);
   });
 
+  it('is a run also when the press came while the other tab was being asked about', async () => {
+    await open();
+    const word = later<Response>();
+    server.onboarding = () => word.promise;
+    await comeBack();
+    $('main')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    word.give(done());
+    await settle();
+    expect(server.actions()).toEqual(['check', 'check']);
+    expect(here()).toBe(FIRST);
+  });
+
   it('is asked about again after the lock, and typing the PIN is not a press in it', async () => {
     const store = privacyDevice();
     pin(store);
