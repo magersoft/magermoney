@@ -78,13 +78,10 @@ describe('the first navigation', () => {
   });
 });
 
-it('withholds the account while the PIN is locked, including the first render', async () => {
+it('names whose app it is behind a shut lock too: App.vue keeps it off the page', async () => {
+  // Routing and the queue go on without the screen (`lock-screen.test.ts` has the page).
   const { SHOWN_ACCOUNT_KEY } = await import('../src/app/follow-session');
   const app = createApp(root);
-  const locked = ref(true);
-  await startRouting(app, testRouter(), lateSession('u'), locked);
-  const shown = app.runWithContext(() => inject(SHOWN_ACCOUNT_KEY));
-  expect(shown?.value).toBeNull();
-  locked.value = false;
-  expect(shown?.value).toBe('u');
+  await startRouting(app, testRouter(), lateSession('u'), ref(true));
+  expect(app.runWithContext(() => inject(SHOWN_ACCOUNT_KEY))?.value).toBe('u');
 });

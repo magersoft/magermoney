@@ -36,7 +36,7 @@ import SheetFallback from '@/shared/layout/SheetFallback.vue';
  * chunk a deploy took away left the "+" dead until a reload.
  */
 /* Asked again after a failure, it asks under a fresh address: a browser keeps the failed one. */
-const loadIncome = retryingImport(() => import('@/modules/income'));
+const loadIncome = retryingImport(() => import('@/modules/income'), 'InflowSheet');
 const {
   component: InflowSheet,
   state: inflowState,

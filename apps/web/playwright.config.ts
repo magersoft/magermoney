@@ -61,6 +61,8 @@ export default defineConfig({
               '**/storage-startup.spec.ts',
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
+              '**/device-lock.spec.ts',
+              '**/device-lock-return.spec.ts',
               '**/accounts-panes.spec.ts',
               '**/results.spec.ts',
               '**/top-bar.spec.ts',
@@ -78,7 +80,8 @@ export default defineConfig({
         PORT: new URL(api).port,
         DATABASE_URL: database.href,
         SUPABASE_URL: auth,
-        CORS_ORIGINS: web,
+        // A passkey cannot belong to an IP address, so its scenario opens the PWA as localhost.
+        CORS_ORIGINS: [web, web.replace('//127.0.0.1:', '//localhost:')].join(),
         LOG_LEVEL: 'silent',
       },
       port: Number(new URL(api).port),

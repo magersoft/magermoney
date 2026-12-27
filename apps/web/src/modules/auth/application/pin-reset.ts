@@ -123,11 +123,8 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
       const answered = !error || (status >= 400 && status < 500 && status !== 429);
       // With a token that has run out the question itself may not have left the device.
       if (!answered && !deviceSession()?.expired) failure = 'offline';
-      // The provider ends whatever session the device holds. A tab that missed
-      // a change of person must not end theirs (ADR 0017).
-      const holder = deviceSession();
-      if (holder && auth.identity === before && holder.user.id !== before.owner)
-        auth.follow(holder.user, holder.sessionId);
+      // Changes `identity` when the device is someone else's, and the answer is `stale`.
+      auth.followNextPerson();
       // Not the app's own sign-out: that one clears the device (ADR 0011).
       if (answered && active === id && auth.identity === before) {
         leaving = true;
