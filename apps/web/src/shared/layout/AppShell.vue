@@ -74,10 +74,12 @@ const bar = providePageBar();
       <!--
         The padding above the screen is this line's own height, so the screen
         stands where it stood with the line empty or not. It stays under the bar
-        while the page goes by, and what is under it can still be pressed.
+        while the page goes by, and what is under it can still be pressed. With
+        large text on a phone it takes two lines, too much to hold on to: narrower
+        than 18rem it goes with the page.
       -->
       <div
-        class="pointer-events-none sticky top-[var(--top-bar,0px)] z-10 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
+        class="pointer-events-none sticky top-[calc(var(--top-bar,0px)-max(0px,(18rem-100vw)*99))] z-10 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
         data-testid="shell-mark"
       >
         <slot name="mark" />

@@ -17,7 +17,8 @@ export interface Mark {
 /** A drop shorter than this is never shown, and neither is a connection that comes back for a moment. */
 export const SHOW_AFTER = 3000;
 export const HIDE_AFTER = 1500;
-/** While the server is silent the app asks again by itself. */
+/** One lost request is not a silent server: the app asks again before it says so, and goes on asking. */
+const ASK_FIRST = 1000;
 export const ASK_EVERY = 15_000;
 export const OLD_AFTER = 60 * 60 * 1000;
 /** A screen's reads go and come in a few steps: wait for the last of them. */
@@ -104,15 +105,24 @@ export function useConnectionMark(): {
   const refresh = () =>
     client.refetchQueries({ type: 'active', stale: true }, { cancelRefetch: false });
   const ask = () => client.refetchQueries({ queryKey: PROFILE_KEY }, { cancelRefetch: false });
-  let asking: ReturnType<typeof setInterval> | undefined;
+  let asking: ReturnType<typeof setTimeout> | undefined;
+  let askedAt = -Infinity;
+  /* At once the first time, then at its own pace, even if the profile alone keeps being answered. */
+  const askNext = () => {
+    asking = setTimeout(
+      () => {
+        askedAt = Date.now();
+        if (!document.hidden) void ask();
+        askNext();
+      },
+      Math.max(ASK_FIRST, askedAt + ASK_EVERY - Date.now()),
+    );
+  };
   watch(
     state,
     (is, was) => {
-      clearInterval(asking);
-      if (is === 'unreachable')
-        asking = setInterval(() => {
-          if (!document.hidden) void ask();
-        }, ASK_EVERY);
+      clearTimeout(asking);
+      if (is === 'unreachable') askNext();
       else if (is === 'old' || was === 'unreachable') void refresh();
     },
     { immediate: true },
@@ -122,7 +132,7 @@ export function useConnectionMark(): {
   onScopeDispose(() => {
     clearTimeout(settle);
     clearTimeout(turn);
-    clearInterval(asking);
+    clearTimeout(asking);
     clearInterval(minute);
   });
 

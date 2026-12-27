@@ -147,10 +147,38 @@ describe('the mark of the connection', () => {
 
   it('tells a silent server from a lost network', async () => {
     const { text, qc } = await open();
-    replies.accounts = new TypeError('Failed to fetch');
+    replies = { accounts: new TypeError('Failed to fetch'), me: new TypeError('Failed to fetch') };
     void qc.refetchQueries({ queryKey: ['accounts'] });
     await pass(SHOW_AFTER);
     expect(text()).toBe('Сервер не отвечает. Данные на 12:40');
+  });
+
+  /* One sent before the network was back fails after it, and says nothing of the server. */
+  it('does not blame the server for one lost request: it asks once more first', async () => {
+    const { text, qc } = await open();
+    replies.accounts = new TypeError('Failed to fetch');
+    void qc.refetchQueries({ queryKey: ['accounts'] });
+    await pass(0);
+    replies.accounts = ['a'];
+    asked = [];
+    for (let i = 0; i < 40; i++) {
+      await pass(500);
+      expect(text()).toBe('');
+    }
+    expect(asked).toEqual(['me', 'accounts']);
+  });
+
+  it('does not hammer a server that answers for the profile and for nothing else', async () => {
+    const { text, qc } = await open();
+    replies.accounts = new TypeError('Failed to fetch');
+    void qc.refetchQueries({ queryKey: ['accounts'] });
+    await pass(ASK_EVERY);
+    asked = [];
+    for (let i = 0; i < 8; i++) {
+      await pass(ASK_EVERY / 2);
+      expect(text()).toBe('Сервер не отвечает. Данные на 12:40');
+    }
+    expect(asked.length).toBeLessThanOrEqual(10);
   });
 
   it('asks a silent server again by itself, and reads the screen anew once it answers', async () => {
@@ -248,7 +276,7 @@ it('announces the state once: neither the time nor another screen is read out', 
   const { wrapper, screen, said } = await open();
   const heard: string[] = [];
   const region = wrapper.get('[role="status"]').element;
-  const live = new MutationObserver(() => heard.push(region.textContent ?? ''));
+  const live = new MutationObserver(() => heard.push(region.textContent!.trim()));
   live.observe(region, { childList: true, characterData: true, subtree: true });
   onlineManager.setOnline(false);
   await pass(SHOW_AFTER);
