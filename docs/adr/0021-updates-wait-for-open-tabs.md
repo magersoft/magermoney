@@ -90,6 +90,13 @@ No shared deletion log is needed. A tab can forget a removed version after
 its local removal commits or when it closes. Each stale tab still has its own
 baseline and a new tab starts from the committed state.
 
+The same commit boundary applies to queue ownership. A successful `put` can
+still be rolled back. Only after the transaction completes may the tab treat
+a missing write as evidence that another window took it. If takeover aborts
+on startup, reread the cache without claiming any writes and leave the queue
+for the next turn. Rejecting restoration would tell TanStack to delete the
+entire cache, including the only copy of those writes.
+
 On a queue check, a window retires obsolete actions for versions it previously
 committed or restored. Returning to the window triggers the same check even
 after a missed broadcast. A click can still race another window's answer.
@@ -160,7 +167,10 @@ navigation. `app-update.test.ts` checks the interval and withdrawn consent.
 `tab-turns.test.ts` covers interruption before the answer, during the next
 read and during a retry for POST, PATCH and DELETE. Its deterministic matrix
 checks each transaction and a fresh start across 72 orders of restoration,
-takeover, response, visibility changes and closure. It also checks a missed
-broadcast and a click on an obsolete card. `two-tabs.test.ts` covers recovery
+takeover, response, visibility changes and closure. It also checks stale saves
+before synchronization, refusals at the same instant, a missed broadcast and
+a click on an obsolete card. For each method, online and offline, it counts
+the transactions through acceptance or refusal and aborts each in turn in
+separate runs. `two-tabs.test.ts` covers recovery
 without Web Locks. `offline-start.test.ts` covers startup without an offline
 event.
