@@ -247,6 +247,18 @@ it('an ordinary sign-in ends an abandoned reset, cancelling an old one does not 
   expect(row().binding).toBeNull();
 });
 
+it('the link of an earlier request does not finish a newer one', async () => {
+  const { here, row, session } = await locked();
+  const first = await forgot(here);
+  await session('neighbour');
+  await vi.waitFor(() => expect(here.privacy.enabled.value).toBe(true));
+  await forgot(here);
+  await session('late');
+  await here.reset.settle(first, signedIn('late'));
+  expect(here.reset.state.value).toBe('rejected');
+  expect(row().binding).not.toBeNull();
+});
+
 it('a session that merely turns up does not remove the lock', async () => {
   const { here, tab, session, row, rows } = await locked();
   const neighbour = tab();

@@ -39,7 +39,7 @@ export async function resetBinding(
   let revision: number | undefined;
   await storage.update(owner, (raw) => {
     const found = revisionOf(owner, raw);
-    if (!current() || found === undefined || (found !== null && found !== expected)) return raw;
+    if (!current() || (found !== null && found !== expected)) return raw;
     const row = raw as Partial<PrivacyRecord> | null;
     const known = (value: unknown) =>
       counter(value) && value < Number.MAX_SAFE_INTEGER ? value : 0;
