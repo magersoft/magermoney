@@ -25,13 +25,13 @@ const dateLocale = computed(() => locale.value as DateLocale);
 <template>
   <RouterLink
     :to="{ name: 'close-month' }"
-    class="flex min-h-14 items-center gap-3 rounded-xl bg-surface px-4 py-3 shadow-card outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+    class="flex min-h-14 items-center gap-[12px] rounded-xl bg-surface px-4 py-3 shadow-card outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
     data-testid="dash-close-reminder"
     :data-state="reminder.state"
   >
     <span
       aria-hidden="true"
-      class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-sunken"
+      class="grid size-[36px] shrink-0 place-items-center rounded-full bg-surface-sunken"
       :class="reminder.state === 'ready' ? 'text-accent-foreground' : 'text-muted-foreground'"
     >
       <CalendarCheckIcon v-if="reminder.state === 'ready'" class="size-[18px]" />
@@ -56,6 +56,6 @@ const dateLocale = computed(() => locale.value as DateLocale);
         t('dashboard.closeReminder.ready', { month: formatMonthName(day, dateLocale) })
       }}</span>
     </span>
-    <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
+    <ChevronRightIcon aria-hidden="true" class="size-[16px] shrink-0 text-muted-foreground" />
   </RouterLink>
 </template>

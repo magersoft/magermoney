@@ -111,6 +111,26 @@ describe('a chunk that never arrives', () => {
     expect(assign).toHaveBeenCalledTimes(2);
   });
 
+  it('lets the page be left while its chunk is still loading', async () => {
+    const assign = vi.spyOn(pageReloader, 'assign').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const router = gone();
+
+      // Safari cancels the import as the page goes, and says the file failed.
+      window.dispatchEvent(new Event('beforeunload'));
+      await router.push('/plan').catch(() => undefined);
+      expect(assign).not.toHaveBeenCalled();
+
+      // Still here, so nobody left: a chunk that is gone gets its reload again.
+      vi.advanceTimersByTime(1_000);
+      await router.push('/plan').catch(() => undefined);
+      expect(assign).toHaveBeenCalledWith('/plan');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves every other navigation failure alone', async () => {
     const assign = vi.spyOn(pageReloader, 'assign').mockImplementation(() => undefined);
     const router = createRouter({

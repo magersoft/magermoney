@@ -62,6 +62,14 @@ export const formatMonthIn = (isoDate: string, locale: DateLocale): string => {
   return locale === 'ru' ? prepositional(name) : name;
 };
 
+/** The month a day belongs to, after «конец»: «октября» in «с конца октября», "October". */
+export const formatMonthOf = (isoDate: string, locale: DateLocale): string => {
+  if (locale === 'ru') return formatDay(isoDate, locale).replace(/^\d+\s/, '');
+  const year = isoDate.slice(0, 4);
+  const name = formatMonthName(isoDate, locale);
+  return year === String(new Date().getFullYear()) ? name : `${name} ${year}`;
+};
+
 /** When in the day it happened: «14:32». */
 export const formatTime = (iso: string, locale: DateLocale): string =>
   new Intl.DateTimeFormat(intl(locale), {
@@ -84,3 +92,10 @@ export const fromLocalInput = (local: string): string => new Date(local).toISOSt
  */
 export const fromLocalInputKeeping = (local: string, exact: string | undefined): string =>
   exact !== undefined && toLocalInput(exact) === local ? exact : fromLocalInput(local);
+
+/** «окт», "Oct": a month where a whole name has no room, under a picture or a day. */
+export function formatMonthShort(day: string, locale: DateLocale): string {
+  return new Intl.DateTimeFormat(intl(locale), { month: 'short', timeZone: 'UTC' })
+    .format(new Date(`${day}T00:00:00Z`))
+    .replace('.', '');
+}

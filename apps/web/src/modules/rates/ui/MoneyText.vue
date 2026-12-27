@@ -64,7 +64,7 @@ const shown = computed(() =>
     </Transition>
     <span
       v-if="!shown.text.includes(current)"
-      class="font-mono text-[0.6em] uppercase tracking-[0.08em] text-muted-foreground"
+      class="font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em] text-muted-foreground"
     >
       {{ current }}
     </span>

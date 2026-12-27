@@ -21,7 +21,7 @@ import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import type { ResultsSlot } from '../application/results-view';
 import ResultsBars from './ResultsBars.vue';
 
-defineProps<{
+const { summary } = defineProps<{
   summary: SavingsSummary;
   slots: readonly ResultsSlot[];
   yearDone: boolean;
@@ -32,6 +32,8 @@ defineProps<{
 
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
+/** With one month in it that has the rate moves inside, the year is a change and not what was put aside. */
+const named = computed(() => (summary.withRevaluation > 0 ? 'changed' : 'title'));
 const lockup = (m: Money) => ({
   amount: m.amount.toFixed(),
   code: m.currency.code,
@@ -52,7 +54,7 @@ const lockup = (m: Money) => ({
           class="text-sm font-medium text-muted-foreground"
           data-testid="results-year"
         >
-          {{ t('results.summary.title', { year: summary.year }) }}
+          {{ t(`results.summary.${named}`, { year: summary.year }) }}
         </h3>
         <p data-testid="results-so-far">
           <AmountLockup
@@ -102,12 +104,14 @@ const lockup = (m: Money) => ({
             class="text-xs text-muted-foreground"
             data-testid="results-forecast-hint"
           >
-            {{ t('results.summary.forecastHint') }}
+            {{
+              t(named === 'title' ? 'results.summary.forecastHint' : 'results.summary.changeHint')
+            }}
           </dd>
         </div>
       </dl>
 
-      <ResultsBars :slots="slots" :year="summary.year" />
+      <ResultsBars :slots="slots" :title="t(`results.bars.${named}`, { year: summary.year })" />
     </section>
 
     <div

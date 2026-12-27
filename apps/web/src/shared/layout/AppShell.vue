@@ -19,7 +19,9 @@
  * claims them with `usePageTitle` / `usePageAction` and gives them back on the
  * way out.
  */
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import AppHeader from '@/shared/layout/AppHeader.vue';
 import BottomNav from '@/shared/layout/BottomNav.vue';
 import { providePageBar } from '@/shared/layout/page-bar';
@@ -27,12 +29,20 @@ import { providePageBar } from '@/shared/layout/page-bar';
 const emit = defineEmits<{ quick: [] }>();
 
 const { t } = useI18n();
+const route = useRoute();
+
+/*
+ * How wide the screen's column is. A form or a list reads best at 48rem; a
+ * screen that carries a scene (`meta.wide`) takes the header's full width. The
+ * header itself never changes, so its links stay put from screen to screen.
+ */
+const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
 
 const bar = providePageBar();
 </script>
 
 <template>
-  <div class="min-h-dvh bg-background text-foreground">
+  <div class="min-h-dvh bg-background text-foreground" :style="{ '--page': page }">
     <a
       href="#main"
       class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-30 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:outline-2 focus:outline-ring"
@@ -54,14 +64,16 @@ const bar = providePageBar();
     <main
       id="main"
       tabindex="-1"
-      class="mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:px-6 md:pb-12"
+      class="mx-auto w-full max-w-(--page) px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:px-6 md:pb-12"
     >
       <slot name="notice" />
       <slot />
     </main>
 
     <!-- The phone reaches the quick actions through the pill's "+"; this is the wide window's. -->
-    <div class="fixed right-[max(1rem,calc(50%-24rem))] bottom-8 z-20 hidden md:block">
+    <div
+      class="fixed right-[max(1rem,calc(50%-var(--page)/2+1.5rem))] bottom-8 z-20 hidden md:block"
+    >
       <slot name="fab" />
     </div>
 

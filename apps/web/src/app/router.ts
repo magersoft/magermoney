@@ -18,7 +18,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/',
     name: 'home',
     component: () => import('@/modules/dashboard').then((m) => m.DashboardPage),
-    meta: { title: 'dashboard.title' },
+    meta: { title: 'dashboard.title', wide: true },
   },
   {
     path: '/accounts',
@@ -36,7 +36,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/accounts/:id',
     name: 'account',
     component: () => import('@/modules/accounts').then((m) => m.AccountDetailPage),
-    meta: { title: 'accounts.detailTitle' },
+    meta: { title: 'accounts.detailTitle', wide: true },
   },
   {
     path: '/accounts/:id/edit',
@@ -114,7 +114,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/results/:month',
     name: 'month-result',
     component: () => import('@/modules/savings').then((m) => m.MonthResultPage),
-    meta: { title: 'results.screenTitle' },
+    meta: { title: 'results.screenTitle', wide: true },
   },
   {
     path: '/goals/new',
@@ -189,6 +189,12 @@ export const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
+  /*
+   * A screen opens at its top and one gone back to opens where it was left. A
+   * change of the query alone is the same screen: a tab, a filter or a step
+   * decides for itself.
+   */
+  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
 });
 
 /** The path a full page load was already spent on, kept across that load. */
@@ -228,12 +234,23 @@ function releaseReload(): void {
  * second failure is allowed to surface, so `RouteError` renders and the person
  * gets a sentence and a button instead of a reload loop.
  *
+ * A page being left is not that case: Safari cancels the imports still on their
+ * way and reports each as a file that failed, and a full page load from here
+ * would take the person back from the address they have just opened.
+ *
  * Exported so a test can install it on a router of its own: there is no public
  * way to make the app's router fail on demand.
  */
 export function installChunkReload(target: Router): void {
+  let leaving = false;
+  window.addEventListener('beforeunload', () => {
+    leaving = true;
+    // Still running a second later means the page stayed, a download for one.
+    setTimeout(() => (leaving = false), 1_000);
+  });
   target.onError((error, to) => {
-    if (isChunkLoadError(error) && claimReload(to.fullPath)) pageReloader.assign(to.fullPath);
+    if (leaving || !isChunkLoadError(error)) return;
+    if (claimReload(to.fullPath)) pageReloader.assign(to.fullPath);
   });
   // Arriving anywhere means the chunks are being served again.
   target.afterEach(releaseReload);

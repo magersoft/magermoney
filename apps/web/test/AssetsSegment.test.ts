@@ -57,10 +57,10 @@ describe('AssetsSegment', () => {
     await flushPromises();
 
     expect(wrapper.get(`[data-testid="asset-row-${ID_B}"]`).text()).toContain(
-      'не входит в капитал',
+      'не входит во «Всего денег»',
     );
     expect(wrapper.get('[data-testid="assets-total"]').text()).toContain('0');
-    expect(wrapper.text()).toContain('Только активы, входящие в капитал');
+    expect(wrapper.text()).toContain('Только то, что входит во «Всего денег»');
     wrapper.unmount();
   });
 

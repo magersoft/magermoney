@@ -3,9 +3,11 @@
  * Home. A read model and nothing else (CONTEXT.md, Dashboard): every number is
  * derived on the client from what the other modules hold (ADR 0003).
  *
- * The order is the reference's (slide 10) and it is the order the questions are
- * asked in: who am I and in what currency, how much in total, where it is, what
- * this month did, what is left of it, what is coming.
+ * It opens with the capital and the one picture of it (docs/design/direction.md,
+ * «Рельеф»): how much, is it more than at the last close, why, and how the
+ * years went. Then the order the questions are asked in: what can be spent
+ * before payday, where the money is, what the month did, what it will leave
+ * and what is coming.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -16,15 +18,17 @@ import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
 import AccountsStripBlock from './AccountsStripBlock.vue';
+import CapitalHistoryBlock from './CapitalHistoryBlock.vue';
+import CapitalTotalBlock from './CapitalTotalBlock.vue';
 import CloseReminderBlock from './CloseReminderBlock.vue';
 import HomeHeader from './HomeHeader.vue';
-import MonthPlanDonut from './MonthPlanDonut.vue';
+import MonthPlanBlock from './MonthPlanBlock.vue';
 import MonthStatsBlock from './MonthStatsBlock.vue';
-import TotalBalanceBlock from './TotalBalanceBlock.vue';
+import PaydayBlock from './PaydayBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, state, rateDate, reminder, retry, retrying } = useDashboard();
+const { model, state, rateDate, reminder, history, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
@@ -45,7 +49,7 @@ async function refreshHome() {
 <template>
   <!-- The whole screen is one answer, so the whole screen is what is pulled. -->
   <PullToRefresh :refreshing="refreshing" :busy-label="t('a11y.refreshing')" @refresh="refreshHome">
-    <section class="flex flex-col gap-8 pb-8">
+    <section class="flex flex-col gap-5 pb-2 md:gap-8 md:pb-8">
       <h1 class="sr-only">
         {{ t('dashboard.title') }}
       </h1>
@@ -82,47 +86,53 @@ async function refreshHome() {
       </div>
 
       <div v-else-if="!model" class="flex flex-col gap-4" data-testid="dash-loading">
-        <Skeleton class="h-11 w-56" />
-        <Skeleton class="h-5 w-40" />
-        <Skeleton class="h-28 w-full" />
+        <Skeleton class="h-6 w-32" />
+        <Skeleton class="h-14 w-72 max-w-full lg:h-24" />
+        <Skeleton class="h-52 w-full lg:h-80" />
         <Skeleton class="h-28 w-full" />
       </div>
 
-      <!-- The blocks arrive in reading order once the numbers exist: one
-         orchestrated entry, the same preset the account groups use. -->
+      <!--
+        The capital and its picture are there with the first frame: they are what
+        the screen was opened for. The blocks under them arrive in reading order.
+      -->
       <template v-else>
-        <Motion v-bind="listStagger(0)">
-          <TotalBalanceBlock
-            :capital="model.capital"
-            :assets="model.assets"
-            :rate-date="rateDate"
-            :days="model.payday.days"
-            :per-day="model.payday.perDay"
-          />
-        </Motion>
+        <!-- One element whether the months have arrived or not, so the total never moves for them. -->
+        <CapitalHistoryBlock :history="history ?? []">
+          <template #lead>
+            <CapitalTotalBlock
+              :capital="model.capital"
+              :assets="model.assets"
+              :owed="model.owed"
+              :rate-date="rateDate"
+              :on-accounts="history?.at(-1)?.total ?? null"
+            />
+          </template>
+          <template #foot>
+            <PaydayBlock
+              v-if="model.capital.availableUntilPayday || model.payday.days === null"
+              :available="model.capital.availableUntilPayday"
+              :days="model.payday.days"
+              :per-day="model.payday.perDay"
+            />
+          </template>
+        </CapitalHistoryBlock>
         <Motion v-bind="listStagger(1)">
           <AccountsStripBlock :capital="model.capital" :base-code="current" />
         </Motion>
-        <!--
-        The reference sets Statistics and Budget side by side (slide 10). On a
-        phone they stack, because a ring beside two tiles at 375px is three
-        things fighting for the same column.
-      -->
-        <!-- Above the month's tiles: the month it is about is the one they compare against. -->
-        <Motion v-if="reminder" v-bind="listStagger(2)">
-          <CloseReminderBlock :reminder="reminder" />
-        </Motion>
         <Motion v-bind="listStagger(2)">
-          <div class="grid gap-8 md:grid-cols-2 md:items-start md:gap-6">
-            <MonthStatsBlock
-              :stats="model.stats"
-              :unconvertible="model.incomeUnconvertible.map((r) => r.name)"
-            />
-            <MonthPlanDonut :plan="model.plan" :empty="planEmpty" />
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-5 md:gap-8 lg:grid-cols-2 lg:items-start">
+            <div class="flex min-w-0 flex-col gap-5 md:gap-8">
+              <!-- Above the month's tiles: the month it is about is the one they compare against. -->
+              <CloseReminderBlock v-if="reminder" :reminder="reminder" />
+              <MonthStatsBlock
+                :stats="model.stats"
+                :unconvertible="model.incomeUnconvertible.map((r) => r.name)"
+              />
+              <MonthPlanBlock :plan="model.plan" :empty="planEmpty" />
+            </div>
+            <UpcomingBlock :days="model.upcoming" :undated="model.undatedExpenses" />
           </div>
-        </Motion>
-        <Motion v-bind="listStagger(3)">
-          <UpcomingBlock :days="model.upcoming" :undated="model.undatedExpenses" />
         </Motion>
       </template>
     </section>

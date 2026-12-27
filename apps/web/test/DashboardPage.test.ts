@@ -60,6 +60,8 @@ const currencies = [
 const rates = [{ base: 'EUR', quote: 'USD', value: '1.2', date: '2026-09-17', source: 'api' }];
 /* What `/rates/history` answers; a test sets EUR moving inside the month. */
 let historyRows: unknown[] = rates;
+/* What `/rates` answers; a test gives one currency an older day. */
+let rateRows: unknown[] = rates;
 let profileAnswer = async () => json(profile);
 const account = {
   id: ACCOUNT,
@@ -167,6 +169,19 @@ const undatedExpenseDto = {
   billingDay: null,
   isEssential: false,
 };
+const bitcoin = {
+  id: '14141414-1414-4414-8414-141414141414',
+  name: 'Wallet',
+  icon: null,
+  color: null,
+  currency: 'BTC',
+  countsInTotal: true,
+  acquiredOn: null,
+  purchasePrice: null,
+  archivedAt: null,
+  value: '0.1',
+  valuedOn: '2026-09-01',
+};
 /** ru-RU groups with a non-breaking space; the assertions care about the digits, not the codepoint. */
 const norm = (text: string) => text.replace(/\s/g, ' ');
 const json = (body: unknown) =>
@@ -212,6 +227,7 @@ function mountPage(
     expenses: unknown[];
     accounts?: unknown[];
     snapshots?: unknown[];
+    assets?: unknown[];
   },
   failsOn?: string,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -228,11 +244,12 @@ function mountPage(
     if (path === '/me') return profileAnswer();
     if (path === '/me/currencies') return json(connected);
     if (path.startsWith('/rates/history')) return json(historyRows);
-    if (path.startsWith('/rates')) return json(rates);
+    if (path.startsWith('/rates')) return json(rateRows);
     if (path === '/accounts') return json(data.accounts ?? [account]);
     if (path.startsWith('/income-sources')) return json(data.sources);
     if (path.startsWith('/inflows')) return json(data.inflows);
     if (path === '/expenses') return json(data.expenses);
+    if (path === '/assets') return json(data.assets ?? []);
     if (path === '/snapshots') return json(data.snapshots ?? []);
     return json([]); // budgets, expense-categories
   });
@@ -284,6 +301,7 @@ describe('DashboardPage', () => {
     inFlight = () => false;
     connected = currencies;
     historyRows = rates;
+    rateRows = rates;
     profileAnswer = async () => json(profile);
   });
 
@@ -337,6 +355,17 @@ describe('DashboardPage', () => {
     expect(norm(w.get('[data-testid="dash-available"]').text())).toContain('800,00');
     expect(w.get('[data-testid="dash-days"]').text()).toContain('8 дней');
     expect(norm(w.get('[data-testid="dash-per-day"]').text())).toContain('100,00');
+  });
+
+  it('says nothing of a sum for each day where no account is for spending', async () => {
+    const w = mountPage({
+      sources: [sourceDto],
+      inflows: [],
+      expenses: [],
+      accounts: [{ ...account, isSpending: false }],
+    });
+    await flushPromises();
+    expect(w.find('[data-testid="dash-available"]').exists()).toBe(false);
   });
 
   it('lays the accounts out as cards that end with the way to add one', async () => {
@@ -496,9 +525,10 @@ describe('DashboardPage', () => {
     await flushPromises();
     const income = w.get('[data-testid="dash-stat-income"]');
     expect(norm(income.text())).toContain('1 500,00');
-    // 1500 against last month's 1000: half as much again, and income growing is good news.
-    expect(income.get('[data-slot="stat-tile-delta"]').attributes('data-tone')).toBe('good');
-    expect(income.get('[data-slot="stat-tile-delta"]').text()).toContain('50');
+    expect(income.get('[data-slot="stat-tile-label"]').text()).toBe('Поступило в сентябре');
+    // Beside it last month's figure, as an amount: half a month is not "down by half".
+    expect(norm(income.get('[data-slot="stat-tile-note"]').text())).toBe('$ 1 000,00 в августе');
+    expect(income.find('[data-slot="stat-tile-delta"]').exists()).toBe(false);
     expect(norm(w.get('[data-testid="dash-stat-outgo"]').text())).toContain('1 200,00');
     expect(w.find('[data-testid="dash-stat-saved"]').exists()).toBe(false);
   });
@@ -531,15 +561,16 @@ describe('DashboardPage', () => {
       });
       await flushPromises();
       const tile = w.get('[data-testid="dash-stat-saved"]');
-      expect(tile.get('[data-slot="stat-tile-label"]').text()).toBe('Отложено в августе');
+      expect(tile.get('[data-slot="stat-tile-label"]').text()).toBe('Изменение за август');
       expect(norm(tile.text())).toContain('500,00');
-      // 500 after July's 1000: half as much, and putting aside less is not good news.
-      expect(tile.get('[data-slot="stat-tile-delta"]').attributes('data-tone')).toBe('bad');
+      // 500 after July's 1000 is less, and it is still money put aside: nothing here is red.
+      expect(norm(tile.get('[data-slot="stat-tile-note"]').text())).toBe('+$ 1 000,00 в июле');
+      expect(tile.find('.text-negative').exists()).toBe(false);
+      expect(tile.find('.text-positive').exists()).toBe(true);
       expect(tile.attributes('href')).toBe('/goals?tab=results');
       expect(w.find('[data-testid="dash-stat-outgo"]').exists()).toBe(false);
-      // The plan's outgo is still on the ring above the tiles.
-      const donut = w.get('[data-testid="dash-plan-donut"]');
-      expect(norm(donut.get('[data-slot="donut-caption"]').text())).toContain('1 200');
+      // The plan's outgo is still under the plan's own rule.
+      expect(norm(w.get('[data-testid="dash-plan-caption"]').text())).toContain('1 200');
     });
 
     it('says when the month it shows leaves accounts out for want of a frozen rate', async () => {
@@ -567,10 +598,10 @@ describe('DashboardPage', () => {
       });
       await flushPromises();
       expect(w.get('[data-testid="dash-stat-saved-unpriced"]').text()).toBe(
-        'В «Отложено» не вошли счета без курса',
+        'В «Отложено в августе» не вошли счета без курса',
       );
       expect(
-        w.get('[data-testid="dash-stat-saved"]').find('[data-slot="stat-tile-delta"]').exists(),
+        w.get('[data-testid="dash-stat-saved"]').find('[data-slot="stat-tile-note"]').exists(),
       ).toBe(false);
     });
 
@@ -640,14 +671,321 @@ describe('DashboardPage', () => {
     expect(w.get('[data-testid="dash-stats-unconvertible"]').text()).toContain('Freelance');
   });
 
-  it('draws the month plan as a ring with what is left in its gap', async () => {
+  describe('since the last close', () => {
+    /** August, closed on 3 September with 600 USD and 100 EUR at 1.1: 710. Now 800 and 90 at 1.2: 908. */
+    const euro = {
+      ...account,
+      id: '32323232-3232-4232-8232-323232323232',
+      name: 'Euro',
+      currency: 'EUR',
+      balance: '90',
+    };
+    const august = (usd: string) => ({
+      ...octoberClosed,
+      month: '2026-08',
+      takenOn: '2026-09-03',
+      balances: [
+        { accountId: ACCOUNT, amount: usd, currency: 'USD' },
+        { accountId: euro.id, amount: '100', currency: 'EUR' },
+      ],
+      rates: [{ base: 'EUR', valueInUsd: '1.1' }],
+    });
+    const open = async (usd: string, assets?: unknown[]) => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        accounts: [account, euro],
+        snapshots: [august(usd)],
+        ...(assets ? { assets } : {}),
+      });
+      await flushPromises();
+      return w;
+    };
+
+    const text = (w: Awaited<ReturnType<typeof open>>, id: string) =>
+      norm(w.get(`[data-testid="${id}"]`).text());
+    const slider = (w: Awaited<ReturnType<typeof open>>) =>
+      w.get<HTMLInputElement>('input.relief-slider');
+
+    it('says how much more there is on the accounts, and since when', async () => {
+      const w = await open('600');
+      expect(text(w, 'dash-since')).toMatch(/^Стало больше на 198,00 \$.* с 3 сентября$/);
+      expect(w.get('[data-testid="dash-since"]').attributes('data-direction')).toBe('more');
+    });
+
+    it('splits it into what was put aside and what the rates did, on one scale', async () => {
+      const w = await open('600');
+      /* 800 − 600 and −10 EUR at 1.2 put aside; 100 EUR repriced from 1.1 to 1.2. */
+      expect(text(w, 'reason-saved')).toContain('Отложено');
+      expect(text(w, 'reason-saved')).toContain('+$188,00');
+      expect(text(w, 'reason-rates')).toContain('Изменение курсов');
+      expect(text(w, 'reason-rates')).toContain('+$10,00');
+      const length = (id: string) =>
+        Number(
+          /scaleX\((.+)\)/.exec(
+            w.get<HTMLElement>(`[data-testid="${id}"] [data-slot="reason-bar"]`).element.style
+              .transform,
+          )![1],
+        );
+      expect(length('reason-saved') / length('reason-rates')).toBeCloseTo(18.8);
+    });
+
+    it('says less in words when there is less, not by colour alone', async () => {
+      const w = await open('1000');
+      expect(text(w, 'dash-since')).toContain('Стало меньше на 202,00 $');
+      expect(text(w, 'reason-saved')).toContain(ru.dashboard.capital.taken);
+    });
+
+    it('says the sum on the accounts once: the headline has it now, a past month says its own', async () => {
+      const w = await open('600');
+      expect(w.find('[data-testid="history-total"]').exists()).toBe(false);
+
+      await slider(w).setValue('0');
+      expect(text(w, 'history-month')).toBe('На счетах, август 2026');
+      expect(text(w, 'history-total')).toContain('$710,00');
+
+      await w.get('[data-testid="history-now"]').trigger('click');
+      expect(w.find('[data-testid="history-total"]').exists()).toBe(false);
+    });
+
+    it('keeps the length of the scale whichever month is read', async () => {
+      const w = await open('600');
+      const ends = () =>
+        norm(w.get('[data-slot="reason-bars"]').text()).match(/[+−]\$ [\d ]+$/)![0];
+      const now = ends();
+      await slider(w).setValue('0');
+      await slider(w).setValue('1');
+      expect(ends()).toBe(now);
+    });
+
+    it('gives a month past the common scale one of its own, and never tears a bar off', async () => {
+      const month = (at: string, takenOn: string, usd: string) => ({
+        ...august(usd),
+        id: `c00000${at.slice(5)}-0000-4000-8000-000000000000`,
+        month: at,
+        takenOn,
+      });
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        accounts: [account, euro],
+        snapshots: [
+          month('2026-04', '2026-05-03', '60000'),
+          month('2026-05', '2026-06-03', '600'),
+          month('2026-06', '2026-07-03', '700'),
+          month('2026-07', '2026-08-03', '600'),
+          month('2026-08', '2026-09-03', '700'),
+        ],
+      });
+      await flushPromises();
+      const reach = () =>
+        Math.max(
+          ...w
+            .findAll<HTMLElement>('[data-slot="reason-bar"]')
+            .map((b) => Math.abs(Number(/scaleX\((.+)\)/.exec(b.element.style.transform)![1]))),
+        );
+      const ends = () => norm(w.get('[data-slot="reason-bars"]').text());
+      expect(ends()).toContain('+$ 100');
+
+      await slider(w).setValue('1');
+      expect(text(w, 'reason-saved')).toContain('−$59 400,00');
+      expect(ends()).toContain('−$ 60 000');
+      expect(reach()).toBeGreaterThan(0.45);
+      expect(reach()).toBeLessThanOrEqual(0.5);
+    });
+
+    it('steps a month at a time by two buttons, and stops at both ends', async () => {
+      const w = await open('600');
+      const button = (name: string) => w.get(`button[aria-label="${name}"]`);
+      expect(button('Следующий месяц').attributes('aria-disabled')).toBe('true');
+
+      await button('Предыдущий месяц').trigger('click');
+      expect(text(w, 'history-month')).toBe('На счетах, август 2026');
+      expect(button('Предыдущий месяц').attributes('aria-disabled')).toBe('true');
+      await flushPromises();
+      expect(text(w, 'month-steps-said')).toContain('Август 2026');
+
+      await button('Следующий месяц').trigger('click');
+      expect(text(w, 'history-month')).toBe('На счетах');
+    });
+
+    it('tells the slider the change as well, and hands it the focus on the way back to now', async () => {
+      const w = await open('600');
+      expect(norm(slider(w).attributes('aria-valuetext')!)).toBe(
+        'Сейчас: 908,00 $. Стало больше на 198,00 $ с 3 сентября',
+      );
+      await slider(w).setValue('0');
+      expect(slider(w).attributes('aria-valuetext')).toContain('Первый записанный месяц');
+
+      const focused = vi.spyOn(slider(w).element, 'focus');
+      await w.get('[data-testid="history-now"]').trigger('click');
+      expect(focused).toHaveBeenCalled();
+      expect(text(w, 'history-month')).toBe('На счетах');
+    });
+
+    it('sets every amount on the scale the way the amounts beside it are set', async () => {
+      const w = await open('600');
+      expect(norm(w.get('[data-slot="reason-bars"]').text())).toContain('−$ 200');
+    });
+
+    it('says there is no record of a month that was skipped, and invents nothing for it', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        accounts: [account, euro],
+        snapshots: [{ ...august('600'), month: '2026-07' }],
+      });
+      await flushPromises();
+      /* July closed, August skipped, September is now. */
+      await slider(w).setValue('1');
+
+      expect(text(w, 'dash-since')).toBe('За этот месяц записи нет');
+      expect(slider(w).attributes('aria-valuetext')).toContain('записи нет');
+      expect(w.find('[data-slot="reason-bars"]').exists()).toBe(false);
+      expect(w.find('[data-testid="history-total"]').exists()).toBe(false);
+    });
+
+    it('says a change that cannot be split in words and draws no bar for it', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        snapshots: [{ ...septemberLegacy, month: '2026-08', takenOn: null }],
+      });
+      await flushPromises();
+      expect(w.find('[data-slot="reason-bars"]').exists()).toBe(false);
+      expect(text(w, 'dash-since')).toMatch(/^Стало меньше на 9 200,00 \$.* с конца августа$/);
+      expect(text(w, 'history-unsplit-why')).toBe(
+        'Вместе с изменением курсов: отдельно они не записаны.',
+      );
+      expect(text(w, 'dash-history')).not.toContain('Отложено');
+      expect(text(w, 'history-whole')).toBe('Всего на счетах, без разбивки');
+    });
+
+    it('has nothing to compare with before the first close, and says so', async () => {
+      const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
+      await flushPromises();
+      expect(text(w, 'dash-since')).toBe('Первый записанный месяц');
+      expect(w.find('[data-slot="reason-bars"]').exists()).toBe(false);
+    });
+
+    it('does not call now the first month where the one before cannot be shown in this currency', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        snapshots: [
+          { ...septemberLegacy, month: '2026-08', totals: [{ currency: 'EUR', amount: '900' }] },
+        ],
+      });
+      await flushPromises();
+      expect(text(w, 'dash-since')).toBe('Сравнить не с чем: август 2026 в USD не пересчитать');
+    });
+
+    it('names a debt as one, not as nought per cent of the money', async () => {
+      const w = mountPage({
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+        accounts: [account, { ...euro, balance: '-90' }],
+      });
+      await flushPromises();
+      expect(text(w, 'history-currencies')).toContain('EUR долг');
+      expect(text(w, 'history-currencies')).not.toMatch(/\b0 %/);
+    });
+
+    it('names every currency with its amount once opened, and takes one out of the pile', async () => {
+      const w = await open('600');
+      await w.get('[data-testid="history-currencies"]').trigger('click');
+      /* 800 USD beside 90 EUR at 1.2: 800 of 908 and 108 of 908. */
+      expect(text(w, 'history-part-USD')).toMatch(/USD.*\$800,00.*88 %/);
+      expect(text(w, 'history-part-EUR')).toMatch(/EUR.*\$108,00.*12 %/);
+
+      const usd = w.get('[data-testid="history-part-EUR"]');
+      await usd.trigger('click');
+      expect(usd.attributes('aria-pressed')).toBe('true');
+      await usd.trigger('click');
+      expect(usd.attributes('aria-pressed')).toBe('false');
+    });
+
+    it('keeps the picture itself out of the reading', async () => {
+      const w = await open('600');
+      const picture = w.get('[data-slot="relief-stage"] > [aria-hidden="true"]');
+      expect(picture.find('button, a, input, [tabindex]').exists()).toBe(false);
+    });
+
+    it('draws nothing when there is nothing to draw', async () => {
+      const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
+      await flushPromises();
+      expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+      expect(w.find('[data-slot="relief-stage"]').exists()).toBe(false);
+    });
+  });
+
+  it('is quiet about fresh rates and loud about old ones, and leads to them either way', async () => {
+    const open = async (day: string) => {
+      vi.setSystemTime(new Date(`${day}T10:00:00Z`));
+      const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
+      await flushPromises();
+      return w.get('[data-testid="dash-rate-note"]');
+    };
+    const fresh = await open('2026-09-18');
+    expect(fresh.attributes('data-stale')).toBeUndefined();
+    expect(fresh.text()).toContain('По курсу на 17 сентября');
+    expect(fresh.attributes('href')).toBe('/settings/rates');
+
+    const old = await open('2026-09-19');
+    expect(old.attributes('data-stale')).toBe('true');
+    expect(old.text()).toContain('Курс устарел: он от 17 сентября');
+  });
+
+  it('counts the rate of an asset among the days the total rests on', async () => {
+    vi.setSystemTime(new Date('2026-09-18T10:00:00Z'));
+    connected = [
+      ...currencies,
+      { ...currencies[0], code: 'BTC', kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+    ];
+    rateRows = [
+      ...rates,
+      { base: 'BTC', quote: 'USD', value: '60000', date: '2026-09-12', source: 'api' },
+    ];
+    const w = mountPage({
+      sources: [sourceDto],
+      inflows: [],
+      expenses: [],
+      assets: [bitcoin],
+    });
+    await flushPromises();
+    const note = w.get('[data-testid="dash-rate-note"]');
+    expect(note.text()).toContain('12 сентября');
+    expect(note.attributes('data-stale')).toBe('true');
+
+    /* One that is not in the total does not make its rates look old. */
+    const without = mountPage({
+      sources: [sourceDto],
+      inflows: [],
+      expenses: [],
+      assets: [{ ...bitcoin, countsInTotal: false }],
+    });
+    await flushPromises();
+    expect(without.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
+  });
+
+  it('leads the month plan with what is left, and says both figures under the rule', async () => {
     const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [expenseDto] });
     await flushPromises();
-    const donut = w.get('[data-testid="dash-plan-donut"]');
+    const plan = w.get('[data-testid="dash-plan-rule"]');
     // 3000 net income, 1200 planned: 1800 left, and the caption says both figures.
-    expect(norm(donut.get('[data-slot="donut-centre"]').text())).toContain('1 800,00');
-    expect(norm(donut.get('[data-slot="donut-caption"]').text())).toContain('1 200');
-    expect(donut.attributes('data-over')).toBe('false');
+    expect(norm(plan.text())).toContain('1 800,00');
+    expect(norm(w.get('[data-testid="dash-plan-caption"]').text())).toContain('1 200');
+    expect(plan.attributes('data-over')).toBe('false');
+    // The bar is that same number: 1800 of 3000.
+    const bar = plan.get('[role="progressbar"]');
+    expect(bar.attributes('aria-label')).toBe('остаётся после трат');
+    expect(bar.attributes('aria-valuenow')).toBe('60');
   });
 
   it('says so in words when the month plans to spend more than it brings', async () => {
@@ -665,9 +1003,9 @@ describe('DashboardPage', () => {
       ],
     });
     await flushPromises();
-    const donut = w.get('[data-testid="dash-plan-donut"]');
-    expect(donut.attributes('data-over')).toBe('true');
-    expect(donut.get('[data-slot="donut-over"]').text()).toContain('больше дохода');
+    const plan = w.get('[data-testid="dash-plan-rule"]');
+    expect(plan.attributes('data-over')).toBe('true');
+    expect(plan.text()).toContain('больше дохода');
   });
 
   it('groups what is coming by day and counts the charges it cannot place', async () => {
@@ -682,12 +1020,27 @@ describe('DashboardPage', () => {
     expect(w.get('[data-testid="dash-upcoming-undated"]').text()).toContain('ещё 1');
   });
 
+  it('keeps the list of what is next to four events until it is asked for more', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      ...expenseDto,
+      id: `44444444-4444-4444-8444-4444444444${String(10 + i)}`,
+      name: `Bill ${i}`,
+    }));
+    const w = mountPage({ sources: [sourceDto], inflows: [], expenses: many });
+    await flushPromises();
+    const events = () => w.findAll('[data-testid^="dash-upcoming-day-"] li').length;
+    const few = events();
+    expect(few).toBeLessThanOrEqual(6);
+    await w.get('[data-testid="dash-upcoming-more"]').trigger('click');
+    expect(events()).toBeGreaterThan(few);
+  });
+
   it('says the numbers are missing instead of showing wrong ones when a list fails', async () => {
     const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] }, '/expenses');
     await flushPromises();
     expect(w.find('[data-testid="dash-error"]').exists()).toBe(true);
     // Everything here is derived from every list at once: one missing list makes the total a lie.
-    expect(w.find('[data-testid="dash-plan-donut"]').exists()).toBe(false);
+    expect(w.find('[data-testid="dash-plan-rule"]').exists()).toBe(false);
     // A failure a signed-in person can do something about: the screen offers the retry.
     expect(w.get('[data-testid="route-reload"]').text()).toBe(ru.dashboard.error.retry);
   });

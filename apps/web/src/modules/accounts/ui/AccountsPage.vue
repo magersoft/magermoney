@@ -190,7 +190,7 @@ async function refreshAccounts() {
       </h1>
 
       <header v-if="state === 'ready' || state === 'loading'" class="flex flex-col gap-1 pt-1">
-        <div class="flex items-start justify-between gap-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <h2 class="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
             {{ t('accounts.total') }}
           </h2>

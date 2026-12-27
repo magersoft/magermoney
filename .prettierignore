@@ -3,3 +3,7 @@ coverage
 bun.lock
 packages/ui/src/icons/subset.json
 supabase/.temp
+# Vendored skills keep the bytes their lock file hashes.
+.agents/skills
+.claude/skills
+skills-lock.json
