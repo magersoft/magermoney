@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick, shallowRef } from 'vue';
 import type { ReliefBody } from '@/shared/relief';
 
 const tint = () => ({ l: 0.5, c: 0.1, h: 200 });
@@ -65,11 +66,20 @@ class FakeEngine {
 
 let seen: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
 let reduced = false;
+/** What the person chose; the stage asks for it itself, no screen has to pass it on. */
+let hidden = shallowRef(false);
 
 /** A fresh module graph each time: the engine and the first look are remembered by the app. */
 async function stage(props: Record<string, unknown> = {}) {
   vi.resetModules();
   vi.doMock('@/shared/relief/engine', () => ({ ReliefEngine: FakeEngine }));
+  const { bindAmountPrivacy } = await import('@magermoney/ui');
+  bindAmountPrivacy({
+    hidden: () => hidden.value,
+    label: () => '',
+    reveal: () => '',
+    ask: () => {},
+  });
   const { ReliefStage } = await import('@/shared/relief');
   const wrapper = mount(ReliefStage, {
     props: { ...PROPS, ...props },
@@ -93,6 +103,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   seen = [];
   reduced = false;
+  hidden = shallowRef(false);
   FakeEngine.made = [];
   FakeEngine.refuse = false;
   vi.stubGlobal(
@@ -142,6 +153,19 @@ const nearFaces = (w: Stage) =>
   );
 const engine = () => FakeEngine.made[0]!;
 
+it('stays awake when it left the screen and came back within one frame', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const { wrapper } = await stage();
+  await comeOnScreen();
+  expect(state(wrapper)).toBe('scene');
+
+  for (const tell of seen) tell([{ isIntersecting: false }, { isIntersecting: true }]);
+  await flushPromises();
+  expect(engine().awake).toBe(true);
+  await comeOnScreen(false);
+  expect(engine().awake).toBe(false);
+});
+
 describe('the stage without WebGL', () => {
   beforeEach(() => vi.stubGlobal('WebGL2RenderingContext', undefined));
 
@@ -180,7 +204,8 @@ describe('the stage without WebGL', () => {
   });
 
   it('shows months all alike while amounts are hidden, with no scale, no years and nothing to ask', async () => {
-    const { wrapper } = await stage({ masked: true, reading: 0 });
+    hidden.value = true;
+    const { wrapper } = await stage({ reading: 0 });
 
     expect(nearFaces(wrapper)).toHaveLength(1);
     expect(wrapper.text()).toBe('');
@@ -382,7 +407,8 @@ describe('the stage with WebGL', () => {
     };
 
     it('gives the engine a body with nothing to read off it', async () => {
-      await stage({ masked: true, reading: 0 });
+      hidden.value = true;
+      await stage({ reading: 0 });
       await comeOnScreen();
 
       alike(engine().frame!);
@@ -396,7 +422,8 @@ describe('the stage with WebGL', () => {
       const drawn = engine().drawn;
 
       /* Not awaited: this is what the engine has before anything is flushed. */
-      const flushed = wrapper.setProps({ masked: true });
+      hidden.value = true;
+      const flushed = nextTick();
       await Promise.resolve();
       expect(engine().moves.slice(0, 2)).toEqual(['clear', 'rest']);
       expect(engine().drawn).toBe(drawn + 1);
@@ -409,7 +436,8 @@ describe('the stage with WebGL', () => {
     it('stays hidden through a lost context and a return from the background', async () => {
       const { wrapper } = await stage();
       await comeOnScreen();
-      await wrapper.setProps({ masked: true });
+      hidden.value = true;
+      await flushPromises();
 
       engine().onLost!();
       await flushPromises();

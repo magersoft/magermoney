@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
+import { client } from './support/demo-user';
 
 /**
  * Hidden amounts in the built PWA (phase 6, spec §3), in Chromium and WebKit:
@@ -10,7 +11,7 @@ import { expect, test } from './fixtures/local';
 /** The opening balance of the fixture's account, as either half of the figure prints it. */
 const AMOUNT = '734';
 
-/** Notes the amount whenever it is readable, even for one frame, from the first byte on. */
+/** Notes any amount whenever it is readable, even for one frame, from the first byte on. */
 const watch = (page: Page) =>
   page.addInitScript((amount) => {
     const seen = window as unknown as { amountSeen: boolean };
@@ -24,7 +25,8 @@ const watch = (page: Page) =>
         text.push(...spoken.map((a) => el.getAttribute(a) ?? ''));
       for (const el of document.querySelectorAll('input, textarea'))
         text.push((el as HTMLInputElement).value);
-      seen.amountSeen = text.some((t) => t.includes(amount));
+      // The known one, however it is printed, and anything a currency sign stands before.
+      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d/.test(t));
     };
     new MutationObserver(look).observe(document, {
       subtree: true,
@@ -54,17 +56,74 @@ const hiddenOnDevice = (page: Page) =>
       }),
   );
 
+/** Two months before now: a total from the sheet, then a close, so there is a change and its reasons. */
+async function closeMonths(userId: string, accountId: string) {
+  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
+  const now = new Date();
+  const first = (back: number) =>
+    new Date(Date.UTC(now.getFullYear(), now.getMonth() - back, 1)).toISOString().slice(0, 10);
+  const months = [2, 1].map((back) => ({ back, id: crypto.randomUUID() }));
+  const insert = async (table: string, rows: Record<string, unknown>[]) => {
+    const { error } = await admin.from(table).insert(rows);
+    if (error) throw new Error(`Could not seed ${table}`);
+  };
+  await insert(
+    'snapshots',
+    months.map(({ back, id }) => ({
+      id,
+      user_id: userId,
+      month: first(back),
+      kind: 'closed',
+      taken_on: first(back - 1),
+      planned_outgo_usd: '120',
+      comment: `Осталось $ ${AMOUNT}`,
+    })),
+  );
+  await insert(
+    'snapshot_balances',
+    months.map(({ back, id }) => ({
+      snapshot_id: id,
+      user_id: userId,
+      account_id: accountId,
+      amount: back === 1 ? '734.29' : '512.4',
+      currency: 'USD',
+    })),
+  );
+  await insert(
+    'snapshot_rates',
+    months.flatMap(({ id }) =>
+      [
+        ['EUR', '1.1'],
+        ['RUB', '0.01'],
+      ].map(([base, value]) => ({ snapshot_id: id, user_id: userId, base, value_in_usd: value })),
+    ),
+  );
+  return first(1).slice(0, 7);
+}
+
 test('a cold start never shows an amount that was hidden before it', async ({ page, person }) => {
   const account = await person.createAccount('Hidden amounts account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const month = await closeMonths(person.id, account.id);
   const row = page.getByRole('link', { name: account.name });
+  const stage = page.locator('[data-slot="relief-stage"]');
+  const screens = [
+    { path: '/accounts', holds: row },
+    { path: '/', holds: page.getByTestId('capital-total'), relief: true },
+    { path: `/accounts/${account.id}`, holds: page.getByTestId('account-card'), relief: true },
+    { path: `/results/${month}`, holds: page.getByTestId('month-change'), relief: true },
+  ];
   await watch(page);
   await page.goto('/sign-in');
   await person.openSession(page);
 
-  // The watcher does see the amount while it is shown, or the rest proves nothing.
-  await page.goto('/accounts');
-  await expect(row).toContainText(AMOUNT);
-  expect(await amountSeen(page)).toBe(true);
+  // The watcher does see the amounts of each screen while they are shown, or the rest proves nothing.
+  for (const { path, holds, relief } of screens) {
+    await page.goto(path);
+    await expect(holds).toContainText(/\d/);
+    if (relief) await expect(stage).not.toHaveAttribute('data-masked');
+    await expect.poll(() => amountSeen(page)).toBe(true);
+  }
 
   await page.goto('/settings');
   const setting = page.getByTestId('settings-hide-amounts');
@@ -73,18 +132,54 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
   await expect(setting).toBeChecked();
   await expect.poll(() => hiddenOnDevice(page)).toBe(true);
 
-  for (const path of ['/accounts', '/']) {
+  for (const { path, holds, relief } of screens) {
     await page.goto(path);
-    if (path === '/accounts') {
-      await expect(row).toContainText('Сумма скрыта');
-      await row.click();
-      await expect(page.getByTestId('account-card')).toContainText('Сумма скрыта');
-    } else {
-      const eye = page.getByTestId('home-hide-amounts');
-      await expect(eye).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByTestId('capital-total')).toContainText('Сумма скрыта');
+    await expect(holds).toContainText('Сумма скрыта');
+    if (relief) {
+      await expect(stage).toHaveAttribute('data-masked', 'true');
+      await expect(stage.locator('input')).toHaveCount(0);
     }
-    expect(await amountSeen(page)).toBe(false);
+    if (path === '/')
+      await expect(page.getByTestId('home-hide-amounts')).toHaveAttribute('aria-pressed', 'true');
+    // Until the scene has taken over from the drawing, or it was not going to.
+    await page.waitForLoadState('networkidle');
+    expect(await amountSeen(page), path).toBe(false);
+  }
+});
+
+test('pressing the eye moves nothing on Home', async ({ page, person }) => {
+  const account = await person.createAccount('Still account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  await closeMonths(person.id, account.id);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    const eye = page.getByTestId('home-hide-amounts');
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-slot="reason-bars"]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForLoadState('networkidle');
+    const box = (await eye.boundingBox())!;
+    expect([box.width, box.height]).toEqual([44, 44]);
+    const places = () =>
+      page
+        .locator('main [data-testid]:not([data-amount] *)')
+        .evaluateAll((all) =>
+          all.map((el) => [
+            (el as HTMLElement).dataset.testid,
+            Math.round(el.getBoundingClientRect().top + scrollY),
+          ]),
+        );
+    const shown = await places();
+    expect(shown.length).toBeGreaterThan(10);
+    await eye.click();
+    await expect(page.getByTestId('capital-total')).toContainText('Сумма скрыта');
+    expect(await places(), String(width)).toEqual(shown);
+    expect(await eye.boundingBox()).toEqual(box);
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
   }
 });
 

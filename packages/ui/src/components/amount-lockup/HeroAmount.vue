@@ -5,6 +5,9 @@
  * size either wastes the short one or cuts the long one, so the size follows
  * the length: `--hero-size` is the ceiling, the container's width is the limit.
  *
+ * The block is as high as the ceiling whatever the size came out, so the screen
+ * under it stays where it is when the amounts are hidden or the currency changes.
+ *
  * It is never counted up and never fades in: the figure is what the screen was
  * opened for, and it is there with the first frame.
  *
@@ -46,8 +49,10 @@ const ems = computed(() =>
     data-slot="hero-amount"
     :class="
       cn(
-        '@container block',
-        props.inline ? 'w-[calc(var(--hero-ems)*var(--hero-size))] max-w-full min-w-0' : 'w-full',
+        '@container',
+        props.inline
+          ? 'block w-[calc(var(--hero-ems)*var(--hero-size))] max-w-full min-w-0'
+          : 'flex min-h-[calc(var(--hero-size,3.5rem)*1.1)] w-full items-center',
         props.class,
       )
     "

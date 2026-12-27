@@ -1,7 +1,7 @@
 import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Currency, Money, MonthResult } from '@magermoney/domain';
-import { currencyFill } from '@magermoney/ui';
+import { amountsHidden, currencyFill } from '@magermoney/ui';
 import { formatMoney, type MoneyLocale } from '@/shared/money/format';
 import {
   REST,
@@ -142,15 +142,18 @@ export function useCapitalRelief(
         limit.value,
         [saved, rates].map((m) => m.amount.toNumber()),
       );
-      const at = (m: Money) => (reach > 0 ? m.amount.toNumber() / reach : 0);
+      /* Which way it went is an amount too: hidden, both reasons read and stand the same. */
+      const hidden = amountsHidden();
+      const at = (m: Money) => (reach > 0 && !hidden ? m.amount.toNumber() / reach : 0);
+      const taken = !hidden && saved.isNegative();
       return {
         reasons: [
           {
             id: 'saved',
-            label: t(saved.isNegative() ? 'dashboard.capital.taken' : 'close.result.saved'),
+            label: t(taken ? 'dashboard.capital.taken' : 'close.result.saved'),
             amount: saved,
             at: at(saved),
-            tint: saved.isNegative() ? TAKEN : GAINED,
+            tint: taken ? TAKEN : GAINED,
           },
           {
             id: 'rates',

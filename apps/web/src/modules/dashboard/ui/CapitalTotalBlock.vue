@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n';
 import {
   AmountLockup,
   HeroAmount,
+  amountsHidden,
   formatAmountLockup,
   lockupLabel,
   type AmountLocale,
@@ -25,6 +26,8 @@ import { ChevronRightIcon, TriangleAlertIcon } from '@lucide/vue';
 import type { CapitalSummary } from '@/modules/accounts';
 import { todayIso } from '@/modules/rates';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
+import { usePrivacy } from '@/shared/privacy';
+import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
 
 /** Rates this many days old no longer pass for today's. */
 const STALE_AFTER = 2;
@@ -41,6 +44,7 @@ const { capital, assets, owed, rateDate, onAccounts } = defineProps<{
 }>();
 
 const { t, locale } = useI18n();
+const { tabOnly } = usePrivacy();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
 
@@ -76,9 +80,15 @@ const debts = computed(() =>
 <template>
   <section data-testid="dash-capital" class="flex min-w-0 flex-col gap-1">
     <!-- The end of this row is kept for the button that hides the amounts: 44 px, whatever the text size. -->
-    <h2 class="-my-2.5 flex min-h-11 items-center pe-[44px] text-base font-medium">
-      {{ t('dashboard.capital.total') }}
-    </h2>
+    <div class="relative -my-2.5">
+      <h2 class="flex min-h-11 items-center pe-[44px] text-base font-medium">
+        {{ t('dashboard.capital.total') }}
+      </h2>
+      <AmountsToggle
+        class="absolute -end-3 top-1/2 -translate-y-1/2"
+        data-testid="home-hide-amounts"
+      />
+    </div>
     <HeroAmount
       data-testid="capital-total"
       class="[--hero-size:3.5rem] lg:[--hero-size:4.25rem]"
@@ -87,6 +97,9 @@ const debts = computed(() =>
       :scale="capital.total.currency.scale"
       :locale="amountLocale"
     />
+    <p v-if="tabOnly" class="text-sm text-ink" data-testid="home-amounts-tab-only">
+      {{ t('privacy.tabOnly') }}
+    </p>
     <!-- Two sums make the one above, so both are said, on the basis each has. -->
     <p
       v-if="onAccounts && !assets.total.isZero()"
@@ -133,7 +146,8 @@ const debts = computed(() =>
       {{ t('dashboard.assetsUnconvertible', { names: assetNames }) }}
     </p>
     <p v-if="owed.length > 0" class="text-sm text-muted-foreground" data-testid="dash-owed">
-      {{ t('dashboard.capital.owed', { amounts: debts }) }}
+      <!-- That there is a debt is an amount too, so hidden the line is only kept its place. -->
+      {{ amountsHidden() ? '\u00a0' : t('dashboard.capital.owed', { amounts: debts }) }}
     </p>
   </section>
 </template>

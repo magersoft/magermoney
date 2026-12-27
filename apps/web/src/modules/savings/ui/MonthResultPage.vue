@@ -32,7 +32,7 @@ import {
   type YearMonth,
 } from '@magermoney/domain';
 import { CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
-import { HeroAmount, RouteError, Skeleton, type AmountLocale } from '@magermoney/ui';
+import { HeroAmount, RouteError, Skeleton, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import {
   capitalTint,
@@ -107,7 +107,13 @@ const change = computed(() => {
   const r = result.value;
   if (!r?.saved || !r.capital || !before.value) return null;
   const amount = r.revaluation ? r.saved.add(r.revaluation)._unsafeUnwrap() : r.saved;
-  const direction = amount.round().isZero() ? 'same' : amount.isNegative() ? 'less' : 'more';
+  const direction = amountsHidden()
+    ? 'hidden'
+    : amount.round().isZero()
+      ? 'same'
+      : amount.isNegative()
+        ? 'less'
+        : 'more';
   return { amount, direction } as const;
 });
 /* The months that are on record; now is not one of them, and this screen is not about now. */
@@ -234,10 +240,14 @@ usePageAction(() => {
           <template #amount>
             <span
               class="flex items-center gap-2 leading-tight [--hero-size:2.5rem] lg:[--hero-size:4rem]"
-              :class="change.direction === 'more' ? 'text-positive' : 'text-negative'"
+              :class="{
+                'text-positive': change.direction === 'more',
+                'text-negative': change.direction === 'less',
+              }"
             >
               <component
                 :is="change.direction === 'more' ? TrendingUpIcon : TrendingDownIcon"
+                v-if="change.direction !== 'hidden'"
                 aria-hidden="true"
                 class="size-8 shrink-0 lg:size-12"
               />
@@ -278,7 +288,7 @@ usePageAction(() => {
           />
         </template>
       </MonthBreakdown>
-      <section v-if="result.comment" class="flex flex-col gap-2">
+      <section v-if="result.comment && !amountsHidden()" class="flex flex-col gap-2">
         <h2 class="text-base font-medium">
           {{ t('results.comment') }}
         </h2>

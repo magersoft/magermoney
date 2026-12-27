@@ -5,8 +5,12 @@
  * scale, linear, and its ends are written under them, so half the money is
  * half the bar and two equal and opposite reasons mirror each other
  * (docs/design/direction.md, «Почему изменилось»).
+ *
+ * While amounts are hidden the tracks stay, and neither a bar nor an end of the
+ * scale says anything.
  */
 import { onMounted, ref } from 'vue';
+import { amountsHidden } from '@magermoney/ui';
 import type { ReliefTint } from './layout';
 
 const props = defineProps<{
@@ -19,8 +23,6 @@ const props = defineProps<{
   }[];
   /** The ends of the scale and its middle, written out. */
   scale: { less: string; zero: string; more: string };
-  /** Amounts are hidden: the track stays and neither the bars nor the ends say anything. */
-  masked?: boolean;
   /** The month was closed a moment ago: the bars come out of zero to their values. */
   arrive?: boolean;
 }>();
@@ -47,7 +49,7 @@ const reach = (at: number) => (out.value ? Math.max(-1, Math.min(1, at)) / 2 : 0
         </div>
         <div aria-hidden="true" class="relative h-2.5 rounded-[3px] bg-foreground/7">
           <span
-            v-if="!masked"
+            v-if="!amountsHidden()"
             class="reason-bar"
             data-slot="reason-bar"
             :style="{
@@ -63,7 +65,7 @@ const reach = (at: number) => (out.value ? Math.max(-1, Math.min(1, at)) / 2 : 0
       aria-hidden="true"
       class="grid grid-cols-[1fr_auto_1fr] text-[min(var(--text-xs),5.5vw)] leading-none whitespace-nowrap text-muted-foreground tabular-nums"
     >
-      <template v-if="!masked">
+      <template v-if="!amountsHidden()">
         <span>{{ scale.less }}</span>
         <span class="text-center">{{ scale.zero }}</span>
         <span class="text-right">{{ scale.more }}</span>

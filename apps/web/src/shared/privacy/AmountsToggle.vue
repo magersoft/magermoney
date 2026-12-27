@@ -17,9 +17,9 @@ const { hidden, hide } = useAmountsSwitch();
     type="button"
     :aria-label="t('privacy.hide')"
     :aria-pressed="hidden"
-    class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring duration-fast grid size-11 place-items-center rounded-full outline-offset-2 transition-colors focus-visible:outline-2"
+    class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring duration-fast grid size-[44px] place-items-center rounded-full outline-offset-2 transition-colors focus-visible:outline-2"
     @click="hide(!hidden)"
   >
-    <component :is="hidden ? EyeOffIcon : EyeIcon" aria-hidden="true" class="size-5" />
+    <component :is="hidden ? EyeOffIcon : EyeIcon" aria-hidden="true" class="size-[20px]" />
   </button>
 </template>

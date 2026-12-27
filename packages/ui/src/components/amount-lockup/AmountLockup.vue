@@ -81,8 +81,13 @@ const MONO = 'font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em]'
         }}</span>
       </span>
       <span class="inline-flex items-baseline">
-        <!-- The mask has no fraction, and its line is as tall as one that has. -->
-        <span v-if="amountsHidden() && props.scale > 0" class="text-[0.6em]">&#8203;</span>
+        <!-- The mask has no fraction, and its line is as tall as one that has: an empty character
+             that our own face has, or another font's height would come with it. -->
+        <span
+          v-if="amountsHidden() && props.scale > 0"
+          class="text-[max(0.6em,0.6875rem)]"
+          v-text="'\uFEFF'"
+        />
         <span data-slot="amount-integer">{{ parts.integer }}</span>
         <span
           v-if="parts.fraction"

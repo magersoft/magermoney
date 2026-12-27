@@ -151,7 +151,7 @@ const linkAttrs = computed(() => {
     </span>
 
     <!-- Under a badge the figures sit at the foot; alone, two tiles side by side start level. -->
-    <span :class="cn('flex flex-col gap-0.5', (badge || $slots.icon) && 'mt-auto')">
+    <span :class="cn('@container flex flex-col gap-0.5', (badge || $slots.icon) && 'mt-auto')">
       <span
         data-slot="stat-tile-label"
         class="text-muted-foreground line-clamp-2 text-sm font-medium"
@@ -175,9 +175,13 @@ const linkAttrs = computed(() => {
           class="text-muted-foreground -me-1.5 ms-auto size-5 shrink-0"
         />
       </span>
-      <span v-if="props.note" data-slot="stat-tile-note" class="text-muted-foreground text-xs">{{
-        props.note
-      }}</span>
+      <!-- In a narrow tile an amount and its month take two lines or one by the length of the amount: two are kept. -->
+      <span
+        v-if="props.note"
+        data-slot="stat-tile-note"
+        class="text-muted-foreground min-h-[2lh] text-xs @[10rem]:min-h-0"
+        >{{ props.note }}</span
+      >
     </span>
   </Primitive>
 </template>
