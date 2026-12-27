@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:30:04Z'
-updated_date: '2026-12-27T19:13:07Z'
+updated_date: '2026-12-27T20:07:45Z'
 labels:
   - phase-6
   - after-design
@@ -52,3 +52,9 @@ ordinal: 120000
 6. После слияния TASK-132: шаги счёта, дохода, цели, бюджета. Формы берутся из публичных входов модулей, `useDraft.leave` получает место возврата через provide. Рельеф на шаге счетов и в конце растёт из введённого.
 7. smoke, month-close и остальные e2e с пустым профилем, свои e2e в Chromium и WebKit, снимки, направление и AGENTS.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Готово к независимому ревью, в main не слито. Мастер в modules/onboarding: приглашение решает provideFirstRun в AccountApp, формы счёта, дохода, цели и бюджета берутся из модулей и открываются внутри шага (/start/:step/new и /start/:step/:id/edit), после сохранения возвращают в вопрос через provideAfterSave из shared/forms. Проверки: web 2973, ui 1001, типы, линт, границы, связанные e2e 177 в Chromium и WebKit. PIN и Face ID на последнем шаге ждут публичного входа TASK-121. Не проверено: настоящий телефон, чтение с экрана, обрыв связи во время уже ушедшего запроса. У шага бюджета две нумерации шагов до TASK-139.
+<!-- SECTION:NOTES:END -->
