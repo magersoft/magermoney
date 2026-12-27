@@ -219,25 +219,26 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
-  it('offers to close a month in the bar only while one can be closed', async () => {
+  it('is named Итоги in the bar and in its heading, whether a month can be closed or not', async () => {
+    for (const snapshots of [year.snapshots, year.snapshots.slice(0, 3), []]) {
+      const { wrapper } = await open({ ...year, snapshots });
+      expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Итоги');
+      expect(wrapper.get('h1').text()).toBe('Итоги');
+      wrapper.unmount();
+    }
+  });
+
+  it('offers to close a month on the screen, by its whole name, only while one can be closed', async () => {
     const closed = await open();
     expect(closed.wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
-    expect(closed.wrapper.get('[data-testid="page-title"]').text()).toBe('Цели');
     closed.wrapper.unmount();
 
     const { wrapper, router } = await open({
       ...year,
       snapshots: [decemberLegacy, septemberLegacy, octoberClosed],
     });
-    const action = wrapper.get('[data-testid="results-close"]');
+    const action = wrapper.get('main [data-testid="results-close"]');
     expect(action.text()).toBe('Закрыть ноябрь');
-    /*
-     * «Закрыть сентябрь» is wider than the corner a centred title leaves free
-     * on a 320 px phone, and a bare «Закрыть» reads as closing the screen. The
-     * tab strip and the bottom bar already say where this is, so the title
-     * gives the bar's width to the action.
-     */
-    expect(wrapper.find('[data-testid="page-title"]').exists()).toBe(false);
     await action.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/close');

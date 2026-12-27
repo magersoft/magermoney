@@ -14,8 +14,9 @@
  */
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { RouterLink } from 'vue-router';
 import { useEventListener } from '@vueuse/core';
-import { ChevronDownIcon } from '@lucide/vue';
+import { ChevronDownIcon, ChevronRightIcon } from '@lucide/vue';
 import { AmountLockup, amountsHidden, hiddenAmountLabel, type AmountLocale } from '@magermoney/ui';
 import { firstDayOf, lastDayOf, type Money } from '@magermoney/domain';
 import { capitalTint, useCapitalRelief, type CapitalMonth } from '@/modules/snapshots';
@@ -87,6 +88,19 @@ const nothing = computed(() => {
     });
   return t('dashboard.capital.first');
 });
+
+/**
+ * What the change opens: Итоги, whose question it is, or the month being read.
+ * Nothing where there is no month behind it, nobody recorded it or it is the first day.
+ */
+const opens = computed(() => {
+  if (reading.value === null) return last.value > 0 ? '/goals?tab=results' : null;
+  return month.value.kind === 'gap' ? null : `/results/${month.value.id}`;
+});
+
+/** After the last word. Where the change is one line it takes no width, so it never makes two of it. */
+const CHEVRON =
+  'ms-0.5 inline size-4 align-[-3px] text-muted-foreground min-[26rem]:absolute min-[26rem]:mt-1';
 
 const stage = useTemplateRef<InstanceType<typeof ReliefStage>>('stage');
 /** The button is gone with the month it was for, so the focus goes to what reads the months. */
@@ -222,25 +236,41 @@ const dot = (code: string | null) => {
             @read="picked = $event"
           />
         </div>
-        <p class="min-h-6 text-base" data-testid="dash-since" :data-direction="direction">
-          <template v-if="nothing">
-            {{ nothing }}
-          </template>
-          <template v-else>
-            <i18n-t :keypath="`dashboard.capital.${direction}`" tag="span" scope="global">
-              <template #amount>
-                <AmountLockup
-                  class="leading-none font-medium"
-                  :class="TONE[direction]"
-                  :amount="month.change!.round().amount.abs().toFixed()"
-                  :code="month.change!.currency.code"
-                  :scale="month.change!.currency.scale"
-                  :locale="amountLocale"
-                />
-              </template> </i18n-t
-            ><span class="block text-muted-foreground min-[26rem]:inline">{{ ` ${when}` }}</span>
-          </template>
-        </p>
+        <!-- 44 px for the finger, out of the room above and below it: the line stands where it stood. -->
+        <component
+          :is="opens ? RouterLink : 'div'"
+          v-bind="opens ? { to: opens, 'data-testid': 'dash-since-link' } : {}"
+          class="relative w-fit max-w-full rounded-lg"
+          :class="
+            opens &&
+            'min-h-11 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring min-[26rem]:-mt-1 min-[26rem]:-mb-4 min-[26rem]:pt-1'
+          "
+        >
+          <p class="min-h-6 text-base" data-testid="dash-since" :data-direction="direction">
+            <template v-if="nothing">
+              {{ nothing }}<ChevronRightIcon v-if="opens" aria-hidden="true" :class="CHEVRON" />
+            </template>
+            <template v-else>
+              <i18n-t :keypath="`dashboard.capital.${direction}`" tag="span" scope="global">
+                <template #amount>
+                  <AmountLockup
+                    class="leading-none font-medium"
+                    :class="TONE[direction]"
+                    :amount="month.change!.round().amount.abs().toFixed()"
+                    :code="month.change!.currency.code"
+                    :scale="month.change!.currency.scale"
+                    :locale="amountLocale"
+                  />
+                </template> </i18n-t
+              ><span class="block text-muted-foreground min-[26rem]:inline"
+                >{{ ` ${when}` }}<ChevronRightIcon v-if="opens" aria-hidden="true" :class="CHEVRON"
+              /></span>
+            </template>
+          </p>
+          <span v-if="opens" class="sr-only"
+            >. {{ t(`dashboard.capital.${reading === null ? 'openResults' : 'openMonth'}`) }}</span
+          >
+        </component>
         <ReasonBars v-if="why" class="mt-1" :reasons="why.reasons" :scale="why.scale">
           <template #amount="{ id }">
             <AmountLockup

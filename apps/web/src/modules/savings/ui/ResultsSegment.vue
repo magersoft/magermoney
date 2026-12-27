@@ -54,10 +54,6 @@ const empty = computed(() => state.value === 'ready' && results.value.length ===
 
 <template>
   <section class="flex flex-col gap-6" data-testid="results-segment">
-    <h2 class="sr-only">
-      {{ t('results.title') }}
-    </h2>
-
     <div v-if="state === 'failed'" data-testid="results-error">
       <RouteError
         :title="t('results.segmentError.title')"
@@ -104,6 +100,17 @@ const empty = computed(() => state.value === 'ready' && results.value.length ===
         :unpriced-accounts="unpricedAccounts"
         :display-code="current"
       />
+      <Button
+        v-if="closeLabel"
+        as-child
+        variant="outline"
+        class="min-h-11 rounded-xl"
+        data-testid="results-close"
+      >
+        <RouterLink :to="{ name: 'close-month' }">
+          {{ closeLabel }}
+        </RouterLink>
+      </Button>
       <MonthList :groups="view.groups" />
     </template>
 

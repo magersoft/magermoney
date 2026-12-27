@@ -109,7 +109,9 @@
       "back": "Back to now",
       "noCurrencies": "Currencies were not recorded for this month",
       "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
-      "debt": "debt"
+      "debt": "debt",
+      "openResults": "Open results",
+      "openMonth": "Open this month"
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
