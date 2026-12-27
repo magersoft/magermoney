@@ -19,6 +19,13 @@ function failure(error: unknown) {
 }
 const digits = (value: string) => typeof value === 'string' && /^[0-9]{6}$/.test(value);
 
+function equalBytes(a: Uint8Array, b: Uint8Array) {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (const [i, byte] of a.entries()) difference |= byte ^ b[i]!;
+  return difference === 0;
+}
+
 export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
   async function enroll(pin: string, repeat: string): Promise<PinResult> {
     if (!digits(pin) || !digits(repeat)) return err('invalid');
@@ -85,23 +92,27 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       const wait = before.retryAt - now();
       if (wait > 0) return err({ retryAfterMs: wait });
       const digest = await derive(pin, before.pin.salt);
-      let difference = 0;
-      for (const [i, byte] of digest.entries()) difference |= byte ^ before.pin.digest[i]!;
+      const matches = equalBytes(digest, before.pin.digest);
       const replacement =
-        !difference && action.kind === 'change' ? await newPin(action.next) : undefined;
-      if (!difference && action.kind !== 'unlock' && !(await target.recheck())) return err('stale');
+        matches && action.kind === 'change' ? await newPin(action.next) : undefined;
+      if (matches && action.kind !== 'unlock' && !(await target.recheck())) return err('stale');
       let result: PinResult = err('stale');
       // Crypto runs outside IndexedDB. Decide against the latest counter and
       // deadline inside the same transaction that records the outcome.
       await storage.update(target.owner, (raw) => {
         const row = checked(target, raw);
         const { binding } = row;
+        if (
+          !equalBytes(binding.pin.salt, before.pin.salt) ||
+          !equalBytes(binding.pin.digest, before.pin.digest)
+        )
+          throw new Error('Inconsistent PIN binding');
         const time = now();
         if (binding.retryAt > time) {
           result = err({ retryAfterMs: binding.retryAt - time });
           return row;
         }
-        if (!difference) {
+        if (matches) {
           result = ok(undefined);
           return {
             ...row,

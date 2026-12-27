@@ -59,6 +59,8 @@ it('enrols only matching six-digit strings and persists just a salted Web Crypto
     retryAt: 0,
   });
   expect(await pin.enroll(other, other)).toEqual(err('stale'));
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  expect(privacy.covered.value).toBe(false);
 });
 
 it('fails closed without Web Crypto and sanitizes provider exceptions', async () => {
@@ -242,4 +244,29 @@ it('counts wrong confirmations toward the same pause and never replaces on a cry
   for (let i = 0; i < 4; i++) expect(await pin.disable(other)).toEqual(err('wrong'));
   expect(await pin.change(other, other, other)).toEqual(err({ retryAfterMs: 30_000 }));
   expect(await pin.disable(code)).toEqual(err({ retryAfterMs: expect.any(Number) }));
+});
+
+it('stays closed if the stored verifier changes during a check even without a new revision', async () => {
+  const { pin, record, privacy, calls } = await enrolled();
+  const derive = calls.getMockImplementation()!;
+  calls.mockImplementationOnce(async (...args) => {
+    const verifier = record().binding!.pin as { digest: Uint8Array };
+    verifier.digest[0] = verifier.digest[0]! ^ 1;
+    return derive(...args);
+  });
+  expect(await pin.unlock(code)).toEqual(err('unavailable'));
+  expect(privacy.locked.value).toBe(true);
+});
+
+it('bounds a backwards shift of the browser time origin once, across reloads', async () => {
+  let time = 3_600_000;
+  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  const { pin, tab } = await enrolled();
+  for (let i = 0; i < 5; i++) await pin.unlock(other);
+  time = 0;
+  expect(await (await tab()).pin.remaining()).toEqual(ok(30_000));
+  time = 29_999;
+  expect(await (await tab()).pin.remaining()).toEqual(ok(1));
+  time++;
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
 });
