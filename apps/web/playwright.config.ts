@@ -64,6 +64,7 @@ export default defineConfig({
               '**/amounts-hidden.spec.ts',
               '**/entity-forms.spec.ts',
               '**/new-record-currency.spec.ts',
+              '**/quick-forms.spec.ts',
               '**/device-lock.spec.ts',
               '**/device-lock-return.spec.ts',
               '**/accounts-panes.spec.ts',

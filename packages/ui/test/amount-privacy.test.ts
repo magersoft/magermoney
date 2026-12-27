@@ -373,6 +373,35 @@ describe('a financial action', () => {
     expect(amount.contains(document.activeElement)).toBe(true);
   });
 
+  it.each([
+    ['', true],
+    [A, false],
+  ])('has a sheet that takes the digits at once when shown empty: %j', async (amount, typing) => {
+    mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount,
+        amountLabel: 'Sum',
+        code: 'USD',
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+      },
+    });
+    await flushPromises();
+    const save = document.querySelector<HTMLElement>('[data-slot="quick-action-confirm"]')!;
+    save.focus();
+    save.click();
+    hidden.value = false;
+    await flushPromises();
+    /* Given nothing to do afterwards, the question itself goes back to the button. */
+    ask.mock.calls[0]![0]?.();
+    const input = document.querySelector('[data-slot="quick-action-amount"] input');
+    expect(document.activeElement).toBe(typing ? input : save);
+    expect(ask.mock.calls[0]![0] !== undefined).toBe(typing);
+  });
+
   // Marked because the amount is missing, zero or badly written: that says something about it.
   it('has a sheet that does not say its amount is missing', async () => {
     const w = mount(QuickActionSheet, {

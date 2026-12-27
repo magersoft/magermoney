@@ -151,7 +151,8 @@ const marks = computed(() =>
 
 /* The screen marks what is wrong; the cursor goes to the first of it. */
 async function press(event: MouseEvent) {
-  if (!revealFirst()) return;
+  /* Shown from here with nothing typed, the next thing to do is to type. */
+  if (!revealFirst(props.amount === '' ? focusAmount : undefined)) return;
   const panel = (event.currentTarget as Element).closest('[data-slot="quick-action-sheet"]');
   askUnfinished(panel);
   emit('confirm');
