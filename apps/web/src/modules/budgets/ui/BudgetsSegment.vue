@@ -30,6 +30,7 @@ import {
   RowGroup,
   Skeleton,
   TransactionRow,
+  amountsHidden,
   listStagger,
   type AmountLocale,
   type DonutSegment,
@@ -68,9 +69,9 @@ const unconvertibleNames = computed(() => model.value?.unconvertible.map((b) => 
 const endedShown = computed(() => (showEnded.value ? (model.value?.ended ?? []) : []));
 const limit = (b: Budget) => b.monthlyLimit.toString();
 
-/** The float is for drawing only; the legend prints the exact decimal (ADR 0001). */
+/** The float is for drawing only; the legend prints the exact decimal (ADR 0001). Hidden, nothing is drawn. */
 const segments = computed<DonutSegment[]>(() =>
-  (model.value?.slices ?? []).map(({ budget: b, limit: converted }) => ({
+  ((!amountsHidden() && model.value?.slices) || []).map(({ budget: b, limit: converted }) => ({
     id: b.id,
     label: b.name,
     value: converted.amount.toNumber(),

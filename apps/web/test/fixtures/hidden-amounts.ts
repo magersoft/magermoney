@@ -3,14 +3,14 @@ import { ref } from 'vue';
 import { vi } from 'vitest';
 import { bindAmountPrivacy } from '@magermoney/ui';
 
-/** The person's choice, for a screen mounted without the app around it. */
-export function amountsSwitch(now = false) {
+/** The person's choice, for a screen mounted without the app around it. `ask` hears each question to show amounts. */
+export function amountsSwitch(now = false, ask: () => void = () => {}) {
   const hidden = ref(now);
   bindAmountPrivacy({
     hidden: () => hidden.value,
     label: () => 'Сумма скрыта',
     reveal: () => '',
-    ask: () => {},
+    ask,
   });
   return hidden;
 }
@@ -35,5 +35,17 @@ export function giveWidth(width = 390, height = 220) {
  * counts up. Hidden, two sets of amounts have to give the same one: the size,
  * the sign, the order and the share of an amount all give it away.
  */
-export const page = (wrapper: VueWrapper) =>
-  wrapper.html().replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id');
+export const page = (wrapper: VueWrapper) => withoutIds(wrapper.html());
+
+/** The same for all that is on the screen, with the sheets and questions that sit in the body and what the fields hold. */
+export const screen = () =>
+  withoutIds(document.body.innerHTML) +
+  [...document.querySelectorAll('input, textarea')]
+    .map((field) => (field as HTMLInputElement).value)
+    .join('|');
+
+/* An arrival is caught at whatever frame the test got to, so where it stands says nothing of the amounts. */
+const withoutIds = (html: string) =>
+  html
+    .replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id')
+    .replace(/ ?(opacity: [\d.]+|transform: (translateY\([^)]*\)|none));/g, '');

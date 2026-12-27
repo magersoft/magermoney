@@ -20,6 +20,7 @@ import {
   Badge,
   Button,
   Skeleton,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
@@ -94,7 +95,7 @@ function openSheet(inflow?: InflowDto) {
 }
 
 async function end() {
-  if (!dto.value) return;
+  if (!revealFirst() || !dto.value) return;
   try {
     await update(dto.value.id, { activeTo: todayIso() });
   } catch (e) {
@@ -102,7 +103,7 @@ async function end() {
   }
 }
 async function del() {
-  if (!dto.value) return;
+  if (!revealFirst() || !dto.value) return;
   try {
     await remove(dto.value.id);
     await router.replace({ path: '/plan', query: { tab: 'income' } });
@@ -186,7 +187,7 @@ async function del() {
         variant="ghost"
         class="min-h-9 text-destructive pointer-coarse:min-h-11"
         data-testid="source-delete"
-        @click="confirmDelete = true"
+        @click="confirmDelete = revealFirst()"
       >
         {{ t('income.source.delete') }}
       </Button>
