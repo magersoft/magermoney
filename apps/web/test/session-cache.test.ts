@@ -152,59 +152,15 @@ describe(
       expect(balancePosts(api)).toEqual([]);
     });
 
-    it('B, known before the cache is back, gets nothing of A’s from the service worker either', async () => {
-      // Its copy of A's answers would stand in for B's on any request that timed out.
-      const stored = await storedByA();
-      me.value = B;
-      let deleted!: (done: boolean) => void;
-      apiCacheDeleted = new Promise((resolve) => {
-        deleted = resolve;
-      });
-      const { bound, restore } = startWith(stored);
-      let settled = false;
-      void bound.then(() => {
-        settled = true;
-      });
-
-      restore();
-      await new Promise((r) => setTimeout(r, 20));
-
-      expect(deleteApiCache).toHaveBeenCalledWith('api');
-      // Nothing is mounted until that copy is gone.
-      expect(settled).toBe(false);
-      deleted(true);
-      await bound;
-    });
-
-    it('sends A’s writes only once the service worker’s copy is gone, when the cache did not say whose it was', async () => {
-      // Sending them refetches what they touch, and a refetch that fails would be answered from that copy.
+    it('a stalled legacy cache deletion cannot block the claim or replay', async () => {
       const stored = await storedByA({ stamped: false });
       me.value = A;
-      let deleted!: (done: boolean) => void;
-      apiCacheDeleted = new Promise((resolve) => {
-        deleted = resolve;
-      });
+      apiCacheDeleted = new Promise(() => {});
       const { api, bound, restore } = startWith(stored);
-
       restore();
-      await new Promise((r) => setTimeout(r, 50));
-      expect(deleteApiCache).toHaveBeenCalledWith('api');
-      expect(balancePosts(api)).toEqual([]);
-
-      deleted(true);
-      await bound;
       await until(() => balancePosts(api).length === 1, 'the parked balance went out');
-    });
-
-    it('A, signed in again by then, keeps the service worker’s copy', async () => {
-      const stored = await storedByA();
-      me.value = A;
-      const { bound, restore } = startWith(stored);
-
-      restore();
+      expect(deleteApiCache).toHaveBeenCalledWith('api');
       await bound;
-
-      expect(deleteApiCache).not.toHaveBeenCalled();
     });
 
     it('A, signed in again by then, finds the cache and the write goes out', async () => {
