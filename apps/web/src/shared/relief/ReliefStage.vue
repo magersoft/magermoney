@@ -23,6 +23,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import {
   useDocumentVisibility,
   useElementSize,
+  useEventListener,
   useIntersectionObserver,
   usePreferredReducedMotion,
 } from '@vueuse/core';
@@ -76,6 +77,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ read: [month: number] }>();
 
+const stage = useTemplateRef<HTMLElement>('stage');
 const host = useTemplateRef<HTMLElement>('host');
 const { width, height } = useElementSize(host);
 const dark = useDark();
@@ -246,6 +248,15 @@ function up(event: PointerEvent) {
   held = false;
 }
 
+/* Taken off with the stage, which `@event` would leave to the garbage collector: a page can outlive its visit. */
+useEventListener(stage, 'pointerdown', down);
+useEventListener(stage, 'pointermove', move);
+useEventListener(stage, 'pointerup', up);
+useEventListener(stage, 'pointercancel', () => (held = false));
+useEventListener(stage, 'input', (event) =>
+  emit('read', Number((event.target as HTMLInputElement).value)),
+);
+
 /* Exactly where the scene puts them at rest, so nothing shifts when it takes over. */
 const slots = computed(() =>
   spreadMonths(count.value, box.value, focus.value ?? count.value - 1, 1, january),
@@ -314,15 +325,12 @@ const shadow = computed(() => {
 
 <template>
   <div
+    ref="stage"
     data-slot="relief-stage"
     class="relief-stage"
     :data-state="state"
     :data-masked="masked || undefined"
     :data-fixed="fixed || undefined"
-    @pointerdown="down"
-    @pointermove="move"
-    @pointerup="up"
-    @pointercancel="held = false"
   >
     <input
       v-if="count > 1 && !masked && !fixed"
@@ -334,7 +342,6 @@ const shadow = computed(() => {
       :value="reading ?? count - 1"
       :aria-label="label"
       :aria-valuetext="says"
-      @input="emit('read', Number(($event.target as HTMLInputElement).value))"
     />
     <div ref="host" aria-hidden="true" class="relief-host">
       <template v-if="width > 0">

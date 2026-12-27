@@ -12,8 +12,9 @@
  * over the change is there in both states: about now it says since when, and a
  * past month says there how much there was.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useEventListener } from '@vueuse/core';
 import { ChevronDownIcon } from '@lucide/vue';
 import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import { firstDayOf, lastDayOf } from '@magermoney/domain';
@@ -96,6 +97,11 @@ const hasParts = computed(() => history.some((m) => m.parts !== null));
 /** Some months are known only as a total, and stand in a colour of their own. */
 const hasWhole = computed(() => history.some((m) => m.total !== null && m.held === null));
 const opened = ref(false);
+/* Goes with the block, like the stage's own (`ReliefStage`). */
+useEventListener(useTemplateRef<HTMLElement>('legend'), 'click', () => {
+  opened.value = !opened.value;
+  if (!opened.value) chosen.value = null;
+});
 const chosen = ref<string | null>(null);
 const only = computed(() =>
   chosen.value && order.value.includes(chosen.value) ? chosen.value : null,
@@ -263,14 +269,11 @@ const dot = (code: string | null) => {
         </p>
         <button
           v-else
+          ref="legend"
           type="button"
           class="flex min-h-11 items-center gap-3 rounded-lg text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
           :aria-expanded="opened"
           data-testid="history-currencies"
-          @click="
-            opened = !opened;
-            if (!opened) chosen = null;
-          "
         >
           <span class="font-medium">{{ t('dashboard.capital.byCurrencies') }}</span>
           <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 text-muted-foreground">
