@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
 import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
+import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -592,5 +593,47 @@ describe('AccountDetailPage', () => {
       expect(wrapper.find('[data-testid="account-balance"]').exists()).toBe(true);
       wrapper.unmount();
     });
+  });
+});
+
+describe('an account while amounts are hidden', () => {
+  beforeEach(() => giveWidth());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is one page whether the month gained or lost, now and a month before', async () => {
+    const read = async (amounts: [string, string, string, string]) => {
+      const { wrapper } = await mountAt(
+        AccountDetailPage,
+        `/accounts/${ACCOUNT_ID}`,
+        apiOf((path) => {
+          if (path === '/accounts')
+            return json([
+              acc(ACCOUNT_ID, 'USD', { balance: amounts[0], note: `Держать ${amounts[0]}` }),
+            ]);
+          if (path.startsWith(`/accounts/${ACCOUNT_ID}/balances`))
+            return json(
+              journal.map((e, i) => ({ ...e, amount: amounts[i], note: `Стало ${amounts[i]}` })),
+            );
+          return undefined;
+        }),
+      );
+      await flushPromises();
+      const latest = page(wrapper);
+      await wrapper.get('[data-testid="month-prev"]').trigger('click');
+      await flushPromises();
+      const before = page(wrapper);
+      const said = wrapper.get('[data-testid="month-steps-said"]').text();
+      wrapper.unmount();
+      return { latest, before, said };
+    };
+    const gained = ['98765.43', '1700', '1000', '900'] as const;
+    const lost = ['-12', '50000', '60000', '70000.1'] as const;
+    amountsSwitch(false);
+    expect((await read([...gained])).latest).not.toBe((await read([...lost])).latest);
+
+    amountsSwitch(true);
+    const a = await read([...gained]);
+    expect(a.said).toMatch(/^\S+ \d{4}\. Сумма скрыта$/);
+    expect(await read([...lost])).toEqual(a);
   });
 });

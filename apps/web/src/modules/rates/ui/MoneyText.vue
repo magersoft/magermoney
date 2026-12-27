@@ -6,12 +6,16 @@
  *
  * A changing amount cross-fades and slides 4px. It never counts up: the number
  * is the point, and counting makes it slower to read.
+ *
+ * Hiding is not a change of the amount, so it does not fade: the whole lockup is
+ * replaced, and an old amount still fading out goes with it.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatDay } from '@/shared/dates/format';
 import { Money, type Currency } from '@magermoney/domain';
 import { toCurrency, useCurrencies } from '@/modules/currencies';
+import { amountsHidden, hiddenAmountLabel } from '@magermoney/ui';
 import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
 import { useConvertToDisplay } from '../application/convert-to-display';
 
@@ -52,7 +56,13 @@ const shown = computed(() =>
 </script>
 
 <template>
-  <span class="money inline-flex items-baseline gap-1.5">
+  <span v-if="amountsHidden()" class="money inline-flex items-baseline gap-1.5">
+    <span data-amount aria-hidden="true" class="text-[inherit] font-semibold leading-[1.1]">{{
+      shown.text
+    }}</span>
+    <span class="sr-only">{{ hiddenAmountLabel() }}, {{ current }}</span>
+  </span>
+  <span v-else class="money inline-flex items-baseline gap-1.5">
     <Transition mode="out-in" name="money">
       <span
         :key="shown.text"

@@ -13,6 +13,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
+import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -1238,5 +1239,101 @@ describe('DashboardPage', () => {
           .toBeGreaterThanOrEqual(4.5);
       }
     });
+  });
+});
+
+describe('Home while amounts are hidden', () => {
+  const EURO = '23232323-2323-4232-8232-232323232323';
+  /** Everything a glance could tell apart: the size, more or less, the reason, the order, the plan. */
+  const home = (usd: string, eur: string, then: string, net: string) => ({
+    sources: [{ ...sourceDto, grossAmount: net, netMonthly: net }],
+    inflows: [{ ...inflowDto, amount: net }, lastMonthInflowDto],
+    expenses: [expenseDto],
+    accounts: [
+      { ...account, balance: usd },
+      { ...account, id: EURO, name: 'Euro', currency: 'EUR', balance: eur },
+    ],
+    snapshots: [
+      {
+        ...octoberClosed,
+        month: '2026-08',
+        takenOn: '2026-09-02',
+        balances: [
+          { accountId: ACCOUNT, amount: then, currency: 'USD' },
+          { accountId: EURO, amount: '100', currency: 'EUR' },
+        ],
+      },
+    ],
+  });
+  const richer = home('80123.45', '100', '700', '3000');
+  const poorer = home('7', '4321.09', '98765.4', '500');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-17T09:00:00.000Z'));
+    giveWidth();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function read(data: ReturnType<typeof home>) {
+    const w = mountPage(data);
+    await flushPromises();
+    await w.get('[data-testid="history-currencies"]').trigger('click');
+    const now = page(w);
+    await w.get('[data-testid="month-prev"]').trigger('click');
+    await flushPromises();
+    const before = page(w);
+    w.unmount();
+    return { now, before };
+  }
+
+  it('is one page whatever the amounts are, about now and about a month before', async () => {
+    amountsSwitch(false);
+    expect((await read(richer)).now).not.toBe((await read(poorer)).now);
+
+    amountsSwitch(true);
+    const a = await read(richer);
+    const b = await read(poorer);
+    expect(a.now).toContain('Изменение');
+    expect(b.now).toBe(a.now);
+    expect(b.before).toBe(a.before);
+  });
+
+  it('takes back what it had said aloud, the bars and the shares in the same render', async () => {
+    const hidden = amountsSwitch(false);
+    const w = mountPage(richer);
+    await flushPromises();
+    await w.get('[data-testid="history-currencies"]').trigger('click');
+    await w.get('[data-testid="month-prev"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="month-steps-said"]').text()).toMatch(/\d/);
+    expect(w.findAll('input[type="range"]')).toHaveLength(1);
+
+    hidden.value = true;
+    await flushPromises();
+    expect(w.get('[data-testid="month-steps-said"]').text()).toBe('');
+    expect(w.findAll('input[type="range"]')).toHaveLength(0);
+    expect(w.get('[data-testid="history-currencies"]').text()).not.toContain('%');
+    await w.get('[data-testid="month-next"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="month-steps-said"]').text()).toBe('Сентябрь 2026. Сумма скрыта');
+    /* Now has two reasons to show; only their tracks are there. */
+    expect(w.findAll('[data-testid^="reason-"]')).toHaveLength(2);
+    expect(w.findAll('[data-slot="reason-bar"]')).toHaveLength(0);
+    w.unmount();
+  });
+
+  it('does not say that there is a debt', async () => {
+    const hidden = amountsSwitch(false);
+    const w = mountPage(home('800', '-90', '700', '3000'));
+    await flushPromises();
+    expect(w.get('[data-testid="dash-owed"]').text()).toContain('Долг');
+    hidden.value = true;
+    await flushPromises();
+    expect(w.text().toLowerCase()).not.toContain('долг');
+    w.unmount();
   });
 });

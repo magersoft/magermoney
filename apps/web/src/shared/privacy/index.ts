@@ -41,7 +41,28 @@ export function createPrivacy(
   const covered = computed(() => checking.value || away.value || locked.value);
   const hidden = ref<boolean>();
   const temporary = ref(false);
-  const masked = computed(() => covered.value || (hidden.value !== false && !temporary.value));
+  /** What the person chose, whatever the lock and the background do meanwhile. */
+  const chosen = computed(() => hidden.value !== false && !temporary.value);
+  const unread = ref(true);
+  /*
+   * Without a PIN only a choice to hide hides: the session, the network and a
+   * failed check have no say, and a form keeps its fields while its tab is away.
+   * A PIN, or amounts shown for a while, cover the tab until it is read again.
+   * A window that stayed on screen is checked on every focus and changes nothing.
+   */
+  const masked = computed(
+    () =>
+      locked.value ||
+      chosen.value ||
+      ((away.value || unread.value) && (row.value?.binding !== null || hidden.value !== false)),
+  );
+  /** The last hide this tab knows of. It outlives a failed read, so none is missed after one. */
+  let seen: number | undefined;
+  /** Changes with the owner: what was started for one account never lands in another. */
+  let account = 0;
+  let saves = 0;
+  const writing = ref(0);
+  let saving: Promise<void> = Promise.resolve();
   let check = 0;
   let maskAction = 0;
   let verification = new AbortController();
@@ -55,11 +76,13 @@ export function createPrivacy(
     previous.abort();
   }
 
-  function revoke() {
+  /** Without a PIN there is no grant to take back, and what is shown stays the person's choice. */
+  function revoke(bound = row.value?.binding !== null) {
     cancel();
-    maskAction++;
     clearTimeout(timer);
     granted.value = false;
+    if (!bound) return;
+    maskAction++;
     temporary.value = false;
   }
 
@@ -105,24 +128,46 @@ export function createPrivacy(
       // no committed revision to re-read or deduplicate in that case.
       if (signal.revision === undefined) return revoke();
       if (row.value && signal.revision <= row.value.revision) return;
-      if (row.value?.binding === null) row.value = undefined;
-      revoke();
+      relock();
       void restore('resume');
     } else if (signal.generation === undefined) hide();
-    else if (row.value && signal.generation > row.value.hideGeneration) {
-      hide();
+    else if (missed(signal.generation) && row.value)
       row.value = { ...row.value, hidden: true, hideGeneration: signal.generation };
-    }
+  }
+
+  /** The lock changed elsewhere. That this device had no PIN is no longer known. */
+  function relock() {
+    if (row.value?.binding === null) row.value = undefined;
+    revoke();
+  }
+
+  function missed(generation: number) {
+    if (seen === undefined || generation <= seen) return false;
+    seen = generation;
+    hide();
+    return true;
   }
 
   function unavailable(transientWake = false) {
-    revoke();
-    hide();
     failed.value = true;
     // A transient read failure must not unmount an open form on a device
     // we already know has no lock. A new binding invalidates that knowledge.
+    // Closing needs no hide(): that is the person's choice, and it would stick.
     if (transientWake && row.value?.binding === null) checking.value = false;
     else row.value = undefined;
+    revoke();
+  }
+
+  /** The record as it is after any save of this tab, never as it was before one. */
+  async function read(owner: string) {
+    let raw: unknown;
+    let at: number;
+    do {
+      await saving;
+      at = saves;
+      raw = await storage.get(owner);
+    } while (at !== saves);
+    return raw;
   }
 
   // Focus can arrive just before a tap or while a system prompt is closing.
@@ -144,6 +189,18 @@ export function createPrivacy(
     const stalled = new Promise<never>((_, reject) => {
       timeout = setTimeout(() => reject(new Error('Privacy read timed out')), 4000);
     });
+    // What an open tab missed while it slept does not wait for the session. This
+    // read only closes: opening again is for the full check below.
+    if (reason === 'resume' && !locked.value)
+      read(expected.owner)
+        .then((raw) => {
+          if (current !== check || !row.value) return;
+          const next = recordOf(expected.owner, raw, row.value);
+          missed(next.hideGeneration);
+          // Within one revision recordOf accepts no other binding.
+          if (next.revision !== row.value.revision) relock();
+        })
+        .catch(() => {}); // The read below reports it.
     try {
       if (reason !== 'session') {
         const actual = await Promise.race([readSession(() => current === check), stalled]);
@@ -162,16 +219,17 @@ export function createPrivacy(
       }
       const next = recordOf(
         expected.owner,
-        await Promise.race([storage.get(expected.owner), stalled]),
+        await Promise.race([read(expected.owner), stalled]),
         row.value,
       );
       if (current !== check) return;
-      if (row.value && next.revision !== row.value.revision) revoke();
-      if (row.value && next.hideGeneration !== row.value.hideGeneration) hide();
-      else hidden.value ??= next.hidden;
+      if (row.value && next.revision !== row.value.revision) revoke(true);
+      if (!missed(next.hideGeneration)) hidden.value ??= next.hidden;
+      seen = next.hideGeneration;
       row.value = next;
       checkDeadline();
       checking.value = false;
+      unread.value = false;
       failed.value = false;
     } catch (error) {
       if (current === check) {
@@ -189,9 +247,14 @@ export function createPrivacy(
     if (next?.sessionId && next.owner === session?.owner && next.sessionId === session.sessionId)
       return Promise.resolve();
     checking.value = true;
+    unread.value = true;
     revoke();
     if (!next || next.owner !== session?.owner) {
+      account++;
+      maskAction++;
       hidden.value = undefined;
+      temporary.value = false;
+      seen = undefined;
       row.value = undefined;
     }
     session = next;
@@ -202,6 +265,7 @@ export function createPrivacy(
   function resume() {
     checking.value = true;
     checkDeadline();
+    if (away.value) unread.value = true;
     away.value = false;
     return restore('resume');
   }
@@ -292,8 +356,7 @@ export function createPrivacy(
   async function bindingChanged(owner: string, revision: number) {
     send({ owner, kind: 'lock', revision });
     if (owner !== session?.owner) return;
-    if (row.value?.binding === null) row.value = undefined;
-    revoke();
+    relock();
     await restore('resume');
   }
 
@@ -320,49 +383,76 @@ export function createPrivacy(
     }
   }
 
+  /** Whether this tab may show amounts. With a PIN that takes a finished check. */
+  const open = () =>
+    !!row.value && !locked.value && !away.value && (!row.value.binding || !checking.value);
+
+  /** Hiding acts before anything is awaited. The device hears of it after. */
   async function saveMask(value: boolean) {
-    const expected = session;
-    if (!expected || covered.value) return false;
+    if (!session) return false;
+    const { owner } = session;
+    const from = account;
     if (value) {
       hide();
-      send({ owner: expected.owner, kind: 'hide' });
+      send({ owner, kind: 'hide' });
     }
+    if (value ? !row.value : !open()) return false;
     const action = ++maskAction;
+    writing.value++;
     try {
       let saved!: PrivacyRecord;
-      await storage.update(expected.owner, (raw) => {
-        const prior = recordOf(expected.owner, raw, row.value);
+      saves++;
+      const update = storage.update(owner, (raw) => {
+        const prior = recordOf(owner, raw, row.value);
         saved = { ...prior, hidden: value, hideGeneration: prior.hideGeneration + (value ? 1 : 0) };
         return saved;
       });
-      if (value) send({ owner: expected.owner, kind: 'hide', generation: saved.hideGeneration });
-      if (expected !== session || action !== maskAction) return false;
-      if (saved.revision !== row.value?.revision) revoke();
-      row.value = saved;
+      saving = update.catch(() => {});
+      await update;
+      if (value) send({ owner, kind: 'hide', generation: saved.hideGeneration });
+      if (from !== account) return false;
+      if (saved.revision !== row.value?.revision) revoke(true);
+      // A newer hide from another tab may have been heard while this was written.
+      if (saved.hideGeneration >= (seen ?? 0)) {
+        row.value = saved;
+        seen = saved.hideGeneration;
+      }
+      if (action !== maskAction) return false;
       hidden.value = value;
       temporary.value = false;
       failed.value = false;
       return true;
     } catch (error) {
-      if (expected === session && action === maskAction) {
+      if (from === account && action === maskAction) {
         if (error instanceof InvalidPrivacyRecord) unavailable();
-        else {
-          hide();
-          failed.value = true;
-        }
+        else if (!value && row.value?.hidden === false) {
+          // The hide was never kept, so there is nothing on the device to undo.
+          hidden.value = false;
+          temporary.value = false;
+          return true;
+        } else failed.value = true;
       }
       return false;
+    } finally {
+      writing.value--;
     }
   }
 
   function revealHere() {
-    if (!covered.value) temporary.value = true;
+    if (!open()) return;
+    temporary.value = true;
+    unread.value = false;
   }
 
   return {
     covered,
     locked,
     masked,
+    hidden: chosen,
+    /** What the device keeps, which a reveal in this tab does not change. */
+    saved: computed(() => row.value?.hidden),
+    /** Hidden here and not on the device: a save failed, or another tab turned the setting off. */
+    tabOnly: computed(() => chosen.value && row.value?.hidden === false && writing.value === 0),
     failed: computed(() => failed.value),
     hasPasskey: computed(() => !!row.value?.binding?.passkey),
     enabled: computed(() => !!row.value?.binding),

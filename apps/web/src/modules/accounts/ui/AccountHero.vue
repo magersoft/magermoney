@@ -16,10 +16,12 @@ import type { IsoDate } from '@magermoney/domain';
 import {
   AmountLockup,
   HeroAmount,
+  amountsHidden,
   cardFill,
   cardFillStyle,
   currencyFill,
   formatAmountLockup,
+  hiddenAmountLabel,
   lockupLabel,
   plainAmount,
   type AmountLocale,
@@ -84,8 +86,9 @@ const ends = computed(() => ({ top: end(body.value.limit), bottom: end(-body.val
 const spoken = computed(() => {
   if (!picked.value) return undefined;
   const name = formatMonth(picked.value.month, dateLocale.value);
-  return picked.value.balance === null
-    ? t('accounts.year.none', { month: name })
+  if (picked.value.balance === null) return t('accounts.year.none', { month: name });
+  return amountsHidden()
+    ? `${name}. ${hiddenAmountLabel()}`
     : t('accounts.year.held', {
         month: name,
         amount: plainAmount(parts(picked.value.balance, scale)),

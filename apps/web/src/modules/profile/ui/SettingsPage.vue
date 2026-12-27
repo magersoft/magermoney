@@ -32,11 +32,13 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Switch,
   useToast,
 } from '@magermoney/ui';
 import { useSession } from '@/modules/auth';
 import { CurrencySwitch } from '@/modules/rates';
 import { usePageTitle } from '@/shared/layout/page-bar';
+import { useAmountsSwitch } from '@/shared/privacy/use-amounts-switch';
 import { THEMES, useTheme, type Theme } from '@/shared/theme';
 import { ApiError } from '@/shared/api/client';
 import { LOCALES, type Locale } from '../domain/profile';
@@ -51,6 +53,8 @@ const router = useRouter();
 const session = useSession();
 const { theme, set: setTheme } = useTheme();
 const { profile, update } = useProfile();
+/* The switch is the device's setting. This tab may show amounts for a while, and the line under it says so. */
+const { hidden: amountsHidden, saved: hideSaved, tabOnly, hide: hideAmounts } = useAmountsSwitch();
 const { state, retry, retrying } = useReadRegion({ keys: () => [PROFILE_KEY] });
 
 const displayName = ref('');
@@ -257,6 +261,39 @@ async function signOut(): Promise<void> {
               </SelectItem>
             </SelectContent>
           </Select>
+        </div>
+
+        <!-- The same choice as the eye on Home. The switch is small; its row takes the tap. -->
+        <div class="border-t border-border pt-6 md:pt-5">
+          <div
+            class="flex min-h-11 cursor-pointer items-center justify-between gap-4"
+            @click="hideAmounts(!hideSaved)"
+          >
+            <span>
+              <span id="hide-amounts-label" class="block text-sm font-medium">{{
+                t('privacy.setting')
+              }}</span>
+              <span
+                id="hide-amounts-hint"
+                class="mt-1 block text-sm leading-relaxed text-muted-foreground"
+                >{{ t('privacy.settingHint') }}
+                <span
+                  v-if="tabOnly || (hideSaved && !amountsHidden)"
+                  class="mt-1 block text-ink"
+                  data-testid="settings-amounts-now"
+                  >{{ t(tabOnly ? 'privacy.tabOnly' : 'privacy.shownHere') }}</span
+                ></span
+              >
+            </span>
+            <Switch
+              :model-value="hideSaved"
+              aria-labelledby="hide-amounts-label"
+              aria-describedby="hide-amounts-hint"
+              data-testid="settings-hide-amounts"
+              @click.stop
+              @update:model-value="hideAmounts"
+            />
+          </div>
         </div>
 
         <!--

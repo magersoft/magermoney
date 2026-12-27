@@ -41,7 +41,8 @@ const amountLocale = computed(() => locale.value as AmountLocale);
       />
       <span class="text-sm">{{ t('dashboard.payday.perDay') }}</span>
     </dd>
-    <dd class="text-sm text-muted-foreground">
+    <!-- A line of its own on a narrow phone, whatever the amounts, so hiding them moves nothing. -->
+    <dd class="w-full text-sm text-muted-foreground min-[23rem]:w-auto">
       <i18n-t keypath="dashboard.payday.whole" scope="global">
         <template #amount>
           <AmountLockup

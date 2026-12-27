@@ -8,6 +8,7 @@ import { claimJustClosed, markJustClosed } from '../src/modules/savings/applicat
 import MonthResultPage from '../src/modules/savings/ui/MonthResultPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { mountAt } from './fixtures/income-mount.js';
+import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
 import {
   ACC_OLD,
   NOVEMBER_ID,
@@ -282,5 +283,43 @@ describe('MonthResultPage', () => {
     const { wrapper } = await open('/results/2026-05');
     expect(wrapper.get('[data-testid="month-missing"]').text()).toContain('нет среди закрытых');
     wrapper.unmount();
+  });
+});
+
+describe('a closed month while amounts are hidden', () => {
+  beforeEach(() => giveWidth());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is one page whether the month gained or lost', async () => {
+    const read = async (usd: string) => {
+      const { wrapper } = await open('/results/2026-11', {
+        ...months,
+        snapshots: [
+          octoberClosed,
+          {
+            ...novemberClosed,
+            comment: `Осталось ${usd}`,
+            balances: [
+              { ...octoberClosed.balances[0]!, amount: usd },
+              { ...octoberClosed.balances[1]!, amount: usd === '20000' ? '7' : '7000' },
+            ],
+            rates: [
+              { base: 'EUR', valueInUsd: usd === '20000' ? '1.1' : '1.3' },
+              { base: 'RUB', valueInUsd: '0.01' },
+            ],
+          },
+        ],
+      });
+      const seen = page(wrapper);
+      wrapper.unmount();
+      return seen;
+    };
+    amountsSwitch(false);
+    expect(await read('20000')).not.toBe(await read('10'));
+
+    amountsSwitch(true);
+    const gained = await read('20000');
+    expect(gained).toContain('Изменение на счетах');
+    expect(await read('10')).toBe(gained);
   });
 });
