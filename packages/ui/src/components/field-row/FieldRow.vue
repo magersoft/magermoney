@@ -93,7 +93,10 @@ const noteId = `${id}-note`;
         :id="valueId"
         data-slot="field-row-value"
         :class="
-          cn('truncate text-base font-medium', !props.value && 'text-muted-foreground font-normal')
+          cn(
+            'text-base font-medium break-words',
+            !props.value && 'text-muted-foreground font-normal',
+          )
         "
         >{{ props.value ?? props.placeholder }}</span
       >

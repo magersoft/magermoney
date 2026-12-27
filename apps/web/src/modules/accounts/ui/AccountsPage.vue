@@ -41,13 +41,13 @@ import {
   useRefreshRates,
 } from '@/modules/rates';
 import { formatMoney } from '@/shared/money/format';
-import { sharedSymbols } from '@/shared/money/shared-symbols';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useReadRegion } from '@/shared/query/screen-state';
 import { useCapitalSummary } from '../application/use-capital-summary';
 import { accountSections, archivedRows } from '../application/account-list';
+import { useAccountMoney } from '../application/use-account-money';
 import { ACCOUNTS_KEY, useAccounts } from '../application/use-accounts';
 import { useFilteredAccounts } from '../application/use-filtered-accounts';
 import { EMPTY_FILTER, activeFilterCount, type AccountFilter } from '../domain/account-filter';
@@ -122,10 +122,7 @@ const rateDay = computed(() => {
 const unwritten = computed(() =>
   amountsHidden() ? 0 : sections.value.flatMap((s) => s.rows).filter((row) => !row.written).length,
 );
-/* Every account and not only the ones the filter left: a code that comes and goes with a filter is no rule. */
-const needsCode = computed(() =>
-  sharedSymbols([baseCode.value, ...dtos.value.map((a) => a.currency)], amountLocale.value),
-);
+const { needsCode } = useAccountMoney();
 
 /*
  * One chip per value, so each can be dropped on its own. The id says which

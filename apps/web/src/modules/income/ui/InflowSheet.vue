@@ -15,9 +15,9 @@
  */
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
+import { formatRate } from '@/shared/money/format';
 import { Motion } from 'motion-v';
-import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
+import type { CreateInflowInput, IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
 import {
   Button,
@@ -29,18 +29,19 @@ import {
   SelectRow,
   amountsHidden,
   revealFirst,
+  useSheetStart,
   useToast,
   type AmountLocale,
   type SegmentedOption,
 } from '@magermoney/ui';
-import { useAccounts } from '@/modules/accounts';
+import { useAccountMoney, useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useWriteHold } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import { useIncomeSources } from '../application/use-income-sources';
 import { useCreateIncomeSource } from '../application/use-income-source-mutations';
 import {
@@ -81,7 +82,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const online = useOnline();
 const { dtos: sources } = useIncomeSources();
-const { accounts } = useAccounts();
+const { accounts, isLoaded: accountsLoaded } = useAccounts();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
@@ -107,8 +108,33 @@ const receivedOn = ref(todayIso());
 /** The server's "today" is the truth for an untouched date; the field's default is only what the person sees. */
 const dateTouched = ref(false);
 const dateUnfinished = ref(false);
-/** Emptied and sent: said on the press, not while the date is being written anew. */
-const dateMissing = ref(false);
+const amountInvalid = ref(false);
+const creditInvalid = ref(false);
+const rateInvalid = ref(false);
+/** Nothing is marked before the press, and the press marks everything that is wrong (Q-6). */
+const { errors, check, forget } = useFormCheck({
+  amount: () => {
+    if (amountInvalid.value) return t('money.checkAmount', { scale: scaleOf(currencyCode.value) });
+    if (amount.value === '') return t('form.amountRequired');
+    return new Decimal(amount.value).gt(0) ? undefined : t('form.amountPositive');
+  },
+  currency: () => (currencyCode.value === '' ? t('form.currencyRequired') : undefined),
+  newName: () =>
+    isNew.value && newName.value.trim() === '' ? t('inflows.newNameRequired') : undefined,
+  date: () => {
+    if (dateUnfinished.value) return t('form.dateUnfinished');
+    return receivedOn.value === '' ? t('form.dateRequired') : undefined;
+  },
+  credited: () => {
+    if (!cross.value) return undefined;
+    if (creditInvalid.value)
+      return t('money.checkAmount', { scale: scaleOf(account.value?.currency) });
+    if (credited.value === '') return t('inflows.creditedRequired');
+    return new Decimal(credited.value).gt(0) ? undefined : t('form.amountPositive');
+  },
+  account: () => lost.value,
+  rate: () => (rateInvalid.value ? t('money.checkAmount', { scale: 10 }) : undefined),
+});
 const accountId = ref(NO_ACCOUNT);
 const credited = ref('');
 const usdRate = ref('');
@@ -137,20 +163,12 @@ const sourceOptions = computed(() => [
   ...currentSources.value.map((s) => ({ value: s.id, label: `${s.name} · ${s.currency}` })),
   ...(props.inflow ? [] : [{ value: NEW_SOURCE, label: t('inflows.newSource') }]),
 ]);
+const { money, needsCode } = useAccountMoney();
 const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
     value: a.id,
-    label: `${a.name} · ${
-      amountsHidden()
-        ? a.currency
-        : formatMoney(
-            a.balance ?? '0',
-            a.currency,
-            uiLocale.value,
-            currencies.value.find((c) => c.code === a.currency),
-          )
-    }`,
+    label: `${a.name} · ${amountsHidden() ? a.currency : money(a.balance ?? '0', a.currency)}`,
   })),
 ]);
 
@@ -168,7 +186,6 @@ function typeAmount(value: string) {
 function pickDate(value: string) {
   receivedOn.value = value;
   dateTouched.value = true;
-  dateMissing.value = false;
 }
 
 /** A draft read as the fields an inflow fills; what it left out is left empty, not defaulted. */
@@ -184,6 +201,13 @@ function fromDraft(d: CreateInflowInput) {
   };
 }
 
+/** Where the source's money usually goes, while that account is still in use. */
+function usualAccount(from: IncomeSourceDto | undefined): string {
+  const id = from?.defaultAccountId ?? NO_ACCOUNT;
+  const inUse = accounts.value.some((a) => a.id === id && a.archivedAt === null);
+  return inUse || !accountsLoaded.value ? id : NO_ACCOUNT;
+}
+
 function reset() {
   priming = true;
   void nextTick(() => (priming = false));
@@ -193,11 +217,8 @@ function reset() {
   amount.value = i?.amount ?? '';
   amountTyped.value = false;
   receivedOn.value = i?.receivedOn ?? todayIso();
-  dateMissing.value = false;
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
-  accountId.value = i
-    ? (i.accountId ?? NO_ACCOUNT)
-    : (chosenSource.value?.defaultAccountId ?? NO_ACCOUNT);
+  accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
   credited.value = i?.creditedAmount ?? '';
   usdRate.value = i?.realisedRateToUsd ?? '';
   toggled.value = undefined;
@@ -206,15 +227,14 @@ function reset() {
 }
 /** The source this receipt has already made: a repeat after the receipt failed must not make another. */
 let made: { id: string; name: string; currency: string } | undefined;
-watch(
+useSheetStart(
   () => props.open,
-  (open) => {
-    if (!open) return;
+  () => {
     currencyPicked.value = false;
     made = undefined;
+    forget();
     reset();
   },
-  { immediate: true },
 );
 /** The sheet can open before the lists arrive; the defaults are re-read once, as long as nothing was typed. */
 watch([sources, accounts], () => {
@@ -223,7 +243,7 @@ watch([sources, accounts], () => {
 /** Choosing another source moves the account to that source's usual one. */
 watch(source, (id, before) => {
   if (!before || props.inflow) return;
-  accountId.value = sources.value.find((s) => s.id === id)?.defaultAccountId ?? NO_ACCOUNT;
+  accountId.value = usualAccount(sources.value.find((s) => s.id === id));
 });
 
 const isNew = computed(() => source.value === NEW_SOURCE);
@@ -231,6 +251,15 @@ const currencyCode = computed(() =>
   isNew.value ? newCurrency.value : (props.inflow?.currency ?? chosenSource.value?.currency ?? ''),
 );
 const account = computed(() => accounts.value.find((a) => a.id === accountId.value));
+/**
+ * Deleted or archived on another device meanwhile. A new inflow would go out
+ * with no account, or to one that is out of use, and say nothing of it.
+ */
+const lost = computed(() => {
+  if (props.inflow || accountId.value === NO_ACCOUNT || !accountsLoaded.value) return undefined;
+  if (!account.value) return t('inflows.accountGone');
+  return account.value.archivedAt === null ? undefined : t('inflows.accountArchived');
+});
 /**
  * A credited amount is typed in one account's currency, for one source's
  * currency. Changing either would otherwise send a number typed for euros as
@@ -265,7 +294,7 @@ const hint = computed(() => {
   return rates.table.value
     .convert(Money.of(amount.value, currencyOf(currencyCode.value)), account.value.currency)
     .match(
-      (m) => formatOwnMoney(m, uiLocale.value),
+      (m) => money(m.toString(), m.currency.code),
       () => null,
     );
 });
@@ -288,18 +317,6 @@ const hold = useWriteHold(() => props.open);
 const busy = computed(
   () => hold.held.value || creating.value || updating.value || creatingSource.value,
 );
-const creditInvalid = ref(false);
-const rateInvalid = ref(false);
-const canSubmit = computed(
-  () =>
-    amount.value !== '' &&
-    new Decimal(amount.value).gt(0) &&
-    (isNew.value ? newName.value.trim() !== '' && newCurrency.value !== '' : source.value !== '') &&
-    !rateInvalid.value &&
-    !dateUnfinished.value &&
-    (!cross.value || (credited.value !== '' && !creditInvalid.value)),
-);
-
 async function resolveSourceId(): Promise<string> {
   if (!isNew.value) return source.value;
   // A source born from a receipt expects nothing: no gross, no schedule. It is
@@ -322,9 +339,12 @@ async function resolveSourceId(): Promise<string> {
 }
 
 async function submit() {
-  if (busy.value || !canSubmit.value) return;
-  dateMissing.value = receivedOn.value === '';
-  if (dateMissing.value) return;
+  if (busy.value) return;
+  if (!check()) {
+    /* What is wrong may be folded away. */
+    if (errors.rate) toggled.value = true;
+    return;
+  }
   const letGo = hold.take();
   if (!letGo) return;
   saved.value = undefined;
@@ -408,7 +428,10 @@ function openSaved() {
     :title="inflow ? t('inflows.editTitle') : t('inflows.title')"
     :amount="amount"
     :amount-label="t('inflows.amount')"
+    :amount-error="errors.amount ?? errors.currency"
+    :amount-invalid-text="t('money.checkAmount', { scale: scaleOf(currencyCode) })"
     :code="currencyCode"
+    :show-code="needsCode(currencyCode)"
     :scale="scaleOf(currencyCode)"
     :locale="amountLocale"
     :types="props.types"
@@ -416,32 +439,26 @@ function openSaved() {
     :type-label="t('quick.type')"
     :confirm-label="inflow ? t('inflows.update') : t('inflows.save')"
     :close-label="t('inflows.close')"
-    :confirm-disabled="!canSubmit || busy"
+    :busy="busy"
     :held-by="isNew && !online ? t('inflows.newSourceOffline') : undefined"
     data-testid="inflow-form"
     @update:open="emit('update:open', $event)"
     @update:amount="typeAmount"
     @update:type="emit('update:type', $event)"
+    @amount-invalid-change="amountInvalid = $event"
     @confirm="submit"
   >
-    <template #currency>
-      <!-- A new source is typed here, so its currency is chosen here; an existing one already has it. -->
+    <!-- A new source is typed here, so its currency is chosen here; an existing one already has it. -->
+    <template v-if="isNew" #currency>
       <AppCurrencySelect
-        v-if="isNew"
         v-model="newCurrency"
         variant="compact"
         :label="t('inflows.newCurrency')"
         :frequent="reportingCurrencies"
+        :error="errors.currency"
         data-testid="inflow-new-currency"
         @pick="currencyPicked = true"
       />
-      <p
-        v-else
-        data-testid="inflow-currency"
-        class="text-muted-foreground flex min-h-11 items-center px-1 font-mono text-sm font-medium tracking-[0.06em] uppercase"
-      >
-        {{ currencyCode }}
-      </p>
     </template>
 
     <template #fields>
@@ -457,6 +474,8 @@ function openSaved() {
         v-if="isNew"
         v-model="newName"
         :label="t('inflows.newName')"
+        required
+        :error="errors.newName"
         maxlength="80"
         data-testid="inflow-new-name"
       />
@@ -467,7 +486,8 @@ function openSaved() {
         type="date"
         :max="today"
         :invalid-text="t('form.dateUnfinished')"
-        :error="dateMissing ? t('form.dateRequired') : undefined"
+        required
+        :error="errors.date"
         data-testid="inflow-date"
         @invalid-change="dateUnfinished = $event"
         @update:model-value="pickDate"
@@ -477,6 +497,7 @@ function openSaved() {
         v-model="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
+        :error="lost"
         data-testid="inflow-account"
       />
 
@@ -485,6 +506,7 @@ function openSaved() {
           v-model="credited"
           :label="`${t('inflows.credited')} · ${account?.currency}`"
           required
+          :error="errors.credited"
           :currency="account?.currency"
           :scale="scaleOf(account?.currency)"
           :locale="uiLocale"

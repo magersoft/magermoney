@@ -42,7 +42,7 @@ An Account the user chose to see on the Home screen. Once anything is pinned, th
 _Avoid_: Favourite, primary (that is the Income source's word). The star is the icon; «pinned» is still the word, in code and in prose.
 
 **Balance entry**:
-A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow.
+A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer or an Inflow moves the balance and is not an update.
 _Avoid_: Transaction, adjustment, update
 
 **Transfer**:

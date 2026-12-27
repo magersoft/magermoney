@@ -141,14 +141,32 @@ describe('RecordBalanceSheet', () => {
     expect(sheet.attributes('data-testid')).toBe('balance-form');
     expect(sheet.text()).toContain('Обновить остаток');
     expect(sheet.text()).toContain('Alfa');
-    expect(body().get('[data-testid="balance-currency"]').text()).toContain('RUB');
+    expect(body().get('[data-slot="quick-action-amount"] label').text()).toContain('RUB');
+    /* The account is the button's that opened the sheet: nothing to choose here. */
+    expect(body().find('[data-testid="balance-account-list"]').exists()).toBe(false);
     expect(body().get('[data-testid="balance-before"]').text()).toContain('10,00');
     expect(body().find('[data-testid="balance-change"]').exists()).toBe(false);
 
     await amountInput().setValue('12,5');
-    expect(body().get('[data-testid="balance-change"]').text()).toContain('+₽\u00a02,50');
+    expect(body().get('[data-testid="balance-change"]').text()).toMatch(/^\+₽\s2,50$/);
     await amountInput().setValue('7');
-    expect(body().get('[data-testid="balance-change"]').text()).toContain('−₽\u00a03,00');
+    expect(body().get('[data-testid="balance-change"]').text()).toMatch(/^−₽\s3,00$/);
+    w.unmount();
+  });
+
+  /* On an account's own screen the sheet is kept between two openings: the second has pressed nothing yet. */
+  it('opens again with nothing marked and nothing typed', async () => {
+    const w = mountSheet(api(), {});
+    await flushPromises();
+    await dateInput().setValue('2999-01-01T10:00');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(body().findAll('[data-slot="field-row-error"]')).toHaveLength(2);
+    await w.setProps({ open: false });
+    await w.setProps({ open: true });
+    await flushPromises();
+    expect(body().findAll('[data-slot="field-row-error"]')).toHaveLength(0);
+    expect(body().findAll('[aria-invalid="true"]')).toHaveLength(0);
     w.unmount();
   });
 
@@ -192,7 +210,9 @@ describe('RecordBalanceSheet', () => {
     await dateInput().setValue('2999-01-01T10:00');
     const field = body().get('[data-testid="balance-recorded-at"]');
     expect(field.get('[data-slot="field-row-error"]').text()).toBe(ru.errors.recordedInFuture);
-    expect(confirm().attributes('disabled')).toBeDefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
     w.unmount();
   });
 

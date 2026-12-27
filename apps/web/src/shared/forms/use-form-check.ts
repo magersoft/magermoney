@@ -35,5 +35,10 @@ export function useFormCheck<Field extends string>(problems: Record<Field, Probl
     return fields.every((field) => problems[field]() === undefined);
   }
 
-  return { errors, check };
+  /** The form begins again: a sheet that is kept between two records. */
+  const forget = () => {
+    asked.value = false;
+  };
+
+  return { errors, check, forget };
 }

@@ -31,6 +31,7 @@
     "unavailable": "The PIN check did not load. Try again.",
     "reloadHelps": "The PIN check did not load again. Check your connection and retry. If that doesn’t help, reload the page. Anything you haven’t saved will be lost.",
     "slow": "The device is taking too long. Cancel the check and try again.",
+    "loading": "The check is still loading. Check your connection and wait. If that doesn’t help, reload the page. Anything you haven’t saved will be lost.",
     "openBy": {
       "face": "Open with Face ID or fingerprint",
       "touch": "Open with Touch ID",
@@ -52,6 +53,7 @@
     "keyGone": "The key this needs is no longer on the device. Enter your PIN, then add this way again in Settings.",
     "keyUnsupported": "Only the PIN works right now: the device isn’t offering its own check. Enter your PIN.",
     "keyNotLoaded": "The check did not load. Try again or enter your PIN.",
+    "keyReady": "The check has loaded. Press the button again.",
     "keyRejected": "The device’s answer didn’t match. Enter your PIN.",
     "forgot": "Forgot your PIN?",
     "recover": "Sign in again and remove the PIN",
@@ -801,7 +803,11 @@
       "nameRequired": "Give it a name",
       "categoryRequired": "Pick a category or type a new one",
       "amountRequired": "Enter an amount above zero",
-      "notFound": "This expense is gone. It was probably deleted."
+      "notFound": "This expense is gone. It was probably deleted.",
+      "quickTitle": "New regular expense",
+      "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don't go here: update the account balance, and they count in the month's result.",
+      "quickCreate": "Create regular expense",
+      "nameExample": "For example, rent"
     },
     "inMonth": "Expenses for {month}",
     "monthNote": "Everything active for at least a day of this month",
@@ -1083,8 +1089,20 @@
       "before": "Was",
       "unchanged": "No change",
       "close": "Close",
-      "currency": "Account currency",
-      "notePlaceholder": "For example, from the bank statement"
+      "notePlaceholder": "For example, from the bank statement",
+      "amountRequired": "Enter how much is on it now",
+      "account": "Account",
+      "pick": "Which account",
+      "pickOrder": "The one you updated last, then the longest untouched. Today's are at the bottom.",
+      "accountRequired": "Pick an account",
+      "pickedGone": "This account is gone. Pick another one.",
+      "pickedArchived": "This account is archived. Pick another one.",
+      "notNegative": "This account can't go below zero",
+      "noAccounts": "A balance belongs to an account, and you have none yet.",
+      "accountsProblem": "Accounts did not load",
+      "updatedToday": "Updated today",
+      "updatedAgo": "Updated {n} day ago | Updated {n} days ago",
+      "neverUpdated": "Never updated"
     },
     "year": {
       "label": "Month",
@@ -1305,6 +1323,7 @@
   },
   "transfers": {
     "accountGone": "This account is gone. Pick another one.",
+    "accountArchived": "This account is archived. Pick another one.",
     "title": "Transfers",
     "sheetTitle": "Transfer",
     "editTitle": "Edit transfer",
@@ -1321,7 +1340,6 @@
     "update": "Save",
     "cancel": "Cancel",
     "pick": "Pick an account",
-    "sentCurrency": "Account currency",
     "fromRequired": "Pick where it comes from",
     "toRequired": "Pick where it goes",
     "sameAccount": "The accounts have to differ",
@@ -1329,7 +1347,8 @@
     "empty": "No transfers yet",
     "failed": "That did not transfer. Try again.",
     "option": "{name} · {balance}",
-    "row": "{from} → {to}"
+    "row": "{from} → {to}",
+    "receivedRequired": "Enter how much arrived"
   },
   "inflows": {
     "title": "Inflow",
@@ -1344,6 +1363,8 @@
     "date": "When",
     "account": "Credit to account",
     "noAccount": "Don't credit",
+    "accountGone": "This account is gone. Pick another one.",
+    "accountArchived": "This account is archived. Pick another one.",
     "credited": "Amount that reached the account",
     "hint": "At today's rate ≈ {amount}",
     "rate": "Rate: 1 {from} = {rate} {to}",
@@ -1355,15 +1376,18 @@
     "update": "Save",
     "delete": "Delete",
     "record": "Record an inflow",
-    "failed": "Couldn't record that. Try again."
+    "failed": "Couldn't record that. Try again.",
+    "newNameRequired": "Give the source a name",
+    "creditedRequired": "Enter how much reached the account"
   },
   "quick": {
     "open": "Add",
     "type": "What this is",
     "types": {
+      "balance": "Balance",
       "transfer": "Transfer",
-      "expense": "Expense",
-      "inflow": "Inflow"
+      "inflow": "Inflow",
+      "expense": "Regular expense"
     },
     "transfer": "Transfer"
   },
@@ -1886,6 +1910,9 @@
       "back": "Go back"
     },
     "leave": "Leave",
-    "stay": "Stay"
+    "stay": "Stay",
+    "accountCurrency": "in the account's currency",
+    "amountRequired": "Enter an amount",
+    "amountPositive": "Enter an amount above zero"
   }
 }

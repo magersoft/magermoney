@@ -200,6 +200,7 @@ export function registerAccountMutations(
                   ...a,
                   balance: input.amount ?? a.balance,
                   balanceRecordedAt: input.recordedAt ?? a.balanceRecordedAt,
+                  balanceDeclaredAt: input.recordedAt ?? a.balanceDeclaredAt,
                 }
               : a,
           ),
@@ -231,7 +232,7 @@ export function registerAccountMutations(
         queryClient.setQueryData(balancesKey(accountId), rest);
         if (prev.journal[0]?.id === entryId)
           queryClient.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
-            (list ?? []).map((a) => (a.id === accountId ? standingOf(a, rest[0]) : a)),
+            (list ?? []).map((a) => (a.id === accountId ? standingOf(a, rest) : a)),
           );
       }
       return prev;
@@ -266,7 +267,12 @@ export function registerAccountMutations(
       queryClient.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
         (list ?? []).map((a) =>
           a.id === id && (a.balanceRecordedAt === null || recordedAt >= a.balanceRecordedAt)
-            ? { ...a, balance: input.amount, balanceRecordedAt: recordedAt }
+            ? {
+                ...a,
+                balance: input.amount,
+                balanceRecordedAt: recordedAt,
+                balanceDeclaredAt: recordedAt,
+              }
             : a,
         ),
       );

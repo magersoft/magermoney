@@ -51,6 +51,26 @@ describe('transfers', () => {
     expect(b[usd.id]).toBe('900');
     expect(b[usd2.id]).toBe('100');
   });
+  /* The order balances are written in goes by it: a transfer is not somebody looking at the account. */
+  it('leaves the day the owner last wrote either balance down', async () => {
+    const { app, usd, usd2 } = await setup();
+    const written = '2026-09-01T00:00:00.000Z';
+    expect(usd).toMatchObject({ balanceRecordedAt: written, balanceDeclaredAt: written });
+    await authed(app, 'POST', '/transfers', {
+      fromAccountId: usd.id,
+      toAccountId: usd2.id,
+      amountSent: '100',
+    });
+    const now = NOW.toISOString();
+    const read = async (id: string) =>
+      ((await (await authed(app, 'GET', '/accounts')).json()) as { id: string }[]).find(
+        (a) => a.id === id,
+      );
+    for (const id of [usd.id, usd2.id])
+      expect(await read(id)).toMatchObject({ balanceRecordedAt: now, balanceDeclaredAt: written });
+    await authed(app, 'POST', `/accounts/${usd.id}/balances`, { amount: '900' });
+    expect(await read(usd.id)).toMatchObject({ balanceDeclaredAt: now });
+  });
   it('cross currency requires received and derives the rate', async () => {
     const { app, usd, eur } = await setup();
     const missing = await authed(app, 'POST', '/transfers', {

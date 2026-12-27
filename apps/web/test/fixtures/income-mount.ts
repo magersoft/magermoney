@@ -64,7 +64,9 @@ export const acc = (id: string, currency: string, over: object = {}) => ({
 export type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 /** Answers the reference data every screen asks for; `routes` answers the rest, first match wins. */
-export function apiOf(routes: (path: string, init?: RequestInit) => Response | undefined): Fetch {
+export function apiOf(
+  routes: (path: string, init?: RequestInit) => Response | Promise<Response> | undefined,
+): Fetch {
   return async (path, init) => {
     const own = routes(path, init);
     if (own) return own;

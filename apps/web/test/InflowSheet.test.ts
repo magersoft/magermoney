@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import ru from '../src/locales/ru.json';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
 import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
@@ -74,7 +75,7 @@ describe('InflowSheet', () => {
     const sheet = body().get('[data-slot="quick-action-sheet"]');
     expect(sheet.attributes('data-testid')).toBe('inflow-form');
     expect(sheet.find('[data-testid="inflow-account"]').exists()).toBe(true);
-    expect(body().get('[data-testid="inflow-currency"]').text()).toContain('USD');
+    expect(body().get('[data-slot="quick-action-amount"] label').text()).toContain('USD');
     await body().get('[data-testid="segment-expense"]').trigger('click');
     expect(wrapper.emitted('update:type')?.at(-1)).toEqual(['expense']);
     wrapper.unmount();
@@ -220,14 +221,15 @@ describe('InflowSheet', () => {
     await row('inflow-source').setValue('__new__');
     await row('inflow-new-name', 'input').setValue('Gift');
     await amount().setValue('50');
-    expect(confirm().attributes('disabled')).toBeDefined();
     await confirm().trigger('click');
     await flushPromises();
     expect(postBodies(calls, '/income-sources')).toEqual([]);
+    expect(body().get('[data-slot="quick-action-amount"]').text()).toContain(
+      ru.form.currencyRequired,
+    );
 
     list.resolve(json([cur('USD'), cur('EUR')]));
     await flushPromises();
-    expect(confirm().attributes('disabled')).toBeUndefined();
     await confirm().trigger('click');
     await flushPromises();
     expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: 'EUR' });
@@ -281,7 +283,12 @@ describe('InflowSheet', () => {
     expect(
       (body().get('[data-testid="inflow-credited"] input').element as HTMLInputElement).value,
     ).toBe('');
-    expect(confirm().attributes('disabled')).toBeDefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/inflows')).toEqual([]);
+    expect(body().get('[data-testid="inflow-credited"]').text()).toContain(
+      ru.inflows.creditedRequired,
+    );
     wrapper.unmount();
   });
 
@@ -292,7 +299,12 @@ describe('InflowSheet', () => {
     });
     await flushPromises();
     await amount().setValue('0.00');
-    expect(confirm().attributes('disabled')).toBeDefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/inflows')).toEqual([]);
+    expect(body().get('[data-slot="quick-action-amount"]').text()).toContain(
+      ru.form.amountPositive,
+    );
     wrapper.unmount();
   });
 
@@ -318,6 +330,7 @@ describe('InflowSheet', () => {
       await confirm().trigger('click');
       await flushPromises();
       expect(patchBody(calls)).toEqual({ note: 'Updated' });
+      const patches = () => calls.filter(([, init]) => init?.method === 'PATCH').length;
       /* The sheet closes on a save; opened on the record again, it asks the same of new digits. */
       await wrapper.setProps({ open: false });
       await wrapper.setProps({ open: true });
@@ -325,11 +338,18 @@ describe('InflowSheet', () => {
       credit = body().get('[data-testid="inflow-credited"] input');
       rate = body().get('[data-testid="inflow-usd-rate"] input');
       await credit.setValue('13.4568');
-      expect(confirm().attributes('disabled')).toBeDefined();
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(patches()).toBe(1);
       await credit.setValue('13.45');
-      expect(confirm().attributes('disabled')).toBeUndefined();
       await rate.setValue('1.23456789013');
-      expect(confirm().attributes('disabled')).toBeDefined();
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(patches()).toBe(1);
+      await rate.setValue('1.2345678901');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(patches()).toBe(2);
     } finally {
       wrapper.unmount();
     }

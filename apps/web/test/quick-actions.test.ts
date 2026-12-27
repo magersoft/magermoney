@@ -49,9 +49,10 @@ describe('QuickActions', () => {
   /**
    * The "+" used to open a menu, which put a tap in front of every operation.
    * It now opens the sheet itself, with the kind of operation as a segment in
-   * it — one tap from anywhere to writing an expense down.
+   * it — one tap from anywhere to writing a balance down, which is what the app
+   * is opened for (Q-1).
    */
-  it('opens the operation sheet itself, on the expense the segment offers first', async () => {
+  it('opens the operation sheet itself, on the balance the segment offers first', async () => {
     const { wrapper } = await mountAt(
       QuickActions,
       '/plan',
@@ -60,12 +61,13 @@ describe('QuickActions', () => {
     );
     await flushPromises();
     expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(true);
-    expect(body().find('[data-testid="expense-form"]').exists()).toBe(true);
+    expect(body().find('[data-testid="balance-form"]').exists()).toBe(true);
     const segment = body().get('[data-slot="segmented-control"]');
     expect(segment.findAll('[role="radio"]').map((r) => r.attributes('data-value'))).toEqual([
+      'balance',
       'transfer',
-      'expense',
       'inflow',
+      'expense',
     ]);
     wrapper.unmount();
   });
@@ -81,14 +83,34 @@ describe('QuickActions', () => {
     await body().get('[data-testid="segment-transfer"]').trigger('click');
     await flushPromises();
     expect(body().find('[data-testid="transfer-form"]').exists()).toBe(true);
-    expect(body().find('[data-testid="expense-form"]').exists()).toBe(false);
+    expect(body().find('[data-testid="balance-form"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  /* A regular expense left open must not be what the next dinner is typed into (Q-2). */
+  it('is on the balance again the next time it opens, whatever was written last', async () => {
+    const { wrapper } = await mountAt(
+      QuickActions,
+      '/plan',
+      apiOf(() => undefined),
+      { props: { open: true } },
+    );
+    await flushPromises();
+    await body().get('[data-testid="segment-expense"]').trigger('click');
+    await flushPromises();
+    expect(body().find('[data-testid="expense-form"]').exists()).toBe(true);
+    await wrapper.setProps({ open: false });
+    await flushPromises();
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    expect(body().find('[data-testid="balance-form"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
   /**
-   * The sheet writes one operation. A new income source and a balance typed in
-   * by hand have their own homes — Plan → Income and the account's screen — so
-   * nothing below the form competes with the button it exists for.
+   * The sheet writes one operation. A new income source has its own home, on
+   * Plan → Income, so nothing below the form competes with the button it
+   * exists for.
    */
   it('offers nothing below the form in any segment', async () => {
     const { wrapper } = await mountAt(
@@ -100,7 +122,7 @@ describe('QuickActions', () => {
       { props: { open: true } },
     );
     await flushPromises();
-    for (const kind of ['transfer', 'expense']) {
+    for (const kind of ['transfer', 'balance', 'expense']) {
       await body().get(`[data-testid="segment-${kind}"]`).trigger('click');
       await flushPromises();
       expect(body().find('[data-slot="quick-action-secondary"]').exists()).toBe(false);
@@ -208,6 +230,8 @@ describe('QuickActions', () => {
       await flushPromises();
       chunk.fail = false;
       await wrapper.setProps({ open: true });
+      await flushPromises();
+      await body().get('[data-testid="segment-inflow"]').trigger('click');
       await flushPromises();
       expect(chunk.loads).toBe(2);
       expect(body().find('[data-testid="inflow-form"]').exists()).toBe(true);
