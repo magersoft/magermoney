@@ -5,9 +5,11 @@ import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { profileApi } from '../infrastructure/profile-api';
 import {
   PROFILE_KEY,
+  refreshProfile,
   registerProfileMutations,
   UPDATE_PROFILE_KEY,
   type UpdateProfileVars,
+  withQueuedWrites,
 } from './mutation-defaults';
 
 /**
@@ -25,7 +27,10 @@ export function useProfile() {
   const ownerId = useOwnerId();
   registerProfileMutations(qc, useApi(), ownerId);
 
-  const query = useQuery({ queryKey: PROFILE_KEY, queryFn: api.get });
+  const query = useQuery({
+    queryKey: PROFILE_KEY,
+    queryFn: async () => withQueuedWrites(qc, ownerId(), await api.get()),
+  });
   const mutation = useMutation<ProfileDto, Error, UpdateProfileVars>({
     mutationKey: UPDATE_PROFILE_KEY,
   });
@@ -41,6 +46,8 @@ export function useProfile() {
      */
     update: (input: UpdateProfileInput): Promise<WriteOutcome> =>
       settledOrParked(mutation.mutateAsync({ ownerId: ownerId(), input }), mutation.isPaused),
+    /** Reads it again, after something else on the server changed it. */
+    refresh: () => refreshProfile(qc),
     /** True while the write is parked offline, waiting for a connection. */
     isPaused: mutation.isPaused,
   };

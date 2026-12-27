@@ -3,8 +3,8 @@ import {
   addToSwitch,
   makeMain,
   moveInSwitch,
+  moveToStart,
   removeFromSwitch,
-  reorderSwitch,
 } from '../src/modules/currencies/domain/switch-list.js';
 
 const list = (codes: string[], main = codes[0]!) => ({
@@ -66,28 +66,18 @@ describe('moveInSwitch', () => {
   });
 });
 
-describe('reorderSwitch', () => {
-  it('drops the currency where the drag ended, in either direction', () => {
-    expect(reorderSwitch(list(['USD', 'EUR', 'RUB'], 'EUR'), 0, 2)?.reportingCurrencies).toEqual([
-      'EUR',
-      'RUB',
-      'USD',
-    ]);
-    expect(reorderSwitch(list(['USD', 'EUR', 'RUB']), 2, 0)?.reportingCurrencies).toEqual([
-      'RUB',
-      'USD',
-      'EUR',
-    ]);
+describe('moveToStart', () => {
+  it('puts a currency first and leaves the rest in their order and the main one alone', () => {
+    const list = { reportingCurrencies: ['USD', 'EUR', 'RUB'], defaultCurrency: 'EUR' };
+    expect(moveToStart(list, 'RUB')).toEqual({
+      reportingCurrencies: ['RUB', 'USD', 'EUR'],
+      defaultCurrency: 'EUR',
+    });
   });
-
-  it('keeps the main currency, wherever it lands', () => {
-    expect(reorderSwitch(list(['USD', 'EUR', 'RUB'], 'RUB'), 2, 0)?.defaultCurrency).toBe('RUB');
-  });
-
-  it('refuses a drag that ended where it started, or outside the list', () => {
-    expect(reorderSwitch(list(['USD', 'EUR']), 1, 1)).toBeNull();
-    expect(reorderSwitch(list(['USD', 'EUR']), 0, 2)).toBeNull();
-    expect(reorderSwitch(list(['USD', 'EUR']), -1, 0)).toBeNull();
+  it('does nothing for the first one, or one that is not in the switch', () => {
+    const list = { reportingCurrencies: ['USD', 'EUR'], defaultCurrency: 'USD' };
+    expect(moveToStart(list, 'USD')).toBeNull();
+    expect(moveToStart(list, 'KPW')).toBeNull();
   });
 });
 

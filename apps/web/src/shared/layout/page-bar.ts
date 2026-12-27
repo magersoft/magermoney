@@ -20,6 +20,7 @@ import {
   shallowRef,
   toValue,
   watch,
+  type Component,
   type InjectionKey,
   type MaybeRefOrGetter,
   type ShallowRef,
@@ -27,10 +28,17 @@ import {
 
 export type PageAction = {
   /**
-   * The words on the button, and short enough to sit in a bar: "Save", "Add".
-   * The screen around it says what is being saved or added.
+   * The word on the button, and short enough to sit in a bar: "Edit", "Add".
+   * Ten letters at most: what needs more is the first row of a list or a button
+   * on the screen. The screen around it says what is being edited or added.
    */
   readonly label: string;
+  /**
+   * What stands in for the word where the bar is narrow for its text: a 320px
+   * phone, or a wider one with the text enlarged. The button keeps its name.
+   * Without one the word stays at every width and the title has less room.
+   */
+  readonly icon?: Component;
   /**
    * The whole phrase, for when the short one is too little on its own — a
    * screen reader that lands on the button has no screen around it to read.

@@ -76,7 +76,11 @@ export function useConnectedCurrencies() {
       void qc.invalidateQueries({ queryKey: ['rates'] });
     },
   });
-  /** A 204 carries no list, so this one does have to go back and read it. */
+  /**
+   * A 204 carries no list, so this one does have to go back and read it. The
+   * server also takes the currency out of the switch, which is the profile's:
+   * whoever disconnects reads that again too (`useProfile().refresh`).
+   */
   const disconnect = useMutation({
     mutationFn: api.disconnect,
     onSuccess: () => qc.invalidateQueries({ queryKey: CURRENCIES_KEY }),

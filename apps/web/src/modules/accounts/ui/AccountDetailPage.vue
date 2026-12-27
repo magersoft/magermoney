@@ -28,7 +28,7 @@
  * account, not a setting you open an editor to reach.
  */
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue';
-import { StarIcon } from '@lucide/vue';
+import { PencilIcon, StarIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -125,6 +125,7 @@ usePageAction(() =>
   account.value
     ? {
         label: t('accounts.detail.edit'),
+        icon: PencilIcon,
         onSelect: () => void router.push(`/accounts/${account.value!.id}/edit`),
         testid: 'account-edit',
       }

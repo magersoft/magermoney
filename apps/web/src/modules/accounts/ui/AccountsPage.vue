@@ -15,7 +15,7 @@
  * the list all answer to it together.
  */
 import { computed, useId, useTemplateRef } from 'vue';
-import { SlidersHorizontalIcon } from '@lucide/vue';
+import { PlusIcon, SlidersHorizontalIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { formatDay } from '@/shared/dates/format';
 import { RouterLink, useRouter } from 'vue-router';
@@ -174,6 +174,7 @@ usePageAction(() =>
     ? null
     : {
         label: t('action.add'),
+        icon: PlusIcon,
         ariaLabel: t('accounts.add'),
         onSelect: add,
         testid: 'accounts-add-action',

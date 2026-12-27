@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, type PropType, type VNode } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { createRouter, createMemoryHistory, type Router } from 'vue-router';
+import {
+  createRouter,
+  createMemoryHistory,
+  createWebHistory,
+  type Router,
+  type RouterHistory,
+} from 'vue-router';
 import AppShell from '../src/shared/layout/AppShell.vue';
 import { usePageAction, usePageTitle, type PageAction } from '../src/shared/layout/page-bar';
 import en from '../src/locales/en.json';
@@ -35,9 +41,9 @@ const Claiming = defineComponent({
 const acting = (action: () => PageAction | null) => () => h(Claiming, { action });
 const titling = (title: string) => () => h(Claiming, { title });
 
-function makeRouter(): Router {
+function makeRouter(history: RouterHistory = createMemoryHistory()): Router {
   return createRouter({
-    history: createMemoryHistory(),
+    history,
     routes: [
       { path: '/', component: page('home') },
       { path: '/accounts', component: page('accounts') },
@@ -51,14 +57,18 @@ function makeRouter(): Router {
   });
 }
 
-async function mountShell(at = '/', slots: Record<string, () => VNode> = {}) {
+async function mountShell(
+  at = '/',
+  slots: Record<string, () => VNode> = {},
+  history?: RouterHistory,
+) {
   const i18n = createI18n({
     legacy: false,
     locale: 'en',
     fallbackLocale: 'en',
     messages: { ru, en },
   });
-  const router = makeRouter();
+  const router = makeRouter(history);
   await router.push(at);
   await router.isReady();
   const shell = mount(AppShell, { global: { plugins: [i18n, router] }, slots });
@@ -66,12 +76,11 @@ async function mountShell(at = '/', slots: Record<string, () => VNode> = {}) {
   return { shell, router };
 }
 
-const back = (shell: { find: (s: string) => { exists: () => boolean } }) =>
-  shell.find('[data-testid="nav-back"]');
+const back = (shell: Pick<VueWrapper, 'find'>) => shell.find('[data-testid="nav-back"]');
 
 describe('the top bar', () => {
   it("shows no way back on a tab's own screen", async () => {
-    for (const root of ['/', '/accounts', '/plan', '/settings']) {
+    for (const root of ['/', '/accounts', '/plan']) {
       const { shell } = await mountShell(root);
       expect(back(shell).exists(), root).toBe(false);
     }
@@ -82,6 +91,68 @@ describe('the top bar', () => {
       const { shell } = await mountShell(inner);
       expect(back(shell).exists(), inner).toBe(true);
     }
+  });
+
+  /*
+   * Settings is a section of the wide window's bar and not one of the phone's
+   * pill: there it is reached from the face in the corner, so it owes the way
+   * back every other pushed screen has. The wide window keeps its links and
+   * gains nothing beside them.
+   */
+  it('shows a way back from settings on a phone, and leaves the wide window as it was', async () => {
+    const lead = () => h('i', { 'data-testid': 'lead' });
+    const { shell } = await mountShell('/settings', { lead, default: titling('Settings') });
+    expect(back(shell).text()).toBe(en.action.back);
+    expect(back(shell).classes()).toContain('md:hidden');
+    expect(shell.find('[data-testid="lead"]').exists()).toBe(false);
+
+    const inner = await mountShell('/settings/rates');
+    expect(back(inner.shell).classes()).not.toContain('md:hidden');
+  });
+
+  /**
+   * The browser's own history: the one kept in memory never says what lies
+   * behind a screen, so with it every "back" takes the way for a cold start.
+   * An address typed in, or a link from outside, leaves nothing behind.
+   */
+  async function opened(at: string) {
+    window.history.replaceState(null, '', at);
+    const mounted = await mountShell(at, {}, createWebHistory());
+    const landsOn = (path: string) =>
+      vi.waitFor(() => expect(mounted.router.currentRoute.value.path).toBe(path));
+    const goBack = () => mounted.shell.get('[data-testid="nav-back"]').trigger('click');
+    return { ...mounted, landsOn, goBack };
+  }
+
+  /* Happy DOM has a history and does not walk it: `e2e/top-bar.spec.ts` takes the step for real. */
+  it('steps back from settings when they were opened from another screen', async () => {
+    const { router, goBack } = await opened('/plan');
+    await router.push('/settings');
+    await flushPromises();
+    const stepped = vi.spyOn(router, 'back');
+    await goBack();
+    expect(stepped).toHaveBeenCalledOnce();
+    expect(router.currentRoute.value.path).toBe('/settings');
+  });
+
+  it('leads home from settings opened cold', async () => {
+    const { goBack, landsOn } = await opened('/settings');
+    await goBack();
+    await landsOn('/');
+  });
+
+  /*
+   * The step out of a cold screen takes that screen's place in the history. Had
+   * it been added on top, "Back" on the next screen would lead down again, and
+   * rates and settings would send the person to each other for ever.
+   */
+  it('climbs from a cold screen under settings to settings, and from there home', async () => {
+    const { goBack, landsOn } = await opened('/settings/rates');
+    await goBack();
+    await landsOn('/settings');
+    await flushPromises();
+    await goBack();
+    await landsOn('/');
   });
 
   /* Named, not just drawn: a lone chevron is a hint, and this is the control everybody reaches for. */
@@ -215,7 +286,36 @@ describe('the top bar', () => {
     expect(shell.find('[data-testid="currency-switch"]').exists()).toBe(false);
   });
 
-  /* The bar holds one action; a word in the accent colour is the whole of it. */
+  /*
+   * Where the bar is narrow for its text the word gives way to the glyph the
+   * screen declared, and the stylesheet decides which of the two is seen. So
+   * the button carries both, and a name that does not depend on either.
+   */
+  it('keeps one named button, whichever of the word and the glyph is drawn', async () => {
+    const Glyph = { template: '<svg />' };
+    let ran = 0;
+    const { shell } = await mountShell('/accounts/abc', {
+      default: acting(() => ({ label: 'Edit', icon: Glyph, onSelect: () => (ran += 1) })),
+    });
+
+    const buttons = shell.findAll('header button').filter((b) => b.text() !== en.action.back);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.attributes('aria-label')).toBe('Edit');
+    expect(buttons[0]!.text()).toBe('Edit');
+    expect(buttons[0]!.get('[data-testid="page-action-icon"]').attributes('aria-hidden')).toBe(
+      'true',
+    );
+    await buttons[0]!.trigger('click');
+    expect(ran).toBe(1);
+  });
+
+  it('never cuts the name of the screen', async () => {
+    const { shell } = await mountShell('/accounts/abc', { default: titling('A long name') });
+    const classes = shell.get('[data-testid="page-title"]').classes().join(' ');
+    expect(classes).not.toMatch(/truncate|line-clamp|text-ellipsis|overflow-hidden/);
+  });
+
+  /* A screen that declares no glyph keeps its word at every width. */
   it('writes the action out rather than drawing it as a glyph', async () => {
     const { shell } = await mountShell('/plan', {
       default: acting(() => ({ label: 'Add', ariaLabel: 'Add income source', onSelect: () => {} })),
@@ -230,6 +330,6 @@ describe('the top bar', () => {
   it('no longer carries the theme, which belongs to the settings screen', async () => {
     const { shell } = await mountShell('/settings');
     expect(shell.find('header').text()).not.toContain('Theme');
-    expect(shell.findAll('header button')).toHaveLength(0);
+    expect(shell.findAll('header button').map((b) => b.text())).toEqual([en.action.back]);
   });
 });
