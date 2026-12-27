@@ -2,6 +2,7 @@ import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
 import { InvalidPrivacyRecord, recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
 export { pinIterations, type PinVerifier, type Passkey } from './binding';
+export { lockRevision, resetBinding } from './reset';
 export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
 
 export class StaleCredential extends Error {}
@@ -23,6 +24,11 @@ const now = () => ({ wall: Date.now(), monotonic: performance.now() });
 function elapsed(start: ReturnType<typeof now>) {
   const wall = Date.now() - start.wall;
   return wall < 0 ? Infinity : Math.max(wall, performance.now() - start.monotonic);
+}
+/** For a proof of the person: whether it is still younger than the idle limit. */
+export function shortLived() {
+  const start = now();
+  return () => elapsed(start) < IDLE;
 }
 
 /** One instance per tab. The credential module owns verification, never the grant. */
@@ -365,6 +371,13 @@ export function createPrivacy(
     await restore('resume');
   }
 
+  /** After `resetBinding`. A damaged row may have lost the revision that peers still
+   * know, so the first signal closes them whatever number they hold. */
+  async function bindingReset(owner: string, revision: number) {
+    send({ owner, kind: 'lock' });
+    await bindingChanged(owner, revision);
+  }
+
   async function lockNow() {
     if (!session || !row.value?.binding) return false;
     const expected = session;
@@ -472,6 +485,7 @@ export function createPrivacy(
     cancel,
     lockNow,
     bindingChanged,
+    bindingReset,
     saveMask,
     revealHere,
   };

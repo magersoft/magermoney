@@ -248,7 +248,7 @@ describe('sign-in while the device refuses what the tab holds', () => {
         .find((b) => b.text().includes('Google'))!
         .trigger('click');
 
-      expect(signInWithGoogle).toHaveBeenLastCalledWith(undefined, only);
+      expect(signInWithGoogle).toHaveBeenLastCalledWith(undefined, only, undefined);
     },
   );
 });

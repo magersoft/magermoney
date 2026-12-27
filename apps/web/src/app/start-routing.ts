@@ -26,11 +26,12 @@ export function startRouting(
   router: Router,
   session: Session,
   closed?: Readonly<Ref<boolean>>,
+  takeResetId?: () => string | undefined,
 ): Promise<void> {
   router.beforeEach(authGuard(session));
   app.use(router);
   // Whose app it is does not depend on the lock: `App.vue` keeps it off the page
   // while the lock is shut, and routing and the queue go on without it.
-  app.provide(SHOWN_ACCOUNT_KEY, followSession(router, session, closed));
+  app.provide(SHOWN_ACCOUNT_KEY, followSession(router, session, closed, takeResetId));
   return router.isReady();
 }
