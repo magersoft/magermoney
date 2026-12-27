@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc --noEmit && vue-tsc --noEmit -p sw && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "typecheck": "vue-tsc --noEmit",
-    "lint": "eslint src test"
+    "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p sw",
+    "lint": "eslint src sw test"
   },
   "dependencies": {
     "@fontsource-variable/golos-text": "^6.0.0",
@@ -48,6 +48,9 @@
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^5.0.0",
     "vue-tsc": "^3.0.0",
+    "workbox-core": "^7.3.0",
+    "workbox-precaching": "^7.3.0",
+    "workbox-routing": "^7.3.0",
     "workbox-window": "^7.3.0"
   }
 }

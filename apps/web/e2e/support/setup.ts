@@ -39,7 +39,9 @@ export default async function setup(config: FullConfig) {
     throw new Error('Local API preflight failed');
   if (!settings.ok || (await settings.json()).external?.email !== true)
     throw new Error('Local Auth preflight failed');
-  if (!worker.ok || !(await worker.text()).includes('precacheAndRoute'))
+  // The second name is all that is left of Workbox in our own minified worker;
+  // the first is in the generated one of the releases before TASK-145.
+  if (!worker.ok || !/precacheAndRoute|precache-v2/.test(await worker.text()))
     throw new Error('Built PWA service worker missing');
 
   // Preview serves this directory from the current checkout. Reject an old

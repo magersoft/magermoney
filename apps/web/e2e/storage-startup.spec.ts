@@ -161,6 +161,8 @@ for (const step of ['open', 'commit', 'locks'] as const) {
           );
         }
         if (step === 'locks') {
+          // WebKit collects an unreferenced wrapper together with the patch on it.
+          Object.defineProperty(navigator, 'locks', { value: navigator.locks });
           const query = navigator.locks.query.bind(navigator.locks);
           navigator.locks.query = () => {
             navigator.locks.query = query;
@@ -215,6 +217,8 @@ for (const step of ['open', 'commit', 'locks'] as const) {
       await retry.click();
     } else {
       await page.addInitScript(() => {
+        // WebKit collects an unreferenced wrapper together with the patch on it.
+        Object.defineProperty(window, 'indexedDB', { value: indexedDB });
         const open = indexedDB.open.bind(indexedDB);
         let held = sessionStorage.getItem('held') === 'true';
         indexedDB.open = (name, version) => {

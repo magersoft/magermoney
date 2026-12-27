@@ -188,3 +188,36 @@ export function closeApi(
   };
   return { fetch, calls };
 }
+
+/**
+ * A person who holds euros and roubles and plans in them: 500 EUR of groceries
+ * and 100 EUR of rent, October closed with the plan of 720 USD at 1.2. With the
+ * dollar on their list or without it (TASK-147).
+ */
+export const euroPerson = {
+  snapshots: [
+    {
+      ...octoberClosed,
+      id: 'b4444444-4444-4444-8444-444444444444',
+      month: '2026-09',
+      takenOn: '2026-10-11',
+      balances: [{ accountId: ACC_EUR, amount: '900', currency: 'EUR' }],
+    },
+    {
+      ...octoberClosed,
+      plannedOutgoUsd: '720',
+      balances: [{ accountId: ACC_EUR, amount: '1000', currency: 'EUR' }],
+    },
+  ],
+  accounts: [acc(ACC_EUR, 'EUR', { name: 'Euro savings', balance: '1100' })],
+  budgets: [{ ...budget, currency: 'EUR' }],
+  expenses: [expense],
+} satisfies CloseData;
+export const listOf =
+  (...codes: string[]) =>
+  (path: string) =>
+    path === '/me'
+      ? json({ ...profile, defaultCurrency: 'EUR', reportingCurrencies: ['EUR', 'RUB'] })
+      : path === '/me/currencies'
+        ? json(codes.map((code) => cur(code)))
+        : undefined;

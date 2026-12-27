@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
-import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 import { said } from './fixtures/toasts.js';
 
@@ -156,6 +156,81 @@ describe('InflowSheet', () => {
       incomeSourceId: '77777777-7777-4777-8777-777777777777',
       amount: '50',
     });
+    wrapper.unmount();
+  });
+
+  /* «С неё начинаются новые записи»: the fixture's main currency is the euro. */
+  it.each([
+    ['the main currency', ['USD', 'EUR'], 'EUR'],
+    ['the first of the list where the main one is not on it', ['GBP', 'USD'], 'GBP'],
+  ])('starts a new source in %s', async (_what, list, code) => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const rest = api(calls);
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      async (path, init) =>
+        path === '/me/currencies' ? json(list.map((c) => cur(c))) : rest(path, init),
+      { props: { open: true } },
+    );
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: code });
+    wrapper.unmount();
+  });
+
+  it('begins a new source in the main currency again the next time it opens', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls), { props: { open: true } });
+    await flushPromises();
+    const currency = () => body().get('[data-testid="inflow-new-currency"]');
+    await row('inflow-source').setValue('__new__');
+    expect(currency().text()).toContain('EUR');
+    await pickCurrency(currency().element, 'RUB');
+    expect(currency().text()).toContain('RUB');
+
+    await wrapper.setProps({ open: false });
+    await flushPromises();
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: 'EUR' });
+    wrapper.unmount();
+  });
+
+  it('holds a new source back until there is a currency to write it in', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const rest = api(calls);
+    const list = Promise.withResolvers<Response>();
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      (path, init) => (path === '/me/currencies' ? list.promise : rest(path, init)),
+      { props: { open: true } },
+    );
+    await flushPromises();
+    await row('inflow-source').setValue('__new__');
+    await row('inflow-new-name', 'input').setValue('Gift');
+    await amount().setValue('50');
+    expect(confirm().attributes('disabled')).toBeDefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')).toEqual([]);
+
+    list.resolve(json([cur('USD'), cur('EUR')]));
+    await flushPromises();
+    expect(confirm().attributes('disabled')).toBeUndefined();
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/income-sources')[0]).toMatchObject({ currency: 'EUR' });
     wrapper.unmount();
   });
 

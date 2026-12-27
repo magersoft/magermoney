@@ -58,6 +58,7 @@ export default defineConfig({
             name: 'webkit',
             testMatch: [
               '**/pwa-webkit.spec.ts',
+              '**/pwa-slow-install.spec.ts',
               '**/storage-startup.spec.ts',
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
@@ -67,6 +68,7 @@ export default defineConfig({
               '**/results.spec.ts',
               '**/top-bar.spec.ts',
               '**/currencies.spec.ts',
+              '**/plan-without-dollar.spec.ts',
             ],
             use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
           },
