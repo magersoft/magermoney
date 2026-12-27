@@ -34,13 +34,15 @@ import {
   type AmountLocale,
   type SegmentedOption,
 } from '@magermoney/ui';
-import { useAccountMoney, useAccounts } from '@/modules/accounts';
+import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import { useFormCheck } from '@/shared/forms';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { transferChanges } from '../application/transfer-changes';
 import {
   useCreateTransfer,
   useDeleteTransfer,
@@ -79,7 +81,7 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
-const { accounts, isLoaded } = useAccounts();
+const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const rates = useRates();
@@ -89,6 +91,16 @@ const { remove } = useDeleteTransfer();
 
 const from = ref('');
 const to = ref('');
+const {
+  unknown: accountsUnknown,
+  gone,
+  problem: accountsProblem,
+  retry: askAccounts,
+  retrying: askingAccounts,
+} = useNamedAccounts(
+  () => [from.value, to.value],
+  () => Boolean(props.transfer),
+);
 const sent = ref('');
 const received = ref('');
 const fee = ref('');
@@ -196,16 +208,16 @@ const cross = computed(() =>
   Boolean(fromAcc.value && toAcc.value && fromAcc.value.currency !== toAcc.value.currency),
 );
 /**
- * Whether both accounts are kept in one currency is not known before their list
- * is here, and what was sent would be written as what arrived. The button waits
+ * Whether both accounts are kept in one currency is not known before the list
+ * has them, and what was sent would be written as what arrived. The button waits
  * for it, unless nothing about the money is being changed.
  */
-const accountsLate = computed(
-  () =>
-    !isLoaded.value &&
-    from.value !== '' &&
-    to.value !== '' &&
-    (!props.transfer || moneyTyped.value),
+const accountsLate = computed(() => accountsUnknown.value && (!props.transfer || moneyTyped.value));
+/** Said where it stands in the way: a note is changed without a word about the accounts. */
+const accountsUnread = computed(() =>
+  creating.value || updating.value || (props.transfer && !accountsLate.value)
+    ? undefined
+    : accountsProblem.value,
 );
 const { money, needsCode } = useAccountMoney();
 const label = (a: (typeof accounts.value)[number]) =>
@@ -258,20 +270,16 @@ const realised = computed(() => {
 });
 /* Deleted or archived on another device meanwhile: the rest of what was typed is still good for another account. */
 function goneError(id: string): string | undefined {
-  if (!isLoaded.value || props.transfer || id === '') return undefined;
+  if (props.transfer || id === '') return undefined;
   const account = accounts.value.find((a) => a.id === id);
-  if (!account) return t('transfers.accountGone');
+  if (!account) return gone(id) ? t('transfers.accountGone') : undefined;
   return account.archivedAt === null ? undefined : t('transfers.accountArchived');
 }
 
+/** What a new transfer sends and what arrives; within one currency a fee is taken off on the way. */
 function amounts() {
   if (cross.value) return { amountSent: sent.value, amountReceived: received.value };
-  // A PATCH without amountReceived preserves the old fee. Clearing it must
-  // explicitly credit the entire amount, unlike the default on creation.
-  if (fee.value === '' || fee.value === '0')
-    return props.transfer
-      ? { amountSent: sent.value, amountReceived: sent.value }
-      : { amountSent: sent.value };
+  if (fee.value === '' || fee.value === '0') return { amountSent: sent.value };
   const cur = registry.value
     .get(fromAcc.value!.currency)
     .unwrapOr({ code: 'X', kind: 'fiat' as const, scale: 2 });
@@ -295,31 +303,34 @@ function messageFor(e: unknown): () => string {
 }
 async function submit() {
   if (!check()) return;
-  const details = {
-    ...(dateTouched.value
-      ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
-      : {}),
-    note: note.value.trim() || null,
-  };
+  const date = dateTouched.value
+    ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
+    : {};
+  const noteValue = note.value.trim() || null;
   try {
     // A transfer made or corrected with no network is parked on the device rather than lost,
     // so the sheet closes and says so instead of waiting for a connection.
     let parked = false;
     if (props.transfer) {
-      const unchanged =
-        sent.value === props.transfer.amountSent &&
-        (cross.value
-          ? received.value === props.transfer.amountReceived
-          : fee.value === (props.transfer.fee ?? ''));
-      const patch = unchanged ? details : { ...details, ...amounts() };
-      parked = (await update(props.transfer.id, patch)) === 'parked';
+      const patch = {
+        ...transferChanges(
+          props.transfer,
+          { sent: sent.value, received: received.value, fee: fee.value },
+          fromAcc.value && toAcc.value ? (cross.value ? 'two' : 'one') : undefined,
+        ),
+        ...date,
+        ...(noteValue === props.transfer.note ? {} : { note: noteValue }),
+      };
+      if (Object.keys(patch).length > 0)
+        parked = (await update(props.transfer.id, patch)) === 'parked';
     } else
       parked =
         (await create({
           fromAccountId: from.value,
           toAccountId: to.value,
           ...amounts(),
-          ...details,
+          ...date,
+          note: noteValue,
         })) === 'parked';
     emit('saved');
     emit('update:open', false);
@@ -387,6 +398,13 @@ async function del() {
         :error="goneError(to) ?? errors.to"
         :disabled="Boolean(transfer)"
         data-testid="transfer-to"
+      />
+      <ReadProblem
+        v-if="accountsUnread"
+        :state="accountsUnread"
+        :title="t('accounts.balance.accountsProblem')"
+        :pending="askingAccounts"
+        @retry="askAccounts"
       />
 
       <MoneyRow

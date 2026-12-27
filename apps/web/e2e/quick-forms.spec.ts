@@ -281,6 +281,186 @@ test('a transfer changed before the accounts are here keeps what arrived in the 
   expect([Number(row.amountSent), Number(row.amountReceived)]).toEqual([120, 100]);
 });
 
+/**
+ * The list saved on the device is here at once and knows only the first account;
+ * the fresh one is held until `release`. Whatever is made in between was made on
+ * another device.
+ */
+async function overOldAccounts(page: Page, person: Person, environment: { api: string }) {
+  await person.createAccount('Alpha');
+  await enter(page, person);
+  await expect(page.getByTestId('dash-accounts')).toContainText('Alpha');
+  // The next visit is minutes later: what is saved is shown, and everything is asked for again.
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 120_000;
+  });
+  return {
+    account: async (name: string, currency: string) => {
+      const answer = await person.api('POST', '/accounts', {
+        name,
+        bank: 'Quick test provider',
+        country: 'PT',
+        currency,
+        kind: 'bank_account',
+        openingBalance: { amount: '1000' },
+      });
+      return (await answer.json()) as { id: string };
+    },
+    source: async (defaultAccountId: string | null) => {
+      const answer = await person.api('POST', '/income-sources', {
+        name: 'Test source',
+        grossAmount: '0',
+        currency: 'USD',
+        taxRate: '0',
+        commissionRate: '0',
+        payDays: [],
+        isPrimary: false,
+        activeFrom: '2026-01-01',
+        defaultAccountId,
+      });
+      return (await answer.json()) as { id: string };
+    },
+    balance: async (id: string) => {
+      const list = await (await person.api('GET', '/accounts')).json();
+      return Number(list.find((a: { id: string }) => a.id === id).balance);
+    },
+    hold: () => accountsLate(page, environment),
+  };
+}
+/** The old list is what the sheet has: without this the scenario would say nothing of it. */
+const knowsOnlyAlpha = async (page: Page, field: string) => {
+  const options = page.getByTestId(field).locator('option');
+  await expect(options.filter({ hasText: 'Alpha' })).toHaveCount(1);
+  await expect(options.filter({ hasText: 'Fresh' })).toHaveCount(0);
+};
+
+test('an inflow on an account the saved list does not know stays on it', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const old = await overOldAccounts(page, person, environment);
+  const account = await old.account('Fresh', 'USD');
+  const source = await old.source(null);
+  const inflow = await (
+    await person.api('POST', '/inflows', {
+      incomeSourceId: source.id,
+      amount: '500',
+      accountId: account.id,
+    })
+  ).json();
+  const release = await old.hold();
+  await page.goto(`/plan/income/${source.id}`);
+  await page.getByTestId(`inflow-row-${inflow.id}`).click();
+  await knowsOnlyAlpha(page, 'inflow-account');
+  await amountOf(page).fill('600');
+  await expect(confirmOf(page)).toBeDisabled();
+  await expect(sheetOf(page)).toContainText(LATE);
+  release();
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  const [row] = await (await person.api('GET', `/inflows?sourceId=${source.id}`)).json();
+  expect([Number(row.amount), row.accountId]).toEqual([600, account.id]);
+  expect(await old.balance(account.id)).toBe(1600);
+});
+
+test('a transfer between accounts the saved list does not know keeps what arrived', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const old = await overOldAccounts(page, person, environment);
+  const from = await old.account('Fresh dollars', 'USD');
+  const to = await old.account('Fresh euros', 'EUR');
+  const transfer = await (
+    await person.api('POST', '/transfers', {
+      fromAccountId: from.id,
+      toAccountId: to.id,
+      amountSent: '110',
+      amountReceived: '95',
+    })
+  ).json();
+  const release = await old.hold();
+  await page.goto('/transfers');
+  await page.getByTestId(`transfer-${transfer.id}`).click();
+  await knowsOnlyAlpha(page, 'transfer-from');
+  await amountOf(page).fill('120');
+  await expect(confirmOf(page)).toBeDisabled();
+  release();
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  const [row] = await (await person.api('GET', '/transfers')).json();
+  expect([Number(row.amountSent), Number(row.amountReceived)]).toEqual([120, 95]);
+  expect([await old.balance(from.id), await old.balance(to.id)]).toEqual([880, 1095]);
+});
+
+for (const by of ['the source', 'the "+"'] as const)
+  test(`a new inflow from ${by} goes to the account the saved list does not know`, async ({
+    page,
+    person,
+    environment,
+  }) => {
+    const old = await overOldAccounts(page, person, environment);
+    const account = await old.account('Fresh', 'USD');
+    const source = await old.source(account.id);
+    const release = await old.hold();
+    if (by === 'the source') {
+      await page.goto(`/plan/income/${source.id}`);
+      await page.getByTestId('source-record-inflow').click();
+    } else {
+      await page.goto('/');
+      await plus(page);
+      await kind(page, 'inflow');
+      await expect(page.getByTestId('inflow-source').locator('select')).toHaveValue(source.id);
+    }
+    await knowsOnlyAlpha(page, 'inflow-account');
+    await amountOf(page).fill('500');
+    await expect(confirmOf(page)).toBeDisabled();
+    await expect(sheetOf(page)).toContainText(LATE);
+    release();
+    await expect(page.getByTestId('inflow-account').locator('select')).toHaveValue(account.id);
+    await confirmOf(page).click();
+    await expect(sheetOf(page)).toBeHidden();
+    const [row] = await (await person.api('GET', `/inflows?sourceId=${source.id}`)).json();
+    expect([Number(row.amount), row.accountId]).toEqual([500, account.id]);
+    expect(await old.balance(account.id)).toBe(1500);
+  });
+
+test('accounts that failed to load are asked for again from the sheet, and nothing typed is lost', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const old = await overOldAccounts(page, person, environment);
+  const account = await old.account('Fresh', 'USD');
+  const source = await old.source(account.id);
+  let broken = true;
+  await page.route(`${environment.api}/accounts`, (route) =>
+    broken
+      ? route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: '{"code":"internal","message":""}',
+        })
+      : route.continue(),
+  );
+  await page.goto(`/plan/income/${source.id}`);
+  await page.getByTestId('source-record-inflow').click();
+  await amountOf(page).fill('500');
+  const again = sheetOf(page).getByRole('button', { name: 'Повторить' });
+  await expect(again).toBeVisible();
+  broken = false;
+  await again.click();
+  await expect(confirmOf(page)).toBeEnabled();
+  await expect(amountOf(page)).toHaveValue('500');
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  const [row] = await (await person.api('GET', `/inflows?sourceId=${source.id}`)).json();
+  expect(row.accountId).toBe(account.id);
+});
+
 test('whoever comes to write a dinner down is told where it goes before anything is saved', async ({
   page,
   person,

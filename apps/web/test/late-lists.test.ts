@@ -147,6 +147,32 @@ describe('an expense whose categories are late', () => {
     expect(page().text()).toContain(ru.expenses.form.categoryRequired);
   });
 
+  /* The new one has to be there for the next expense, which is written at once. */
+  it.each([
+    ['again after a new one', 'expense-category', 'Дача', 1],
+    ['once when only the name changed', 'expense-name', 'Квартира', 0],
+  ])('reads the categories %s', async (_what, field, typed, more) => {
+    const reads: string[] = [];
+    const { wrapper } = await mountAt(
+      ExpenseFormPage,
+      `/plan/expenses/${ID}/edit`,
+      apiOf((path, init) => {
+        if (init?.method === 'PATCH')
+          return json({ ...expense, ...(JSON.parse(String(init.body)) as object) });
+        reads.push(path);
+        if (path === '/expenses') return json([expense]);
+        return path === '/expense-categories' ? json([home]) : undefined;
+      }),
+    );
+    mounted = wrapper as VueWrapper;
+    await settle();
+    const asked = () => reads.filter((path) => path === '/expense-categories').length;
+    const before = asked();
+    await input(field).setValue(typed);
+    await save();
+    expect(asked()).toBe(before + more);
+  });
+
   it('sends the one typed meanwhile by its name', async () => {
     const { writes, arrives } = await edit();
     await input('expense-category').setValue('Дача');
@@ -193,10 +219,7 @@ describe('an inflow whose accounts are late', () => {
     expect(page().text()).not.toContain(ru.form.accountsLate);
     await press();
     expect(writes).toEqual([
-      [
-        `PATCH /inflows/${inflowDto.id}`,
-        { amount: '600', accountId: EUR, creditedAmount: '98', note: null },
-      ],
+      [`PATCH /inflows/${inflowDto.id}`, { amount: '600', creditedAmount: '98' }],
     ]);
   });
 
@@ -212,9 +235,7 @@ describe('an inflow whose accounts are late', () => {
     await amount().setValue('600');
     expect(held()).toBe(false);
     await press();
-    expect(writes).toEqual([
-      [`PATCH /inflows/${inflowDto.id}`, { amount: '600', accountId: null, note: null }],
-    ]);
+    expect(writes).toEqual([[`PATCH /inflows/${inflowDto.id}`, { amount: '600' }]]);
   });
 
   it('is not written past the usual account of its source', async () => {
@@ -256,9 +277,7 @@ describe('a transfer whose accounts are late', () => {
 
     await arrives(accounts);
     await press();
-    expect(writes).toEqual([
-      [`PATCH /transfers/${ID}`, { amountSent: '120', amountReceived: '98', note: null }],
-    ]);
+    expect(writes).toEqual([[`PATCH /transfers/${ID}`, { amountSent: '120' }]]);
   });
 
   it('waits for them with a fee', async () => {
