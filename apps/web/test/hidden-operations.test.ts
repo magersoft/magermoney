@@ -223,15 +223,24 @@ describe('while amounts are hidden', () => {
     expect(options).toContain('Acc EUR · EUR');
   });
 
-  it('says in words what the eye sees as dots', async () => {
+  // Bullets are for the eye: read aloud they are noise, or nothing.
+  it.each(SCREENS)('%s: is heard in words', async (_, screen, props) => {
+    hidden.value = true;
+    await open(screen, server(FIRST), props(FIRST));
+    const heard = document.body.cloneNode(true) as HTMLElement;
+    for (const silent of heard.querySelectorAll('[aria-hidden="true"]')) silent.remove();
+    // A button's own name is heard in place of what is inside it.
+    for (const named of heard.querySelectorAll('button[aria-label]'))
+      named.textContent = named.getAttribute('aria-label');
+    expect(heard.textContent).not.toContain('•');
+  });
+
+  it('names the currency of a hidden amount', async () => {
     hidden.value = true;
     await open(TransfersPage, server(FIRST), { at: '/transfers' });
-    const row = get(`transfer-${TRANSFER}`);
-    const heard = row.element.cloneNode(true) as Element;
-    for (const silent of heard.querySelectorAll('[aria-hidden="true"]')) silent.remove();
-    expect(heard.textContent).not.toContain('•');
-    expect(heard.textContent).toContain('Сумма скрыта, USD');
-    expect(heard.textContent).toContain('Сумма скрыта, EUR');
+    const row = get(`transfer-${TRANSFER}`).text();
+    expect(row).toContain('Сумма скрыта, USD');
+    expect(row).toContain('Сумма скрыта, EUR');
   });
 });
 
