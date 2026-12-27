@@ -58,7 +58,7 @@ void main() {
 
 /** Light in the air, the same behind the ridge and between two years. In the colours of the page, not linear. */
 const HAZE = /* glsl */ `
-#define LIGHT mix(vec3(1.0), vec3(1.0, 0.91, 0.78), dark)
+#define LIGHT mix(vec3(1.0), vec3(0.98, 0.94, 0.90), dark)
 uniform vec2 stage;       // px
 uniform vec2 lamp;        // px
 uniform float near;       // 0 the lamp far off at rest, 1 over the month being read

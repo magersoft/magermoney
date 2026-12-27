@@ -142,7 +142,7 @@ function blockGeometry(): InstancedBufferGeometry {
   return geometry;
 }
 
-function floorGeometry(): InstancedBufferGeometry {
+function quadGeometry(): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry();
   geometry.setAttribute(
     'position',
@@ -163,15 +163,16 @@ export class ReliefEngine {
   private readonly scene = new Scene();
   /** Never read: the shader places everything in px itself. */
   private readonly camera = new Camera();
-  private readonly blocks = blockGeometry();
-  private readonly floor = floorGeometry();
+  private blocks!: InstancedBufferGeometry;
+  private floor!: InstancedBufferGeometry;
+  private air!: InstancedBufferGeometry;
+  private meshes: Mesh[] = [];
   private room = 0;
   private place!: InstancedBufferAttribute;
   private tint!: InstancedBufferAttribute;
   private look!: InstancedBufferAttribute;
   private light!: InstancedBufferAttribute;
   private year!: InstancedBufferAttribute;
-  private readonly air = floorGeometry();
   private span!: InstancedBufferAttribute;
   private readonly uniforms = {
     stage: { value: new Vector2(1, 1) },
@@ -190,9 +191,9 @@ export class ReliefEngine {
   /** Room each month asks for and how warm it is from the lamp, by month. */
   private weights: Spring[] = [];
   private warmth: Spring[] = [];
-  private readonly lampX = new Spring(0, 0.2, RETURN);
-  private readonly lampY = new Spring(0, 0.2, RETURN);
-  private readonly near = new Spring(0, 0.004, RETURN);
+  private readonly lampX = new Spring(0, 1, RETURN);
+  private readonly lampY = new Spring(0, 0.5, RETURN);
+  private readonly near = new Spring(0, 0.01, RETURN);
   private readonly sun = new Spring(1, 0.004, { omega: 9, zeta: 1 });
   /** Runs through the years once, on the first look; resting otherwise. */
   private readonly run = new Spring(0, 0.01, { omega: 9, zeta: 1 });
@@ -253,6 +254,7 @@ export class ReliefEngine {
     blocks.frustumCulled = false;
     air.frustumCulled = false;
     this.scene.add(air, floor, blocks);
+    this.meshes = [air, floor, blocks];
     this.canvas.addEventListener('webglcontextlost', this.lost);
     this.canvas.addEventListener('webglcontextrestored', this.restored);
   }
@@ -372,6 +374,19 @@ export class ReliefEngine {
   private reserve(count: number): void {
     if (count <= this.room) return;
     this.room = Math.ceil(count * 1.25);
+    /*
+     * New geometries with the new buffers: three.js settles how many instances
+     * one can draw when it first draws it, and quietly leaves out the rest.
+     */
+    for (const g of [this.air, this.floor, this.blocks]) g?.dispose();
+    this.air = quadGeometry();
+    this.floor = quadGeometry();
+    this.blocks = blockGeometry();
+    [this.air, this.floor, this.blocks].forEach((g, i) => {
+      g.instanceCount = 0;
+      const mesh = this.meshes[i];
+      if (mesh) mesh.geometry = g;
+    });
     this.place = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
     this.tint = new InstancedBufferAttribute(new Float32Array(this.room * 3), 3);
     this.look = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4);
@@ -413,7 +428,7 @@ export class ReliefEngine {
     const targets = monthWeights(count, box, at, 1);
     if (this.weights.length !== count) {
       this.weights = targets.map((w) => new Spring(w, 0.02));
-      this.warmth = targets.map(() => new Spring(0, 0.01, COOL));
+      this.warmth = targets.map(() => new Spring(0, 0.02, COOL));
     }
     targets.forEach((w, month) => {
       const spring = this.weights[month]!;
