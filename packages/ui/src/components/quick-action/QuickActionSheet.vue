@@ -29,10 +29,11 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { ref, type HTMLAttributes } from 'vue';
+import { nextTick, ref, useId, type HTMLAttributes } from 'vue';
 import { revealFirst } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
+import FieldNote from '../field-row/FieldNote.vue';
 import MoneyInput from '../money-input/MoneyInput.vue';
 import SegmentedControl from '../segmented-control/SegmentedControl.vue';
 import type { SegmentedOption } from '../segmented-control/types';
@@ -50,6 +51,8 @@ const props = withDefaults(
     /** The exact decimal string being typed. */
     amount: string;
     amountLabel: string;
+    /** What is wrong with the amount and how to put it right, in the screen's words. */
+    amountError?: string | undefined;
     /**
      * The currency of that amount — what the quick amounts are drawn in. How it
      * is chosen is the screen's business: the `currency` slot holds whatever
@@ -75,6 +78,7 @@ const props = withDefaults(
   }>(),
   {
     description: undefined,
+    amountError: undefined,
     scale: 2,
     locale: 'en',
     allowNegative: false,
@@ -102,6 +106,16 @@ const emit = defineEmits<{
  */
 defineOptions({ inheritAttrs: false });
 const amountInvalid = ref(false);
+const noteId = useId();
+
+/* The screen marks what is wrong; the cursor goes to the first of it. */
+async function press(event: MouseEvent) {
+  if (!revealFirst()) return;
+  const panel = (event.currentTarget as Element).closest('[data-slot="quick-action-sheet"]');
+  emit('confirm');
+  await nextTick();
+  panel?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+}
 
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
 const swipe = useSwipeDismiss(() => emit('update:open', false));
@@ -206,6 +220,11 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
                 :locale="props.locale"
                 :allow-negative="props.allowNegative"
                 class="h-14 rounded-none border-0 bg-transparent px-0 text-3xl focus-visible:ring-0"
+                v-bind="
+                  props.amountError
+                    ? { 'aria-invalid': 'true' as const, 'aria-describedby': noteId }
+                    : {}
+                "
                 @invalid-change="amountInvalid = $event"
                 @update:model-value="emit('update:amount', $event)"
               />
@@ -222,6 +241,8 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               <slot name="currency" />
             </div>
           </div>
+
+          <FieldNote :id="noteId" :error="props.amountError" class="-mt-3" />
 
           <QuickAmountGrid
             :amounts="props.quickAmounts"
@@ -274,7 +295,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               size="lg"
               class="min-h-12 w-full"
               :disabled="props.confirmDisabled || amountInvalid"
-              @click="revealFirst() && emit('confirm')"
+              @click="press"
             >
               {{ props.confirmLabel }}
             </Button>

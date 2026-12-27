@@ -1,6 +1,6 @@
 import { nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import FieldRow from '../src/components/field-row/FieldRow.vue';
 import QuickAmountGrid from '../src/components/quick-action/QuickAmountGrid.vue';
 import QuickActionSheet from '../src/components/quick-action/QuickActionSheet.vue';
@@ -149,6 +149,27 @@ describe('QuickActionSheet', () => {
       input.dispatchEvent(new Event('input'));
       await nextTick();
       expect(confirm.disabled).toBe(true);
+    } finally {
+      w.unmount();
+    }
+  });
+
+  it('says what is wrong with the amount on the amount, and puts the cursor there', async () => {
+    /* The screen answers the press by marking the field, as every form does. */
+    const w = await mountSheet({
+      onConfirm: () => void w.setProps({ amountError: 'Введите сумму' }),
+    });
+    try {
+      const input = document.querySelector<HTMLInputElement>(
+        '[data-slot="quick-action-amount"] input',
+      )!;
+      expect(input.hasAttribute('aria-describedby')).toBe(false);
+      document.querySelector<HTMLElement>('[data-slot="quick-action-confirm"]')!.click();
+      await flushPromises();
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const note = document.getElementById(input.getAttribute('aria-describedby')!);
+      expect(note?.textContent).toBe('Введите сумму');
+      expect(document.activeElement).toBe(input);
     } finally {
       w.unmount();
     }
