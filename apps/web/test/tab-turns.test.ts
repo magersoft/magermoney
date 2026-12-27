@@ -427,8 +427,16 @@ describe('tabs open on one device send each parked write once, in the order it w
     expect(b.restored).toBe(0);
     b.qc.setQueryData(ACCOUNTS_KEY, []);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(stored()?.buster).toBe(__APP_VERSION__);
+    const merged = stored()!;
+    expect(merged.buster).toBe(__APP_VERSION__);
+    expect(merged.clientState.mutations).toHaveLength(1);
+    expect(merged.clientState.mutations[0]!.state.context).toBeUndefined();
     a.close();
+
+    // Older clients could already have stamped a stale snapshot with the new
+    // buster. A closed tab's write must lose it at takeover as well.
+    merged.clientState.mutations[0]!.state.context = { accounts };
+    idb.data.set(STORAGE_KEY, JSON.stringify(merged));
     const next = await openTab('next');
     expect(next.restored).toBe(1);
     expect(next.qc.getMutationCache().getAll()[0]?.state.context).toBeUndefined();
