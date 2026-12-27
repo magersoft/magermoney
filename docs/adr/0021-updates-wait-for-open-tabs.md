@@ -172,6 +172,37 @@ look like a different click after the first save had already removed the card.
 Older queued operations keep the identity from ADR 0016. The API still gets
 the original Idempotency-Key, never the local attempt id.
 
+## The worker is one file, and a stranded install is dropped (TASK-145)
+
+WebKit sends `install` only after the page that called `register()` has
+confirmed the registration (`SWServerJobQueue::install`, WebKit bug 215122,
+open since 2020). If that document is stopped but still in memory when the
+answer arrives, `SWClientConnection` does not find the job and nobody is told.
+The worker stays `installing` with an empty precache. The browser's job queue
+for the scope is blocked, so `register`, `update` and `unregister` never
+settle while a window is open. About ten seconds after the last window closes
+WebKit stops the worker and unblocks the queue. Registering the same address
+then succeeds but reuses the dead worker, so the install still never runs.
+Only a new browser process, `unregister` or a changed script starts it again.
+Chromium does not wait for the page and is unaffected.
+
+- The page can leave at any point between the download of `sw.js` and
+  `install`. The generated worker loaded `workbox-*.js` and `shell-only.js`
+  there, two trips to the server. `sw/sw.ts` is now the entire worker and
+  must not import anything at run time. Its address stays `/sw.js`.
+- Before registering, `clearStrandedInstall` looks for an install with no
+  waiting or active worker behind it. If it neither moves on nor saves a file
+  for ten seconds, the app unregisters it and registers afresh. Nothing is
+  reloaded, and the query cache with the queue is not touched. A slow
+  install that did save nothing for ten seconds starts again from the files
+  it has.
+- A blocked queue cannot be helped from the page. In the same session the app
+  works online and tries again on the next launch.
+- An install stranded during an update is left alone. The active worker still
+  opens the app offline, and unregistering would take that away. The next
+  release or a new browser process replaces it. The browser's own checks after
+  a navigation do not wait for a page; only our hourly `update()` does.
+
 ## Considered options
 
 - Reloading when the queue drains would still erase a form the person started
