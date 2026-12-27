@@ -8,8 +8,12 @@
  * It is written far more often than a source is set up, so it is one of the
  * kinds of operation the "+" offers, on the same quick-action sheet as its
  * neighbours: the amount first, the source's currency beside it, the rest rows.
+ *
+ * While amounts are hidden the accounts are told by name and currency, nothing
+ * worked out from the amounts is there, and the folded fields do not open by
+ * themselves: that would say one of them is filled in.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { Motion } from 'motion-v';
@@ -20,8 +24,11 @@ import {
   fade,
   InputRow,
   MoneyRow,
+  NoteRow,
   QuickActionSheet,
   SelectRow,
+  amountsHidden,
+  revealFirst,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -95,7 +102,15 @@ const dateMissing = ref(false);
 const accountId = ref(NO_ACCOUNT);
 const credited = ref('');
 const usdRate = ref('');
-const more = ref(false);
+/** What the person did with the folded fields; until then they are open if one of them holds something. */
+const toggled = ref<boolean>();
+const filled = ref(false);
+const more = computed(() => toggled.value ?? (filled.value && !amountsHidden()));
+const moreFields = useTemplateRef<HTMLElement>('moreFields');
+/* Someone is in there: folding the fields would drop the focus on the sheet. */
+watch(amountsHidden, (hidden) => {
+  if (hidden && moreFields.value?.contains(document.activeElement)) toggled.value = true;
+});
 const note = ref('');
 
 const today = todayIso();
@@ -116,12 +131,16 @@ const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
     value: a.id,
-    label: `${a.name} · ${formatMoney(
-      a.balance ?? '0',
-      a.currency,
-      uiLocale.value,
-      currencies.value.find((c) => c.code === a.currency),
-    )}`,
+    label: `${a.name} · ${
+      amountsHidden()
+        ? a.currency
+        : formatMoney(
+            a.balance ?? '0',
+            a.currency,
+            uiLocale.value,
+            currencies.value.find((c) => c.code === a.currency),
+          )
+    }`,
   })),
 ]);
 
@@ -165,7 +184,8 @@ function reset() {
     : (chosenSource.value?.defaultAccountId ?? NO_ACCOUNT);
   credited.value = i?.creditedAmount ?? '';
   usdRate.value = i?.realisedRateToUsd ?? '';
-  more.value = Boolean(i?.realisedRateToUsd || i?.note);
+  toggled.value = undefined;
+  filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
 }
 watch(
@@ -213,7 +233,14 @@ const currencyOf = (code: string): Currency =>
   registry.value.get(code).unwrapOr({ code, kind: 'fiat', scale: scaleOf(code) });
 
 const hint = computed(() => {
-  if (!cross.value || !account.value || amount.value === '' || !rates.table.value) return null;
+  if (
+    amountsHidden() ||
+    !cross.value ||
+    !account.value ||
+    amount.value === '' ||
+    !rates.table.value
+  )
+    return null;
   return rates.table.value
     .convert(Money.of(amount.value, currencyOf(currencyCode.value)), account.value.currency)
     .match(
@@ -222,7 +249,8 @@ const hint = computed(() => {
     );
 });
 const realised = computed(() => {
-  if (!cross.value || !account.value || amount.value === '' || credited.value === '') return null;
+  if (amountsHidden() || !cross.value || !account.value) return null;
+  if (amount.value === '' || credited.value === '') return null;
   const accountCurrency = currencyOf(account.value.currency);
   return deriveInflowCredit({
     amount: Money.of(amount.value, currencyOf(currencyCode.value)),
@@ -313,12 +341,12 @@ async function submit() {
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
-    toast(t(errorKeyFor(e, 'inflows.failed')));
+    toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
 }
 
 async function del() {
-  if (!props.inflow) return;
+  if (!props.inflow || !revealFirst()) return;
   try {
     const outcome = await remove(
       props.inflow.id,
@@ -327,7 +355,7 @@ async function del() {
     emit('update:open', false);
     if (outcome === 'parked') toast(t('offline.deleted'));
   } catch (e) {
-    toast(t(errorKeyFor(e, 'inflows.failed')));
+    toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
 }
 </script>
@@ -439,12 +467,12 @@ async function del() {
         :aria-expanded="more"
         aria-controls="inflow-more-fields"
         data-testid="inflow-more"
-        @click="more = !more"
+        @click="toggled = !more"
       >
         {{ t('inflows.more') }}
       </Button>
       <!-- `v-show`, not `v-if`: the button's `aria-controls` has to point at an element that exists. -->
-      <div v-show="more" id="inflow-more-fields" class="flex flex-col gap-2">
+      <div v-show="more" id="inflow-more-fields" ref="moreFields" class="flex flex-col gap-2">
         <MoneyRow
           v-model="usdRate"
           :label="t('inflows.usdRate')"
@@ -456,7 +484,7 @@ async function del() {
           data-testid="inflow-usd-rate"
           @invalid-change="rateInvalid = $event"
         />
-        <InputRow v-model="note" :label="t('inflows.note')" maxlength="1000" />
+        <NoteRow v-model="note" :label="t('inflows.note')" maxlength="1000" />
       </div>
     </div>
 

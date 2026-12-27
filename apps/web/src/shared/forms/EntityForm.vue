@@ -36,11 +36,19 @@ const props = withDefaults(
     submitLabel: string;
     /** From `useDraft`: whether there is something here to lose. */
     draft?: { readonly unsaved: { readonly value: boolean } } | undefined;
+    /**
+     * Whether the save sends an amount or a note. While they are hidden it then
+     * starts by showing them; only a form that leaves them out says otherwise.
+     */
+    sendsHidden?: boolean;
     /** With no connection the save waits on the device (ADR 0012), so the button stays. */
     keptOffline?: boolean;
     /** A save is in flight. The word stays, the button is held. */
     busy?: boolean;
-    /** Why the save failed, in the person's language; empty while nothing has. */
+    /**
+     * Why the save failed, in the person's language; empty while nothing has.
+     * The words change when amounts are hidden: keep the failure, not its words.
+     */
     error?: string | undefined;
     /** From `useEdited`; a form of something new is always ready. */
     state?: ScreenState;
@@ -52,6 +60,7 @@ const props = withDefaults(
   }>(),
   {
     draft: undefined,
+    sendsHidden: true,
     keptOffline: false,
     busy: false,
     error: undefined,
@@ -84,13 +93,18 @@ const reason = computed(() =>
 );
 
 async function press() {
-  if (props.busy || held.value || !revealFirst()) return;
+  if (props.busy || held.value || (props.sendsHidden && !revealFirst())) return;
   askUnfinished(form.value);
   emit('submit');
   /* The screen has marked what is wrong by now, if anything is. */
+  await toInvalid();
+}
+/** To the first wrong field; a form calls it itself when it is the server that found one. */
+async function toInvalid() {
   await nextTick();
   focusFirstInvalid(form.value);
 }
+defineExpose({ toInvalid });
 
 /*
  * A button that is held loses the focus, and after a refusal the person would

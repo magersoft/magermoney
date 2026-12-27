@@ -113,7 +113,7 @@ async function onPick(code: string | string[]) {
   try {
     await connect(code);
   } catch (e) {
-    toast(t(errorKeyFor(e, 'currencies.addFailed')));
+    toast(() => t(errorKeyFor(e, 'currencies.addFailed')));
   }
 }
 
@@ -122,7 +122,7 @@ async function remove(code: string) {
     await disconnect(code);
   } catch (e) {
     /* The API already wrote the sentence: which accounts, which budgets. */
-    toast(e instanceof ApiError ? e.message : t(errorKeyFor(e, 'currencies.removeFailed')));
+    toast(() => (e instanceof ApiError ? e.message : t(errorKeyFor(e, 'currencies.removeFailed'))));
   }
 }
 

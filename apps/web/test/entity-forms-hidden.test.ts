@@ -118,7 +118,7 @@ describe.each(forms)('$path while amounts are hidden', ({ path, list, screen, ro
     hidden.value = true;
     await flushPromises();
     expect(leaks(document, [SMALL])).toEqual([]);
-    expect(wrapper.find('[data-testid="form-note"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="form-note"] textarea').exists()).toBe(false);
     wrapper.unmount();
   });
 

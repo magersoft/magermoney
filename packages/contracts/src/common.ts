@@ -14,7 +14,14 @@ export const CurrencyCodeSchema = z
   .max(10)
   .regex(/^[A-Z0-9]+$/)
   .openapi({ example: 'EUR' });
-export const ErrorDtoSchema = z.object({ code: z.string(), message: z.string() }).openapi('Error');
+export const ErrorDtoSchema = z
+  .object({
+    code: z.string(),
+    message: z.string(),
+    /** The field of the body the refusal is about, when it is about one. */
+    field: z.string().optional(),
+  })
+  .openapi('Error');
 export type ErrorDto = z.infer<typeof ErrorDtoSchema>;
 
 /** Amounts that may be zero but never negative: a gross amount, an expense, a budget limit. */

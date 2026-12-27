@@ -54,11 +54,15 @@ export function useDraft<T extends object>(blank: T) {
     () => !saved.value && JSON.stringify(form) !== JSON.stringify(opened),
   );
 
+  /** Whether this field is not as it was opened. */
+  const changed = (field: keyof T): boolean =>
+    JSON.stringify(form[field]) !== JSON.stringify(opened[field]);
+
   /** Where a save that went through takes the person. */
   async function leave(to: RouteLocationRaw): Promise<void> {
     saved.value = true;
     await router.replace(to);
   }
 
-  return { form, put, fillFrom, unsaved, leave };
+  return { form, put, fillFrom, unsaved, changed, leave };
 }

@@ -4,11 +4,12 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney, type MoneyLocale } from '@/shared/money/format';
 import { useCurrencies } from '@/modules/currencies';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
-import { Skeleton } from '@magermoney/ui';
+import { Skeleton, amountsHidden } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { formatDateTime } from '@/shared/dates/format';
 import { usePageTitle } from '@/shared/layout/page-bar';
@@ -24,9 +25,10 @@ const { transfers } = useTransfers(accountId);
 const { state, retry, retrying } = useReadRegion({ keys: () => [transfersKey(accountId.value)] });
 const { accounts } = useAccounts();
 const nameOf = (id: string) => accounts.value.find((a) => a.id === id)?.name ?? '?';
+const codeOf = (id: string) => accounts.value.find((a) => a.id === id)?.currency ?? '';
 const currencies = useCurrencies();
 function amountFor(id: string, value: string) {
-  const code = accounts.value.find((a) => a.id === id)?.currency;
+  const code = codeOf(id);
   if (!code) return '—';
   const currency = currencies.value.find((c) => c.code === code);
   return formatMoney(value, code, locale.value as MoneyLocale, { ...currency, signed: true });
@@ -72,16 +74,20 @@ function edit(tr: TransferDto) {
             }}</span>
             <span class="block text-xs text-muted-foreground"
               >{{ formatDateTime(tr.occurredAt, locale as 'ru' | 'en')
-              }}<template v-if="tr.note"> · {{ tr.note }}</template></span
+              }}<template v-if="tr.note && !amountsHidden()"> · {{ tr.note }}</template></span
             >
           </span>
           <span class="text-right">
-            <span class="block font-mono text-[15px] tabular-nums">{{
-              amountFor(tr.fromAccountId, '-' + tr.amountSent)
-            }}</span>
-            <span class="block font-mono text-xs tabular-nums text-muted-foreground">{{
-              amountFor(tr.toAccountId, tr.amountReceived)
-            }}</span>
+            <AmountText
+              class="block font-mono text-[15px] tabular-nums"
+              :text="amountFor(tr.fromAccountId, '-' + tr.amountSent)"
+              :code="codeOf(tr.fromAccountId)"
+            />
+            <AmountText
+              class="block font-mono text-xs tabular-nums text-muted-foreground"
+              :text="amountFor(tr.toAccountId, tr.amountReceived)"
+              :code="codeOf(tr.toAccountId)"
+            />
           </span>
         </button>
       </li>

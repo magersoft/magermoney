@@ -19,7 +19,7 @@
  * `required` is not set — its bubble speaks the browser's language and stops at
  * the first field, where the form has to mark all of them.
  */
-import { computed, useId } from 'vue';
+import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import type { HTMLAttributes } from 'vue';
 import FieldNote from './FieldNote.vue';
 import { fieldShell, type FieldControl } from './shell';
@@ -60,6 +60,16 @@ const control = computed<FieldControl>(() => ({
   ...(props.error || props.hint ? { 'aria-describedby': noteId } : {}),
 }));
 
+/* Before the note is drawn: an alert is read out for being put on the page as one. */
+const shell = useTemplateRef<HTMLElement>('shell');
+const spoken = ref(false);
+watch(
+  () => props.error,
+  (error) => {
+    spoken.value = Boolean(error && shell.value?.contains(document.activeElement));
+  },
+);
+
 /* The whole row is the target: a press on its edge belongs to the control too. */
 function press(event: MouseEvent) {
   const pressed = event.target as Element;
@@ -72,6 +82,7 @@ function press(event: MouseEvent) {
 
 <template>
   <div
+    ref="shell"
     data-slot="form-field"
     data-field-shell
     :data-invalid="props.error ? 'true' : undefined"
@@ -83,7 +94,7 @@ function press(event: MouseEvent) {
         >{{ props.label }}<template v-if="props.optional">, {{ props.optional }}</template></label
       >
       <slot :control="control" />
-      <FieldNote :id="noteId" :error="props.error" :hint="props.hint" />
+      <FieldNote :id="noteId" :error="props.error" :hint="props.hint" :spoken="spoken" />
     </div>
   </div>
 </template>

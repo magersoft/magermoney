@@ -72,6 +72,8 @@ export interface AccountPeriod {
   byOrigin: OriginSlice[];
   /** Movements in the month, zero-sized ones included. */
   count: number;
+  /** How many kinds of movement there were, by the same count: it says nothing of their size. */
+  kinds: number;
 }
 
 /** The local day an instant fell on, as the calendar string the rest of the app speaks. */
@@ -140,6 +142,7 @@ export function accountPeriod(entries: readonly BalanceEntryDto[], anchor: IsoDa
       .map(([origin, amount]) => ({ origin, amount: amount.toString(), value: amount.toNumber() }))
       .sort((a, b) => b.value - a.value || a.origin.localeCompare(b.origin)),
     count: movements.length,
+    kinds: new Set(movements.map((m) => m.origin)).size,
   };
 }
 

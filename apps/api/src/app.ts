@@ -5,6 +5,7 @@ import type { JWTVerifyGetKey } from 'jose';
 import type { Clock, CurrencyLookup } from '@magermoney/domain';
 import { mountOpenApi } from './shared/openapi.js';
 import { logger } from './shared/logger.js';
+import { refuseInvalid } from './shared/errors/validation.js';
 import { profileRoutes } from './modules/profiles/http/routes.js';
 import type { ProfileRepository } from './modules/profiles/application/profile-repository.js';
 import { ratesRoutes } from './modules/rates/http/routes.js';
@@ -101,18 +102,7 @@ export function originAllowList(deps: AppDeps): (origin: string) => string | nul
 }
 
 export function createApp(deps: AppDeps) {
-  const app = new OpenAPIHono<AppEnv>({
-    defaultHook: (result, c) => {
-      if (!result.success)
-        return c.json(
-          {
-            code: 'VALIDATION',
-            message: result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-          },
-          400,
-        );
-    },
-  });
+  const app = new OpenAPIHono<AppEnv>({ defaultHook: refuseInvalid });
   app.use('*', requestId());
   app.use('*', cors({ origin: originAllowList(deps), credentials: true }));
   /*

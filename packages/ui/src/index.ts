@@ -167,6 +167,7 @@ export { default as FormField } from './components/field-row/FormField.vue';
 export type { FieldControl } from './components/field-row/shell';
 export { default as FieldRow } from './components/field-row/FieldRow.vue';
 export { default as InputRow } from './components/field-row/InputRow.vue';
+export { default as NoteRow } from './components/field-row/NoteRow.vue';
 export { default as SelectRow } from './components/field-row/SelectRow.vue';
 export type { SelectRowOption } from './components/field-row/SelectRow.vue';
 export { default as MoneyRow } from './components/field-row/MoneyRow.vue';

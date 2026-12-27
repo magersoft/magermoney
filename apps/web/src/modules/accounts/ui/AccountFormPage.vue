@@ -9,14 +9,25 @@
  * Whether the account shows on Home is not here: it is the star on the
  * account's own screen. A switch buried in an editor would be a second way to
  * say the same thing, and the slower of the two.
+ *
+ * While amounts are hidden the note and the opening balance are out of sight,
+ * and the form never sends what the person cannot see. An untouched note is
+ * left out of the request, so a name or a colour is saved without a question;
+ * one that was changed, or an opening balance, asks to show amounts first.
+ *
+ * `?unsaved=<id>` opens it on an edit the server refused (`UnsavedSheet`).
  */
-import { computed, reactive, shallowRef } from 'vue';
+import { computed, reactive, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
+import { CARD_TEXT_MAX, FULL_CARD_NUMBER, type AccountDto } from '@magermoney/contracts';
 import {
   ACCOUNT_COLORWAYS,
   ACCOUNT_KINDS,
   CARD_TYPES,
   Decimal,
+  holdsCardNumber,
+  maskCardNumber,
   mayGoNegative,
   type AccountColorway,
 } from '@magermoney/domain';
@@ -27,6 +38,7 @@ import {
   FieldPair,
   InputRow,
   MoneyRow,
+  NoteRow,
   SelectRow,
   SwitchRow,
   useToast,
@@ -34,6 +46,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
+import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useCountryOptions } from '@/shared/countries/options';
 import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
@@ -42,8 +55,10 @@ import { accountReference, cardExpiry } from '../domain/account-card';
 import { useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { ACCOUNTS_KEY, useAccounts } from '../application/use-accounts';
 import { useCreateAccount, useUpdateAccount } from '../application/use-account-mutations';
+import { useRefusedEdit } from '../application/use-refused-edit';
 
 const { t, locale } = useI18n();
+const route = useRoute();
 const { toast } = useToast();
 const currencies = useCurrencies();
 /* The report currencies first: the ones this person already thinks in. */
@@ -59,6 +74,7 @@ const {
 } = useEdited(ACCOUNTS_KEY, (id) => accounts.value.find((a) => a.id === id));
 const { create, isPending: creating } = useCreateAccount();
 const { update, isPending: updating } = useUpdateAccount();
+const { edit: refusedEdit, letGo } = useRefusedEdit(() => route.query.unsaved, editingId);
 
 const draft = useDraft({
   name: '',
@@ -78,23 +94,32 @@ const draft = useDraft({
   colorway: null as AccountColorway | null,
 });
 const { form } = draft;
-draft.fillFrom(
-  () => existing.value,
-  (a) => ({
-    name: a.name,
-    bank: a.bank,
-    country: a.country,
-    currency: a.currency,
-    kind: a.kind,
-    isSpending: a.isSpending,
-    cardType: a.cardType ?? 'debit',
-    cardNetwork: a.cardNetwork ?? '',
-    cardTier: a.cardTier ?? '',
-    cardLast4: a.cardLast4 ?? '',
-    cardExpires: a.cardExpires ?? '',
-    note: a.note ?? '',
-    colorway: a.colorway,
-  }),
+/** An account as the fields of the form. A whole card number saved before it was refused shows its last four digits. */
+const fieldsOf = (a: AccountDto) => ({
+  name: a.name,
+  bank: a.bank,
+  country: a.country,
+  currency: a.currency,
+  kind: a.kind,
+  isSpending: a.isSpending,
+  cardType: a.cardType ?? 'debit',
+  cardNetwork: maskCardNumber(a.cardNetwork ?? ''),
+  cardTier: maskCardNumber(a.cardTier ?? ''),
+  cardLast4: a.cardLast4 ?? '',
+  cardExpires: a.cardExpires ?? '',
+  note: a.note ?? '',
+  colorway: a.colorway,
+});
+draft.fillFrom(() => existing.value, fieldsOf);
+/* A refused edit is the person's own and still unsaved, so it goes over the record as if typed. */
+watch(
+  () => existing.value && refusedEdit.value,
+  (edit) => {
+    if (!edit) return;
+    const fields = fieldsOf({ ...existing.value!, ...edit });
+    Object.assign(form, Object.fromEntries(Object.entries(fields).filter(([f]) => f in edit)));
+  },
+  { immediate: true },
 );
 const currencyPicked = useNewRecordCurrency(
   () => editingId.value === null,
@@ -128,8 +153,8 @@ const preview = computed<AccountCardItem>(() => {
     scale: scale.value,
     colorway: form.colorway,
     isCard: isCardKind,
-    network: isCardKind ? form.cardNetwork : null,
-    last4: isCardKind ? form.cardLast4 : null,
+    network: isCardKind ? maskCardNumber(form.cardNetwork) : null,
+    last4: isCardKind ? form.cardLast4.slice(-4) : null,
     expires: isCardKind ? cardExpiry(form.cardExpires || null) : null,
     reference: isCardKind
       ? null
@@ -153,6 +178,33 @@ const cardTypes = computed(() =>
   CARD_TYPES.map((c) => ({ value: c, label: t(`accounts.cardType.${c}`) })),
 );
 
+/*
+ * A card is known by its last four digits, and no field of it saves a whole
+ * number. The field keeps what was typed or pasted and says at once why it will
+ * not do: cut short, a number would lose its end and be saved as a stump of
+ * itself. The network and the tier are names and may have digits in them; what
+ * counts as a number there is the contract's own rule.
+ */
+const CARD_FIELDS = ['cardNetwork', 'cardTier', 'cardLast4'] as const;
+type CardField = (typeof CARD_FIELDS)[number];
+/** The field of the card the server would not take, until it is changed. */
+const refusedCard = shallowRef<{
+  field: CardField;
+  reason: 'cardNumberRefused' | 'cardFieldRefused';
+}>();
+function typeCard(field: CardField, text: string) {
+  form[field] = field === 'cardLast4' ? text.replace(/\D/g, '') : text;
+  if (refusedCard.value?.field === field) refusedCard.value = undefined;
+}
+function cardProblem(field: CardField): string | undefined {
+  if (!isCard.value) return undefined;
+  const whole = field === 'cardLast4' ? form.cardLast4.length > 4 : holdsCardNumber(form[field]);
+  if (whole) return t('accounts.form.cardNumberRefused');
+  return refusedCard.value?.field === field
+    ? t(`accounts.form.${refusedCard.value.reason}`)
+    : undefined;
+}
+
 const invalid = reactive({ opening: false, cardExpires: false });
 /**
  * Only a credit card may owe (CONTEXT.md). The field takes a minus for any kind and the
@@ -173,14 +225,37 @@ const { errors, check } = useFormCheck({
       ? t('accounts.form.openingNegative')
       : undefined;
   },
+  cardNetwork: () => cardProblem('cardNetwork'),
+  cardTier: () => cardProblem('cardTier'),
   cardLast4: () =>
-    isCard.value && form.cardLast4 !== '' && !/^\d{4}$/.test(form.cardLast4)
+    cardProblem('cardLast4') ??
+    (isCard.value && form.cardLast4 !== '' && form.cardLast4.length !== 4
       ? t('accounts.form.cardLast4Invalid')
-      : undefined,
+      : undefined),
   cardExpires: () => (invalid.cardExpires ? t('form.dateUnfinished') : undefined),
 });
 /** Why the server refused the last save. */
 const failure = shallowRef<unknown>();
+const screen = useTemplateRef('screen');
+/** A refusal over one field of the card is said at that field, and leads to it. */
+function atItsField(e: unknown): boolean {
+  const field = e instanceof ApiError && CARD_FIELDS.find((f) => f === e.field);
+  if (!field || !isCard.value) return false;
+  refusedCard.value = {
+    field,
+    reason: e.code === FULL_CARD_NUMBER ? 'cardNumberRefused' : 'cardFieldRefused',
+  };
+  void screen.value?.toInvalid();
+  return true;
+}
+
+/** Whether this save sends what is out of sight while amounts are hidden. */
+const sendsHidden = computed(
+  () => draft.changed('note') || form.openingBalance !== '' || invalid.opening,
+);
+/** Text that is as it was opened is not sent: it may be older than what the contract takes now. */
+const cardText = (field: 'cardNetwork' | 'cardTier') =>
+  editingId.value && !draft.changed(field) ? {} : { [field]: form[field] || null };
 
 function payload() {
   const base = {
@@ -190,14 +265,14 @@ function payload() {
     currency: form.currency,
     kind: form.kind,
     isSpending: form.isSpending,
-    note: form.note.trim() || null,
+    ...(amountsHidden() ? {} : { note: form.note.trim() || null }),
     colorway: form.colorway,
   };
   const card = isCard.value
     ? {
         cardType: form.cardType,
-        cardNetwork: form.cardNetwork || null,
-        cardTier: form.cardTier || null,
+        ...cardText('cardNetwork'),
+        ...cardText('cardTier'),
         cardLast4: form.cardLast4 || null,
         cardExpires: form.cardExpires || null,
       }
@@ -207,6 +282,7 @@ function payload() {
 
 async function submit() {
   failure.value = undefined;
+  refusedCard.value = undefined;
   if (!check()) return;
   try {
     if (editingId.value) {
@@ -219,6 +295,7 @@ async function submit() {
       const outcome = await update(editingId.value, currencyLocked.value ? withoutCurrency : full);
       // Kept on the device until there is a connection: the account shows it already.
       if (outcome === 'parked') toast(t('offline.saved'));
+      letGo();
       await draft.leave(`/accounts/${editingId.value}`);
     } else {
       const created = await create({
@@ -228,16 +305,18 @@ async function submit() {
       await draft.leave(`/accounts/${created.id}`);
     }
   } catch (e) {
-    failure.value = e;
+    if (!atItsField(e)) failure.value = e;
   }
 }
 </script>
 
 <template>
   <EntityForm
+    ref="screen"
     :title="editingId ? t('accounts.form.editTitle') : t('accounts.form.createTitle')"
     :submit-label="editingId ? t('accounts.form.save') : t('accounts.form.create')"
     :draft="draft"
+    :sends-hidden="sendsHidden"
     :kept-offline="editingId !== null"
     :busy="busy"
     :error="failure ? t(errorKeyFor(failure, 'accounts.form.saveFailed')) : undefined"
@@ -337,25 +416,32 @@ async function submit() {
 
     <FormSection v-if="isCard" :title="t('accounts.form.cardSection')">
       <InputRow
-        v-model="form.cardNetwork"
+        :model-value="form.cardNetwork"
         :label="t('accounts.form.cardNetwork')"
         :optional="t('form.optional')"
-        maxlength="40"
+        :maxlength="CARD_TEXT_MAX"
+        :error="cardProblem('cardNetwork')"
+        data-testid="form-card-network"
+        @update:model-value="typeCard('cardNetwork', $event)"
       />
       <InputRow
-        v-model="form.cardTier"
+        :model-value="form.cardTier"
         :label="t('accounts.form.cardTier')"
         :optional="t('form.optional')"
-        maxlength="40"
+        :maxlength="CARD_TEXT_MAX"
+        :error="cardProblem('cardTier')"
+        data-testid="form-card-tier"
+        @update:model-value="typeCard('cardTier', $event)"
       />
       <InputRow
-        v-model="form.cardLast4"
+        :model-value="form.cardLast4"
         :label="t('accounts.form.cardLast4')"
         :optional="t('form.optional')"
         inputmode="numeric"
-        maxlength="4"
-        :error="errors.cardLast4"
+        autocomplete="off"
+        :error="cardProblem('cardLast4') ?? errors.cardLast4"
         data-testid="form-card-last4"
+        @update:model-value="typeCard('cardLast4', $event)"
       />
       <InputRow
         v-model="form.cardExpires"
@@ -390,9 +476,7 @@ async function submit() {
       />
     </FormSection>
 
-    <!-- A note is free text and may hold a sum. -->
-    <InputRow
-      v-if="!amountsHidden()"
+    <NoteRow
       v-model="form.note"
       :label="t('accounts.form.note')"
       :optional="t('form.optional')"

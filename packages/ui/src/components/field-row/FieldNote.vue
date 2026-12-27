@@ -3,7 +3,13 @@
  * The line under a field: its hint, or — in the hint's place — what is wrong.
  * One or the other, so that a field in error says one thing.
  */
-const props = defineProps<{ id: string; error?: string | undefined; hint?: string | undefined }>();
+const props = defineProps<{
+  id: string;
+  error?: string | undefined;
+  hint?: string | undefined;
+  /** The person is in the field as it goes wrong: nothing moves them to it, so it is read out. */
+  spoken?: boolean;
+}>();
 </script>
 
 <template>
@@ -11,6 +17,7 @@ const props = defineProps<{ id: string; error?: string | undefined; hint?: strin
   <span
     v-if="props.error"
     :id="props.id"
+    :role="props.spoken ? 'alert' : undefined"
     data-slot="field-row-error"
     class="text-destructive text-xs"
     >{{ props.error }}</span

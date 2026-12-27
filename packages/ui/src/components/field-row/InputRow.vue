@@ -9,7 +9,7 @@
  * It is said on leaving the field or on a press of the button, not while the
  * person is on the way from the day to the year.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { HTMLAttributes, InputHTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import FormField from './FormField.vue';
@@ -37,6 +37,7 @@ const props = withDefaults(
     list?: string | undefined;
     inputmode?: InputHTMLAttributes['inputmode'];
     maxlength?: number | string | undefined;
+    autocomplete?: string | undefined;
     min?: string | undefined;
     max?: string | undefined;
     class?: HTMLAttributes['class'];
@@ -54,6 +55,7 @@ const props = withDefaults(
     list: undefined,
     inputmode: undefined,
     maxlength: undefined,
+    autocomplete: undefined,
     min: undefined,
     max: undefined,
     class: '',
@@ -79,8 +81,13 @@ function putRight(e: Event) {
   if (!halfWritten(e)) judge(false);
 }
 function typed(e: Event) {
-  emit('update:modelValue', (e.target as HTMLInputElement | HTMLTextAreaElement).value);
+  const control = e.target as HTMLInputElement | HTMLTextAreaElement;
+  emit('update:modelValue', control.value);
   putRight(e);
+  /* The screen may keep less than was typed, only the digits, and the same value draws nothing anew. */
+  void nextTick(() => {
+    if (control.value !== props.modelValue) control.value = props.modelValue;
+  });
 }
 /* A value from outside replaces what was half written; a field that goes takes it along. */
 watch(
@@ -129,6 +136,7 @@ const error = computed(() => (unfinished.value && props.invalidText) || props.er
         :value="props.modelValue"
         :placeholder="props.placeholder"
         :list="props.list"
+        :autocomplete="props.autocomplete"
         :inputmode="props.inputmode"
         :maxlength="props.maxlength"
         :min="props.min"
