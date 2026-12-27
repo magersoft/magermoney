@@ -101,7 +101,8 @@ async function submit() {
     const saved = id
       ? await draft.sendTouched(input, (touched) => update(id, touched))
       : await draft.send(() => create(input));
-    toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
+    /* Nothing touched, nothing written: nothing to say. */
+    if (saved) toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
     await draft.leave({ name: 'goal', params: { id: saved?.id ?? id } });
   } catch (e) {
     failure.value = e;

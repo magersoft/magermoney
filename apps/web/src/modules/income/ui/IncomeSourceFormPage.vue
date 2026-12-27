@@ -6,7 +6,7 @@
  *
  * A saved source goes to its own screen.
  */
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Decimal, Money, netMonthly } from '@magermoney/domain';
 import {
@@ -24,7 +24,14 @@ import { useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useNewRecordCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
+import {
+  EntityForm,
+  FormSection,
+  periodRefused,
+  useDraft,
+  useEdited,
+  useFormCheck,
+} from '@/shared/forms';
 import { formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
 import {
@@ -61,10 +68,7 @@ const draft = useDraft(
     activeTo: '',
     defaultAccountId: NO_ACCOUNT,
   },
-  [
-    ['grossAmount', 'currency'],
-    ['activeFrom', 'activeTo'],
-  ],
+  [['grossAmount', 'currency']],
 );
 const { form, invalid } = draft;
 draft.fillFrom(
@@ -141,6 +145,7 @@ const netText = computed(() => {
 
 /** Why the server refused the last save. */
 const failure = shallowRef<unknown>();
+const screen = useTemplateRef('screen');
 async function submit() {
   failure.value = undefined;
   if (!check()) return;
@@ -163,13 +168,15 @@ async function submit() {
       : await draft.send(() => create(input));
     await draft.leave(`/plan/income/${saved?.id ?? id}`);
   } catch (e) {
-    failure.value = e;
+    if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
+    else failure.value = e;
   }
 }
 </script>
 
 <template>
   <EntityForm
+    ref="screen"
     :title="editingId ? t('income.form.editTitle') : t('income.form.createTitle')"
     :submit-label="editingId ? t('income.form.save') : t('income.form.create')"
     :draft="draft"

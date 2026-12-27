@@ -50,7 +50,6 @@ export function useExpenseForm(edited?: {
     [
       ['amount', 'currency'],
       ['period', 'billingDay', 'billingMonth'],
-      ['activeFrom', 'activeTo'],
     ],
   );
   const { form, invalid } = draft;

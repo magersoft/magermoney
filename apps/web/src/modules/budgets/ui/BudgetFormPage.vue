@@ -38,6 +38,7 @@ import {
   EntityForm,
   FormSection,
   LeaveGuard,
+  periodRefused,
   useDraft,
   useEdited,
   useFormCheck,
@@ -79,10 +80,7 @@ const draft = useDraft(
     activeFrom: todayIso() as string,
     activeTo: '',
   },
-  [
-    ['monthlyLimit', 'currency'],
-    ['activeFrom', 'activeTo'],
-  ],
+  [['monthlyLimit', 'currency']],
 );
 const { form, invalid } = draft;
 draft.fillFrom(
@@ -131,6 +129,7 @@ async function wizardDone() {
 
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
+const screen = useTemplateRef('screen');
 /* Only a save turns the button; anything under way holds them all. */
 const saving = ref(false);
 const busy = computed(() => updating.value || removing.value);
@@ -140,7 +139,8 @@ async function run(action: () => Promise<unknown>) {
     await action();
     await back();
   } catch (e) {
-    failure.value = e;
+    if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
+    else failure.value = e;
   }
 }
 async function submit() {
@@ -190,6 +190,7 @@ function del() {
 
     <EntityForm
       v-else
+      ref="screen"
       :title="t('budgets.form.editTitle')"
       :submit-label="t('budgets.form.save')"
       :draft="draft"

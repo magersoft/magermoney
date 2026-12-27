@@ -3,6 +3,7 @@ import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
 import { halfWrite } from '@magermoney/ui/test/half-written';
+import { useToast } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
 import ru from '../src/locales/ru.json';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
@@ -159,10 +160,6 @@ const FORMS: Form[] = [
     linked: [
       { touch: 'source-gross', keeps: { grossAmount: '120', currency: 'USD' } },
       { touch: 'source-currency', keeps: { grossAmount: '100', currency: 'RUB' } },
-      {
-        touch: 'source-active-to',
-        keeps: { activeFrom: '2026-01-01', activeTo: '2028-04-04' },
-      },
     ],
   },
   {
@@ -210,10 +207,6 @@ const FORMS: Form[] = [
         touch: 'expense-billing-month',
         keeps: { period: 'yearly', billingDay: 5, billingMonth: 9 },
       },
-      {
-        touch: 'expense-active-to',
-        keeps: { activeFrom: '2026-01-01', activeTo: '2028-04-04' },
-      },
     ],
   },
   {
@@ -240,10 +233,6 @@ const FORMS: Form[] = [
     linked: [
       { touch: 'budget-limit', keeps: { monthlyLimit: '120', currency: 'USD' } },
       { touch: 'budget-currency', keeps: { monthlyLimit: '100', currency: 'RUB' } },
-      {
-        touch: 'budget-active-to',
-        keeps: { activeFrom: '2026-01-01', activeTo: '2028-04-04' },
-      },
     ],
   },
   {
@@ -304,6 +293,9 @@ const at = (id: string) => page().get(`[data-testid="${id}"]`);
 const control = (id: string) => at(id).get('input, textarea, select');
 const settle = async () => {
   for (let i = 0; i < 6; i++) await flushPromises();
+  /* The screens hear of a list on a timer, which a flush of promises can outrun. */
+  await new Promise((told) => setTimeout(told));
+  await flushPromises();
 };
 /** What a field says, whatever it is made of. */
 function shown({ testId, kind }: Field): string {
@@ -332,7 +324,8 @@ const refused = () => json({ error: { code: 'internal', message: '' } }, 500);
 
 let mounted: VueWrapper | undefined;
 interface Setup {
-  answer?: (body: Record<string, unknown>) => Response | Promise<Response>;
+  /** What a write is answered; nothing, when it is taken. */
+  answer?: (body: Record<string, unknown>) => Response | Promise<Response> | undefined;
   /** What is in the cache when the form opens; without it, the list as the server has it. */
   cached?: Record<string, unknown>;
   /** What the list answers after the first write; without it, what the server has. */
@@ -378,10 +371,10 @@ async function open(form: Form, { answer, cached, after }: Setup = {}) {
     return router;
   };
   const router = await mountForm();
-  /** The record as the server has it now, and the list read again. */
-  const elsewhere = async (over: Record<string, unknown> | undefined) => {
+  /** The record as the server has it now, and the list read again unless it is not `heard` of yet. */
+  const elsewhere = async (over: Record<string, unknown> | undefined, heard = true) => {
     row = over === undefined ? undefined : { ...row, ...over };
-    await client.invalidateQueries();
+    if (heard) await client.invalidateQueries();
     await settle();
   };
   const submit = async () => {
@@ -391,7 +384,10 @@ async function open(form: Form, { answer, cached, after }: Setup = {}) {
   return { router, writes, elsewhere, submit, reopen: mountForm };
 }
 
-beforeEach(() => resetDisplayCurrency());
+beforeEach(() => {
+  resetDisplayCurrency();
+  vi.mocked(useToast().toast.success).mockClear();
+});
 afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
@@ -501,6 +497,8 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
     await submit();
     expect(writes).toEqual([]);
     expect(router.currentRoute.value.path).not.toBe(form.edit);
+    /* And says of nothing that it was saved. */
+    expect(useToast().toast.success).not.toHaveBeenCalled();
   });
 
   it('asks about leaving only over what is not on the record already', async () => {
@@ -549,6 +547,80 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
     const { elsewhere } = await open(form);
     await elsewhere(undefined);
     expect(page().find('form').exists()).toBe(false);
+  });
+});
+
+/*
+ * The two ends of a period are two answers: whether it goes on is not said by
+ * when it began. Only their order ties them, and that is said at the field.
+ */
+describe.each(
+  FORMS.filter((f) => 'activeTo' in f.row).map((form) => ({
+    form,
+    thing: form.thing,
+    start: form.fields.find((f) => f.key === 'activeFrom')!,
+    end: form.fields.find((f) => f.key === 'activeTo')!,
+  })),
+)('$thing ended elsewhere while its start is being changed', ({ form, start, end }) => {
+  const going = { ...form, row: { ...form.row, activeTo: null } };
+  const problem = () => at(end.testId).text();
+
+  it('stays ended', async () => {
+    const { elsewhere, submit, writes } = await open(going);
+    await write(start, '2026-02-02');
+    await elsewhere({ activeTo: '2026-06-30' });
+    expect([shown(start), shown(end)]).toEqual(['2026-02-02', '2026-06-30']);
+    await submit();
+    expect(writes).toEqual([{ activeFrom: '2026-02-02' }]);
+  });
+
+  it('stays ended even if the form has not heard of it', async () => {
+    const { elsewhere, submit, writes } = await open(going);
+    await write(start, '2026-02-02');
+    await elsewhere({ activeTo: '2026-06-30' }, false);
+    await submit();
+    expect(writes).toEqual([{ activeFrom: '2026-02-02' }]);
+  });
+
+  it('says at the field that it would end before it begins', async () => {
+    const { elsewhere, submit, writes } = await open(going);
+    await write(start, '2026-08-08');
+    await elsewhere({ activeTo: '2026-06-30' });
+    await submit();
+    expect(problem()).toContain(ru.errors.activePeriodInvalid);
+    expect(writes).toEqual([]);
+  });
+
+  it('says so at the field when it is the server that knows of the end', async () => {
+    const early = json({ code: 'active_period_invalid', message: '' }, 400);
+    const { elsewhere, submit, writes } = await open(going, {
+      answer: ({ activeFrom }) => (activeFrom === '2026-08-08' ? early : undefined),
+    });
+    await write(start, '2026-08-08');
+    await elsewhere({ activeTo: '2026-06-30' }, false);
+    await submit();
+    expect(writes).toEqual([{ activeFrom: '2026-08-08' }]);
+    /* The end is shown, or the reason would stand over an empty field. */
+    expect([shown(start), shown(end)]).toEqual(['2026-08-08', '2026-06-30']);
+    expect(problem()).toContain(ru.errors.activePeriodInvalid);
+    expect(document.activeElement).toBe(control(end.testId).element);
+    expect(page().find('form [data-testid="form-offline"] ~ [role="alert"]').exists()).toBe(false);
+    expect(page().get('form').text().split(ru.errors.activePeriodInvalid)).toHaveLength(2);
+
+    await write(start, '2026-02-02');
+    expect(problem()).not.toContain(ru.errors.activePeriodInvalid);
+    await submit();
+    expect(writes.at(-1)).toEqual({ activeFrom: '2026-02-02' });
+  });
+
+  it('is told above the button when both ends are the person’s', async () => {
+    const { submit } = await open(going, {
+      answer: () => json({ code: 'active_period_invalid', message: '' }, 400),
+    });
+    await write(start, '2026-02-02');
+    await write(end, '2026-03-03');
+    await submit();
+    expect(page().get('form [role="alert"]').text()).toBe(ru.errors.activePeriodInvalid);
   });
 });
 

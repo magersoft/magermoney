@@ -4,7 +4,7 @@
  * `/plan/expenses/:id/edit`. An expense has no screen of its own, so saving,
  * ending and deleting all lead back to the Plan.
  */
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   AlertDialog,
@@ -25,7 +25,7 @@ import {
 import { AppCurrencySelect } from '@/modules/currencies';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { EntityForm, FormSection, useEdited } from '@/shared/forms';
+import { EntityForm, FormSection, periodRefused, useEdited } from '@/shared/forms';
 import { useDeleteExpense, useUpdateExpense } from '../application/use-expense-mutations';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import ExpenseFields from './ExpenseFields.vue';
@@ -49,13 +49,15 @@ const busy = computed(() => saving.value || ending.value || removing.value);
 
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
+const screen = useTemplateRef('screen');
 async function run(action: () => Promise<unknown>) {
   failure.value = undefined;
   try {
     await action();
     await expense.draft.leave({ name: 'plan', query: { tab: 'expenses' } });
   } catch (e) {
-    failure.value = e;
+    if (await periodRefused(e, expense.draft, expense.check)) void screen.value?.toInvalid();
+    else failure.value = e;
   }
 }
 function submit() {
@@ -83,6 +85,7 @@ function del() {
 
 <template>
   <EntityForm
+    ref="screen"
     :title="editingId ? t('expenses.form.editTitle') : t('expenses.form.createTitle')"
     :submit-label="editingId ? t('expenses.form.save') : t('expenses.form.create')"
     :draft="expense.draft"

@@ -31,6 +31,8 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   const state = reactive(copy(blank)) as T;
   /** The record as it is now, under what is written over it. */
   const under = reactive(copy(blank)) as T;
+  /** What came last, while nothing in the form moves as well: for `release`. */
+  const latest = copy(blank);
   const theirs = reactive(new Set<Field>()) as Set<Field>;
   const unread = reactive({}) as Partial<Record<Field, boolean>>;
   const saved = ref(false);
@@ -62,15 +64,15 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   /** What the app writes into the form itself: a default. Not the person's, so nothing to lose. */
   function put(values: Partial<T>): void {
     if (held) return;
-    Object.assign(state, copy(values));
-    Object.assign(under, copy(values));
+    for (const holder of [state, under, latest]) Object.assign(holder, copy(values));
   }
 
-  /** The person's value of this field is no longer an answer: back to the record's. */
+  /** The value here is no longer an answer, after a refusal as well: the record's, as it is by now. */
   function release(field: Field): void {
     for (const f of together(field)) {
       theirs.delete(f);
-      state[f] = copy(under[f]);
+      under[f] = copy(latest[f]);
+      state[f] = copy(latest[f]);
     }
   }
 
@@ -79,7 +81,9 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     watch(
       values,
       (now) => {
-        if (!now || held) return;
+        if (!now) return;
+        Object.assign(latest, copy(now));
+        if (held) return;
         Object.assign(under, copy(now));
         for (const field of Object.keys(now) as Field[])
           if (!touched(field)) state[field] = copy(under[field]);
