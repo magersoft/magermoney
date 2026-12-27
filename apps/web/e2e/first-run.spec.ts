@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { AccountDto, ProfileDto } from '@magermoney/contracts';
 import { expect, test, type Person } from './fixtures/local';
+import { closed, lockScreen, PIN } from './support/device-lock';
 
 /** TASK-122: the first run against the real API, with a person who has nothing yet. */
 const STEPS = ['currencies', 'accounts', 'income', 'goal', 'budget'] as const;
@@ -20,9 +21,10 @@ async function open(page: Page, person: Person, path = '/') {
  * A tap on the screen that has just come up is the second one of a double tap
  * and is let go, so between two screens a person's pause is needed.
  */
-async function press(page: Page, id: string | RegExp) {
+async function press(page: Page, id: string | RegExp, inside?: 'button') {
   await page.waitForTimeout(400);
-  await page.getByTestId(id).click();
+  const it = page.getByTestId(id);
+  await (inside ? it.getByRole(inside) : it).click();
 }
 const home = (page: Page) => expect(page.getByTestId('capital-total')).toBeVisible();
 /** Home has had its answer, and stayed. */
@@ -111,21 +113,23 @@ test('a double tap is one step, and one on the button that saves opens nothing a
   await press(page, 'step-add');
   await page.locator('[data-testid="form-name"] input').fill('Карта');
   await page.locator('[data-testid="form-bank"] input').fill('Банк');
-  await page.getByTestId('form-country').getByRole('button').click();
+  await press(page, 'form-country', 'button');
   await page.getByRole('combobox', { name: 'Страна или код' }).fill('Португалия');
   await page.getByRole('option', { name: 'Португалия' }).click();
+  // The mouse goes by the place alone, so the button is brought clear of the tab bar.
+  await page.getByTestId('form-submit').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const submit = (await page.getByTestId('form-submit').boundingBox())!;
-  // An impatient finger, over whatever comes up under it.
-  for (let i = 0; i < 12; i++) {
+  // An impatient finger, until the list has come up, and once more on what stands in it.
+  const row = page.getByTestId('first-run-accounts-list').getByRole('link');
+  while (!(await row.isVisible())) {
     await page.mouse.click(submit.x + submit.width / 2, submit.y + submit.height / 2);
-    await page.waitForTimeout(60);
+    await page.waitForTimeout(40);
   }
-  await expect(page.getByTestId('first-run-accounts-list')).toContainText('Карта');
-  const [saved, ...more] = await accountsOf(person);
-  expect(more).toEqual([]);
-  const row = (await page.getByTestId(`entry-${saved!.id}`).boundingBox())!;
-  await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2);
+  const { x, y, width, height } = (await row.boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await page.waitForTimeout(600);
   await expect(page).toHaveURL(at('accounts'));
+  expect((await accountsOf(person)).map((a) => a.name)).toEqual(['Карта']);
 });
 
 test('Back from Home leads to where the person came from', async ({ page, person }) => {
@@ -138,6 +142,55 @@ test('Back from Home leads to where the person came from', async ({ page, person
   await page.goBack();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByTestId('settings-first-run')).toBeVisible();
+});
+
+test('the last step offers a PIN: it can be left alone, or set, and the run goes on where it was', async ({
+  page,
+  person,
+}) => {
+  await open(page, person);
+  // Three times through all the questions, at a person's pace.
+  test.slow();
+  const toTheEnd = async () => {
+    await press(page, 'step-next');
+    for (let i = 0; i < 4; i++) await press(page, 'step-without');
+    await expect(page).toHaveURL(at('ready'));
+  };
+  const fields = page.getByTestId('pin-setup').locator('[data-slot="pin-field"] input');
+  await toTheEnd();
+  await press(page, 'pin-offer-open');
+  await expect(fields).toHaveCount(2);
+  await page.getByTestId('pin-offer-close').click();
+  await expect(page.getByTestId('pin-offer-open')).toBeFocused();
+  await press(page, 'first-run-finish');
+  await staysHome(page);
+  await expect(lockScreen(page)).toHaveCount(0);
+
+  // Now with it, from Settings and by keyboard.
+  await page.goto('/settings');
+  await page.getByTestId('settings-first-run').click();
+  await toTheEnd();
+  await page.getByTestId('pin-offer-open').press('Enter');
+  await fields.first().focus();
+  await page.keyboard.type(PIN);
+  await expect(fields.nth(1)).toBeFocused();
+  await page.keyboard.type(PIN);
+  await page.keyboard.press('Enter');
+  await closed(page);
+  await expect(page.getByTestId('first-run')).toHaveCount(0);
+  await lockScreen(page).locator('[data-slot="pin-field"] input').fill(PIN);
+  await expect(page.getByTestId('pin-offer-done')).toBeFocused();
+  await expect(page).toHaveURL(at('ready'));
+  await expect(page.getByTestId('pin-offer')).toHaveCount(0);
+  await press(page, 'first-run-finish');
+  await staysHome(page);
+
+  // Who has one is not offered another.
+  await page.goBack();
+  await page.getByTestId('settings-first-run').click();
+  await toTheEnd();
+  await expect(page.getByTestId('first-run-finish')).toBeVisible();
+  await expect(page.getByTestId('pin-offer')).toHaveCount(0);
 });
 
 test('a link to another screen opens that screen', async ({ page, person }) => {
@@ -263,7 +316,7 @@ test('every question takes its answer, one record each, and Back meets each ques
   await expect(page.locator('main h1')).toBeFocused();
   await page.locator('[data-testid="form-name"] input').fill('Карта');
   await page.locator('[data-testid="form-bank"] input').fill('Банк');
-  await page.getByTestId('form-country').getByRole('button').click();
+  await press(page, 'form-country', 'button');
   await page.getByRole('combobox', { name: 'Страна или код' }).fill('Португалия');
   await page.getByRole('option', { name: 'Португалия' }).click();
   await page.locator('[data-testid="form-opening"] input').fill('2450');

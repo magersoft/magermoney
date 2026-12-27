@@ -93,7 +93,7 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
         :as="RouterLink"
         :to="`${pathOf(step)}/new`"
         :variant="some ? 'outline' : 'default'"
-        class="h-auto min-h-12 w-full py-2 text-base whitespace-normal"
+        class="h-auto min-h-12 w-full py-2 text-center text-base whitespace-normal"
         data-testid="step-add"
       >
         <PlusIcon v-if="some" aria-hidden="true" />

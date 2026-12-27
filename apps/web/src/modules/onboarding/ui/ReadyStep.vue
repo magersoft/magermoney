@@ -1,11 +1,9 @@
 <script setup lang="ts">
 /**
  * The end: what is there now, and the button that writes the end down and opens
- * Home. A PIN and Face ID are to be offered here, above the button, once
- * `modules/device-lock` has an entry for it (TASK-121); doing without them must
- * not stand in the way of the button.
+ * Home. A PIN is offered above the button and does not hold it up.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
@@ -15,6 +13,7 @@ import { useGoals } from '@/modules/goals';
 import { useIncomeSources } from '@/modules/income';
 import { useFirstRun } from '../application/first-run';
 import FirstColumn from './FirstColumn.vue';
+import PinOffer from './PinOffer.vue';
 import StepQuestion from './StepQuestion.vue';
 import UnconfirmedEnd from './UnconfirmedEnd.vue';
 
@@ -40,6 +39,7 @@ const lines = computed(() => [
   ...saved.value,
 ]);
 const some = computed(() => saved.value.length > 0);
+const settingPin = ref(false);
 </script>
 
 <template>
@@ -62,11 +62,13 @@ const some = computed(() => saved.value.length > 0);
         </dd>
       </div>
     </dl>
+    <PinOffer v-model:open="settingPin" />
     <template #foot>
       <UnconfirmedEnd v-if="run.unconfirmed.value" @retry="run.finish" />
       <Button
         v-else
         type="button"
+        :variant="settingPin ? 'outline' : 'default'"
         class="h-auto min-h-12 w-full py-2 text-base whitespace-normal"
         :aria-disabled="run.finishing.value || undefined"
         :aria-busy="run.finishing.value || undefined"

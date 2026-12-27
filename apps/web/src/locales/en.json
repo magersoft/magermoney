@@ -147,6 +147,13 @@
       "budget": "Budgets",
       "finish": "Open Home"
     },
+    "pin": {
+      "title": "Set a PIN?",
+      "about": "Without one, anyone holding this device can open the app. You can also turn it on later in Settings.",
+      "open": "Choose a PIN",
+      "close": "No PIN for now",
+      "done": "PIN is on. You can add face or fingerprint unlock in Settings."
+    },
     "picture": {
       "now": "In your accounts now",
       "says": "This is your first column. Every month you close will stand next to it."
