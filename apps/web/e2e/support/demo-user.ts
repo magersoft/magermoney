@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
@@ -309,9 +309,12 @@ export async function deleteDemoUser(email: string): Promise<boolean> {
   }
 }
 
+const stateFile = (email: string) =>
+  join(tmpdir(), 'magermoney-demo', `${email.split('@')[0]}.json`);
+
 /** The session goes to a file only its owner can read, never to the terminal. */
 function saveState(email: string, session: Session): string {
-  const file = join(tmpdir(), 'magermoney-demo', `${email.split('@')[0]}.json`);
+  const file = stateFile(email);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, JSON.stringify(storageState(session)), { mode: 0o600 });
   return file;
@@ -335,6 +338,7 @@ if (import.meta.main) {
     explain(argument, saveState(argument, await demoSession(argument)));
   } else if (command === 'delete' && argument) {
     const gone = await deleteDemoUser(argument);
+    rmSync(stateFile(argument), { force: true });
     console.log(gone ? `deleted ${argument}` : `no such user: ${argument}`);
     if (!gone) process.exitCode = 1;
   } else {
