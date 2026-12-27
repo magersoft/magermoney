@@ -6,6 +6,7 @@ import type {
   TestResult,
   TestStep,
 } from '@playwright/test/reporter';
+import { CLOSED_SCREEN } from './closed-screen';
 import { requiredScenarios } from './required-scenarios';
 import { stepTimes } from './step-times';
 
@@ -40,6 +41,8 @@ export default class LocalReporter implements Reporter {
     if (result.status !== 'passed' || result.retry !== 0 || test.expectedStatus !== 'passed') {
       this.invalid = true;
       for (const line of stepTimes(result.startTime, result.steps)) console.log(line);
+      for (const { type, description } of result.annotations)
+        if (type === CLOSED_SCREEN) console.log(`  closed screen: ${description}`);
       return;
     }
     this.passed.add(JSON.stringify([project, relative(e2eDir, test.location.file), test.title]));
