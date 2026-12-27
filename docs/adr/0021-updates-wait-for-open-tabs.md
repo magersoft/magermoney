@@ -1,4 +1,4 @@
-# 0021 — Updates wait for open tabs and a replay stays on the device until it settles
+# 0021 — Updates wait for consent or closed windows and a replay stays until its answer
 
 Status: accepted · 2026-12-27 · TASK-106
 
@@ -10,6 +10,12 @@ The prompt save (ADR 0013) removes the only copy from IndexedDB. A new service
 worker used to activate immediately and reload the tab, cutting off a request
 that might never have reached the API. The reload also cleared unfinished forms.
 
+Keeping everything marked `pending` for replay goes too far. TanStack still
+reports that state after the answer while a screen reads fresh data in
+`onSettled`. Restarting during that read would repeat even a refused write.
+A repeated PATCH could overwrite a later edit. A retry from the unsaved list
+could also leave its original card behind when the window that started it closed.
+
 A second race concerns the optimistic snapshot. A tab can save a previous
 release's write under its own buster (ADR 0016). On the next start the buster
 matches, so the release check in ADR 0009 alone cannot protect the new cache
@@ -17,19 +23,34 @@ from a rollback to old answers.
 
 ## Decision
 
-- The worker installs in the background. We use `registerType: 'prompt'` and
-  never ask it to skip waiting. The browser activates it once all windows
-  controlled by the previous worker close, including installed PWA windows.
-  `clientsClaim` includes the first visit. The page also ignores the plugin's
-  reload request if another client forces activation. This works on the first
-  rollout because the **incoming** worker waits even when the open tab still
-  runs the old registration code.
+- The worker installs in the background with `registerType: 'prompt'`. On
+  returning to a visible, online window, the app checks for updates at most
+  once an hour. It shares the time in local storage when available and keeps
+  it per window otherwise. The browser's own checks remain independent.
+  Without confirmation the incoming worker waits for all windows controlled
+  by the previous worker to close, including installed PWA windows. This also
+  protects the first rollout to a client without the new notice.
+- A waiting worker or an update activated elsewhere brings up a notice.
+  Choosing Update always warns that this window's unfinished input will be
+  discarded. Cancel keeps the form. Confirmation is disabled during an active
+  write. On confirmation this window asks a waiting worker to activate, waits
+  for control, flushes the queue to IndexedDB and checks again for consent and
+  active writes before reloading. A failed save prevents the reload. Paused
+  writes can cross the release. Other windows keep running their own code
+  and forms even after the controller changes.
 - `persistOptions` keeps paused mutations and also pending, unattended writes
   registered for replay. A write being sent stays in memory as running.
   `withOtherTabs` parks its stored copy so restart still applies the owner
   and expiry checks and can resume it without Web Locks. The same key,
-  variables, queue and submission time travel with it. Settlement removes it
-  from the queue. A refusal goes to the unsaved list (ADR 0010).
+  variables, queue and submission time travel with it.
+- The mutation cache commits the outcome after the pending-id mapping or
+  rollback and before the screen's `onSettled` reads. It excludes the answered
+  write from every subsequent save. Success removes it from the stored queue.
+  A final refusal replaces it with an unsaved entry in the same snapshot
+  (ADR 0010). The cache waits for persistence before letting the screen refetch.
+  A retry carries the original card id and creation time in its mutation
+  metadata. Only the retry is stored while it runs, so a restart or takeover
+  leaves no card on success and exactly one on another refusal.
 - When two caches merge, writes crossing a buster lose their snapshot, including
   when a tab with no owner adopts the stored cache. A Web Locks takeover also
   clears the snapshot in the transaction and in the copy returned to TanStack.
@@ -39,25 +60,34 @@ from a rollback to old answers.
 ## Considered options
 
 - Reloading when the queue drains would still erase a form the person started
-  meanwhile. An update button would require a decision in every open window.
+  meanwhile. Waiting only for closure can leave an installed app on an old
+  release indefinitely. Consent belongs to the window where it was given.
 - Keeping the write only until the request starts assumes delivery.
   Persisting every pending mutation would include screen-only actions with no
   replay handler (ADR 0012).
 
 ## Consequences
 
-An open tab can delay an update indefinitely. Closing or manually reloading a
-tab still discards unfinished input. If the person closes it during replay,
-the next tab can send the request again. A create uses the original
-Idempotency-Key (ADR 0007), and an expired create goes to the unsaved list
-(ADR 0013). Without Web Locks the multi-tab limits of ADR 0016 still apply.
+Closing or manually reloading a tab still discards unfinished input. Old
+windows need a backwards-compatible API. On a later navigation, a missing
+module still gets one full navigation via `installChunkReload`. A missing
+async screen shows `RouteError` with its reload action.
+
+If a window closes before the answer reaches IndexedDB, another window may
+send the request again. A create keeps the original Idempotency-Key (ADR 0007).
+The age check runs at cache claim on startup or sign-in and when taking over
+stored writes. It sets expired creates aside as unsaved. As in ADR 0013,
+reconnecting in the same long-lived window does **not** by itself check age.
+After 32 days offline that window can still send a create whose key the server
+has forgotten. Without Web Locks the multi-tab limits of ADR 0016 still apply.
 A refused takeover relies on refetch even within a release.
 
 ## Local verification
 
 From `apps/web`, with the local API running and the usual local E2E Supabase
 credentials exported, build two distinct releases. Use a fresh disposable
-preview directory. The test copies `dist` into that directory during the POST.
+preview directory. Each test swaps it for a copy of `dist` during the POST
+and restores the first build afterwards.
 The host for all three services must be `127.0.0.1`.
 
 ```sh
@@ -73,7 +103,10 @@ E2E_BASE_URL=http://127.0.0.1:5183 E2E_API_URL=http://127.0.0.1:3183 \
   E2E_PWA_UPDATE=1 bunx playwright test pwa-update --workers=1
 ```
 
-The test holds a balance POST before it reaches the API, checks the waiting
-worker, stored queue and open form, then checks the journal and the release
-after reopening. `tab-turns.test.ts` separately cuts off the request and opens
-the next release. `two-tabs.test.ts` covers recovery without Web Locks.
+Both cases hold a balance POST before it reaches the API and check for a
+single request and journal entry. One leaves the worker waiting until closure.
+The other confirms after the POST and checks the other window's draft and
+navigation. `app-update.test.ts` checks the interval and withdrawn consent.
+`tab-turns.test.ts` covers interruption before the answer, during the next
+read and during a retry for POST, PATCH and DELETE. `two-tabs.test.ts` covers
+recovery without Web Locks.
