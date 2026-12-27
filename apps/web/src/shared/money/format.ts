@@ -73,13 +73,22 @@ function compactRate(rate: Decimal, locale: MoneyLocale, realised = false): stri
   return locale === 'ru' ? text.replace('.', ',') : text;
 }
 
-export function formatQuote(quote: Money, locale: MoneyLocale): string {
+/** The price of one unit, to six digits; `spoken` as in `formatMoney`. */
+export function formatQuote(
+  quote: Money,
+  locale: MoneyLocale,
+  { spoken = false }: Pick<FormatMoneyOptions, 'spoken'> = {},
+): string {
   const price = quote.amount.toSignificantDigits(6);
   const compact = compactRate(price, locale);
-  if (compact && !amountsHidden()) return `${quote.currency.code}\u00a0${compact}`;
+  if (compact && !amountsHidden())
+    return (spoken ? [compact, quote.currency.code] : [quote.currency.code, compact]).join(
+      '\u00a0',
+    );
   return formatMoney(price.toFixed(), quote.currency.code, locale, {
     ...quote.currency,
     scale: price.decimalPlaces(),
+    spoken,
   });
 }
 

@@ -77,6 +77,19 @@ it('keeps four significant digits and the locale even on extreme realised rates'
   expect(formatRate(new Decimal('2.51e+400'), 'en', true)).toBe('2.510e+400');
 });
 
+it('says a price in the order of the language, and shows the sign first', () => {
+  const eur = { code: 'EUR', kind: 'fiat', scale: 2 } as const;
+  const said = (value: string, locale: 'ru' | 'en', spoken: boolean) =>
+    formatQuote(Money.of(value, eur), locale, { spoken }).replace(/\s/g, ' ');
+  expect(said('0.8620689', 'ru', false)).toBe('€ 0,862069');
+  expect(said('0.8620689', 'ru', true)).toBe('0,862069 €');
+  expect(said('0.8620689', 'en', true)).toBe('€0.862069');
+  expect(said('1.5e-30', 'ru', false)).toBe('EUR 1,5e-30');
+  expect(said('1.5e-30', 'ru', true)).toBe('1,5e-30 EUR');
+  hideAmounts();
+  expect(said('0.8620689', 'en', true)).toBe('Amount hidden, €');
+});
+
 it('hides a rate whatever its size', () => {
   hideAmounts();
   const usd = { code: 'USD', kind: 'fiat', scale: 2 } as const;

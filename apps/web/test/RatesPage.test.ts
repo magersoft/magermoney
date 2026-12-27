@@ -135,12 +135,12 @@ describe('RatesPage', () => {
 
     const tiny = w.get('[data-testid="rate-row-KZT"] button');
     expect(tiny.text()).toBe('$\u00a00.0000000123457');
-    expect(tiny.attributes('aria-label')).toBe('1 KZT = $\u00a00.0000000123457');
+    expect(tiny.attributes('aria-label')).toBe('1 KZT = $0.0000000123457');
     const row = w.get('[data-testid="rate-row-EUR"]');
     expect(row.text()).toContain('manual');
 
     // The rate itself is a button too: without a label it is read out as just a number.
-    expect(row.get('button[aria-label="1 EUR = $\u00a01.16"]').text()).toBe('$\u00a01.16');
+    expect(row.get('button[aria-label="1 EUR = $1.16"]').text()).toBe('$\u00a01.16');
 
     await row.get('button[aria-label="Remove manual rate"]').trigger('click');
     await flushPromises();
@@ -258,7 +258,7 @@ describe('RatesPage', () => {
       onlineManager.setOnline(false);
 
       await w
-        .get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR = $\u00a01.16"]')
+        .get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR = $1.16"]')
         .trigger('click');
       await flushPromises();
       const body = new DOMWrapper(document.body);
