@@ -42,6 +42,10 @@ onMounted(() => {
 
 /** Where the guard wanted to go. It rides along so the round trip ends there. */
 const redirect = computed(() => safeRedirect(route.query.redirect));
+/** Set while this sign-in is for a forgotten PIN (`createPinReset`). Rides along the same way. */
+const resetId = computed(() =>
+  typeof route.query.reset === 'string' ? route.query.reset : undefined,
+);
 
 const email = ref('');
 const pending = ref(false);
@@ -54,7 +58,11 @@ async function sendLink(): Promise<void> {
   if (!canSend.value) return;
   pending.value = true;
   error.value = null;
-  const result = await session.signInWithMagicLink(email.value.trim(), redirect.value);
+  const result = await session.signInWithMagicLink(
+    email.value.trim(),
+    redirect.value,
+    resetId.value,
+  );
   pending.value = false;
   result.match(
     () => {
@@ -69,7 +77,7 @@ async function sendLink(): Promise<void> {
 async function google(): Promise<void> {
   error.value = null;
   try {
-    await session.signInWithGoogle(redirect.value, onlyHere.value);
+    await session.signInWithGoogle(redirect.value, onlyHere.value, resetId.value);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   }

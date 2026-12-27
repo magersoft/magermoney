@@ -21,7 +21,13 @@ import {
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
-import { deviceOwner, useSession, useSessionStore } from '@/modules/auth';
+import {
+  createPinReset,
+  deviceOwner,
+  PIN_RESET_KEY,
+  useSession,
+  useSessionStore,
+} from '@/modules/auth';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
 import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
@@ -59,6 +65,8 @@ const session = useSession(() =>
 );
 const privacy = bindPrivacy(session);
 app.provide(PRIVACY_KEY, privacy);
+const pinReset = createPinReset(privacy);
+app.provide(PIN_RESET_KEY, pinReset);
 app.onUnmount(privacy.dispose);
 
 /** Who every request goes as; a write parked offline records it and refuses to travel under anyone else's token. */
@@ -103,7 +111,7 @@ const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored
 // owner must not redirect the original URL to sign-in, even on a late reply.
 void session.whenReady();
 const routing = cacheRestored.then(() =>
-  startRouting(app, router, session, privacy.locked).catch((error: unknown) => {
+  startRouting(app, router, session, privacy.locked, pinReset.takeId).catch((error: unknown) => {
     console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
   }),
 );
