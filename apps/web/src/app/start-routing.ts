@@ -26,10 +26,11 @@ export function startRouting(
   router: Router,
   session: Session,
   locked?: Readonly<Ref<boolean>>,
+  takeResetId?: () => string | undefined,
 ): Promise<void> {
   router.beforeEach(authGuard(session));
   app.use(router);
-  const shown = followSession(router, session);
+  const shown = followSession(router, session, takeResetId);
   // Keep the account subtree unmounted until the device lock has been read
   // and, when configured, unlocked. Routing and queue replay stay independent.
   app.provide(

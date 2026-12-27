@@ -966,7 +966,9 @@
       "sentBody": "We sent a link to {email}. It works for an hour.",
       "useAnother": "Use a different address",
       "parked": "{n} entry is waiting on this device. | {n} entries are waiting on this device.",
-      "parkedHint": "Sign in to the same account and we'll send it. | Sign in to the same account and we'll send them."
+      "parkedHint": "Sign in to the same account and we'll send it. | Sign in to the same account and we'll send them.",
+      "onlyHere": "{n} entry is only in this tab. | {n} entries are only in this tab.",
+      "onlyHereHint": "Keep the tab open and sign in to the same account."
     },
     "callback": {
       "working": "Signing you in",
@@ -975,7 +977,8 @@
       "retry": "Back to sign in"
     },
     "switched": "Now signed in as {email}. We closed the previous account's screen.",
-    "switchedNoEmail": "Now signed in to another account. We closed the previous account's screen."
+    "switchedNoEmail": "Now signed in to another account. We closed the previous account's screen.",
+    "previousUnsent": "{n} entry from the previous account may not have been saved. Sign in to it and check your operations. | {n} entries from the previous account may not have been saved. Sign in to it and check your operations."
   },
   "action": {
     "back": "Back",
@@ -1200,6 +1203,7 @@
       "unsentRow": "It corrects an entry that wasn't saved either.",
       "network": "The server didn't answer. Retry when your connection is better.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
+      "ownerChanged": "Another account was used on this device while it waited. The server may have saved it already. Look for it in your operations before you retry.",
       "refused": "The server refused it."
     },
     "action": {
