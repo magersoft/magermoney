@@ -8,7 +8,7 @@
  * A yes shows amounts here and changes no setting. It does not repeat what the
  * person pressed: they look at the numbers first (`revealFirst`).
  */
-import { onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   AlertDialog,
@@ -34,6 +34,15 @@ const asking = ref(false);
 const asked = ref(0);
 let afterwards: (() => void) | undefined;
 let answered: (() => void) | undefined;
+
+/*
+ * Behind the closed screen nothing of this is in the document (ADR 0024). A mask put
+ * on and off there would only replace the field the person was typing in, and lose
+ * their place, so the last look waits, and the true one is back before it is drawn.
+ */
+const masked = computed<boolean>((before) =>
+  privacy.closed.value ? (before ?? true) : privacy.masked.value,
+);
 
 /** The button of another question («Delete?») goes away with it, so it is no place to come back to. */
 const control = (el: Element | null) => {
@@ -76,7 +85,7 @@ onScopeDispose(() => stopHeld());
 
 onScopeDispose(
   bindAmountPrivacy({
-    hidden: () => privacy.masked.value,
+    hidden: () => masked.value,
     label: () => t('privacy.hiddenAmount'),
     reveal: () => t('privacy.show'),
     ask(then) {
