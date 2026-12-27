@@ -39,22 +39,6 @@ export const test = base.extend<
         // Matchers can include actual amounts, URLs with codes and accessible DOM.
         // Leave only the failure location for reporting and artifact collection.
         for (const error of info.errors) {
-          if (!error.location && error.stack) {
-            // Recover only coordinates from a frame in this spec. Never retain the raw stack.
-            for (const frame of error.stack.split('\n').reverse()) {
-              const marker = frame.lastIndexOf(info.file + ':');
-              if (!frame.trimStart().startsWith('at ') || marker < 0) continue;
-              const coordinates = /^(\d+):(\d+)\)?$/.exec(
-                frame.slice(marker + info.file.length + 1),
-              );
-              if (coordinates)
-                error.location = {
-                  file: info.file,
-                  line: Number(coordinates[1]),
-                  column: Number(coordinates[2]),
-                };
-            }
-          }
           delete error.message;
           delete error.stack;
           delete error.value;
