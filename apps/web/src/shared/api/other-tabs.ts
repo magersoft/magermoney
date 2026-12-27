@@ -526,7 +526,16 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
       (stored) => {
         restored = stored;
       },
-    );
+    ).catch(async (error: unknown) => {
+      // TanStack deletes the whole cache if restore rejects. A failed
+      // takeover leaves the writes on disk for the next queue turn.
+      console.error(
+        'Could not claim the stored queue',
+        error instanceof Error ? error.name : 'unknown',
+      );
+      restored = await read().catch(() => undefined);
+      return [];
+    });
     if (!restored) return undefined;
     restored = withWrites(restored, taken.map(asRestored));
     hold(held, restored);
@@ -538,28 +547,26 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
     persister: {
       restoreClient,
       async persistClient(client) {
-        for (const write of client.clientState.mutations) held.writes.add(writeId(write));
-        owner = ownerOfCache(client);
-        const mark = tab && markOf(tab.id);
+        const mark = tab && { ...markOf(tab.id), owner: ownerOfCache(client) };
         let taken = new Set<string>();
         let written: PersistedClient | undefined;
         try {
           await store.update(CACHE_STORAGE_KEY, (raw) => {
             const stored = parse(raw);
             if (mark) taken = takenFrom(client.clientState.mutations.map(writeId), stored, mark);
-            const merged = withOtherTabs(client, stored, held, taken, mark);
-            if (tab)
-              mine = new Set(
-                (merged.clientState.mutations as StoredWrite[])
-                  .filter((w) => w.holder === tab.id)
-                  .map(writeId),
-              );
-            written = merged;
-            return JSON.stringify(merged);
+            written = withOtherTabs(client, stored, held, taken, mark);
+            return JSON.stringify(written);
           });
-          // Only the submitted list was visible here. Entries kept from other
-          // tabs are not ours to delete. A failed save must retain the old base.
-          held.unsaved = versions(client);
+          // A put can still abort. Only a committed holder can lose a write
+          // to another tab, and only the submitted list was visible here.
+          if (tab && written)
+            mine = new Set(
+              (written.clientState.mutations as StoredWrite[])
+                .filter((w) => w.holder === tab.id)
+                .map(writeId),
+            );
+          hold(held, client);
+          owner = ownerOfCache(client);
           saved = true;
           if (written) tell(written);
         } catch (error) {
@@ -568,12 +575,13 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
             'Could not save the cache on the device',
             error instanceof Error ? error.name : 'unknown',
           );
+          return;
         }
         letGo(taken);
       },
-      removeClient: () => {
+      async removeClient() {
+        await store.del(CACHE_STORAGE_KEY);
         mine = new Set();
-        return store.del(CACHE_STORAGE_KEY);
       },
     },
 
