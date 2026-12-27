@@ -23,6 +23,7 @@ function failure(error: unknown): PasskeyResult<never> {
   if (error instanceof InvalidResponse) return err('rejected');
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError' || error.name === 'AbortError') return err('cancelled');
+    if (error.name === 'NotFoundError') return err('missing');
     if (error.name === 'NotSupportedError') return err('unsupported');
   }
   return err('unavailable');
@@ -95,6 +96,8 @@ export function createPasskeys(
       const key = target.passkey;
       result = await once(target, async () => {
         await assertPasskey(key);
+        // Verify session continuity before consuming another tab's PIN cooldown.
+        if (!(await target.recheck())) throw new Stale();
         await storage.update(target.owner, (raw) => {
           const row = target.record(raw);
           if (!row?.binding || !target.fresh()) throw new Stale();

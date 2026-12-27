@@ -424,3 +424,50 @@ it('keeps the previous credential working if the provider cancels or the final w
   expect(record().binding!.passkey!.id === old.id).toBe(true);
   success(await passkeys.unlock());
 });
+
+it('leaves the shared pause in place when the session changed without notification', async () => {
+  const { pin, passkeys, privacy, enroll, record, read } = await setup();
+  await enroll();
+  for (let n = 0; n < 5; n++) expect((await pin.unlock(other)).isErr()).toBe(true);
+  const retryAt = record().binding!.retryAt;
+  expect(retryAt).toBeGreaterThan(0);
+  read.mockResolvedValue({ ...session, sessionId: 'replacement' });
+  expect(await passkeys.unlock()).toEqual(err('stale'));
+  expect(privacy.covered.value).toBe(true);
+  expect(record().binding!.retryAt).toBe(retryAt);
+});
+
+it('reports a missing credential separately when the provider discloses it', async () => {
+  const { get, passkeys, enroll, pin } = await setup();
+  await enroll();
+  get.mockRejectedValueOnce(new DOMException('private', 'NotFoundError'));
+  expect(await passkeys.unlock()).toEqual(err('missing'));
+  success(await pin.unlock(code));
+});
+
+it('preserves the passkey on PIN rotation and drops both credentials when disabled', async () => {
+  const { pin, passkeys, enroll, privacy, record } = await setup();
+  await enroll();
+  success(await pin.change(code, other, other));
+  success(await passkeys.unlock());
+  success(await pin.disable(other));
+  expect(privacy.hasPasskey.value).toBe(false);
+  expect(record().binding).toBeNull();
+});
+
+it('rejects a key change without a new revision on the final read', async () => {
+  const { passkeys, enroll, storage, privacy } = await setup();
+  await enroll();
+  const update = storage.update;
+  storage.update = async (owner, change) => {
+    await update(owner, change);
+    await update(owner, (raw) => {
+      const row = recordOf(owner, raw);
+      row.binding!.passkey!.rpId = 'other.test';
+      return row;
+    });
+  };
+  expect(await passkeys.unlock()).toEqual(err('unavailable'));
+  expect(privacy.failed.value).toBe(true);
+  expect(privacy.covered.value).toBe(true);
+});
