@@ -27,7 +27,7 @@ import {
   useIntersectionObserver,
   usePreferredReducedMotion,
 } from '@vueuse/core';
-import { amountsHidden } from '@magermoney/ui';
+import { amountsHidden, CURRENCY_FILLS } from '@magermoney/ui';
 import { useDark } from '@/shared/theme';
 import type { ReliefEngine, ReliefMove } from './engine';
 import {
@@ -35,9 +35,11 @@ import {
   maskRelief,
   monthAt,
   outline,
+  REST,
   placeLayers,
   reliefBox,
   spreadMonths,
+  wallEnds,
   type ReliefBody,
   type ReliefTint,
 } from './layout';
@@ -110,6 +112,12 @@ const layers = computed(() =>
     tint: props.tint(l.code),
   })),
 );
+/* One colour alone has nothing it could be taken for, whatever the card is painted. */
+const palette = computed(() =>
+  new Set(layers.value.map((l) => l.code)).size > 1
+    ? [...Object.keys(CURRENCY_FILLS), REST, null].map(props.tint)
+    : [],
+);
 const january = (month: number) => shown.value.months[month]?.january === true;
 const echo = computed(() => (only.value ? outline(shown.value, box.value.perUnit) : null));
 const still = computed(() => motion.value === 'reduce');
@@ -142,8 +150,9 @@ function show(move: ReliefMove) {
       box: box.value,
       january,
       focus: focus.value,
-      grid: (shown.value.limit * box.value.perUnit) / 4,
+      tall: shown.value.limit * box.value.perUnit,
       look: { dark: dark.value, ground: dark.value ? PAGE.dark : PAGE.light },
+      palette: palette.value,
     },
     still.value ? 'rest' : move,
   );
@@ -171,15 +180,15 @@ async function light() {
   engine.onLost = () => (state.value = 'drawing');
   engine.onRestored = () => {
     fit();
-    show('rest');
+    show('enter');
     state.value = 'scene';
   };
   host.value.append(engine.canvas);
   fit();
-  show('rest');
   if (waiting.value && !masked.value) show('rise');
   else if (!masked.value && !props.fixed && props.reading === null && claimFirstLook())
     show('arrive');
+  else show('enter');
   waiting.value = false;
   /* Drawn before the swap, so the drawing never gives way to an empty canvas. */
   engine.draw();
@@ -339,6 +348,20 @@ const mark = computed(() => {
   return { x: slot.x - half, scale: (half * 2) / 100 };
 });
 
+/** How far each wall goes to the right, as a part of the whole of it. */
+const walls = computed(() => {
+  const stands = new Set(layers.value.map((l) => l.month));
+  const { lean } = box.value;
+  return wallEnds(slots.value, (month) => stands.has(month), lean).map((end, i) =>
+    Math.min(1, Math.max(0, (end - slots.value[i]!.x - slots.value[i]!.half) / lean.x)),
+  );
+});
+/** How high each month stands, px. */
+const tops = computed(() => {
+  const heights = new Array<number>(count.value).fill(0);
+  for (const l of layers.value) heights[l.month] = Math.max(heights[l.month]!, l.high);
+  return heights;
+});
 const css = ({ l, c, h }: ReliefTint) => `oklch(${l} ${c} ${h})`;
 /** The same body seen flat: near face, upper face and the shaded side, one path for each colour. */
 const flat = computed(() => {
@@ -360,9 +383,14 @@ const flat = computed(() => {
     const b = slot.x + slot.half;
     const top = ground.value - l.high;
     const h = l.high - l.low;
+    /* A side is seen where the money fell: the next month hides the rest, and between two years there is light. */
+    const seen = Math.max(l.low, l.high > 0 ? (tops.value[l.month + 1] ?? 0) : l.low);
     p.near += `M${a} ${top.toFixed(2)}h${w}v${h.toFixed(2)}h-${w}z`;
     if (l.top) p.up += `M${a} ${top.toFixed(2)}h${w}l${dx} -${dy}h-${w}z`;
-    p.side += `M${b.toFixed(2)} ${top.toFixed(2)}l${dx} -${dy}v${h.toFixed(2)}l-${dx} ${dy}z`;
+    const x = (dx * walls.value[l.month]!).toFixed(2);
+    const y = (dy * walls.value[l.month]!).toFixed(2);
+    if (l.high > seen)
+      p.side += `M${b.toFixed(2)} ${top.toFixed(2)}l${x} -${y}v${(l.high - seen).toFixed(2)}l-${x} ${y}z`;
   }
   return [...paths.values()];
 });
@@ -433,10 +461,10 @@ const shadow = computed(() => {
         >
           <path v-if="shadow" :d="shadow" class="relief-echo" />
           <g v-for="(p, i) in flat" :key="`s${i}`" :opacity="p.quiet ? 0.45 : 1">
-            <path :d="p.side" :fill="p.fill" class="relief-side" />
+            <path v-if="p.side" :d="p.side" :fill="p.fill" class="relief-side" />
           </g>
           <g v-for="(p, i) in flat" :key="i" :opacity="p.quiet ? 0.45 : 1" :fill="p.fill">
-            <path :d="p.up" class="relief-up" />
+            <path v-if="p.up" :d="p.up" class="relief-up" />
             <path :d="p.near" />
           </g>
           <rect
@@ -533,9 +561,11 @@ const shadow = computed(() => {
   background: currentcolor;
   opacity: 0.16;
 }
+/* Over the canvas: under a month nobody wrote down it is broken, and has to be seen to be. */
 .relief-zero {
+  z-index: 1;
   right: auto;
-  opacity: 0.4;
+  opacity: 0.5;
 }
 .relief-label,
 .relief-tick {
@@ -547,8 +577,12 @@ const shadow = computed(() => {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* On a plate of the page: the lower one lies on the debt it measures. */
 .relief-label {
-  left: 16px;
+  left: 13px;
+  padding-inline: 3px;
+  border-radius: 4px;
+  background: var(--background);
 }
 .relief-tick {
   left: 0;
@@ -561,8 +595,8 @@ const shadow = computed(() => {
   width: 100px;
   height: 3px;
   background: var(--foreground);
+  /* No transition: the month it stands under is lit at once, and it may not be seen under another. */
   transform-origin: left;
-  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .relief-echo {
   fill: currentcolor;
@@ -581,8 +615,7 @@ const shadow = computed(() => {
   filter: brightness(1.45) saturate(0.6);
 }
 @media (prefers-reduced-motion: reduce) {
-  .relief-tick,
-  .relief-mark {
+  .relief-tick {
     transition: none;
   }
 }

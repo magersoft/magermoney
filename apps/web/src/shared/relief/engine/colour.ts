@@ -15,3 +15,15 @@ export function linearRgb({ l, c, h }: ReliefTint): [number, number, number] {
     clamp(-0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short),
   ];
 }
+
+/** Linear sRGB to OKLab, where a distance is how different two colours look. */
+export function oklab([r, g, b]: readonly [number, number, number]): [number, number, number] {
+  const long = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const medium = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const short = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short,
+    1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short,
+    0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short,
+  ];
+}
