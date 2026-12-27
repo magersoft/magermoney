@@ -273,8 +273,8 @@ export class ReliefEngine {
     air.frustumCulled = false;
     this.scene.add(air, floor, blocks);
     this.meshes = [air, floor, blocks];
-    this.canvas.addEventListener('webglcontextlost', this.lost);
-    this.canvas.addEventListener('webglcontextrestored', this.restored);
+    this.canvas.addEventListener('webglcontextlost', this.onLoss);
+    this.canvas.addEventListener('webglcontextrestored', this.onReturn);
   }
 
   /**
@@ -375,9 +375,18 @@ export class ReliefEngine {
     else this.stop();
   }
 
-  /** Forget the previous screen's body, so the next one is not tweened from it. */
+  /** The browser has taken the context and has not given it back yet. */
+  get lost(): boolean {
+    return this.renderer.getContext().isContextLost();
+  }
+
+  /**
+   * Forget the previous screen's body, so the next one is not tweened from it,
+   * and take it off the canvas, which outlives the screen, the lock and the owner.
+   */
   clear(): void {
     this.stop();
+    this.renderer.clear();
     this.frame = null;
     this.beds.clear();
     this.weights = [];
@@ -387,8 +396,8 @@ export class ReliefEngine {
 
   dispose(): void {
     this.stop();
-    this.canvas.removeEventListener('webglcontextlost', this.lost);
-    this.canvas.removeEventListener('webglcontextrestored', this.restored);
+    this.canvas.removeEventListener('webglcontextlost', this.onLoss);
+    this.canvas.removeEventListener('webglcontextrestored', this.onReturn);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
@@ -592,14 +601,14 @@ export class ReliefEngine {
     }
   }
 
-  private readonly lost = (event: Event) => {
+  private readonly onLoss = (event: Event) => {
     /* Without this the browser never offers the context back. */
     event.preventDefault();
     this.stop();
     this.onLost?.();
   };
 
-  private readonly restored = () => this.onRestored?.();
+  private readonly onReturn = () => this.onRestored?.();
 
   private wake(): void {
     if (this.raf !== 0 || !this.awake || !this.frame) return;

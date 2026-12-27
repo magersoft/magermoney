@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick, shallowRef } from 'vue';
+import { h, KeepAlive, nextTick, shallowRef } from 'vue';
 import type { ReliefBody } from '@/shared/relief';
 
 const tint = () => ({ l: 0.5, c: 0.1, h: 200 });
@@ -52,12 +52,20 @@ class FakeEngine {
   awake: boolean | null = null;
   frame: Frame | null = null;
   drawn = 0;
-  resize() {}
+  /** The context is the browser's to take, also while no stage has the engine. */
+  lost = false;
+  /** As a real canvas: a new size, and a clearing, leave nothing on it until it is drawn again. */
+  empty = true;
+  resize() {
+    this.empty = true;
+  }
   draw() {
     this.drawn += 1;
+    this.empty = this.lost;
   }
   clear() {
     this.moves.push('clear');
+    this.empty = true;
   }
   show(frame: Frame, move: string) {
     this.frame = frame;
@@ -68,8 +76,17 @@ class FakeEngine {
   }
 }
 
+/** Tells the stage that it is this wide now. */
+let resized: ((width: number) => void)[] = [];
 let seen: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
 let reduced = false;
+/** Whoever wants to hear that the setting has changed. */
+let preferring: ((event: { matches: boolean }) => void)[] = [];
+const prefer = async (reduce: boolean) => {
+  reduced = reduce;
+  for (const tell of preferring) tell({ matches: reduce });
+  await flushPromises();
+};
 /** What the person chose; the stage asks for it itself, no screen has to pass it on. */
 let hidden = shallowRef(false);
 
@@ -106,7 +123,9 @@ const state = (w: { get: (s: string) => { attributes: (n: string) => string | un
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   seen = [];
+  resized = [];
   reduced = false;
+  preferring = [];
   hidden = shallowRef(false);
   FakeEngine.made = [];
   FakeEngine.refuse = false;
@@ -116,7 +135,10 @@ beforeEach(() => {
     class {
       constructor(private tell: (entries: unknown[]) => void) {}
       observe() {
-        this.tell([{ contentRect: { width: 390, height: 216 } }]);
+        const tell = (width: number) =>
+          this.tell([{ contentRect: { width, height: width && 216 } }]);
+        resized.push(tell);
+        tell(390);
       }
       disconnect() {}
     },
@@ -137,7 +159,9 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('reduce') && reduced,
     media: query,
-    addEventListener() {},
+    addEventListener(_: string, tell: (event: { matches: boolean }) => void) {
+      if (query.includes('reduce')) preferring.push(tell);
+    },
     removeEventListener() {},
     addListener() {},
     removeListener() {},
@@ -421,6 +445,146 @@ describe('the stage with WebGL', () => {
     await wrapper.setProps({ reading: 0 });
 
     expect(new Set(engine().moves)).toEqual(new Set(['clear', 'rest']));
+  });
+
+  it('stands still at once when motion is reduced on the way', async () => {
+    await stage();
+    await comeOnScreen();
+    expect(engine().moves.at(-1)).toBe('arrive');
+    const drawn = engine().drawn;
+
+    await prefer(true);
+    expect(engine().moves.at(-1)).toBe('rest');
+    /* Off the screen there is no next frame to do it in. */
+    expect(engine().drawn).toBe(drawn + 1);
+
+    await prefer(false);
+    expect(engine().moves.at(-1)).toBe('rest');
+  });
+
+  it('never gives the drawing up for an empty canvas when the context returns', async () => {
+    const { wrapper } = await stage();
+    await comeOnScreen();
+    engine().lost = true;
+    engine().empty = true;
+    engine().onLost!();
+    await flushPromises();
+    /* In the background: nothing will draw it until the person is back. */
+    await comeOnScreen(false);
+
+    engine().lost = false;
+    engine().onRestored!();
+    await flushPromises();
+    expect(state(wrapper)).toBe('scene');
+    expect(engine().empty).toBe(false);
+  });
+
+  it('keeps the drawing of a screen that opened while the context was away', async () => {
+    const { wrapper, ReliefStage } = await stage();
+    await comeOnScreen();
+    wrapper.unmount();
+    engine().lost = true;
+
+    const next = mount(ReliefStage, { props: PROPS, attachTo: document.body });
+    await flushPromises();
+    await comeOnScreen();
+    expect(state(next)).toBe('drawing');
+    expect(nearFaces(next)).toHaveLength(3);
+    await next.setProps({ reading: 0 });
+    expect(state(next)).toBe('drawing');
+
+    engine().lost = false;
+    engine().onRestored!();
+    await flushPromises();
+    expect(state(next)).toBe('scene');
+    expect(engine().empty).toBe(false);
+    next.unmount();
+  });
+
+  it('is drawn again in the frame its size changed in', async () => {
+    await stage();
+    await comeOnScreen();
+    await comeOnScreen(false);
+
+    for (const tell of resized) tell(700);
+    await flushPromises();
+    expect(engine().empty).toBe(false);
+  });
+
+  describe('put away behind the lock', () => {
+    /** As `App.vue` puts the account's app away: out of the document, alive. */
+    async function locked() {
+      const { ReliefStage, wrapper: first } = await stage();
+      first.unmount();
+      seen = [];
+      resized = [];
+      const open = shallowRef(true);
+      const wrapper = mount(
+        { setup: () => () => h(KeepAlive, null, [open.value ? h(ReliefStage, PROPS) : null]) },
+        { attachTo: document.body },
+      );
+      await flushPromises();
+      await comeOnScreen();
+      return { wrapper, open };
+    }
+
+    it('stops there and then, and keeps nothing on its canvas', async () => {
+      const { wrapper, open } = await locked();
+      expect(engine().awake).toBe(true);
+      expect(engine().empty).toBe(false);
+
+      /* Before any observer has said that the stage is gone. */
+      open.value = false;
+      await nextTick();
+      expect(engine().awake).toBe(false);
+      expect(engine().empty).toBe(true);
+
+      /* A late answer, a theme, a month: none of it may put the picture back. */
+      for (const tell of resized) tell(0);
+      await flushPromises();
+      hidden.value = true;
+      await flushPromises();
+      hidden.value = false;
+      engine().onLost!();
+      engine().onRestored!();
+      await flushPromises();
+      expect(engine().empty).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('is whole again in the frame the lock opens', async () => {
+      const { wrapper, open } = await locked();
+      open.value = false;
+      await nextTick();
+      for (const tell of resized) tell(0);
+      for (const tell of seen) tell([{ isIntersecting: false }]);
+      await flushPromises();
+      engine().moves = [];
+
+      open.value = true;
+      await nextTick();
+      for (const tell of resized) tell(390);
+      await flushPromises();
+      expect(state(wrapper)).toBe('scene');
+      expect(engine().empty).toBe(false);
+      /* It stands where it stood: opening the lock is no first look. */
+      expect(new Set(engine().moves)).toEqual(new Set(['rest', 'settle']));
+      await comeOnScreen();
+      expect(engine().awake).toBe(true);
+      wrapper.unmount();
+    });
+
+    /* A check passed at once: the observers never noticed that the stage was away. */
+    it('is whole again also when nobody saw it go', async () => {
+      const { wrapper, open } = await locked();
+      open.value = false;
+      await nextTick();
+      open.value = true;
+      await nextTick();
+      expect(engine().empty).toBe(false);
+      expect(engine().awake).toBe(true);
+      wrapper.unmount();
+    });
   });
 
   it('looks the years over once, on the first screen of the app', async () => {

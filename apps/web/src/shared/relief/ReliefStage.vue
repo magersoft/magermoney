@@ -19,7 +19,16 @@
  * One per screen: the app has a single engine (`loan.ts`), and a second stage
  * would take it from the first.
  */
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import {
   useDocumentVisibility,
   useElementSize,
@@ -133,6 +142,8 @@ const PAGE = { light: { l: 0.945, c: 0.012, h: 265 }, dark: { l: 0.3, c: 0.02, h
 
 let engine: ReliefEngine | null = null;
 let left = false;
+/** Out of the document, alive: the lock is shut, and the picture is nobody's to see (`App.vue`). */
+let away = false;
 let idle: number | undefined;
 const holder: EngineHolder = { onTaken: () => drop() };
 
@@ -165,6 +176,14 @@ function fit() {
     engine?.resize(width.value, height.value, window.devicePixelRatio);
 }
 
+/** Straight onto the canvas, without waiting for a frame that may be a long way off. */
+function paint() {
+  if (!away) engine?.draw();
+}
+function tend() {
+  engine?.setAwake(!away && onScreen.value && visibility.value === 'visible');
+}
+
 /** Back to the drawing; the engine is lost, or someone else's now. */
 function drop() {
   state.value = 'drawing';
@@ -181,21 +200,28 @@ async function light() {
   if (left || !ready || !host.value) return;
   engine = ready;
   engine.onLost = () => (state.value = 'drawing');
+  /* Drawn before the swap, so the drawing never gives way to an empty canvas. */
   engine.onRestored = () => {
     fit();
     show('enter');
+    paint();
     state.value = 'scene';
   };
   host.value.append(engine.canvas);
+  /* Taken away while no stage had it: the drawing stays until the browser gives it back. */
+  if (engine.lost) {
+    waiting.value = false;
+    tend();
+    return;
+  }
   fit();
   if (waiting.value && !masked.value) show('rise');
   else if (!masked.value && !props.fixed && props.reading === null && claimFirstLook())
     show('arrive');
   else show('enter');
   waiting.value = false;
-  /* Drawn before the swap, so the drawing never gives way to an empty canvas. */
-  engine.draw();
-  engine.setAwake(onScreen.value && visibility.value === 'visible');
+  paint();
+  tend();
   state.value = 'scene';
 }
 
@@ -216,13 +242,19 @@ watch(
     if (ready && !engine && canDrawScene()) whenIdle(() => void light());
   },
 );
-watch([onScreen, visibility], () =>
-  engine?.setAwake(onScreen.value && visibility.value === 'visible'),
-);
+watch([onScreen, visibility], tend);
+/* A canvas of another size is an empty one until it is drawn. */
 watch([width, height], () => {
   if (!engine || width.value === 0) return;
   fit();
   show('rest');
+  paint();
+});
+/* Turned on while something is still on its way: it is where it was going. */
+watch(still, (now) => {
+  if (!now) return;
+  show('rest');
+  paint();
 });
 watch([layers, echo, focus, dark], () => show('settle'));
 /* Hidden is hidden from the next frame on: nothing of the amounts may be seen settling. */
@@ -232,10 +264,28 @@ watch(
     if (!engine) return;
     engine.clear();
     show('rest');
-    engine.draw();
+    paint();
   },
   { flush: 'sync' },
 );
+/*
+ * No observer is waited for: it speaks a frame later, and until then the scene
+ * would go on. The canvas is left with nothing on it, and nothing that comes in
+ * the meantime is put there.
+ */
+onDeactivated(() => {
+  away = true;
+  tend();
+  engine?.clear();
+});
+onActivated(() => {
+  if (!away) return;
+  away = false;
+  fit();
+  show('rest');
+  paint();
+  tend();
+});
 onBeforeUnmount(() => {
   left = true;
   clearTimeout(patience);
