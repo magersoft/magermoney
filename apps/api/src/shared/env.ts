@@ -7,6 +7,15 @@ const csv = (raw: string) =>
     .filter(Boolean);
 
 const schema = z.object({
+  PORT: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || '3000')
+    .refine((value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535, {
+      message: 'PORT must be a whole number from 1 to 65535',
+    })
+    .transform(Number),
   DATABASE_URL: z.string().url(),
   // Either of the two verifies a Supabase JWT: the JWKS derived from
   // SUPABASE_URL (ES256/RS256) or the legacy shared secret (HS256).

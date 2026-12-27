@@ -2,7 +2,22 @@ import { defineConfig, devices } from '@playwright/test';
 import { localEnvironment, previewDirectory } from './e2e/support/environment';
 
 const forbidden = /^--(?:trace|reporter|add-reporter|debug|ui(?:-host|-port)?)(?:=|$)/;
-if (process.argv.some((argument) => forbidden.test(argument)) || process.env.PWDEBUG) {
+const playwrightDebug = (process.env.DEBUG ?? '').split(/[,\s]+/).some((namespace) => {
+  const prefix = namespace.split('*', 1)[0]!;
+  return (
+    namespace === 'pw' ||
+    prefix.startsWith('pw:') ||
+    (namespace.includes('*') && 'pw:'.startsWith(prefix))
+  );
+});
+
+// This guard assumes the repository config and a trusted local Auth endpoint.
+if (
+  process.argv.some((argument) => forbidden.test(argument)) ||
+  process.env.PWDEBUG ||
+  playwrightDebug ||
+  process.env.DEBUG_FILE !== undefined
+) {
   throw new Error('E2E requires the configured private reporter with browser capture off');
 }
 
