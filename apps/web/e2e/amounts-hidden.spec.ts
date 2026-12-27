@@ -459,6 +459,17 @@ test('an account that kept a whole card number is renamed offline and shortened'
   await page.keyboard.press('End');
   for (let i = 0; i < 8; i++) await page.keyboard.press('Backspace');
   await expect(network).toHaveValue('Visa');
+
+  // A number from the keyboard stays whole in its field, where it cannot be saved, until it is erased.
+  await page.keyboard.type(' 4111 1111 1111 1111');
+  await expect(network).toHaveValue('Visa 4111 1111 1111 1111');
+  await expect(network).toHaveAttribute('aria-invalid', 'true');
+  await page.getByTestId('form-submit').click();
+  await expect(network).toBeFocused();
+  expect((await saved()).cardNetwork).toContain('1111 1111');
+  await page.keyboard.press('End');
+  for (let i = 0; i < 20; i++) await page.keyboard.press('Backspace');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByTestId('form-submit').click();
   await expect.poll(async () => (await saved()).cardNetwork).toBe('Visa');
 });

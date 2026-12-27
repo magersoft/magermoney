@@ -861,7 +861,7 @@
       "save": "Save",
       "create": "Create",
       "saveFailed": "That did not save. Try again.",
-      "cardNumberRefused": "No need for the full card number: the last 4 digits are enough.",
+      "cardNumberRefused": "We don't keep full card numbers. The last four digits are enough.",
       "cardFieldRefused": "The server didn't accept this. Correct it and save again."
     },
     "balance": {

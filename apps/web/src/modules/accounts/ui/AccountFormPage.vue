@@ -175,8 +175,8 @@ const preview = computed<AccountCardItem>(() => {
     scale: scale.value,
     colorway: form.colorway,
     isCard: isCardKind,
-    network: isCardKind ? form.cardNetwork : null,
-    last4: isCardKind ? form.cardLast4 : null,
+    network: isCardKind ? maskCardNumber(form.cardNetwork) : null,
+    last4: isCardKind ? form.cardLast4.slice(-4) : null,
     expires: isCardKind ? cardExpiry(form.cardExpires || null) : null,
     reference: isCardKind
       ? null
@@ -210,38 +210,47 @@ watch(
 const { hidden, focus: focusNote } = useHiddenField(useTemplateRef<HTMLElement>('noteField'));
 
 /*
- * No field of a card takes a whole card number, however it comes: typed,
- * pasted, dropped or filled in by the browser. The field stays as it was and
- * says that the last four digits are enough. `maxlength` on the four digits
- * would do the opposite of help: it keeps the first four. The network and the
- * tier are names and may have digits in them; what counts as a number there is
- * the contract's own rule, so the server never refuses what the form took.
+ * A card is known by its last four digits, and no field of it saves a whole
+ * number. The field keeps what was typed or pasted and says why it will not do:
+ * cut short, a number would lose its end and be saved as a stump of itself.
+ * The network and the tier are names and may have digits in them; what counts
+ * as a number there is the contract's own rule.
  */
 const CARD_FIELDS = ['cardNetwork', 'cardTier', 'cardLast4'] as const;
 type CardField = (typeof CARD_FIELDS)[number];
-const refused = ref<{ field: CardField; key: string }>();
-const refusedId = useId();
 function typeCard(field: CardField, event: Event) {
   const input = event.target as HTMLInputElement;
-  const digits = input.value.replace(/\D/g, '');
-  const whole = field === 'cardLast4' ? digits.length > 4 : holdsCardNumber(input.value);
-  refused.value = whole ? { field, key: 'accounts.form.cardNumberRefused' } : undefined;
-  if (!whole) form[field] = field === 'cardLast4' ? digits : input.value;
-  input.value = form[field];
+  if (field === 'cardLast4') input.value = input.value.replace(/\D/g, '');
+  form[field] = input.value;
+  if (refusedByServer.value?.field === field) refusedByServer.value = undefined;
 }
-const refusal = (field: CardField) =>
-  refused.value?.field === field ? { 'aria-invalid': true, 'aria-describedby': refusedId } : {};
+const isWhole = (field: CardField) =>
+  field === 'cardLast4' ? form.cardLast4.length > 4 : holdsCardNumber(form[field]);
 
-/** A refusal of the server's over one field of the card is said at that field, and leads to it. */
+/** What the server would not take in one field of the card, until that field is changed. */
+const refusedByServer = ref<{ field: CardField; key: string }>();
+const refusalOf = (field: CardField): string | undefined => {
+  if (isWhole(field)) return 'accounts.form.cardNumberRefused';
+  return refusedByServer.value?.field === field ? refusedByServer.value.key : undefined;
+};
+const refusedId = useId();
+const refusal = (field: CardField) =>
+  refusalOf(field)
+    ? { 'aria-invalid': true, 'aria-describedby': `${refusedId}-${field}` }
+    : undefined;
+
 const formElement = useTemplateRef<HTMLFormElement>('formElement');
-function refusedByServer(e: unknown): boolean {
+const toRefused = () =>
+  void nextTick(() => formElement.value?.querySelector<HTMLElement>('[aria-invalid]')?.focus());
+/** A refusal over one field of the card is said at that field, and leads to it. */
+function atItsField(e: unknown): boolean {
   const field = e instanceof ApiError && CARD_FIELDS.find((f) => f === e.field);
   if (!field) return false;
-  refused.value = {
+  refusedByServer.value = {
     field,
     key: `accounts.form.${e.code === FULL_CARD_NUMBER ? 'cardNumberRefused' : 'cardFieldRefused'}`,
   };
-  void nextTick(() => formElement.value?.querySelector<HTMLElement>('[aria-invalid]')?.focus());
+  toRefused();
   return true;
 }
 
@@ -316,6 +325,7 @@ usePageAction(() =>
 );
 
 async function submit() {
+  if (isCard.value && CARD_FIELDS.some(isWhole)) return toRefused();
   const unseen = noteChanged.value || form.openingBalance !== '' || openingInvalid.value;
   if (unseen && !revealFirst()) return;
   if (!form.country) {
@@ -324,7 +334,7 @@ async function submit() {
   }
   /* Only before the currency list has arrived: there is nothing to send yet. */
   if (form.currency === '' || openingInvalid.value) return;
-  refused.value = undefined;
+  refusedByServer.value = undefined;
   try {
     if (editingId.value) {
       const full = payload();
@@ -346,7 +356,7 @@ async function submit() {
       await router.replace(`/accounts/${created.id}`);
     }
   } catch (e) {
-    if (!refusedByServer(e)) toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
+    if (!atItsField(e)) toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
 </script>
@@ -452,12 +462,12 @@ async function submit() {
         />
       </FormFieldRow>
       <p
-        v-if="refused?.field === 'cardNetwork'"
-        :id="refusedId"
+        v-if="refusalOf('cardNetwork')"
+        :id="`${refusedId}-cardNetwork`"
         role="alert"
         class="text-negative px-3 text-xs"
       >
-        {{ t(refused.key) }}
+        {{ t(refusalOf('cardNetwork')!) }}
       </p>
       <FormFieldRow :label="t('accounts.form.cardTier')">
         <input
@@ -470,12 +480,12 @@ async function submit() {
         />
       </FormFieldRow>
       <p
-        v-if="refused?.field === 'cardTier'"
-        :id="refusedId"
+        v-if="refusalOf('cardTier')"
+        :id="`${refusedId}-cardTier`"
         role="alert"
         class="text-negative px-3 text-xs"
       >
-        {{ t(refused.key) }}
+        {{ t(refusalOf('cardTier')!) }}
       </p>
       <FormFieldRow :label="t('accounts.form.cardLast4')">
         <input
@@ -490,12 +500,12 @@ async function submit() {
         />
       </FormFieldRow>
       <p
-        v-if="refused?.field === 'cardLast4'"
-        :id="refusedId"
+        v-if="refusalOf('cardLast4')"
+        :id="`${refusedId}-cardLast4`"
         role="alert"
         class="text-negative px-3 text-xs"
       >
-        {{ t(refused.key) }}
+        {{ t(refusalOf('cardLast4')!) }}
       </p>
       <FormFieldRow :label="t('accounts.form.cardExpires')">
         <input v-model="form.cardExpires" type="date" :class="CONTROL" />

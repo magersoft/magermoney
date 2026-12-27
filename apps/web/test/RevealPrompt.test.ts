@@ -121,6 +121,20 @@ describe('the question before a hidden amount is saved', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('is not asked again and again by an Enter held on «keep hidden»', async () => {
+    await open();
+    find('save').click();
+    await settled();
+    prompt()!.querySelector('button')!.focus();
+    await enter();
+    expect(prompt()).toBeNull();
+    await enter(true);
+    expect(prompt()).toBeNull();
+    letGo();
+    await enter();
+    expect(prompt()).not.toBeNull();
+  });
+
   it('lets go of the keyboard afterwards: a held Enter elsewhere is nobody’s business', async () => {
     await open();
     find('save').click();

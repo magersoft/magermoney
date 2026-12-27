@@ -454,27 +454,43 @@ describe('a card in the account form', () => {
     return fetch;
   }
 
-  // `setValue` is what a paste, a drop and autofill all come to: the whole text at once.
-  it.each(['form-card-last4', 'form-card-network', 'form-card-tier'])(
-    '%s refuses a whole number and says why',
-    async (field) => {
-      const fetch = await onCard();
-      const input = get(field);
-      const before = (input.element as HTMLInputElement).value;
-      await input.setValue(WHOLE);
-      expect((input.element as HTMLInputElement).value).toBe(before);
-      expect(leaks(document, ['411111111111'])).toEqual([]);
-      const said = body().get('[role="alert"]');
-      expect(said.text()).toContain('последних 4 цифр');
-      expect(input.attributes('aria-describedby')).toBe(said.attributes('id'));
+  // A paste, a drop and autofill bring the whole text at once; a keyboard brings it digit by digit.
+  const WAYS = [
+    ['pasted', (text: string) => [text]],
+    ['typed', (text: string) => [...text].map((_, i) => text.slice(0, i + 1))],
+  ] as const;
+  describe.each(['form-card-last4', 'form-card-network', 'form-card-tier'])('%s', (field) => {
+    it.each(WAYS)(
+      'keeps a whole number %s in sight, says why, and does not save it',
+      async (_, by) => {
+        const fetch = await onCard();
+        const input = get(field);
+        for (const text of by(WHOLE)) await input.setValue(text);
+        expect((input.element as HTMLInputElement).value.replace(/\D/g, '')).toBe(
+          '4111111111111234',
+        );
+        const said = body().get('[role="alert"]');
+        expect(said.text()).toContain('достаточно последних четырёх цифр');
+        expect(input.attributes('aria-invalid')).toBe('true');
+        expect(input.attributes('aria-describedby')).toBe(said.attributes('id'));
+        // Only the field itself holds it: not the card painted above, and not the request.
+        expect(document.body.textContent!.replace(/\s/g, '')).not.toContain('41111111');
 
-      await get('account-form').trigger('submit');
-      await flushPromises();
-      const [patch] = sentTo(fetch, 'PATCH');
-      expect(patch?.body).toMatchObject({ cardLast4: '4242' });
-      expect(JSON.stringify(patch?.body)).not.toContain('4111');
-    },
-  );
+        (get('form-name').element as HTMLElement).focus();
+        await get('account-form').trigger('submit');
+        await flushPromises();
+        expect(sentTo(fetch, 'PATCH')).toEqual([]);
+        expect(document.activeElement).toBe(input.element);
+
+        await input.setValue('1234');
+        expect(body().find('[role="alert"]').exists()).toBe(false);
+        await get('account-form').trigger('submit');
+        await flushPromises();
+        expect(sentTo(fetch, 'PATCH')).toHaveLength(1);
+        expect(JSON.stringify(sentTo(fetch, 'PATCH')[0]?.body)).not.toContain('4111');
+      },
+    );
+  });
 
   it('takes the last four, with whatever stands around them', async () => {
     await onCard();
@@ -526,7 +542,7 @@ describe('a card in the account form', () => {
     await get('account-form').trigger('submit');
     await flushPromises();
     const said = body().get('[role="alert"]');
-    expect(said.text()).toContain('последних 4 цифр');
+    expect(said.text()).toContain('достаточно последних четырёх цифр');
     expect(get(testid).attributes('aria-describedby')).toBe(said.attributes('id'));
     expect(document.activeElement).toBe(get(testid).element);
     expect(get(testid).element.closest('label, div')!.compareDocumentPosition(said.element)).toBe(

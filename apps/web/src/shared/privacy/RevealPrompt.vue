@@ -124,7 +124,7 @@ function closed(event: Event) {
         <AlertDialogDescription>{{ t('privacy.prompt.body') }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel class="min-h-11">
+        <AlertDialogCancel class="min-h-11" @click="ignoreHeldEnter">
           {{ t('privacy.prompt.keep') }}
         </AlertDialogCancel>
         <AlertDialogAction class="min-h-11" @click="reveal">
