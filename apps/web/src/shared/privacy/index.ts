@@ -207,6 +207,7 @@ export function createPrivacy(
     const { owner, revision } = row.value;
     const current = () => attempt === verification && !away.value;
     async function recheck() {
+      // To avoid freezing the tab, keep pending unsettled during checks and revoke the attempt on failure.
       while (current() && checking.value) await pending;
       if (!current()) return false;
       await restore('verification');
