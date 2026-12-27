@@ -1,57 +1,179 @@
 <script setup lang="ts">
 /**
- * The route behind the expense sheet. `/plan/expenses/new` and
- * `/plan/expenses/:id/edit` are still links anyone can keep, and what opens on
- * them is the same sheet the "+" raises — the form lives in one place now.
- *
- * Closing it is going back to where the link came from, which is the Plan.
+ * A regular expense as an entity of the plan: `/plan/expenses/new` and
+ * `/plan/expenses/:id/edit`. An expense has no screen of its own, so saving,
+ * ending and deleting all lead back to the Plan.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import ReadProblem from '@/shared/layout/ReadProblem.vue';
-import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { useRoute, useRouter } from 'vue-router';
-import { Button, Skeleton } from '@magermoney/ui';
+import { useRouter } from 'vue-router';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  DayOfMonthPicker,
+  FieldPair,
+  InputRow,
+  MoneyRow,
+  revealFirst,
+} from '@magermoney/ui';
+import { AppCurrencySelect } from '@/modules/currencies';
+import { todayIso } from '@/modules/rates';
+import { errorKeyFor } from '@/shared/api/error-messages';
+import { EntityForm, FormSection, useEdited } from '@/shared/forms';
+import { useDeleteExpense, useUpdateExpense } from '../application/use-expense-mutations';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
-import ExpenseSheet from './ExpenseSheet.vue';
+import ExpenseFields from './ExpenseFields.vue';
+import { useExpenseForm } from './use-expense-form';
 
-const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const { dtos } = useExpenses();
+const {
+  id: editingId,
+  record: existing,
+  state,
+  retry,
+  retrying,
+} = useEdited(EXPENSES_KEY, (id) => dtos.value.find((e) => e.id === id));
+const expense = useExpenseForm(() => existing.value);
+const { form, errors, scale, amountLocale, amountInvalid, busy: saving } = expense;
+const { update, isPending: ending } = useUpdateExpense();
+const { remove, isPending: removing } = useDeleteExpense();
+/* Only a save turns the button; anything under way holds them all. */
+const busy = computed(() => saving.value || ending.value || removing.value);
 
-const { state, retry, retrying } = useReadRegion({ keys: () => [EXPENSES_KEY] });
-const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
-const existing = computed(() => dtos.value.find((e) => e.id === editingId.value));
-const found = computed(() => editingId.value === null || existing.value !== undefined);
-
-const back = () => router.replace({ name: 'plan', query: { tab: 'expenses' } });
+/** Why the server refused the last action. */
+const failure = ref('');
+async function run(action: () => Promise<unknown>) {
+  failure.value = '';
+  try {
+    await action();
+    await router.replace({ name: 'plan', query: { tab: 'expenses' } });
+  } catch (e) {
+    failure.value = t(errorKeyFor(e, 'expenses.form.saveFailed'));
+  }
+}
+function submit() {
+  if (!busy.value && expense.check()) void run(expense.save);
+}
+function endToday() {
+  if (!revealFirst()) return;
+  void run(() => update(editingId.value!, { activeTo: todayIso() }));
+}
+const confirmDelete = ref(false);
+const del = () => void run(() => remove(editingId.value!));
 </script>
 
 <template>
-  <ExpenseSheet v-if="found" open :expense-id="editingId" @update:open="back" @done="back" />
-
-  <ReadProblem
-    v-else-if="hasReadProblem(state)"
+  <EntityForm
+    :title="editingId ? t('expenses.form.editTitle') : t('expenses.form.createTitle')"
+    :submit-label="editingId ? t('expenses.form.save') : t('expenses.form.create')"
+    :busy="saving"
+    :error="failure"
     :state="state"
-    :title="t('expenses.error.title')"
-    :pending="retrying"
+    :retrying="retrying"
+    :problem="t('expenses.error.title')"
+    :missing="t('expenses.form.notFound')"
+    data-testid="expense-form"
+    @submit="submit"
     @retry="retry"
-  />
-  <div v-else-if="state === 'loading'" class="space-y-4">
-    <Skeleton class="h-8 w-40" />
-    <Skeleton class="h-12 w-64" />
-  </div>
+  >
+    <FormSection>
+      <InputRow
+        v-model="form.name"
+        :label="t('expenses.form.name')"
+        required
+        :error="errors.name"
+        maxlength="80"
+        data-testid="expense-name"
+      />
+      <FieldPair>
+        <MoneyRow
+          v-model="form.amount"
+          :label="t('expenses.form.amount')"
+          required
+          :currency="form.currency"
+          :scale="scale"
+          :locale="amountLocale"
+          :invalid-text="t('money.checkAmount', { scale })"
+          :error="errors.amount"
+          data-testid="expense-amount"
+          @invalid-change="amountInvalid = $event"
+        />
+        <AppCurrencySelect
+          variant="pair"
+          :model-value="form.currency"
+          :label="t('expenses.form.currency')"
+          :error="errors.currency"
+          data-testid="expense-currency"
+          @update:model-value="expense.pickCurrency"
+        />
+      </FieldPair>
+      <ExpenseFields :expense="expense" />
+    </FormSection>
 
-  <!-- The list answered and this id is not in it: a stale link, or it was just deleted. -->
-  <div v-else class="mt-10 text-center">
-    <p class="text-muted-foreground text-sm">
-      {{ t('expenses.form.notFound') }}
-    </p>
-    <Button as-child variant="outline" class="mt-4 min-h-11">
-      <RouterLink :to="{ path: '/plan', query: { tab: 'expenses' } }" data-testid="expense-back">
-        {{ t('expenses.title') }}
-      </RouterLink>
-    </Button>
-  </div>
+    <FormSection :title="t('expenses.form.billingDay')">
+      <!-- The picker emits `number[] | number | null`; single mode only ever sends the last two. -->
+      <DayOfMonthPicker
+        :model-value="form.billingDay"
+        :multiple="false"
+        :aria-label="t('expenses.form.billingDay')"
+        data-testid="expense-billing-day"
+        @update:model-value="(v) => (form.billingDay = Array.isArray(v) ? null : v)"
+      />
+    </FormSection>
+
+    <template v-if="editingId" #after>
+      <Button
+        v-if="!existing?.activeTo"
+        type="button"
+        variant="outline"
+        class="min-h-11 w-full"
+        :disabled="busy"
+        data-testid="expense-end"
+        @click="endToday"
+      >
+        {{ t('expenses.form.endToday') }}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        class="text-destructive min-h-11 w-full"
+        :disabled="busy"
+        data-testid="expense-delete"
+        @click="confirmDelete = revealFirst()"
+      >
+        {{ t('expenses.form.delete') }}
+      </Button>
+      <AlertDialog v-model:open="confirmDelete">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{{ t('expenses.form.deleteTitle') }}</AlertDialogTitle>
+            <AlertDialogDescription>{{ t('expenses.form.deleteBody') }}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{{ t('expenses.form.cancel') }}</AlertDialogCancel>
+            <AlertDialogAction data-testid="expense-delete-confirm" @click="del">
+              {{ t('expenses.form.delete') }}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </template>
+
+    <template #missing>
+      <Button as-child variant="outline" class="min-h-11 self-start">
+        <RouterLink :to="{ path: '/plan', query: { tab: 'expenses' } }" data-testid="expense-back">
+          {{ t('expenses.title') }}
+        </RouterLink>
+      </Button>
+    </template>
+  </EntityForm>
 </template>

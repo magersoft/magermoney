@@ -13,9 +13,7 @@
  */
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import ReadProblem from '@/shared/layout/ReadProblem.vue';
-import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { Decimal } from '@magermoney/domain';
 import {
   AlertDialog,
@@ -27,33 +25,35 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  Input,
-  MoneyInput,
-  Skeleton,
-  useToast,
+  FieldPair,
+  InputRow,
+  MoneyRow,
+  revealFirst,
+  type AmountLocale,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { usePageTitle } from '@/shared/layout/page-bar';
-import type { DateLocale } from '@/shared/dates/format';
+import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
 import { useDeleteBudget, useUpdateBudget } from '../application/use-budget-mutations';
 import { BUDGETS_KEY, useBudgets } from '../application/use-budgets';
 import BudgetWizard from './BudgetWizard.vue';
 
-const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
-const { toast } = useToast();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const { dtos } = useBudgets();
 const { update, isPending: updating } = useUpdateBudget();
-const { remove } = useDeleteBudget();
+const { remove, isPending: removing } = useDeleteBudget();
 
-const { state, retry, retrying } = useReadRegion({ keys: () => [BUDGETS_KEY] });
-const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
-const existing = computed(() => dtos.value.find((b) => b.id === editingId.value));
+const {
+  id: editingId,
+  record: existing,
+  state,
+  retry,
+  retrying,
+} = useEdited(BUDGETS_KEY, (id) => dtos.value.find((b) => b.id === id));
 const confirmDelete = ref(false);
 
 /* The wizard says when it is carrying something; until it does, leaving is free. */
@@ -86,21 +86,22 @@ watch(
 );
 
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
+const amountLocale = computed(() => locale.value as AmountLocale);
 const limitInvalid = ref(false);
-const hasLimit = computed(
-  () =>
-    !limitInvalid.value &&
-    form.monthlyLimit !== '' &&
-    new Decimal(form.monthlyLimit).greaterThan(0),
-);
-const found = computed(() => editingId.value === null || existing.value !== undefined);
-
-/*
- * Only when editing. The wizard names its own steps, and a bar repeating
- * "Budget" over "Which categories?" says less than the step already does.
- */
-usePageTitle(() => (editingId.value === null ? null : t('budgets.form.editTitle')));
-const uiLocale = computed(() => locale.value as DateLocale);
+const { errors, check } = useFormCheck({
+  name: () => (form.name.trim() === '' ? t('budgets.form.nameRequired') : undefined),
+  limit: () => {
+    if (limitInvalid.value) return t('money.checkAmount', { scale: scale.value });
+    return form.monthlyLimit !== '' && new Decimal(form.monthlyLimit).greaterThan(0)
+      ? undefined
+      : t('budgets.form.limitRequired');
+  },
+  activeFrom: () => (form.activeFrom === '' ? t('form.dateRequired') : undefined),
+  activeTo: () =>
+    form.activeTo !== '' && form.activeTo < form.activeFrom
+      ? t('errors.activePeriodInvalid')
+      : undefined,
+});
 const back = () => router.replace({ name: 'plan', query: { tab: 'budgets' } });
 
 /*
@@ -133,17 +134,24 @@ async function wizardDone() {
   await back();
 }
 
+/** Why the server refused the last action. */
+const failure = ref('');
+/* Only a save turns the button; anything under way holds them all. */
+const saving = ref(false);
+const busy = computed(() => updating.value || removing.value);
 async function run(action: () => Promise<unknown>) {
+  failure.value = '';
   try {
     await action();
     await back();
   } catch (e) {
-    toast(t(errorKeyFor(e, 'budgets.form.saveFailed')));
+    failure.value = t(errorKeyFor(e, 'budgets.form.saveFailed'));
   }
 }
-function submit() {
-  if (!hasLimit.value) return;
-  return run(() =>
+async function submit() {
+  if (busy.value || !check()) return;
+  saving.value = true;
+  await run(() =>
     update(editingId.value!, {
       name: form.name.trim(),
       ...(form.monthlyLimit === existing.value?.monthlyLimit
@@ -154,9 +162,13 @@ function submit() {
       activeTo: form.activeTo || null,
     }),
   );
+  saving.value = false;
 }
-const endToday = () => run(() => update(editingId.value!, { activeTo: todayIso() }));
-const del = () => run(() => remove(editingId.value!));
+function endToday() {
+  if (!revealFirst()) return;
+  void run(() => update(editingId.value!, { activeTo: todayIso() }));
+}
+const del = () => void run(() => remove(editingId.value!));
 </script>
 
 <template>
@@ -170,76 +182,76 @@ const del = () => run(() => remove(editingId.value!));
       @update:dirty="dirty = $event"
     />
 
-    <form
-      v-else-if="found"
-      class="space-y-5 pb-8"
+    <EntityForm
+      v-else
+      :title="t('budgets.form.editTitle')"
+      :submit-label="t('budgets.form.save')"
+      :busy="saving"
+      :error="failure"
+      :state="state"
+      :retrying="retrying"
+      :problem="t('budgets.error.title')"
+      :missing="t('budgets.form.notFound')"
       data-testid="budget-form"
-      @submit.prevent="submit"
+      @submit="submit"
+      @retry="retry"
     >
-      <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
-      <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
-        {{ t('budgets.form.editTitle') }}
-      </h1>
-
-      <label class="block">
-        <span class="text-muted-foreground text-xs font-medium">{{ t('budgets.form.name') }}</span>
-        <Input v-model="form.name" required maxlength="60" data-testid="budget-name" class="mt-1" />
-      </label>
-
-      <label class="block">
-        <span class="text-muted-foreground text-xs font-medium"
-          >{{ t('budgets.form.limit') }} · {{ form.currency }}</span
-        >
-        <MoneyInput
-          v-model="form.monthlyLimit"
-          :currency="form.currency"
-          :scale="scale"
-          :locale="uiLocale"
-          data-testid="budget-limit"
-          class="mt-1"
-          @invalid-change="limitInvalid = $event"
+      <FormSection>
+        <InputRow
+          v-model="form.name"
+          :label="t('budgets.form.name')"
+          required
+          maxlength="60"
+          :error="errors.name"
+          data-testid="budget-name"
         />
-      </label>
+        <FieldPair>
+          <MoneyRow
+            v-model="form.monthlyLimit"
+            :label="t('budgets.form.limit')"
+            required
+            :currency="form.currency"
+            :scale="scale"
+            :locale="amountLocale"
+            :invalid-text="t('money.checkAmount', { scale })"
+            :error="errors.limit"
+            data-testid="budget-limit"
+            @invalid-change="limitInvalid = $event"
+          />
+          <AppCurrencySelect
+            v-model="form.currency"
+            variant="pair"
+            :label="t('budgets.form.currency')"
+            :frequent="reportingCurrencies"
+            data-testid="budget-currency"
+          />
+        </FieldPair>
+        <InputRow
+          v-model="form.activeFrom"
+          :label="t('budgets.form.activeFrom')"
+          required
+          type="date"
+          :error="errors.activeFrom"
+          data-testid="budget-active-from"
+        />
+        <InputRow
+          v-model="form.activeTo"
+          :label="t('budgets.form.activeTo')"
+          :optional="t('form.optional')"
+          type="date"
+          :min="form.activeFrom"
+          :error="errors.activeTo"
+          data-testid="budget-active-to"
+        />
+      </FormSection>
 
-      <AppCurrencySelect
-        v-model="form.currency"
-        :label="t('budgets.form.currency')"
-        :frequent="reportingCurrencies"
-        data-testid="budget-currency"
-      />
-
-      <div class="grid grid-cols-2 gap-3">
-        <label class="block">
-          <span class="text-muted-foreground text-xs font-medium">{{
-            t('budgets.form.activeFrom')
-          }}</span>
-          <Input v-model="form.activeFrom" type="date" required class="mt-1" />
-        </label>
-        <label class="block">
-          <span class="text-muted-foreground text-xs font-medium">{{
-            t('budgets.form.activeTo')
-          }}</span>
-          <Input v-model="form.activeTo" type="date" :min="form.activeFrom" class="mt-1" />
-        </label>
-      </div>
-
-      <Button
-        type="submit"
-        size="lg"
-        class="min-h-12 w-full"
-        :disabled="updating || !hasLimit || form.name.trim() === ''"
-        data-testid="budget-submit"
-      >
-        {{ t('budgets.form.save') }}
-      </Button>
-
-      <div class="border-border grid gap-2 border-t pt-4">
+      <template #after>
         <Button
           v-if="!existing?.activeTo"
           type="button"
           variant="outline"
-          class="min-h-11"
-          :disabled="updating"
+          class="min-h-11 w-full"
+          :disabled="busy"
           data-testid="budget-end"
           @click="endToday"
         >
@@ -248,56 +260,40 @@ const del = () => run(() => remove(editingId.value!));
         <Button
           type="button"
           variant="ghost"
-          class="text-destructive min-h-11"
+          class="text-destructive min-h-11 w-full"
+          :disabled="busy"
           data-testid="budget-delete"
-          @click="confirmDelete = true"
+          @click="confirmDelete = revealFirst()"
         >
           {{ t('budgets.form.delete') }}
         </Button>
-      </div>
+        <AlertDialog v-model:open="confirmDelete">
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{{ t('budgets.form.deleteTitle') }}</AlertDialogTitle>
+              <AlertDialogDescription>{{ t('budgets.form.deleteBody') }}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{{ t('budgets.form.cancel') }}</AlertDialogCancel>
+              <AlertDialogAction data-testid="budget-delete-confirm" @click="del">
+                {{ t('budgets.form.delete') }}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </template>
 
-      <AlertDialog v-model:open="confirmDelete">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{{ t('budgets.form.deleteTitle') }}</AlertDialogTitle>
-            <AlertDialogDescription>{{ t('budgets.form.deleteBody') }}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{{ t('budgets.form.cancel') }}</AlertDialogCancel>
-            <AlertDialogAction data-testid="budget-delete-confirm" @click="del">
-              {{ t('budgets.form.delete') }}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </form>
-
-    <ReadProblem
-      v-else-if="hasReadProblem(state)"
-      :state="state"
-      :title="t('budgets.error.title')"
-      :pending="retrying"
-      @retry="retry"
-    />
-    <div v-else-if="state === 'loading'" class="space-y-4">
-      <Skeleton class="h-8 w-40" />
-      <Skeleton class="h-12 w-64" />
-    </div>
-
-    <!-- The list answered and this id is not in it: a stale link, or it was just deleted. -->
-    <div v-else class="mt-10 text-center">
-      <p class="text-muted-foreground text-sm">
-        {{ t('budgets.form.notFound') }}
-      </p>
-      <Button as-child variant="outline" class="mt-4 min-h-11">
-        <RouterLink
-          :to="{ path: '/plan', query: { tab: 'budgets' } }"
-          data-testid="budget-back-link"
-        >
-          {{ t('budgets.title') }}
-        </RouterLink>
-      </Button>
-    </div>
+      <template #missing>
+        <Button as-child variant="outline" class="min-h-11 self-start">
+          <RouterLink
+            :to="{ path: '/plan', query: { tab: 'budgets' } }"
+            data-testid="budget-back-link"
+          >
+            {{ t('budgets.title') }}
+          </RouterLink>
+        </Button>
+      </template>
+    </EntityForm>
 
     <AlertDialog v-model:open="confirmLeave">
       <AlertDialogContent>

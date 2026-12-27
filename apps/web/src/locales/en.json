@@ -378,12 +378,12 @@
       "targetPositive": "The amount has to be above zero",
       "currency": "Currency",
       "by": "Wanted by",
-      "byHint": "Optional.",
       "save": "Save",
-      "saving": "Saving…",
       "saved": "Goal updated",
       "created": "Goal created",
-      "missing": "No such goal."
+      "missing": "No such goal.",
+      "create": "Create goal",
+      "saveFailed": "The goal was not saved. Try again."
     },
     "noAccountsAtAll": "No accounts yet. Add one first.",
     "delete": "Delete goal",
@@ -433,12 +433,12 @@
       "countsHint": "It will count towards your total on the Home screen.",
       "acquired": "When you got it",
       "price": "What it cost",
-      "priceHint": "Optional.",
       "save": "Save",
-      "saving": "Saving…",
       "saved": "Asset updated",
       "created": "Asset created",
-      "missing": "No such asset."
+      "missing": "No such asset.",
+      "create": "Create asset",
+      "saveFailed": "The asset was not saved. Try again."
     },
     "gainedSince": "{amount} above the {price} it cost",
     "lostSince": "{amount} below the {price} it cost",
@@ -492,7 +492,7 @@
     },
     "form": {
       "createTitle": "New source",
-      "editTitle": "Income source",
+      "editTitle": "Edit source",
       "name": "Name",
       "gross": "Monthly amount before tax",
       "currency": "Currency",
@@ -503,11 +503,11 @@
       "payDaysHint": "The amount is split evenly between the days. With no days the source counts as irregular.",
       "primary": "Primary source",
       "primaryHint": "Days to payday are counted from it.",
-      "activeFrom": "Active from",
-      "activeTo": "Until (optional)",
+      "activeFrom": "Start date",
+      "activeTo": "End date",
       "defaultAccount": "Where it usually lands",
       "noAccount": "None",
-      "create": "Create",
+      "create": "Create source",
       "save": "Save",
       "cancel": "Cancel",
       "nameRequired": "Give it a name",
@@ -563,7 +563,7 @@
     },
     "form": {
       "createTitle": "New expense",
-      "editTitle": "Expense",
+      "editTitle": "Edit expense",
       "name": "Name",
       "amount": "Amount",
       "currency": "Currency",
@@ -574,9 +574,9 @@
       "category": "Category",
       "categoryHint": "Pick one or type a new one",
       "essential": "Essential",
-      "activeFrom": "Active from",
-      "activeTo": "Until (optional)",
-      "create": "Create",
+      "activeFrom": "Start date",
+      "activeTo": "End date",
+      "create": "Create expense",
       "save": "Save",
       "endToday": "End today",
       "delete": "Delete",
@@ -661,12 +661,12 @@
     },
     "form": {
       "createTitle": "New budget",
-      "editTitle": "Budget",
+      "editTitle": "Edit budget",
       "name": "Name",
       "limit": "Monthly limit",
       "currency": "Currency",
-      "activeFrom": "Active from",
-      "activeTo": "Until (optional)",
+      "activeFrom": "Start date",
+      "activeTo": "End date",
       "create": "Create",
       "save": "Save",
       "endToday": "End today",
@@ -675,7 +675,9 @@
       "deleteBody": "It leaves the month plan.",
       "cancel": "Cancel",
       "saveFailed": "Could not save",
-      "notFound": "This budget is gone. It was probably deleted."
+      "notFound": "This budget is gone. It was probably deleted.",
+      "nameRequired": "Give the budget a name",
+      "limitRequired": "Enter a limit above zero"
     }
   },
   "theme": {
@@ -843,9 +845,9 @@
       "countryClear": "Clear the country",
       "countryRequired": "Pick where the account is held",
       "currency": "Currency",
-      "currencyLocked": "Currency cannot change once there are balances",
+      "currencyLocked": "The currency is fixed: this account already has balances.",
       "kind": "Type",
-      "spending": "Spending: counted as available until payday",
+      "spending": "Spending account",
       "namePlaceholder": "New account",
       "colorSection": "Colour",
       "color": "Card colour",
@@ -859,8 +861,12 @@
       "note": "Note",
       "openingBalance": "Current balance",
       "save": "Save",
-      "create": "Create",
-      "saveFailed": "That did not save. Try again."
+      "create": "Create account",
+      "saveFailed": "That did not save. Try again.",
+      "nameRequired": "Give the account a name",
+      "bankRequired": "Enter the bank or provider",
+      "cardLast4Invalid": "Enter exactly four digits",
+      "spendingHint": "Its money counts as available until payday."
     },
     "balance": {
       "title": "Update balance",
@@ -1501,5 +1507,10 @@
   "relief": {
     "prev": "Previous month",
     "next": "Next month"
+  },
+  "form": {
+    "optional": "optional",
+    "dateRequired": "Pick a date",
+    "currencyRequired": "Pick a currency"
   }
 }

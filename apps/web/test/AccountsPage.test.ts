@@ -397,7 +397,7 @@ describe('AccountsPage', () => {
     await flushPromises();
     await openFilters(w);
 
-    const min = inSheet<HTMLInputElement>('[data-testid="filter-min"]')!;
+    const min = inSheet<HTMLInputElement>('[data-testid="filter-min"] input')!;
     min.value = '1,000';
     min.dispatchEvent(new Event('input'));
     await flushPromises();

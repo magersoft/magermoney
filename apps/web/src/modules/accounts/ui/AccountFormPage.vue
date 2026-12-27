@@ -1,21 +1,18 @@
 <script setup lang="ts">
 /**
- * Create or edit an account, in the row language of the reference (slide 13):
- * no bordered fields, every question a row on a surface, one dark button at the
- * bottom. The card block appears only for cards; the currency locks once the
- * account has history (the API refuses anyway, the form just says so first).
- * Opening balance only when creating.
+ * Create or edit an account. The questions go from what it is to what is on it;
+ * the card's details, its colour and the note come after. The card block
+ * appears only for cards; the currency locks once the account has history (the
+ * API refuses anyway, the form just says so first). What is on it now is asked
+ * only when creating.
  *
- * The choices are native `<select>`s rather than a rebuilt listbox. In a row
- * that is all a select has to be — the row carries the label and the height,
- * and the platform carries the keyboard, the wheel and the screen reader.
+ * Whether the account shows on Home is not here: it is the star on the
+ * account's own screen. A switch buried in an editor would be a second way to
+ * say the same thing, and the slower of the two.
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Skeleton } from '@magermoney/ui';
-import ReadProblem from '@/shared/layout/ReadProblem.vue';
-import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import {
   ACCOUNT_COLORWAYS,
   ACCOUNT_KINDS,
@@ -24,27 +21,27 @@ import {
 } from '@magermoney/domain';
 import {
   AccountColorPicker,
-  Button,
+  amountsHidden,
   CountrySelect,
-  MoneyInput,
+  FieldPair,
+  InputRow,
+  MoneyRow,
+  SelectRow,
+  SwitchRow,
   useToast,
   type AccountCardItem,
   type AmountLocale,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useCountryOptions } from '@/shared/countries/options';
-import type { DateLocale } from '@/shared/dates/format';
+import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 import { accountReference, cardExpiry } from '../domain/account-card';
 import { useDisplayCurrency } from '@/modules/rates';
-import { ACCOUNTS_KEY, useAccount } from '../application/use-accounts';
+import { ACCOUNTS_KEY, useAccounts } from '../application/use-accounts';
 import { useCreateAccount, useUpdateAccount } from '../application/use-account-mutations';
-import FormFieldRow from './FormFieldRow.vue';
-import FormSwitchRow from './FormSwitchRow.vue';
 
-const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
@@ -52,10 +49,14 @@ const currencies = useCurrencies();
 /* The report currencies first: the ones this person already thinks in. */
 const { current: displayCurrency, options: reportingCurrencies } = useDisplayCurrency();
 const countries = useCountryOptions();
-const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
-const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
-const existing = useAccount(() => editingId.value ?? '');
-const found = computed(() => editingId.value === null || existing.value !== undefined);
+const { accounts } = useAccounts();
+const {
+  id: editingId,
+  record: existing,
+  state,
+  retry,
+  retrying,
+} = useEdited(ACCOUNTS_KEY, (id) => accounts.value.find((a) => a.id === id));
 const { create, isPending: creating } = useCreateAccount();
 const { update, isPending: updating } = useUpdateAccount();
 
@@ -129,12 +130,6 @@ const currencyLocked = computed(
 );
 const isCard = computed(() => form.kind === 'card');
 const busy = computed(() => creating.value || updating.value);
-/**
- * A plain computed rather than an inline `as 'ru' | 'en'` cast in the
- * template: the eslint-plugin-vue template parser misreads the union type's
- * `|` inside a bound attribute as a (deprecated) filter pipe.
- */
-const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 /*
@@ -170,23 +165,33 @@ const colorLabels = computed(() =>
   Object.fromEntries(ACCOUNT_COLORWAYS.map((c) => [c, t(`accounts.colorway.${c}`)])),
 );
 
-/* Every control in a row shares one look: no border of its own, the row's. */
-const CONTROL =
-  'w-full min-w-0 bg-transparent text-sm font-medium text-ink outline-none placeholder:font-normal placeholder:text-muted-foreground';
+function pickCurrency(code: string) {
+  form.currency = code;
+  currencyPicked.value = true;
+}
+const kinds = computed(() =>
+  ACCOUNT_KINDS.map((k) => ({ value: k, label: t(ACCOUNT_KIND_KEYS[k]) })),
+);
+const cardTypes = computed(() =>
+  CARD_TYPES.map((c) => ({ value: c, label: t(`accounts.cardType.${c}`) })),
+);
 
-/*
- * The country is the one answer the browser cannot police for us: a combobox is
- * not an input with `required`, so the form says what is missing itself. It
- * only says it once asked to save — a field cannot be wrong before it is due.
- */
-const countryMissing = ref(false);
-const countryError = computed(() =>
-  countryMissing.value && !form.country ? t('accounts.form.countryRequired') : undefined,
-);
-watch(
-  () => form.country,
-  (country) => country && (countryMissing.value = false),
-);
+const openingInvalid = ref(false);
+const { errors, check } = useFormCheck({
+  name: () => (form.name.trim() === '' ? t('accounts.form.nameRequired') : undefined),
+  bank: () => (form.bank.trim() === '' ? t('accounts.form.bankRequired') : undefined),
+  country: () => (form.country ? undefined : t('accounts.form.countryRequired')),
+  /* Only before the currency list has arrived: there is nothing to send yet. */
+  currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
+  opening: () =>
+    openingInvalid.value ? t('money.checkAmount', { scale: scale.value }) : undefined,
+  cardLast4: () =>
+    isCard.value && form.cardLast4 !== '' && !/^\d{4}$/.test(form.cardLast4)
+      ? t('accounts.form.cardLast4Invalid')
+      : undefined,
+});
+/** Why the server refused the last save. */
+const failure = ref('');
 
 function payload() {
   const base = {
@@ -210,56 +215,10 @@ function payload() {
     : {};
   return { ...base, ...card };
 }
-/*
- * What the browser's own `required` would refuse, asked a step earlier so the
- * bar's button can show it. It is a floor, not the whole contract — the form
- * still submits through `submit`, which is what actually reports a missing
- * country and what the Enter key reaches.
- */
-const openingInvalid = ref(false);
-const complete = computed(
-  () =>
-    form.name.trim() !== '' &&
-    form.bank.trim() !== '' &&
-    Boolean(form.country) &&
-    form.currency !== '' &&
-    !openingInvalid.value,
-);
-
-const submitLabel = computed(() =>
-  editingId.value ? t('accounts.form.save') : t('accounts.form.create'),
-);
-const title = computed(() =>
-  editingId.value ? t('accounts.form.editTitle') : t('accounts.form.createTitle'),
-);
-
-usePageTitle(() => title.value);
-
-/*
- * The same action, in the bar and at the foot of the form. A form you have
- * scrolled to the bottom of should not make you go back up to save it, and one
- * you have only glanced at should not make you scroll down — so both exist and
- * both are the one `submit`.
- */
-usePageAction(() =>
-  found.value
-    ? {
-        label: submitLabel.value,
-        onSelect: () => void submit(),
-        disabled: !complete.value,
-        pending: busy.value,
-        testid: 'account-form-action',
-      }
-    : null,
-);
 
 async function submit() {
-  if (!form.country) {
-    countryMissing.value = true;
-    return;
-  }
-  /* Only before the currency list has arrived: there is nothing to send yet. */
-  if (form.currency === '' || openingInvalid.value) return;
+  failure.value = '';
+  if (!check()) return;
   try {
     if (editingId.value) {
       const full = payload();
@@ -280,41 +239,42 @@ async function submit() {
       await router.replace(`/accounts/${created.id}`);
     }
   } catch (e) {
-    toast(t(errorKeyFor(e, 'accounts.form.saveFailed')));
+    failure.value = t(errorKeyFor(e, 'accounts.form.saveFailed'));
   }
 }
 </script>
 
 <template>
-  <ReadProblem
-    v-if="editingId && hasReadProblem(state)"
+  <EntityForm
+    :title="editingId ? t('accounts.form.editTitle') : t('accounts.form.createTitle')"
+    :submit-label="editingId ? t('accounts.form.save') : t('accounts.form.create')"
+    :busy="busy"
+    :error="failure"
     :state="state"
-    :title="t('readState.account')"
-    :pending="retrying"
+    :retrying="retrying"
+    :problem="t('readState.account')"
+    :missing="t('readState.accountNotFound')"
+    data-testid="account-form"
+    @submit="submit"
     @retry="retry"
-  />
-  <Skeleton v-else-if="editingId && state === 'loading'" class="h-64 w-full rounded-xl" />
-  <p v-else-if="!found" class="mt-10 text-center text-sm text-muted-foreground">
-    {{ t('readState.accountNotFound') }}
-  </p>
-  <form v-else class="flex flex-col gap-6 pb-8" data-testid="account-form" @submit.prevent="submit">
-    <!--
-      The bar says this on a phone, so the screen does not say it twice. A wide
-      window's bar carries the tab links instead, and the heading comes back —
-      it stays in the document either way, for whoever is listening rather than
-      looking.
-    -->
-    <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
-      {{ title }}
-    </h1>
-
-    <div class="flex flex-col gap-2">
-      <FormFieldRow :label="t('accounts.form.name')">
-        <input v-model="form.name" required data-testid="form-name" :class="CONTROL" />
-      </FormFieldRow>
-      <FormFieldRow :label="t('accounts.form.bank')">
-        <input v-model="form.bank" required data-testid="form-bank" :class="CONTROL" />
-      </FormFieldRow>
+  >
+    <FormSection>
+      <InputRow
+        v-model="form.name"
+        :label="t('accounts.form.name')"
+        required
+        maxlength="80"
+        :error="errors.name"
+        data-testid="form-name"
+      />
+      <InputRow
+        v-model="form.bank"
+        :label="t('accounts.form.bank')"
+        required
+        maxlength="80"
+        :error="errors.bank"
+        data-testid="form-bank"
+      />
       <CountrySelect
         v-model="form.country"
         :options="countries"
@@ -323,71 +283,96 @@ async function submit() {
         :search-placeholder="t('accounts.form.countrySearch')"
         :empty-label="t('accounts.form.countryEmpty')"
         :clear-label="t('accounts.form.countryClear')"
-        :error="countryError"
+        :error="errors.country"
         data-testid="form-country"
       />
+      <SelectRow
+        v-model="form.kind"
+        :label="t('accounts.form.kind')"
+        :options="kinds"
+        data-testid="form-kind"
+      />
+      <SelectRow
+        v-if="isCard"
+        v-model="form.cardType"
+        :label="t('accounts.form.cardType')"
+        :options="cardTypes"
+        data-testid="form-card-type"
+      />
+
+      <FieldPair v-if="!editingId">
+        <MoneyRow
+          v-model="form.openingBalance"
+          :label="t('accounts.form.openingBalance')"
+          :optional="t('form.optional')"
+          :currency="form.currency"
+          :scale="scale"
+          :locale="amountLocale"
+          :allow-negative="isCard && form.cardType === 'credit'"
+          :invalid-text="t('money.checkAmount', { scale })"
+          :error="errors.opening"
+          data-testid="form-opening"
+          @invalid-change="openingInvalid = $event"
+        />
+        <AppCurrencySelect
+          variant="pair"
+          :model-value="form.currency"
+          :label="t('accounts.form.currency')"
+          :frequent="reportingCurrencies"
+          :error="errors.currency"
+          data-testid="form-currency"
+          @update:model-value="pickCurrency"
+        />
+      </FieldPair>
       <AppCurrencySelect
+        v-else
         :model-value="form.currency"
         :label="t('accounts.form.currency')"
         :hint="currencyLocked ? t('accounts.form.currencyLocked') : undefined"
         :frequent="reportingCurrencies"
         :disabled="currencyLocked"
+        :error="errors.currency"
         data-testid="form-currency"
-        @update:model-value="
-          form.currency = $event;
-          currencyPicked = true;
-        "
+        @update:model-value="pickCurrency"
       />
-      <FormFieldRow :label="t('accounts.form.kind')">
-        <select v-model="form.kind" data-testid="form-kind" :class="CONTROL">
-          <option v-for="k in ACCOUNT_KINDS" :key="k" :value="k">
-            {{ t(ACCOUNT_KIND_KEYS[k]) }}
-          </option>
-        </select>
-      </FormFieldRow>
 
-      <!--
-        Whether the account shows on Home is not here: it is the star on the
-        account's own screen. A switch buried in an editor would be a second
-        way to say the same thing, and the slower of the two.
-      -->
-      <FormSwitchRow
+      <SwitchRow
         v-model="form.isSpending"
         :label="t('accounts.form.spending')"
-        testid="form-spending"
+        :hint="t('accounts.form.spendingHint')"
+        data-testid="form-spending"
       />
-    </div>
+    </FormSection>
 
-    <fieldset v-if="isCard" class="flex flex-col gap-2">
-      <legend class="mb-2 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
-        {{ t('accounts.form.cardSection') }}
-      </legend>
-      <FormFieldRow :label="t('accounts.form.cardType')">
-        <select v-model="form.cardType" data-testid="form-card-type" :class="CONTROL">
-          <option v-for="ct in CARD_TYPES" :key="ct" :value="ct">
-            {{ t(`accounts.cardType.${ct}`) }}
-          </option>
-        </select>
-      </FormFieldRow>
-      <FormFieldRow :label="t('accounts.form.cardNetwork')">
-        <input v-model="form.cardNetwork" :class="CONTROL" />
-      </FormFieldRow>
-      <FormFieldRow :label="t('accounts.form.cardTier')">
-        <input v-model="form.cardTier" :class="CONTROL" />
-      </FormFieldRow>
-      <FormFieldRow :label="t('accounts.form.cardLast4')">
-        <input
-          v-model="form.cardLast4"
-          inputmode="numeric"
-          maxlength="4"
-          pattern="\d{4}"
-          :class="CONTROL"
-        />
-      </FormFieldRow>
-      <FormFieldRow :label="t('accounts.form.cardExpires')">
-        <input v-model="form.cardExpires" type="date" :class="CONTROL" />
-      </FormFieldRow>
-    </fieldset>
+    <FormSection v-if="isCard" :title="t('accounts.form.cardSection')">
+      <InputRow
+        v-model="form.cardNetwork"
+        :label="t('accounts.form.cardNetwork')"
+        :optional="t('form.optional')"
+        maxlength="40"
+      />
+      <InputRow
+        v-model="form.cardTier"
+        :label="t('accounts.form.cardTier')"
+        :optional="t('form.optional')"
+        maxlength="40"
+      />
+      <InputRow
+        v-model="form.cardLast4"
+        :label="t('accounts.form.cardLast4')"
+        :optional="t('form.optional')"
+        inputmode="numeric"
+        maxlength="4"
+        :error="errors.cardLast4"
+        data-testid="form-card-last4"
+      />
+      <InputRow
+        v-model="form.cardExpires"
+        :label="t('accounts.form.cardExpires')"
+        :optional="t('form.optional')"
+        type="date"
+      />
+    </FormSection>
 
     <!--
       The colour, picked on the card itself rather than from a row of swatches:
@@ -397,10 +382,7 @@ async function submit() {
       It sits after the card block so that a payment card is already wearing its
       scheme and its digits by the time you paint it.
     -->
-    <fieldset class="flex flex-col gap-2">
-      <legend class="text-muted-foreground mb-2 font-mono text-xs tracking-[0.08em] uppercase">
-        {{ t('accounts.form.colorSection') }}
-      </legend>
+    <FormSection :title="t('accounts.form.colorSection')">
       <AccountColorPicker
         v-model="form.colorway"
         :account="preview"
@@ -411,43 +393,17 @@ async function submit() {
         :hint="t('accounts.form.colorHint')"
         data-testid="form-colorway"
       />
-    </fieldset>
+    </FormSection>
 
-    <div class="flex flex-col gap-2">
-      <FormFieldRow :label="t('accounts.form.note')" class="items-start">
-        <textarea v-model="form.note" rows="2" :class="[CONTROL, 'resize-none']" />
-      </FormFieldRow>
-
-      <FormFieldRow
-        v-if="!editingId"
-        :label="
-          form.currency
-            ? `${t('accounts.form.openingBalance')} · ${form.currency}`
-            : t('accounts.form.openingBalance')
-        "
-      >
-        <MoneyInput
-          v-model="form.openingBalance"
-          :currency="form.currency"
-          :scale="scale"
-          :locale="uiLocale"
-          :allow-negative="isCard && form.cardType === 'credit'"
-          data-testid="form-opening"
-          class="h-auto rounded-none border-0 bg-transparent px-0 py-0 text-sm font-medium shadow-none focus-visible:ring-0"
-          @invalid-change="openingInvalid = $event"
-        />
-      </FormFieldRow>
-    </div>
-
-    <!-- The reference's finishing button: full width, 48px, its own weight. -->
-    <Button
-      type="submit"
-      size="lg"
-      class="h-12 w-full rounded-xl text-base"
-      :disabled="busy || openingInvalid"
-      data-testid="form-submit"
-    >
-      {{ submitLabel }}
-    </Button>
-  </form>
+    <!-- A note is free text and may hold a sum. -->
+    <InputRow
+      v-if="!amountsHidden()"
+      v-model="form.note"
+      :label="t('accounts.form.note')"
+      :optional="t('form.optional')"
+      multiline
+      maxlength="4000"
+      data-testid="form-note"
+    />
+  </EntityForm>
 </template>

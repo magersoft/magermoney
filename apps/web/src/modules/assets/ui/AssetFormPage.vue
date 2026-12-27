@@ -9,15 +9,12 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import ReadProblem from '@/shared/layout/ReadProblem.vue';
-import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import {
-  Button,
-  Input,
-  MoneyInput,
-  Skeleton,
-  Switch,
+  FieldPair,
+  InputRow,
+  MoneyRow,
+  SwitchRow,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -26,26 +23,26 @@ import { useDisplayCurrency } from '@/modules/rates';
 import type { MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import MarkField from '@/shared/marks/MarkField.vue';
-import { usePageTitle } from '@/shared/layout/page-bar';
+import { EntityForm, FormSection, useEdited, useFormCheck } from '@/shared/forms';
 import { useCreateAsset, useUpdateAsset } from '../application/use-asset-mutations';
 import { ASSETS_KEY, useAssets } from '../application/use-assets';
 
-const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
-const uiLocale = computed(() => locale.value as AmountLocale);
+const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { current } = useDisplayCurrency();
 const { dtos } = useAssets();
 const { create, isPending: creating } = useCreateAsset();
 const { update, isPending: updating } = useUpdateAsset();
 
-const { state, retry, retrying } = useReadRegion({ keys: () => [ASSETS_KEY] });
-const editingId = computed(() => (route.params.id ? String(route.params.id) : null));
-const existing = computed(() => dtos.value.find((a) => a.id === editingId.value));
-const missing = computed(
-  () => editingId.value !== null && state.value === 'ready' && !existing.value,
-);
+const {
+  id: editingId,
+  record: existing,
+  state,
+  retry,
+  retrying,
+} = useEdited(ASSETS_KEY, (id) => dtos.value.find((a) => a.id === id));
 
 const form = reactive({
   name: '',
@@ -59,7 +56,6 @@ const form = reactive({
 const currencies = useCurrencies();
 const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
 const draftInvalid = ref(false);
-const submitted = ref(false);
 
 watch(
   existing,
@@ -77,13 +73,16 @@ watch(
 );
 
 const isPending = computed(() => creating.value || updating.value);
-const nameInvalid = computed(() => submitted.value && form.name.trim() === '');
+const { errors, check } = useFormCheck({
+  name: () => (form.name.trim() === '' ? t('assets.form.nameRequired') : undefined),
+  price: () => (draftInvalid.value ? t('money.checkAmount', { scale: scale.value }) : undefined),
+});
 
-usePageTitle(() => (editingId.value ? t('assets.form.editTitle') : t('assets.form.newTitle')));
-
+/** Why the server refused the last save. */
+const failure = ref('');
 async function submit() {
-  submitted.value = true;
-  if (nameInvalid.value || draftInvalid.value || isPending.value) return;
+  failure.value = '';
+  if (!check()) return;
   const purchasePrice = form.purchasePrice || null;
   const input = {
     name: form.name.trim(),
@@ -103,109 +102,78 @@ async function submit() {
     toast.success(editingId.value ? t('assets.form.saved') : t('assets.form.created'));
     await router.replace({ name: 'asset', params: { id: saved.id } });
   } catch (e) {
-    toast.error(t(errorKeyFor(e, 'assets.error.title')));
+    failure.value = t(errorKeyFor(e, 'assets.form.saveFailed'));
   }
 }
 </script>
 
 <template>
-  <section class="flex flex-col gap-5 pb-8">
-    <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
-      {{ editingId ? t('assets.form.editTitle') : t('assets.form.newTitle') }}
-    </h1>
-
-    <Skeleton v-if="editingId && state === 'loading'" class="h-64 w-full rounded-xl" />
-
-    <ReadProblem
-      v-else-if="editingId && hasReadProblem(state)"
-      :state="state"
-      :title="t('assets.error.title')"
-      :pending="retrying"
-      @retry="retry"
-    />
-    <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="asset-form-missing">
-      {{ t('assets.form.missing') }}
-    </p>
-
-    <form v-else class="flex flex-col gap-4" data-testid="asset-form" @submit.prevent="submit">
-      <!-- The disc beside the name it is drawn from; see GoalFormPage for why it is not inside the label. -->
+  <EntityForm
+    :title="editingId ? t('assets.form.editTitle') : t('assets.form.newTitle')"
+    :submit-label="editingId ? t('assets.form.save') : t('assets.form.create')"
+    :busy="isPending"
+    :error="failure"
+    :state="state"
+    :retrying="retrying"
+    :problem="t('assets.error.title')"
+    :missing="t('assets.form.missing')"
+    data-testid="asset-form"
+    @submit="submit"
+    @retry="retry"
+  >
+    <FormSection>
+      <!-- The disc beside the name it is drawn from: its initial is the name's first letter. -->
       <div class="flex items-start gap-3">
-        <div class="pt-6.5">
-          <MarkField v-model:emoji="form.icon" v-model:color="form.color" :name="form.name" />
-        </div>
-        <label class="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span class="text-sm font-medium">{{ t('assets.form.name') }}</span>
-          <Input
-            v-model="form.name"
-            data-testid="asset-name"
-            :aria-invalid="nameInvalid"
-            :placeholder="t('assets.form.namePlaceholder')"
-            class="min-h-11"
-          />
-          <span v-if="nameInvalid" class="text-destructive text-xs">
-            {{ t('assets.form.nameRequired') }}
-          </span>
-        </label>
-      </div>
-
-      <label class="flex flex-col gap-1.5">
-        <span class="text-sm font-medium">{{ t('assets.form.currency') }}</span>
-        <AppCurrencySelect v-model="form.currency" data-testid="asset-currency" />
-      </label>
-
-      <div class="flex min-h-11 items-center justify-between gap-3">
-        <span class="flex flex-col">
-          <span class="text-sm font-medium">{{ t('assets.form.counts') }}</span>
-          <span class="text-muted-foreground text-xs">{{ t('assets.form.countsHint') }}</span>
-        </span>
-        <Switch v-model="form.countsInTotal" data-testid="asset-counts" />
-      </div>
-
-      <label class="flex flex-col gap-1.5">
-        <span class="text-sm font-medium">{{ t('assets.form.acquired') }}</span>
-        <Input
-          v-model="form.acquiredOn"
-          type="date"
-          data-testid="asset-acquired"
-          class="min-h-11"
+        <MarkField
+          v-model:emoji="form.icon"
+          v-model:color="form.color"
+          :name="form.name"
+          class="mt-1.5"
         />
-      </label>
-
-      <label class="flex flex-col gap-1.5">
-        <span class="text-sm font-medium">{{ t('assets.form.price') }}</span>
-        <MoneyInput
+        <InputRow
+          v-model="form.name"
+          :label="t('assets.form.name')"
+          required
+          maxlength="60"
+          :placeholder="t('assets.form.namePlaceholder')"
+          :error="errors.name"
+          class="min-w-0 flex-1"
+          data-testid="asset-name"
+        />
+      </div>
+      <FieldPair>
+        <MoneyRow
           v-model="form.purchasePrice"
-          :scale="scale"
+          :label="t('assets.form.price')"
+          :optional="t('form.optional')"
           :currency="form.currency"
-          :locale="uiLocale"
+          :scale="scale"
+          :locale="amountLocale"
+          :invalid-text="t('money.checkAmount', { scale })"
+          :error="errors.price"
           data-testid="asset-price"
-          class="min-h-11"
           @invalid-change="draftInvalid = $event"
         />
-        <span v-if="draftInvalid" class="text-destructive text-xs">{{
-          t('money.checkAmount', { scale })
-        }}</span>
-        <span v-else class="text-muted-foreground text-xs">{{ t('assets.form.priceHint') }}</span>
-      </label>
-
-      <div class="flex gap-3 pt-2">
-        <Button
-          type="submit"
-          class="min-h-11 rounded-xl px-5"
-          :disabled="isPending"
-          data-testid="asset-save"
-        >
-          {{ isPending ? t('assets.form.saving') : t('assets.form.save') }}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          class="min-h-11 rounded-xl px-4"
-          @click="router.back()"
-        >
-          {{ t('action.back') }}
-        </Button>
-      </div>
-    </form>
-  </section>
+        <AppCurrencySelect
+          v-model="form.currency"
+          variant="pair"
+          :label="t('assets.form.currency')"
+          data-testid="asset-currency"
+        />
+      </FieldPair>
+      <InputRow
+        v-model="form.acquiredOn"
+        :label="t('assets.form.acquired')"
+        :optional="t('form.optional')"
+        type="date"
+        data-testid="asset-acquired"
+      />
+      <SwitchRow
+        v-model="form.countsInTotal"
+        :label="t('assets.form.counts')"
+        :hint="t('assets.form.countsHint')"
+        data-testid="asset-counts"
+      />
+    </FormSection>
+  </EntityForm>
 </template>

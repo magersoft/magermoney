@@ -19,7 +19,7 @@ import { Money, deriveTransfer } from '@magermoney/domain';
 import {
   Button,
   InputRow,
-  MoneyInput,
+  MoneyRow,
   QuickActionSheet,
   SelectRow,
   useToast,
@@ -346,38 +346,30 @@ async function del() {
         data-testid="transfer-to"
       />
 
-      <label
+      <MoneyRow
         v-if="cross"
-        class="bg-surface-sunken flex min-h-14 flex-col justify-center gap-0.5 rounded-lg px-3 py-2"
-      >
-        <span class="text-muted-foreground text-xs"
-          >{{ t('transfers.received') }} · {{ toAcc?.currency }}</span
-        >
-        <MoneyInput
-          v-model="received"
-          data-testid="transfer-received"
-          :scale="scaleOf(toAcc?.currency)"
-          :currency="toAcc?.currency ?? ''"
-          :locale="uiLocale"
-          class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
-          @invalid-change="secondaryInvalid = $event"
-        />
-      </label>
-      <label
+        v-model="received"
+        :label="`${t('transfers.received')} · ${toAcc?.currency}`"
+        required
+        :currency="toAcc?.currency"
+        :scale="scaleOf(toAcc?.currency)"
+        :locale="uiLocale"
+        :invalid-text="t('money.checkAmount', { scale: scaleOf(toAcc?.currency) })"
+        data-testid="transfer-received"
+        @invalid-change="secondaryInvalid = $event"
+      />
+      <MoneyRow
         v-else
-        class="bg-surface-sunken flex min-h-14 flex-col justify-center gap-0.5 rounded-lg px-3 py-2"
-      >
-        <span class="text-muted-foreground text-xs">{{ t('transfers.fee') }}</span>
-        <MoneyInput
-          v-model="fee"
-          data-testid="transfer-fee"
-          :scale="scaleOf(fromAcc?.currency)"
-          :currency="fromAcc?.currency ?? ''"
-          :locale="uiLocale"
-          class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
-          @invalid-change="secondaryInvalid = $event"
-        />
-      </label>
+        v-model="fee"
+        :label="t('transfers.fee')"
+        :optional="t('form.optional')"
+        :currency="fromAcc?.currency"
+        :scale="scaleOf(fromAcc?.currency)"
+        :locale="uiLocale"
+        :invalid-text="t('money.checkAmount', { scale: scaleOf(fromAcc?.currency) })"
+        data-testid="transfer-fee"
+        @invalid-change="secondaryInvalid = $event"
+      />
 
       <p v-if="hint" data-testid="transfer-hint" class="text-muted-foreground px-3 text-xs">
         {{ t('transfers.hint', { amount: hint }) }}

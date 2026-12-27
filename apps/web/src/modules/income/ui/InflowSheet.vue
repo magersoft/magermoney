@@ -19,7 +19,7 @@ import {
   Button,
   fade,
   InputRow,
-  MoneyInput,
+  MoneyRow,
   QuickActionSheet,
   SelectRow,
   useToast,
@@ -396,22 +396,17 @@ async function del() {
       />
 
       <Motion v-if="cross" class="flex flex-col gap-1" v-bind="fade">
-        <label
-          class="bg-surface-sunken flex min-h-14 flex-col justify-center gap-0.5 rounded-lg px-3 py-2"
-        >
-          <span class="text-muted-foreground text-xs"
-            >{{ t('inflows.credited') }} · {{ account?.currency }}</span
-          >
-          <MoneyInput
-            v-model="credited"
-            data-testid="inflow-credited"
-            :scale="scaleOf(account?.currency)"
-            :currency="account?.currency"
-            :locale="uiLocale"
-            class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
-            @invalid-change="creditInvalid = $event"
-          />
-        </label>
+        <MoneyRow
+          v-model="credited"
+          :label="`${t('inflows.credited')} · ${account?.currency}`"
+          required
+          :currency="account?.currency"
+          :scale="scaleOf(account?.currency)"
+          :locale="uiLocale"
+          :invalid-text="t('money.checkAmount', { scale: scaleOf(account?.currency) })"
+          data-testid="inflow-credited"
+          @invalid-change="creditInvalid = $event"
+        />
         <span v-if="hint" data-testid="inflow-hint" class="text-muted-foreground px-3 text-xs">
           {{ t('inflows.hint', { amount: hint }) }}
         </span>
@@ -436,22 +431,17 @@ async function del() {
       </Button>
       <!-- `v-show`, not `v-if`: the button's `aria-controls` has to point at an element that exists. -->
       <div v-show="more" id="inflow-more-fields" class="flex flex-col gap-2">
-        <label
-          class="bg-surface-sunken flex min-h-14 flex-col justify-center gap-0.5 rounded-lg px-3 py-2"
-        >
-          <span class="text-muted-foreground text-xs">{{ t('inflows.usdRate') }}</span>
-          <MoneyInput
-            v-model="usdRate"
-            data-testid="inflow-usd-rate"
-            :scale="10"
-            :locale="uiLocale"
-            class="h-auto border-0 bg-transparent p-0 text-sm font-medium focus-visible:ring-0"
-            @invalid-change="rateInvalid = $event"
-          />
-        </label>
-        <p class="text-muted-foreground px-3 text-xs">
-          {{ t('inflows.usdRateHint', { code: currencyCode }) }}
-        </p>
+        <MoneyRow
+          v-model="usdRate"
+          :label="t('inflows.usdRate')"
+          :optional="t('form.optional')"
+          :hint="t('inflows.usdRateHint', { code: currencyCode })"
+          :scale="10"
+          :locale="uiLocale"
+          :invalid-text="t('money.checkAmount', { scale: 10 })"
+          data-testid="inflow-usd-rate"
+          @invalid-change="rateInvalid = $event"
+        />
         <InputRow v-model="note" :label="t('inflows.note')" maxlength="1000" />
       </div>
     </div>

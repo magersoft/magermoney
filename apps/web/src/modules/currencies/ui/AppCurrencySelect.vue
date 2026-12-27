@@ -17,15 +17,15 @@ import { useCurrencyOptions } from '../application/use-currency-options';
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'row' | 'compact';
+    variant?: 'row' | 'pair' | 'compact';
     /** Overrides the label when the screen calls this something else. */
     label?: string;
     /** Codes to offer first: usually the currencies already on screen. */
     frequent?: readonly string[];
     /** Narrows the list — the rates screen has no use for the dollar it quotes against. */
     filter?: (currency: CurrencyDto) => boolean;
-    error?: string;
-    hint?: string;
+    error?: string | undefined;
+    hint?: string | undefined;
     disabled?: boolean;
   }>(),
   {

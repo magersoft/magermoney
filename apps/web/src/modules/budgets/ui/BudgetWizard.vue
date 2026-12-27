@@ -20,15 +20,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMoney } from '@/shared/money/format';
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
-import {
-  Button,
-  CategoryChip,
-  Input,
-  InputRow,
-  MoneyInput,
-  ProgressRule,
-  useToast,
-} from '@magermoney/ui';
+import { Button, CategoryChip, InputRow, MoneyRow, ProgressRule, useToast } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
@@ -170,6 +162,7 @@ async function forward() {
         <InputRow
           v-model="draft.activeTo"
           :label="t('budgets.form.activeTo')"
+          :optional="t('form.optional')"
           type="date"
           :min="draft.activeFrom"
           data-testid="budget-active-to"
@@ -206,20 +199,19 @@ async function forward() {
         </ul>
 
         <div class="flex items-end gap-2">
-          <label class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="text-muted-foreground text-xs">{{ t('budgets.wizard.own') }}</span>
-            <Input
-              v-model="custom"
-              maxlength="60"
-              :placeholder="t('budgets.wizard.ownHint')"
-              data-testid="budget-custom"
-              @keydown.enter.prevent="addCustom"
-            />
-          </label>
+          <InputRow
+            v-model="custom"
+            :label="t('budgets.wizard.own')"
+            maxlength="60"
+            :placeholder="t('budgets.wizard.ownHint')"
+            class="min-w-0 flex-1"
+            data-testid="budget-custom"
+            @keydown.enter.prevent="addCustom"
+          />
           <Button
             type="button"
             variant="outline"
-            class="min-h-11"
+            class="min-h-14"
             :disabled="custom.trim() === ''"
             data-testid="budget-custom-add"
             @click="addCustom"
@@ -230,24 +222,21 @@ async function forward() {
       </template>
 
       <template v-else-if="step === 'limits'">
-        <label
+        <!-- One currency for all of them, chosen two steps back: the label says it. -->
+        <MoneyRow
           v-for="c in draft.picked"
           :key="c.id"
-          class="bg-surface-sunken flex min-h-14 items-center gap-3 rounded-lg px-3 py-2"
-        >
-          <span aria-hidden="true" class="text-base">{{ c.emoji ?? '•' }}</span>
-          <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ c.name }}</span>
-          <MoneyInput
-            :model-value="draft.limits[c.id] ?? ''"
-            :scale="scale"
-            :locale="uiLocale"
-            class="h-auto w-28 border-0 bg-transparent p-0 text-right text-sm font-medium focus-visible:ring-0"
-            :data-testid="`budget-limit-${c.id}`"
-            @invalid-change="invalidLimits[c.id] = $event"
-            @update:model-value="draft.limits[c.id] = $event"
-          />
-          <span class="text-muted-foreground font-mono text-xs">{{ draft.currency }}</span>
-        </label>
+          :model-value="draft.limits[c.id] ?? ''"
+          :label="`${c.name} · ${draft.currency}`"
+          required
+          :currency="draft.currency"
+          :scale="scale"
+          :locale="uiLocale"
+          :invalid-text="t('money.checkAmount', { scale })"
+          :data-testid="`budget-limit-${c.id}`"
+          @invalid-change="invalidLimits[c.id] = $event"
+          @update:model-value="draft.limits[c.id] = $event"
+        />
       </template>
 
       <template v-else>

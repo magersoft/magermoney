@@ -79,14 +79,14 @@ describe('choosing the mark in the goal form', () => {
     const { wrapper } = await mountAt(GoalFormPage, '/goals/new', fetch);
     await settle();
 
-    await wrapper.get('[data-testid="goal-name"]').setValue('Машина');
+    await wrapper.get('[data-testid="goal-name"] input').setValue('Машина');
     expect(wrapper.get('[data-testid="mark-open"] [data-slot="mark-disc"]').text()).toBe('М');
     await pick(wrapper, '🚗', 'teal');
     const disc = wrapper.get('[data-testid="mark-open"] [data-slot="mark-disc"]');
     expect(disc.text()).toBe('🚗');
     expect(disc.attributes('data-color')).toBe('teal');
 
-    await wrapper.get('[data-testid="goal-target"]').setValue('10000');
+    await wrapper.get('[data-testid="goal-target"] input').setValue('10000');
     await wrapper.get('[data-testid="goal-form"]').trigger('submit');
     await settle();
 
@@ -131,7 +131,7 @@ describe('choosing the mark in the asset form', () => {
     const { wrapper } = await mountAt(AssetFormPage, '/assets/new', fetch);
     await settle();
 
-    await wrapper.get('[data-testid="asset-name"]').setValue('Часы');
+    await wrapper.get('[data-testid="asset-name"] input').setValue('Часы');
     await pick(wrapper, '⌚', 'amber');
     await wrapper.get('[data-testid="asset-form"]').trigger('submit');
     await settle();
