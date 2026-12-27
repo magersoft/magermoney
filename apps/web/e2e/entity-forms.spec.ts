@@ -184,9 +184,10 @@ test('every form fits a small phone with text twice as large', async ({ page, pe
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       path,
     ).toBeLessThanOrEqual(0);
-    // Nothing a person has to read is cut off inside its own field.
+    // Nothing a person has to read is cut off or runs into its neighbour: no field, no label,
+    // and no day of the month is wider than its own box.
     const cut = await page
-      .locator('main [data-field-shell]')
+      .locator('main [data-field-shell], main form label, main form button[data-testid^="day-"]')
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
     expect(cut, path).toBe(0);
     const last = page.getByTestId(path === '/plan/budgets/new' ? 'budget-next' : 'form-submit');

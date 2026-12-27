@@ -13,13 +13,14 @@ import { cn } from '../../lib/utils';
  * - An error turns the edge `destructive`. The words are the field's own job.
  * - A locked field sinks instead of fading: its hint says why it is locked, and
  *   half-transparent words are the one thing that cannot be read.
+ * - The side padding is in `px`: at 200 % text it is the words that need the room.
  */
 export const fieldShell = (
   state: { error?: string | undefined; disabled?: boolean | undefined; focus?: 'within' | 'self' },
   extra?: HTMLAttributes['class'],
 ) =>
   cn(
-    'border-input bg-surface text-ink flex min-h-14 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left outline-offset-[-1px]',
+    'border-input bg-surface text-ink flex min-h-14 w-full items-center gap-3 rounded-lg border px-[12px] py-2 text-left outline-offset-[-1px]',
     state.focus === 'self'
       ? 'focus-visible:outline-ring focus-visible:outline-2'
       : 'focus-within:outline-ring focus-within:outline-2',

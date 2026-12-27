@@ -98,6 +98,8 @@ const typed = (e: Event) =>
           cn(
             FIELD_CONTROL,
             'min-h-[1.375rem] [&::-webkit-date-and-time-value]:text-left',
+            /* Chrome's calendar keeps its size, or with large text it covers the year. */
+            '[&::-webkit-calendar-picker-indicator]:ms-0 [&::-webkit-calendar-picker-indicator]:size-[20px] [&::-webkit-calendar-picker-indicator]:p-0',
             props.type.startsWith('date') &&
               props.modelValue === '' &&
               'text-muted-foreground font-normal',

@@ -123,7 +123,7 @@ async function submit() {
   >
     <FormSection>
       <!-- The disc beside the name it is drawn from: its initial is the name's first letter. -->
-      <div class="flex items-start gap-3">
+      <div class="flex flex-wrap items-start gap-3">
         <MarkField
           v-model:emoji="form.icon"
           v-model:color="form.color"
@@ -137,7 +137,7 @@ async function submit() {
           maxlength="60"
           :placeholder="t('assets.form.namePlaceholder')"
           :error="errors.name"
-          class="min-w-0 flex-1"
+          class="min-w-0 flex-[1_1_10rem]"
           data-testid="asset-name"
         />
       </div>

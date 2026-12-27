@@ -39,11 +39,15 @@ const toggle = () => {
     data-slot="switch-row"
     data-field-shell
     :data-invalid="props.error ? 'true' : undefined"
-    :class="fieldShell(props, props.class)"
+    :class="fieldShell(props, ['flex-wrap', props.class])"
     @click.self="toggle"
   >
-    <label :for="switchId" class="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-stretch">
-      <span :id="labelId" class="text-base font-medium">{{ props.label }}</span>
+    <!-- Never narrower than its longest word: with large text the switch goes under it. -->
+    <label
+      :for="switchId"
+      class="flex max-w-full min-w-min flex-[1_1_0%] flex-col justify-center gap-0.5 self-stretch"
+    >
+      <span :id="labelId" class="text-base font-medium break-words">{{ props.label }}</span>
       <FieldNote :id="noteId" :error="props.error" :hint="props.hint" />
     </label>
     <Switch
@@ -53,7 +57,7 @@ const toggle = () => {
       :aria-labelledby="labelId"
       :aria-invalid="props.error ? 'true' : undefined"
       :aria-describedby="props.error || props.hint ? noteId : undefined"
-      class="focus-visible:ring-0"
+      class="after:hidden focus-visible:ring-0"
     />
   </div>
 </template>
