@@ -101,11 +101,12 @@ async function validate(
   check(!!(flags & 64) === (type === 'webauthn.create'));
 }
 
-export async function register(): Promise<Passkey> {
+export async function register(signal: AbortSignal): Promise<Passkey> {
   const challenge = random();
   const handle = random();
   const credential = await request(() =>
     navigator.credentials.create({
+      signal,
       publicKey: {
         challenge,
         rp: { id: location.hostname, name: 'Magermoney' },
@@ -134,7 +135,9 @@ export async function register(): Promise<Passkey> {
   );
   const key = response.getPublicKey();
   check(response.getPublicKeyAlgorithm() === -7 && key?.byteLength === 91);
+  const transports = response.getTransports?.();
   return {
+    ...(transports?.length ? { transports } : {}),
     id: credential.id,
     handle: encode(handle.buffer),
     publicKey: encode(key),
@@ -165,16 +168,23 @@ function signatureBytes(signature: ArrayBuffer) {
   return raw;
 }
 
-export async function assertPasskey(key: Passkey) {
+export async function assertPasskey(key: Passkey, signal: AbortSignal) {
   check(key.rpId === location.hostname && key.algorithm === -7);
   const challenge = random();
   const credential = await request(() =>
     navigator.credentials.get({
+      signal,
       publicKey: {
         challenge,
         rpId: key.rpId,
         userVerification: 'required',
-        allowCredentials: [{ type: 'public-key', id: decode(key.id) }],
+        allowCredentials: [
+          {
+            type: 'public-key',
+            id: decode(key.id),
+            transports: key.transports as AuthenticatorTransport[] | undefined,
+          },
+        ],
       },
     }),
   );

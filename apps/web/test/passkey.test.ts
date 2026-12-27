@@ -47,7 +47,12 @@ function authenticator() {
   const header = (flags: number) =>
     Buffer.concat([hash(input.rp), Buffer.from([flags | input.flags, 0, 0, 0, 0])]);
   const create = vi.fn(
-    async ({ publicKey: options }: { publicKey: PublicKeyCredentialCreationOptions }) => {
+    async ({
+      publicKey: options,
+    }: {
+      publicKey: PublicKeyCredentialCreationOptions;
+      signal?: AbortSignal;
+    }) => {
       const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
       const rawId = bytes(randomBytes(32));
       const id = encode(rawId);
@@ -76,7 +81,12 @@ function authenticator() {
     },
   );
   const get = vi.fn(
-    async ({ publicKey: options }: { publicKey: PublicKeyCredentialRequestOptions }) => {
+    async ({
+      publicKey: options,
+    }: {
+      publicKey: PublicKeyCredentialRequestOptions;
+      signal?: AbortSignal;
+    }) => {
       const rawId = options.allowCredentials![0]!.id;
       const id = encode(rawId);
       const key = keys.get(id)!;
@@ -621,6 +631,55 @@ it.each(['PIN', 'passkey'] as const)(
     get.mockRejectedValueOnce(new DOMException('private', 'NotAllowedError'));
     if (method === 'PIN') expect(await pin.unlock(other)).toEqual(err('wrong'));
     else expect(await passkeys.unlock()).toEqual(err('cancelled'));
+    expect(privacy.covered.value).toBe(true);
+  },
+);
+
+it('retains the transports reported by the provider for the trial and future tabs', async () => {
+  const { create, get, tab, enroll } = await setup();
+  const original = create.getMockImplementation()!;
+  create.mockImplementationOnce(async (options) => {
+    const created = await original(options);
+    return {
+      ...created,
+      response: { ...created.response, getTransports: () => ['internal', 'hybrid'] },
+    };
+  });
+  await enroll();
+  success(await (await tab()).passkeys.unlock());
+  expect(
+    get.mock.calls.map(([options]) => options.publicKey.allowCredentials?.[0]?.transports),
+  ).toEqual([
+    ['internal', 'hybrid'],
+    ['internal', 'hybrid'],
+  ]);
+});
+
+it.each(['create', 'trial', 'unlock', 'change PIN'] as const)(
+  'cancel aborts a pending %s request',
+  async (operation) => {
+    const { privacy, passkeys, prepare, trial, enroll, create, get } = await setup();
+    const pending = (options: { signal?: AbortSignal }) =>
+      new Promise<never>((_, reject) => {
+        if (!options.signal) return reject(new Error('no signal'));
+        options.signal.addEventListener('abort', () =>
+          reject(new DOMException('closed', 'AbortError')),
+        );
+      });
+    if (operation === 'unlock' || operation === 'change PIN') await enroll();
+    const start =
+      operation === 'create'
+        ? await prepare()
+        : operation === 'trial'
+          ? await trial()
+          : operation === 'unlock'
+            ? passkeys.unlock
+            : () => passkeys.changePin(other, other);
+    if (operation === 'create') create.mockImplementationOnce(pending);
+    else get.mockImplementationOnce(pending);
+    const result = start();
+    privacy.cancel();
+    expect(await result).toEqual(err('cancelled'));
     expect(privacy.covered.value).toBe(true);
   },
 );

@@ -44,13 +44,15 @@ export function createPrivacy(
   const masked = computed(() => covered.value || (hidden.value !== false && !temporary.value));
   let check = 0;
   let maskAction = 0;
-  let verification = 0;
+  let verification = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastInput = now();
   let hiddenSince = now();
 
   function cancel() {
-    verification++;
+    const previous = verification;
+    verification = new AbortController();
+    previous.abort();
   }
 
   function revoke() {
@@ -255,13 +257,15 @@ export function createPrivacy(
       recheck,
       record,
       update,
-      passkey: passkey && { ...passkey },
+      signal: attempt.signal,
+      passkey: passkey && structuredClone(passkey),
     };
   }
 
   async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
     if (!session || !row.value?.binding || away.value) return false;
-    const attempt = ++verification;
+    cancel();
+    const attempt = verification;
     if (!(await verify(session.owner, row.value.revision)) || attempt !== verification)
       return false;
     // Even a frozen peer may have changed the binding while the prompt was open.

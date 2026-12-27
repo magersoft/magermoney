@@ -13,6 +13,7 @@ export interface Passkey {
   publicKey: string;
   rpId: string;
   algorithm: -7;
+  transports?: string[];
 }
 
 export interface Binding extends Record<string, unknown> {
@@ -30,6 +31,9 @@ export function validBinding(binding: Binding): boolean {
     !Array.isArray(binding) &&
     (key === undefined ||
       (key?.algorithm === -7 &&
+        (key.transports === undefined ||
+          (Array.isArray(key.transports) &&
+            key.transports.every((item) => typeof item === 'string'))) &&
         typeof key.rpId === 'string' &&
         !!key.rpId &&
         typeof key.id === 'string' &&
@@ -63,6 +67,8 @@ export function sameVerifier(a: Binding | null, b: Binding | null): boolean {
     a.passkey?.handle === b.passkey?.handle &&
     a.passkey?.publicKey === b.passkey?.publicKey &&
     a.passkey?.rpId === b.passkey?.rpId &&
+    a.passkey?.transports?.length === b.passkey?.transports?.length &&
+    (a.passkey?.transports?.every((item, i) => item === b.passkey?.transports?.[i]) ?? true) &&
     a.pin.iterations === b.pin.iterations &&
     a.pin.salt.every((byte, i) => byte === b.pin.salt[i]) &&
     a.pin.digest.every((byte, i) => byte === b.pin.digest[i])

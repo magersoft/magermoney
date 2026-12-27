@@ -74,10 +74,10 @@ export function createPasskeys(
     if (!target.fresh()) return err('stale');
     return ok(
       once(target, async () => {
-        const key = await register();
+        const key = await register(target.signal);
         if (!target.fresh()) throw new Stale();
         return once(target, async () => {
-          await assertPasskey(key);
+          await assertPasskey(key, target.signal);
           await save(target, { passkey: key });
         });
       }),
@@ -94,7 +94,7 @@ export function createPasskeys(
       }
       const key = target.passkey;
       result = await once(target, async () => {
-        await assertPasskey(key);
+        await assertPasskey(key, target.signal);
         // Verify session continuity before consuming another tab's PIN cooldown.
         if (!(await target.recheck())) throw new Stale();
         await target.update(storage, (raw) => {
@@ -134,7 +134,7 @@ export function createPasskeys(
     const key = target.passkey;
     if (!key) return err('missing');
     return once(target, async () => {
-      await assertPasskey(key);
+      await assertPasskey(key, target.signal);
       await save(target, { pin: await newPin(next) });
     })();
   }
