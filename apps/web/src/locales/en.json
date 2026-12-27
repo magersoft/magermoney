@@ -3,6 +3,15 @@
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
   },
+  "update": {
+    "available": "A new version is available",
+    "action": "Update",
+    "title": "Update the app?",
+    "warning": "This window will reload. You’ll lose any unsaved changes in the form.",
+    "sending": "Wait for your changes to finish syncing.",
+    "failed": "Couldn’t update the app. Try again.",
+    "later": "Later"
+  },
   "nav": {
     "home": "Home",
     "accounts": "Accounts",

@@ -325,6 +325,8 @@ export interface QueueLook {
 
 /** The device's one copy of the cache, as one tab shares it with the others. */
 export interface SharedCache {
+  /** An explicit update must not discard writes after a storage failure. */
+  lastSaveSucceeded(): boolean;
   persister: Persister;
   /**
    * The writes stored that other tabs hold. `ours` are this tab's writes in
@@ -391,6 +393,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
   let owner: unknown;
   const listeners = new Set<(ids: ReadonlySet<string>) => void>();
   let told = '';
+  let saved = true;
 
   const markOf = (me: string): TabMark => ({
     me,
@@ -482,6 +485,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
   };
 
   return {
+    lastSaveSucceeded: () => saved,
     persister: {
       restoreClient,
       async persistClient(client) {
@@ -504,8 +508,10 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
             written = merged;
             return JSON.stringify(merged);
           });
+          saved = true;
           if (written) tell(written);
         } catch (error) {
+          saved = false;
           console.error(
             'Could not save the cache on the device',
             error instanceof Error ? error.name : 'unknown',

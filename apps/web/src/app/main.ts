@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { registerSW } from 'virtual:pwa-register';
+import { APP_UPDATE, createAppUpdate } from '@/app/app-update';
 import App from '@/app/App.vue';
 import { i18n } from '@/app/i18n';
 import { registerOfflineWrites } from '@/app/offline-writes';
@@ -21,11 +22,20 @@ import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/index.css';
 
-// Let the browser activate the waiting worker when the app closes. Even if
-// another client forces activation, never reload an open form (ADR 0021).
-registerSW({ immediate: true, onNeedReload: () => undefined });
-
 const app = createApp(App).use(createPinia()).use(i18n);
+
+const update = createAppUpdate(queryClient, async () => {
+  await persister.flush();
+  if (!persister.shared.lastSaveSucceeded()) throw new Error('Cache save failed');
+});
+app.provide(APP_UPDATE, update);
+registerSW({
+  immediate: true,
+  onRegisteredSW: update.registered,
+  onNeedRefresh: update.offer,
+  // Another window may activate the worker. Only the confirming one reloads.
+  onNeedReload: update.offer,
+});
 
 const session = useSession();
 

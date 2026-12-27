@@ -17,6 +17,7 @@
  * string it lets through, so they answer the setting themselves.
  */
 import { computed, inject } from 'vue';
+import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
 import { Toaster } from '@magermoney/ui';
@@ -63,6 +64,7 @@ const bare = computed(() => Boolean(route.meta.public));
       v-if="bare"
       class="mx-auto min-h-dvh w-full max-w-3xl bg-background px-4 text-foreground md:px-6"
     >
+      <UpdateNotice />
       <RouterView />
     </main>
     <AccountApp v-else-if="shown" :key="shown" />
