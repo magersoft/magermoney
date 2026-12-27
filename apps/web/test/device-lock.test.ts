@@ -182,7 +182,7 @@ it('requires a fresh check for each change, preserves other fields and revokes b
   privacy.revealHere();
   expect(privacy.masked.value).toBe(false);
   const old = record().binding!;
-  old.passkey = { label: 'fixture' };
+  old.extra = { label: 'fixture' };
   expect(await pin.change(other, other, other)).toEqual(err('wrong'));
   expect(await pin.disable(other)).toEqual(err('wrong'));
   expect(await pin.change(code, other, code)).toEqual(err('mismatch'));
@@ -190,7 +190,7 @@ it('requires a fresh check for each change, preserves other fields and revokes b
   expect(record().binding?.failures).toBe(2);
 
   expect(await pin.change(code, other, other)).toEqual(ok(undefined));
-  expect(record().binding?.passkey).toEqual(old.passkey);
+  expect(record().binding?.extra).toEqual(old.extra);
   expect(record().binding!.pin.salt).not.toEqual(old.pin.salt);
   expect(record().revision).toBe(2);
   expect(privacy.locked.value).toBe(true);

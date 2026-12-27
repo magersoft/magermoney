@@ -1,7 +1,7 @@
 import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
 import { InvalidPrivacyRecord, recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
-export { pinIterations, type PinVerifier } from './binding';
+export { pinIterations, type PinVerifier, type Passkey } from './binding';
 export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
 
 export interface PrivacySession {
@@ -209,7 +209,8 @@ export function createPrivacy(
         throw error;
       }
     }
-    return { owner, revision, current, recheck, record };
+    const passkey = row.value.binding?.passkey;
+    return { owner, revision, current, recheck, record, passkey: passkey && { ...passkey } };
   }
 
   async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
@@ -301,6 +302,7 @@ export function createPrivacy(
     locked,
     masked,
     failed: computed(() => failed.value),
+    hasPasskey: computed(() => !!row.value?.binding?.passkey),
     enabled: computed(() => !!row.value?.binding),
     receive,
     setSession,

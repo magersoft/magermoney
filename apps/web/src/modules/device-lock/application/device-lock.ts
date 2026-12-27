@@ -2,20 +2,19 @@ import { err, ok, type Result } from 'neverthrow';
 import { privacyStorage, type Privacy } from '@/shared/privacy';
 import { derive, newPin, supported } from '../infrastructure/web-crypto';
 
-export type PinResult<T = void> = Result<
-  T,
+export type PinError =
   | 'invalid'
   | 'mismatch'
   | 'crypto-unavailable'
   | 'unavailable'
   | 'stale'
   | 'wrong'
-  | { retryAfterMs: number }
->;
+  | { retryAfterMs: number };
+export type PinResult<T = void> = Result<T, PinError>;
 
 const pause = 30_000;
 type Target = NonNullable<ReturnType<Privacy['credentialTarget']>>;
-type Action = { kind: 'unlock' | 'disable' } | { kind: 'change'; next: string };
+type Action = { kind: 'unlock' | 'disable' | 'confirm' } | { kind: 'change'; next: string };
 
 function failure(error: unknown) {
   return err(error instanceof Stale ? ('stale' as const) : ('unavailable' as const));
@@ -127,6 +126,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
         }
         if (matches) {
           result = ok(undefined);
+          if (action.kind === 'confirm') return row;
           return {
             ...row,
             revision: action.kind === 'unlock' ? row.revision : row.revision + 1,
@@ -142,7 +142,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
           : err({ retryAfterMs: waitLeft(target.owner, time + pause, time) });
         return { ...row, binding: { ...binding, failures, retryAt: failures ? 0 : time + pause } };
       });
-      if (result.isOk() && action.kind !== 'unlock')
+      if (result.isOk() && action.kind !== 'unlock' && action.kind !== 'confirm')
         await privacy.bindingChanged(target.owner, target.revision + 1);
       return result;
     } catch (error) {
@@ -170,7 +170,12 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     return verify(current, { kind: 'disable' });
   }
 
-  return { supported, enroll, remaining, unlock, change, disable };
+  async function passkeys() {
+    const { createPasskeys } = await import('./passkeys');
+    return createPasskeys(privacy, storage, (pin) => verify(pin, { kind: 'confirm' }));
+  }
+
+  return { supported, enroll, remaining, unlock, change, disable, passkeys };
 }
 
 class Stale extends Error {}
