@@ -3,6 +3,7 @@ import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-quer
 import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import {
+  ACCOUNTS_KEY,
   DELETE_BALANCE_KEY,
   EDIT_BALANCE_KEY,
   RECORD_BALANCE_KEY,
@@ -258,7 +259,12 @@ const open: Tab[] = [];
  * over the one IndexedDB, its place among the tabs (Web Locks), restored,
  * claimed and replayed for whoever it follows.
  */
-async function openTab(name: string, owner: string | null = OWNER): Promise<Tab> {
+async function openTab(
+  name: string,
+  owner: string | null = OWNER,
+  release = __APP_VERSION__,
+  api = apiFor(name),
+): Promise<Tab> {
   let shown = true;
   const watchers = new Set<() => void>();
   const tab = new ThisTab(
@@ -280,10 +286,13 @@ async function openTab(name: string, owner: string | null = OWNER): Promise<Tab>
     mutationCache: new SessionMutationCache().holdWhileSignedOut(() => owner !== null),
   });
   qc.mount();
-  registerOfflineWrites(qc, apiFor(name), () => owner);
+  registerOfflineWrites(qc, api, () => owner);
   const persister = createPersister(tab);
   const stopTurns = sendInTurns(qc, persister, tab, () => owner);
-  const [stop, restoring] = persistQueryClient(persistOptions(qc, persister));
+  const [stop, restoring] = persistQueryClient({
+    ...persistOptions(qc, persister),
+    buster: release,
+  });
   await restoring;
   const restored = qc.getMutationCache().getAll().length;
   if (owner !== null) {
@@ -371,6 +380,61 @@ afterEach(async () => {
 });
 
 describe('tabs open on one device send each parked write once, in the order it was made', () => {
+  it('recovers a parked write when an update reloads the tab during transmission', async () => {
+    const key = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
+    // The browser starts the request, but the reload cuts it off before the API receives it.
+    const attempts: (string | null)[] = [];
+    const old = await openTab('old', OWNER, 'previous', {
+      fetch: async (path, init) => {
+        if (!network.online) return apiFor('old').fetch(path, init);
+        attempts.push(new Headers(init?.headers).get('Idempotency-Key'));
+        return new Promise<Response>(() => {});
+      },
+    });
+    void write(old.qc, RECORD_BALANCE_KEY, balance('120', key));
+    await settle();
+    expect(storedWrites()).toHaveLength(1);
+    await goOnline();
+    expect(attempts).toEqual([key]);
+    expect(old.qc.getMutationCache().getAll()[0]?.state.isPaused).toBe(false);
+    old.hide();
+    await settle();
+    old.close();
+
+    const received: (string | null)[] = [];
+    const next = await openTab('next', OWNER, __APP_VERSION__, {
+      fetch: (path, init) => {
+        received.push(new Headers(init?.headers).get('Idempotency-Key'));
+        return apiFor('next').fetch(path, init);
+      },
+    });
+    expect(next.restored).toBe(1);
+    expect(received).toEqual([key]);
+    expect(storedWrites()).toHaveLength(0);
+    next.close();
+    await openTab('again');
+    expect(sent.map((request) => request.tab)).toEqual(['next']);
+  });
+
+  it('drops the old snapshot even when another tab saved under this release before restore', async () => {
+    const a = await openTab('a', OWNER, 'previous');
+    const accounts = [{ id: ACCOUNT_ID, name: 'Previous' }];
+    a.qc.setQueryData(ACCOUNTS_KEY, accounts);
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    expect(stored()?.clientState.mutations[0]?.state.context).toEqual({ accounts });
+    const b = await openTab('b');
+    expect(b.restored).toBe(0);
+    b.qc.setQueryData(ACCOUNTS_KEY, []);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(stored()?.buster).toBe(__APP_VERSION__);
+    a.close();
+    const next = await openTab('next');
+    expect(next.restored).toBe(1);
+    expect(next.qc.getMutationCache().getAll()[0]?.state.context).toBeUndefined();
+    expect(stored()?.clientState.mutations[0]?.state.context).toBeUndefined();
+  });
+
   it('leaves the writes of a tab that is still open to it, and sends each once', async () => {
     const a = await openTab('a');
     void write(a.qc, RECORD_BALANCE_KEY, balance('120', '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f'));

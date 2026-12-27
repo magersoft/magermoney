@@ -120,7 +120,7 @@ const open: Tab[] = [];
  * restored and claimed for whoever it follows as the app does it. Its writes
  * pause as soon as they find no network, or nobody signed in.
  */
-async function openTab(owner: string | null = OWNER): Promise<Tab> {
+async function openTab(owner: string | null = OWNER, transport = api): Promise<Tab> {
   const qc = new QueryClient({
     defaultOptions: {
       ...defaultQueryOptions,
@@ -129,7 +129,7 @@ async function openTab(owner: string | null = OWNER): Promise<Tab> {
     mutationCache: new SessionMutationCache().holdWhileSignedOut(() => owner !== null),
   });
   qc.mount();
-  registerOfflineWrites(qc, api, () => owner);
+  registerOfflineWrites(qc, transport, () => owner);
   const [stop, restored] = persistQueryClient(persistOptions(qc, createPersister()));
   await restored;
   if (owner !== null) claimCache(qc, owner);
@@ -195,6 +195,27 @@ afterEach(async () => {
 });
 
 describe('two tabs open on one device', () => {
+  it('restores an interrupted replay paused even without Web Locks', async () => {
+    const a = await openTab(OWNER, {
+      fetch: (path, init) =>
+        network.online ? new Promise<Response>(() => {}) : api.fetch(path, init),
+    });
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    expect(storedWrites()).toHaveLength(1);
+    network.online = true;
+    onlineManager.setOnline(true);
+    await settle();
+    expect(a.qc.getMutationCache().getAll()[0]?.state.isPaused).toBe(false);
+    a.close();
+    const next = await openTab();
+    expect(next.qc.getMutationCache().getAll()[0]?.state.isPaused).toBe(true);
+    await next.qc.resumePausedMutations();
+    expect(next.qc.getMutationCache().getAll()[0]?.state.status).toBe('success');
+    await settle();
+    expect(storedWrites()).toHaveLength(0);
+  });
+
   it('keeps a write parked in one tab when the other tab saves its cache', async () => {
     const a = await openTab();
     const b = await openTab();
