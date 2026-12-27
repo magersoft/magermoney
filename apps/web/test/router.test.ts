@@ -44,8 +44,10 @@ describe('routes', () => {
   });
   it('names every screen for its tab, in both languages', () => {
     const { te, t } = createI18n({ legacy: false, locale: 'ru', messages: { ru, en } }).global;
-    const unnamed = routes
-      .filter((r) => 'component' in r)
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    const unnamed = router
+      .getRoutes()
+      .filter((r) => r.components && Object.values(r.components).some(Boolean))
       .filter((r) => {
         const key = r.meta?.title;
         if (typeof key !== 'string' || !te(key, 'ru') || !te(key, 'en')) return true;

@@ -66,28 +66,48 @@ function translationIssues(messages: { en: Dictionary; ru: Dictionary }, used: s
 }
 
 describe('locale messages', () => {
-  it('compiles every key in both locales without a linked-message or interpolation error', () => {
+  it.each([
+    { label: 'application dictionaries', messages: { ru, en } },
+    {
+      label: 'positional and named interpolation',
+      messages: {
+        ru: { section: 'Раздел {1}', mixed: 'Раздел {0} для {name}' },
+        en: { section: 'Section {1}', mixed: 'Section {0} for {name}' },
+      },
+    },
+  ])('compiles messages in $label', ({ messages }) => {
     const i18n = createI18n({
       legacy: false,
       locale: 'en',
       fallbackLocale: false,
-      messages: { ru, en },
+      messages,
     });
     const compilerErrors = vi.spyOn(console, 'error');
     try {
-      for (const [locale, messages] of [
-        ['ru', ru],
-        ['en', en],
-      ] as const) {
-        for (const [key, message] of leaves(messages)) {
-          const supplied = Object.fromEntries(parameters(message).map((name) => [name, 'fixture']));
-          i18n.global.t(key, supplied, { locale });
+      for (const locale of ['ru', 'en'] as const) {
+        for (const [key, message] of leaves(messages[locale])) {
+          const list: string[] = [];
+          const named: Record<string, string> = {};
+          for (const parameter of parameters(message)) {
+            if (/^\d+$/.test(parameter)) list[Number(parameter)] = 'fixture';
+            else named[parameter] = 'fixture';
+          }
+          i18n.global.t(key, list, { locale, named });
         }
       }
       expect(compilerErrors).not.toHaveBeenCalled();
     } finally {
       compilerErrors.mockRestore();
     }
+  });
+
+  it('still rejects a missing positional value', () => {
+    const { t } = createI18n({
+      legacy: false,
+      locale: 'en',
+      messages: { en: { section: 'Section {0}' } },
+    }).global;
+    expect(() => t('section', [])).toThrow('Missing translation parameter en:section {0}');
   });
 
   it('covers literal calls and dynamic families with non-empty, matching messages', () => {
