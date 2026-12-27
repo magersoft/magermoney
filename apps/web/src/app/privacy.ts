@@ -10,9 +10,9 @@ export function bindPrivacy(session: Session, storage = privacyStorage) {
   const privacy = createPrivacy(
     storage,
     (signal) => channel?.postMessage(signal),
-    async () => {
+    async (stillCurrent) => {
       // The usual token read catches up with the device even if SDK events were missed.
-      const token = await session.getAccessToken();
+      const token = await session.getAccessToken(stillCurrent);
       return token ? auth.identity : null;
     },
   );

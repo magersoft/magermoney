@@ -19,7 +19,7 @@ export const interactions = ['keydown', 'pointerdown', 'wheel', 'touchstart'];
 export function createPrivacy(
   storage: PrivacyStorage,
   send: (signal: PrivacySignal) => void,
-  readSession: () => Promise<PrivacySession | null>,
+  readSession: (stillCurrent: () => boolean) => Promise<PrivacySession | null>,
 ) {
   let session: PrivacySession | null = null;
   const row = shallowRef<PrivacyRecord>();
@@ -88,7 +88,7 @@ export function createPrivacy(
     if (signal.kind === 'lock') {
       if (row.value && signal.revision <= row.value.revision) return;
       revoke();
-      void restore(true);
+      void restore('resume');
     } else if (signal.generation === undefined) hide();
     else if (row.value && signal.generation > row.value.hideGeneration) {
       hide();
@@ -103,17 +103,22 @@ export function createPrivacy(
     row.value = undefined;
   }
 
-  async function restore(recheck: boolean) {
+  async function restore(reason: 'session' | 'resume' | 'verification') {
     const current = ++check;
     const expected = session;
     checking.value = true;
     if (!expected) return;
     try {
-      if (recheck) {
-        const actual = await readSession();
+      if (reason !== 'session') {
+        const actual = await readSession(() => current === check);
         if (current !== check) return;
         if (actual?.owner !== expected.owner) return unavailable();
-        if (!actual.sessionId || actual.sessionId !== expected.sessionId) {
+        // Without a provider id only a fresh check in this tab can open
+        // the screen. No existing grant survives the next wake.
+        if (
+          actual.sessionId !== expected.sessionId ||
+          (!actual.sessionId && reason !== 'verification')
+        ) {
           revoke();
           session = actual;
         }
@@ -143,7 +148,7 @@ export function createPrivacy(
     }
     session = next;
     failed.value = false;
-    return restore(false);
+    return restore('session');
   }
 
   function resume() {
@@ -151,7 +156,7 @@ export function createPrivacy(
     checkDeadline();
     away.value = false;
     awayDeadline = Infinity;
-    return restore(true);
+    return restore('resume');
   }
 
   async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
@@ -160,7 +165,7 @@ export function createPrivacy(
     if (!(await verify(session.owner, row.value.revision)) || attempt !== verification)
       return false;
     // Even a frozen peer may have changed the binding while the prompt was open.
-    await restore(true);
+    await restore('verification');
     if (attempt !== verification || checking.value || away.value) return false;
     idleDeadline = Date.now() + IDLE;
     granted.value = true;
@@ -173,7 +178,7 @@ export function createPrivacy(
     send({ owner, kind: 'lock', revision });
     if (owner !== session?.owner) return;
     revoke();
-    await restore(true);
+    await restore('resume');
   }
 
   async function lockNow() {

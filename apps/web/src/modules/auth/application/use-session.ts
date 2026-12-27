@@ -31,7 +31,7 @@ export interface Session {
   signInWithGoogle(redirect?: string): Promise<void>;
   signInWithMagicLink(email: string, redirect?: string): Promise<Result<void, Error>>;
   signOut(): Promise<void>;
-  getAccessToken(): Promise<string | null>;
+  getAccessToken(stillCurrent?: () => boolean): Promise<string | null>;
 }
 
 /**
@@ -72,8 +72,11 @@ export function useSession(): Session {
       await clearClientCaches();
       announceSignOut();
     },
-    getAccessToken: async () => {
+    getAccessToken: async (stillCurrent) => {
+      const before = store.identity;
       const { data, error } = await supabase().auth.getSession();
+      // A late read must never reclaim the cache after a switch, sign-out or newer wake.
+      if (before !== store.identity || (stillCurrent && !stillCurrent())) return null;
       // Every tab reads the token from the store they share, so reading it is
       // also how this one learns who is signed in on the device now. A session
       // that failed to refresh is still there, offline most of all: the empty

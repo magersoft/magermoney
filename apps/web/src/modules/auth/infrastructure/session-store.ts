@@ -124,7 +124,9 @@ export const useSessionStore = defineStore('session', () => {
     sessionId: string | null,
   ): void => {
     if ((u?.id ?? null) !== (user.value?.id ?? null)) adopt(u, sessionId);
-    else identify(u?.id, sessionId);
+    // A read of the same anonymous session id is not a new sign-in. SDK
+    // events still go through adopt, withdrawing grants when identity is unclear.
+    else if (sessionId !== identity.value?.sessionId) identify(u?.id, sessionId);
   };
 
   return { user, identity, ready, lapsed, init, endedByPerson, follow };
