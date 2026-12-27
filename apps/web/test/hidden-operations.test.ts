@@ -16,7 +16,7 @@ import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
 import TransfersPage from '../src/modules/transfers/ui/TransfersPage.vue';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt, type Fetch } from './fixtures/income-mount.js';
-import { amountsSwitch, wholePage } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, settled, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { said } from './fixtures/toasts.js';
 
 /**
@@ -116,6 +116,7 @@ const ask = vi.fn();
 let hidden: Ref<boolean>;
 const mounted: VueWrapper[] = [];
 beforeEach(() => {
+  stillClock();
   resetDisplayCurrency();
   hidden = amountsSwitch(false, ask);
 });
@@ -157,7 +158,7 @@ async function open(
     locale,
   );
   mounted.push(wrapper as VueWrapper);
-  await flushPromises();
+  await settled();
   return wrapper as VueWrapper;
 }
 async function show(yes: boolean) {
@@ -208,6 +209,37 @@ describe('while amounts are hidden', () => {
       }
       expect(pages.size).toBe(1);
     });
+  });
+
+  // The answers come one by one and in any order, and the page is on the screen all the while.
+  it.each(SCREENS)('%s: the same at every step of its loading', async (_, screen, props) => {
+    hidden.value = true;
+    for (const next of ['shift', 'pop'] as const) {
+      const seen = new Set<string>();
+      for (const a of SETS) {
+        const answer = server(a);
+        const held: (() => void)[] = [];
+        const w = await open(
+          screen,
+          (path, init) => new Promise((come) => held.push(() => come(answer(path, init)))),
+          props(a),
+        );
+        const steps = [wholePage()];
+        while (held.length > 0) {
+          held[next]()!();
+          await settled();
+          expect(leaks(document, KNOWN)).toEqual([]);
+          steps.push(wholePage());
+        }
+        expect(new Set(steps).size).toBeGreaterThan(1);
+        seen.add(steps.join('\n'));
+        w.unmount();
+        mounted.length = 0;
+        document.body.innerHTML = '';
+        resetDisplayCurrency();
+      }
+      expect(seen.size).toBe(1);
+    }
   });
 
   // The control: with nothing hidden the same check finds the amounts.
