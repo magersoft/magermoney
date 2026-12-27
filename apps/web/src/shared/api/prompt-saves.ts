@@ -77,9 +77,11 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
       const invalidated = client.clientState.queries.some(({ queryHash, state }) => {
         if (!state.isInvalidated) return false;
         const previous = answers.get(queryHash);
-        return !previous?.isInvalidated || previous.dataUpdatedAt !== state.dataUpdatedAt;
+        return !previous?.isInvalidated || previous.dataUpdateCount !== state.dataUpdateCount;
       });
-      if (invalidated || now !== held || Date.now() - lastWrite >= interval) {
+      // A backward clock adjustment must not extend a one-second timer.
+      const elapsed = Date.now() - lastWrite;
+      if (invalidated || now !== held || elapsed < 0 || elapsed >= interval) {
         held = now;
         return flush();
       }

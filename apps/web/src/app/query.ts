@@ -158,6 +158,7 @@ export function persistOptions(
   client: QueryClient,
   tab: PromptPersister & { shared: SharedCache } = persister,
 ): PersistQueryClientOptions {
+  tab.shared.watchWrites(client);
   const options: PersistQueryClientOptions = {
     queryClient: client,
     // TanStack discards the entire snapshot on invalidation or a restore
