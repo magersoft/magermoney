@@ -576,6 +576,31 @@ describe('private answers in the shared snapshot', () => {
     expect((await openTab()).qc.getQueryState(transfers)?.isInvalidated).toBe(false);
   });
 
+  it('a failed refresh in a stale tab cannot bring a deleted transfer back offline', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(transfers, ['deleted']);
+    await save();
+    const b = await openTab();
+    a.qc.setQueryData(transfers, []);
+    await save();
+    expect(storedQuery(transfers)).toEqual([]);
+    await expect(
+      b.qc.fetchQuery({
+        queryKey: transfers,
+        queryFn: async () => {
+          throw new Error('refresh failed');
+        },
+        networkMode: 'always',
+        staleTime: 0,
+        retry: false,
+      }),
+    ).rejects.toThrow('refresh failed');
+    await save();
+    const offline = await openTab();
+    expect(offline.qc.getQueryData(transfers)).toEqual([]);
+    expect(offline.qc.getQueryState(transfers)?.isInvalidated).toBe(true);
+  });
+
   it('does not republish a removed answer from either window', async () => {
     const a = await openTab();
     a.qc.setQueryData(transfers, ['old']);
@@ -610,7 +635,7 @@ describe('private answers in the shared snapshot', () => {
   );
 });
 
-it('commits a local invalidation regardless of the other tab’s update time', async () => {
+it('applies a local invalidation to the other tab’s committed data', async () => {
   const key = ['transfers', 'all'];
   const first = await openTab();
   first.qc.setQueryData(key, ['first']);
@@ -620,7 +645,7 @@ it('commits a local invalidation regardless of the other tab’s update time', a
   await vi.advanceTimersByTimeAsync(SECOND);
   await first.qc.invalidateQueries({ queryKey: key });
   await vi.advanceTimersByTimeAsync(SECOND);
-  expect(storedQuery(key)).toEqual(['first']);
+  expect(storedQuery(key)).toEqual(['second']);
   expect((await openTab()).qc.getQueryState(key)?.isInvalidated).toBe(true);
   second.qc.setQueryData(key, ['after write']);
   await vi.advanceTimersByTimeAsync(SECOND);
