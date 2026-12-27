@@ -29,6 +29,13 @@ export function bindCacheToSession(
   userId: () => string | null,
   restored: Promise<void>,
 ): Promise<void> {
+  // A failed refresh still has the last answer. Keep it for this owner on
+  // restart, just as the open screen does. Never save a failed first read.
+  const defaults = qc.getDefaultOptions();
+  qc.setDefaultOptions({
+    ...defaults,
+    dehydrate: { ...defaults.dehydrate, shouldDehydrateQuery: (q) => q.state.data !== undefined },
+  });
   const cache = qc.getMutationCache();
   if (cache instanceof SessionMutationCache) cache.holdWhileSignedOut(() => userId() !== null);
 

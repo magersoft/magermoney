@@ -6,11 +6,15 @@ import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import { effectScope } from 'vue';
 import { bindCacheToSession } from '../src/app/session-cache.js';
-import { persistOptions } from '../src/app/query.js';
+import { createPersister, persistOptions } from '../src/app/query.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
-import { dehydrate, hydrate, QueryClient } from '@tanstack/vue-query';
+import {
+  persistQueryClientRestore,
+  persistQueryClientSave,
+} from '@tanstack/query-persist-client-core';
+import { QueryClient } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
 import AssetPage from '../src/modules/assets/ui/AssetPage.vue';
@@ -116,7 +120,14 @@ for (const [label, screen, route, target, key] of matrix) {
   });
 }
 
-// Same wire format as IndexedDB. No service worker, even on the first read.
+// A fresh client reads the actual persisted JSON. No worker, even on the first read.
+let stored: string | undefined;
+vi.mock('idb-keyval', () => ({
+  get: async () => stored,
+  update: async (_key: string, change: (raw?: string) => string) => {
+    stored = change(stored);
+  },
+}));
 for (const [label, screen, route] of [
   ...matrix,
   ['home', DashboardPage, '/'],
@@ -150,8 +161,17 @@ for (const [label, screen, route] of [
           .findAll({ type: 'active', stale: true })
           .some((q) => q.state.status === 'error'),
       ).toBe(true);
-      const saved = dehydrate(qc, persistOptions(qc).dehydrateOptions);
-      hydrate(restored, JSON.parse(JSON.stringify(saved)));
+      stored = undefined;
+      const writer = createPersister();
+      await persistQueryClientSave(persistOptions(qc, writer));
+      await writer.flush();
+      await persistQueryClientRestore(persistOptions(restored, createPersister()));
+      expect(
+        restored
+          .getQueryCache()
+          .getAll()
+          .some((q) => q.state.error !== null),
+      ).toBe(false);
       await claim(restored);
     } finally {
       first.wrapper.unmount();
