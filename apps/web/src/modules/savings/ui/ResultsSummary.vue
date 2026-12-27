@@ -113,7 +113,7 @@ const lockup = (m: Money) => ({
       </dl>
 
       <!-- A column says its amount by standing there. The place left is as tall as the figure. -->
-      <AmountFigure :label="barsTitle" class="h-38">
+      <AmountFigure :label="barsTitle" class="h-37.5">
         <ResultsBars :slots="slots" :title="barsTitle" />
       </AmountFigure>
     </section>
