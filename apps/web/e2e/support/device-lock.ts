@@ -6,8 +6,9 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { previewDirectory } from './environment';
 
 /**
- * Opens and sets the device lock of the built PWA through its own module, the
- * way its buttons do (TASK-121). The page is asked from outside: nothing here
+ * Opens and sets the device lock of the built PWA through its own module, for
+ * the checks that are about what stands behind it. The buttons themselves are
+ * pressed in `device-lock-controls.spec.ts`. The page is asked from outside: nothing here
  * is in the build people get.
  */
 
@@ -115,8 +116,10 @@ export const watch = (target: Page | BrowserContext, names: string[]) =>
       if (!root) return;
       if (names.some((name) => root.outerHTML.includes(name))) seen.add('text');
       if (document.title && document.title !== 'Magermoney') seen.add('title');
+      // The lock screen has a field of its own, for the PIN.
       for (const [kind, selector] of Object.entries(parts))
-        if (document.querySelector(selector)) seen.add(kind);
+        for (const part of document.querySelectorAll(selector))
+          if (!part.closest('[data-slot="lock-screen"]')) seen.add(kind);
       const focus = document.activeElement;
       if (focus && focus !== document.body && focus !== root)
         if (!focus.closest('[data-slot="lock-screen"]')) seen.add('focus');
