@@ -104,9 +104,14 @@ function toggle(a: AccountDto) {
   </FormField>
 
   <Sheet v-model:open="open">
+    <!--
+      All of it scrolls and only the button stays: with large text a heading that
+      stayed too would leave room for one account. A row brought into view by the
+      keyboard stops short of the button.
+    -->
     <SheetContent
       side="bottom"
-      class="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 rounded-t-2xl"
+      class="mx-auto max-h-[92dvh] w-full max-w-lg scroll-pb-24 gap-0 overflow-y-auto rounded-t-2xl"
       data-testid="goal-accounts-sheet"
       :close-label="t('sheet.close')"
     >
@@ -115,7 +120,7 @@ function toggle(a: AccountDto) {
         <SheetDescription>{{ t('goals.linkHint') }}</SheetDescription>
       </SheetHeader>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+      <div class="px-1 pb-2">
         <div v-if="hasReadProblem(state)" class="px-3">
           <ReadProblem
             :state="state"
@@ -171,7 +176,9 @@ function toggle(a: AccountDto) {
         </ul>
       </div>
 
-      <div class="border-line border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div
+        class="bg-popover border-line sticky bottom-0 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
         <Button
           class="min-h-11 w-full rounded-xl"
           data-testid="goal-accounts-done"

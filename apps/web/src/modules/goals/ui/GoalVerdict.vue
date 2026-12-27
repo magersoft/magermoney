@@ -9,8 +9,8 @@ import type { GoalWords } from './goal-words';
 const { words, size = 'md' } = defineProps<{ words: GoalWords; size?: 'sm' | 'md' | 'lg' }>();
 const TEXT = {
   sm: 'text-sm',
-  md: 'text-lg leading-snug',
-  lg: 'text-xl leading-snug tracking-[-0.01em] md:text-2xl',
+  md: 'text-lg leading-snug @max-[12rem]:text-base',
+  lg: 'text-xl leading-snug tracking-[-0.01em] @max-[12rem]:text-lg @max-[9rem]:text-base md:text-2xl',
 };
 const ICONS = { good: CircleCheckIcon, bad: TriangleAlertIcon, plain: null };
 </script>
@@ -28,13 +28,10 @@ const ICONS = { good: CircleCheckIcon, bad: TriangleAlertIcon, plain: null };
         />
       </span>
       <!--
-        Enlarged on a narrow phone the icon takes a line of its own, and the words the whole width.
-        Only there may a word be cut, where it is wider than the line; anywhere else a line ends
-        between words.
+        Enlarged on a narrow phone the icon takes a line of its own, the words the whole width, and
+        the large size steps down, so that a line ends between words there too.
       -->
-      <span class="min-w-0 flex-[1_1_8em] wrap-break-word @max-[12rem]:hyphens-auto">{{
-        words.verdict
-      }}</span>
+      <span class="min-w-0 flex-[1_1_8em] wrap-break-word">{{ words.verdict }}</span>
     </p>
     <p v-if="words.advice" class="text-pretty" :class="size === 'lg' ? 'text-base' : 'text-sm'">
       {{ words.advice }}

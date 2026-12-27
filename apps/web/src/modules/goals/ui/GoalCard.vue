@@ -43,9 +43,10 @@ const percent = computed(() =>
     class="bg-surface shadow-card flex flex-col gap-3 rounded-xl p-4"
     :data-testid="`goal-card-${goal.id}`"
   >
-    <header class="flex min-w-0 items-center gap-3">
+    <header class="flex min-w-0 flex-wrap items-center gap-3">
       <MarkDisc :emoji="goal.icon" :color="goal.color" :name="goal.name" class="size-9" />
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <!-- With large text the words go under the disc: beside it there is no room for one. -->
+      <div class="flex min-w-0 flex-[1_1_7rem] flex-col gap-0.5">
         <h3 class="text-base font-medium wrap-break-word">
           {{ goal.name }}
         </h3>
