@@ -96,6 +96,44 @@ describe('archiving a goal', () => {
     expect(still.achievedAt).toBe(reached.achievedAt);
   });
 
+  it('is not reached any more once it aims at another amount, and stays so when only written again', async () => {
+    const app = mk();
+    const goal = await (
+      await authed(app, 'POST', '/goals', { name: 'Phone', targetAmount: '1000', currency: 'EUR' })
+    ).json();
+    const account = await (
+      await authed(app, 'POST', '/accounts', { ...savings, openingBalance: { amount: '1200' } })
+    ).json();
+    await authed(app, 'PATCH', `/accounts/${account.id}`, { goalId: goal.id });
+
+    /* The form sends every field back, changed or not. */
+    const renamed = await (
+      await authed(app, 'PATCH', `/goals/${goal.id}`, {
+        name: 'New phone',
+        targetAmount: '1000.00',
+        currency: 'EUR',
+      })
+    ).json();
+    expect(renamed.achievedAt).not.toBeNull();
+
+    const raised = await (
+      await authed(app, 'PATCH', `/goals/${goal.id}`, { targetAmount: '5000' })
+    ).json();
+    expect(raised.achievedAt).toBeNull();
+  });
+
+  it('is not reached any more once it is counted in another currency', async () => {
+    const app = mk();
+    const goal = await (
+      await authed(app, 'POST', '/goals', { name: 'Phone', targetAmount: '1000', currency: 'EUR' })
+    ).json();
+    await authed(app, 'PATCH', `/goals/${goal.id}`, { achievedAt: '2026-09-21T10:00:00.000Z' });
+    const moved = await (
+      await authed(app, 'PATCH', `/goals/${goal.id}`, { currency: 'USD' })
+    ).json();
+    expect(moved.achievedAt).toBeNull();
+  });
+
   describe('the mark', () => {
     it('starts unmarked, so a goal made before the choice existed reads the same', async () => {
       const created = await (await authed(mk(), 'POST', '/goals', car)).json();

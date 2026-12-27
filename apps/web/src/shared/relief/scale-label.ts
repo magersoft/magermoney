@@ -15,6 +15,5 @@ export function scaleLabel(
     kind: currency.kind,
     scale,
     signed,
-    order: 'label',
   });
 }

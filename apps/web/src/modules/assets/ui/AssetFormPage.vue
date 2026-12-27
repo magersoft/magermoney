@@ -130,12 +130,7 @@ async function submit() {
     <FormSection>
       <!-- The disc beside the name it is drawn from: its initial is the name's first letter. -->
       <div class="flex flex-wrap items-start gap-3">
-        <MarkField
-          v-model:emoji="form.icon"
-          v-model:color="form.color"
-          :name="form.name"
-          class="mt-1.5"
-        />
+        <MarkField v-model:emoji="form.icon" v-model:color="form.color" :name="form.name" />
         <InputRow
           v-model="form.name"
           :label="t('assets.form.name')"

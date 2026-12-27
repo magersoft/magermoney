@@ -26,8 +26,13 @@ export function progressOf(
   registry: CurrencyRegistry,
 ): GoalProgress | undefined {
   if (!table) return undefined;
-  const linked = accounts.filter((a) => a.goalId === goal.id).map((a) => toAccount(a, registry));
-  return goalProgress(goal, linked, table);
+  const linked = accounts.filter((a) => a.goalId === goal.id);
+  return goalProgress(
+    goal,
+    linked.map((a) => toAccount(a, registry)),
+    table,
+    linked.filter((a) => a.balance === null).map((a) => a.id),
+  );
 }
 
 export function useGoalProgress(goal: Ref<Goal | undefined>): {

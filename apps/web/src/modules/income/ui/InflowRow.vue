@@ -29,10 +29,10 @@ const date = computed(() => formatDay(props.inflow.receivedOn, locale.value as D
   <button
     type="button"
     :data-testid="`inflow-row-${inflow.id}`"
-    class="flex min-h-14 w-full items-center gap-3 py-2 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+    class="flex min-h-14 w-full flex-wrap items-center gap-x-3 py-2 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     @click="emit('select', inflow)"
   >
-    <span class="min-w-0 flex-1">
+    <span class="min-w-0 flex-[1_1_7rem]">
       <span class="block font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">{{
         date
       }}</span>
@@ -45,7 +45,7 @@ const date = computed(() => formatDay(props.inflow.receivedOn, locale.value as D
         >{{ inflow.note }}</span
       >
     </span>
-    <span class="text-right">
+    <span class="ms-auto max-w-full text-right">
       <span class="block font-mono text-[15px] tabular-nums">{{ own }}</span>
       <MoneyText
         v-if="inflow.currency !== current"

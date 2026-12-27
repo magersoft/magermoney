@@ -53,7 +53,7 @@ async function toggle(accountId: string, here: boolean) {
     const outcome = await update(accountId, { goalId: here ? null : props.goalId });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'goals.linkFailed')));
   }
 }
 </script>

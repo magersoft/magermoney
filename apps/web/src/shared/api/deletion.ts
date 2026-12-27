@@ -1,0 +1,82 @@
+import {
+  onlineManager,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/vue-query';
+import { ApiError, isNetworkFailure, isUnanswered } from './client';
+import { refreshed } from './refreshed';
+
+/**
+ * A delete went out and what came of it never came back. The record may be
+ * gone. It is a `TypeError`, as the lost request behind it is, so it is sent
+ * again by the same rule: deleting twice does no more than deleting once.
+ */
+export class DeletionUnknownError extends TypeError {
+  constructor() {
+    super('The answer to a delete was lost');
+    this.name = 'DeletionUnknownError';
+  }
+}
+
+/** One press of «Delete», with every attempt the client makes at it. */
+interface Deletion {
+  id: string;
+  /** Some attempt may have reached the server, whatever became of the later ones. */
+  mayBeDone: boolean;
+}
+
+/** Whether the server may have done what was asked, though all we have is this failure. */
+function mayBeDone(e: unknown, sentOffline: boolean): boolean {
+  if (isNetworkFailure(e)) return !(sentOffline && !onlineManager.isOnline());
+  /* Not the API's own words: something on the way gave up, or answered in its place. */
+  if (isUnanswered(e)) return true;
+  return e instanceof ApiError && (e.status < 400 || e.status === 502 || e.status === 504);
+}
+/** The API looked at the record and left it: these it says only over one that is there. */
+const isKept = (e: unknown) => e instanceof ApiError && [400, 409, 422].includes(e.status);
+
+/**
+ * Deleting a record that has no place in the offline queue. What the person is
+ * told rests on whether the request can have arrived:
+ *
+ * - The server does not have the record (404): it is deleted. Most often by the
+ *   first attempt, whose answer was lost and which was sent again.
+ * - Nothing left the device: nothing was deleted (`isNetworkFailure`).
+ * - It left and there is no answer: nobody here knows (`DeletionUnknownError`).
+ *
+ * `deleteErrorKeyFor` has the words for each.
+ */
+export function useDeletion(
+  send: (id: string) => Promise<unknown>,
+  {
+    drop,
+    lists,
+  }: {
+    /** Takes the record off the lists at once: the next screen has to be without it. */
+    drop: (client: QueryClient, id: string) => void;
+    /** Read again afterwards, whatever came of it. */
+    lists: readonly QueryKey[];
+  },
+) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: async (deletion: Deletion): Promise<void> => {
+      const sentOffline = !onlineManager.isOnline();
+      try {
+        await send(deletion.id);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return;
+        deletion.mayBeDone ||= mayBeDone(e, sentOffline);
+        throw deletion.mayBeDone && !isKept(e) ? new DeletionUnknownError() : e;
+      }
+    },
+    onSuccess: (_answer, { id }) => drop(qc, id),
+    onSettled: () => refreshed(qc, ...lists),
+  });
+  return {
+    remove: (id: string) => m.mutateAsync({ id, mayBeDone: false }),
+    isPending: m.isPending,
+  };
+}

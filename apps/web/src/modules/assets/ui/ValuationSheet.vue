@@ -76,7 +76,7 @@ async function submit() {
       saved.value = e;
       return;
     }
-    toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
+    toast.error(() => t(errorKeyFor(e, 'assets.valueFailed')));
   }
 }
 function openSaved() {

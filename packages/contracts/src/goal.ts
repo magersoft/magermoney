@@ -36,7 +36,13 @@ const goalFields = {
   targetDate: IsoDateSchema.nullable().optional(),
 };
 
-export const GoalInputSchema = z.object(goalFields).openapi('GoalInput');
+export const GoalInputSchema = z
+  .object({
+    ...goalFields,
+    /** Accounts to fund it from the start: all of them are linked, or the goal is not made. */
+    accountIds: z.array(z.uuid()).max(200).optional(),
+  })
+  .openapi('GoalInput');
 export type GoalInput = z.infer<typeof GoalInputSchema>;
 
 /**

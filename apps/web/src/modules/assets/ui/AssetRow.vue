@@ -28,10 +28,10 @@ const valuedLabel = computed(() =>
 
 <template>
   <div
-    class="flex min-h-11 items-center justify-between gap-3 px-4 py-3"
+    class="flex min-h-11 flex-wrap items-center justify-end gap-x-3 px-4 py-3"
     :data-testid="`asset-row-${asset.id}`"
   >
-    <div class="flex min-w-0 items-center gap-3">
+    <div class="flex min-w-0 flex-[1_1_9rem] items-center gap-3">
       <MarkDisc
         :emoji="asset.icon"
         :color="asset.color"
@@ -39,7 +39,7 @@ const valuedLabel = computed(() =>
         class="size-9 text-sm"
       />
       <div class="flex min-w-0 flex-col gap-0.5">
-        <span class="truncate text-sm font-medium">{{ asset.name }}</span>
+        <span class="text-sm font-medium wrap-anywhere hyphens-auto">{{ asset.name }}</span>
         <span class="text-muted-foreground text-xs">
           {{ valuedLabel }}
           <template v-if="!asset.countsInTotal"> · {{ t('assets.notCounted') }}</template>

@@ -146,9 +146,9 @@ describe('RecordBalanceSheet', () => {
     expect(body().find('[data-testid="balance-change"]').exists()).toBe(false);
 
     await amountInput().setValue('12,5');
-    expect(body().get('[data-testid="balance-change"]').text()).toContain('+2,50');
+    expect(body().get('[data-testid="balance-change"]').text()).toContain('+₽\u00a02,50');
     await amountInput().setValue('7');
-    expect(body().get('[data-testid="balance-change"]').text()).toContain('−3,00');
+    expect(body().get('[data-testid="balance-change"]').text()).toContain('−₽\u00a03,00');
     w.unmount();
   });
 

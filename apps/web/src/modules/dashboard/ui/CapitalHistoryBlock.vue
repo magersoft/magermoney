@@ -115,7 +115,8 @@ const says = computed(() => {
     return t('dashboard.capital.monthNone', { month: monthName(m), why: nothing.value });
   if (amountsHidden())
     return t('dashboard.capital.monthNone', { month: monthName(m), why: hiddenAmountLabel() });
-  const own = (amount: Money) => formatOwnMoney(amount, locale.value as MoneyLocale);
+  const own = (amount: Money) =>
+    formatOwnMoney(amount, locale.value as MoneyLocale, { spoken: true });
   return t('dashboard.capital.monthSays', {
     month: reading.value === null ? t('dashboard.capital.toNow') : monthName(m),
     amount: own(m.total.round()),
