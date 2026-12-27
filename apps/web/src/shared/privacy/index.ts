@@ -184,6 +184,20 @@ export function createPrivacy(
     return restore('resume');
   }
 
+  /** Credential writes must survive neither cancellation nor a missed session change. */
+  function credentialTarget() {
+    if (!session || !row.value || checking.value || away.value) return;
+    const attempt = verification;
+    const { owner, revision } = row.value;
+    const current = () => attempt === verification && !checking.value && !away.value;
+    async function recheck() {
+      if (!current()) return false;
+      await restore('verification');
+      return current();
+    }
+    return { owner, revision, current, recheck };
+  }
+
   async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
     if (!session || !row.value?.binding || checking.value || away.value) return false;
     const attempt = ++verification;
@@ -276,6 +290,7 @@ export function createPrivacy(
     resume,
     background,
     interact,
+    credentialTarget,
     unlock,
     cancel,
     lockNow,
