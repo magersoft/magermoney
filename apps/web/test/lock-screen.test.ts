@@ -448,23 +448,25 @@ describe('what comes while the screen is closed', () => {
   });
 
   it.each([
-    ['set', undefined, 2],
-    ['taken off', testBinding(), 2],
-  ])('hands a form its result when the PIN is %s under it', async (_how, binding, revision) => {
+    ['set', undefined, testBinding()],
+    ['changed', testBinding(), testBinding()],
+    ['taken off', testBinding(), null],
+  ])('hands a form its result when the PIN is %s under it', async (_how, binding, next) => {
+    const revision = 2;
     if (binding) pin(A, { binding });
     await open();
     if (binding) await unlock();
     let done!: (value: string) => void;
     saved.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
     $('#save')!.click();
-    pin(A, { revision, binding: binding ? null : testBinding() });
+    pin(A, { revision, binding: next });
     const reading = privacy.bindingChanged(A, revision);
     await nextTick();
     expectClosed();
     done('да');
     await reading;
     await settle();
-    if (!binding) {
+    if (next) {
       expectClosed();
       await unlock();
     }
@@ -473,7 +475,14 @@ describe('what comes while the screen is closed', () => {
   });
 
   it('stays closed with a way to retry when the PIN was set and cannot be read back', async () => {
-    await open();
+    // "Forgot PIN" has its place here too (TASK-121): the same component, told that the read failed.
+    const Recovery = defineComponent({
+      setup() {
+        const { failed } = useLockGate();
+        return () => h('p', { id: 'recovery' }, String(failed.value));
+      },
+    });
+    await open({ methods: Recovery });
     await typeDraft();
     const get = vi.spyOn(store.storage, 'get').mockRejectedValue(new Error('disk'));
     pin(A, { revision: 2 });
@@ -488,6 +497,7 @@ describe('what comes while the screen is closed', () => {
     const retry = () =>
       [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Повторить'))!;
     expect($('[role="alert"]')?.textContent).toContain(ru.privacyUnavailable.title);
+    expect($('#recovery')?.textContent).toBe('true');
     retry().click();
     await settle();
     expectClosed();
