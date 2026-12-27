@@ -86,11 +86,15 @@ const DELETES: [string, Component, string, string, string][] = [
   ],
 ];
 
+/** It is a valuation that goes, and its asset stays. */
+let byItself: boolean;
+/** The server has deleted the record, whether or not it could say so. */
+let gone: boolean;
 const reads = (p: string) => {
-  if (p === '/goals') return json([goal]);
-  if (p === '/assets') return json([asset]);
-  if (p === `/assets/${ID}/valuations`) return json([valuation]);
-  if (p === '/income-sources') return json([sourceDto]);
+  if (p === '/goals') return json(gone ? [] : [goal]);
+  if (p === '/assets') return json(gone && !byItself ? [] : [asset]);
+  if (p === `/assets/${ID}/valuations`) return json(gone ? [] : [valuation]);
+  if (p === '/income-sources') return json(gone ? [] : [sourceDto]);
   return undefined;
 };
 const settle = async () => {
@@ -101,7 +105,13 @@ const settle = async () => {
 let client: QueryClient;
 beforeEach(() => {
   said.length = 0;
-  client = new QueryClient({ defaultOptions: defaultQueryOptions });
+  gone = false;
+  client = new QueryClient({
+    defaultOptions: {
+      ...defaultQueryOptions,
+      mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },
+    },
+  });
   client.mount();
 });
 afterEach(() => {
@@ -110,8 +120,9 @@ afterEach(() => {
 });
 
 describe.each(DELETES)('%s that could not be deleted', (_what, screen, at, button, refused) => {
-  const press = async (send: () => Response) => {
+  const press = async (send: (nth: number) => Response) => {
     let sent = 0;
+    byItself = button.startsWith('valuation');
     const { wrapper, router } = await mountAt(
       screen,
       at,
@@ -123,7 +134,7 @@ describe.each(DELETES)('%s that could not be deleted', (_what, screen, at, butto
         }
         if (method !== 'GET') {
           sent += 1;
-          return send();
+          return send(sent);
         }
         return apiOf(reads)(p, init);
       },
@@ -167,6 +178,79 @@ describe.each(DELETES)('%s that could not be deleted', (_what, screen, at, butto
     expect(router.currentRoute.value.fullPath).toBe(at);
     expect(open.element.disabled).toBe(false);
     expect(document.activeElement).toBe(open.element);
+    wrapper.unmount();
+  });
+
+  /** The question answered, and every attempt at it over. */
+  const confirmAndWait = async (sent: () => number, attempts: number) => {
+    await confirm();
+    await vi.waitFor(() => expect(sent()).toBe(attempts));
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await settle();
+    expect(sent()).toBe(attempts);
+  };
+  const lost = (): never => {
+    throw new TypeError('Failed to fetch');
+  };
+  const missing = () => json({ code: 'NOT_FOUND', message: '' }, 404);
+  const UNKNOWN =
+    'Ответ не пришёл, и мы не знаем, удалена ли запись. Проверьте её, когда появится связь.';
+
+  it.each([
+    ['somebody else had deleted it', 1],
+    ['the answer to the first try was lost', 2],
+  ])('is deleted when the server no longer has it: %s', async (_why, attempts) => {
+    const { wrapper, router, open, sent } = await press((nth) => {
+      gone = true;
+      return nth < attempts ? lost() : missing();
+    });
+    await confirmAndWait(sent, attempts);
+
+    expect(
+      said.map((text) => text()).filter((text) => !/ удален[а]?$| удалён$/.test(text)),
+    ).toEqual([]);
+    if (byItself) expect(document.body.contains(open.element)).toBe(false);
+    else expect(router.currentRoute.value.fullPath).not.toBe(at);
+    wrapper.unmount();
+  });
+
+  it.each<[string, number, (nth: number) => Response]>([
+    ['no answer came at all', 4, lost],
+    [
+      'the connection went after the first try',
+      2,
+      (nth) => {
+        if (nth === 1) setTimeout(() => onlineManager.setOnline(false), 0);
+        return lost();
+      },
+    ],
+    [
+      'the server failed after an answer was lost',
+      4,
+      (nth) => (nth === 1 ? lost() : json({}, 500)),
+    ],
+    ['something on the way gave up waiting', 4, () => json({}, 504)],
+  ])('says it does not know when %s', async (_why, attempts, answer) => {
+    const { wrapper, router, open, sent } = await press(answer);
+    if (attempts === 2) {
+      await confirm();
+      await vi.waitFor(() => expect(said).toHaveLength(1));
+      await settle();
+    } else await confirmAndWait(sent, attempts);
+
+    expect(said.map((text) => text())).toEqual([UNKNOWN]);
+    expect(router.currentRoute.value.fullPath).toBe(at);
+    expect(open.element.disabled).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is still there when the server refuses it after a lost answer', async () => {
+    const { wrapper, sent } = await press((nth) =>
+      nth === 1 ? lost() : json({ code: 'SOME_REASON', message: '' }, 409),
+    );
+    await confirmAndWait(sent, 2);
+    expect(said.map((text) => text())).toEqual([refused]);
     wrapper.unmount();
   });
 });

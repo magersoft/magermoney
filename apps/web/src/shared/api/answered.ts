@@ -26,3 +26,13 @@ export function putInList<T extends { id: string }>(
 export function dropFromList(client: QueryClient, key: QueryKey, id: string): void {
   client.setQueryData<{ id: string }[]>(key, (list) => list?.filter((one) => one.id !== id));
 }
+
+/**
+ * The same for one whose delete is a stamp: it leaves every list that shows it,
+ * and its own screen has its name to show until the person is taken away.
+ */
+export function archiveInList(client: QueryClient, key: QueryKey, id: string): void {
+  client.setQueryData<{ id: string; archivedAt: string | null }[]>(key, (list) =>
+    list?.map((one) => (one.id === id ? { ...one, archivedAt: new Date().toISOString() } : one)),
+  );
+}

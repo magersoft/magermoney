@@ -1337,7 +1337,8 @@
     "saved": "Saved on this device. It will be sent when you are back online.",
     "deleted": "Deleted on this device. It will be sent when you are back online.",
     "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
-    "notDeleted": "No connection. Nothing was deleted, it's still here."
+    "notDeleted": "No connection. Nothing was deleted, it's still here.",
+    "deleteUnknown": "No answer came back, so we don't know if it was deleted. Check when you're back online."
   },
   "unsaved": {
     "notice": "{n} entry not saved | {n} entries not saved",
