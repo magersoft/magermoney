@@ -168,8 +168,7 @@ const { errors, check } = useFormCheck({
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
   opening: () => {
     if (invalid.opening) return t('money.checkAmount', { scale: scale.value });
-    /* Nothing is told of an amount that is hidden, its sign included. */
-    if (amountsHidden() || form.openingBalance === '' || owes.value) return undefined;
+    if (form.openingBalance === '' || owes.value) return undefined;
     return new Decimal(form.openingBalance).isNegative()
       ? t('accounts.form.openingNegative')
       : undefined;

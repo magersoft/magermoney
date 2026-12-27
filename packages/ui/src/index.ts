@@ -98,6 +98,8 @@ export {
   revealFirst,
 } from './lib/amount-privacy';
 export type { AmountPrivacy } from './lib/amount-privacy';
+export { default as HiddenField } from './components/hidden-field/HiddenField.vue';
+export { useHiddenField } from './components/hidden-field/use-hidden-field';
 
 /* What a press on a form's button does around the form's own check. */
 export { askUnfinished, focusFirstInvalid } from './lib/form-press';

@@ -10,13 +10,18 @@
  * cannot price today (it would refuse the close with it). The offline line is
  * a status, not an alert: nothing went wrong, the step simply waits.
  *
+ * While amounts are hidden the comment is off the page, as it may name one, and
+ * a button to show it stands in its place, whether there is a comment or not;
+ * the draft waits in the screen that owns it.
+ *
  * In a retake the comment is the reason for it and is required; the field
  * opens with the comment the month already has.
  */
-import { computed, useId } from 'vue';
+import { computed, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SNAPSHOT_COMMENT_MAX } from '@magermoney/contracts';
 import type { Money, MonthResult } from '@magermoney/domain';
+import { HiddenField, useHiddenField } from '@magermoney/ui';
 import type { Unpriced } from '@/modules/snapshots';
 import MonthBreakdown from './MonthBreakdown.vue';
 
@@ -37,6 +42,7 @@ const hintId = useId();
 /** The counter appears only near the limit: a number from the first letter is noise. */
 const left = computed(() => SNAPSHOT_COMMENT_MAX - comment.value.length);
 const nearLimit = computed(() => left.value <= 50);
+const { hidden, focus } = useHiddenField(useTemplateRef<HTMLElement>('field'));
 </script>
 
 <template>
@@ -68,7 +74,7 @@ const nearLimit = computed(() => left.value <= 50);
           </span>
         </label>
         <span
-          v-if="nearLimit"
+          v-if="nearLimit && !hidden"
           class="text-xs text-muted-foreground tabular-nums"
           aria-live="polite"
         >
@@ -78,8 +84,17 @@ const nearLimit = computed(() => left.value <= 50);
       <div
         class="rounded-xl bg-surface px-4 py-3 shadow-card outline-offset-2 focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring"
       >
-        <textarea
+        <HiddenField
+          v-if="hidden"
           :id="fieldId"
+          ref="field"
+          class="min-h-15 w-full text-sm outline-none"
+          :on-revealed="focus"
+        />
+        <textarea
+          v-else
+          :id="fieldId"
+          ref="field"
           v-model="comment"
           rows="3"
           :maxlength="SNAPSHOT_COMMENT_MAX"

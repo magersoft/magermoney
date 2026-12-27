@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue';
 import type { HTMLAttributes } from 'vue';
 import PercentInput from '../percent-input/PercentInput.vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import FormField from './FormField.vue';
 
 const props = withDefaults(
@@ -42,7 +43,11 @@ function judge(value: boolean) {
   invalid.value = value;
   emit('invalid-change', value);
 }
-const error = computed(() => (invalid.value ? props.invalidText : props.error));
+/* Hidden, nothing is said of it: that it is missing, wrong or below zero is told by an error too. */
+const error = computed(() => {
+  if (amountsHidden()) return undefined;
+  return invalid.value ? props.invalidText : props.error;
+});
 </script>
 
 <template>

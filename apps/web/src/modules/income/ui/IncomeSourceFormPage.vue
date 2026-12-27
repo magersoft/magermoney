@@ -25,7 +25,7 @@ import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules
 import { todayIso, useNewRecordCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
-import { formatOwnMoney } from '@/shared/money/format';
+import { formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
 import {
   useCreateIncomeSource,
@@ -129,7 +129,11 @@ const net = computed(() => {
     commissionRate: new Decimal(form.commissionRate),
   });
 });
-const netText = computed(() => (net.value ? formatOwnMoney(net.value, amountLocale.value) : '—'));
+/* Hidden, an empty gross reads like any other: that there is none is an amount too. */
+const netText = computed(() => {
+  if (amountsHidden()) return formatMoney('0', form.currency, amountLocale.value);
+  return net.value ? formatOwnMoney(net.value, amountLocale.value) : '—';
+});
 
 /** Why the server refused the last save. */
 const failure = ref('');
@@ -224,11 +228,7 @@ async function submit() {
         data-testid="source-commission"
         @invalid-change="invalid.commission = $event"
       />
-      <p
-        v-if="!amountsHidden()"
-        class="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-1"
-        aria-live="polite"
-      >
+      <p class="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-1" aria-live="polite">
         <span class="text-muted-foreground text-sm">{{ t('income.form.net') }}</span>
         <span class="font-mono text-base tabular-nums" data-testid="source-net">{{ netText }}</span>
       </p>

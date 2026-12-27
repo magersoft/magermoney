@@ -5,6 +5,7 @@ import { h, type Component } from 'vue';
 import AppShell from '../../src/shared/layout/AppShell.vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import en from '../../src/locales/en.json';
 import ru from '../../src/locales/ru.json';
 import { API_KEY } from '../../src/shared/api/use-api.js';
 import { ruPlural } from '../../src/app/i18n.js';
@@ -93,6 +94,7 @@ export async function mountAt<C extends Component>(
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   }),
+  locale: 'ru' | 'en' = 'ru',
 ) {
   const blank = { template: '<i />' };
   const router = createRouter({
@@ -140,9 +142,9 @@ export async function mountAt<C extends Component>(
         [VueQueryPlugin, { queryClient }],
         createI18n({
           legacy: false,
-          locale: 'ru',
+          locale,
           pluralRules: { ru: ruPlural },
-          messages: { ru },
+          messages: { ru, en },
         }),
         router,
       ],

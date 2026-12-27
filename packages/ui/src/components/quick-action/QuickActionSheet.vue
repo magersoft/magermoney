@@ -29,8 +29,8 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { nextTick, ref, useId, type HTMLAttributes } from 'vue';
-import { revealFirst } from '../../lib/amount-privacy';
+import { computed, nextTick, ref, useId, type HTMLAttributes } from 'vue';
+import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
 import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
@@ -112,6 +112,15 @@ defineOptions({ inheritAttrs: false });
 const amountInvalid = ref(false);
 const noteId = useId();
 const heldId = useId();
+/*
+ * Hidden, the amount is not said to be wrong, and the button does not tell by being
+ * held that it is empty or cannot be read: pressed, it asks to show the amounts.
+ */
+const amountError = computed(() => (amountsHidden() ? undefined : props.amountError));
+const disabled = computed(
+  () =>
+    Boolean(props.heldBy) || (!amountsHidden() && (props.confirmDisabled || amountInvalid.value)),
+);
 
 /* The screen marks what is wrong; the cursor goes to the first of it. */
 async function press(event: MouseEvent) {
@@ -229,9 +238,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
                 :allow-negative="props.allowNegative"
                 class="h-14 rounded-none border-0 bg-transparent px-0 text-3xl focus-visible:ring-0"
                 v-bind="
-                  props.amountError
-                    ? { 'aria-invalid': 'true' as const, 'aria-describedby': noteId }
-                    : {}
+                  amountError ? { 'aria-invalid': 'true' as const, 'aria-describedby': noteId } : {}
                 "
                 @invalid-change="amountInvalid = $event"
                 @update:model-value="emit('update:amount', $event)"
@@ -250,7 +257,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
             </div>
           </div>
 
-          <FieldNote :id="noteId" :error="props.amountError" class="-mt-3" />
+          <FieldNote :id="noteId" :error="amountError" class="-mt-3" />
 
           <QuickAmountGrid
             :amounts="props.quickAmounts"
@@ -305,7 +312,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
               data-slot="quick-action-confirm"
               size="lg"
               class="min-h-12 w-full"
-              :disabled="props.confirmDisabled || amountInvalid || Boolean(props.heldBy)"
+              :disabled="disabled"
               :aria-describedby="props.heldBy ? heldId : undefined"
               @click="press"
             >

@@ -27,6 +27,8 @@ import {
   InputRow,
   MoneyRow,
   ProgressRule,
+  amountsHidden,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
@@ -83,12 +85,15 @@ const root = useTemplateRef<HTMLElement>('root');
 const online = useOnline();
 const held = computed(() => isLast.value && !online.value);
 const heldId = useId();
+/* Hidden, a step with amounts in it does not say what they lack: it asks to show them when pressed. */
+const unseen = computed(() => amountsHidden() && ['limits', 'confirm'].includes(step.value));
 const canAdvance = computed(
   () =>
-    isStepComplete(draft.value, step.value) &&
-    !unfinished.from &&
-    !unfinished.to &&
-    (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id])),
+    unseen.value ||
+    (isStepComplete(draft.value, step.value) &&
+      !unfinished.from &&
+      !unfinished.to &&
+      (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id]))),
 );
 const scale = computed(
   () => currencies.value.find((c) => c.code === draft.value.currency)?.scale ?? 2,
@@ -132,7 +137,7 @@ function back() {
 }
 async function forward() {
   askUnfinished(root.value);
-  if (!canAdvance.value || held.value) return;
+  if ((unseen.value && !revealFirst()) || !canAdvance.value || held.value) return;
   if (!isLast.value) {
     step.value = nextStep(step.value);
     return;
@@ -342,6 +347,7 @@ async function forward() {
         :value="index + 1"
         :max="BUDGET_STEPS.length"
         :label="t('budgets.wizard.stepOf', { step: index + 1, total: BUDGET_STEPS.length })"
+        counts
         data-testid="budget-progress"
       />
     </footer>

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { onlineManager, QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
+import { CountrySelect } from '@magermoney/ui';
 import { finishWriting, halfWrite } from '@magermoney/ui/test/half-written';
 import ru from '../src/locales/ru.json';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -12,7 +13,6 @@ import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
-import { pickCountry } from './fixtures/country-picker.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 import { amountsSwitch } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
@@ -84,7 +84,9 @@ const FORMS: Form[] = [
       fill: async () => {
         await type('form-name', 'Моё');
         await type('form-bank', 'Банк');
-        await pickCountry(page() as DOMWrapper<Element>, 'Росс', 'RU');
+        /* Its list of every country is opened in `AccountFormPage.test.ts`; here it costs more than the form. */
+        mounted!.getComponent(CountrySelect).vm.$emit('update:modelValue', 'RU');
+        await flushPromises();
       },
     },
   },

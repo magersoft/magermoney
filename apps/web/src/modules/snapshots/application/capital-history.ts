@@ -34,6 +34,8 @@ export interface CapitalMonth {
   total: Money | null;
   /** What each currency came to, debts below zero. Null where only the total is known. */
   held: { code: string; value: Money }[] | null;
+  /** Every currency on record, by name, with nothing in it too: `held` leaves those out, and that is an amount. */
+  codes: string[] | null;
   /** Against the Snapshot before it; null for the first one and next to one that cannot be shown. */
   change: Money | null;
   /** What was put aside and what the rates did; they add up to `change`. Null where nobody can tell them apart. */
@@ -95,7 +97,7 @@ export function capitalHistory(input: {
       kind: isNow ? 'open' : current.kind,
       takenOn: isNow ? null : current.takenOn,
       total: result.capital,
-      held: heldIn(current, display, registry),
+      ...heldIn(current, display, registry),
       change: saved && (revaluation ? saved.add(revaluation)._unsafeUnwrap() : saved),
       parts: saved && revaluation ? { saved, rates: revaluation } : null,
       against: skipped,
@@ -112,6 +114,7 @@ const gap = (month: YearMonth): CapitalMonth => ({
   takenOn: null,
   total: null,
   held: null,
+  codes: null,
   change: null,
   parts: null,
   against: null,
@@ -119,11 +122,17 @@ const gap = (month: YearMonth): CapitalMonth => ({
 });
 
 /** A month's money by what it was held in, at that month's own rates. */
-function heldIn(s: Snapshot, display: Currency, registry: CurrencyRegistry): CapitalMonth['held'] {
-  if (s.kind === 'legacy' || !snapshotCapital(s, display, registry).total) return null;
+function heldIn(
+  s: Snapshot,
+  display: Currency,
+  registry: CurrencyRegistry,
+): Pick<CapitalMonth, 'held' | 'codes'> {
+  if (s.kind === 'legacy' || !snapshotCapital(s, display, registry).total)
+    return { held: null, codes: null };
   const table = snapshotTable(s, registry);
+  const priced = s.balances.filter((b) => table.convert(b.amount, display.code).isOk());
   const sums = new Map<string, Money>();
-  for (const { amount } of s.balances) {
+  for (const { amount } of priced) {
     if (amount.isZero()) continue;
     const { code } = amount.currency;
     table.convert(amount, display.code).map((value) => {
@@ -131,5 +140,8 @@ function heldIn(s: Snapshot, display: Currency, registry: CurrencyRegistry): Cap
       sums.set(code, sofar ? sofar.add(value)._unsafeUnwrap() : value);
     });
   }
-  return [...sums].map(([code, value]) => ({ code, value }));
+  return {
+    held: [...sums].map(([code, value]) => ({ code, value })),
+    codes: [...new Set(priced.map((b) => b.amount.currency.code))].sort(),
+  };
 }

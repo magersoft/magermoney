@@ -66,7 +66,11 @@ function endToday() {
   void run(() => update(editingId.value!, { activeTo: todayIso() }));
 }
 const confirmDelete = ref(false);
-const del = () => void run(() => remove(editingId.value!));
+/* Asked again at the answer: amounts may have been hidden while the question stood open. */
+function del() {
+  if (!revealFirst()) return;
+  void run(() => remove(editingId.value!));
+}
 </script>
 
 <template>

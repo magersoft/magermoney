@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { formatMoney } from '@/shared/money/format';
 import { useCurrencies } from '@/modules/currencies';
 import type { InflowDto } from '@magermoney/contracts';
+import { amountsHidden } from '@magermoney/ui';
 import { MoneyText, useDisplayCurrency } from '@/modules/rates';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 
@@ -38,9 +39,11 @@ const date = computed(() => formatDay(props.inflow.receivedOn, locale.value as D
       <span v-if="accountName" class="block truncate text-xs text-muted-foreground">
         {{ t('income.inflow.credited', { account: accountName }) }}
       </span>
-      <span v-if="inflow.note" class="block truncate text-xs text-muted-foreground">{{
-        inflow.note
-      }}</span>
+      <span
+        v-if="inflow.note && !amountsHidden()"
+        class="block truncate text-xs text-muted-foreground"
+        >{{ inflow.note }}</span
+      >
     </span>
     <span class="text-right">
       <span class="block font-mono text-[15px] tabular-nums">{{ own }}</span>

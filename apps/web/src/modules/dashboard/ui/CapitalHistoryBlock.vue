@@ -113,8 +113,8 @@ const says = computed(() => {
 
 const why = computed(() => relief.why(month.value.parts));
 const amountOf = (id: string) => why.value!.reasons.find((r) => r.id === id)!.amount.round();
-/** With nothing on record and nothing on the accounts there is nothing to draw and nothing to say. */
-const hasMoney = computed(() => body.value.limit > 0 || body.value.depth > 0);
+/** With nothing on record and nothing on the accounts there is nothing to draw and nothing to say, unless that is hidden. */
+const hasMoney = computed(() => amountsHidden() || body.value.limit > 0 || body.value.depth > 0);
 /** Room for two reasons is kept only where some month has two, and then for every month. */
 const hasParts = computed(() => history.some((m) => m.parts !== null));
 /** Some months are known only as a total, and stand in a colour of their own. */
@@ -137,11 +137,14 @@ const percent = computed(
     }),
 );
 const held = computed(() => {
-  /* The largest first; hidden, the order and the shares would tell the amounts, so it is by name. */
+  /* The largest first; hidden, the order and the shares would tell the amounts, so it is every currency by name. */
   if (amountsHidden())
-    return [...(month.value.held ?? [])]
-      .sort((a, b) => a.code.localeCompare(b.code))
-      .map((p) => ({ ...p, share: 0, percent: '' }));
+    return (month.value.codes ?? []).map((code) => ({
+      code,
+      value: month.value.total!,
+      share: 0,
+      percent: '',
+    }));
   const parts = [...(month.value.held ?? [])].sort((a, b) =>
     b.value.amount.comparedTo(a.value.amount),
   );
