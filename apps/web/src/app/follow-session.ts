@@ -56,10 +56,11 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
     void router.replace({ name: 'sign-in', query: { redirect: here.fullPath } });
   });
 
-  watch(session.user, (now, before) => {
-    const here = router.currentRoute.value;
-    if (!now || before || here.name !== 'sign-in') return;
-    void router.replace(safeRedirect(here.query.redirect) ?? '/');
+  // A new session can arrive after the guard ran but before sign-in opened.
+  // Whichever settles last must still take the person off the sign-in page.
+  watch([() => session.user.value?.id, () => router.currentRoute.value.name], ([id, route]) => {
+    if (!id || route !== 'sign-in') return;
+    void router.replace(safeRedirect(router.currentRoute.value.query.redirect) ?? '/');
   });
 
   watch(
@@ -67,7 +68,12 @@ export function followSession(router: Router, session: Session): Readonly<Ref<st
     async (now, before) => {
       // Nobody now: the rules above take the screen away, or the screen takes itself.
       if (now === null) return;
-      if (before === null || router.currentRoute.value.meta.public) {
+      // A lapse can briefly clear the session while the old screen is
+      // still here. A different owner needs a new app even across that gap.
+      if (
+        (before === null && (!shown.value || shown.value === now)) ||
+        router.currentRoute.value.meta.public
+      ) {
         shown.value = now;
         return;
       }

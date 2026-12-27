@@ -125,6 +125,18 @@ describe('a tab’s grant', () => {
     vi.useRealTimers();
   });
 
+  it('drops the old PIN binding when a wake cannot read it', async () => {
+    const { a, storage } = await lockedDevice();
+    vi.mocked(storage.get).mockRejectedValueOnce(new Error('blocked'));
+    await a.resume();
+    expect(a.failed.value).toBe(true);
+    expect(a.locked.value).toBe(true);
+    expect(a.credentialTarget()).toBeUndefined();
+    await a.resume();
+    expect(a.enabled.value).toBe(true);
+    expect(a.locked.value).toBe(true);
+  });
+
   it.each(['background', 'idle', 'interaction'])(
     'closes on a clock rollback during %s',
     async (mode) => {

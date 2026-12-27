@@ -10,9 +10,9 @@ const key = 'sb-127-auth-token';
 const owner = crypto.randomUUID();
 const other = crypto.randomUUID();
 const sessionId = crypto.randomUUID();
-const stored = (id = owner, exp = 1) => ({
+const stored = (id = owner, exp = 1, sid = sessionId) => ({
   user: { id },
-  access_token: ['x', btoa(JSON.stringify({ sub: id, session_id: sessionId, exp })), 'x'].join('.'),
+  access_token: ['x', btoa(JSON.stringify({ sub: id, session_id: sid, exp })), 'x'].join('.'),
   refresh_token: 'fixture',
   expires_at: exp,
   token_type: 'bearer',
@@ -250,6 +250,56 @@ describe('local session after expiry', () => {
       privacy.dispose();
     }
   });
+
+  it.each([false, true])(
+    'keeps the same owner but withdraws a PIN grant on a new session (PIN %s)',
+    async (pin) => {
+      const session = useSession(async () => owner);
+      await session.whenReady();
+      const privacy = bindPrivacy(session, {
+        get: async () =>
+          pin
+            ? {
+                version: 1,
+                owner,
+                revision: 1,
+                hidden: false,
+                hideGeneration: 0,
+                binding: testBinding(),
+              }
+            : undefined,
+        update: vi.fn(),
+      });
+      try {
+        await privacy.resume();
+        if (pin) expect(await privacy.unlock(async () => true)).toBe(true);
+        expect(privacy.locked.value).toBe(false);
+        const lost = vi.fn();
+        watch(
+          session.user,
+          (user) => {
+            if (!user) lost();
+          },
+          { flush: 'sync' },
+        );
+        const sid = crypto.randomUUID();
+        const fresh = stored(owner, Math.floor(Date.now() / 1000) + 3600, sid);
+        const read = Promise.withResolvers<{ data: { session: unknown } }>();
+        sdk.read.mockReturnValueOnce(read.promise);
+        save(fresh);
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+        expect(lost).not.toHaveBeenCalled();
+        expect(useSessionStore().identity).toEqual({ owner, sessionId: sid });
+        expect(privacy.locked.value).toBe(pin);
+        read.resolve({ data: { session: fresh } });
+        await vi.waitFor(() => expect(useSessionStore().localOnly).toBe(false));
+        expect(lost).not.toHaveBeenCalled();
+        expect(privacy.locked.value).toBe(pin);
+      } finally {
+        privacy.dispose();
+      }
+    },
+  );
 
   it('detects missed removal on the next token read', async () => {
     const session = useSession(async () => owner);
