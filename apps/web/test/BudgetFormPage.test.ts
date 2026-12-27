@@ -167,6 +167,42 @@ describe('BudgetFormPage — one budget being edited', () => {
     wrapper.unmount();
   });
 
+  it('omits a legacy limit on rename', async () => {
+    const patches: unknown[] = [];
+    const stored = { ...dto, monthlyLimit: '12.3456' };
+    const { wrapper } = await mountAt(
+      BudgetFormPage,
+      `/plan/budgets/${ID}/edit`,
+      apiOf((path, init) => {
+        if (!path.startsWith('/budgets')) return undefined;
+        if (init?.method !== 'PATCH') return json([stored]);
+        patches.push(JSON.parse(String(init.body)));
+        return json(stored);
+      }),
+    );
+    await flushPromises();
+    const limit = wrapper.get('[data-testid="budget-limit"]');
+    expect(limit.attributes('aria-invalid')).not.toBe('true');
+    await wrapper.get('[data-testid="budget-name"]').setValue('Updated');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(patches[0]).toMatchObject({ name: 'Updated' });
+    expect(patches[0]).not.toHaveProperty('monthlyLimit');
+    wrapper.unmount();
+  });
+
+  it('does not send the old limit when the new one exceeds the currency scale', async () => {
+    const { wrapper } = await mountAt(
+      BudgetFormPage,
+      `/plan/budgets/${ID}/edit`,
+      apiOf((path) => (path.startsWith('/budgets') ? json([dto]) : undefined)),
+    );
+    await flushPromises();
+    await wrapper.get('[data-testid="budget-limit"]').setValue('12,3456');
+    expect(wrapper.get('[data-testid="budget-submit"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
   it('ends a budget today with a PATCH of activeTo', async () => {
     const patches: unknown[] = [];
     const { wrapper } = await mountAt(

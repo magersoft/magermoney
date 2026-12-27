@@ -18,6 +18,8 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { netMonthly } from '@magermoney/domain';
@@ -30,15 +32,15 @@ import {
   listStagger,
   type AmountLocale,
 } from '@magermoney/ui';
-import { useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
+import { ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
 import { groupIncome } from '../application/income-groups';
-import { useIncomeSources } from '../application/use-income-sources';
+import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
 
 const { t, locale } = useI18n();
-const { dtos, isLoading } = useIncomeSources();
+const { dtos, isLoaded } = useIncomeSources();
 const rates = useRates();
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
@@ -49,7 +51,11 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const model = computed(() =>
   groupIncome(dtos.value, rates.table.value, registry.value, current.value, todayIso()),
 );
-const isEmpty = computed(() => !isLoading.value && dtos.value.length === 0);
+const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
+const { state, retry, retrying, refreshFailed } = useReadRegion({
+  keys: () => [INCOME_SOURCES_KEY, ratesKey(), CURRENCIES_KEY],
+  ready: () => isLoaded.value && (isEmpty.value || model.value !== undefined),
+});
 const unconvertibleNames = computed(() => model.value?.unconvertible.map((s) => s.name).join(', '));
 /** Only rendered while open: a collapsed list must not answer a row query. */
 const endedShown = computed(() => (showEnded.value ? (model.value?.ended ?? []) : []));
@@ -65,7 +71,14 @@ const schedule = (payDays: number[]) => {
       {{ t('income.title') }}
     </h2>
 
-    <div v-if="isLoading || !model" class="flex flex-col gap-3">
+    <ReadProblem
+      v-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('readState.income')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
       <Skeleton v-for="i in 2" :key="i" class="h-24 w-full rounded-xl" />
     </div>
 
@@ -87,7 +100,7 @@ const schedule = (payDays: number[]) => {
       </Button>
     </div>
 
-    <template v-else>
+    <template v-else-if="model">
       <Motion
         v-for="(g, i) in model.groups"
         :key="g.kind"
@@ -137,6 +150,7 @@ const schedule = (payDays: number[]) => {
         </div>
         <p class="text-muted-foreground px-2 text-xs" data-testid="income-rate-note">
           {{ t('income.rateDate', { date: formatDay(rates.date.value, uiLocale) }) }}
+          <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </p>
         <p v-if="model.unconvertible.length > 0" class="text-muted-foreground px-2 text-xs">
           {{ t('income.unconvertible', { names: unconvertibleNames }) }}

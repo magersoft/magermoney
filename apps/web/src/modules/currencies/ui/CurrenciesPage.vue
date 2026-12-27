@@ -20,10 +20,13 @@
  */
 import { computed, ref } from 'vue';
 import { StarIcon } from '@lucide/vue';
+import { CURRENCIES_KEY, CATALOGUE_KEY } from '../application/query-keys';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { MAX_REPORTING_CURRENCIES } from '@magermoney/contracts';
 import { Button, CurrencyIcon, CurrencySelect, Skeleton, useToast } from '@magermoney/ui';
-import { useProfile } from '@/modules/profile';
+import { PROFILE_KEY, useProfile } from '@/modules/profile';
 import { ApiError } from '@/shared/api/client';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { errorKeyFor } from '@/shared/api/error-messages';
@@ -37,7 +40,7 @@ import {
 } from '../domain/switch-list';
 import {
   useConnectedCurrencies,
-  useCurrencies,
+  useCurrencyList,
   useCurrencyCatalogue,
 } from '../application/use-currencies';
 import { useCurrencyOptions } from '../application/use-currency-options';
@@ -46,7 +49,7 @@ import { useDragReorder } from './use-drag-reorder';
 const { t } = useI18n();
 const { toast } = useToast();
 
-const connected = useCurrencies();
+const { currencies: connected } = useCurrencyList();
 const { connect, disconnect, isPending } = useConnectedCurrencies();
 const { profile, update } = useProfile();
 
@@ -55,7 +58,10 @@ const { profile, update } = useProfile();
  * this one exists to add a currency out of it, so it is fetched on arrival
  * rather than gated behind opening the picker.
  */
-const { currencies: catalogue, isLoading: loadingCatalogue } = useCurrencyCatalogue();
+const { currencies: catalogue } = useCurrencyCatalogue();
+const { state, retry, retrying } = useReadRegion({
+  keys: () => [CURRENCIES_KEY, CATALOGUE_KEY, PROFILE_KEY],
+});
 const catalogueOptions = useCurrencyOptions(catalogue);
 const options = useCurrencyOptions(connected);
 
@@ -170,7 +176,16 @@ const {
       {{ t('currencies.hint') }}
     </p>
 
-    <div ref="picker" class="mt-4">
+    <ReadProblem
+      v-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('readState.currencies')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />
+
+    <div v-if="state === 'ready'" ref="picker" class="mt-4">
       <!-- No `:key` to force a remount: `onPick` clears `pending` itself, and
            remounting would rebuild a list of two hundred rows on every add. -->
       <CurrencySelect
@@ -179,7 +194,7 @@ const {
         :disabled-codes="connectedCodes"
         :disabled-label="t('currencies.alreadyAdded')"
         :label="t('currencies.add')"
-        :placeholder="loadingCatalogue ? t('currencies.loading') : t('currencySelect.placeholder')"
+        :placeholder="t('currencySelect.placeholder')"
         :search-placeholder="t('currencySelect.search')"
         :empty-label="t('currencySelect.empty')"
         :fiat-label="t('currencySelect.fiat')"
@@ -190,9 +205,14 @@ const {
       />
     </div>
 
-    <Skeleton v-if="connected.length === 0" class="mt-4 h-12 w-full" />
+    <p
+      v-if="state === 'ready' && connected.length === 0"
+      class="mt-4 text-sm text-muted-foreground"
+    >
+      {{ t('readState.currenciesEmpty') }}
+    </p>
 
-    <template v-else>
+    <template v-if="state === 'ready' && connected.length > 0">
       <section class="mt-6" aria-labelledby="switch-heading">
         <div class="flex items-baseline justify-between gap-3">
           <h2 id="switch-heading" class="text-sm font-medium">

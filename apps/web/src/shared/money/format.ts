@@ -3,6 +3,9 @@
  * `Money` (decimal end to end, ADR 0001) and only reaches here to be shown.
  */
 
+import type { Decimal, Money } from '@magermoney/domain';
+import { formatAmountLockup, plainAmount } from '@magermoney/ui';
+
 export type MoneyLocale = 'ru' | 'en';
 
 export interface FormatMoneyOptions {
@@ -12,24 +15,14 @@ export interface FormatMoneyOptions {
    * two decimals. Absent, an ISO-shaped code without a symbol is read as fiat.
    */
   kind?: 'fiat' | 'crypto';
-  /** Fraction digits for currencies `Intl` does not know (crypto). */
+  /** Catalogue scale takes precedence over ICU. */
   scale?: number;
-  /** Symbol for a non-ISO currency; `null` keeps the code itself. */
+  /** Crypto symbols are for catalogue search. Amounts use the ticker. */
   symbol?: string | null;
+  showCode?: boolean;
+  signed?: boolean;
   /** Replaces the digits with a mask, keeping the currency legible. */
   hide?: boolean;
-}
-
-const HIDDEN = '••••';
-const NUMERIC_PARTS = new Set<Intl.NumberFormatPartTypes>([
-  'integer',
-  'group',
-  'decimal',
-  'fraction',
-]);
-
-function intlLocale(locale: MoneyLocale): string {
-  return locale === 'ru' ? 'ru-RU' : 'en-US';
 }
 
 export function formatMoney(
@@ -38,37 +31,54 @@ export function formatMoney(
   locale: MoneyLocale,
   opts: FormatMoneyOptions = {},
 ): string {
-  const n = Number(amount);
-  const isIso = opts.kind !== 'crypto' && /^[A-Z]{3}$/.test(code) && opts.symbol == null;
-
-  if (isIso) {
-    const f = new Intl.NumberFormat(intlLocale(locale), {
-      style: 'currency',
-      currency: code,
-      currencyDisplay: 'narrowSymbol',
-    });
-    if (!opts.hide) return f.format(n);
-
-    // The mask replaces the whole number, so the first numeric part becomes it
-    // and the rest are dropped — separators included.
-    let masked = false;
-    return f
-      .formatToParts(n)
-      .map((part) => {
-        if (!NUMERIC_PARTS.has(part.type)) return part.value;
-        if (masked) return '';
-        masked = true;
-        return HIDDEN;
-      })
-      .join('');
-  }
-
-  const scale = opts.scale ?? 2;
-  const f = new Intl.NumberFormat(intlLocale(locale), {
-    minimumFractionDigits: Math.min(2, scale),
-    maximumFractionDigits: scale,
+  const iso = opts.kind !== 'crypto' && /^[A-Z]{3}$/.test(code);
+  const scale =
+    opts.scale ??
+    (iso
+      ? new Intl.NumberFormat(locale, { style: 'currency', currency: code }).resolvedOptions()
+          .maximumFractionDigits
+      : 2);
+  const parts = formatAmountLockup(opts.hide ? '0' : amount, {
+    code,
+    locale,
+    scale,
+    signed: opts.signed,
+    showCode: opts.showCode,
+    symbol: iso ? (opts.symbol ?? undefined) : null,
   });
-  const digits = opts.hide ? HIDDEN : f.format(n);
-  const symbol = opts.symbol ?? code;
-  return locale === 'ru' ? `${digits} ${symbol}` : `${symbol}${digits}`;
+  return plainAmount(opts.hide ? { ...parts, integer: '••••', fraction: null } : parts);
+}
+
+// The catalogue goes up to 18 places. A rate can exceed both that scale
+// and Intl's fraction limit, or be too long to fit as a grouped integer.
+function compactRate(rate: Decimal, locale: MoneyLocale, realised = false): string | null {
+  if (rate.decimalPlaces() <= 18 && rate.e < 18) return null;
+  const text = realised ? rate.toExponential(3) : rate.toExponential();
+  return locale === 'ru' ? text.replace('.', ',') : text;
+}
+
+export function formatQuote(quote: Money, locale: MoneyLocale): string {
+  const price = quote.amount.toSignificantDigits(6);
+  const compact = compactRate(price, locale);
+  if (compact) return `${compact} ${quote.currency.code}`;
+  return formatMoney(price.toFixed(), quote.currency.code, locale, {
+    ...quote.currency,
+    scale: price.decimalPlaces(),
+  });
+}
+
+/** A price per unit can be much smaller than the quote currency's smallest coin. */
+export function formatRate(rate: Decimal, locale: MoneyLocale, realised = false): string {
+  const compact = compactRate(rate.toSignificantDigits(realised ? 4 : 6), locale, realised);
+  if (compact) return compact;
+  return new Intl.NumberFormat(locale, {
+    minimumSignificantDigits: realised ? 4 : 1,
+    maximumSignificantDigits: realised ? 4 : 6,
+    roundingMode: 'halfExpand',
+  }).format(rate.toFixed() as Intl.StringNumericLiteral);
+}
+
+/** An amount in running text, still in its own currency. */
+export function formatOwnMoney(money: Money, locale: MoneyLocale): string {
+  return formatMoney(money.toString(), money.currency.code, locale, money.currency);
 }

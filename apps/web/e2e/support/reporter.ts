@@ -1,0 +1,66 @@
+import { join, relative } from 'node:path';
+import type {
+  FullResult,
+  Reporter,
+  TestCase,
+  TestResult,
+  TestStep,
+} from '@playwright/test/reporter';
+import { requiredScenarios } from './required-scenarios';
+
+const e2eDir = join(import.meta.dirname, '..');
+
+function failedStep(steps: TestStep[]): TestStep | undefined {
+  for (const step of steps) {
+    if (!step.error) continue;
+    const nested = failedStep(step.steps);
+    if (nested) return nested;
+    if (step.location) return step;
+  }
+}
+
+/** Print only metadata. Errors, worker output and attachments can contain private values. */
+export default class LocalReporter implements Reporter {
+  private passed = new Set<string>();
+  private invalid = false;
+
+  printsToStdio() {
+    return true;
+  }
+
+  onTestEnd(test: TestCase, result: TestResult) {
+    const project = test.parent.project()?.name;
+    const location =
+      failedStep(result.steps)?.location ?? result.errors[0]?.location ?? test.location;
+    console.log(
+      `${result.status} [${project}] ${relative(process.cwd(), location.file)}:${location.line}`,
+    );
+
+    if (result.status !== 'passed' || result.retry !== 0 || test.expectedStatus !== 'passed') {
+      this.invalid = true;
+      return;
+    }
+    this.passed.add(JSON.stringify([project, relative(e2eDir, test.location.file), test.title]));
+  }
+
+  onError(error: { message?: string }) {
+    console.error(
+      error.message?.includes('is already used, make sure that nothing is running')
+        ? 'Local E2E port is already in use'
+        : 'E2E runner error',
+    );
+  }
+
+  async onEnd(result: FullResult): Promise<{ status: FullResult['status'] }> {
+    for (const scenario of requiredScenarios) {
+      if (this.passed.has(JSON.stringify(scenario))) continue;
+      console.error(
+        `Required scenario did not pass on the first attempt [${scenario[0]}] ${scenario[1]}`,
+      );
+      this.invalid = true;
+    }
+    const status = result.status === 'passed' && this.invalid ? 'failed' : result.status;
+    console.log(`E2E run: ${status}`);
+    return { status };
+  }
+}

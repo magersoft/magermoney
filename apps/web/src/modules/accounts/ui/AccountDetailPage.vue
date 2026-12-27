@@ -27,6 +27,8 @@
 import { computed, defineAsyncComponent, ref } from 'vue';
 import { StarIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth, lastOfMonth } from '@magermoney/domain';
@@ -79,7 +81,7 @@ import {
   periodShare,
   type MovementOrigin,
 } from '../application/account-period';
-import { useAccount } from '../application/use-accounts';
+import { ACCOUNTS_KEY, balancesKey, useAccounts } from '../application/use-accounts';
 import { useAccountBalances } from '../application/use-account-balances';
 import {
   useArchiveAccount,
@@ -110,7 +112,9 @@ const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => String(route.params.id));
-const account = useAccount(id);
+const { accounts } = useAccounts();
+const account = computed(() => accounts.value.find((item) => item.id === id.value));
+const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 
 usePageTitle(() => account.value?.name ?? null);
 /*
@@ -147,12 +151,14 @@ const card = computed(() =>
       )
     : undefined,
 );
+const { entries } = useAccountBalances(id);
 const {
-  entries,
-  isLoading,
-  isError: journalFailed,
-  refetch: reloadJournal,
-} = useAccountBalances(id);
+  state: journalState,
+  retry: journalRetry,
+  retrying: journalRetrying,
+} = useReadRegion({ keys: () => [balancesKey(id.value)] });
+const journalFailed = computed(() => hasReadProblem(journalState.value));
+const isLoading = computed(() => journalState.value === 'loading');
 const { setArchived } = useArchiveAccount();
 const { remove } = useDeleteAccount();
 const { update, isPending: pinning } = useUpdateAccount();
@@ -410,8 +416,7 @@ async function del() {
       that did not arrive takes all of it away and says so once: no month to
       pick, no tiles or ring reading zero, and no «no balances yet» over an
       account that has them. The card above came with the account list and
-      stays. A retry puts the journal back to loading, so the skeletons take
-      this block's place by themselves.
+      stays. The retry stays in the journal until its response arrives.
     -->
       <section
         v-if="journalFailed"
@@ -420,9 +425,11 @@ async function del() {
         data-testid="account-journal-error"
       >
         <p class="text-sm font-medium">
-          {{ t('accounts.detail.journalFailed') }}
+          {{
+            journalState === 'offline' ? t('readState.offline') : t('accounts.detail.journalFailed')
+          }}
         </p>
-        <p class="text-muted-foreground text-sm">
+        <p v-if="journalState !== 'offline'" class="text-muted-foreground text-sm">
           {{ t('accounts.detail.journalFailedBody') }}
         </p>
         <Button
@@ -430,9 +437,11 @@ async function del() {
           variant="outline"
           class="mt-1 min-h-11 rounded-xl px-4"
           data-testid="account-journal-retry"
-          @click="reloadJournal"
+          :aria-busy="journalRetrying || undefined"
+          :aria-disabled="journalRetrying || undefined"
+          @click="journalRetry"
         >
-          {{ t('accounts.detail.journalRetry') }}
+          {{ t(journalRetrying ? 'readState.retrying' : 'accounts.detail.journalRetry') }}
         </Button>
       </section>
 
@@ -655,6 +664,16 @@ async function del() {
         </AlertDialogContent>
       </AlertDialog>
     </section>
-    <Skeleton v-else class="h-24 w-full" />
+    <ReadProblem
+      v-else-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('readState.account')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <Skeleton v-else-if="state === 'loading'" class="h-24 w-full" />
+    <p v-else class="mt-10 text-center text-sm text-muted-foreground">
+      {{ t('readState.accountNotFound') }}
+    </p>
   </PullToRefresh>
 </template>

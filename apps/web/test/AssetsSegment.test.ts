@@ -60,6 +60,7 @@ describe('AssetsSegment', () => {
       'не входит в капитал',
     );
     expect(wrapper.get('[data-testid="assets-total"]').text()).toContain('0');
+    expect(wrapper.text()).toContain('Только активы, входящие в капитал');
     wrapper.unmount();
   });
 

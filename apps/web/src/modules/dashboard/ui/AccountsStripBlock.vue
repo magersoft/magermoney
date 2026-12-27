@@ -75,7 +75,7 @@ const accounts = computed<AccountCardItem[]>(() =>
       :locale="amountLocale"
       :as="link"
       add-href="/accounts/new"
-      :add-label="t('dashboard.accounts.add')"
+      :add-label="t(all.length === 0 ? 'readState.firstAccountAction' : 'dashboard.accounts.add')"
     />
 
     <!--

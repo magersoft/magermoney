@@ -48,6 +48,21 @@ const settle = async () => {
   for (let i = 0; i < 4; i++) await flushPromises();
 };
 
+it('formats both the difference and original price in the purchase comparison', async () => {
+  const { wrapper } = await mountAt(
+    AssetPage,
+    `/assets/${ID}`,
+    apiOf((p) => (p === '/assets' ? json([assetDto({ purchasePrice: '32100' })]) : undefined)),
+    {},
+    true,
+  );
+  await settle();
+  expect(wrapper.text().replace(/\s/g, ' ')).toContain(
+    'На 2 100,00 $ дешевле, чем при покупке за 32 100,00 $',
+  );
+  wrapper.unmount();
+});
+
 describe('deleting an asset', () => {
   it('is a button, and asks first, saying the valuations go out of sight', async () => {
     const { wrapper, writes } = await mountAsset();

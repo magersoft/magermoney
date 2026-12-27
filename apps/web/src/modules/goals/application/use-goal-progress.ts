@@ -35,12 +35,12 @@ export function useGoalProgress(goal: Ref<Goal | undefined>): {
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
 } {
-  const { accounts: dtos, isLoading, isError } = useAccounts();
+  const { accounts: dtos, isLoaded, isLoading, isError } = useAccounts();
   const rates = useRates();
   const registry = useCurrencyRegistry();
   return {
     progress: computed(() =>
-      goal.value
+      goal.value && isLoaded.value
         ? progressOf(goal.value, dtos.value, rates.table.value, registry.value)
         : undefined,
     ),

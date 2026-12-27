@@ -58,12 +58,8 @@ describe('screenState', () => {
     expect(screenState({ ...idle, failed: true, error: 'server' })).toBe('failed');
   });
 
-  /*
-   * Home's rule, kept: its numbers are derived from every list at once, so a
-   * list that failed makes them wrong even when the rest arrived.
-   */
-  it('puts a failure ahead of data that did arrive', () => {
-    expect(screenState({ ...idle, ready: true, failed: true, error: 'server' })).toBe('failed');
+  it('keeps a successful response visible when its refresh fails', () => {
+    expect(screenState({ ...idle, ready: true, failed: true, error: 'server' })).toBe('ready');
   });
 
   it('puts a failure ahead of a request that is still in flight', () => {

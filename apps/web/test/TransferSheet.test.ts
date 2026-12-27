@@ -82,6 +82,54 @@ function mountSheet(fetch: Fetch, props: Record<string, unknown> = { fromAccount
 }
 
 describe('TransferSheet', () => {
+  it('keeps the original pair when editing the note and checks newly entered fractions', async () => {
+    const transfer = {
+      id: TRANSFER_ID,
+      fromAccountId: USD_ID,
+      toAccountId: EUR_ID,
+      amountSent: '12.3456',
+      amountReceived: '13.4567',
+      fee: null,
+      occurredAt: '2026-09-11T00:00:00.000Z',
+      note: null,
+    };
+    const patches: unknown[] = [];
+    const w = mountSheet(
+      async (path, init) => {
+        if (path === '/me/currencies') return json([cur('USD'), cur('EUR')]);
+        if (path.startsWith('/rates')) return json([]);
+        if (init?.method === 'PATCH') {
+          patches.push(JSON.parse(String(init.body)));
+          return json(transfer);
+        }
+        return json([acc(USD_ID, 'USD'), acc(EUR_ID, 'EUR')]);
+      },
+      { transfer },
+    );
+    try {
+      await flushPromises();
+      const body = new DOMWrapper(document.body);
+      const confirm = body.get('[data-slot="quick-action-confirm"]');
+      const received = body.get('[data-testid="transfer-received"]');
+      await body.get('input[maxlength="200"]').setValue('Updated');
+      await confirm.trigger('click');
+      await flushPromises();
+      expect(patches).toEqual([{ note: 'Updated' }]);
+      await received.setValue('13,4568');
+      expect(confirm.attributes('disabled')).toBeDefined();
+      await received.setValue('13,45');
+      expect(confirm.attributes('disabled')).toBeUndefined();
+      await confirm.trigger('click');
+      await flushPromises();
+      expect(patches[1]).toMatchObject({
+        amountSent: transfer.amountSent,
+        amountReceived: '13.45',
+      });
+    } finally {
+      w.unmount();
+    }
+  });
+
   it('shows the received field only when currencies differ and posts both amounts', async () => {
     const fetch = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === '/me/currencies') return json([cur('USD'), cur('EUR')]);
@@ -128,7 +176,12 @@ describe('TransferSheet', () => {
     expect(body.find('[data-testid="transfer-received"]').exists()).toBe(true);
     await body.get('[data-slot="quick-action-amount"] input').setValue('100');
     expect(body.get('[data-testid="transfer-hint"]').text()).toContain('86');
+    await body.get('[data-slot="quick-action-amount"] input').setValue('3');
+    await body.get('[data-testid="transfer-received"]').setValue('2');
+    expect(body.text()).toContain('1 USD = 0,6667 EUR');
+    await body.get('[data-slot="quick-action-amount"] input').setValue('100');
     await body.get('[data-testid="transfer-received"]').setValue('86');
+    expect(body.text()).toContain('1 USD = 0,8600 EUR');
     await body.get('[data-slot="quick-action-confirm"]').trigger('click');
     await flushPromises();
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');

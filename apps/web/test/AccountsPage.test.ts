@@ -212,6 +212,19 @@ describe('AccountsPage', () => {
     expect(w.vm.$router.currentRoute.value.path).toBe('/accounts/new');
   });
 
+  it('keeps all wallet digits on the card in the list', async () => {
+    connected = [
+      ...currencies,
+      { ...currencies[0], code: 'BTC', kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+    ];
+    const w = mountPage([acc(USD_ID, { currency: 'BTC', balance: '0.18450001' })]);
+    await flushPromises();
+    expect(w.get('[data-slot="account-card"] [data-slot="amount-fraction"]').text()).toBe(
+      ',18450001',
+    );
+    w.unmount();
+  });
+
   it('shows the total with its rate footnote and one card per active account', async () => {
     const w = mountPage([
       acc(USD_ID, { isSpending: true }),
@@ -221,7 +234,7 @@ describe('AccountsPage', () => {
     await flushPromises();
 
     expect(w.get('[data-testid="capital-total"]').text()).toContain('216');
-    expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('2026-09-11');
+    expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('11 сентября');
     expect(w.findAll('[data-slot="account-card"]')).toHaveLength(2);
     expect(w.get('[data-testid="accounts-count"]').text()).toContain('2');
   });
