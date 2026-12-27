@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 
 /**
@@ -368,47 +368,63 @@ test(
   },
 );
 
-/** The browser cuts a date that does not fit without a word, so its width is worked out from its own font. */
-test(
-  'a date and a time are read whole on a phone with large text',
-  { tag: '@half-written-date' },
-  async ({ page, person, browserName }) => {
-    const { account } = await oneOfEach(person);
-    /* Chrome's calendar is 20px and stands on the line of the date. */
-    const calendar = browserName === 'chromium' ? 20 : 0;
-    await largeText(page);
-    await page.goto('/sign-in');
-    await person.openSession(page);
-    const whole = (id: string, text: string) =>
-      expect
-        .poll(() =>
-          field(page, id).evaluate(
-            (el: HTMLInputElement, [written, beside]) => {
-              const css = getComputedStyle(el);
-              const pen = document.createElement('canvas').getContext('2d')!;
-              pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-              const lines = Math.round(el.clientHeight / Number.parseFloat(css.lineHeight));
-              return pen.measureText(written).width + beside <= el.clientWidth * lines;
-            },
-            [text, calendar] as const,
-          ),
-        )
-        .toBe(true);
+test.describe('with large text on a phone', () => {
+  /* «PM» of another language would make the time longer than is worked out here. */
+  test.use({ locale: 'ru-RU' });
 
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto('/plan/budgets/new');
-      await field(page, 'budget-active-to').fill('2028-08-28');
-      await page.evaluate(() => document.fonts.ready);
-      await whole('budget-active-to', '28/08/2028');
+  /** What does not fit the browser cuts, or covers with its calendar, and says nothing of it. */
+  test(
+    'a date and a time are read whole',
+    { tag: '@half-written-date' },
+    async ({ page, person, browserName }) => {
+      const { account } = await oneOfEach(person);
+      await largeText(page);
+      await page.goto('/sign-in');
+      await person.openSession(page);
+      const date = field(page, 'budget-active-to');
+      const time = field(page, 'balance-recorded-at');
+      const widthOf = (at: Locator, text: string) =>
+        at.evaluate((el, written) => {
+          const css = getComputedStyle(el);
+          const pen = document.createElement('canvas').getContext('2d')!;
+          pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+          return pen.measureText(written).width;
+        }, text);
 
-      await page.goto(account.replace(/\/edit$/, ''));
-      await page.getByTestId('account-record').click();
-      await field(page, 'balance-recorded-at').fill('2026-08-28T20:28');
-      await whole('balance-recorded-at', '28/08/2026, 20:28');
-    }
-  },
-);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/plan/budgets/new');
+        await date.fill('2028-08-28');
+        await date.blur();
+        await page.evaluate(() => document.fonts.ready);
+        await date.scrollIntoViewIfNeeded();
+        const box = (await date.boundingBox())!;
+        const drawn = await widthOf(date, '28/08/2028');
+        expect(drawn).toBeLessThan(box.width);
+        const clip = { ...box, width: drawn };
+        const seen = await page.screenshot({ clip, animations: 'disabled' });
+        await page.addStyleTag({
+          content: 'input::-webkit-calendar-picker-indicator { display: none !important }',
+        });
+        const alone = await page.screenshot({ clip, animations: 'disabled' });
+        expect(seen.equals(alone), `the calendar is off the date at ${width}px`).toBe(true);
+
+        await page.goto(account.replace(/\/edit$/, ''));
+        await page.getByTestId('account-record').click();
+        await time.fill('2026-08-28T20:28');
+        /* Chrome's calendar is 20px and stands on the same line. */
+        const needed =
+          (await widthOf(time, '28/08/2026, 20:28')) + (browserName === 'chromium' ? 20 : 0);
+        /* One line where it fits, or the date on one and the time on the next. */
+        const lines = await time.evaluate((el, wide) => {
+          const line = Number.parseFloat(getComputedStyle(el).lineHeight);
+          return [Math.round(el.clientHeight / line), wide <= el.clientWidth ? 1 : 2];
+        }, needed);
+        expect(lines[0], `the lines of the time at ${width}px`).toBe(lines[1]);
+      }
+    },
+  );
+});
 
 for (const text of ['plain', 'twice as large'] as const) {
   test(`the first wrong field stands clear of the bar over a keyboard, text ${text}`, async ({

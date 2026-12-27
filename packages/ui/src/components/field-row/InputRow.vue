@@ -208,7 +208,7 @@ function clear(e: MouseEvent) {
         @input="typed"
       />
       <!-- An empty date on iOS has no height of its own, and it centres its value. -->
-      <div v-else class="relative flex min-w-0 items-center">
+      <div v-else class="@container relative flex min-w-0 items-center">
         <input
           ref="input"
           v-bind="control"
@@ -233,15 +233,14 @@ function clear(e: MouseEvent) {
               'min-h-[1.375rem] [&::-webkit-date-and-time-value]:text-left',
               /* Chrome's calendar keeps its size, or with large text it covers the year. */
               '[&::-webkit-calendar-picker-indicator]:ms-0 [&::-webkit-calendar-picker-indicator]:size-[20px] [&::-webkit-calendar-picker-indicator]:p-0',
+              /* Beside the button a year in large text has no room for it on the narrowest phone. */
+              clearable && '@max-[6.75rem]:[&::-webkit-calendar-picker-indicator]:hidden',
               isDate &&
                 props.modelValue === '' &&
                 !unfinished &&
                 'text-muted-foreground font-normal',
               /* Colour for the browsers that have no parts to a date, opacity for the parts. */
-              resting
-                ? 'text-transparent [&::-webkit-datetime-edit]:opacity-0'
-                : /* What does not fit goes to a line of its own; the browser would cut it. */
-                  '[&::-webkit-datetime-edit-fields-wrapper]:flex [&::-webkit-datetime-edit-fields-wrapper]:flex-wrap',
+              resting ? 'text-transparent [&::-webkit-datetime-edit]:opacity-0' : 'date-wraps',
             )
           "
           @input="typed"
