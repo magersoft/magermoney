@@ -8,8 +8,6 @@ export type PinResult<T = void> = Result<
 >;
 
 const pause = 30_000;
-// Shared monotonic timeline across windows and reloads, independent of Date.now().
-const now = () => Math.floor(performance.timeOrigin + performance.now());
 type Target = NonNullable<ReturnType<Privacy['credentialTarget']>>;
 type Action = { kind: 'unlock' | 'disable' } | { kind: 'change'; next: string };
 
@@ -26,6 +24,18 @@ function equalBytes(a: Uint8Array, b: Uint8Array) {
 }
 
 export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
+  // Only wall time is comparable across documents that lived through different
+  // periods of sleep. Locally keep a floor for a pause we have already seen.
+  let observed: { owner: string; deadline: number; until: number } | undefined;
+  function waitLeft(owner: string, deadline: number, time = Date.now()) {
+    if (!deadline) return 0;
+    const wall = Math.min(pause, deadline - time);
+    const mono = Math.floor(performance.now());
+    if (observed?.owner !== owner || observed.deadline !== deadline)
+      observed = { owner, deadline, until: mono + Math.max(0, wall) };
+    return Math.min(pause, Math.max(0, wall, observed.until - mono));
+  }
+
   async function enroll(pin: string, repeat: string): Promise<PinResult> {
     if (!digits(pin) || !digits(repeat)) return err('invalid');
     if (pin !== repeat) return err('mismatch');
@@ -60,12 +70,11 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
   async function read(target: Target) {
     const { owner } = target;
     let { binding } = checked(target, await storage.get(owner));
-    // A restarted browser may have a new clock origin. Bound the wait once,
-    // persist the correction and keep the peer's latest attempts.
-    if (binding.retryAt - now() > pause) {
+    // Rebase an implausibly distant deadline once after a wall clock rollback.
+    if (binding.retryAt - Date.now() > pause) {
       await storage.update(owner, (raw) => {
         const row = checked(target, raw);
-        binding = { ...row.binding, retryAt: Math.min(row.binding.retryAt, now() + pause) };
+        binding = { ...row.binding, retryAt: Math.min(row.binding.retryAt, Date.now() + pause) };
         return { ...row, binding };
       });
     }
@@ -76,7 +85,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     const target = privacy.credentialTarget();
     if (!target) return err('stale');
     try {
-      return ok(Math.max(0, (await read(target)).retryAt - now()));
+      return ok(waitLeft(target.owner, (await read(target)).retryAt));
     } catch (error) {
       return failure(error);
     }
@@ -88,7 +97,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     if (!target) return err('stale');
     try {
       const before = await read(target);
-      const wait = before.retryAt - now();
+      const wait = waitLeft(target.owner, before.retryAt);
       if (wait > 0) return err({ retryAfterMs: wait });
       const digest = await derive(pin, before.pin.salt);
       const matches = equalBytes(digest, before.pin.digest);
@@ -102,9 +111,10 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       await storage.update(target.owner, (raw) => {
         const row = checked(target, raw);
         const { binding } = row;
-        const time = now();
-        if (binding.retryAt > time) {
-          result = err({ retryAfterMs: binding.retryAt - time });
+        const time = Date.now();
+        const retryAfterMs = waitLeft(target.owner, binding.retryAt, time);
+        if (retryAfterMs > 0) {
+          result = err({ retryAfterMs });
           return row;
         }
         if (matches) {
@@ -119,7 +129,9 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
           };
         }
         const failures = (binding.failures + 1) % 5;
-        result = failures ? err('wrong') : err({ retryAfterMs: pause });
+        result = failures
+          ? err('wrong')
+          : err({ retryAfterMs: waitLeft(target.owner, time + pause, time) });
         return { ...row, binding: { ...binding, failures, retryAt: failures ? 0 : time + pause } };
       });
       if (result.isOk() && action.kind !== 'unlock')

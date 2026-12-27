@@ -91,10 +91,10 @@ async function enrolled() {
   return { ...d, ...a, calls };
 }
 
-it('shares every fifth failure, including simultaneous attempts, without trusting the wall clock', async () => {
+it('shares every fifth failure, including simultaneous attempts, through the exact deadline', async () => {
   let time = 100;
   vi.spyOn(performance, 'now').mockImplementation(() => time);
-  vi.spyOn(Date, 'now').mockReturnValue(10_000_000);
+  vi.spyOn(Date, 'now').mockImplementation(() => 10_000_000 + time);
   const { pin, tab, calls } = await enrolled();
   const b = await tab();
   for (let cycle = 0; cycle < 2; cycle++) {
@@ -104,10 +104,8 @@ it('shares every fifth failure, including simultaneous attempts, without trustin
     expect(pair).toContainEqual(err({ retryAfterMs: 30_000 }));
     calls.mockClear();
     time += 15_000;
-    vi.mocked(Date.now).mockReturnValue(1);
     const fresh = await tab();
     expect(await fresh.pin.remaining()).toEqual(ok(15_000));
-    vi.mocked(Date.now).mockReturnValue(99_000_000);
     time += 14_999;
     expect(await fresh.pin.unlock(code)).toEqual(err({ retryAfterMs: 1 }));
     expect(calls).not.toHaveBeenCalled();
@@ -260,9 +258,9 @@ it('stays closed if the stored verifier changes during a check even without a ne
   expect(privacy.locked.value).toBe(true);
 });
 
-it('bounds a backwards shift of the browser time origin once, across reloads', async () => {
+it('bounds a backward wall clock shift once across reloads', async () => {
   let time = 3_600_000;
-  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  vi.spyOn(Date, 'now').mockImplementation(() => time);
   const { pin, tab } = await enrolled();
   for (let i = 0; i < 5; i++) await pin.unlock(other);
   time = 0;
@@ -362,4 +360,123 @@ it('reports a failed post-commit read without rolling back a saved change', asyn
   expect(privacy.failed.value).toBe(true);
   await privacy.resume();
   expect(await pin.unlock(other)).toEqual(ok(undefined));
+});
+
+it('keeps the pause on reload after the old document slept through ten minutes', async () => {
+  let wall = 1_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => wall);
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => wall - 600_000);
+  const { pin, tab } = await enrolled();
+  for (let i = 0; i < 5; i++) await pin.unlock(other);
+  clock.mockImplementation(() => wall);
+  const fresh = await tab();
+  expect(await fresh.pin.unlock(code)).toEqual(err({ retryAfterMs: 30_000 }));
+  wall += 30_000;
+  expect(await fresh.pin.unlock(code)).toEqual(ok(undefined));
+});
+
+it('a tab with a lagging monotonic clock cannot shorten another tab’s pause', async () => {
+  let wall = 1_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => wall);
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => wall);
+  const { pin, tab, calls } = await enrolled();
+  const fresh = await tab();
+  calls.mockClear();
+  for (let round = 0; round < 10; round++) {
+    wall++;
+    clock.mockImplementation(() => wall);
+    for (let i = 0; i < 5; i++) await fresh.pin.unlock(other);
+    clock.mockImplementation(() => wall - 600_000);
+    expect(await pin.remaining()).toEqual(ok(30_000 - round));
+  }
+  expect(calls).toHaveBeenCalledTimes(5);
+});
+
+it('retains an observed pause in this tab if the wall clock jumps forward', async () => {
+  const wall = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+  const { pin } = await enrolled();
+  for (let i = 0; i < 5; i++) await pin.unlock(other);
+  wall.mockReturnValue(10_000_000);
+  clock.mockReturnValue(30_099);
+  expect(await pin.unlock(code)).toEqual(err({ retryAfterMs: 1 }));
+  clock.mockReturnValue(30_100);
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+});
+
+it('rejects enrolment after a missed session replacement', async () => {
+  const { tab, storage } = device();
+  const { pin, read } = await tab();
+  read.mockResolvedValue({ ...session, sessionId: 'later' });
+  expect(await pin.enroll(code, code)).toEqual(err('stale'));
+  expect(await storage.get(session.owner)).toBeUndefined();
+});
+
+it('does not commit a change cancelled just as the transaction starts', async () => {
+  const { pin, privacy, record, storage } = await enrolled();
+  const before = structuredClone(record());
+  const update = storage.update;
+  vi.spyOn(storage, 'update').mockImplementationOnce((owner, change) =>
+    update(owner, (raw) => {
+      privacy.cancel();
+      return change(raw);
+    }),
+  );
+  expect(await pin.change(code, other, other)).toEqual(err('stale'));
+  expect(record()).toEqual(before);
+});
+
+it('rejects a correct PIN when the final session check fails', async () => {
+  const { pin, privacy, read } = await enrolled();
+  read.mockRejectedValueOnce(new Error('read'));
+  expect(await pin.unlock(code)).toEqual(err('unavailable'));
+  expect(privacy.covered.value).toBe(true);
+});
+
+it.each([
+  { failures: 5 },
+  { failures: 1.5 },
+  { failures: NaN },
+  { failures: '3' },
+  { failures: undefined },
+  { retryAt: NaN },
+  { retryAt: Infinity },
+  { retryAt: -1 },
+  { retryAt: '0' },
+  { failures: 2, retryAt: 9 },
+  { pin: undefined },
+])('closes the screen on invalid counters or binding %o', async (patch) => {
+  const { pin, privacy, record } = await enrolled();
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  privacy.background();
+  Object.assign(record().binding!, patch);
+  await privacy.resume();
+  expect(privacy.failed.value).toBe(true);
+  expect(privacy.covered.value).toBe(true);
+  expect((await pin.unlock(code)).isErr()).toBe(true);
+  await privacy.resume();
+  expect(privacy.covered.value).toBe(true);
+});
+
+it('keeps the PIN out of console messages, stored records, signals and results', async () => {
+  const seen: unknown[] = [];
+  for (const name of ['log', 'warn', 'error', 'info', 'debug'] as const)
+    vi.spyOn(console, name).mockImplementation((...args) => {
+      seen.push(args);
+    });
+  const { pin, record, send } = await enrolled();
+  seen.push(record());
+  for (const run of [
+    () => pin.unlock(code),
+    () => pin.change(other, code, code),
+    () => pin.change(code, other, other),
+    () => pin.unlock(other),
+    () => pin.disable(other),
+  ])
+    seen.push(await run(), record());
+  seen.push(send.mock.calls);
+  const text = JSON.stringify(seen, (_key, v) =>
+    v instanceof Uint8Array ? String.fromCharCode(...v) : v,
+  );
+  for (const input of [code, other]) expect(text.includes(input)).toBe(false);
 });
