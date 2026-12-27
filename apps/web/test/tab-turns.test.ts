@@ -934,3 +934,37 @@ it.each([false, true])(
     expect(unsavedWrites(c.qc)).toHaveLength(refused ? 1 : 0);
   },
 );
+
+it('keeps the same retry when the optimistic snapshot finishes on a later clock tick', async () => {
+  const a = await openTab('a', OWNER, __APP_VERSION__, { fetch: async () => refusal() });
+  void write(a.qc, EDIT_BALANCE_KEY, correction('1'));
+  await settle();
+  await goOnline();
+  const [card] = unsavedWrites(a.qc);
+  network.online = false;
+  onlineManager.setOnline(false);
+  await vi.advanceTimersByTimeAsync(10);
+  // TanStack dispatches pending twice when onMutate returns context. Real
+  // IndexedDB can commit the first snapshot before that second dispatch.
+  const defaults = a.qc.getMutationDefaults(EDIT_BALANCE_KEY);
+  a.qc.setMutationDefaults(EDIT_BALANCE_KEY, {
+    ...defaults,
+    onMutate: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return {};
+    },
+  });
+  const result = retryUnsaved(a.qc, card!.id);
+  await settle();
+  const first = stored()!.clientState.mutations[0]!.state.submittedAt;
+  await vi.advanceTimersByTimeAsync(10);
+  await settle();
+  expect(await result).toBe('parked');
+  expect(storedWrites()).toHaveLength(1);
+  expect(stored()!.clientState.mutations[0]!.state.submittedAt).toBeGreaterThan(first);
+  a.close();
+  const b = await openTab('b');
+  expect(b.restored).toBe(1);
+  await goOnline();
+  expect(sent).toHaveLength(1);
+});
