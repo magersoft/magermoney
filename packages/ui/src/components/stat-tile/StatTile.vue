@@ -149,7 +149,8 @@ const linkAttrs = computed(() => {
       </span>
     </span>
 
-    <span class="mt-auto flex items-end justify-between gap-2">
+    <!-- Under a badge the figures sit at the foot; alone, two tiles side by side start level. -->
+    <span :class="cn('flex items-end justify-between gap-2', (badge || $slots.icon) && 'mt-auto')">
       <span class="flex min-w-0 flex-col gap-0.5">
         <span
           data-slot="stat-tile-label"
