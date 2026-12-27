@@ -72,11 +72,9 @@ test('says whether a goal is on time, what it takes and around which month it ge
   // The list leaves first: its cards have verdicts of their own.
   await expect(card).toHaveCount(0);
   const verdict = await plain(page, 'goal-verdict');
-  expect(verdict).toContain('Сейчас выходит $ 500,00');
+  expect(verdict).toContain('Сейчас выходит $ 500.');
   /* Worked out apart from the app: 3 000 over the months and the part of one that are left. */
-  const needed = Number(
-    /откладывать ([\d ]+,\d\d)/.exec(verdict)![1]!.replace(/ /g, '').replace(',', '.'),
-  );
+  const needed = Number(/откладывать \$ ([\d ]+) в месяц/.exec(verdict)![1]!.replace(/ /g, ''));
   const days = (Date.parse(enough) - Date.parse(isoDay(now))) / 86_400_000;
   expect(Math.abs(needed - 3000 / (days / 30.44))).toBeLessThan(5);
 
@@ -91,7 +89,7 @@ test('says whether a goal is on time, what it takes and around which month it ge
   const slider = page.getByTestId('goal-relief').getByRole('slider');
   await slider.focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(page.getByTestId('goal-relief-reading')).toContainText('осталось 3');
+  await expect(page.getByTestId('goal-relief-reading')).toContainText('осталось $\u00a03');
   await expect(slider).toHaveAttribute('aria-valuetext', /На счетах цели/);
   await expect(page.locator('.relief-level-label')).toHaveText(/Цель \$\s6\s000/);
 });
@@ -194,4 +192,105 @@ test('deletes a source and a valuation only after a yes, by the keyboard alone',
   await page.getByTestId('valuation-remove-confirm').press('Enter');
   await expect(rows).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'История оценок' })).toBeFocused();
+});
+
+test('makes a goal with its accounts at once, and shows what is on them before and after a reload', async ({
+  page,
+  person,
+}) => {
+  test.setTimeout(90_000);
+  const account = async (name: string, balance: string) => {
+    const id = await made(person, '/accounts', {
+      name,
+      bank: 'Test bank',
+      country: 'PT',
+      currency: 'EUR',
+      kind: 'bank_account',
+    });
+    await person.api('POST', `/accounts/${id}/balances`, { amount: balance });
+    return id;
+  };
+  const [first, second] = [await account('Savings', '1200'), await account('Deposit', '300')];
+  const taken = await saving(person, null, 'House');
+  await enter(page, person);
+
+  await page.goto('/goals/new');
+  await page.getByTestId('goal-name').getByRole('textbox').fill('Trip');
+  await page.getByTestId('goal-target').getByRole('textbox').fill('6000');
+  // The mark says in words what it is.
+  await expect(page.getByTestId('mark-open')).toContainText('Значок');
+
+  /* By the keyboard: the field, two ticks, and back on the field. */
+  const field = page.getByRole('button', { name: /^Счета, необязательно: / });
+  await field.focus();
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('checkbox', { name: /House money/ })).toBeDisabled();
+  await expect(sheet).toContainText('Уже финансирует «House»');
+  for (const name of [/Savings/, /Deposit/]) {
+    await sheet.getByRole('checkbox', { name }).focus();
+    await page.keyboard.press('Space');
+    await expect(sheet.getByRole('checkbox', { name })).toBeChecked();
+  }
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleName('Счета, необязательно: Savings, Deposit');
+
+  /* Somebody takes one of them before this is saved. */
+  await person.api('PATCH', `/accounts/${second}`, { goalId: taken.goal });
+  const create = page.getByRole('button', { name: 'Создать цель' });
+  await create.click();
+  await expect(page.getByTestId('goal-accounts')).toContainText(
+    'Счёт «Deposit» больше не свободен',
+  );
+  await expect(field).toBeFocused();
+  const goals = async () =>
+    ((await (await person.api('GET', '/goals')).json()) as { id: string; name: string }[]).filter(
+      (g) => g.name === 'Trip',
+    );
+  expect(await goals()).toEqual([]);
+  await person.api('PATCH', `/accounts/${second}`, { goalId: null });
+
+  /*
+   * The answers are lost on the way, the app's own second try included: the goal
+   * is made and the page does not know. Lost in the page itself, since WebKit
+   * sends some requests past a route.
+   */
+  await page.evaluate(() => {
+    const loss = Object.assign(window, { losing: true, lost: 0 });
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      const answer = await real(input, init);
+      const { method, url } = new Request(input, { method: init?.method });
+      if (!loss.losing || method !== 'POST' || !url.endsWith('/goals')) return answer;
+      loss.lost += 1;
+      throw new TypeError('Load failed');
+    };
+  });
+  await create.click();
+  /* It tries again by itself for some seconds before it says so. */
+  await expect(page.getByRole('alert')).toContainText('Нет связи', { timeout: 20_000 });
+  expect(await page.evaluate(() => (window as unknown as { lost: number }).lost)).toBeGreaterThan(
+    1,
+  );
+  expect(await goals()).toHaveLength(1);
+  await expect(page).toHaveURL(/\/goals\/new$/);
+  await expect(page.getByTestId('goal-accounts')).toContainText('Savings, Deposit');
+  await page.evaluate(() => Object.assign(window, { losing: false }));
+  await create.click();
+  await expect(page).toHaveURL(/\/goals\/[0-9a-f-]{36}$/);
+  const all = await goals();
+  expect(all).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(all[0]!.id));
+
+  const summed = async () => {
+    await expect(page.getByTestId('goal-funded')).toBeVisible();
+    expect(await plain(page, 'goal-funded')).toMatch(/1 500[,.]\s?00/);
+    await expect(page.getByTestId(`goal-release-${first}`)).toBeVisible();
+    await expect(page.getByTestId(`goal-release-${second}`)).toBeVisible();
+  };
+  await summed();
+  await page.reload();
+  await summed();
 });

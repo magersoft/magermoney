@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type { GoalInput, UpdateGoalInput } from '@magermoney/contracts';
+import type { AccountDto, GoalInput, UpdateGoalInput } from '@magermoney/contracts';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { putInList } from '@/shared/api/answered';
 import { intentKey } from '@/shared/api/idempotency';
@@ -14,8 +14,16 @@ export function useCreateGoal() {
   const m = useMutation({
     mutationFn: ({ input, idempotencyKey }: { input: GoalInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
-    onSuccess: (goal) => putInList(qc, GOALS_KEY, goal),
-    onSettled: () => refreshed(qc, GOALS_KEY),
+    onSuccess: (goal, { input }) => {
+      putInList(qc, GOALS_KEY, goal);
+      /* The goal's screen counts what its accounts hold, and it opens before a slow list does. */
+      const mine = new Set(input.accountIds);
+      qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
+        list?.map((a) => (mine.has(a.id) ? { ...a, goalId: goal.id } : a)),
+      );
+    },
+    /* After a refusal too: it is the accounts that are not what the form took them for. */
+    onSettled: () => refreshed(qc, GOALS_KEY, ACCOUNTS_KEY),
   });
   const intent = intentKey();
   return {
