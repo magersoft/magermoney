@@ -8,7 +8,7 @@ import { del, get, update } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
-import { acrossReleases, PERSIST_MAX_AGE } from '@/shared/api/across-releases';
+import { acrossReleases } from '@/shared/api/across-releases';
 import { sharedWithOtherTabs, type SharedCache } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
@@ -22,6 +22,7 @@ import {
   saveBeforeRefetch,
   setAsideExpiredWrites,
 } from '@/shared/api/unsaved-writes';
+import { PERSIST_MAX_AGE } from '@/shared/api/answer-cache';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 export { PERSIST_MAX_AGE };

@@ -1,8 +1,8 @@
 import type { DehydratedState, Mutation } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
-import { PERSIST_MAX_AGE } from './across-releases';
+import { answerVersions, mergeAnswers } from './answer-cache';
 import { CACHE_OWNER_KEY } from './cache-owner';
-import { OFFLINE_KEY, PENDING_IDS_KEY } from './pending-ids';
+import { PENDING_IDS_KEY } from './pending-ids';
 import type { TabsAround, TabSignals } from './tabs';
 import { ownerOf, retryOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
 
@@ -92,7 +92,7 @@ const ownerOfCache = (client: PersistedClient): unknown =>
 
 /** Writes ever held, and the versions in the last committed local list. */
 interface Held {
-  answers: Map<string, Pick<DehydratedQuery['state'], 'dataUpdatedAt' | 'isInvalidated'>>;
+  answers?: ReturnType<typeof answerVersions>;
   writes: Set<string>;
   unsaved: Map<string, string>;
 }
@@ -104,65 +104,8 @@ const versions = (client: PersistedClient) =>
 const hold = (held: Held, client: PersistedClient): void => {
   for (const write of client.clientState.mutations) held.writes.add(writeId(write));
   held.unsaved = versions(client);
-  held.answers.clear();
-  for (const { queryHash, queryKey, state } of client.clientState.queries) {
-    if (queryKey[0] !== OFFLINE_KEY[0])
-      held.answers.set(queryHash, {
-        dataUpdatedAt: state.dataUpdatedAt,
-        isInvalidated: state.isInvalidated,
-      });
-  }
+  held.answers = answerVersions(client);
 };
-
-// Keep answers that only the other window fetched. A key this window had
-// and removed is different from one it never saw. Likewise an unchanged
-// local answer must not undo a removal already committed by a peer.
-function mergeAnswers(main: PersistedClient, stored: PersistedClient, held: Held) {
-  const local = main.clientState.queries;
-  const owner = ownerOfCache(main);
-  if (main === stored || !owner) return local;
-  const answers = new Map<string, DehydratedQuery>();
-  if (
-    owner === ownerOfCache(stored) &&
-    main.buster === stored.buster &&
-    Date.now() - stored.timestamp <= PERSIST_MAX_AGE
-  ) {
-    for (const q of stored.clientState.queries) {
-      if (
-        q.queryKey[0] !== OFFLINE_KEY[0] &&
-        q.state.data !== undefined &&
-        Number.isFinite(q.state.dataUpdatedAt)
-      )
-        answers.set(q.queryHash, q);
-    }
-  }
-  const keys = new Set(local.map((q) => q.queryHash));
-  for (const [hash, before] of held.answers) {
-    const saved = answers.get(hash);
-    if (!keys.has(hash) && saved && saved.state.dataUpdatedAt <= before.dataUpdatedAt)
-      answers.delete(hash);
-  }
-  for (const q of local) {
-    const hash = q.queryHash;
-    const saved = answers.get(hash);
-    const before = held.answers.get(hash);
-    if (!saved) {
-      if (before?.dataUpdatedAt !== q.state.dataUpdatedAt) answers.set(hash, q);
-      continue;
-    }
-    const newest = q.state.dataUpdatedAt >= saved.state.dataUpdatedAt ? q : saved;
-    // Invalidation doesn't advance dataUpdatedAt. Carry a new one even if
-    // this window had older data. A later successful fetch can clear it.
-    const invalidate =
-      (q.state.isInvalidated && !before?.isInvalidated) ||
-      (saved.state.isInvalidated && q.state.dataUpdatedAt === saved.state.dataUpdatedAt);
-    answers.set(
-      hash,
-      invalidate ? { ...newest, state: { ...newest.state, isInvalidated: true } } : newest,
-    );
-  }
-  return [...answers.values()];
-}
 
 /**
  * Apply the local list's changes since restore or the last successful save.
@@ -356,6 +299,9 @@ function withOtherTabs(
     ...pendingIdsOf(oursIds),
   });
 
+  const queries = owner
+    ? mergeAnswers(main, stored, owner === storedOwner, held.answers)
+    : main.clientState.queries;
   const merged = [unsaved, pendingIds].filter((query) => query !== undefined);
   return {
     ...main,
@@ -363,7 +309,7 @@ function withOtherTabs(
       ...main.clientState,
       mutations: writes,
       queries: [
-        ...mergeAnswers(main, stored, held).filter(
+        ...queries.filter(
           ({ queryKey }) => !sameKey(queryKey, UNSAVED_KEY) && !sameKey(queryKey, PENDING_IDS_KEY),
         ),
         ...merged,
@@ -494,7 +440,7 @@ const withWrites = (client: PersistedClient, mutations: DehydratedWrite[]): Pers
  * amounts. The next save writes the whole cache again.
  */
 export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): SharedCache {
-  const held: Held = { answers: new Map(), writes: new Set(), unsaved: new Map() };
+  const held: Held = { writes: new Set(), unsaved: new Map() };
   /** The writes this tab last stored under its name. */
   let mine = new Set<string>();
   /** The writes another tab has taken from this one. */

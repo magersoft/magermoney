@@ -1,9 +1,6 @@
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
 import { OFFLINE_KEY } from './pending-ids';
 
-// The same age limit applies on restore and when joining two tabs' answers.
-export const PERSIST_MAX_AGE = 7 * 24 * 3_600_000;
-
 /**
  * The persisted cache outlives the release that wrote it, and a long absence.
  * It holds two kinds of things. A cached answer is shaped by the code that
