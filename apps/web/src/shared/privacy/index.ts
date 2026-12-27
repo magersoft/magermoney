@@ -1,8 +1,11 @@
 import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
 import {
+  answeredBy,
+  hiding,
   InvalidPrivacyRecord,
   lastHide,
   recordOf,
+  showing,
   type PrivacyRecord,
   type PrivacyStorage,
 } from './storage';
@@ -91,6 +94,8 @@ export function createPrivacy(
   /** Names this tab's hides. Not `randomUUID`, which a plain address lacks: hiding cannot fail. */
   const name = `${Date.now()}-${Math.random()}`;
   let hides = 0;
+  /** How many times this tab has hidden for any reason. A show pressed before the last does not stand. */
+  let hidings = 0;
   /** Changes with the owner: what was started for one account never lands in another. */
   let account = 0;
   let saves = 0;
@@ -154,6 +159,7 @@ export function createPrivacy(
 
   function hide() {
     maskAction++;
+    hidings++;
     hidden.value = true;
     temporary.value = false;
   }
@@ -171,8 +177,12 @@ export function createPrivacy(
     } else if (signal.generation === undefined) {
       if (signal.id !== undefined) heard.add(signal.id);
       hide();
-    } else if (catchUp(signal.generation, signal.id) && row.value)
-      row.value = { ...row.value, hidden: true, hideGeneration: signal.generation };
+    } else if (catchUp(signal.generation, signal.id) && row.value) {
+      // Kept late: a show saved here has already answered it, and the device says so too.
+      const answered = answeredBy(row.value).includes(signal.id ?? '');
+      const hidden = answered ? row.value.hidden : true;
+      row.value = { ...row.value, hidden, hideGeneration: signal.generation };
+    }
   }
 
   /** The lock changed elsewhere. That this device had no PIN is no longer known. */
@@ -470,15 +480,25 @@ export function createPrivacy(
     }
     if (value ? !row.value : !open()) return false;
     const action = ++maskAction;
+    const pressed = hidings;
+    /**
+     * A show answers the hides this tab knew of when it was pressed. One it learned
+     * of later, or finds on the device and cannot name, may be the newer choice.
+     */
+    const stands = (prior: PrivacyRecord) =>
+      pressed === hidings &&
+      (prior.hideGeneration <= (seen ?? 0) ||
+        (prior.hideGeneration === (seen ?? 0) + 1 && heard.has(lastHide(prior) ?? '')));
     writing.value++;
     try {
       let saved!: PrivacyRecord;
+      let kept = true;
       saves++;
       const update = storage.update(owner, (raw) => {
         const prior = recordOf(owner, raw, row.value);
-        const hideGeneration = prior.hideGeneration + (value ? 1 : 0);
-        saved = { ...prior, hidden: value, hideGeneration };
-        if (value) saved.lastHide = { id, generation: hideGeneration };
+        kept = value || stands(prior);
+        if (value) saved = hiding(prior, id);
+        else saved = kept ? showing(prior, heard) : prior;
         return saved;
       });
       saving = update.catch(() => {});
@@ -487,13 +507,17 @@ export function createPrivacy(
       if (from !== account) return false;
       if (saved.revision !== row.value?.revision) revoke(true);
       // Kept after a hide this tab never heard of: a reveal here did not answer that one.
-      if (value && saved.hideGeneration > (seen ?? 0) + 1) temporary.value = false;
+      if (value && saved.hideGeneration > (seen ?? 0) + 1) {
+        hidings++;
+        temporary.value = false;
+      }
+      if (!value) catchUp(saved.hideGeneration, lastHide(saved));
       // A newer hide from another tab may have been heard while this was written.
       if (saved.hideGeneration >= (seen ?? 0)) {
         row.value = saved;
         seen = saved.hideGeneration;
       }
-      if (action !== maskAction) return false;
+      if (action !== maskAction || !kept) return false;
       // A hide has acted already, and the person may have shown amounts here since.
       if (!value) {
         hidden.value = false;
