@@ -10,6 +10,7 @@ import { ruPlural } from '../src/app/i18n.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 
@@ -59,6 +60,7 @@ const currencies = [
 const rates = [{ base: 'EUR', quote: 'USD', value: '1.2', date: '2026-09-17', source: 'api' }];
 /* What `/rates/history` answers; a test sets EUR moving inside the month. */
 let historyRows: unknown[] = rates;
+let profileAnswer = async () => json(profile);
 const account = {
   id: ACCOUNT,
   name: 'Card',
@@ -223,7 +225,7 @@ function mountPage(
     if (failing && path.startsWith(failing)) return new Response('boom', { status: 500 });
     if (path === '/rates/refresh')
       return json({ stored: 2, refreshed: true, refreshedAt: '2026-09-20T09:00:00.000Z' });
-    if (path === '/me') return json(profile);
+    if (path === '/me') return profileAnswer();
     if (path === '/me/currencies') return json(connected);
     if (path.startsWith('/rates/history')) return json(historyRows);
     if (path.startsWith('/rates')) return json(rates);
@@ -249,10 +251,12 @@ function mountPage(
       { path: '/goals', name: 'savings', component: blank },
     ],
   });
+  const pinia = createPinia();
+  useSessionStore(pinia).follow({ id: profile.id, email: 'greeting-sentinel@example.test' });
   return mount(DashboardPage, {
     global: {
       plugins: [
-        createPinia(),
+        pinia,
         [VueQueryPlugin, { queryClient }],
         createI18n({
           legacy: false,
@@ -280,6 +284,23 @@ describe('DashboardPage', () => {
     inFlight = () => false;
     connected = currencies;
     historyRows = rates;
+    profileAnswer = async () => json(profile);
+  });
+
+  it('keeps the greeting neutral until the profile supplies a name', async () => {
+    let answer!: (response: Response) => void;
+    profileAnswer = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const w = mountPage({ sources: [], inflows: [], expenses: [] });
+    await flushPromises();
+    const greeting = w.get('[data-testid="home-greeting"]');
+    expect(greeting.text()).toBe(ru.dashboard.greeting.plain);
+    answer(json(profile));
+    await flushPromises();
+    expect(greeting.text()).toContain(profile.displayName);
+    w.unmount();
   });
 
   it('greets the person and hands them the currency switch', async () => {
@@ -682,6 +703,16 @@ describe('DashboardPage', () => {
 
     expect(w.find('[data-testid="dash-error"]').exists()).toBe(false);
     expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
+  });
+
+  it('offers one clearly named first account action without a close reminder', async () => {
+    const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
+    await flushPromises();
+    const actions = w.findAll('a[href="/accounts/new"]');
+    expect(actions).toHaveLength(1);
+    expect(actions[0]!.text()).toBe('Добавить первый счёт');
+    expect(w.find('[data-testid="dash-close-reminder"]').exists()).toBe(false);
+    w.unmount();
   });
 
   it('leads somewhere from every empty block instead of standing blank', async () => {
