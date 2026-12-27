@@ -1,7 +1,22 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
 import { client, createTrackedLocalUser, signIn, storageState } from './support/demo-user';
-import { chunksWith, deviceLock } from './support/device-lock';
+import {
+  chunksWith,
+  closed,
+  deviceLock,
+  forget,
+  lockScreen,
+  PIN,
+  seen,
+  serveBuild,
+  setPin,
+  watch,
+  type Watched,
+} from './support/device-lock';
 
 /**
  * The closed screen in the built PWA (ADR 0024), in Chromium and WebKit. The PIN
@@ -9,60 +24,8 @@ import { chunksWith, deviceLock } from './support/device-lock';
  * not there yet, so the checks press on the module itself.
  */
 
-const PIN = '135790';
 /** The opening balance of the fixture's account. */
 const AMOUNT = '734';
-
-/**
- * Notes, from the first byte on and whatever the frame, anything of the account
- * in the document: by what kind it was, never the thing itself.
- */
-const watch = (target: Page | BrowserContext, names: string[]) =>
-  target.addInitScript((names) => {
-    const seen = new Set<string>();
-    const parts: Record<string, string> = {
-      canvas: 'canvas',
-      toast: '[data-sonner-toast]',
-      dialog: '[role="dialog"], [role="alertdialog"]',
-      shell: 'nav, header',
-      field: 'input, textarea',
-      record: '[data-testid="account-record"], [data-testid="home-hide-amounts"]',
-    };
-    const look = () => {
-      const root = document.documentElement;
-      if (!root) return;
-      if (names.some((name) => root.outerHTML.includes(name))) seen.add('text');
-      if (document.title && document.title !== 'Magermoney') seen.add('title');
-      for (const [kind, selector] of Object.entries(parts))
-        if (document.querySelector(selector)) seen.add(kind);
-      const focus = document.activeElement;
-      if (focus && focus !== document.body && focus !== root)
-        if (!focus.closest('[data-slot="lock-screen"]')) seen.add('focus');
-    };
-    new MutationObserver(look).observe(document, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-    });
-    document.addEventListener('focusin', look, true);
-    Object.assign(window, { seen, look });
-  }, names);
-type Watched = Window & { seen: Set<string>; look: () => void };
-const seen = (page: Page) =>
-  page.evaluate(() => {
-    const { seen, look } = window as unknown as Watched;
-    look();
-    return [...seen].sort();
-  });
-const forget = (page: Page) => page.evaluate(() => (window as unknown as Watched).seen.clear());
-
-const lockScreen = (page: Page) => page.locator('[data-slot="lock-screen"]');
-const closed = (page: Page) => expect(lockScreen(page).getByRole('heading')).toBeVisible();
-
-/** Sets the PIN once the device has said there is none. */
-const setPin = (page: Page) =>
-  expect.poll(() => deviceLock(page, 'enroll', PIN, PIN), { timeout: 15_000 }).toBe('ok');
 
 const draft = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
 
@@ -373,4 +336,47 @@ test('every install carries the ways to open the lock', async ({ page, person })
   }, ways);
   expect(missing).toEqual([]);
   expect(person.id).toBeTruthy();
+});
+
+test('with the server gone and the browser started anew, the PIN opens the app', async ({
+  playwright,
+  browserName,
+  person,
+}) => {
+  // WebKit's offline mode cuts the page off from its service worker too, so here it is
+  // the server that goes away. The API does not know this address: nothing to show but the app.
+  const server = await serveBuild();
+  const profile = mkdtempSync(join(tmpdir(), 'task-120-'));
+  const start = () => playwright[browserName].launchPersistentContext(profile);
+  let context = await start();
+  try {
+    let page = context.pages()[0] ?? (await context.newPage());
+    await page.goto(server.origin + '/sign-in');
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await page.evaluate(
+      ({ name, value }) => localStorage.setItem(name, value),
+      storageState(await person.session()).origins[0]!.localStorage[0]!,
+    );
+    await page.goto(server.origin + '/plan');
+    await setPin(page);
+    await closed(page);
+    await context.close();
+    await server.close();
+
+    context = await start();
+    await watch(context, [person.email]);
+    page = context.pages()[0] ?? (await context.newPage());
+    await page.goto(server.origin + '/plan');
+    await closed(page);
+    expect(await seen(page)).toEqual([]);
+    expect(await deviceLock(page, 'unlock', '000000')).toBe('wrong');
+    expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
+    await expect(lockScreen(page)).toHaveCount(0);
+    await expect(page.getByRole('navigation').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/plan');
+  } finally {
+    await context.close();
+    await server.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
 });

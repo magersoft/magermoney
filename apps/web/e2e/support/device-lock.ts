@@ -1,6 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join, normalize } from 'node:path';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { previewDirectory } from './environment';
 
 /**
@@ -9,7 +11,8 @@ import { previewDirectory } from './environment';
  * is in the build people get.
  */
 
-const assets = () => join(import.meta.dirname, '../..', previewDirectory(), 'assets');
+const build = () => join(import.meta.dirname, '../..', previewDirectory());
+const assets = () => join(build(), 'assets');
 
 /** Built files that hold this piece of code, as the page addresses them. */
 export function chunksWith(code: string): string[] {
@@ -61,3 +64,84 @@ export async function deviceLock(page: Page, ...action: Action): Promise<string>
     { url, action },
   );
 }
+
+const types: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.webmanifest': 'application/manifest+json',
+};
+
+/** The built PWA at an address of its own, for a check that takes the server away. */
+export async function serveBuild() {
+  const server = createServer((request, response) => {
+    const path = normalize(new URL(request.url ?? '/', 'http://local').pathname);
+    const file = extname(path) ? join(build(), path) : join(build(), 'index.html');
+    if (!existsSync(file)) return void response.writeHead(404).end();
+    const type = types[extname(file)];
+    response.writeHead(200, type ? { 'content-type': type } : {}).end(readFileSync(file));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}
+
+export const PIN = '135790';
+
+/**
+ * Notes, from the first byte on and whatever the frame, anything of the account
+ * in the document: by what kind it was, never the thing itself.
+ */
+export const watch = (target: Page | BrowserContext, names: string[]) =>
+  target.addInitScript((names) => {
+    const seen = new Set<string>();
+    const parts: Record<string, string> = {
+      canvas: 'canvas',
+      toast: '[data-sonner-toast]',
+      dialog: '[role="dialog"], [role="alertdialog"]',
+      shell: 'nav, header',
+      field: 'input, textarea',
+      record: '[data-testid="account-record"], [data-testid="home-hide-amounts"]',
+    };
+    const look = () => {
+      const root = document.documentElement;
+      if (!root) return;
+      if (names.some((name) => root.outerHTML.includes(name))) seen.add('text');
+      if (document.title && document.title !== 'Magermoney') seen.add('title');
+      for (const [kind, selector] of Object.entries(parts))
+        if (document.querySelector(selector)) seen.add(kind);
+      const focus = document.activeElement;
+      if (focus && focus !== document.body && focus !== root)
+        if (!focus.closest('[data-slot="lock-screen"]')) seen.add('focus');
+    };
+    new MutationObserver(look).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+    document.addEventListener('focusin', look, true);
+    Object.assign(window, { seen, look });
+  }, names);
+export type Watched = Window & { seen: Set<string>; look: () => void };
+export const seen = (page: Page) =>
+  page.evaluate(() => {
+    const { seen, look } = window as unknown as Watched;
+    look();
+    return [...seen].sort();
+  });
+export const forget = (page: Page) =>
+  page.evaluate(() => (window as unknown as Watched).seen.clear());
+
+export const lockScreen = (page: Page) => page.locator('[data-slot="lock-screen"]');
+export const closed = (page: Page) => expect(lockScreen(page).getByRole('heading')).toBeVisible();
+
+/** Sets the PIN once the device has said there is none. */
+export const setPin = (page: Page) =>
+  expect.poll(() => deviceLock(page, 'enroll', PIN, PIN), { timeout: 15_000 }).toBe('ok');
