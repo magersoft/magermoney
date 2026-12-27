@@ -28,7 +28,7 @@ import { provideLockGate, UNLOCK_METHODS_KEY } from './lock-gate';
 const { t } = useI18n();
 const privacy = usePrivacy();
 const methods = inject(UNLOCK_METHODS_KEY, null);
-const { load, missing, busy, slow, cancel } = provideLockGate(privacy);
+const { load, loaded, missing, busy, slow, cancel } = provideLockGate(privacy);
 
 const failed = computed(() => privacy.failed.value);
 const known = computed(() => privacy.enabled.value || failed.value);
@@ -146,7 +146,18 @@ async function retry() {
               </div>
             </div>
             <component :is="methods" v-if="methods" />
-            <CheckProgress v-if="busy" :slow="slow" @cancel="giveUp" />
+            <CheckProgress v-if="busy" :slow="slow" :loading="!loaded" @cancel="giveUp" />
+            <!-- A lost answer never comes, and an import asked for again waits for the same one. -->
+            <Button
+              v-if="busy && slow && !loaded && missing < 2"
+              type="button"
+              variant="outline"
+              class="min-h-11 self-start"
+              data-testid="lock-reload"
+              @click="pageReloader.reload()"
+            >
+              {{ t('route.reload') }}
+            </Button>
           </div>
         </main>
       </div>

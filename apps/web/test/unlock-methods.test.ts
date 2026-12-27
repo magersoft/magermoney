@@ -24,6 +24,19 @@ const lock = vi.hoisted(() => ({
 }));
 const keys = { supported: vi.fn(async () => true), unlock: vi.fn() };
 vi.mock('../src/modules/device-lock/index.js', () => ({ createDeviceLock: () => lock }));
+/** The file of the PIN module, held on its way for as long as a test wants. */
+const file = vi.hoisted(() => ({ arrives: undefined as Promise<void> | undefined }));
+vi.mock('../src/shared/layout/lazy-component.js', async (actual) => {
+  const real = await actual<typeof import('../src/shared/layout/lazy-component.js')>();
+  const retryingImport: typeof real.retryingImport = (importer, name) => {
+    const load = real.retryingImport(importer, name);
+    return async () => {
+      await file.arrives;
+      return load();
+    };
+  };
+  return { ...real, retryingImport };
+});
 
 const { default: LockScreen } = await import('../src/app/LockScreen.vue');
 const { default: UnlockMethods } = await import('../src/app/UnlockMethods.vue');
@@ -110,6 +123,7 @@ beforeEach(() => {
   reset.retry.mockReset();
 });
 afterEach(() => {
+  file.arrives = undefined;
   app?.unmount();
   app = undefined;
   document.body.innerHTML = '';
@@ -267,6 +281,65 @@ describe('opening with the device’s own check', () => {
     expect(privacy.locked.value).toBe(false);
   });
 
+  describe('pressed before its check has loaded', () => {
+    let arrive!: () => void;
+    const fresh = (isActive: boolean) =>
+      Object.defineProperty(navigator, 'userActivation', {
+        configurable: true,
+        value: { isActive },
+      });
+    beforeEach(() => {
+      file.arrives = new Promise((resolve) => (arrive = resolve));
+    });
+    afterEach(() => void Reflect.deleteProperty(navigator, 'userActivation'));
+
+    it('remembers the press and asks once the check is there', async () => {
+      await open({ key: true });
+      await press('lock-passkey');
+      expect(page()).toContain(ru.lock.checking);
+      fresh(true);
+      arrive();
+      await settle();
+      expect(keys.unlock).toHaveBeenCalledOnce();
+      expect(privacy.locked.value).toBe(false);
+    });
+
+    it('asks for another press when that one is too old for a question', async () => {
+      await open({ key: true });
+      await press('lock-passkey');
+      // Safari answers only a press, and one that waited this long no longer counts.
+      fresh(false);
+      arrive();
+      await settle();
+      expect(keys.unlock).not.toHaveBeenCalled();
+      expect(said()).toBe(ru.lock.keyReady);
+      await press('lock-passkey');
+      expect(keys.unlock).toHaveBeenCalledOnce();
+      expect(privacy.locked.value).toBe(false);
+    });
+
+    it('asks nothing when it was called off, or the PIN has taken over', async () => {
+      await open({ key: true });
+      await press('lock-passkey');
+      await press('lock-cancel');
+      await press('lock-passkey');
+      await type('135790');
+      arrive();
+      await settle();
+      expect(keys.unlock).not.toHaveBeenCalled();
+      expect(lock.unlock).toHaveBeenCalledExactlyOnceWith('135790');
+      expect(privacy.locked.value).toBe(false);
+    });
+
+    it('says once that the check did not load', async () => {
+      file.arrives = Promise.reject(new TypeError('Failed to fetch'));
+      await open({ key: true });
+      await press('lock-passkey');
+      expect(said()).toBe(ru.lock.reloadHelps);
+      expect(page()).not.toContain(ru.lock.checking);
+    });
+  });
+
   it('lets the PIN take over from a question nobody answers', async () => {
     let late!: (answer: Answer) => void;
     keys.unlock.mockReturnValue(new Promise((resolve) => (late = resolve)));
@@ -279,6 +352,65 @@ describe('opening with the device’s own check', () => {
     late(err('rejected'));
     await settle();
     expect(said()).toBe(ru.lock.wrong);
+  });
+});
+
+describe('a PIN typed before its check has loaded', () => {
+  it('says that the check is on, and opens by itself once the file is there', async () => {
+    let arrive!: () => void;
+    file.arrives = new Promise((resolve) => (arrive = resolve));
+    await open();
+    await type('135790');
+    expect(lock.unlock).not.toHaveBeenCalled();
+    expect(page()).toContain(ru.lock.checking);
+    expect(pin()!.getAttribute('aria-disabled')).toBe('true');
+
+    arrive();
+    await settle();
+    expect(lock.unlock).toHaveBeenCalledExactlyOnceWith('135790');
+    expect(privacy.locked.value).toBe(false);
+  });
+
+  it('opens nothing when the file comes after the check was called off', async () => {
+    let arrive!: () => void;
+    file.arrives = new Promise((resolve) => (arrive = resolve));
+    await open();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    pin()!.value = '135790';
+    pin()!.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.useRealTimers();
+    // The device is not to blame, and a second try would wait for the same file.
+    expect(page()).toContain(ru.lock.loading);
+    expect(page()).not.toContain(ru.lock.slow);
+    // An answer that got lost never comes, and an installed app has no reload button of its own.
+    const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+    await press('lock-reload');
+    expect(reload).toHaveBeenCalledOnce();
+    await press('lock-cancel');
+    expect($('lock-reload')).toBeNull();
+    expect(pin()!.value).toBe('');
+
+    arrive();
+    await settle();
+    expect(lock.unlock).not.toHaveBeenCalled();
+    expect(privacy.locked.value).toBe(true);
+    await type('135790');
+    expect(privacy.locked.value).toBe(false);
+  });
+
+  it('gives the field back when the file does not come, and asks for it with the next PIN', async () => {
+    file.arrives = Promise.reject(new TypeError('Failed to fetch'));
+    await open();
+    await type('135790');
+    expect(said()).toBe(ru.lock.reloadHelps);
+    expect(page()).not.toContain(ru.lock.checking);
+    expect(pin()!.value).toBe('');
+
+    file.arrives = undefined;
+    await type('135790');
+    expect(said()).toBe('');
+    expect(privacy.locked.value).toBe(false);
   });
 });
 

@@ -35,7 +35,14 @@ const asking = ref(false);
 /** What the last check came to: a key of the message, and where it stands. */
 const pinProblem = ref<'wrong' | null>(null);
 const problem = ref<
-  'storage' | 'unfinished' | 'keyGone' | 'keyUnsupported' | 'keyNotLoaded' | 'keyRejected' | null
+  | 'storage'
+  | 'unfinished'
+  | 'keyGone'
+  | 'keyUnsupported'
+  | 'keyNotLoaded'
+  | 'keyReady'
+  | 'keyRejected'
+  | null
 >(null);
 const method = ref<'pin' | 'passkey'>('pin');
 const checkingPin = computed(() => gate.busy.value && method.value === 'pin');
@@ -55,12 +62,15 @@ watch(gate.busy, (busy) => void (!busy && (pin.value = '')), { flush: 'sync' });
 const crypto = computed(() => gate.lock.value?.supported() ?? true);
 
 async function openByPin() {
-  const lock = gate.lock.value;
-  // Typed before the module came: it goes in as soon as it does.
-  if (!lock || pin.value.length < PIN_LENGTH || checkingPin.value || pause.on.value) return;
+  if (pin.value.length < PIN_LENGTH || checkingPin.value || pause.on.value) return;
   method.value = 'pin';
   const digits = pin.value;
-  const answer = await gate.attempt<PinResult>(() => lock.unlock(digits));
+  // Typed before the module came, the PIN waits for it as a part of the check: the person
+  // sees that it is on, that it is slow, and can call it off.
+  const answer = await gate.attempt<PinResult | undefined>(async (current) => {
+    const lock = await gate.ready();
+    return lock && current() ? lock.unlock(digits) : undefined;
+  });
   // Damage comes first: the screen itself says what to do about it.
   if (!answer || gate.failed.value || answer.isOk()) return;
   const { error } = answer;
@@ -68,7 +78,6 @@ async function openByPin() {
   else if (error === 'wrong') pinProblem.value = 'wrong';
   else if (error === 'unavailable') problem.value = 'storage';
 }
-watch(gate.lock, openByPin);
 
 type Passkeys = Awaited<ReturnType<NonNullable<typeof gate.lock.value>['passkeys']>>;
 /** Fetched ahead: between the press and the question there is no time to wait for a file. */
@@ -99,21 +108,24 @@ const PROBLEMS = {
 } as const;
 
 async function openByPasskey() {
-  if (!gate.lock.value) return;
   forget();
   pin.value = '';
   method.value = 'passkey';
-  const loaded = passkeys.value;
-  const answer = await gate.attempt<PasskeyResult | 'not-loaded'>(() =>
-    loaded
-      ? loaded.unlock()
-      : loadPasskeys().then(
-          (keys) => keys.unlock(),
-          () => 'not-loaded' as const,
-        ),
+  const answer = await gate.attempt<PasskeyResult | 'keyNotLoaded' | 'keyReady' | undefined>(
+    async (current) => {
+      // Nothing is awaited before this one: Safari gives the question to a press only.
+      if (passkeys.value) return passkeys.value.unlock();
+      // Without the module it is the screen itself that says so.
+      if (!(await gate.ready())) return;
+      const keys = await loadPasskeys().catch(() => null);
+      if (!keys) return 'keyNotLoaded';
+      if (!current()) return;
+      // The press is remembered for as long as the browser counts it, and then asked for again.
+      return navigator.userActivation?.isActive === false ? 'keyReady' : keys.unlock();
+    },
   );
   if (!answer || gate.failed.value) return;
-  if (answer === 'not-loaded') problem.value = 'keyNotLoaded';
+  if (typeof answer === 'string') problem.value = answer;
   else if (answer.isErr() && typeof answer.error === 'string' && answer.error in PROBLEMS)
     problem.value = PROBLEMS[answer.error as keyof typeof PROBLEMS];
 }

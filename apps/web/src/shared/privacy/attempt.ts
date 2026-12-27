@@ -23,15 +23,16 @@ export function createAttempt(privacy: Pick<Privacy, 'cancel'>) {
   /**
    * Starts `check` at once: WebAuthn asks for the press itself. `undefined` when
    * it was called off or another one has begun: its answer is no longer about
-   * this screen, and there is nothing to show.
+   * this screen, and there is nothing to show. A check of more than one step asks
+   * `current` before the next: called off, it must not go on to open the screen.
    */
-  async function run<T>(check: () => Promise<T>): Promise<T | undefined> {
+  async function run<T>(check: (current: () => boolean) => Promise<T>): Promise<T | undefined> {
     const mine = ++latest;
     settle();
     busy.value = true;
     timer = setTimeout(() => (slow.value = true), SLOW);
     try {
-      const answer = await check();
+      const answer = await check(() => mine === latest);
       return mine === latest ? answer : undefined;
     } catch (error) {
       if (mine === latest) throw error;

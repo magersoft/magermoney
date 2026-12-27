@@ -1,4 +1,13 @@
-import { inject, provide, readonly, ref, shallowRef, type Component, type InjectionKey } from 'vue';
+import {
+  computed,
+  inject,
+  provide,
+  readonly,
+  ref,
+  shallowRef,
+  type Component,
+  type InjectionKey,
+} from 'vue';
 import type { Ref, ShallowRef } from 'vue';
 import { retryingImport } from '@/shared/layout/lazy-component';
 import type { Privacy } from '@/shared/privacy';
@@ -28,7 +37,9 @@ export interface LockGate {
    * gesture. `undefined` when the check was cancelled or another one has begun:
    * then there is nothing to show, its answer is no longer about this screen.
    */
-  attempt<T>(check: () => Promise<T>): Promise<T | undefined>;
+  attempt<T>(check: (current: () => boolean) => Promise<T>): Promise<T | undefined>;
+  /** The PIN module as soon as it is here, asked for again if it did not load. `null`: not this time. */
+  ready(): Promise<DeviceLock | null>;
 }
 
 export const LOCK_GATE_KEY: InjectionKey<LockGate> = Symbol('mm:lock-gate');
@@ -48,8 +59,12 @@ export function provideLockGate(privacy: Privacy) {
   const { busy, slow, run, stop } = createAttempt(privacy);
   const fetchLock = retryingImport(() => import('@/modules/device-lock'), 'createDeviceLock');
 
+  let loading: Promise<void> | undefined;
   /** Its code is fetched only by those who have a lock, and is precached for everyone (ADR 0024). */
-  async function load() {
+  function load() {
+    return (loading ??= fetchOnce().finally(() => (loading = undefined)));
+  }
+  async function fetchOnce() {
     if (lock.value) return;
     try {
       const { createDeviceLock } = await fetchLock();
@@ -60,6 +75,8 @@ export function provideLockGate(privacy: Privacy) {
     }
   }
 
-  provide(LOCK_GATE_KEY, { failed: privacy.failed, lock, busy, attempt: run });
-  return { load, missing: readonly(missing), busy, slow, cancel: stop };
+  const ready = () => load().then(() => lock.value);
+  provide(LOCK_GATE_KEY, { failed: privacy.failed, lock, busy, attempt: run, ready });
+  const loaded = computed(() => lock.value !== null);
+  return { load, loaded, missing: readonly(missing), busy, slow, cancel: stop };
 }
