@@ -48,16 +48,20 @@ it or infer it is fixed from the presence of a test.
 | TASK-108 | —     | Translation gates (§5). Remove the same referenced key in both dictionaries.                                                                 | test/locales.test.ts, test/i18n-plural.test.ts, app/i18n.ts, locales/*.json |
 | TASK-109 | —     | Decimal and calendar formatting (§5). Prove precision beyond float range and date stability west of UTC.                                     | shared/{money,dates}/format.ts, MoneyText.vue, format-amount.ts             |
 | TASK-110 | —     | Owner-scoped privacy state (§§3–4). Race a missed hide, a frozen tab and a new session. Publish the store interface for the next branches.   | shared/privacy, app/main.ts, app/session-cache.ts                           |
-| TASK-111 | 110   | PIN (§4.2). Concurrent failures cannot evade the persisted deadline.                                                                         | shared/privacy, modules/device-lock/index.ts                                |
+| TASK-111 | 110   | PIN (§4.2). Concurrent failures cannot evade the fixed 30-second pause after five errors.                                                    | shared/privacy, modules/device-lock/index.ts                                |
 | TASK-112 | 111   | Passkey (§4.2). A reused assertion fails while offline PIN still works.                                                                      | device-lock/index.ts, web/package.json, bun.lock                            |
-| TASK-113 | 111   | Recovery (§4.2). Reject a fresh link for a different identity without replacing the active session.                                          | modules/auth, device-lock/index.ts                                          |
+| TASK-113 | 111   | Forgot PIN (§4.2). Use the lapse path. Only a fresh same-owner sign-in for the intent clears the lock and preserves the queue.               | modules/auth, follow-session.ts, device-lock/index.ts                       |
 | TASK-114 | —     | Safe fixtures and built-PWA matrix (§6). Wrong target fails before setup. A deliberately broken scenario leaves only its own cleanup to run. | playwright.config.ts, e2e/fixtures, existing specs, ci.yml, bun.lock        |
 | TASK-115 | 106   | Private response isolation (§4.4). Simulate failed bucket deletion and a late A response after B takes over.                                 | vite.config.ts, main.ts, shared/cache/client-caches.ts                      |
 
 112 and 113 can share the credential confirmation interface from 111.
 Use a test double for the sibling method until 121 integrates them.
-Keep the virtual authenticator check in 112 isolated from the product
-screen. The complete device flow belongs to 128. Land lockfile changes
+112 tests verification in isolation. Run the virtual authenticator once
+in 128. For 113 test the existing guard, callback, session follower and
+cache claim together. Cover cancellation followed by unrelated sign-in,
+token refresh, cross-tab completion and an actual owner switch. Preserve
+the normal ADR 0011 purge on a switch and the original owner's lock.
+Land lockfile changes
 one at a time and regenerate with the pinned toolchain.
 
 ## 2. Once the affected designs are accepted
@@ -76,15 +80,16 @@ without inspecting its inputs.
 | TASK-118 | 116                     | Dashboard and Plan. Vary hidden data without changing ordering, chart geometry or scene inputs.                        | DashboardPage.vue, plan/income/expenses/budgets UI except InflowSheet.vue                                 |
 | TASK-119 | 116                     | Savings, Goals, Assets and Month close. Compare hidden ordinary and legacy results.                                    | savings/goals/assets UI, ResultsBars.vue, savings scenes                                                  |
 | TASK-120 | 110, 115, 116           | Gate and lifecycle (§4.3–4.4). Freeze the unlocked app, replace the session and resume before the first private paint. | App.vue, AccountApp.vue, follow-session.ts, main.ts, session-store.ts, screen-focus.ts, document-title.ts |
-| TASK-121 | 112, 113, 120           | Lock settings, opening and recovery. Verify a new binding only after successful replacement.                           | App.vue, router.ts, SettingsPage.vue, auth and device-lock barrels                                        |
+| TASK-121 | 112, 113, 120           | Lock UI. Change PIN by passkey or reset via ordinary sign-in. Verify declining a new lock leaves it off.               | App.vue, SignInPage.vue, SettingsPage.vue, auth and device-lock barrels                                   |
 | TASK-122 | 107, 120                | Wizard (§2). Run the import bypass before the empty path, then interrupt an acknowledged save.                         | AccountApp.vue, router.ts, SettingsPage.vue, form barrels, smoke and Month close specs                    |
 | TASK-123 | 117, 118, 119, 121, 122 | RU/EN screen audit (§5). Start with offline errors, long labels and an open masked draft.                              | locales/*.json, interface-language.test.ts, affected screen text                                          |
 | TASK-124 | 117, 118, 119, 121, 122 | Motion and scene lifecycle (§§3–5). Change reduced motion mid-run and lose the WebGL context.                          | motion/presets.ts, App.vue, affected screens and scene owners                                             |
 
 117–120 can proceed together. 121 and 122 can proceed together after
 their own prerequisites. Split Settings sections, route additions and
-locale namespaces before writing. 121 owns the recovery callback, 122
-the setup return. If both need the same block, land 121 first and rebase 122. Land 114's fixture edits before merging changes to existing e2e specs
+locale namespaces before writing. 121 reuses ordinary sign-in and 122
+owns the setup return. If both need the same block, land 121 first and
+rebase 122. Land 114's fixture edits before merging changes to existing e2e specs
 in 122. The owner of a sheet handles all its launch points. 117 owns
 InflowSheet, 118 owns its Income list. The wizard inherits the same form
 guards. Recheck all masks after combining branches. Schedule 123 and 124
@@ -95,15 +100,17 @@ in parallel only for disjoint text and rendering edits, otherwise merge
 
 Write independent scenario files in parallel when their inputs are ready.
 Reserve shared fixture edits with 114's owner. Run suites one at a time.
-The last task reruns the complete matrix on one integrated revision.
+The last task checks one integrated revision. Use the existing phone-width
+Chromium project for all journeys. Only 128 adds a WebKit smoke check for
+masked amounts after an offline restart and PIN unlock.
 
-| Task     | Needs                   | Journey in §6                                                             | Shared files                                                         |
-| -------- | ----------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| TASK-125 | 114, 122                | 1. Real test callback, skip, resume and existing records.                 | smoke.spec.ts, first-use.spec.ts, fixtures                           |
-| TASK-126 | 114, 117, 118, 119, 122 | 2–3. Journal, plan, funding, valuation, close and retake.                 | journal.spec.ts, plan.spec.ts, month-close.spec.ts, fixtures         |
-| TASK-127 | 114, 115, 120, 122      | 4. Replay, refusal, session switch and update across two builds.          | offline.spec.ts, upgrade.spec.ts, fixtures, playwright.config.ts     |
-| TASK-128 | 114, 123, 124           | 5–6. Mask, accessibility, localization, motion and lock.                  | privacy.spec.ts, device-lock.spec.ts, fixtures, playwright.config.ts |
-| TASK-129 | 125, 126, 127, 128      | Release evidence and §7 checklist. A missing journey must fail the check. | ci.yml, playwright.config.ts, this plan                              |
+| Task     | Needs                   | Journey in §6                                                                     | Shared files                                                         |
+| -------- | ----------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| TASK-125 | 114, 122                | 1. Real test callback, skip, resume and existing records.                         | smoke.spec.ts, first-use.spec.ts, fixtures                           |
+| TASK-126 | 114, 117, 118, 119, 122 | 2–3. Journal, plan, funding, valuation, close and retake.                         | journal.spec.ts, plan.spec.ts, month-close.spec.ts, fixtures         |
+| TASK-127 | 114, 115, 120, 122      | 4. Replay, refusal, session switch and update across two builds.                  | offline.spec.ts, upgrade.spec.ts, fixtures, playwright.config.ts     |
+| TASK-128 | 114, 123, 124           | 5–6. Mask, accessibility, localization, motion, lock and both PIN recovery paths. | privacy.spec.ts, device-lock.spec.ts, fixtures, playwright.config.ts |
+| TASK-129 | 125, 126, 127, 128      | Compare the Playwright report with §6 by hand. Record gaps and the §7 checklist.  | this plan                                                            |
 
 - [ ] Use `bun install --frozen-lockfile`, `bun run lint`,
       `bun run lint:boundaries-check`, `bun run typecheck`, `bun run test`

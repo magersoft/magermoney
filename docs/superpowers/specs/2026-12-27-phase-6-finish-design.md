@@ -194,9 +194,9 @@ elsewhere. Each installation still opts in separately.
   in an owner-scoped IndexedDB record separate from query persistence.
   Use Web Crypto PBKDF2-HMAC-SHA256 with a fresh random salt of at least
   16 bytes and at least 600,000 iterations. A short PIN remains guessable
-  offline. After five failures impose a shared 30-second cooldown, doubling
-  each subsequent failed round up to five minutes. Persist attempts and
-  deadline atomically across tabs and reloads. A successful unlock resets
+  offline. After every five failures impose a shared 30-second cooldown.
+  Persist attempts and deadline atomically across tabs and reloads.
+  A successful unlock resets
   them. No automatic deletion. Passkey and recovery remain available.
 - Optionally enrol a WebAuthn passkey after verifying the PIN. Require a
   secure context and user verification. Use an opaque random user handle
@@ -212,17 +212,42 @@ elsewhere. Each installation still opts in separately.
 - Change PIN, replace/remove passkey or turn off lock only after a fresh
   successful check of an existing method. Commit changes atomically.
   Removing the local binding may leave the authenticator's own copy.
-- Forgotten PIN with passkey allows a new PIN after fresh verification.
-  With neither method, offer online recovery via a fresh magic link for
-  the same account. Use a dedicated short-lived recovery transaction
-  (ten minutes, one use), isolated PKCE exchange at a dedicated public
-  recovery callback and server-confirmed
-  subject. Do not install a different session into the running app.
-  Only the initiating browser with the pending intent can set a new PIN.
-  Discard the old passkey binding. A refresh, existing session, ordinary
-  sign-in, callback replay, wrong subject, timeout or lost network cannot
-  reset the lock. Preserve the old binding until replacement succeeds.
-  Never advise clearing storage or signing out as recovery.
+- A fresh passkey check lets the owner change a forgotten PIN without
+  signing in again. Keep the passkey and the current lock until the new
+  PIN is saved.
+
+**Forgot PIN through ordinary sign-in**
+
+1. Offer this path online. Explain that signing in again discards unsent
+   typing. Show what is waiting and warn that choosing a different account
+   clears the previous owner's local queue (ADR 0011). Allow cancellation
+   before leaving. Someone with access to the owner's sign-in methods on
+   the phone can also use this path.
+2. Record a local reset intent for this owner, current session identity
+   and lock revision. Use the same loss-of-session path as a lapse, with
+   the safe redirect and waiting count (ADR 0015). The old session must
+   stop being current before navigation, otherwise the signed-in route
+   guard sends the person straight back. Never call the application's
+   destructive `useSession().signOut()`, announce explicit sign-out or
+   clear caches. If the transition fails, cancel the intent and stay locked.
+3. Use ordinary Google or magic-link sign-in and the existing callback.
+   Only a successful new session for the same owner from a sign-in begun
+   for that intent counts, including completion in another tab. Consume
+   the intent once with the matching lock revision. Remove the old PIN
+   and local passkey binding, revoke grants and offer to enable a new
+   lock. Declining leaves it off. Keep the amount preference. A failed
+   storage update leaves the old lock in place.
+4. Discard the intent on cancellation, abandoned or failed sign-in,
+   owner change or a new binding. A later unrelated sign-in cannot
+   complete it. Ignore an existing session, refresh, rehydration, replay
+   or stale tab event. Without a matching intent, ordinary reauthentication
+   still requires the enrolled lock. Never store a token in the intent.
+
+During the gap only registered writes wait. Preserve prompt saves, pending
+ids and Unsaved writes. Same-owner sign-in resumes the existing queue
+under its owner's token, using normal tab arbitration (ADR 0012–0014,
+0016, 0018). A different account follows the usual cache claim and app
+replacement (§4.4, ADR 0011, 0017). It cannot reset the original lock.
 
 Design references: [WebAuthn verification](https://www.w3.org/TR/webauthn-3/#sctn-rp-operations),
 [OWASP browser storage](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#indexeddb)
@@ -321,9 +346,9 @@ Run on a built PWA against isolated synthetic accounts. Use a run-specific
 prefix, delete only ids created by that run in finally, and keep credentials,
 addresses and amounts out of logs, traces and artifacts. Check the actual
 API origin. Missing prerequisites, skipped cases, a flaky retry or an empty
-selection cannot qualify a release. Require Chromium phone width for all
-journeys, desktop Chromium for keyboard and tabs, and WebKit phone width
-for first use, privacy, locale and offline reopen. Record installed-PWA
+selection cannot qualify a release. Run the journeys once in Chromium
+at phone width, including keyboard and tabs. Add one WebKit smoke check
+for masked amounts after offline restart and PIN unlock. Record installed-PWA
 checks for real passkeys, app switching and offline PIN on a target phone.
 Virtual authenticators cover automation, not hardware compatibility.
 
@@ -348,9 +373,11 @@ Virtual authenticators cover automation, not hardware compatibility.
    document, accessible tree, tab, graphics and scene inputs before and
    after reload. Test reduced motion, keyboard navigation and unavailable
    WebGL. Check localized counts, dates and exact amounts when visible.
-6. Enrol PIN and passkey. Exercise valid and refused assertions, forgotten
-   PIN and wrong-owner recovery, offline PIN, both time boundaries, manual
-   lock, frozen peer, session loss, account replacement and a missed
+6. Enrol PIN and passkey. Exercise valid and refused assertions, PIN
+   replacement by passkey and reset through ordinary sign-in. Verify the
+   same owner's queue and optional re-enrolment. Cancellation, wrong owner
+   and an old session leave the lock intact. Check offline PIN, both time
+   boundaries, manual lock, frozen peer, session loss, account replacement and a missed
    broadcast. Assert no private frame or stale toast while gated.
 
 ## 7. Release checklist only
@@ -370,7 +397,7 @@ No deployment, migration, backup or production access is authorized here.
       ALLOW_VERCEL_PREVIEWS and fiat/crypto provider URL overrides.
       Keep preview and production isolated, service credentials server-side
       and out of client builds. Verify HTTPS origin, RP id, Auth redirect
-      allowlist, Google and magic-link callbacks including recovery.
+      allowlist and the ordinary Google and magic-link callback.
 - [ ] Compare migration history and pending SQL, RLS and ownership tests,
       old-client compatibility, release cache and stored queue fixtures.
       Require a dated backup with verified scope, access and a successful
