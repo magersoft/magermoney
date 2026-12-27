@@ -868,3 +868,32 @@ for (const [method, key, variables] of journalWrites) {
     );
   });
 }
+
+it('retires a restored card on return after missing word of a successful retry', async () => {
+  let first = true;
+  const a = await openTab('a', OWNER, __APP_VERSION__, {
+    fetch: async (path, init) => {
+      if (!first) return apiFor('a').fetch(path, init);
+      first = false;
+      return refusal();
+    },
+  });
+  void write(a.qc, EDIT_BALANCE_KEY, correction('1'));
+  await settle();
+  await goOnline();
+  const b = await openTab('b');
+  const [card] = unsavedWrites(b.qc);
+  expect(card).toBeDefined();
+  b.hide();
+  channel.missesWord('b');
+  await settle();
+  await vi.advanceTimersByTimeAsync(10);
+  const retry = retryUnsaved(a.qc, card!.id);
+  await settle();
+  expect(await retry).toBe('sent');
+  expect(unsavedWrites(b.qc)).toHaveLength(1);
+  a.close();
+  b.show();
+  await settle();
+  expect(unsavedWrites(b.qc)).toHaveLength(0);
+});
