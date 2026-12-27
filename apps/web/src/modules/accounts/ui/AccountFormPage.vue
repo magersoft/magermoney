@@ -154,7 +154,11 @@ const cardTypes = computed(() =>
 );
 
 const invalid = reactive({ opening: false, cardExpires: false });
-/** A minus typed for a credit card must not follow the account to a kind that cannot owe. */
+/**
+ * Only a credit card may owe (CONTEXT.md). The field takes a minus for any kind and the
+ * form refuses it with the reason: one typed for a credit card stays in the field when the
+ * kind changes, and it must not be sent without a word.
+ */
 const owes = computed(() => mayGoNegative({ kind: form.kind, cardType: form.cardType }));
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('accounts.form.nameRequired') : undefined),
@@ -296,7 +300,7 @@ async function submit() {
           :currency="form.currency"
           :scale="scale"
           :locale="amountLocale"
-          :allow-negative="owes"
+          allow-negative
           :invalid-text="t('money.checkAmount', { scale })"
           :error="errors.opening"
           data-testid="form-opening"

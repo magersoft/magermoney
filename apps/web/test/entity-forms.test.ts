@@ -14,6 +14,7 @@ import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { pickCountry } from './fixtures/country-picker.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
+import { amountsSwitch } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt, profile } from './fixtures/income-mount.js';
 
@@ -531,5 +532,140 @@ describe('leaving a form with something written in it', () => {
     await type(goal.name, 'Моё');
     await router.push('/public');
     expect(router.currentRoute.value.path).toBe('/public');
+  });
+});
+
+/** Opens a new record of a kind, writes what it needs, then breaks one field. */
+describe('what stops a save at its own field', () => {
+  const by = (list: string) => FORMS.find((f) => f.list === list)!;
+  const scale = ru.money.checkAmount.replace('{scale}', '2');
+  const broken: [list: string, field: string, value: string, says: string][] = [
+    ['/income-sources', 'source-gross', 'abc', scale],
+    ['/income-sources', 'source-tax', '100', ru.errors.rateOutOfRange],
+    ['/income-sources', 'source-tax', 'abc', ru.errors.rateOutOfRange],
+    ['/income-sources', 'source-commission', '100', ru.errors.rateOutOfRange],
+    ['/income-sources', 'source-active-from', '', ru.form.dateRequired],
+    ['/income-sources', 'source-active-to', '2020-01-01', ru.errors.activePeriodInvalid],
+    ['/expenses', 'expense-amount', 'abc', scale],
+    ['/expenses', 'expense-amount', '0', ru.expenses.form.amountRequired],
+    ['/expenses', 'expense-active-from', '', ru.form.dateRequired],
+    ['/expenses', 'expense-active-to', '2020-01-01', ru.errors.activePeriodInvalid],
+    ['/budgets', 'budget-limit', 'abc', scale],
+    ['/budgets', 'budget-active-from', '', ru.form.dateRequired],
+    ['/budgets', 'budget-active-to', '2020-01-01', ru.errors.activePeriodInvalid],
+    ['/goals', 'goal-target', 'abc', scale],
+    ['/assets', 'asset-price', 'abc', scale],
+    ['/accounts', 'form-opening', 'abc', scale],
+  ];
+
+  it.each(broken)('%s: %s of «%s»', async (list, id, value, says) => {
+    const form = by(list);
+    const { writes } = await open(form, form.fresh?.path ?? form.edit);
+    await form.fresh?.fill();
+    await type(id, value);
+    await submit(form);
+    expect(writes).toEqual([]);
+    expect(page().get(`[data-testid="${id}"]`).text()).toContain(says);
+    expect(document.activeElement).toBe(field(id).element);
+  });
+
+  /* The same fields filled in right go through, so it is the breakage that stopped them. */
+  it.each(NEW)('lets the untouched form through: $thing', async (form) => {
+    const { writes } = await open(form, form.fresh.path);
+    await form.fresh.fill();
+    await submit(form);
+    expect(writes).toHaveLength(1);
+  });
+});
+
+describe('what is on a new account', () => {
+  const form = FORMS[0]!;
+  const select = (id: string, value: string) =>
+    page().get(`[data-testid="${id}"] select`).setValue(value);
+  const started = async () => {
+    const opened = await open(form, form.fresh!.path);
+    await form.fresh!.fill();
+    return opened;
+  };
+  const opening = () => page().get('[data-testid="form-opening"]');
+
+  it('is sent with it', async () => {
+    const { writes } = await started();
+    await type('form-opening', '1500,5');
+    await submit(form);
+    expect(writes[0]).toMatchObject({ openingBalance: { amount: '1500.5' } });
+  });
+
+  it('is not sent when nothing was written', async () => {
+    const { writes } = await started();
+    await submit(form);
+    expect(writes[0]).not.toHaveProperty('openingBalance');
+  });
+
+  it('may be a debt on a credit card', async () => {
+    const { writes } = await started();
+    await select('form-kind', 'card');
+    await select('form-card-type', 'credit');
+    await type('form-opening', '-500');
+    await submit(form);
+    expect(writes[0]).toMatchObject({ cardType: 'credit', openingBalance: { amount: '-500' } });
+  });
+
+  /* CONTEXT.md, «Account»: only a credit card may hold a negative balance. */
+  it.each([
+    ['a debit card', () => select('form-card-type', 'debit')],
+    ['a bank account', () => select('form-kind', 'bank_account')],
+  ])('does not take the minus along to %s', async (_name, change) => {
+    const { writes } = await started();
+    await select('form-kind', 'card');
+    await select('form-card-type', 'credit');
+    await type('form-opening', '-500');
+    /* Left, the field no longer remembers how the amount was typed: only the form can refuse it. */
+    await field('form-opening').trigger('blur');
+    await change();
+    await submit(form);
+    expect(writes).toEqual([]);
+    expect(opening().text()).toContain(ru.accounts.form.openingNegative);
+
+    await type('form-opening', '500');
+    await submit(form);
+    expect(writes[0]).toMatchObject({ openingBalance: { amount: '500' } });
+  });
+
+  it('says why a minus is refused, rather than asking to check the digits', async () => {
+    const { writes } = await started();
+    await type('form-opening', '-500');
+    await submit(form);
+    expect(writes).toEqual([]);
+    expect(opening().text()).toContain(ru.accounts.form.openingNegative);
+  });
+
+  it('says nothing of the sign of an amount that is hidden', async () => {
+    const hidden = amountsSwitch();
+    await started();
+    await select('form-kind', 'card');
+    await select('form-card-type', 'credit');
+    await type('form-opening', '-500');
+    await select('form-card-type', 'debit');
+    await submit(form);
+    expect(opening().text()).toContain(ru.accounts.form.openingNegative);
+    hidden.value = true;
+    await settle();
+    expect(opening().text()).not.toContain(ru.accounts.form.openingNegative);
+    amountsSwitch();
+  });
+
+  it.each(['12', '12a4'])('refuses «%s» as the last four digits of a card', async (digits) => {
+    const { writes } = await started();
+    await select('form-kind', 'card');
+    await type('form-card-last4', digits);
+    await submit(form);
+    expect(writes).toEqual([]);
+    expect(page().get('[data-testid="form-card-last4"]').text()).toContain(
+      ru.accounts.form.cardLast4Invalid,
+    );
+    await type('form-card-last4', '1234');
+    await submit(form);
+    expect(writes[0]).toMatchObject({ cardLast4: '1234' });
   });
 });
