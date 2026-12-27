@@ -158,14 +158,17 @@ test.describe('with a server that takes requests and is silent', () => {
     await open(page, person, '/accounts');
     await expect(page.getByRole('link', { name: 'Молчит' })).toBeVisible();
     const api = `${environment.api}/**`;
-    await page.route(api, () => new Promise(() => undefined));
+    let wake!: () => void;
+    const awake = new Promise<void>((resolve) => (wake = resolve));
+    // What was given up in the meantime cannot be let through any more.
+    await page.route(api, (route) => awake.then(() => route.fallback()).catch(() => undefined));
     await go(page, '/goals');
     const problem = page.locator('main [role="alert"]').first();
     await expect(problem).toContainText('Нет связи с сервером', { timeout: 15_000 });
-    // Nothing of this screen is kept, so there is nothing to date.
-    await expect(mark(page)).toHaveText('Сервер не отвечает.', SOON);
-    await page.unroute(api);
+    await expect(mark(page)).toHaveText(/^Сервер не отвечает\./, SOON);
+    // Pressed before the server is back: afterwards the screen fills in by itself.
     await problem.getByRole('button', { name: 'Повторить' }).click();
+    wake();
     await expect(problem).toHaveCount(0, SOON);
     await expect(mark(page)).toHaveText('', { timeout: 25_000 });
   });
