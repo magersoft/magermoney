@@ -48,7 +48,7 @@ const { t, locale } = useI18n();
               inline
               v-bind="lockup(row.saved, locale)"
               variant="change"
-              class="ms-auto text-end text-sm [--hero-size:0.875rem]"
+              class="ms-auto flex justify-end text-sm [--hero-size:0.875rem]"
             />
             <span v-else class="shrink-0 text-xs text-muted-foreground">{{
               t(`results.list.${row.state}`)
