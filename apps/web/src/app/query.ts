@@ -13,10 +13,10 @@ import { sharedWithOtherTabs, type SharedCache } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
 import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/api/prompt-saves';
-import { SessionMutationCache } from '@/shared/api/session-hold';
+import { mayWait, SessionMutationCache } from '@/shared/api/session-hold';
 import { takeTurns, type QueueTurns } from '@/shared/api/queue-turns';
 import { thisTabInBrowser, type ThisTab } from '@/shared/api/tabs';
-import { setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
+import { isWaitedFor, setAsideExpiredWrites } from '@/shared/api/unsaved-writes';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -159,13 +159,19 @@ export function persistOptions(
     persister: tab,
     maxAge: Number.POSITIVE_INFINITY,
     buster: __APP_VERSION__,
+    // Resuming clears isPaused before the server answers. Keep the only copy
+    // of an unattended write until it settles, including during retries.
+    dehydrateOptions: {
+      shouldDehydrateMutation: (m) =>
+        m.state.isPaused || (m.state.status === 'pending' && mayWait(m) && !isWaitedFor(m)),
+    },
   };
 }
 
 let cacheRestoredResolve!: () => void;
 /**
  * Settles once the persisted cache has been read back, paused mutations
- * included (`dehydrate` keeps exactly those). `VueQueryPlugin` owns the restore,
+ * included. `VueQueryPlugin` owns the restore,
  * so this is how the rest of the app learns that it has happened.
  */
 export const cacheRestored = new Promise<void>((resolve) => {

@@ -49,6 +49,12 @@ export const writeId = ({ mutationKey, scope, state }: WriteParts): string =>
 export const writeIdOf = ({ options, state }: Pick<AnyMutation, 'options' | 'state'>): string =>
   writeId({ mutationKey: options.mutationKey, scope: options.scope, state });
 
+/** An optimistic snapshot belongs to the answers its tab patched (ADR 0009). */
+const withoutSnapshot = (write: StoredWrite): StoredWrite => ({
+  ...write,
+  state: { ...write.state, context: undefined },
+});
+
 /** A stored write as TanStack restores it: without what only the device's tabs read. */
 const asRestored = (write: StoredWrite): DehydratedWrite => {
   const restored = { ...write };
@@ -182,10 +188,16 @@ export function withOtherTabs(
   const taken = mark
     ? takenFrom(ours.clientState.mutations.map(writeId), stored, mark)
     : new Set<string>();
-  const stamp = (write: DehydratedWrite): StoredWrite =>
-    mark
-      ? { ...write, holder: mark.me, ...(mark.waitedFor(write) ? { waitedFor: true } : {}) }
-      : write;
+  const stamp = (write: DehydratedWrite): StoredWrite => {
+    // A replay interrupted in flight must restart paused for the owner and
+    // key-lifetime checks. Never change the live mutation's state.
+    const parked = write.state.isPaused
+      ? write
+      : { ...write, state: { ...write.state, isPaused: true } };
+    return mark
+      ? { ...parked, holder: mark.me, ...(mark.waitedFor(write) ? { waitedFor: true } : {}) }
+      : parked;
+  };
   const ourWrites = ours.clientState.mutations
     .filter((write) => !taken.has(writeId(write)))
     .map(stamp);
@@ -201,10 +213,20 @@ export function withOtherTabs(
     held.writes.has(writeId(write)) &&
     (!mark || write.holder === undefined || write.holder === mark.me);
 
+  // A merge can stamp another release's write with this cache's buster
+  // (or the reverse when adopting). The next restore cannot tell them apart.
+  const carry = (from: PersistedClient, writes: StoredWrite[]) =>
+    from.buster === main.buster ? writes : writes.map(withoutSnapshot);
   const writes = [
-    ...ourWrites.filter((write) => !adopting || isTheirs(write.state.variables)),
-    ...(stored.clientState.mutations as StoredWrite[]).filter(
-      (write) => !letGo(write) && isTheirs(write.state.variables),
+    ...carry(
+      ours,
+      ourWrites.filter((write) => !adopting || isTheirs(write.state.variables)),
+    ),
+    ...carry(
+      stored,
+      (stored.clientState.mutations as StoredWrite[]).filter(
+        (write) => !letGo(write) && isTheirs(write.state.variables),
+      ),
     ),
   ].sort((a, b) => a.state.submittedAt - b.state.submittedAt);
 
@@ -410,9 +432,10 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
       if (!stored) return raw;
       const writes = (stored.clientState.mutations as StoredWrite[]).map((write) => {
         if (!wanted(write)) return write;
-        taken.push(write);
+        const carried = withoutSnapshot(write);
+        taken.push(carried);
         // Taken by a tab in view, which sends it: nobody here waits for it.
-        const mine: StoredWrite = { ...write, holder: me };
+        const mine: StoredWrite = { ...carried, holder: me };
         delete mine.waitedFor;
         return mine;
       });
@@ -520,7 +543,7 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
       );
       letGo(gone);
       return {
-        taken: taken.map((w) => asRestored({ ...w, state: { ...w.state, context: undefined } })),
+        taken: taken.map(asRestored),
         others,
         owner: storedOwner,
         sentIds,
