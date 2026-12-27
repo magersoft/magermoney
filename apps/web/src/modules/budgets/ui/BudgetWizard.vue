@@ -56,6 +56,8 @@ const emit = defineEmits<{
   cancel: [];
   /** Something has been entered: leaving now needs a confirmation. */
   'update:dirty': [dirty: boolean];
+  /** The budgets are being written; leaving now does not stop the one on its way. */
+  'update:sending': [sending: boolean];
 }>();
 
 const { t, locale } = useI18n();
@@ -115,9 +117,15 @@ const typedIn = computed(() =>
 );
 const isPicked = (id: string) => draft.value.picked.some((c) => c.id === id);
 const dirty = computed(
-  () => draft.value.picked.length > 0 || custom.value.trim() !== '' || draft.value.activeTo !== '',
+  () =>
+    draft.value.picked.length > 0 ||
+    custom.value.trim() !== '' ||
+    draft.value.activeTo !== '' ||
+    unfinished.from ||
+    unfinished.to,
 );
-watch(dirty, (value) => emit('update:dirty', value), { immediate: true });
+/* At once: the screen asks over it in the middle of a move. */
+watch(dirty, (value) => emit('update:dirty', value), { immediate: true, flush: 'sync' });
 
 function toggle(category: PickedCategory, selected: boolean) {
   draft.value.picked = selected
@@ -147,6 +155,7 @@ async function forward() {
     return;
   }
   failure.value = undefined;
+  emit('update:sending', true);
   try {
     /* One after another rather than at once: each is its own budget, and the
      * first failure says which of them did not make it. */
@@ -155,6 +164,8 @@ async function forward() {
   } catch (e) {
     failure.value = e;
     toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
+  } finally {
+    emit('update:sending', false);
   }
 }
 </script>

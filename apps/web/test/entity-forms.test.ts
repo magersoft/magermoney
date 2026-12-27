@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { onlineManager, QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
-import { CountrySelect } from '@magermoney/ui';
+import { AccountColorPicker, CountrySelect } from '@magermoney/ui';
 import { finishWriting, halfWrite } from '@magermoney/ui/test/half-written';
 import ru from '../src/locales/ru.json';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -704,5 +704,35 @@ describe('what is on a new account', () => {
     await type('form-card-last4', '1234');
     await submit(form);
     expect(writes[0]).toMatchObject({ cardLast4: '1234' });
+  });
+});
+
+/* Written before the contract refused a whole card number: shown as its last four digits. */
+describe('a card number saved as the network of a card', () => {
+  const account = FORMS[0]!;
+  const PAN = '4111 1111 1111 1234';
+  const form = {
+    ...account,
+    row: { ...account.row, cardNetwork: `Visa ${PAN}`, cardTier: 'Gold' },
+  };
+  const sample = () =>
+    JSON.stringify(mounted!.getComponent(AccountColorPicker).props('account')).replace(/\s/g, '');
+
+  it('stays on the server as it is while the rest of the card is changed', async () => {
+    const { writes } = await open(form, form.edit);
+    await type('form-card-last4', '5678');
+    await submit(form);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ kind: 'card', cardTier: 'Gold', cardLast4: '5678' });
+    expect(writes[0]).not.toHaveProperty('cardNetwork');
+  });
+
+  it('never reaches the sample of the card, saved or being typed', async () => {
+    await open(form, form.edit);
+    expect(sample()).not.toContain('411111111111');
+    await type('form-card-network', `Mir ${PAN}`);
+    await settle();
+    expect(sample()).toContain('Mir');
+    expect(sample()).not.toContain('411111111111');
   });
 });

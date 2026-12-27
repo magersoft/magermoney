@@ -11,7 +11,7 @@
  * Leaving a half-filled wizard asks first, by the same `LeaveGuard` that is in
  * every form.
  */
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Decimal } from '@magermoney/domain';
 import {
@@ -23,6 +23,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  askUnfinished,
   Button,
   FieldPair,
   InputRow,
@@ -65,6 +66,8 @@ const deleted = ref(false);
 
 /* The wizard says when it is carrying something; until it does, leaving is free. */
 const dirty = ref(false);
+const sending = ref(false);
+const page = useTemplateRef<HTMLElement>('page');
 /** Set while the wizard's own «done» is navigating, so its exit is not questioned. */
 const finished = ref(false);
 
@@ -116,6 +119,11 @@ const { errors, check } = useFormCheck({
 });
 const back = () => draft.leave({ name: 'plan', query: { tab: 'budgets' } });
 
+/** A date half written is known only to its control, so the fields are asked first. */
+function wizardLeft(): boolean {
+  askUnfinished(page.value);
+  return dirty.value && !finished.value;
+}
 async function wizardDone() {
   finished.value = true;
   await back();
@@ -171,12 +179,13 @@ function del() {
 
 <template>
   <!-- One root: the page is a wizard with its leave question beside it, or a form. -->
-  <div class="contents">
+  <div ref="page" class="contents">
     <BudgetWizard
       v-if="editingId === null"
       @done="wizardDone"
       @cancel="back"
       @update:dirty="dirty = $event"
+      @update:sending="sending = $event"
     />
 
     <EntityForm
@@ -297,6 +306,11 @@ function del() {
       </template>
     </EntityForm>
 
-    <LeaveGuard v-if="editingId === null" :when="() => dirty && !finished" />
+    <LeaveGuard
+      v-if="editingId === null"
+      :when="wizardLeft"
+      :sending="() => sending"
+      @away="draft.away"
+    />
   </div>
 </template>

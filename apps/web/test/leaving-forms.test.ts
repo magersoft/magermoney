@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { computed, defineComponent, h, ref, type Component, type Ref } from 'vue';
-import type { Router } from 'vue-router';
+import { useRoute, type Router } from 'vue-router';
+import { halfWrite } from '@magermoney/ui/test/half-written';
 import { leaks } from '@magermoney/ui/test/leaks';
+import ru from '../src/locales/ru.json';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
 import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
 import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
@@ -110,21 +112,28 @@ async function settle() {
 
 let masked: Ref<boolean>;
 let writes: string[];
+/** What the server says to a write; without it a write is accepted at once. */
+let answer: (() => Promise<Response>) | undefined;
 let mounted: VueWrapper | undefined;
-async function open([path, list, screen, row]: (typeof FORMS)[number]): Promise<Router> {
+async function open([path, list, screen, row]: (typeof FORMS)[number], at = path): Promise<Router> {
   resetDisplayCurrency();
   masked = ref(false);
   writes = [];
-  const Root = defineComponent(
-    () => () => h('div', [h(RevealPrompt), h('main', [h(screen)]), h('a', { id: 'tab' }, 'Plan')]),
-  );
+  const Root = defineComponent(() => {
+    const route = useRoute();
+    /* As in the app: the form is there for as long as the address is its own. */
+    const here = () => (route.path === at ? [h(screen)] : []);
+    return () => h('div', [h(RevealPrompt), h('main', here()), h('a', { id: 'tab' }, 'Plan')]);
+  });
+  const base = apiOf((asked) => (asked.split('?')[0] === list ? json([row]) : undefined));
   const { wrapper, router } = await mountAt(
     Root,
-    path,
-    apiOf((asked, init) => {
-      if (init?.method && init.method !== 'GET') writes.push(asked);
-      return asked.split('?')[0] === list ? json([row]) : undefined;
-    }),
+    at,
+    async (asked, init) => {
+      if (!init?.method || init.method === 'GET') return base(asked, init);
+      writes.push(asked);
+      return answer ? answer() : json({ ...row, ...JSON.parse(String(init.body)) });
+    },
     {
       global: {
         provide: {
@@ -151,6 +160,7 @@ async function hide() {
 }
 
 afterEach(() => {
+  answer = undefined;
   mounted?.unmount();
   mounted = undefined;
   amountsSwitch();
@@ -272,4 +282,192 @@ it('goes to signing in over its own question, and takes it away', async () => {
   await settle();
   expect(router.currentRoute.value.path).toBe('/public');
   expect(body().find('[role="alertdialog"]').exists()).toBe(false);
+});
+
+describe('the way out of a started form', () => {
+  const at = (router: Router) => router.currentRoute.value.path;
+  /** «Планы», «Цели», the form: the places the person came through. */
+  async function started() {
+    const router = await open(GOAL);
+    for (const path of ['/plan', '/goals', GOAL[0]]) await router.push(path);
+    await settle();
+    await control('goal-name').setValue('Моё');
+    return router;
+  }
+  const answerWith = async (id: 'form-leave' | 'form-stay') => {
+    await get(id).trigger('click');
+    await settle();
+  };
+
+  it('leads where the person was going, whatever was asked before it', async () => {
+    const router = await started();
+    await hide();
+    await body().get('form').trigger('submit');
+    await settle();
+    expect(has('reveal-amounts')).toBe(true);
+    router.back();
+    await settle();
+    expect(has('reveal-amounts')).toBe(false);
+
+    void router.push('/accounts');
+    await settle();
+    await answerWith('form-leave');
+    expect(at(router)).toBe('/accounts');
+  });
+
+  it('goes back as many steps as were asked for', async () => {
+    const router = await started();
+    router.go(-2);
+    await settle();
+    await answerWith('form-leave');
+    expect(at(router)).toBe('/plan');
+    router.forward();
+    await settle();
+    expect(at(router)).toBe('/goals');
+  });
+
+  it('is not back over the question: that puts the question away', async () => {
+    const router = await started();
+    router.back();
+    await settle();
+    expect(has('form-leave')).toBe(true);
+    router.back();
+    await settle();
+    expect(has('form-leave')).toBe(false);
+    expect(at(router)).toBe(GOAL[0]);
+    expect((control('goal-name').element as HTMLInputElement).value).toBe('Моё');
+  });
+
+  it('does not come back into the form by the way back', async () => {
+    const router = await started();
+    void router.push('/accounts');
+    await settle();
+    await answerWith('form-leave');
+    router.back();
+    await settle();
+    expect(at(router)).toBe('/goals');
+  });
+
+  describe('while it is being saved', () => {
+    let settleWrite!: (r: Response) => void;
+    async function saving() {
+      const router = await started();
+      answer = () => new Promise((resolve) => (settleWrite = resolve));
+      await body().get('form').trigger('submit');
+      await settle();
+      expect(writes).toHaveLength(1);
+      return router;
+    }
+    const saved = () => json({ ...GOAL[3], name: 'Моё' });
+    const question = () => get('form-leave').element.closest('[role="alertdialog"]')!.textContent;
+
+    it('does not say that what was typed is lost', async () => {
+      const router = await saving();
+      void router.push('/accounts');
+      await settle();
+      expect(question()).toContain(ru.form.leaveSendingBody);
+      expect(question()).not.toContain(ru.form.leaveBody);
+      settleWrite(json({ error: { code: 'internal', message: '' } }, 500));
+      await settle();
+      expect(question()).toContain(ru.form.leaveBody);
+      expect(question()).not.toContain(ru.form.leaveSendingBody);
+    });
+
+    it('does not bring the person back once it is saved', async () => {
+      const router = await saving();
+      void router.push('/accounts');
+      await settle();
+      await answerWith('form-leave');
+      expect(at(router)).toBe('/accounts');
+      settleWrite(saved());
+      await settle();
+      expect(at(router)).toBe('/accounts');
+    });
+
+    it('does not turn the person around while the next screen is loading', async () => {
+      const router = await saving();
+      let arrive!: () => void;
+      router.addRoute({
+        path: '/slow',
+        component: { template: '<i />' },
+        beforeEnter: () => new Promise((resolve) => (arrive = () => resolve())),
+      });
+      void router.push('/slow');
+      await settle();
+      await answerWith('form-leave');
+      settleWrite(saved());
+      await settle();
+      arrive();
+      await settle();
+      expect(at(router)).toBe('/slow');
+    });
+
+    it('goes on by itself if it is saved before the question is answered', async () => {
+      const router = await saving();
+      void router.push('/accounts');
+      await settle();
+      settleWrite(saved());
+      await settle();
+      expect(has('form-leave')).toBe(false);
+      expect(at(router)).toBe(`/goals/${ID}`);
+    });
+
+    it('goes on by itself when the way out was refused and the person stayed', async () => {
+      const router = await saving();
+      let refuse!: () => void;
+      router.addRoute({
+        path: '/closed',
+        component: { template: '<i />' },
+        beforeEnter: () => new Promise((resolve) => (refuse = () => resolve(false))),
+      });
+      void router.push('/closed');
+      await settle();
+      await answerWith('form-leave');
+      refuse();
+      await settle();
+      expect(at(router)).toBe(GOAL[0]);
+      settleWrite(saved());
+      await settle();
+      expect(at(router)).toBe(`/goals/${ID}`);
+    });
+  });
+});
+
+/* What cannot be read never reaches the form's values, and is written by the person all the same. */
+describe('a form holding only what cannot be read', () => {
+  const asks = async (router: Router) => {
+    void router.push('/settings');
+    await settle();
+    return has('form-leave');
+  };
+  const AMOUNTS = FORMS.filter(([, list]) => list !== '/accounts').map(
+    ([path, list, screen, row, secret, name]) => ({
+      what: secret,
+      form: [path, list, screen, row, secret, name] as (typeof FORMS)[number],
+      at: list === '/budgets' ? path : path.replace(`${ID}/edit`, 'new'),
+      id: secret,
+    }),
+  );
+  it.each([
+    ...AMOUNTS,
+    { what: 'form-opening', form: FORMS[0]!, at: '/accounts/new', id: 'form-opening' },
+  ])('asks over an amount that is no amount: $what', async ({ form, at, id }) => {
+    const router = await open(form, at);
+    await control(id).setValue('abc');
+    expect(await asks(router)).toBe(true);
+  });
+
+  it.each([
+    ['goal-date', GOAL, '/goals/new'],
+    ['asset-acquired', FORMS[5]!, '/assets/new'],
+    ['source-active-to', FORMS[1]!, '/plan/income/new'],
+    ['expense-active-to', FORMS[2]!, '/plan/expenses/new'],
+    ['budget-active-to', FORMS[3]!, FORMS[3]![0]],
+    ['budget-active-to', FORMS[3]!, '/plan/budgets/new'],
+  ] as const)('asks over a date half written: $0 at $2', async (id, form, at) => {
+    const router = await open(form as (typeof FORMS)[number], at);
+    /* Without a word from the browser: that is how a date with no year is typed. */
+    halfWrite(control(id).element);
+    expect(await asks(router)).toBe(true);
+  });
 });

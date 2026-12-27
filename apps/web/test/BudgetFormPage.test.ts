@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
+import ru from '../src/locales/ru.json';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -129,6 +130,37 @@ describe('BudgetFormPage — the wizard', () => {
     await body.get('[data-testid="form-leave"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.path).toBe('/plan');
+    wrapper.unmount();
+  });
+
+  it('says that the budgets are on their way, and leaves the person where they went', async () => {
+    let write!: (r: Response) => void;
+    const { wrapper, router } = await mountAt(BudgetFormPage, '/plan/budgets/new', (path, init) =>
+      init?.method === 'POST'
+        ? new Promise((resolve) => (write = resolve))
+        : apiOf(() => undefined)(path, init),
+    );
+    await flushPromises();
+    await next(wrapper);
+    await next(wrapper);
+    await wrapper.get('[data-testid="budget-chip-groceries"]').trigger('click');
+    await next(wrapper);
+    await wrapper.get('[data-testid="budget-limit-groceries"] input').setValue('300');
+    await next(wrapper);
+    await next(wrapper);
+    await flushPromises();
+
+    void router.push('/settings');
+    await flushPromises();
+    expect(document.body.textContent).toContain(ru.form.leaveSendingBody);
+    expect(document.body.textContent).not.toContain(ru.form.leaveBody);
+    document.querySelector<HTMLElement>('[data-testid="form-leave"]')!.click();
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/settings');
+    write(json(dto, 201));
+    await flushPromises();
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/settings');
     wrapper.unmount();
   });
 
