@@ -54,7 +54,6 @@ const { createDeviceLock } = await import('../src/modules/device-lock/index.js')
 const { UNLOCK_METHODS_KEY, useLockGate } = await import('../src/app/lock-gate.js');
 const { useSession } = await import('../src/modules/auth/index.js');
 const { BudgetFormPage } = await import('../src/modules/budgets/index.js');
-const { pageReloader } = await import('../src/shared/layout/route-fallback.js');
 const { API_KEY, OWNER_KEY } = await import('../src/shared/api/use-api.js');
 
 const A = '99999999-9999-4999-8999-999999999999';
@@ -766,7 +765,8 @@ describe('the session under a closed screen', () => {
 
 describe('the PIN module that did not load', () => {
   it('says so, tries again, and only offers a reload that would cost the draft', async () => {
-    const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+    const reload = vi.fn();
+    vi.spyOn(window.location, 'reload').mockImplementation(reload);
     chunk.missing = true;
     let lock: unknown;
     const Methods = defineComponent({
@@ -795,7 +795,6 @@ describe('the PIN module that did not load', () => {
     await retry();
     expect(alert()).toBeNull();
     expect(lock).toBeTruthy();
-    reload.mockRestore();
   });
 });
 
