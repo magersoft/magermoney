@@ -191,6 +191,19 @@ describe('a goal on its own screen', () => {
     expect(w!.find('[data-testid="goal-relief-change"]').exists()).toBe(false);
   });
 
+  it('reads every month aloud in the order of the language, and shows the sign first', async () => {
+    await open(steady);
+    const heard = () =>
+      w!
+        .get('[data-testid="goal-relief"]')
+        .findAll('[aria-valuetext]')
+        .map((x) => x.attributes('aria-valuetext')!.replace(/\s/g, ' '));
+    expect(heard()).toEqual(['Декабрь 2026. В начале месяца было 3 600,00 €']);
+    await w!.get('[data-testid="month-prev"]').trigger('click');
+    expect(heard()).toEqual(['Ноябрь 2026. На счетах цели 3 600,00 €, осталось 4 400,00 €']);
+    expect(text('goal-relief-reading')).toContain('На счетах цели € 3 600,00, осталось € 4 400,00');
+  });
+
   it('raises the months over the line once there is more than the goal', async () => {
     await open(STATES.reached!);
     const stage = w!.get('[data-slot="relief-stage"]');
@@ -239,9 +252,26 @@ describe('a goal on its own screen', () => {
     expect(text('goal-left-out-noRate')).toContain('Без счёта «Acc RUB»: для RUB нет курса');
     expect(text('goal-relief-reading')).toContain('Не для всех счетов есть курс.');
     expect(w!.text()).not.toContain('Не у всех счетов был остаток');
+    /* Neither the caption of the picture nor what is read aloud says more than the verdict. */
+    const spoken = () =>
+      w!
+        .findAll('[aria-valuetext]')
+        .map((x) => x.attributes('aria-valuetext')!.replace(/\s/g, ' '));
+    const captions = async () => {
+      const said = [text('goal-relief-reading'), ...spoken()];
+      await w!.get('[data-testid="month-prev"]').trigger('click');
+      return [...said, text('goal-relief-reading'), ...spoken()].join('\n');
+    };
+    const owing = await captions();
+    expect(owing).toContain('Декабрь 2026На счетах цели € 2 100,00. Не для всех счетов есть курс.');
+    expect(owing).toContain(
+      'Декабрь 2026. На счетах цели 2 100,00 €. Не для всех счетов есть курс.',
+    );
+    expect(owing).not.toMatch(/собрана|осталось/);
     close();
     await open({ ...debt, dollar: debt.dollar.map(() => '900') });
     expect(text('goal-verdict')).toBe('Цель достигнута, сверху € 100,00');
+    expect(await captions()).toContain('На счетах цели € 2 100,00, цель собрана');
   });
 
   it('keeps an account in the archive linked and out of every number, and says so by its name', async () => {

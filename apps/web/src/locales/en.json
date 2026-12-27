@@ -448,7 +448,8 @@
       "ofLeft": "of {target}, {left} left",
       "began": "The month began with {from}",
       "partRate": "Some accounts have no rate.",
-      "unpriced": "No rate, so there is no total"
+      "unpriced": "No rate, so there is no total",
+      "only": "{held} on the goal's accounts"
     },
     "empty": {
       "title": "No goals yet",

@@ -67,6 +67,7 @@ const closed = (...totals: string[]) =>
     total: Money.of(totals[i]!, EUR),
     complete: true,
     unpriced: false,
+    owing: false,
     held: [],
   }));
 
@@ -168,6 +169,29 @@ describe('fundedMonths', () => {
     );
     expect(november!.total?.toString()).toBe('100');
     expect(november).toMatchObject({ complete: false, unpriced: true });
+  });
+
+  it('says when what has no rate is a debt, in the months it was one', () => {
+    const months = fundedMonths(
+      EUR,
+      [
+        { currency: EUR, entries: [entry('2026-09-01', '100')] },
+        {
+          currency: c('BTC'),
+          entries: [entry('2026-09-01', '1'), entry('2026-10-05', '-1'), entry('2026-11-05', '0')],
+        },
+        { currency: c('BTC'), entries: [entry('2026-09-01', '1')] },
+        /* A debt that has a rate is counted, and there is nothing to warn of. */
+        { currency: c('USD'), entries: [entry('2026-09-01', '-10')] },
+      ],
+      table,
+      upToNovember(3),
+    );
+    expect(months.map((m) => [m.unpriced, m.owing])).toEqual([
+      [true, false],
+      [true, true],
+      [true, false],
+    ]);
   });
 
   it('tells a balance nobody wrote from one with no rate, month by month', () => {

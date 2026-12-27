@@ -31,6 +31,8 @@ export interface FundedMonth {
   complete: boolean;
   /** Some Account had a balance by then and has no rate today, so it is not in `total`. */
   unpriced: boolean;
+  /** One of those is a debt: how much it takes back is not known, so neither is whether `total` is enough. */
+  owing: boolean;
   /** `total` by the currency the money is in. */
   held: { code: string; value: Money }[];
 }
@@ -50,12 +52,15 @@ export function fundedMonths(
     const parts = new Map<string, Decimal[]>();
     let known = 0;
     let unpriced = false;
+    let owing = false;
     for (const { currency: own, entries } of journals) {
       const standing = entries.findLast((e) => e.day <= end);
       if (!standing) continue;
-      const value = table.convert(Money.of(standing.amount, own), currency.code);
+      const balance = Money.of(standing.amount, own);
+      const value = table.convert(balance, currency.code);
       if (value.isErr()) {
         unpriced = true;
+        owing ||= balance.amount.lt(0);
         continue;
       }
       known += 1;
@@ -70,6 +75,7 @@ export function fundedMonths(
       total: known > 0 ? Money.of(exactSum([...parts.values()].flat()), currency) : null,
       complete: known === journals.length,
       unpriced,
+      owing,
       held,
     };
   });

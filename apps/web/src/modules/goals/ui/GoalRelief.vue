@@ -103,6 +103,8 @@ const reading = (spoken: boolean): { key: string; amounts: Record<string, string
     return { key: 'goals.relief.held', amounts: { held: own(before), left: own(before) } };
   if (!month?.total)
     return { key: `goals.relief.${month?.unpriced ? 'unpriced' : 'blank'}`, amounts: {} };
+  /* A debt with no rate: neither what is left nor that it is all there can be said. */
+  if (month.owing) return { key: 'goals.relief.only', amounts: { held: own(month.total) } };
   const left = goal.target.subtract(month.total);
   const short = left.isOk() && left.value.round().amount.gt(0) ? left.value : null;
   return short
