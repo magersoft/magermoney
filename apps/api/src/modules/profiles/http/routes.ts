@@ -1,8 +1,15 @@
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
-import { ErrorDtoSchema, ProfileDtoSchema, UpdateProfileInputSchema } from '@magermoney/contracts';
+import {
+  ErrorDtoSchema,
+  OnboardingInputSchema,
+  OnboardingDtoSchema,
+  ProfileDtoSchema,
+  UpdateProfileInputSchema,
+} from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
 import { toHttpError } from '../../../shared/errors/http.js';
+import { onboarding } from '../application/onboarding.js';
 import { getProfile } from '../application/get-profile.js';
 import { updateProfile } from '../application/update-profile.js';
 
@@ -65,6 +72,34 @@ export function profileRoutes(deps: AppDeps) {
           const h = toHttpError(e);
           return c.json(h.body, h.status as 400);
         },
+      );
+    },
+  );
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/onboarding',
+      security: [{ bearer: [] }],
+      request: {
+        body: {
+          required: true,
+          content: { 'application/json': { schema: OnboardingInputSchema } },
+        },
+      },
+      responses: {
+        200: {
+          description: 'First-use invitation or recorded completion',
+          content: { 'application/json': { schema: OnboardingDtoSchema } },
+        },
+        ...errors,
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'no-store');
+      const res = await onboarding(deps)(c.var.userId, c.req.valid('json'));
+      return res.match(
+        (result) => c.json(result, 200),
+        (e) => c.json(toHttpError(e).body, 404),
       );
     },
   );

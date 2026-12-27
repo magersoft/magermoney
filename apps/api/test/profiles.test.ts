@@ -1,3 +1,4 @@
+import { FixedClock } from '@magermoney/domain';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { MemoryProfileRepository } from '../src/modules/profiles/infrastructure/memory-profile-repository.js';
@@ -170,5 +171,104 @@ describe('/me', () => {
       expect((await seeded.findById(other))?.avatarEmoji).toBeNull();
       expect((await seeded.findById(uid))?.avatarEmoji).toBe('🦊');
     });
+  });
+});
+
+describe('POST /me/onboarding', () => {
+  const post = async (app: ReturnType<typeof setup>['app'], body: unknown) =>
+    app.request('/me/onboarding', {
+      method: 'POST',
+      headers: await auth(),
+      body: JSON.stringify(body),
+    });
+
+  it('offers without writing, then answers fresh checks with the first server instant', async () => {
+    const first = '2026-12-27T09:00:00.000Z';
+    const { app, profiles } = setup({ clock: new FixedClock(new Date(first)) });
+    const check = await post(app, { action: 'check' });
+    expect(check.status).toBe(200);
+    expect(check.headers.get('cache-control')).toBe('no-store');
+    expect(await check.json()).toEqual({ state: 'offer', onboardingCompletedAt: null });
+    expect((await profiles.findById(uid))?.onboardingCompletedAt).toBeNull();
+
+    const finish = await post(app, { action: 'finish' });
+    const done = { state: 'done', onboardingCompletedAt: first };
+    expect(finish.status).toBe(200);
+    expect(finish.headers.get('cache-control')).toBe('no-store');
+    expect(await finish.json()).toEqual(done);
+    expect((await profiles.findById(uid))?.onboardingCompletedAt).toBe(first);
+    expect(await (await post(app, { action: 'check' })).json()).toEqual(done);
+  });
+
+  it('uses the unit of work even when a previous profile read still says null', async () => {
+    const { profiles } = setup();
+    const previous = await profiles.findById(uid);
+    const current = new MemoryProfileRepository([previous!], new Set([uid]));
+    const { app } = setup({ profiles, uow: testDeps({ profiles: current }).uow });
+    const check = await post(app, { action: 'check' });
+    expect(await check.json()).toEqual({
+      state: 'done',
+      onboardingCompletedAt: expect.any(String),
+    });
+    expect((await current.findById(uid))?.onboardingCompletedAt).toEqual(expect.any(String));
+    expect((await profiles.findById(uid))?.onboardingCompletedAt).toBeNull();
+  });
+
+  it.each([
+    {},
+    { action: 'skip' },
+    { action: 'check', userId: '22222222-2222-2222-2222-222222222222' },
+    { action: 'finish', id: '22222222-2222-2222-2222-222222222222' },
+    { action: 'finish', onboardingCompletedAt: '2021-01-01T00:00:00.000Z' },
+  ])('rejects invalid input %j without completing', async (input) => {
+    const { app, profiles } = setup();
+    const res = await post(app, input);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'VALIDATION' });
+    expect((await profiles.findById(uid))?.onboardingCompletedAt).toBeNull();
+  });
+
+  it('requires authentication and an existing profile', async () => {
+    const { app } = setup({ profiles: new MemoryProfileRepository([]) });
+    const res = await app.request('/me/onboarding', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'finish' }),
+    });
+    expect(res.status).toBe(401);
+    const missing = await post(app, { action: 'finish' });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ code: 'NOT_FOUND', message: 'profile not found' });
+  });
+
+  it('publishes the authenticated operation and both states in OpenAPI', async () => {
+    const { app } = setup();
+    const doc = await (await app.request('/openapi.json')).json();
+    const operation = doc.paths['/me/onboarding']?.post;
+    expect(operation).toMatchObject({
+      security: [{ bearer: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/OnboardingInput' } },
+        },
+      },
+      responses: {
+        200: {
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Onboarding' } } },
+        },
+        400: expect.anything(),
+        401: expect.anything(),
+      },
+    });
+    expect(doc.components.schemas.OnboardingInput).toMatchObject({
+      additionalProperties: false,
+      required: ['action'],
+      properties: { action: { enum: ['check', 'finish'] } },
+    });
+    expect(doc.components.schemas.Onboarding.oneOf).toMatchObject([
+      { properties: { state: { enum: ['offer'] } } },
+      { properties: { state: { enum: ['done'] }, onboardingCompletedAt: { format: 'date-time' } } },
+    ]);
   });
 });
