@@ -46,7 +46,7 @@ describe('summarise', () => {
       'USD',
     )!;
     expect(s.total.round().toString()).toBe('216');
-    expect(s.availableUntilPayday.toString()).toBe('100');
+    expect(s.availableUntilPayday!.toString()).toBe('100');
     expect(s.unconvertible.map((a) => a.id)).toEqual(['c']);
     expect(s.groups.map((g) => g.bank)).toEqual(['B', 'C']);
     expect(s.groups[0]?.total.toString()).toBe('100');

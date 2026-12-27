@@ -12,10 +12,8 @@
  * system's base-layer rule for touch targets: a `min-h-*` utility sits in the
  * `utilities` layer and would win against `base` on the same property.
  *
- * The arrows at the end open the rates screen — it lost its tab in phase 3, and
- * this is where a person wonders what rate they are looking at. The settings
- * screen switches them off: the rates row sits a few lines below the switch
- * there, and two ways into the same screen within one glance is one too many.
+ * It holds currencies and nothing else. The way to the rates is the line that
+ * says which day's rates a total was summed at.
  *
  * Two currencies is the common case and both codes fit on a 375px phone. Three
  * or four do not, so below `sm:` the codes drop to the screen reader and each
@@ -30,9 +28,6 @@ import { Motion } from 'motion-v';
 import { computed } from 'vue';
 import { useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency } from '../application/use-display-currency';
-
-/* The default sits at the declaration: an absent Boolean prop arrives as `false`. */
-const { ratesLink = true } = defineProps<{ ratesLink?: boolean }>();
 
 const { t } = useI18n();
 const currencies = useCurrencies();
@@ -58,7 +53,7 @@ const kindOf = computed(
       :aria-pressed="code === current"
       :title="t('a11y.showIn', { code })"
       data-slot="button"
-      class="relative flex min-h-9 items-center gap-1.5 pointer-coarse:min-h-11 rounded-lg px-2 py-1 text-xs outline-offset-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
+      class="relative flex min-h-9 items-center justify-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-[44px] rounded-lg px-2 py-1 text-xs outline-offset-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
       :class="code === current ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
       @click="set(code)"
     >
@@ -68,7 +63,10 @@ const kindOf = computed(
         class="absolute inset-0 -z-10 rounded-lg bg-surface-raised shadow-card ring-1 ring-card-edge"
         :transition="{ duration: 0.18, ease: EASE_OUT_QUART }"
       />
-      <CurrencyIcon :code="code" :kind="kindOf(code)" :size="16" />
+      <!-- The code beside it is the name; the mark would say it twice. -->
+      <span aria-hidden="true" class="contents">
+        <CurrencyIcon :code="code" :kind="kindOf(code)" :size="16" />
+      </span>
       <span
         class="font-mono uppercase tracking-[0.08em]"
         :class="[
@@ -78,26 +76,5 @@ const kindOf = computed(
         >{{ code }}</span
       >
     </button>
-    <RouterLink
-      v-if="ratesLink"
-      to="/settings/rates"
-      :aria-label="t('a11y.openRates')"
-      :title="t('a11y.openRates')"
-      data-testid="currency-switch-rates"
-      class="flex min-h-9 items-center rounded-lg px-2 text-muted-foreground outline-offset-2 transition-colors duration-fast hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="size-4"
-        aria-hidden="true"
-      >
-        <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
-      </svg>
-    </RouterLink>
   </div>
 </template>

@@ -10,7 +10,7 @@ import en from '../src/locales/en.json';
  * and inside it `px-2` plus the 56 px disc and its `mx-1`. Whatever is left is
  * shared by the tabs, and a label has to fit its share at the 10 px the
  * `text-2xs` token sets — measured generously at 0.62em per character, which is
- * wider than Instrument Sans runs for lower-case Cyrillic and Latin.
+ * wider than Golos Text runs for lower-case Cyrillic and Latin.
  */
 const VIEWPORT = 320;
 const NAV_PADDING = 16 * 2;

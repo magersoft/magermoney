@@ -93,7 +93,7 @@ const schedule = (payDays: number[]) => {
       <p class="text-muted-foreground max-w-prose text-sm">
         {{ t('income.empty.body') }}
       </p>
-      <Button as-child class="mt-2 min-h-11 rounded-xl px-4">
+      <Button as-child class="mt-2 h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal">
         <RouterLink to="/plan/income/new" data-testid="income-add">
           {{ t('income.add') }}
         </RouterLink>
@@ -158,7 +158,11 @@ const schedule = (payDays: number[]) => {
       </div>
 
       <div>
-        <Button as-child variant="outline" class="min-h-11 rounded-xl px-4">
+        <Button
+          as-child
+          variant="outline"
+          class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal"
+        >
           <RouterLink to="/plan/income/new" data-testid="income-add">
             {{ t('income.add') }}
           </RouterLink>

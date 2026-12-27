@@ -52,13 +52,15 @@ const props = withDefaults(
     <div
       v-if="props.title"
       data-slot="row-group-header"
-      class="flex items-baseline justify-between gap-3 px-2"
+      class="flex flex-wrap items-baseline justify-between gap-x-3 px-2"
     >
-      <span class="text-muted-foreground truncate text-sm font-medium">{{ props.title }}</span>
+      <span class="text-muted-foreground max-w-full truncate text-sm font-medium">{{
+        props.title
+      }}</span>
       <span
         v-if="props.amount && props.code"
         data-slot="row-group-subtotal"
-        class="text-ink shrink-0"
+        class="text-ink ms-auto shrink-0"
       >
         <AmountLockup
           :amount="props.amount"

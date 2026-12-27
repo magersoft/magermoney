@@ -11,6 +11,7 @@ import {
   AMOUNT_MASK,
   amountsHidden,
   formatAmountLockup,
+  lockupLabel,
   plainAmount,
   spokenAmount,
 } from '@magermoney/ui';
@@ -32,6 +33,11 @@ export interface FormatMoneyOptions {
   signed?: boolean;
   /** For an `aria-label`: a hidden amount is said in words, not in bullets. */
   spoken?: boolean;
+  /**
+   * `text` is the order of a sentence. `label` keeps the lockup's own, symbol
+   * first, for a caption that stands among lockups.
+   */
+  order?: 'text' | 'label';
 }
 
 export function formatMoney(
@@ -55,7 +61,8 @@ export function formatMoney(
     showCode: opts.showCode,
     symbol: iso ? (opts.symbol ?? undefined) : null,
   });
-  return opts.spoken ? spokenAmount(parts) : plainAmount(parts);
+  if (opts.spoken) return spokenAmount(parts);
+  return opts.order === 'label' ? lockupLabel(parts) : plainAmount(parts);
 }
 
 // The catalogue goes up to 18 places. A rate can exceed both that scale

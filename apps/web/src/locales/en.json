@@ -63,33 +63,60 @@
       "unpinned": "Showing the first three accounts. Pick your own with the star on an account."
     },
     "stats": {
-      "title": "This month",
-      "income": "Received",
-      "outgo": "Planned",
-      "vsLastMonth": "vs last month",
+      "title": "By month",
+      "income": "Received in {month}",
+      "outgo": "Planned for {month}",
       "saved": "Saved in {month}",
-      "vsMonthBefore": "vs the month before",
-      "savedUnpriced": "Saved leaves out accounts with no rate"
+      "savedUnpriced": "“{name}” leaves out accounts with no rate",
+      "before": "{amount} in {month}",
+      "changed": "Change in {month}"
     },
     "budget": {
-      "label": "Month plan",
-      "remainder": "left",
+      "remainder": "left after spending",
       "caption": "Planned {outgo} of {income}",
       "over": "The plan spends more than it earns",
       "noIncome": "Add an income source to see what is left"
     },
     "capital": {
       "total": "Total money",
-      "rateDate": "at the rates of {date}",
-      "open": "Open accounts"
+      "under": "<1%",
+      "owed": "A debt of {amounts} is already subtracted.",
+      "rate": "At the rates of {date}",
+      "rateStale": "Rates are out of date: {date}",
+      "rateOpen": "Open rates",
+      "more": "Up {amount}",
+      "less": "Down {amount}",
+      "same": "No change",
+      "sinceDay": "since {date}",
+      "sinceMonth": "since the end of {month}",
+      "made": "Accounts {accounts} · Assets {assets}",
+      "onAccounts": "On accounts",
+      "onAccountsIn": "On accounts, {month}",
+      "toNow": "Now",
+      "inMonth": "over the month",
+      "first": "The first month on record",
+      "gap": "No record for this month",
+      "foreign": "This month is recorded in dollars, euros and roubles only",
+      "taken": "Taken from savings",
+      "unsplit": "Rate changes are part of it: they were not recorded separately.",
+      "history": "Money on accounts by month",
+      "monthSays": "{month}: {amount}. {change}",
+      "monthNone": "{month}. {why}",
+      "byCurrencies": "By currency",
+      "rest": "{n} more",
+      "noSplit": "Total on accounts, not split",
+      "back": "Back to now",
+      "noCurrencies": "Currencies were not recorded for this month",
+      "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
+      "debt": "debt"
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
-      "available": "Available until payday",
       "today": "Payday today",
       "days": "{n} day to payday | {n} days to payday",
-      "perDay": "per day",
-      "setup": "Mark a primary source and its pay days to see the countdown"
+      "perDay": "a day",
+      "setup": "Mark a primary source and its pay days to see the countdown",
+      "whole": "{amount} in all"
     },
     "plan": {
       "title": "Month plan",
@@ -102,7 +129,8 @@
       "expense": "charge",
       "undated": "{n} more without a date",
       "empty": "Set pay days and billing days to see what is coming",
-      "emptyCta": "To expenses"
+      "emptyCta": "To expenses",
+      "more": "Show all {n}"
     },
     "error": {
       "title": "Could not load the home screen",
@@ -164,8 +192,6 @@
     },
     "next": "Next",
     "nextAria": "Next, to the month's result",
-    "submit": "Close",
-    "submitAria": "Close {month}",
     "retake": "Retake",
     "retakeAria": "Retake {month}",
     "closed": "{month} closed",
@@ -181,29 +207,30 @@
       "stale": "before the last close",
       "record": "Update balance",
       "empty": "There's nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
-      "waiting": "Your accounts will load once you're back online."
+      "waiting": "Your accounts will load once you're back online.",
+      "oldCount": "{n} balance hasn't been updated for a while. It goes into the result as it is. | {n} balances haven't been updated for a while. They go into the result as they are."
     },
     "result": {
       "heading": "Result",
-      "capital": "Capital",
+      "capital": "On accounts",
       "thenOn": "On {date}",
       "thenSheet": "{month}, from the sheet",
       "saved": "Saved",
-      "savedWithRates": "Saved, rates included",
-      "revaluation": "Rates and crypto",
-      "noRevaluation": "Rates and crypto can't be split out: the sheet has only last month's total. They're inside Saved and Spent.",
+      "savedWithRates": "Change, rates included",
+      "revaluation": "Rate changes",
+      "noRevaluation": "Savings and rate changes can't be told apart for this month: the sheet has only last month's total. So rates are inside Spent as well.",
       "notConvertible": "Last month can't be converted to this currency, so there is nothing to compare with.",
       "first": "This is the first month, so there is nothing to compare with yet.",
       "now": "Now",
       "flows": "Money this month",
-      "window": "{from} – {to}",
+      "window": "{from} – {to}, {days}",
       "inflows": "Received",
       "outflows": "Spent",
-      "plan": "Planned",
+      "plan": "Plan for a month",
       "noPlan": "no plan",
       "planUnknown": "can't be counted",
       "planUnpriced": "There's no {code} rate for today, so the plan can't be counted. Set the rate by hand on the Rates screen, then close the month.",
-      "unpricedAccounts": "No rate, so left out of capital: {names}",
+      "unpricedAccounts": "No rate, so left out of the sum: {names}",
       "unpricedInflows": "No rate, so left out of Received: {names}",
       "comment": "Comment",
       "optional": "optional",
@@ -214,7 +241,9 @@
       "offlineRetake": "Retaking a month needs the internet: the server records the amounts and rates.",
       "waiting": "The result will be counted once you're back online.",
       "left": "Archived with money on them, so counted in Spent: {names}",
-      "legacyNotConvertible": "A month from the sheet keeps its total only in USD, EUR and RUB, so it can't be shown in {code}."
+      "legacyNotConvertible": "A month from the sheet keeps its total only in USD, EUR and RUB, so it can't be shown in {code}.",
+      "days": "{n} day | {n} days",
+      "planOther": "Plan for a month, but this is {days}"
     },
     "taken": {
       "title": "{month} is already closed",
@@ -231,7 +260,9 @@
     "error": {
       "title": "Couldn't load what the close needs",
       "retry": "Try again"
-    }
+    },
+    "consequence": "Today's balances and rates will be saved. You can retake the month until {until}.",
+    "consequenceRetake": "This will replace the month's earlier result."
   },
   "results": {
     "screenTitle": "Month result",
@@ -254,18 +285,21 @@
       "average": "Monthly average",
       "forecast": "By year end, estimated",
       "forecastHint": "If you keep saving at this pace",
-      "yearEnd": "Capital at year end",
+      "yearEnd": "On accounts at year end",
       "unknown": "can't calculate",
       "withRates": "{n} month includes rate moves, as in the sheet | {n} months include rate moves, as in the sheet",
       "notConvertibleMonths": "{n} month can't be shown in {code} and is left out of the sum | {n} months can't be shown in {code} and are left out of the sum",
-      "unpriced": "No rate, so left out of the sum: {names}"
+      "unpriced": "No rate, so left out of the sum: {names}",
+      "changed": "Change in {year}",
+      "changeHint": "If it keeps changing like this"
     },
     "bars": {
       "title": "Saved by month in {year}",
       "withRates": "including rate moves",
       "open": "not closed",
       "start": "starting point",
-      "notConvertible": "can't convert"
+      "notConvertible": "can't convert",
+      "changed": "Change by month in {year}"
     },
     "list": {
       "months": "Months of {year}",
@@ -285,6 +319,11 @@
     },
     "segmentOffline": {
       "body": "The results need a connection: this device doesn't have the receipts and rates for these days yet."
+    },
+    "change": {
+      "more": "On accounts: up {amount}",
+      "less": "On accounts: down {amount}",
+      "same": "On accounts: no change"
     }
   },
   "goals": {
@@ -355,10 +394,10 @@
   "assets": {
     "title": "Assets",
     "add": "New asset",
-    "total": "Only assets counted in capital",
+    "total": "Only what counts in “Total money”",
     "valuedOn": "Valued {date}",
     "neverValued": "Not valued yet",
-    "notCounted": "outside the capital",
+    "notCounted": "not in “Total money”",
     "rateDate": "At {date}'s rates",
     "unconvertible": "No rate today for: {names}",
     "empty": {
@@ -388,7 +427,7 @@
       "namePlaceholder": "Car, watch, laptop",
       "nameRequired": "Give the asset a name",
       "currency": "Currency",
-      "counts": "Count in the capital",
+      "counts": "Count in “Total money”",
       "countsHint": "It will count towards your total on the Home screen.",
       "acquired": "When you got it",
       "price": "What it cost",
@@ -403,7 +442,7 @@
     "lostSince": "{amount} below the {price} it cost",
     "delete": "Delete asset",
     "deleteTitle": "Delete “{name}”?",
-    "deleteBody": "It leaves the list and your capital, and you won't see its valuation history again. You can't bring it back later.",
+    "deleteBody": "It leaves the list and “Total money”, and you won't see its valuation history again. You can't bring it back later.",
     "deleted": "Asset deleted",
     "cancel": "Cancel"
   },
@@ -645,7 +684,7 @@
   "accounts": {
     "title": "Accounts",
     "detailTitle": "Account",
-    "total": "Total money",
+    "total": "On accounts",
     "rateDate": "Rates for {date}",
     "unconvertible": "No rate: {codes}. These accounts are left out of the total.",
     "count": "{n} account | {n} accounts",
@@ -752,19 +791,11 @@
       "deleteBody": "Its balance history goes with it. If it has any transfers, you cannot delete it, only archive it.",
       "deleteConfirm": "Delete",
       "cancel": "Cancel",
-      "details": "Details",
-      "card": "{network} {tier} · {last4}",
-      "expires": "until {date}",
       "note": "Note",
-      "overview": "Overview",
       "filters": "Active filters",
       "incoming": "Came in",
       "outgoing": "Went out",
-      "vsLastMonth": "vs last month",
-      "turnover": "Turnover",
-      "netChange": "Balance moved by {amount}",
       "operations": "Operations",
-      "emptyMonth": "Nothing moved",
       "emptyPeriod": "Nothing moved this month.",
       "emptySlice": "No operations like that this month.",
       "resetFilters": "Clear filters",
@@ -773,13 +804,20 @@
       "journalFailed": "Could not load operations",
       "journalFailedBody": "Without them, the month cannot be added up.",
       "journalRetry": "Try again",
-      "recordedAt": "Date"
+      "recordedAt": "Date",
+      "change": "How the balance changed",
+      "balances": "From {from} to {to}",
+      "before": "{amount} in {month}",
+      "more": "Show all {n}",
+      "dayTotal": "Day total"
     },
     "origin": {
       "manual": "By hand",
       "transfer": "Transfer",
       "inflow": "Inflow",
-      "remove": "Remove filter: {origin}"
+      "remove": "Remove filter: {origin}",
+      "to": "To {name}",
+      "from": "From {name}"
     },
     "period": {
       "title": "Which month",
@@ -839,6 +877,15 @@
       "close": "Close",
       "currency": "Account currency",
       "notePlaceholder": "For example, from the bank statement"
+    },
+    "year": {
+      "label": "Month",
+      "held": "{month}, balance {amount}, over the month {change}",
+      "none": "{month}, no balance yet",
+      "notYet": "No balance yet",
+      "title": "Balance by month",
+      "began": "It was {from}",
+      "wentFrom": "From {from} to {to}"
     }
   },
   "settings": {
@@ -938,7 +985,6 @@
     "skipToContent": "Skip to content",
     "displayCurrency": "Display currency",
     "showIn": "Show amounts in {code}",
-    "openRates": "Exchange rates",
     "refreshing": "Refreshing"
   },
   "money": {
@@ -1449,5 +1495,9 @@
       "violet": "Violet",
       "pink": "Pink"
     }
+  },
+  "relief": {
+    "prev": "Previous month",
+    "next": "Next month"
   }
 }

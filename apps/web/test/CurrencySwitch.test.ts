@@ -146,13 +146,18 @@ describe('CurrencySwitch', () => {
     }
   });
 
-  it('links to the rates screen, which no longer has a tab of its own', async () => {
-    const wrapper = mountSwitch();
+  it('is named by its code once: the mark beside it says nothing', async () => {
+    const wrapper = mountSwitch(['USD', 'EUR']);
     await flushPromises();
+    for (const button of wrapper.findAll('button')) {
+      const spoken = button.element.cloneNode(true) as HTMLElement;
+      spoken.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove());
+      expect(spoken.textContent?.trim()).toMatch(/^(USD|EUR)$/);
+    }
+  });
 
-    const link = wrapper.getComponent(RouterLinkStub);
-
-    expect(link.props('to')).toBe('/settings/rates');
-    expect(link.attributes('aria-label')).toBe('Exchange rates');
+  it('holds currencies and nothing else', async () => {
+    const wrapper = mountSwitch();
+    expect(wrapper.findAll('a')).toHaveLength(0);
   });
 });

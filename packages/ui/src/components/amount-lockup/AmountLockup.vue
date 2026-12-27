@@ -6,7 +6,9 @@
  *
  * The size comes from outside: nothing here declares a font size, so the same
  * component is the hero on the home screen and the number inside a chip, and
- * the 0.6 proportion holds at every step because it is expressed in `em`.
+ * the 0.6 proportion holds at every step because it is expressed in `em`. It
+ * stops at 11 px, the smallest size of the scale: kopecks nobody can read are
+ * not a quieter figure, they are a missing one.
  *
  * `data-amount` is what makes the digits tabular (`styles/index.css`), so an
  * amount of the same length does not shift as it updates.
@@ -60,7 +62,7 @@ const tone = computed(() => {
 });
 
 /* Mono caps with the tracking the small labels use, at the fraction's size. */
-const MONO = 'font-mono text-[0.6em] uppercase tracking-[0.08em]';
+const MONO = 'font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em]';
 </script>
 
 <template>
@@ -82,9 +84,12 @@ const MONO = 'font-mono text-[0.6em] uppercase tracking-[0.08em]';
         <!-- The mask has no fraction, and its line is as tall as one that has. -->
         <span v-if="amountsHidden() && props.scale > 0" class="text-[0.6em]">&#8203;</span>
         <span data-slot="amount-integer">{{ parts.integer }}</span>
-        <span v-if="parts.fraction" data-slot="amount-fraction" class="text-[0.6em]">{{
-          parts.fraction
-        }}</span>
+        <span
+          v-if="parts.fraction"
+          data-slot="amount-fraction"
+          class="text-[max(0.6em,0.6875rem)]"
+          >{{ parts.fraction }}</span
+        >
       </span>
       <span v-if="parts.code" data-slot="amount-code" :class="MONO">{{ parts.code }}</span>
     </span>

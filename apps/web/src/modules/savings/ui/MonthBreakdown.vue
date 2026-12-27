@@ -24,9 +24,11 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { Money, MonthResult } from '@magermoney/domain';
+import { daysBetween, type Money, type MonthResult } from '@magermoney/domain';
 import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
+import { useCapitalHistory, useCapitalRelief } from '@/modules/snapshots';
+import { ReasonBars } from '@/shared/relief';
 
 const props = withDefaults(
   defineProps<{
@@ -45,6 +47,8 @@ const props = withDefaults(
     displayCode?: string;
     /** The plan has no rate today, so the preview has none to show; the step says why. */
     planUnpriced?: boolean;
+    /** The month was closed a moment ago: its two bars come out of zero. */
+    arrive?: boolean;
     /** Prefix of the figures' test ids. */
     testPrefix?: string;
   }>(),
@@ -54,6 +58,7 @@ const props = withDefaults(
     leftAccounts: () => [],
     displayCode: '',
     planUnpriced: false,
+    arrive: false,
     testPrefix: 'close',
   },
 );
@@ -76,174 +81,220 @@ const compared = computed(() => props.before !== null && r.value.saved !== null)
 const withRates = computed(() => r.value.includesRevaluation && r.value.saved !== null);
 /** The first month closed in the app: the only one that could have had a rates line and has none. */
 const cutOver = computed(() => r.value.kind === 'closed' && withRates.value);
+/** Days the money came and went over, both ends included. */
+const days = computed(() =>
+  r.value.window ? daysBetween(r.value.window.from, r.value.window.to) + 1 : null,
+);
+const length = computed(() =>
+  days.value === null ? '' : t('close.result.days', { n: days.value }, days.value),
+);
+/*
+ * A close comes when the money does, so a month here can be six weeks long
+ * while the plan is always one month (ADR 0019 freezes it as it is). When the
+ * two are not alike the plan says so itself, or the reader sees an overspend.
+ */
+const planLabel = computed(() =>
+  days.value !== null && (days.value > 35 || days.value < 26)
+    ? t('close.result.planOther', { days: length.value })
+    : t('close.result.plan'),
+);
 const window = computed(() =>
   r.value.window
     ? t('close.result.window', {
         from: formatDayAndMonth(r.value.window.from, dateLocale.value),
         to: formatDayAndMonth(r.value.window.to, dateLocale.value),
+        days: length.value,
       })
     : null,
 );
+
+/* The scale is the one Home has, so a bar here is as long as it was there. */
+const { history } = useCapitalHistory();
+const relief = useCapitalRelief(
+  () => history.value ?? [],
+  () => r.value.saved?.currency ?? null,
+  () => r.value,
+);
+const why = computed(() => {
+  const { saved, revaluation } = r.value;
+  return relief.why(saved && revaluation ? { saved, rates: revaluation } : null);
+});
+const reasonAmount = (name: string) => why.value!.reasons.find((x) => x.id === name)!.amount;
+const REASON_IDS: Record<string, string> = { saved: 'saved', rates: 'revaluation' };
 const id = (name: string) => `${props.testPrefix}-${name}`;
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
-    <section class="flex flex-col gap-2" :aria-labelledby="id('capital-title')">
-      <h3 :id="id('capital-title')" class="px-2 text-sm font-medium text-muted-foreground">
-        {{ t('close.result.capital') }}
-      </h3>
-      <div class="flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
-        <dl class="flex flex-col">
-          <template v-if="compared && before">
-            <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
-              <dt class="text-sm text-muted-foreground">
-                {{ beforeLabel }}
-              </dt>
-              <dd :data-testid="id('then')">
-                <AmountLockup v-bind="lockup(before)" class="text-base text-ink" />
-              </dd>
-            </div>
-            <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
-              <dt class="text-sm text-ink">
-                {{ withRates ? t('close.result.savedWithRates') : t('close.result.saved') }}
-              </dt>
-              <dd :data-testid="id('saved')">
-                <AmountLockup v-bind="lockup(result.saved!)" variant="change" class="text-base" />
-              </dd>
-            </div>
-            <div
-              v-if="result.revaluation"
-              class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2"
-            >
-              <dt class="text-sm text-ink">
-                {{ t('close.result.revaluation') }}
-              </dt>
-              <dd :data-testid="id('revaluation')">
+  <div class="@container">
+    <div class="flex flex-col gap-5 @4xl:grid @4xl:grid-cols-2 @4xl:items-start @4xl:gap-8">
+      <section class="flex flex-col gap-2" :aria-labelledby="id('capital-title')">
+        <h3 :id="id('capital-title')" class="text-base font-medium">
+          {{ t('close.result.capital') }}
+        </h3>
+        <div class="flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
+          <dl class="flex flex-col">
+            <template v-if="compared && before">
+              <div class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 px-2 py-2">
+                <dt class="text-sm text-muted-foreground">
+                  {{ beforeLabel }}
+                </dt>
+                <dd class="ms-auto" :data-testid="id('then')">
+                  <AmountLockup v-bind="lockup(before)" class="text-base text-ink" />
+                </dd>
+              </div>
+            </template>
+          </dl>
+          <ReasonBars
+            v-if="compared && why"
+            class="px-2 pt-1 pb-2"
+            :reasons="why.reasons"
+            :scale="why.scale"
+            :arrive="arrive"
+          >
+            <template #amount="{ id: name }">
+              <span :data-testid="id(REASON_IDS[name]!)">
                 <AmountLockup
-                  v-bind="lockup(result.revaluation)"
+                  v-bind="lockup(reasonAmount(name))"
                   variant="change"
                   class="text-base"
                 />
-              </dd>
-            </div>
-          </template>
-          <div
-            v-if="result.capital"
-            class="mt-1 flex min-h-14 items-baseline justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-3"
-          >
-            <dt class="text-sm font-medium text-ink">
-              {{ afterLabel }}
-            </dt>
-            <dd :data-testid="id('now')">
-              <AmountLockup
-                v-bind="lockup(result.capital)"
-                class="text-[22px] leading-6 tracking-[-0.01em] text-ink"
-              />
-            </dd>
-          </div>
-        </dl>
-        <p
-          v-if="cutOver"
-          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
-          :data-testid="id('no-revaluation')"
-        >
-          {{ t('close.result.noRevaluation') }}
-        </p>
-        <p
-          v-else-if="result.kind === 'legacy' && result.capital === null"
-          class="px-2 pt-2 pb-1 text-sm text-ink"
-          :data-testid="id('legacy-not-convertible')"
-        >
-          {{ t('close.result.legacyNotConvertible', { code: displayCode }) }}
-        </p>
-        <p
-          v-else-if="result.notConvertible"
-          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
-          :data-testid="id('not-convertible')"
-        >
-          {{ t('close.result.notConvertible') }}
-        </p>
-        <p
-          v-else-if="before === null"
-          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
-          :data-testid="id('first')"
-        >
-          {{ t('close.result.first') }}
-        </p>
-        <p
-          v-if="unpricedAccounts.length > 0"
-          class="px-2 pt-1 pb-1 text-xs text-warning"
-          :data-testid="id('unpriced-accounts')"
-        >
-          {{ t('close.result.unpricedAccounts', { names: unpricedAccounts.join(', ') }) }}
-        </p>
-      </div>
-    </section>
-
-    <section v-if="result.inflows" class="flex flex-col gap-2" :aria-labelledby="id('flows-title')">
-      <!-- The dates drop under the heading where a phone has no room for both on one line. -->
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-2">
-        <h3 :id="id('flows-title')" class="text-sm font-medium text-muted-foreground">
-          {{ t('close.result.flows') }}
-        </h3>
-        <span
-          v-if="window"
-          class="font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase"
-        >
-          {{ window }}
-        </span>
-      </div>
-      <div class="rounded-xl bg-surface p-2 shadow-card">
-        <dl class="flex flex-col">
-          <div class="flex min-h-11 items-baseline justify-between gap-3 px-2 py-2">
-            <dt class="text-sm text-ink">
-              {{ t('close.result.inflows') }}
-            </dt>
-            <dd :data-testid="id('inflows')">
-              <AmountLockup v-bind="lockup(result.inflows)" class="text-base text-ink" />
-            </dd>
-          </div>
-          <div v-if="result.outflows" class="flex flex-col gap-0.5 px-2 py-2">
-            <div class="flex items-baseline justify-between gap-3">
+              </span>
+            </template>
+          </ReasonBars>
+          <!-- One amount that is both reasons at once: a bar of it would show nothing it does not say. -->
+          <dl v-else-if="compared">
+            <div class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 px-2 py-2">
               <dt class="text-sm text-ink">
-                {{ t('close.result.outflows') }}
+                {{ t('close.result.savedWithRates') }}
               </dt>
-              <dd :data-testid="id('outflows')">
-                <AmountLockup v-bind="lockup(result.outflows)" class="text-base text-ink" />
+              <dd class="ms-auto" :data-testid="id('saved')">
+                <AmountLockup v-bind="lockup(result.saved!)" variant="change" class="text-base" />
               </dd>
             </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <dt class="text-xs text-muted-foreground">
-                {{ t('close.result.plan') }}
+          </dl>
+          <dl v-if="result.capital">
+            <div
+              class="mt-1 flex min-h-14 flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-surface-sunken px-3 py-3"
+            >
+              <dt class="text-sm font-medium text-ink">
+                {{ afterLabel }}
               </dt>
-              <dd v-if="result.plannedOutgo" :data-testid="id('plan')">
+              <dd class="ms-auto" :data-testid="id('now')">
                 <AmountLockup
-                  v-bind="lockup(result.plannedOutgo)"
-                  class="text-xs text-muted-foreground"
+                  v-bind="lockup(result.capital)"
+                  class="text-[22px] leading-6 tracking-[-0.01em] text-ink"
                 />
               </dd>
-              <dd v-else class="text-xs text-muted-foreground" :data-testid="id('plan')">
-                {{ planUnpriced ? t('close.result.planUnknown') : t('close.result.noPlan') }}
+            </div>
+          </dl>
+          <p
+            v-if="cutOver"
+            class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+            :data-testid="id('no-revaluation')"
+          >
+            {{ t('close.result.noRevaluation') }}
+          </p>
+          <p
+            v-else-if="result.kind === 'legacy' && result.capital === null"
+            class="px-2 pt-2 pb-1 text-sm text-ink"
+            :data-testid="id('legacy-not-convertible')"
+          >
+            {{ t('close.result.legacyNotConvertible', { code: displayCode }) }}
+          </p>
+          <p
+            v-else-if="result.notConvertible"
+            class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+            :data-testid="id('not-convertible')"
+          >
+            {{ t('close.result.notConvertible') }}
+          </p>
+          <p
+            v-else-if="before === null"
+            class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+            :data-testid="id('first')"
+          >
+            {{ t('close.result.first') }}
+          </p>
+          <p
+            v-if="unpricedAccounts.length > 0"
+            class="px-2 pt-1 pb-1 text-xs text-warning"
+            :data-testid="id('unpriced-accounts')"
+          >
+            {{ t('close.result.unpricedAccounts', { names: unpricedAccounts.join(', ') }) }}
+          </p>
+        </div>
+      </section>
+
+      <!-- On a phone the picture follows the reasons; on a wide window it goes under both cards. -->
+      <div v-if="$slots.picture" class="min-w-0 @4xl:order-last @4xl:col-span-2">
+        <slot name="picture" />
+      </div>
+
+      <section
+        v-if="result.inflows"
+        class="flex flex-col gap-2"
+        :aria-labelledby="id('flows-title')"
+      >
+        <!-- The dates drop under the heading where a phone has no room for both on one line. -->
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <h3 :id="id('flows-title')" class="text-base font-medium">
+            {{ t('close.result.flows') }}
+          </h3>
+          <span v-if="window" class="text-sm text-muted-foreground" :data-testid="id('window')">
+            {{ window }}
+          </span>
+        </div>
+        <div class="rounded-xl bg-surface p-2 shadow-card">
+          <dl class="flex flex-col">
+            <div class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 px-2 py-2">
+              <dt class="text-sm text-ink">
+                {{ t('close.result.inflows') }}
+              </dt>
+              <dd class="ms-auto" :data-testid="id('inflows')">
+                <AmountLockup v-bind="lockup(result.inflows)" class="text-base text-ink" />
               </dd>
             </div>
-          </div>
-        </dl>
-        <p
-          v-if="unpricedInflows.length > 0"
-          class="px-2 pt-1 pb-1 text-xs text-warning"
-          :data-testid="id('unpriced-inflows')"
-        >
-          {{ t('close.result.unpricedInflows', { names: unpricedInflows.join(', ') }) }}
-        </p>
-        <p
-          v-if="leftAccounts.length > 0"
-          class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
-          :data-testid="id('left')"
-        >
-          {{ t('close.result.left', { names: leftAccounts.join(', ') }) }}
-        </p>
-      </div>
-    </section>
+            <div v-if="result.outflows" class="flex flex-col gap-0.5 px-2 py-2">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                <dt class="text-sm text-ink">
+                  {{ t('close.result.outflows') }}
+                </dt>
+                <dd class="ms-auto" :data-testid="id('outflows')">
+                  <AmountLockup v-bind="lockup(result.outflows)" class="text-base text-ink" />
+                </dd>
+              </div>
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                <dt class="text-xs text-muted-foreground" :data-testid="id('plan-label')">
+                  {{ planLabel }}
+                </dt>
+                <dd v-if="result.plannedOutgo" class="ms-auto" :data-testid="id('plan')">
+                  <AmountLockup
+                    v-bind="lockup(result.plannedOutgo)"
+                    class="text-xs text-muted-foreground"
+                  />
+                </dd>
+                <dd v-else class="ms-auto text-xs text-muted-foreground" :data-testid="id('plan')">
+                  {{ planUnpriced ? t('close.result.planUnknown') : t('close.result.noPlan') }}
+                </dd>
+              </div>
+            </div>
+          </dl>
+          <p
+            v-if="unpricedInflows.length > 0"
+            class="px-2 pt-1 pb-1 text-xs text-warning"
+            :data-testid="id('unpriced-inflows')"
+          >
+            {{ t('close.result.unpricedInflows', { names: unpricedInflows.join(', ') }) }}
+          </p>
+          <p
+            v-if="leftAccounts.length > 0"
+            class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
+            :data-testid="id('left')"
+          >
+            {{ t('close.result.left', { names: leftAccounts.join(', ') }) }}
+          </p>
+        </div>
+      </section>
+    </div>
   </div>
 </template>

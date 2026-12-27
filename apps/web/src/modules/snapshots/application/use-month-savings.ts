@@ -8,6 +8,8 @@ import { useSnapshots } from './use-snapshots';
 export interface MonthSaving {
   month: YearMonth;
   saved: Money | null;
+  /** The rate moves are inside it, so it is a change and not what was put aside. */
+  withRates: boolean;
   /** Saved leaves out accounts that had no frozen rate to the display currency. */
   incomplete: boolean;
 }
@@ -39,6 +41,7 @@ export function useMonthSavings(source: ReturnType<typeof useSnapshots> = useSna
     }).map((r) => ({
       month: r.month,
       saved: r.saved,
+      withRates: r.includesRevaluation,
       incomplete: r.unconvertible.accounts.length > 0,
     }));
   });
