@@ -57,7 +57,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   }
 
   // Record a balance on Beta from its detail page. The balance is the amount
-  // on the account's card, formatted the Russian way: «$10,00», and a group
+  // on the account's card, formatted the Russian way: «10,00 $», and a group
   // separator that Playwright's whitespace normalisation reads as a space.
   const accountCard = page.getByTestId('account-card');
   await page.getByTestId('account-record').click();
@@ -65,7 +65,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   await balance.locator('[data-slot="quick-action-amount"] input').fill('10');
   await balance.locator('[data-slot="quick-action-confirm"]').click();
   await expect(balance).toBeHidden();
-  await expect(accountCard).toContainText('$10,00');
+  await expect(accountCard).toContainText('10,00 $');
 
   // Transfer 40 from Alfa to Beta; the total stays 110, Beta shows 50.
   await page.getByTestId('account-transfer').click();
@@ -75,7 +75,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   await transfer.locator('[data-slot="quick-action-amount"] input').fill('40');
   await transfer.locator('[data-slot="quick-action-confirm"]').click();
   await expect(transfer).toBeHidden();
-  await expect(accountCard).toContainText('$50,00');
+  await expect(accountCard).toContainText('50,00 $');
   await page.goto('/');
   await expect(page.getByTestId('capital-total')).toContainText('110');
 
@@ -113,8 +113,8 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   await expect(inflow).toBeHidden();
 
   // Home counts it as this month's income, and total capital grew by the credit: 110 -> 1110.
-  await expect(page.getByTestId('dash-stat-income')).toContainText('$1 000,00');
-  await expect(page.getByTestId('capital-total')).toContainText('$1 110,00');
+  await expect(page.getByTestId('dash-stat-income')).toContainText('1 000,00 $');
+  await expect(page.getByTestId('capital-total')).toContainText('1 110,00 $');
 
   // And the Account's own balance grew: Beta held 50.
   // The accounts list groups by provider, and this account's bank is its own
@@ -124,7 +124,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   // Beta row's name and of no other row's.
   await page.goto('/accounts');
   await page.getByRole('link', { name: 'Beta' }).first().click();
-  await expect(accountCard).toContainText('$1 050,00');
+  await expect(accountCard).toContainText('1 050,00 $');
   await page.goto('/');
 
   // The display currency switch still converts everything.
