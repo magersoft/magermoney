@@ -1,33 +1,25 @@
 <script setup lang="ts">
 /**
- * Which currencies this person uses, and which three of them the display
- * switch offers.
+ * Which currencies this person uses, and which of them amounts are shown in.
  *
  * The catalogue holds a couple of hundred; this screen is the short list they
  * picked out of it, and the one place to add to it or take something off. Every
- * other screen — the account form, the budget wizard, the rates list — offers
+ * other screen (the account form, the budget wizard, the rates list) offers
  * exactly what is here.
  *
- * The switch's currencies sit at the top, in the order the switch shows them,
- * because that list is read as a picture of the control it drives: someone
- * checking what the header will look like should not have to assemble it from
- * ticks scattered down a list of twenty. Everything else follows underneath.
- *
- * The rows say two things a code cannot: the currency's name, and whether
- * anyone quotes a rate for it. A currency nobody quotes still works; it just
- * needs a rate typed by hand, and saying so here is what keeps an unconverted
- * amount from reading as a zero later (ADR 0006).
+ * The currencies amounts are shown in sit at the top, in the order the switch
+ * shows them, because that list is read as a picture of the control it drives.
+ * Everything else follows underneath. A row is one choice; the rest of what can
+ * be done to it is in its menu (`CurrencyRow`).
  */
-import { computed, ref } from 'vue';
-import { StarIcon } from '@lucide/vue';
+import { computed, nextTick, ref } from 'vue';
 import { CURRENCIES_KEY, CATALOGUE_KEY } from '../application/query-keys';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { MAX_REPORTING_CURRENCIES } from '@magermoney/contracts';
-import { Button, CurrencyIcon, CurrencySelect, Skeleton, useToast } from '@magermoney/ui';
+import { CurrencySelect, RowGroup, Skeleton, useToast } from '@magermoney/ui';
 import { PROFILE_KEY, useProfile } from '@/modules/profile';
-import { ApiError } from '@/shared/api/client';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import {
@@ -35,7 +27,6 @@ import {
   makeMain,
   moveInSwitch,
   removeFromSwitch,
-  reorderSwitch,
   type SwitchList,
 } from '../domain/switch-list';
 import {
@@ -44,7 +35,7 @@ import {
   useCurrencyCatalogue,
 } from '../application/use-currencies';
 import { useCurrencyOptions } from '../application/use-currency-options';
-import { useDragReorder } from './use-drag-reorder';
+import CurrencyRow from './CurrencyRow.vue';
 
 const { t } = useI18n();
 const { toast } = useToast();
@@ -102,13 +93,43 @@ async function onPick(code: string | string[]) {
   }
 }
 
+/** Why each currency that was asked to leave is still here, as i18n keys, for its own row. */
+const refusals = ref<Record<string, string>>({});
+const refusalOf = (code: string) => {
+  const key = refusals.value[code];
+  return key ? t(key) : undefined;
+};
+/** What a move or a removal came to, for someone who does not see the list change. */
+const said = ref('');
+const root = ref<HTMLElement | null>(null);
+
+/*
+ * A row that changes lists or leaves takes the focus with it, and the next key
+ * press would start from the top of the page. Focus goes back only when that is
+ * what happened: somebody who has moved on since is left alone.
+ */
+function refocus(testid: string) {
+  const at = document.activeElement;
+  if (at && at !== document.body) return;
+  root.value
+    ?.querySelector<HTMLElement>(`[data-testid="${testid}"]`)
+    ?.focus({ preventScroll: true });
+}
+
 async function remove(code: string) {
+  delete refusals.value[code];
+  const order = [...switchRows.value, ...otherRows.value];
+  const at = order.findIndex((r) => r.code === code);
+  const neighbour = order[at + 1] ?? order[at - 1];
   try {
     await disconnect(code);
   } catch (e) {
-    /* The API already wrote the sentence: which accounts, which budgets. */
-    toast(e instanceof ApiError ? e.message : t(errorKeyFor(e, 'currencies.removeFailed')));
+    refusals.value[code] = errorKeyFor(e, 'currencies.removeFailed');
+    return;
   }
+  said.value = t('currencies.removed', { name: order[at]?.name ?? code });
+  await nextTick();
+  if (neighbour) refocus(`currency-more-${neighbour.code}`);
 }
 
 /* One toast for a run of moves kept on the device, not one per arrow press. */
@@ -125,34 +146,38 @@ async function applySwitch(next: SwitchList | null) {
     // Kept on the device until there is a connection: the list shows it already.
     if ((await update(next)) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
   } catch (e) {
-    toast(e instanceof ApiError ? e.message : t('currencies.switchFailed'));
+    toast(t(errorKeyFor(e, 'currencies.switchFailed')));
   }
 }
 
-const toggle = (code: string) =>
-  applySwitch(
+async function toggle(code: string) {
+  const held = document.activeElement?.getAttribute('data-testid') === `switch-toggle-${code}`;
+  await applySwitch(
     inSwitch.value.includes(code)
       ? removeFromSwitch(switchList.value, code)
       : addToSwitch(switchList.value, code),
   );
+  await nextTick();
+  if (held) refocus(`switch-toggle-${code}`);
+}
 
-/*
- * Dragging is the gesture the order deserves — two arrows per row is four
- * controls to read before the first move. The keyboard keeps the arrows, on the
- * handle itself, so the order is reachable without a pointer.
- */
-const switchListEl = ref<HTMLElement | null>(null);
-const {
-  dragging,
-  offsetOf,
-  start: startDrag,
-} = useDragReorder(switchListEl, (from, to) =>
-  applySwitch(reorderSwitch(switchList.value, from, to)),
-);
+async function move(code: string, by: -1 | 1) {
+  const next = moveInSwitch(switchList.value, code, by);
+  if (!next) return;
+  await applySwitch(next);
+  await nextTick();
+  refocus(`currency-more-${code}`);
+  /* Read back rather than taken from `next`: a refused move says the place it went back to. */
+  said.value = t('currencies.moved', {
+    name: byCode.value.get(code)?.name ?? code,
+    n: inSwitch.value.indexOf(code) + 1,
+    total: inSwitch.value.length,
+  });
+}
 </script>
 
 <template>
-  <section class="pb-8">
+  <section ref="root" class="pb-8">
     <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
     <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
       {{ t('currencies.title') }}
@@ -213,144 +238,34 @@ const {
           >
         </div>
         <p class="text-muted-foreground mt-1 text-sm leading-relaxed">
-          {{ full ? t('currencies.switchFull') : t('currencies.switchHint') }}
+          {{ t('currencies.switchHint') }}
         </p>
 
-        <p id="switch-reorder-hint" class="sr-only">
-          {{ t('currencies.reorderHint') }}
-        </p>
-        <ul ref="switchListEl" class="mt-3 space-y-1" data-testid="switch-list">
-          <li
+        <RowGroup
+          class="mt-3"
+          :aria-label="t('currencies.switchSection')"
+          data-testid="switch-list"
+        >
+          <CurrencyRow
             v-for="(c, i) in switchRows"
             :key="c.code"
             :data-testid="`switch-row-${c.code}`"
-            :class="[
-              'bg-background flex min-h-14 items-center gap-1 rounded-lg py-2 pr-1',
-              /* The row under the finger rides above the rest and stops
-                 animating: it is already following the pointer. */
-              dragging === i
-                ? 'ring-border relative z-10 shadow-lg ring-1'
-                : 'transition-transform duration-150',
-              dragging !== null && 'select-none',
-            ]"
-            :style="{ transform: offsetOf(i) ? `translateY(${offsetOf(i)}px)` : undefined }"
-          >
-            <!--
-              The grip is the whole drag target, not the row: a row that drags
-              anywhere cannot also be tapped, and every other control on it is a
-              tap. `touch-action: none` is what stops the phone reading the
-              press as the start of a scroll.
-            -->
-            <button
-              type="button"
-              class="text-muted-foreground hover:text-foreground outline-ring flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md outline-offset-[-2px] focus-visible:outline-2 active:cursor-grabbing"
-              :aria-label="t('currencies.reorder', { code: c.code })"
-              :title="t('currencies.reorder', { code: c.code })"
-              aria-describedby="switch-reorder-hint"
-              :data-testid="`switch-drag-${c.code}`"
-              @pointerdown="startDrag($event, i)"
-              @keydown.up.prevent="applySwitch(moveInSwitch(switchList, c.code, -1))"
-              @keydown.down.prevent="applySwitch(moveInSwitch(switchList, c.code, 1))"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                class="size-4"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <circle cx="9" cy="6" r="1.5" />
-                <circle cx="15" cy="6" r="1.5" />
-                <circle cx="9" cy="12" r="1.5" />
-                <circle cx="15" cy="12" r="1.5" />
-                <circle cx="9" cy="18" r="1.5" />
-                <circle cx="15" cy="18" r="1.5" />
-              </svg>
-            </button>
-
-            <CurrencyIcon :code="c.code" :kind="c.kind" :size="24" />
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate text-sm">{{ c.name }}</span>
-              <!-- The star is the control; this is the word for what it did. -->
-              <span
-                v-if="c.code === switchList.defaultCurrency"
-                class="text-muted-foreground text-xs"
-                :data-testid="`main-note-${c.code}`"
-                >{{ t('currencies.main') }}</span
-              >
-            </span>
-
-            <!--
-              Which currency every new form starts from. Still a radio
-              underneath — it is one of these, and a screen reader should hear
-              that — wearing the star this app already uses for the account it
-              keeps on the Home screen. Filled is on; the outline never pretends
-              to be.
-            -->
-            <label
-              class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md"
-              :title="t('currencies.makeMain', { code: c.code })"
-            >
-              <input
-                type="radio"
-                name="main-currency"
-                class="peer sr-only"
-                :value="c.code"
-                :checked="c.code === switchList.defaultCurrency"
-                :aria-label="t('currencies.makeMain', { code: c.code })"
-                :data-testid="`switch-main-${c.code}`"
-                @change="applySwitch(makeMain(switchList, c.code))"
-              />
-              <StarIcon
-                :size="20"
-                class="outline-ring rounded-sm outline-offset-4 transition-colors peer-focus-visible:outline-2"
-                :class="
-                  c.code === switchList.defaultCurrency
-                    ? 'text-accent-foreground fill-current'
-                    : 'text-muted-foreground'
-                "
-              />
-            </label>
-
-            <label class="flex min-h-11 shrink-0 cursor-pointer items-center px-1">
-              <input
-                type="checkbox"
-                checked
-                class="accent-primary outline-ring size-4 outline-offset-2 focus-visible:outline-2 disabled:opacity-50"
-                :disabled="switchRows.length < 2"
-                :aria-label="t('currencies.inSwitchAria', { code: c.code })"
-                :data-testid="`switch-toggle-${c.code}`"
-                @change="toggle(c.code)"
-              />
-            </label>
-
-            <!-- Disconnecting works here too: the backend takes the currency out
-                 of the switch on the way, so there is no order to get right. -->
-            <Button
-              variant="ghost"
-              size="icon"
-              type="button"
-              class="shrink-0 pointer-coarse:size-11"
-              :disabled="connected.length < 2 || isPending"
-              :aria-label="t('currencies.remove', { code: c.code })"
-              :title="t('currencies.remove', { code: c.code })"
-              :data-testid="`currency-remove-${c.code}`"
-              @click="remove(c.code)"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                class="size-4"
-                aria-hidden="true"
-              >
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </Button>
-          </li>
-        </ul>
+            :currency="c"
+            :quoted="c.quoted"
+            shown
+            :locked="switchRows.length < 2"
+            :main="c.code === switchList.defaultCurrency"
+            :first="i === 0"
+            :last="i === switchRows.length - 1"
+            :only="connected.length < 2"
+            :busy="isPending"
+            :refusal="refusalOf(c.code)"
+            @toggle="toggle(c.code)"
+            @move="move(c.code, $event)"
+            @make-main="applySwitch(makeMain(switchList, c.code))"
+            @remove="remove(c.code)"
+          />
+        </RowGroup>
         <!-- Said once, next to the list it applies to, rather than on every row. -->
         <p
           v-if="switchRows.length < 2"
@@ -365,61 +280,29 @@ const {
         <h2 id="others-heading" class="text-sm font-medium">
           {{ t('currencies.others') }}
         </h2>
-        <ul class="divide-border/60 mt-3 divide-y" data-testid="currencies-list">
-          <li
+        <p class="text-muted-foreground mt-1 text-sm leading-relaxed">
+          {{ full ? t('currencies.switchFull') : t('currencies.othersHint') }}
+        </p>
+        <RowGroup class="mt-3" :aria-label="t('currencies.others')" data-testid="currencies-list">
+          <CurrencyRow
             v-for="c in otherRows"
             :key="c.code"
             :data-testid="`currency-row-${c.code}`"
-            class="flex min-h-14 items-center gap-3 py-2"
-          >
-            <CurrencyIcon :code="c.code" :kind="c.kind" :size="24" />
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate text-sm">{{ c.name }}</span>
-              <span v-if="!c.quoted" class="text-muted-foreground text-xs">{{
-                t('currencies.noRateSource')
-              }}</span>
-            </span>
-            <span class="text-muted-foreground shrink-0 font-mono text-xs tracking-[0.08em]">{{
-              c.code
-            }}</span>
-
-            <label class="flex min-h-11 shrink-0 cursor-pointer items-center px-1">
-              <input
-                type="checkbox"
-                class="accent-primary outline-ring size-4 outline-offset-2 focus-visible:outline-2 disabled:opacity-50"
-                :disabled="full"
-                :aria-label="t('currencies.inSwitchAria', { code: c.code })"
-                :data-testid="`switch-toggle-${c.code}`"
-                @change="toggle(c.code)"
-              />
-            </label>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              type="button"
-              class="shrink-0 pointer-coarse:size-11"
-              :disabled="connected.length < 2 || isPending"
-              :aria-label="t('currencies.remove', { code: c.code })"
-              :title="t('currencies.remove', { code: c.code })"
-              :data-testid="`currency-remove-${c.code}`"
-              @click="remove(c.code)"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                class="size-4"
-                aria-hidden="true"
-              >
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </Button>
-          </li>
-        </ul>
+            :currency="c"
+            :quoted="c.quoted"
+            :shown="false"
+            :locked="full"
+            :only="connected.length < 2"
+            :busy="isPending"
+            :refusal="refusalOf(c.code)"
+            @toggle="toggle(c.code)"
+            @remove="remove(c.code)"
+          />
+        </RowGroup>
       </section>
     </template>
+    <p class="sr-only" role="status" data-testid="currencies-said">
+      {{ said }}
+    </p>
   </section>
 </template>
