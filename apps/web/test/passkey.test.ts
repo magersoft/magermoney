@@ -588,3 +588,39 @@ it.each(['same', 'new session', 'new revision'] as const)(
     expect(record().binding!.failures).toBe(change === 'same' ? 0 : 1);
   },
 );
+
+it.each([
+  'OperationError',
+  'InvalidStateError',
+  'ConstraintError',
+  'UnknownError',
+  'SecurityError',
+  'NetworkError',
+  'TimeoutError',
+])('distinguishes provider %s from storage failure', async (name) => {
+  const { enroll, passkeys, storage, get, create, prepare } = await setup();
+  const start = await prepare();
+  create.mockRejectedValueOnce(new DOMException('private', name));
+  expect(await start()).toEqual(err('provider-unavailable'));
+  await enroll();
+  get.mockRejectedValueOnce(new DOMException('private', name));
+  expect(await passkeys.unlock()).toEqual(err('provider-unavailable'));
+  vi.spyOn(storage, 'update').mockRejectedValueOnce(new DOMException('private', name));
+  expect(await passkeys.unlock()).toEqual(err('unavailable'));
+});
+
+it.each(['PIN', 'passkey'] as const)(
+  'reports the current %s failure after a failed manual lock',
+  async (method) => {
+    const { privacy, pin, enroll, passkeys, storage, get } = await setup();
+    await enroll();
+    success(await passkeys.unlock());
+    vi.spyOn(storage, 'update').mockRejectedValueOnce(new Error('disk'));
+    expect(await privacy.lockNow()).toBe(false);
+    expect(privacy.failed.value).toBe(true);
+    get.mockRejectedValueOnce(new DOMException('private', 'NotAllowedError'));
+    if (method === 'PIN') expect(await pin.unlock(other)).toEqual(err('wrong'));
+    else expect(await passkeys.unlock()).toEqual(err('cancelled'));
+    expect(privacy.covered.value).toBe(true);
+  },
+);

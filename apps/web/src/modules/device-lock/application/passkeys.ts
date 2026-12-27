@@ -10,6 +10,7 @@ import {
   assertPasskey,
   available,
   InvalidResponse,
+  ProviderError,
   register,
   supported,
 } from '../infrastructure/webauthn';
@@ -17,20 +18,13 @@ import { newPin } from '../infrastructure/web-crypto';
 import { digits, type PinError, type PinResult } from './device-lock';
 
 type Target = NonNullable<ReturnType<Privacy['credentialTarget']>>;
-export type PasskeyResult<T = void> = Result<
-  T,
-  PinError | 'unsupported' | 'cancelled' | 'rejected' | 'missing'
->;
+export type PasskeyResult<T = void> = Result<T, PinError | ProviderError['reason'] | 'rejected'>;
 type Step<T = void> = () => Promise<PasskeyResult<T>>;
 
 function failure(error: unknown): PasskeyResult<never> {
   if (error instanceof Stale) return err('stale');
   if (error instanceof InvalidResponse) return err('rejected');
-  if (error instanceof DOMException) {
-    if (error.name === 'NotAllowedError' || error.name === 'AbortError') return err('cancelled');
-    if (error.name === 'NotFoundError') return err('missing');
-    if (error.name === 'NotSupportedError') return err('unsupported');
-  }
+  if (error instanceof ProviderError) return err(error.reason);
   return err('unavailable');
 }
 
@@ -111,6 +105,7 @@ export function createPasskeys(
       })();
       return result.isOk();
     });
+    if (result.isErr() && result.error !== 'stale') return result;
     if (!opened && privacy.failed.value) return err('unavailable');
     return opened || result.isErr() ? result : err('stale');
   }

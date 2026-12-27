@@ -44,6 +44,28 @@ const decode = (value: string) =>
 const hash = (data: BufferSource) => crypto.subtle.digest('SHA-256', data);
 
 export class InvalidResponse extends Error {}
+
+export class ProviderError extends Error {
+  constructor(readonly reason: 'cancelled' | 'missing' | 'unsupported' | 'provider-unavailable') {
+    super();
+  }
+}
+
+// DOMException names overlap with IndexedDB failures. Classify them at the API boundary.
+async function request(run: () => Promise<Credential | null>) {
+  try {
+    return (await run()) as PublicKeyCredential | null;
+  } catch (error) {
+    if (error instanceof DOMException) {
+      if (error.name === 'NotAllowedError' || error.name === 'AbortError')
+        throw new ProviderError('cancelled');
+      if (error.name === 'NotFoundError') throw new ProviderError('missing');
+      if (error.name === 'NotSupportedError') throw new ProviderError('unsupported');
+    }
+    throw new ProviderError('provider-unavailable');
+  }
+}
+
 function check(valid: unknown): asserts valid {
   if (!valid) throw new InvalidResponse();
 }
@@ -82,21 +104,23 @@ async function validate(
 export async function register(): Promise<Passkey> {
   const challenge = random();
   const handle = random();
-  const credential = (await navigator.credentials.create({
-    publicKey: {
-      challenge,
-      rp: { id: location.hostname, name: 'Magermoney' },
-      user: { id: handle, name: 'Magermoney', displayName: 'Magermoney' },
-      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-      authenticatorSelection: {
-        authenticatorAttachment: 'platform',
-        residentKey: 'required',
-        requireResidentKey: true,
-        userVerification: 'required',
+  const credential = await request(() =>
+    navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { id: location.hostname, name: 'Magermoney' },
+        user: { id: handle, name: 'Magermoney', displayName: 'Magermoney' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          residentKey: 'required',
+          requireResidentKey: true,
+          userVerification: 'required',
+        },
+        attestation: 'none',
       },
-      attestation: 'none',
-    },
-  })) as PublicKeyCredential | null;
+    }),
+  );
   check(credential);
   const response = credential.response as AuthenticatorAttestationResponse;
   const data = response.getAuthenticatorData();
@@ -144,14 +168,16 @@ function signatureBytes(signature: ArrayBuffer) {
 export async function assertPasskey(key: Passkey) {
   check(key.rpId === location.hostname && key.algorithm === -7);
   const challenge = random();
-  const credential = (await navigator.credentials.get({
-    publicKey: {
-      challenge,
-      rpId: key.rpId,
-      userVerification: 'required',
-      allowCredentials: [{ type: 'public-key', id: decode(key.id) }],
-    },
-  })) as PublicKeyCredential | null;
+  const credential = await request(() =>
+    navigator.credentials.get({
+      publicKey: {
+        challenge,
+        rpId: key.rpId,
+        userVerification: 'required',
+        allowCredentials: [{ type: 'public-key', id: decode(key.id) }],
+      },
+    }),
+  );
   check(credential && credential.id === key.id);
   const response = credential.response as AuthenticatorAssertionResponse;
   await validate(credential, challenge.buffer, 'webauthn.get', response.authenticatorData);

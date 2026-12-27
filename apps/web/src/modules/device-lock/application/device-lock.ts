@@ -156,6 +156,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       result = await verify(pin, { kind: 'unlock' });
       return result.isOk();
     });
+    if (result.isErr() && result.error !== 'stale') return result;
     if (!opened && privacy.failed.value) return err('unavailable');
     return opened || result.isErr() ? result : err('stale');
   }
