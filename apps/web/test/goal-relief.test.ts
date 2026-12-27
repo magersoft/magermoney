@@ -4,7 +4,7 @@ import { leaks } from '@magermoney/ui/test/leaks';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
 import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
-import { amountsSwitch, giveWidth, screen } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, giveWidth, screen, stillClock } from './fixtures/hidden-amounts.js';
 
 /** One goal with two accounts, in every state its amounts can bring it to. */
 const GOAL = '11111111-1111-4111-8111-111111111111';
@@ -138,13 +138,11 @@ const text = (id: string) => w!.get(`[data-testid="${id}"]`).text().replace(/\s/
 
 beforeEach(() => {
   amountsSwitch(false);
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-12-15T09:00:00.000Z'));
+  stillClock(new Date('2026-12-15T09:00:00.000Z'));
   giveWidth();
 });
 afterEach(() => {
   close();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 

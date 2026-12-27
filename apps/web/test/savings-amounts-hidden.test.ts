@@ -11,7 +11,7 @@ import MonthResultPage from '../src/modules/savings/ui/MonthResultPage.vue';
 import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { json, mountAt } from './fixtures/income-mount.js';
-import { amountsSwitch, giveWidth, screen } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, giveWidth, screen, stillClock } from './fixtures/hidden-amounts.js';
 import {
   ACC_EUR,
   ACC_OLD,
@@ -259,13 +259,11 @@ const text = () => document.body.textContent!.replace(/\s+/g, ' ');
 beforeEach(() => {
   writes = [];
   asked = 0;
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-12-15T09:00:00.000Z'));
+  stillClock(new Date('2026-12-15T09:00:00.000Z'));
   giveWidth();
 });
 afterEach(() => {
   close();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
 });

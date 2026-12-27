@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
-import { amountsSwitch, screen } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
 
 const GOAL_ID = '11111111-1111-4111-8111-111111111111';
 /* Account ids are uuids in the contract, so a short stub fails the client parse. */
@@ -27,10 +27,8 @@ const goalDto = (over: object = {}) => ({
 const TODAY = new Date('2026-12-15T09:00:00.000Z');
 beforeEach(() => {
   amountsSwitch(false);
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(TODAY);
+  stillClock(TODAY);
 });
-afterEach(() => vi.useRealTimers());
 
 /** 1 000 at the end of August and 3 000 from September on: 2 000 over the three months to November. */
 const journal = [
