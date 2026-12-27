@@ -76,12 +76,27 @@ export {
   formatAmountLockup,
   resolveCurrencySymbol,
   plainAmount,
+  spokenAmount,
 } from './components/amount-lockup/format-amount';
 export type {
   AmountLocale,
   AmountLockupOptions,
   AmountLockupParts,
 } from './components/amount-lockup/format-amount';
+
+/*
+ * Hiding amounts. Everything above hides itself; these are for what a screen
+ * draws or does by itself (`lib/amount-privacy.ts`).
+ */
+export {
+  AMOUNT_MASK,
+  amountsHidden,
+  bindAmountPrivacy,
+  hiddenAmountLabel,
+  revealFirst,
+} from './lib/amount-privacy';
+export type { AmountPrivacy } from './lib/amount-privacy';
+export { default as AmountFigure } from './components/amount-figure/AmountFigure.vue';
 
 /*
  * The account card and its two layouts. The card is built once here because the

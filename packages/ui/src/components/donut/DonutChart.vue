@@ -18,7 +18,9 @@
 import { computed } from 'vue';
 import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from '@lucide/vue';
 import type { HTMLAttributes } from 'vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
+import AmountFigure from '../amount-figure/AmountFigure.vue';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
 import { formatAmountLockup, plainAmount, type AmountLocale } from '../amount-lockup/format-amount';
 import DonutLegend from './DonutLegend.vue';
@@ -122,8 +124,12 @@ const arcs = computed(() =>
 const percent = computed(() => progressPercent(props.value, props.max));
 
 /* Past the limit the ring can only fill — it has nowhere further to go. */
-const over = computed(() => progress.value && props.max > 0 && props.value > props.max);
-const empty = computed(() => arcs.value.length === 0);
+/* Hidden, the ring is a neutral disc: neither «over» nor «empty» may be told by it. */
+const hidden = computed(amountsHidden);
+const over = computed(
+  () => !hidden.value && progress.value && props.max > 0 && props.value > props.max,
+);
+const empty = computed(() => !hidden.value && arcs.value.length === 0);
 
 const money = (amount: string) =>
   plainAmount(
@@ -180,7 +186,12 @@ const ARROW =
         <ChevronLeftIcon aria-hidden="true" class="size-5" />
       </button>
 
-      <div class="relative aspect-square w-full max-w-56 min-w-0">
+      <AmountFigure
+        v-if="hidden"
+        :label="props.label"
+        class="aspect-square max-w-56 rounded-full"
+      />
+      <div v-else class="relative aspect-square w-full max-w-56 min-w-0">
         <!--
           Rotated so the ring opens at twelve o'clock, where a period is read
           from. The dash pattern does the rest: one circle per slice, each
@@ -265,7 +276,11 @@ const ARROW =
       </button>
     </div>
 
-    <p v-if="props.caption" data-slot="donut-caption" class="text-muted-foreground text-sm">
+    <p
+      v-if="props.caption && !hidden"
+      data-slot="donut-caption"
+      class="text-muted-foreground text-sm"
+    >
       {{ props.caption }}
     </p>
 
@@ -288,7 +303,7 @@ const ARROW =
     </p>
 
     <DonutLegend
-      v-if="props.showLegend && !progress"
+      v-if="props.showLegend && !progress && !hidden"
       :arcs="arcs"
       :code="props.code"
       :scale="props.scale"

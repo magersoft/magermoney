@@ -19,6 +19,7 @@ import { computed } from 'vue';
 import { Primitive, type PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { ArrowDownRightIcon, ArrowUpRightIcon, ChevronRightIcon } from '@lucide/vue';
+import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
 import type { AmountLocale } from '../amount-lockup/format-amount';
@@ -59,7 +60,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const badge = computed(() => {
-  if (props.delta === null || props.delta === undefined) return null;
+  if (props.delta === null || props.delta === undefined || amountsHidden()) return null;
   return {
     tone: deltaTone(props.delta, props.upIsGood),
     direction: deltaDirection(props.delta),

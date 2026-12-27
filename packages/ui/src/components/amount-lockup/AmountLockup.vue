@@ -16,7 +16,7 @@
  */
 import { computed } from 'vue';
 import { cn } from '../../lib/utils';
-import { formatAmountLockup, plainAmount, type AmountLocale } from './format-amount';
+import { formatAmountLockup, spokenAmount, type AmountLocale } from './format-amount';
 
 const props = withDefaults(
   defineProps<{
@@ -68,7 +68,7 @@ const MONO = 'font-mono text-[0.6em] uppercase tracking-[0.08em]';
     data-slot="amount-lockup"
     :class="cn('inline-flex items-baseline font-semibold', tone, props.class)"
   >
-    <span class="sr-only">{{ plainAmount(parts) }}</span>
+    <span class="sr-only">{{ spokenAmount(parts) }}</span>
     <span aria-hidden="true" class="inline-flex items-baseline gap-[0.15em]">
       <!-- The sign hugs the symbol; the gap belongs between symbol and digits. -->
       <span class="inline-flex items-baseline">

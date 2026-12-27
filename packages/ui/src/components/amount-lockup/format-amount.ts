@@ -8,7 +8,12 @@
  * to end, ADR 0001) and reaches here as the string it was stored as. It is
  * handed to `Intl` as that string, not as a `Number`, so a balance past 2^53
  * still prints the digits it was given.
+ *
+ * It is also where amounts are hidden: every string an amount becomes starts
+ * here, so while they are hidden the parts hold a mask and no trace of the
+ * value, its sign or its length (`lib/amount-privacy.ts`).
  */
+import { AMOUNT_MASK, amountsHidden, hiddenAmountLabel } from '../../lib/amount-privacy';
 
 export type AmountLocale = 'ru' | 'en';
 
@@ -87,6 +92,21 @@ export function formatAmountLockup(
   const locale = options.locale ?? 'en';
   const scale = options.scale ?? 2;
 
+  const symbol =
+    options.symbol === undefined ? resolveCurrencySymbol(code, locale) : options.symbol;
+  const lead: AmountLockupParts['lead'] = symbol
+    ? { kind: 'symbol', text: symbol }
+    : { kind: 'code', text: code };
+  // Where Intl normally qualifies the symbol (CA$ vs $), keep the compact
+  // glyph but qualify it with the code. A caller can mark both sides of a pair.
+  // For kr, the standard form is the code itself (no symbol).
+  const showCode =
+    options.showCode ||
+    (options.symbol === undefined && symbol && currencySymbol(code, locale, 'symbol') !== symbol);
+  const tail = showCode && lead.kind === 'symbol' ? code : null;
+  if (amountsHidden())
+    return { locale, sign: '', lead, integer: AMOUNT_MASK, fraction: null, code: tail };
+
   // The domain rounds ties away from zero (Money.round). Intl's halfExpand
   // does the same on the exact decimal string, including a carry into a group.
   const formatter = new Intl.NumberFormat(intlLocale(locale), {
@@ -102,28 +122,16 @@ export function formatAmountLockup(
     else if (part.type === 'decimal' || part.type === 'fraction') fraction += part.value;
   }
 
-  const symbol =
-    options.symbol === undefined ? resolveCurrencySymbol(code, locale) : options.symbol;
-  const lead: AmountLockupParts['lead'] = symbol
-    ? { kind: 'symbol', text: symbol }
-    : { kind: 'code', text: code };
-
   // A change smaller than the last displayed digit has no sign or colour.
   const zero = !/[1-9]/.test(integer + fraction);
   const negative = parts.some((part) => part.type === 'minusSign');
-  // Where Intl normally qualifies the symbol (CA$ vs $), keep the compact
-  // glyph but qualify it with the code. A caller can mark both sides of a pair.
-  // For kr, the standard form is the code itself (no symbol).
-  const showCode =
-    options.showCode ||
-    (options.symbol === undefined && symbol && currencySymbol(code, locale, 'symbol') !== symbol);
   return {
     locale,
     sign: zero ? '' : negative ? MINUS : options.signed ? '+' : '',
     lead,
     integer,
     fraction: fraction || null,
-    code: showCode && lead.kind === 'symbol' ? code : null,
+    code: tail,
   };
 }
 
@@ -135,4 +143,13 @@ export function plainAmount(parts: AmountLockupParts): string {
     return `${parts.sign}${parts.integer}${parts.fraction ?? ''} ${parts.lead.text}${tail}`;
   }
   return `${parts.sign}${lead}${parts.integer}${parts.fraction ?? ''}${tail}`;
+}
+
+/**
+ * The same for a name only a screen reader gets (`aria-label`): a hidden amount
+ * is said in words, since a reader spells the mask as four bullets.
+ */
+export function spokenAmount(parts: AmountLockupParts): string {
+  if (parts.integer !== AMOUNT_MASK) return plainAmount(parts);
+  return [hiddenAmountLabel(), parts.lead.text, parts.code].filter(Boolean).join(', ');
 }

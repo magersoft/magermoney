@@ -5,8 +5,10 @@
  * in the field. Forms can block submission via invalid-change while the
  * last valid value in v-model no longer represents the draft.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { cn } from '../../lib/utils';
+import HiddenField from '../hidden-field/HiddenField.vue';
+import { useHiddenField } from '../hidden-field/use-hidden-field';
 import { formatAmountInput, parseAmountInput } from './parse';
 
 const props = withDefaults(
@@ -78,22 +80,28 @@ function onInput(e: Event) {
 function onBlur() {
   if (!invalid.value) draft.value = null;
 }
+
+const { hidden, focus } = useHiddenField(useTemplateRef<HTMLElement>('field'));
+const look = computed(() =>
+  cn(
+    'h-12 w-full rounded-lg border border-border bg-background px-3 font-mono text-2xl tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
+    props.class,
+  ),
+);
 </script>
 
 <template>
+  <HiddenField v-if="hidden" ref="field" :class="look" :on-revealed="focus" />
   <input
+    v-else
+    ref="field"
     :value="text"
     type="text"
     inputmode="decimal"
     autocomplete="off"
     :aria-invalid="invalid ? 'true' : undefined"
     data-slot="money-input"
-    :class="
-      cn(
-        'h-12 w-full rounded-lg border border-border bg-background px-3 font-mono text-2xl tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
-        props.class,
-      )
-    "
+    :class="look"
     @input="onInput"
     @blur="onBlur"
   />
