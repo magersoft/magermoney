@@ -18,6 +18,8 @@ import {
   MoneyInput,
   Skeleton,
   Switch,
+  amountsHidden,
+  revealFirst,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -82,6 +84,7 @@ const nameInvalid = computed(() => submitted.value && form.name.trim() === '');
 usePageTitle(() => (editingId.value ? t('assets.form.editTitle') : t('assets.form.newTitle')));
 
 async function submit() {
+  if (!revealFirst()) return;
   submitted.value = true;
   if (nameInvalid.value || draftInvalid.value || isPending.value) return;
   const purchasePrice = form.purchasePrice || null;
@@ -182,7 +185,7 @@ async function submit() {
           class="min-h-11"
           @invalid-change="draftInvalid = $event"
         />
-        <span v-if="draftInvalid" class="text-destructive text-xs">{{
+        <span v-if="draftInvalid && !amountsHidden()" class="text-destructive text-xs">{{
           t('money.checkAmount', { scale })
         }}</span>
         <span v-else class="text-muted-foreground text-xs">{{ t('assets.form.priceHint') }}</span>

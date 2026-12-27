@@ -30,6 +30,8 @@ import {
   Input,
   MoneyInput,
   Skeleton,
+  amountsHidden,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
@@ -142,7 +144,7 @@ async function run(action: () => Promise<unknown>) {
   }
 }
 function submit() {
-  if (!hasLimit.value) return;
+  if (!revealFirst() || !hasLimit.value) return;
   return run(() =>
     update(editingId.value!, {
       name: form.name.trim(),
@@ -155,8 +157,9 @@ function submit() {
     }),
   );
 }
-const endToday = () => run(() => update(editingId.value!, { activeTo: todayIso() }));
-const del = () => run(() => remove(editingId.value!));
+const endToday = () =>
+  revealFirst() && run(() => update(editingId.value!, { activeTo: todayIso() }));
+const del = () => revealFirst() && run(() => remove(editingId.value!));
 </script>
 
 <template>
@@ -227,7 +230,7 @@ const del = () => run(() => remove(editingId.value!));
         type="submit"
         size="lg"
         class="min-h-12 w-full"
-        :disabled="updating || !hasLimit || form.name.trim() === ''"
+        :disabled="updating || (!hasLimit && !amountsHidden()) || form.name.trim() === ''"
         data-testid="budget-submit"
       >
         {{ t('budgets.form.save') }}
@@ -250,7 +253,7 @@ const del = () => run(() => remove(editingId.value!));
           variant="ghost"
           class="text-destructive min-h-11"
           data-testid="budget-delete"
-          @click="confirmDelete = true"
+          @click="confirmDelete = revealFirst()"
         >
           {{ t('budgets.form.delete') }}
         </Button>

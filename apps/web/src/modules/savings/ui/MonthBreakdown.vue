@@ -25,7 +25,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { daysBetween, type Money, type MonthResult } from '@magermoney/domain';
-import { AmountLockup, type AmountLocale } from '@magermoney/ui';
+import { AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
 import { useCapitalHistory, useCapitalRelief } from '@/modules/snapshots';
 import { ReasonBars } from '@/shared/relief';
@@ -286,8 +286,9 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
           >
             {{ t('close.result.unpricedInflows', { names: unpricedInflows.join(', ') }) }}
           </p>
+          <!-- Only an account that had money left on it is named, so the line is an amount too. -->
           <p
-            v-if="leftAccounts.length > 0"
+            v-if="leftAccounts.length > 0 && !amountsHidden()"
             class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
             :data-testid="id('left')"
           >

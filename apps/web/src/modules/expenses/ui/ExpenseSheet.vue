@@ -32,6 +32,8 @@ import {
   QuickActionSheet,
   SelectRow,
   Switch,
+  amountsHidden,
+  revealFirst,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -170,7 +172,9 @@ const categoryError = computed(() =>
   showErrors.value && form.category.trim() === '' ? t('expenses.form.categoryRequired') : undefined,
 );
 const amountError = computed(() =>
-  showErrors.value && !hasAmount.value ? t('expenses.form.amountRequired') : undefined,
+  showErrors.value && !amountsHidden() && !hasAmount.value
+    ? t('expenses.form.amountRequired')
+    : undefined,
 );
 const valid = computed(
   () =>
@@ -216,7 +220,7 @@ async function submit() {
   }
 }
 async function endToday() {
-  if (!props.expenseId) return;
+  if (!revealFirst() || !props.expenseId) return;
   try {
     await update(props.expenseId, { activeTo: todayIso() });
     emit('done');
@@ -225,7 +229,7 @@ async function endToday() {
   }
 }
 async function del() {
-  if (!props.expenseId) return;
+  if (!revealFirst() || !props.expenseId) return;
   try {
     await remove(props.expenseId);
     emit('done');
@@ -369,7 +373,7 @@ async function del() {
         variant="ghost"
         class="text-destructive min-h-11"
         data-testid="expense-delete"
-        @click="confirmDelete = true"
+        @click="confirmDelete = revealFirst()"
       >
         {{ t('expenses.form.delete') }}
       </Button>

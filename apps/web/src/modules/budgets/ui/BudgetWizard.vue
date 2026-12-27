@@ -27,6 +27,8 @@ import {
   InputRow,
   MoneyInput,
   ProgressRule,
+  amountsHidden,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
@@ -80,10 +82,13 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const index = computed(() => BUDGET_STEPS.indexOf(step.value));
 const isLast = computed(() => step.value === 'confirm');
 const invalidLimits = ref<Record<string, boolean>>({});
+/* Hidden, a step with amounts in it does not say what they lack: it asks to show them when pressed. */
+const unseen = computed(() => amountsHidden() && ['limits', 'confirm'].includes(step.value));
 const canAdvance = computed(
   () =>
-    isStepComplete(draft.value, step.value) &&
-    (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id])),
+    unseen.value ||
+    (isStepComplete(draft.value, step.value) &&
+      (step.value !== 'limits' || !draft.value.picked.some((c) => invalidLimits.value[c.id]))),
 );
 const scale = computed(
   () => currencies.value.find((c) => c.code === draft.value.currency)?.scale ?? 2,
@@ -126,7 +131,7 @@ function back() {
   step.value = previousStep(step.value);
 }
 async function forward() {
-  if (!canAdvance.value) return;
+  if ((unseen.value && !revealFirst()) || !canAdvance.value) return;
   if (!isLast.value) {
     step.value = nextStep(step.value);
     return;
@@ -322,6 +327,7 @@ async function forward() {
         :value="index + 1"
         :max="BUDGET_STEPS.length"
         :label="t('budgets.wizard.stepOf', { step: index + 1, total: BUDGET_STEPS.length })"
+        counts
         data-testid="budget-progress"
       />
     </footer>
