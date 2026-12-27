@@ -62,7 +62,12 @@ function onField(from: Element): boolean {
 type Field = HTMLInputElement | HTMLTextAreaElement;
 /** A search is typed anew in a second; anything else would be missed. */
 const KEPT = `input:not([type="search"])${NOT_WRITTEN_IN}, textarea`;
-/** What was written in while its sheet has been open, by the sheet: each opening has its own. */
+/**
+ * The fields something was written in since their sheet was opened. Only the
+ * person takes one back, by erasing it: a field that the sheet has emptied or
+ * taken away (another kind of operation, hidden amounts) leaves what was typed
+ * in the draft.
+ */
 const written = new WeakMap<HTMLElement, Set<Field>>();
 /** What stood in a field when it was first seen, for a value put there by a button. */
 const firstSeen = new WeakMap<Field, string>();
@@ -77,13 +82,9 @@ function lookAtFields(sheet: HTMLElement) {
   for (const field of sheet.querySelectorAll<Field>(KEPT)) {
     const before = firstSeen.get(field);
     if (before === undefined) firstSeen.set(field, field.value);
-    else if (before !== field.value) noteWritten(sheet, field);
+    else if (field.value && before !== field.value) noteWritten(sheet, field);
   }
 }
-
-/** A field that is gone may have left what was typed in the draft: hiding the amounts does that. */
-const somethingWritten = (sheet: HTMLElement) =>
-  [...(written.get(sheet) ?? [])].some((field) => field.value !== '' || !field.isConnected);
 
 /** Keyed by event name, as `v-on="…"` takes them. */
 export interface SwipeHandlers {
@@ -151,7 +152,7 @@ export function useSwipeDismiss(
     const byHandle =
       from.closest(HANDLE) !== null ||
       touch.clientY - sheet.getBoundingClientRect().top <= HANDLE_STRIP;
-    careful = somethingWritten(sheet);
+    careful = Boolean(written.get(sheet)?.size);
     if (careful && !byHandle) return reset();
     scroller = scrollableAncestor(from);
     /* A scroller outside the sheet is the page behind it, which is not ours to ask. */
@@ -219,7 +220,10 @@ export function useSwipeDismiss(
 
   function onInput(e: Event) {
     const field = e.target as Element | null;
-    if (field?.matches(KEPT)) noteWritten(e.currentTarget as HTMLElement, field as Field);
+    if (!field?.matches(KEPT)) return;
+    const on = e.currentTarget as HTMLElement;
+    if ((field as Field).value) noteWritten(on, field as Field);
+    else written.get(on)?.delete(field as Field);
   }
 
   onBeforeUnmount(() => {

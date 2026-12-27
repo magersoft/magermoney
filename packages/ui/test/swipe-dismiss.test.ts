@@ -246,6 +246,14 @@ describe('useSwipeDismiss', () => {
         expect(dismissed).toHaveBeenCalledTimes(1);
       });
 
+      /* «+» keeps what is typed under one kind while another is looked at. */
+      it('remembers what was typed when the sheet itself empties the field', () => {
+        type('#around input', '4567');
+        find('#around input').value = '';
+        slowly('#gap', 400);
+        expect(dismissed).not.toHaveBeenCalled();
+      });
+
       /* Hiding the amounts takes the field away, and leaves the draft. */
       it('remembers what was typed in a field that is not there now', () => {
         type('#around input', '4567');
