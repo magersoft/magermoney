@@ -114,7 +114,8 @@ export function reliefBox(
   line = 14,
 ): ReliefBox {
   const wide = width >= 640;
-  const lean = wide ? { x: 24, y: 13 } : { x: 14, y: 8 };
+  /* No deeper: a side reaches over what comes after it, and three months nobody wrote down must still show. */
+  const lean = wide ? { x: 16, y: 12 } : { x: 9, y: 8 };
   /* Room for the scale's own label above, and for the years below. */
   const above = lean.y + line + 6;
   const below = line + 10;

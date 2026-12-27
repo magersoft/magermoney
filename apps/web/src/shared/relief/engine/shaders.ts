@@ -141,6 +141,8 @@ void main() {
 
   vec3 upper = mix(vTint * mix(0.72, 0.5, dark), mix(vTint, vec3(1.0, 0.97, 0.90), mix(0.58, 0.46, dark) + vWarm * 0.2) * 1.02, direct) * pool * mix(1.0, 0.7, pit) * (1.0 - vBack * 0.22);
   vec3 side = vTint * mix(0.5, 0.30, dark) * mix(1.0, 0.8, vBack);
+  /* Beside a month with nothing on it a side is half gone, or it would pass for that month. */
+  side = mix(side, ground, 0.62 * step(vGap, -1.5e4));
   /*
    * Not closed yet: the plain colour, the one in the key, inside a light
    * contour. No shade or lamp on it, so the two can be compared.

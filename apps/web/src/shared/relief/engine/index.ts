@@ -76,6 +76,10 @@ const COOL: SpringConfig = { omega: 5, zeta: 1 };
 /** A new number in one month or two is news; in all of them it is another currency or another scale. */
 const NEWS = 2;
 
+/** What stands after a month, where it is not a new year: the next month, or nothing at all. */
+const NONE = -1e4;
+const EMPTY = -2e4;
+
 /** The edge of the shade in air that is lit down to the ground, px. */
 const LIT = -40;
 
@@ -599,7 +603,8 @@ export class ReliefEngine {
       this.tint.setXYZ(i, ...bed.rgb);
       this.look.setXYZW(i, bed.lit.value, bed.layer.open ? 1 : 0, bed.layer.top ? 1 : 0, 0);
       const m = bed.layer.month;
-      const after = m + 1 < count && january(m + 1) ? this.heights[m + 1]! : -1e4;
+      const empty = m + 1 < count && this.heights[m + 1]! < 0.5;
+      const after = empty ? EMPTY : m + 1 < count && january(m + 1) ? this.heights[m + 1]! : NONE;
       this.light.setXYZW(
         i,
         this.shade[m * 2]!,
@@ -618,7 +623,7 @@ export class ReliefEngine {
         this.place.setXYZW(i, slot.x, slot.half, 0, high);
         this.tint.setXYZ(i, 0.5, 0.5, 0.5);
         this.look.setXYZW(i, 1, 0, 0, 1);
-        this.light.setXYZW(i, 0, 0, 0, -1e4);
+        this.light.setXYZW(i, 0, 0, 0, NONE);
         this.year.setXYZ(i, 0, 1, high);
         i += 1;
       });

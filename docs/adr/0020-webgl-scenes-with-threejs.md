@@ -78,9 +78,16 @@ rest, in a hidden tab or off screen. The first look lasts 1.6 s. Twenty trips
 from Home to an account and back add 360 listeners, exactly as on `main`, and
 the same memory with WebGL as without it. No real phone was measured.
 
+The side light added on 2026-12-27 left the entry chunk as it was and brought
+the scene chunk to 137.9 KB: one more draw call for the air behind the body,
+and the shade worked out from the heights on the CPU, one pass over the months
+a frame. At the same setting: 115 to 120 fps, worst frame 26.3 ms, no long
+task, no frames at rest. The first look now draws for 2.0 s.
+
 The engine asks for a context that is not slow
 (`failIfMajorPerformanceCaveat`), so a device that would draw in software
-normally keeps the drawing.
+normally keeps the drawing. One whose driver refuses the shaders keeps it too:
+the engine draws once before it is lent.
 
 ## Consequences
 

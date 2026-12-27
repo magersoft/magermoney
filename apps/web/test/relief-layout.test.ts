@@ -226,6 +226,15 @@ describe('the months across the stage', () => {
     expect(slots[0]!.x).toBeGreaterThan(box.from + ((LEAST_MONTHS - 3) / LEAST_MONTHS) * 320);
   });
 
+  it('leave three empty months in ten years to be seen past the side of the one before', () => {
+    for (const width of [390, 1000]) {
+      const box = reliefBox(width, 220, { limit: 1, depth: 0 });
+      const slots = spreadMonths(120, box, 119, 1);
+      const room = slots[64]!.x - slots[64]!.half - (slots[60]!.x + slots[60]!.half);
+      expect(room - box.lean.x).toBeGreaterThan(width === 390 ? -1 : 4);
+    }
+  });
+
   it('stand in years with light between them, and still fit', () => {
     const january = (m: number) => m % 12 === 0;
     const space = (slots: { x: number; half: number }[], i: number) =>
