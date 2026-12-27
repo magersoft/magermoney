@@ -353,3 +353,22 @@ it('a replacement session cannot bypass a hide missed by the old one', async () 
   await peer.setSession({ ...alice, sessionId: 'again' });
   expect(peer.masked.value).toBe(true);
 });
+
+it('a corrupt lock encountered while saving a mask closes the whole view', async () => {
+  const { a, rows } = await lockedDevice();
+  rows.set(alice.owner, { ...enrolled, binding: undefined });
+  expect(await a.saveMask(false)).toBe(false);
+  expect(a.locked.value).toBe(true);
+  expect(a.failed.value).toBe(true);
+});
+
+it('a failed provider read leaves a retry path and never opens a locked view', async () => {
+  const { a } = await lockedDevice();
+  a.read.mockResolvedValueOnce(null);
+  await a.resume();
+  expect(a.covered.value).toBe(true);
+  expect(a.failed.value).toBe(true);
+  await a.resume();
+  expect(a.locked.value).toBe(true);
+  expect(a.failed.value).toBe(false);
+});

@@ -7,6 +7,13 @@ import { clearClientCaches } from '@/shared/cache/client-caches';
 import { onSignOutElsewhere } from './sign-out-channel';
 import { supabase } from './supabase';
 
+/** Extract before dispatching actions: a token must never reach Pinia subscribers. */
+export function providerSessionId(session: { user: { id: string }; access_token: string } | null) {
+  const claims = tokenClaims(session?.access_token ?? null);
+  const id = claims?.sub === session?.user.id ? claims?.session_id : null;
+  return typeof id === 'string' && id ? id : null;
+}
+
 /**
  * Who is signed in, kept in sync with the provider. This is UI state — the app
  * shell, the guard and the API client all read it — so Pinia is the right home;
@@ -17,10 +24,7 @@ export const useSessionStore = defineStore('session', () => {
   const ready = ref(false);
   // One snapshot so a synchronous watcher cannot pair a new owner with an old session.
   const identity = ref<PrivacySession | null>(null);
-  function identify(owner: string | undefined, token?: string) {
-    const claims = tokenClaims(token ?? null);
-    const id = claims?.sub === owner ? claims?.session_id : null;
-    const sessionId = typeof id === 'string' && id ? id : null;
+  function identify(owner: string | undefined, sessionId: string | null) {
     if (sessionId && identity.value?.owner === owner && identity.value?.sessionId === sessionId)
       return;
     identity.value = owner ? { owner, sessionId } : null;
@@ -62,9 +66,9 @@ export const useSessionStore = defineStore('session', () => {
 
   const adopt = (
     u: { id: string; email?: string | undefined } | null | undefined,
-    token?: string,
+    sessionId: string | null = null,
   ): void => {
-    identify(u?.id, token);
+    identify(u?.id, sessionId);
     user.value = u ? { id: u.id, email: u.email ?? null } : null;
   };
 
@@ -83,7 +87,7 @@ export const useSessionStore = defineStore('session', () => {
     started ??= (async () => {
       try {
         const { data } = await supabase().auth.getSession();
-        adopt(data.session?.user, data.session?.access_token);
+        adopt(data.session?.user, providerSessionId(data.session));
         /*
          * `SIGNED_OUT` here clears nothing. The SDK sends it alike for the
          * person signing out and for a session that lapsed — revoked on another
@@ -93,7 +97,7 @@ export const useSessionStore = defineStore('session', () => {
          * another tab's `signOut()`, which says so on its own channel.
          */
         supabase().auth.onAuthStateChange((_event, session) => {
-          adopt(session?.user, session?.access_token);
+          adopt(session?.user, providerSessionId(session));
         });
         // The person signed out there: the end this tab already heard was theirs, not a lapse.
         onSignOutElsewhere(() => {
@@ -115,9 +119,12 @@ export const useSessionStore = defineStore('session', () => {
    * but a tab frozen in the background hears it late, and by then a write may
    * be on its way with the new person's token (ADR 0014).
    */
-  const follow = (u: { id: string; email?: string | undefined } | null, token?: string): void => {
-    if ((u?.id ?? null) !== (user.value?.id ?? null)) adopt(u, token);
-    else identify(u?.id, token);
+  const follow = (
+    u: { id: string; email?: string | undefined } | null,
+    sessionId: string | null,
+  ): void => {
+    if ((u?.id ?? null) !== (user.value?.id ?? null)) adopt(u, sessionId);
+    else identify(u?.id, sessionId);
   };
 
   return { user, identity, ready, lapsed, init, endedByPerson, follow };

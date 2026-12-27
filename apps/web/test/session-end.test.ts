@@ -257,11 +257,17 @@ describe('privacy follows the provider without taking over session or queue clea
     const { privacy, rows } = await start();
     try {
       const current = useSessionStore().user;
+      let passedToken = false;
+      const session = auth.session as { access_token: string };
+      useSessionStore().$onAction(({ args }) => {
+        if (args.includes(session.access_token)) passedToken = true;
+      });
       const write = queryClient.getMutationCache().getAll()[0];
       expect(write).toBeDefined();
       await privacy.lockNow();
       expect(privacy.locked.value).toBe(true);
       expect(useSessionStore().user).toBe(current);
+      expect(passedToken).toBe(false);
       expect(queryClient.getMutationCache().getAll()[0]).toBe(write);
       expect(queryClient.getQueryData(UNSAVED_KEY)).toHaveLength(1);
       expect(persister.removeClient).not.toHaveBeenCalled();

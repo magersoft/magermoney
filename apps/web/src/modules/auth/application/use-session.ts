@@ -6,7 +6,7 @@ import { safeRedirect } from '../domain/redirect';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 import { announceSignOut } from '../infrastructure/sign-out-channel';
 import { supabase } from '../infrastructure/supabase';
-import { useSessionStore } from '../infrastructure/session-store';
+import { providerSessionId, useSessionStore } from '../infrastructure/session-store';
 
 /**
  * The callback carries the destination, because the round trip goes through an
@@ -78,7 +78,7 @@ export function useSession(): Session {
       // also how this one learns who is signed in on the device now. A session
       // that failed to refresh is still there, offline most of all: the empty
       // answer that comes with the error says nothing about who is.
-      if (!error) store.follow(data.session?.user ?? null, data.session?.access_token);
+      if (!error) store.follow(data.session?.user ?? null, providerSessionId(data.session));
       return data.session?.access_token ?? null;
     },
   };

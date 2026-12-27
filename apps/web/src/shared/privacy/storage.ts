@@ -27,6 +27,8 @@ function counter(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+export class InvalidPrivacyRecord extends Error {}
+
 /** Only an absent row means a first visit. Never silently overwrite a broken lock. */
 export function recordOf(owner: string, raw: unknown): PrivacyRecord {
   if (raw === undefined)
@@ -41,6 +43,6 @@ export function recordOf(owner: string, raw: unknown): PrivacyRecord {
     (row.binding !== null &&
       (typeof row.binding !== 'object' || Array.isArray(row.binding) || !row.revision))
   )
-    throw new Error('Unreadable privacy settings');
+    throw new InvalidPrivacyRecord('Unreadable privacy settings');
   return row as PrivacyRecord;
 }

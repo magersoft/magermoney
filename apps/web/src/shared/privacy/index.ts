@@ -1,5 +1,5 @@
 import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
-import { recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
+import { InvalidPrivacyRecord, recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
 export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
 
@@ -96,6 +96,13 @@ export function createPrivacy(
     }
   }
 
+  function unavailable() {
+    revoke();
+    hide();
+    failed.value = true;
+    row.value = undefined;
+  }
+
   async function restore(recheck: boolean) {
     const current = ++check;
     const expected = session;
@@ -105,10 +112,7 @@ export function createPrivacy(
       if (recheck) {
         const actual = await readSession();
         if (current !== check) return;
-        if (actual?.owner !== expected.owner) {
-          revoke();
-          return;
-        }
+        if (actual?.owner !== expected.owner) return unavailable();
         if (!actual.sessionId || actual.sessionId !== expected.sessionId) {
           revoke();
           session = actual;
@@ -124,11 +128,7 @@ export function createPrivacy(
       checking.value = false;
       failed.value = false;
     } catch {
-      if (current !== check) return;
-      revoke();
-      hide();
-      failed.value = true;
-      row.value = undefined;
+      if (current === check) unavailable();
     }
   }
 
@@ -218,10 +218,13 @@ export function createPrivacy(
       temporary.value = false;
       failed.value = false;
       return true;
-    } catch {
+    } catch (error) {
       if (expected === session && action === maskAction) {
-        hide();
-        failed.value = true;
+        if (error instanceof InvalidPrivacyRecord) unavailable();
+        else {
+          hide();
+          failed.value = true;
+        }
       }
       return false;
     }
