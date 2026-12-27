@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:49:33Z'
-updated_date: '2026-12-27T16:40:00Z'
+updated_date: '2026-12-27T17:29:00Z'
 labels:
   - redesign
   - после дизайна
@@ -58,3 +58,16 @@ ordinal: 130000
 Проверено: Vitest web 1867, ui 979; lint, границы, типы; e2e entity-forms и amounts-hidden в Chromium и WebKit, smoke, month-close, storage-startup, pwa-update в Chromium. Сравнение «до» и «после» и отчёт: /tmp/task-132-report.
 Не проверено: настоящий телефон и программа чтения с экрана.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @claude
+created: 2026-12-27T17:29:00Z
+
+---
+
+Правки по независимой проверке сделаны (коммиты f09ce27c, 915b27fa, 02fea0d8, caaac605, ee0d6759). Закрыты находки 1–9, 11–13. Недописанная дата останавливает запись; форма заполняется из записи один раз; без сети причина стоит над кнопкой; с начатой формы приложение спрашивает перед уходом. 12 поломок критика возвращены по одной, каждую ловит тест. Полный e2e остаётся на слияние.
+
+---
+<!-- COMMENTS:END -->
