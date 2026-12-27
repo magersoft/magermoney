@@ -201,6 +201,13 @@ describe('a goal on its own screen', () => {
     expect(w!.text()).not.toContain('Успеваете');
   });
 
+  it('names what is missing once when the date has passed', async () => {
+    await open(steady, { targetDate: '2026-11-01' });
+    expect(text('goal-verdict')).toContain('Срок прошёл, не хватает 4 400,00 €');
+    expect(text('goal-of')).toBe('из 8 000,00 €');
+    expect(text('goal-deadline')).toBe('Срок 1 ноября');
+  });
+
   it('says the history did not come instead of judging without it', async () => {
     await open(steady, { journals: false });
     expect(text('goal-verdict')).toContain('История остатков не загрузилась');

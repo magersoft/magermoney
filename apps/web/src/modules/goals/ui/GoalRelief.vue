@@ -7,10 +7,11 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { firstDayOf, type FundedMonth, type Goal } from '@magermoney/domain';
-import { AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
+import { firstDayOf, type FundedMonth, type Goal, type Money } from '@magermoney/domain';
+import { AmountLockup, amountsHidden, hiddenAmountLabel, type AmountLocale } from '@magermoney/ui';
 import { capitalTint } from '@/modules/snapshots';
 import { formatMonth, formatMonthShort, type DateLocale } from '@/shared/dates/format';
+import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { MonthSteps, ReliefStage, reliefScale, scaleLabel, type ReliefBody } from '@/shared/relief';
 
@@ -93,30 +94,36 @@ const change = computed(() => {
  * What is there now and what is left stand above the picture already, so this
  * month says what it began with, as the account's does.
  */
-const what = computed(() => {
+const what = computed((): { key: string; amounts: Record<string, string> } => {
   const month = picked.value;
-  if (!month) return '';
+  const own = (m: Money) => formatOwnMoney(m, amountLocale.value);
   const before = months[at.value]?.total ?? goal.target;
   if (isNow.value && change.value !== null)
-    return t('goals.relief.began', { from: formatOwnMoney(before, amountLocale.value) });
+    return { key: 'goals.relief.began', amounts: { from: own(before) } };
   if (amountsHidden())
-    return t('goals.relief.held', {
-      held: formatOwnMoney(before, amountLocale.value),
-      left: formatOwnMoney(before, amountLocale.value),
-    });
-  if (!month.total) return t('goals.relief.blank');
+    return { key: 'goals.relief.held', amounts: { held: own(before), left: own(before) } };
+  if (!month?.total) return { key: 'goals.relief.blank', amounts: {} };
   const left = goal.target.subtract(month.total);
-  const held = formatOwnMoney(month.total, amountLocale.value);
   const short = left.isOk() && left.value.round().amount.gt(0) ? left.value : null;
-  const line = short
-    ? t('goals.relief.held', { held, left: formatOwnMoney(short, amountLocale.value) })
-    : t('goals.relief.done', { held });
-  return month.complete ? line : `${line}. ${t('goals.relief.part')}`;
+  return short
+    ? { key: 'goals.relief.held', amounts: { held: own(month.total), left: own(short) } }
+    : { key: 'goals.relief.done', amounts: { held: own(month.total) } };
 });
+/** Some account had no balance yet at the end of that month, so the amount is not all of it. */
+const partly = computed(
+  () => !amountsHidden() && picked.value?.total != null && !picked.value.complete,
+);
 const name = computed(() =>
   picked.value ? formatMonth(firstDayOf(picked.value.month), dateLocale.value) : '',
 );
-const says = computed(() => t('goals.relief.says', { month: name.value, what: what.value }));
+const says = computed(() =>
+  t('goals.relief.says', {
+    month: name.value,
+    what: amountsHidden()
+      ? hiddenAmountLabel()
+      : `${t(what.value.key, what.value.amounts)}${partly.value ? `. ${t('goals.relief.part')}` : ''}`,
+  }),
+);
 </script>
 
 <template>
@@ -142,7 +149,12 @@ const says = computed(() => t('goals.relief.says', { month: name.value, what: wh
           />
         </p>
         <p class="min-h-10 text-sm text-muted-foreground tabular-nums sm:min-h-5">
-          {{ what }}
+          <i18n-t :keypath="what.key" tag="span" scope="global">
+            <template v-for="(text, amount) in what.amounts" :key="amount" #[amount]>
+              <AmountText :text="text" :code="goal.target.currency.code" />
+            </template>
+          </i18n-t>
+          <span v-if="partly">. {{ t('goals.relief.part') }}</span>
         </p>
       </div>
       <MonthSteps class="-me-3" :at="at" :count="shown.length" :says="says" @read="at = $event" />

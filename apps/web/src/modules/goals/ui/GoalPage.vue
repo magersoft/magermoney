@@ -166,7 +166,7 @@ async function deleteGoal() {
       />
 
       <section class="flex flex-col gap-2">
-        <h2 class="px-1 text-sm font-medium">
+        <h2 class="text-sm font-medium">
           {{ t('goals.funding') }}
         </h2>
 
@@ -180,7 +180,7 @@ async function deleteGoal() {
         <Skeleton v-else-if="fundingState === 'loading'" class="h-12 w-full" />
         <p
           v-else-if="linked.length === 0"
-          class="text-muted-foreground px-1 text-sm"
+          class="text-muted-foreground text-sm"
           data-testid="goal-no-accounts"
         >
           {{ t('goals.noAccounts') }}
@@ -188,12 +188,12 @@ async function deleteGoal() {
 
         <RowGroup v-else :aria-label="t('goals.funding')">
           <li v-for="a in linked" :key="a.id" class="min-w-0">
-            <div class="flex min-h-11 items-center justify-between gap-3 px-4 py-3">
-              <div class="flex min-w-0 flex-col">
-                <span class="truncate text-sm font-medium">{{ a.name }}</span>
+            <div class="flex min-h-11 flex-wrap items-center gap-x-3 px-4 py-3">
+              <div class="flex min-w-0 flex-[1_1_8rem] flex-col">
+                <span class="text-sm font-medium wrap-anywhere">{{ a.name }}</span>
                 <span class="text-muted-foreground text-xs">{{ a.bank }}</span>
               </div>
-              <div class="flex shrink-0 items-center gap-2">
+              <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-x-2">
                 <span
                   v-if="a.balance === null && !amountsHidden()"
                   class="text-muted-foreground text-sm"

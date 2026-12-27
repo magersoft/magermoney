@@ -13,7 +13,7 @@ const ICONS = { good: CircleCheckIcon, bad: TriangleAlertIcon, plain: null };
 <template>
   <div class="flex flex-col gap-1" data-testid="goal-verdict" :data-tone="words.tone">
     <p
-      class="flex items-start gap-2 font-semibold text-pretty"
+      class="flex flex-wrap items-start gap-x-2 font-semibold text-pretty"
       :class="
         large ? 'text-xl leading-snug tracking-[-0.01em] md:text-2xl' : 'text-lg leading-snug'
       "
@@ -27,7 +27,8 @@ const ICONS = { good: CircleCheckIcon, bad: TriangleAlertIcon, plain: null };
           :class="words.tone === 'good' ? 'text-positive' : 'text-warning'"
         />
       </span>
-      <span>{{ words.verdict }}</span>
+      <!-- Enlarged on a narrow phone the icon takes a line of its own, and the words the whole width. -->
+      <span class="min-w-0 flex-[1_1_8em] wrap-anywhere hyphens-auto">{{ words.verdict }}</span>
     </p>
     <p v-if="words.advice" class="text-pretty" :class="large ? 'text-base' : 'text-sm'">
       {{ words.advice }}

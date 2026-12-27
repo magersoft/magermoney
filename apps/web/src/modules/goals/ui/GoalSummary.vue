@@ -13,6 +13,7 @@ import { HeroAmount, Skeleton, amountsHidden, type AmountLocale } from '@magermo
 import { RateNote, oldestRate, useRates } from '@/modules/rates';
 import { formatMonthName, formatMonthOf, type DateLocale } from '@/shared/dates/format';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import AmountText from '@/shared/money/AmountText.vue';
 import { formatOwnMoney } from '@/shared/money/format';
 import GoalRelief from './GoalRelief.vue';
 import GoalVerdict from './GoalVerdict.vue';
@@ -29,21 +30,12 @@ const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
 const rates = useRates();
-const { outlook, pace, measured, months, retry, words, deadline, uncounted, leftOut } =
+const { outlook, pace, measured, months, retry, words, deadline, left, uncounted, leftOut } =
   useGoalStory(toRef(props, 'goal'), toRef(props, 'progress'), toRef(props, 'linked'));
 
 const underway = computed(() =>
   !amountsHidden() && outlook.value?.kind === 'underway' ? outlook.value : null,
 );
-const ofTarget = computed(() => {
-  const target = formatOwnMoney(props.goal.target, amountLocale.value);
-  return underway.value
-    ? t('goals.relief.ofLeft', {
-        target,
-        left: formatOwnMoney(underway.value.left, amountLocale.value),
-      })
-    : t('goals.relief.of', { target });
-});
 /** Which months the pace is the average of, and that it holds only while they repeat. */
 const basis = computed(() => {
   if (!measured.value || underway.value?.forecast.kind !== 'date') return null;
@@ -88,9 +80,23 @@ const drawn = computed(
           :scale="goal.target.currency.scale"
           :locale="amountLocale"
         />
-        <p class="text-base text-pretty tabular-nums" data-testid="goal-of">
-          {{ ofTarget }}
-        </p>
+        <i18n-t
+          :keypath="left ? 'goals.relief.ofLeft' : 'goals.relief.of'"
+          tag="p"
+          scope="global"
+          class="text-base text-pretty tabular-nums"
+          data-testid="goal-of"
+        >
+          <template #target>
+            <AmountText
+              :text="formatOwnMoney(goal.target, amountLocale)"
+              :code="goal.target.currency.code"
+            />
+          </template>
+          <template #left>
+            <AmountText :text="left ?? ''" :code="goal.target.currency.code" />
+          </template>
+        </i18n-t>
       </template>
       <p v-if="deadline" class="text-muted-foreground text-sm" data-testid="goal-deadline">
         {{ deadline }}

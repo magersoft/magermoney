@@ -35,11 +35,13 @@ export function useGoalStory(
     const month = words.value?.about;
     return month ? t('goals.outlook.byAndAbout', { date, month }) : t('goals.outlook.by', { date });
   });
-  const left = computed(() =>
-    !amountsHidden() && outlook.value?.kind === 'underway'
-      ? t('goals.outlook.left', { left: formatOwnMoney(outlook.value.left, dates.value) })
-      : null,
-  );
+  /** What is still to go, unless the words above have named that very amount. */
+  const left = computed(() => {
+    const o = outlook.value;
+    if (amountsHidden() || o?.kind !== 'underway') return null;
+    const said = o.deadline?.state === 'passed' || (o.deadline !== null && o.deadline.lastMonth);
+    return said ? null : formatOwnMoney(o.left, dates.value);
+  });
   /** Not one of the accounts could be counted, so there is no amount to show and no bar of it. */
   const uncounted = computed(() => {
     const p = progress.value;

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
+import { hiddenOnDevice } from './support/privacy';
 
 /**
  * Hidden amounts in the built PWA (phase 6, spec §3), in Chromium and WebKit:
@@ -46,24 +47,6 @@ const watch = (page: Page) =>
   }, AMOUNT);
 const amountSeen = (page: Page) =>
   page.evaluate(() => (window as unknown as { amountSeen: boolean }).amountSeen);
-
-/** The choice reached the device. The page masks first and writes after, so its look does not tell. */
-const hiddenOnDevice = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<boolean>((resolve, reject) => {
-        const request = indexedDB.open('magermoney-privacy');
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const rows = db.transaction('owners').objectStore('owners').getAll();
-          rows.onsuccess = () => {
-            db.close();
-            resolve(rows.result.some((row: { hidden: boolean }) => row.hidden));
-          };
-        };
-      }),
-  );
 
 /** Two months before now: a total from the sheet, then a close, so there is a change and its reasons. */
 async function closeMonths(userId: string, accountId: string) {
@@ -284,7 +267,7 @@ test('a cold start of goals, assets and closed months never shows a hidden amoun
   const { goal, asset } = await makeSavings(person, account.id);
   await walk(page, person, [
     { path: '/goals', holds: page.getByTestId(`goal-card-${goal}`) },
-    { path: `/goals/${goal}`, holds: page.getByTestId(`goal-card-${goal}`) },
+    { path: `/goals/${goal}`, holds: page.getByTestId('goal-summary') },
     { path: `/goals/${goal}/edit`, holds: page.getByTestId('goal-form') },
     { path: '/goals?tab=assets', holds: page.getByTestId(`asset-row-${asset}`) },
     { path: `/assets/${asset}`, holds: page.getByTestId(`asset-row-${asset}`) },

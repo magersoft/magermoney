@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n';
 import { MarkDisc, ProgressRule, type AmountLocale } from '@magermoney/ui';
 import type { AccountDto } from '@magermoney/contracts';
 import type { Goal, GoalProgress } from '@magermoney/domain';
+import AmountText from '@/shared/money/AmountText.vue';
 import { formatOwnMoney } from '@/shared/money/format';
 import GoalVerdict from './GoalVerdict.vue';
 import { useGoalStory } from './use-goal-story';
@@ -54,14 +55,26 @@ const percent = computed(() =>
     </p>
 
     <div v-if="progress && !uncounted" class="flex flex-col gap-2">
-      <p class="text-base tabular-nums" :data-testid="`goal-of-${goal.id}`">
-        {{
-          t('goals.fundedOf', {
-            funded: formatOwnMoney(progress.funded, amountLocale),
-            target: formatOwnMoney(goal.target, amountLocale),
-          })
-        }}
-      </p>
+      <i18n-t
+        keypath="goals.fundedOf"
+        tag="p"
+        scope="global"
+        class="text-base tabular-nums"
+        :data-testid="`goal-of-${goal.id}`"
+      >
+        <template #funded>
+          <AmountText
+            :text="formatOwnMoney(progress.funded, amountLocale)"
+            :code="goal.target.currency.code"
+          />
+        </template>
+        <template #target>
+          <AmountText
+            :text="formatOwnMoney(goal.target, amountLocale)"
+            :code="goal.target.currency.code"
+          />
+        </template>
+      </i18n-t>
       <ProgressRule
         v-if="percent !== null"
         :value="percent"
@@ -69,7 +82,7 @@ const percent = computed(() =>
         :label="t('goals.progressLabel', { name: goal.name, percent })"
       />
       <p v-if="left" class="text-sm tabular-nums" :data-testid="`goal-left-${goal.id}`">
-        {{ left }}
+        {{ t('goals.outlook.left', { left }) }}
       </p>
     </div>
 

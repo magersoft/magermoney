@@ -64,6 +64,7 @@ export default defineConfig({
               '**/device-lock.spec.ts',
               '**/device-lock-return.spec.ts',
               '**/accounts-panes.spec.ts',
+              '**/goals.spec.ts',
               '**/results.spec.ts',
               '**/top-bar.spec.ts',
               '**/currencies.spec.ts',

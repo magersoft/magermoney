@@ -90,6 +90,13 @@ _Avoid_: Expenses total, costs
 Something being saved for: a target amount, a target date, a share of monthly savings, and the Accounts that fund it. An Account funds at most one Goal; the funded amount is the sum of those Accounts' balances in the Goal's currency.
 _Avoid_: Category, savings category, bucket
 
+**Goal pace**:
+How much a Goal's money grew a month, on average, between the ends of its last months (six closings at most, two at least), at today's rates. Only ended months in which the balance of every linked Account is known count: the first balance somebody writes down is not money put aside.
+_Avoid_: speed, contribution
+
+**Goal outlook**:
+What the pace says of a Goal: when it gets there (a month, never a day), whether that is by the target date, and how much a month it would take. One exact division read three ways, so the three never disagree. Without a pace, a Rate or a balance there is no outlook, only the reason.
+
 **Asset**:
 Something owned that has an estimated value but is not Money on an Account, e.g. a car. Has a history of valuations and may or may not count towards total capital. Never a Goal, and never part of a Snapshot.
 _Avoid_: Purchase, property
