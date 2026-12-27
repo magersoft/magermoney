@@ -4,25 +4,33 @@
  * session and leaves immediately; the only thing worth rendering is the failure,
  * because an expired link is the one outcome the person has to act on.
  */
-import { onMounted, ref } from 'vue';
+import { inject, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Button } from '@magermoney/ui';
 import { safeRedirect } from '../domain/redirect';
 import { exchangeCallback } from '../application/exchange-callback';
+import { PIN_RESET_KEY } from '../application/pin-reset';
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
 const failed = ref(false);
+const pinReset = inject(PIN_RESET_KEY, null);
 
 onMounted(async () => {
-  const result = await exchangeCallback(new URL(location.href));
+  const url = new URL(location.href);
+  const resetId = url.searchParams.get('reset');
+  const result = await exchangeCallback(url);
   if (result.isErr()) {
+    if (resetId) void pinReset?.cancel(resetId);
     failed.value = true;
     return;
   }
+  // Not awaited: the lock stays shut until the device has answered, and the
+  // gate shows how that went (`state`), so a stalled disk cannot hold this page.
+  void pinReset?.settle(resetId, result.value);
   await router.replace(safeRedirect(route.query.redirect) ?? '/');
 });
 </script>

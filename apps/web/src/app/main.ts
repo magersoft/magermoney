@@ -14,15 +14,23 @@ import {
   clientPersister,
   persister,
   queryClient,
+  saveNow,
   sendInTurns,
   thisTab,
 } from '@/app/query';
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
-import { useSession, useSessionStore } from '@/modules/auth';
+import {
+  createPinReset,
+  deviceOwner,
+  PIN_RESET_KEY,
+  useSession,
+  useSessionStore,
+} from '@/modules/auth';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
+import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/fonts';
 import { dropLegacyApiCache } from '@/shared/cache/client-caches';
@@ -57,6 +65,8 @@ const session = useSession(() =>
 );
 const privacy = bindPrivacy(session);
 app.provide(PRIVACY_KEY, privacy);
+const pinReset = createPinReset(privacy);
+app.provide(PIN_RESET_KEY, pinReset);
 app.onUnmount(privacy.dispose);
 
 /** Who every request goes as; a write parked offline records it and refuses to travel under anyone else's token. */
@@ -69,6 +79,13 @@ const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken
 
 app.provide(API_KEY, api);
 app.provide(OWNER_KEY, ownerId);
+app.provide(DEVICE_SAVE_KEY, { succeeded: persister.shared.lastSaveSucceeded, save: saveNow });
+// A refused save means this tab missed a change of session. Reading the token
+// is how a tab catches up (ADR 0014), and the open screen goes with it (ADR 0017).
+persister.shared.followDevice({
+  read: deviceOwner,
+  changed: () => void session.getAccessToken().catch(() => undefined),
+});
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
 // The tabs on the device take turns at the queue; the first turn waits for the claim.
@@ -94,7 +111,7 @@ const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored
 // owner must not redirect the original URL to sign-in, even on a late reply.
 void session.whenReady();
 const routing = cacheRestored.then(() =>
-  startRouting(app, router, session, privacy.locked).catch((error: unknown) => {
+  startRouting(app, router, session, privacy.locked, pinReset.takeId).catch((error: unknown) => {
     console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
   }),
 );

@@ -48,6 +48,9 @@ export function deviceSession() {
   }
 }
 
+/** Whose session it is. `undefined` when there is none, or when it cannot be read. */
+export const deviceOwner = (): string | undefined => deviceSession()?.user.id;
+
 /** Don't refresh corrupt records or start the SDK retry loop while offline.
  * Keep the record in place for the next online getSession and for local reads. */
 export function authStorage() {

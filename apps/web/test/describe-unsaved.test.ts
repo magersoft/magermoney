@@ -83,9 +83,17 @@ describe('an unsaved write, as the list tells it', () => {
     expect(describeUnsaved(notLatest, lookups).reasonKey).toBe('errors.entryNotLatest');
   });
 
-  it('offers no form for a write whose answer was lost: sending it again under its own key cannot make two', () => {
-    const lost = { ...recordBalance(ALFA), status: null, code: 'network' };
-    expect(describeUnsaved(lost, lookups)).toMatchObject({ canRetry: true, fix: null });
+  it.each(['network', 'owner_changed'])(
+    'offers no form for a write that may have been saved (%s): sending it again under its own key cannot make two',
+    (code) => {
+      const lost = { ...recordBalance(ALFA), status: null, code };
+      expect(describeUnsaved(lost, lookups)).toMatchObject({ canRetry: true, fix: null });
+    },
+  );
+
+  it('says why a write waits for the person after someone else had the device', () => {
+    const write = { ...recordBalance(ALFA), status: null, code: 'owner_changed' };
+    expect(describeUnsaved(write, lookups).reasonKey).toBe('unsaved.reason.ownerChanged');
   });
 
   it('offers both sending again and the form for a write that waited too long: the person checks the journal first', () => {

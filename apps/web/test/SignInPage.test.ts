@@ -1,22 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
+import { DEVICE_SAVE_KEY } from '../src/shared/api/device-save.js';
 import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 
 const lapsed = vi.hoisted(() => ({ value: false }));
+const signInWithGoogle = vi.hoisted(() => vi.fn());
 vi.mock('@/modules/auth/application/use-session', () => ({
   useSession: () => ({
     user: ref(null),
     ready: ref(true),
     lapsed: ref(lapsed.value),
-    signInWithGoogle: vi.fn(),
+    signInWithGoogle,
     signInWithMagicLink: vi.fn(),
     signOut: vi.fn(),
     getAccessToken: vi.fn(),
@@ -50,7 +52,7 @@ afterEach(() => {
 async function mountSignInPage(
   locale: 'en' | 'ru' = 'en',
   qc = signedOutClient(),
-  { attached = false } = {},
+  { attached = false, device = undefined as unknown } = {},
 ) {
   const i18n = createI18n({
     legacy: false,
@@ -70,7 +72,10 @@ async function mountSignInPage(
   const host = attached ? document.body.appendChild(document.createElement('div')) : undefined;
   const wrapper = mount(SignInPage, {
     attachTo: host,
-    global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: qc }]] },
+    global: {
+      plugins: [i18n, router, [VueQueryPlugin, { queryClient: qc }]],
+      provide: device ? { [DEVICE_SAVE_KEY as symbol]: device } : {},
+    },
   });
   mounted.push({ unmount: () => (wrapper.unmount(), host?.remove()) });
   return wrapper;
@@ -156,4 +161,94 @@ describe('sign-in after the session lapsed', () => {
     qc.clear();
     await vi.waitFor(() => expect(note(wrapper).exists()).toBe(false));
   });
+});
+
+describe('sign-in while the device refuses what the tab holds', () => {
+  /** A device that turns out to be someone else's once the tab tries to save. */
+  function refusing() {
+    const taken = ref(true);
+    const save = vi.fn(async () => void (taken.value = false));
+    return { succeeded: () => taken.value, save, taken };
+  }
+  const closing = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const holding = (n: number) => {
+    const qc = signedOutClient();
+    for (let i = 0; i < n; i++) hold(qc);
+    return qc;
+  };
+
+  it.each([
+    ['ru', 1, '1 запись только в этой вкладке. Не закрывайте её и войдите в тот же аккаунт.'],
+    ['ru', 3, '3 записи только в этой вкладке. Не закрывайте её и войдите в тот же аккаунт.'],
+    ['ru', 5, '5 записей только в этой вкладке. Не закрывайте её и войдите в тот же аккаунт.'],
+    ['en', 1, '1 entry is only in this tab. Keep the tab open and sign in to the same account.'],
+    ['en', 2, '2 entries are only in this tab. Keep the tab open and sign in to the same account.'],
+  ] as const)('says in %s that %i would go with the tab', async (locale, n, said) => {
+    const wrapper = await mountSignInPage(locale, holding(n), { device: refusing() });
+    await flushPromises();
+
+    expect(note(wrapper).text()).toBe(said);
+  });
+
+  it('has the browser ask before the tab closes, until the writes are safe or the page is left', async () => {
+    const device = refusing();
+    const wrapper = await mountSignInPage('ru', holding(1), { device });
+    await flushPromises();
+    expect(closing()).toBe(true);
+
+    device.taken.value = true;
+    await flushPromises();
+    expect(closing()).toBe(false);
+    expect(note(wrapper).text()).toContain('ждёт на этом устройстве');
+
+    device.taken.value = false;
+    await flushPromises();
+    expect(closing()).toBe(true);
+    wrapper.unmount();
+    expect(closing()).toBe(false);
+  });
+
+  it('asks the device again when the person comes back to the tab', async () => {
+    const device = refusing();
+    device.save.mockImplementationOnce(async () => undefined);
+    const wrapper = await mountSignInPage('ru', holding(1), { device });
+    await flushPromises();
+    expect(note(wrapper).text()).toContain('ждёт на этом устройстве');
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+
+    expect(note(wrapper).text()).toContain('только в этой вкладке');
+  });
+
+  it('neither saves nor asks when nothing waits', async () => {
+    const device = refusing();
+    device.taken.value = false;
+    const wrapper = await mountSignInPage('ru', signedOutClient(), { device });
+    await flushPromises();
+
+    expect(note(wrapper).exists()).toBe(false);
+    expect(device.save).not.toHaveBeenCalled();
+    expect(closing()).toBe(false);
+  });
+
+  it.each([true, false])(
+    'keeps the tab for a sign-in with Google when only it has them: %s',
+    async (only) => {
+      const device = only ? refusing() : { succeeded: () => true, save: async () => undefined };
+      const wrapper = await mountSignInPage('en', holding(1), { device });
+      await flushPromises();
+
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text().includes('Google'))!
+        .trigger('click');
+
+      expect(signInWithGoogle).toHaveBeenLastCalledWith(undefined, only, undefined);
+    },
+  );
 });
