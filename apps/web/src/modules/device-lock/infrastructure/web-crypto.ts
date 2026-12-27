@@ -1,4 +1,4 @@
-import { iterations, type PinVerifier } from '../domain/types';
+import { pinIterations as iterations, type PinVerifier } from '@/shared/privacy';
 
 export async function derive(pin: string, salt: PinVerifier['salt']) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, [

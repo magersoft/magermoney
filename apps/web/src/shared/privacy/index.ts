@@ -1,6 +1,7 @@
 import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
 import { InvalidPrivacyRecord, recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
+export { pinIterations, type PinVerifier } from './binding';
 export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
 
 export interface PrivacySession {
@@ -144,6 +145,7 @@ export function createPrivacy(
       const next = recordOf(
         expected.owner,
         await Promise.race([storage.get(expected.owner), stalled]),
+        row.value,
       );
       if (current !== check) return;
       if (row.value && next.revision !== row.value.revision) revoke();
@@ -195,7 +197,19 @@ export function createPrivacy(
       await restore('verification');
       return current();
     }
-    return { owner, revision, current, recheck };
+    // A direct settings check can discover damage while this tab is open.
+    // A late read from a previous session must not close the new one.
+    function record(raw: unknown) {
+      if (!current()) return;
+      try {
+        const saved = recordOf(owner, raw, row.value);
+        return saved.revision === revision ? saved : undefined;
+      } catch (error) {
+        unavailable();
+        throw error;
+      }
+    }
+    return { owner, revision, current, recheck, record };
   }
 
   async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
@@ -227,15 +241,18 @@ export function createPrivacy(
     try {
       let revision = 0;
       await storage.update(expected.owner, (raw) => {
-        const prior = recordOf(expected.owner, raw);
+        const prior = recordOf(expected.owner, raw, row.value);
         revision = prior.revision + 1;
         return { ...prior, revision };
       });
       await bindingChanged(expected.owner, revision);
       return true;
-    } catch {
+    } catch (error) {
       send({ owner: expected.owner, kind: 'lock' });
-      if (expected === session) failed.value = true;
+      if (expected === session) {
+        if (error instanceof InvalidPrivacyRecord) unavailable();
+        else failed.value = true;
+      }
       return false;
     }
   }
@@ -251,7 +268,7 @@ export function createPrivacy(
     try {
       let saved!: PrivacyRecord;
       await storage.update(expected.owner, (raw) => {
-        const prior = recordOf(expected.owner, raw);
+        const prior = recordOf(expected.owner, raw, row.value);
         saved = { ...prior, hidden: value, hideGeneration: prior.hideGeneration + (value ? 1 : 0) };
         return saved;
       });

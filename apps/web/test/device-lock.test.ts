@@ -45,7 +45,7 @@ it('enrols only matching six-digit strings and persists just a salted Web Crypto
   expect(await pin.enroll(code, code)).toEqual(ok(undefined));
   expect(privacy.locked.value).toBe(true);
   const binding = record().binding!;
-  const salt = (binding.pin as { salt: Uint8Array }).salt;
+  const { salt } = binding.pin;
   expect(salt).toBeInstanceOf(Uint8Array);
   expect(salt.byteLength).toBe(16);
   expect(binding).toEqual({
@@ -144,20 +144,24 @@ it('rejects a correct result in flight when a peer starts the pause', async () =
 it('rejects unreadable bindings, unsupported costs and a missing provider without granting access', async () => {
   const { pin, record, privacy } = await enrolled();
   const binding = record().binding!;
-  const valid = binding.pin as Record<string, unknown>;
+  const valid = binding.pin;
   for (const patch of [
     { version: 2 },
     { iterations: 1 },
     { salt: new Uint8Array(1) },
     { digest: [] },
   ]) {
-    binding.pin = { ...valid, ...patch };
+    Object.assign(binding, { pin: { ...valid, ...patch } });
     expect(await pin.unlock(code)).toEqual(err('unavailable'));
+    expect(privacy.failed.value).toBe(true);
+    binding.pin = valid;
+    await privacy.resume();
+    expect(privacy.failed.value).toBe(false);
   }
-  binding.pin = valid;
   binding.failures = -1;
   expect(await pin.unlock(code)).toEqual(err('unavailable'));
   binding.failures = 0;
+  await privacy.resume();
   vi.stubGlobal('crypto', undefined);
   expect(await pin.unlock(code)).toEqual(err('unavailable'));
   expect(privacy.covered.value).toBe(true);
@@ -181,9 +185,7 @@ it('requires a fresh check for each change, preserves other fields and revokes b
 
   expect(await pin.change(code, other, other)).toEqual(ok(undefined));
   expect(record().binding?.passkey).toEqual(old.passkey);
-  expect((record().binding?.pin as { salt: Uint8Array }).salt).not.toEqual(
-    (old.pin as { salt: Uint8Array }).salt,
-  );
+  expect(record().binding!.pin.salt).not.toEqual(old.pin.salt);
   expect(record().revision).toBe(2);
   expect(privacy.locked.value).toBe(true);
   expect(send).toHaveBeenLastCalledWith({ owner: session.owner, kind: 'lock', revision: 2 });
@@ -250,7 +252,7 @@ it('stays closed if the stored verifier changes during a check even without a ne
   const { pin, record, privacy, calls } = await enrolled();
   const derive = calls.getMockImplementation()!;
   calls.mockImplementationOnce(async (...args) => {
-    const verifier = record().binding!.pin as { digest: Uint8Array };
+    const verifier = record().binding!.pin;
     verifier.digest[0] = verifier.digest[0]! ^ 1;
     return derive(...args);
   });
@@ -269,4 +271,95 @@ it('bounds a backwards shift of the browser time origin once, across reloads', a
   expect(await (await tab()).pin.remaining()).toEqual(ok(1));
   time++;
   expect(await pin.unlock(code)).toEqual(ok(undefined));
+});
+
+it('rejects damage between the counter commit and the final unlock read', async () => {
+  const { pin, privacy, storage, record } = await enrolled();
+  const update = storage.update;
+  vi.spyOn(storage, 'update').mockImplementationOnce(async (...args) => {
+    await update(...args);
+    Object.assign(record().binding!, { pin: null });
+  });
+  expect(await pin.unlock(code)).toEqual(err('unavailable'));
+  expect(privacy.covered.value).toBe(true);
+  expect(privacy.failed.value).toBe(true);
+});
+
+it('revokes a warm grant on corrupt resume and requires a fresh check after retry', async () => {
+  const { pin, privacy, tab, record } = await enrolled();
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  expect(privacy.covered.value).toBe(false);
+  privacy.background();
+  const binding = record().binding!;
+  const valid = binding.pin;
+  Object.assign(binding, { pin: null });
+  await privacy.resume();
+  expect(privacy.covered.value).toBe(true);
+  expect(privacy.failed.value).toBe(true);
+  const cold = await tab();
+  expect(cold.privacy.failed.value).toBe(true);
+  expect(cold.privacy.covered.value).toBe(true);
+  binding.pin = valid;
+  await privacy.resume();
+  expect(privacy.failed.value).toBe(false);
+  expect(privacy.covered.value).toBe(true);
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  expect(privacy.covered.value).toBe(false);
+});
+
+it.each(['change', 'disable', 'remaining', 'unlock'] as const)(
+  'closes open settings when %s detects a damaged binding',
+  async (action) => {
+    const { pin, privacy, record, storage } = await enrolled();
+    expect(await pin.unlock(code)).toEqual(ok(undefined));
+    expect(privacy.covered.value).toBe(false);
+    const write = vi.spyOn(storage, 'update');
+    Object.assign(record().binding!, { pin: null });
+    const result = await (action === 'change'
+      ? pin.change(code, other, other)
+      : action === 'remaining'
+        ? pin.remaining()
+        : pin[action](code));
+    expect(result).toEqual(err('unavailable'));
+    expect(privacy.covered.value).toBe(true);
+    expect(privacy.failed.value).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+  },
+);
+
+it('rejects a changed verifier under the same revision even when its shape is valid', async () => {
+  const { pin, privacy, record } = await enrolled();
+  expect(await pin.unlock(code)).toEqual(ok(undefined));
+  privacy.background();
+  const { salt } = record().binding!.pin;
+  salt[0] = salt[0]! ^ 1;
+  await privacy.resume();
+  expect(privacy.covered.value).toBe(true);
+  expect(privacy.failed.value).toBe(true);
+});
+
+it('does not disclose a result if the attempt counter cannot be committed', async () => {
+  const { pin, privacy, storage, record } = await enrolled();
+  for (let i = 0; i < 4; i++) await pin.unlock(other);
+  for (const input of [code, other]) {
+    vi.spyOn(storage, 'update').mockRejectedValueOnce(new Error(input));
+    expect(await pin.unlock(input)).toEqual(err('unavailable'));
+    expect(record().binding!.failures).toBe(4);
+    expect(privacy.covered.value).toBe(true);
+  }
+  expect(await pin.unlock(other)).toEqual(err({ retryAfterMs: 30_000 }));
+});
+
+it('reports a failed post-commit read without rolling back a saved change', async () => {
+  const { pin, privacy, storage } = await enrolled();
+  const update = storage.update;
+  vi.spyOn(storage, 'update').mockImplementationOnce(async (...args) => {
+    await update(...args);
+    vi.spyOn(storage, 'get').mockRejectedValueOnce(new Error('read'));
+  });
+  expect(await pin.change(code, other, other)).toEqual(ok(undefined));
+  expect(privacy.covered.value).toBe(true);
+  expect(privacy.failed.value).toBe(true);
+  await privacy.resume();
+  expect(await pin.unlock(other)).toEqual(ok(undefined));
 });

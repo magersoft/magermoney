@@ -1,4 +1,5 @@
 import { get, promisifyRequest, update, type UseStore } from 'idb-keyval';
+import { sameVerifier, validBinding, type Binding } from './binding';
 
 /** Each update runs synchronously inside one IndexedDB read/write transaction. */
 export interface PrivacyStorage {
@@ -31,8 +32,7 @@ export interface PrivacyRecord {
   hidden: boolean;
   hideGeneration: number;
   revision: number;
-  /** Opaque to the screen. Only the credential module can interpret a binding. */
-  binding: Record<string, unknown> | null;
+  binding: Binding | null;
 }
 
 function counter(value: unknown): value is number {
@@ -42,7 +42,7 @@ function counter(value: unknown): value is number {
 export class InvalidPrivacyRecord extends Error {}
 
 /** Only an absent row means a first visit. Never silently overwrite a broken lock. */
-export function recordOf(owner: string, raw: unknown): PrivacyRecord {
+export function recordOf(owner: string, raw: unknown, previous?: PrivacyRecord): PrivacyRecord {
   if (raw === undefined)
     return { version: 1, owner, hidden: false, hideGeneration: 0, revision: 0, binding: null };
   const row = raw as Partial<PrivacyRecord> | null;
@@ -53,8 +53,10 @@ export function recordOf(owner: string, raw: unknown): PrivacyRecord {
     !counter(row.hideGeneration) ||
     (row.hidden && row.hideGeneration === 0) ||
     !counter(row.revision) ||
-    (row.binding !== null &&
-      (typeof row.binding !== 'object' || Array.isArray(row.binding) || !row.revision))
+    (row.binding !== null && (!row.binding || !row.revision || !validBinding(row.binding))) ||
+    (previous?.owner === owner &&
+      previous.revision === row.revision &&
+      !sameVerifier(previous.binding, row.binding))
   )
     throw new InvalidPrivacyRecord('Unreadable privacy settings');
   return row as PrivacyRecord;

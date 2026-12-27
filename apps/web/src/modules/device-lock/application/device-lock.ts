@@ -1,6 +1,5 @@
 import { err, ok, type Result } from 'neverthrow';
-import { privacyStorage, recordOf, type Privacy } from '@/shared/privacy';
-import { bindingOf } from '../domain/types';
+import { privacyStorage, type Privacy } from '@/shared/privacy';
 import { derive, newPin } from '../infrastructure/web-crypto';
 
 export type PinResult<T = void> = Result<
@@ -35,10 +34,10 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
     const { owner, revision } = target;
     try {
       const verifier = await newPin(pin);
-      if (!(await target.recheck())) return err('stale');
+      if (!(await target.recheck())) return err(privacy.failed.value ? 'unavailable' : 'stale');
       await storage.update(owner, (raw) => {
-        const row = recordOf(owner, raw);
-        if (!target.current() || row.revision !== revision || row.binding) throw new Stale();
+        const row = target.record(raw);
+        if (!row || row.binding) throw new Stale();
         return {
           ...row,
           revision: revision + 1,
@@ -53,9 +52,9 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
   }
 
   function checked(target: Target, raw: unknown) {
-    const row = recordOf(target.owner, raw);
-    if (!target.current() || row.revision !== target.revision || !row.binding) throw new Stale();
-    return { ...row, binding: bindingOf(row.binding) };
+    const row = target.record(raw);
+    if (!row?.binding) throw new Stale();
+    return { ...row, binding: row.binding };
   }
 
   async function read(target: Target) {
@@ -95,18 +94,14 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       const matches = equalBytes(digest, before.pin.digest);
       const replacement =
         matches && action.kind === 'change' ? await newPin(action.next) : undefined;
-      if (matches && action.kind !== 'unlock' && !(await target.recheck())) return err('stale');
+      if (matches && action.kind !== 'unlock' && !(await target.recheck()))
+        return err(privacy.failed.value ? 'unavailable' : 'stale');
       let result: PinResult = err('stale');
       // Crypto runs outside IndexedDB. Decide against the latest counter and
       // deadline inside the same transaction that records the outcome.
       await storage.update(target.owner, (raw) => {
         const row = checked(target, raw);
         const { binding } = row;
-        if (
-          !equalBytes(binding.pin.salt, before.pin.salt) ||
-          !equalBytes(binding.pin.digest, before.pin.digest)
-        )
-          throw new Error('Inconsistent PIN binding');
         const time = now();
         if (binding.retryAt > time) {
           result = err({ retryAfterMs: binding.retryAt - time });
@@ -141,6 +136,7 @@ export function createDeviceLock(privacy: Privacy, storage = privacyStorage) {
       result = await verify(pin, { kind: 'unlock' });
       return result.isOk();
     });
+    if (!opened && privacy.failed.value) return err('unavailable');
     return opened || result.isErr() ? result : err('stale');
   }
 

@@ -1,3 +1,4 @@
+import { testBinding } from './fixtures/privacy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createPrivacy,
@@ -99,7 +100,7 @@ const enrolled = {
   version: 1,
   hidden: true,
   hideGeneration: 1,
-  binding: { method: 'test' },
+  binding: testBinding(),
   revision: 1,
 };
 const valid = async () => true;
@@ -358,6 +359,8 @@ describe('owner and device failures', () => {
     null,
     'bad',
     { ...enrolled, binding: undefined },
+    { ...enrolled, binding: {} },
+    { ...enrolled, binding: { ...testBinding(), pin: null } },
     { ...enrolled, owner: bob.owner },
     { ...enrolled, version: 2 },
     { ...enrolled, revision: -1 },
@@ -422,7 +425,7 @@ describe('owner and device failures', () => {
     expect(a.locked.value).toBe(true);
     expect(peer.locked.value).toBe(true);
     expect(await peer.unlock(valid)).toBe(true);
-    rows.set(alice.owner, { ...enrolled, revision: 2, binding: { method: 'new' } });
+    rows.set(alice.owner, { ...enrolled, revision: 2, binding: testBinding() });
     await a.bindingChanged(alice.owner, 2);
     expect(peer.locked.value).toBe(true);
     rows.set(alice.owner, { ...enrolled, revision: 3, binding: null });
@@ -445,13 +448,18 @@ it('a replacement session cannot bypass a hide missed by the old one', async () 
   expect(peer.masked.value).toBe(true);
 });
 
-it('a corrupt lock encountered while saving a mask closes the whole view', async () => {
-  const { a, rows } = await lockedDevice();
-  rows.set(alice.owner, { ...enrolled, binding: undefined });
-  expect(await a.saveMask(false)).toBe(false);
-  expect(a.locked.value).toBe(true);
-  expect(a.failed.value).toBe(true);
-});
+it.each(['saveMask', 'lockNow'] as const)(
+  'rejects a corrupt lock during %s and closes the whole view',
+  async (action) => {
+    const { a, rows } = await lockedDevice();
+    const corrupt = { ...enrolled, binding: { ...testBinding(), pin: null } };
+    rows.set(alice.owner, corrupt);
+    expect(await (action === 'saveMask' ? a.saveMask(false) : a.lockNow())).toBe(false);
+    expect(rows.get(alice.owner)).toBe(corrupt);
+    expect(a.locked.value).toBe(true);
+    expect(a.failed.value).toBe(true);
+  },
+);
 
 it('a failed provider read leaves a retry path and never opens a locked view', async () => {
   const { a } = await lockedDevice();
