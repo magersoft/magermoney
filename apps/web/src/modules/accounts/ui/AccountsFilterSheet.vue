@@ -56,6 +56,7 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
+const invalid = reactive({ min: false, max: false });
 const draft = reactive<{
   currencies: string[];
   countries: string[];
@@ -271,6 +272,7 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
                 :scale="props.displayScale"
                 :locale="amountLocale"
                 class="text-lg"
+                @invalid-change="invalid.min = $event"
               />
             </label>
             <label class="flex flex-col gap-1">
@@ -282,6 +284,7 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
                 :scale="props.displayScale"
                 :locale="amountLocale"
                 class="text-lg"
+                @invalid-change="invalid.max = $event"
               />
             </label>
           </div>
@@ -300,7 +303,13 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
         >
           {{ t('accounts.filter.reset') }}
         </Button>
-        <Button size="lg" class="min-h-12 flex-[2]" data-testid="filter-apply" @click="apply">
+        <Button
+          size="lg"
+          class="min-h-12 flex-[2]"
+          data-testid="filter-apply"
+          :disabled="invalid.min || invalid.max"
+          @click="apply"
+        >
           {{ t('accounts.filter.apply') }}
         </Button>
       </div>

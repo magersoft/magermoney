@@ -27,6 +27,7 @@ const { set, isPending } = useManualRate();
 const base = ref(props.base ?? 'EUR');
 const date = ref(todayIso());
 const value = ref('');
+const invalid = ref(false);
 watch(
   () => props.open,
   (o) => {
@@ -52,7 +53,7 @@ const apiValue = computed(
     ) ?? null,
 );
 async function submit() {
-  if (value.value === '') return;
+  if (invalid.value || value.value === '') return;
   try {
     await set({ base: base.value, date: date.value, value: value.value });
     emit('update:open', false);
@@ -94,6 +95,7 @@ async function submit() {
             :locale="uiLocale"
             class="mt-1"
             data-testid="manual-value"
+            @invalid-change="invalid = $event"
           />
           <span v-if="apiValue" class="mt-1 block text-xs text-muted-foreground">{{
             t('rates.hint', { code: base, value: apiValue })
@@ -103,7 +105,7 @@ async function submit() {
           type="submit"
           size="lg"
           class="w-full"
-          :disabled="isPending || value === ''"
+          :disabled="invalid || isPending || value === ''"
           data-testid="manual-save"
         >
           {{ t('rates.save') }}

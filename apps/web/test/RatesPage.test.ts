@@ -105,6 +105,23 @@ describe('RatesPage', () => {
     },
   );
 
+  it('blocks manual rates while the draft is ambiguous', async () => {
+    const w = mountRatesPage(async () => new Response(null, { status: 500 }));
+    try {
+      await flushPromises();
+      await w.get('[data-testid="rate-row-EUR"] button').trigger('click');
+      await flushPromises();
+      const body = new DOMWrapper(document.body);
+      const input = body.get('[data-testid="manual-value"]');
+      await input.setValue('1.5');
+      expect(body.get('[data-testid="manual-save"]').attributes('disabled')).toBeUndefined();
+      await input.setValue('1,000');
+      expect(body.get('[data-testid="manual-save"]').attributes('disabled')).toBeDefined();
+    } finally {
+      w.unmount();
+    }
+  });
+
   it('shows a manual badge and removes the override by base and date', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const fetch = async (path: string, init?: RequestInit) => {
