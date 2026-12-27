@@ -131,7 +131,7 @@ describe('auth-js refresh policy', () => {
       const url = 'http://localhost/auth/v1/token?grant_type=refresh_token';
       for (const body of [
         { code: 'new_code' },
-        { error: 'unknown' },
+        { error: 'unknown', error_description: 'Provider error' },
         { code: status, msg: 'Provider error' },
       ]) {
         network.mockResolvedValueOnce(Response.json(body, { status }));
@@ -141,6 +141,22 @@ describe('auth-js refresh policy', () => {
       await expect(authFetch(url)).rejects.toThrow(TypeError);
     },
   );
+
+  it.each([401, 403])('ignores a portal error without a description on %s', async (status) => {
+    network.mockResolvedValueOnce(Response.json({ error: 'login required' }, { status }));
+    await expect(
+      authFetch('http://localhost/auth/v1/token?grant_type=refresh_token'),
+    ).rejects.toThrow(TypeError);
+  });
+
+  it('does not treat a 422 with a GoTrue code as a refusal', async () => {
+    network.mockResolvedValueOnce(
+      Response.json({ error_code: 'validation_failed' }, { status: 422 }),
+    );
+    await expect(
+      authFetch('http://localhost/auth/v1/token?grant_type=refresh_token'),
+    ).rejects.toThrow(TypeError);
+  });
 
   it('does not pass on a refusal that belongs to a different device session', async () => {
     network.mockImplementation(async () => {

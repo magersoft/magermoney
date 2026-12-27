@@ -135,12 +135,10 @@ export const useSessionStore = defineStore('session', () => {
           (event) => {
             if (event.key !== null && event.key !== sessionKey) return;
             const saved = deviceSession();
-            if (
-              !saved ||
-              saved.user.id !== identity.value?.owner ||
-              saved.sessionId !== identity.value.sessionId
-            )
-              current(null);
+            // Withdraw the old PIN grant immediately, without ending the
+            // same person's session while the provider read is in flight.
+            if (!saved || saved.user.id !== identity.value?.owner) current(null);
+            else identify(saved.user.id, saved.sessionId);
             if (saved) void read();
           },
           options,

@@ -367,13 +367,16 @@ describe('a session that lapses and comes back as someone else', () => {
     device.listener?.('SIGNED_IN', device.session);
     await flushPromises();
 
-    // Still on A's screen, but no longer in A's app.
-    expect(router.currentRoute.value.name).toBe('accounts');
+    // B gets a fresh app on their home even before the slow sign-in finishes.
+    expect(router.currentRoute.value.name).toBe('home');
     expect(draft()).toBe('');
     expect($('[data-testid="sheet"]')).toBeNull();
     await vi.waitFor(() => expect(text('[data-slot="profile-avatar"]')).toBe('Б'));
     expectNothingOfA();
     arrive();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('home');
+    expectNothingOfA();
   });
 });
 

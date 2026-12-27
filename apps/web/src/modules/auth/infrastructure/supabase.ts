@@ -6,11 +6,12 @@ let client: SupabaseClient | undefined;
 const retrying = new EventTarget();
 // GoTrue sends a string code, an OAuth error, or a numeric status and msg.
 function providerError(body: Record<string, unknown> | null, status: number) {
+  const nonempty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
   return (
-    [body?.code, body?.error_code, body?.error].some(
-      (value) => typeof value === 'string' && value.trim().length > 0,
-    ) ||
-    (body?.code === status && typeof body.msg === 'string' && !!body.msg.trim())
+    nonempty(body?.code) ||
+    nonempty(body?.error_code) ||
+    (nonempty(body?.error) && nonempty(body?.error_description)) ||
+    (body?.code === status && nonempty(body.msg))
   );
 }
 
