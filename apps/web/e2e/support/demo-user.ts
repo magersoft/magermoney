@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -289,10 +290,12 @@ async function fill(admin: SupabaseClient, session: Session): Promise<void> {
 // A fixed OS temp root keeps state outside git even if TMPDIR points into a checkout.
 const runPrefix = '/tmp/magermoney-demo-';
 const runPattern = /^magermoney-demo-[a-zA-Z0-9]{6}$/;
+const trackedRunPrefix = '/tmp/magermoney-e2e-';
+const trackedRunPattern = /^magermoney-e2e-[a-zA-Z0-9]{6}$/;
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function runDirectory(run: string): string {
-  if (!runPattern.test(run)) throw new DemoError('Use the run name printed by create');
+  if (!runPattern.test(run)) throw new DemoError('Invalid local run directory');
   const dir = join('/tmp', run);
   const stat = lstatSync(dir, { throwIfNoEntry: false });
   if (!stat?.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
@@ -300,7 +303,15 @@ function runDirectory(run: string): string {
   return dir;
 }
 
-function savedUserId(dir: string): string {
+function writeUserRecord(dir: string, id: string, pid?: number) {
+  writeFileSync(
+    join(dir, 'user.json'),
+    JSON.stringify({ id, stack: localUrl('E2E_SUPABASE_URL').href, pid }),
+    { flag: 'wx', mode: 0o600 },
+  );
+}
+
+function readUserRecord(dir: string): { id: string; stack: string; pid?: number } {
   const file = openSync(
     join(dir, 'user.json'),
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -309,17 +320,81 @@ function savedUserId(dir: string): string {
     const stat = fstatSync(file);
     if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
       throw new DemoError('Demo user file is unsafe');
-    const { id, stack } = JSON.parse(readFileSync(file, 'utf8'));
-    if (
-      typeof id !== 'string' ||
-      !uuidPattern.test(id) ||
-      stack !== localUrl('E2E_SUPABASE_URL').href
-    )
-      throw new DemoError('Demo user file does not match the local stack');
-    return id;
+    const { id, stack, pid } = JSON.parse(readFileSync(file, 'utf8'));
+    if (typeof id !== 'string' || !uuidPattern.test(id) || typeof stack !== 'string')
+      throw new DemoError('Invalid local user record');
+    return { id, stack, pid };
   } finally {
     closeSync(file);
   }
+}
+
+function savedUserId(dir: string) {
+  const { id, stack } = readUserRecord(dir);
+  if (stack !== localUrl('E2E_SUPABASE_URL').href)
+    throw new DemoError('Demo user file does not match the local stack');
+  return id;
+}
+
+function processIsGone(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH';
+  }
+}
+
+export async function recoverTrackedLocalUsers(admin: SupabaseClient) {
+  const currentStack = localUrl('E2E_SUPABASE_URL').href;
+  for (const run of readdirSync('/tmp').filter((name) => trackedRunPattern.test(name))) {
+    // Another runner may remove its own directory as we read it.
+    const stat = lstatSync(join('/tmp', run), { throwIfNoEntry: false });
+    if (!stat?.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
+      continue;
+
+    const dir = join('/tmp', run);
+    let record: ReturnType<typeof readUserRecord>;
+    try {
+      record = readUserRecord(dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+    const { id, stack, pid } = record;
+    if (
+      stack !== currentStack ||
+      !pid ||
+      !Number.isSafeInteger(pid) ||
+      pid <= 0 ||
+      !processIsGone(pid)
+    )
+      continue;
+    await deleteLocalUser(admin, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export async function createTrackedLocalUser(admin: SupabaseClient, prefix: string) {
+  const dir = mkdtempSync(trackedRunPrefix);
+  let user: Awaited<ReturnType<typeof createLocalUser>> | undefined;
+  try {
+    // A kill between server-side creation and this record can still leave a user.
+    user = await createLocalUser(admin, prefix);
+    writeUserRecord(dir, user.id, process.pid);
+  } catch (error) {
+    if (user) await deleteLocalUser(admin, user.id);
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+
+  return {
+    user,
+    cleanup: async () => {
+      await deleteLocalUser(admin, savedUserId(dir));
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 function saveState(dir: string, session: Session): void {
@@ -355,14 +430,7 @@ async function createDemoUser(admin: SupabaseClient, empty: boolean): Promise<vo
   try {
     const user = await createLocalUser(admin, EMAIL_PREFIX);
     id = user.id;
-    writeFileSync(
-      join(dir, 'user.json'),
-      JSON.stringify({
-        id,
-        stack: localUrl('E2E_SUPABASE_URL').href,
-      }),
-      { flag: 'wx', mode: 0o600 },
-    );
+    writeUserRecord(dir, id);
     const session = await signIn(admin, id, user.email);
     if (!empty) await fill(admin, session);
     saveState(dir, session);

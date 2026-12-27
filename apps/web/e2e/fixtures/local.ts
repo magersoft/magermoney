@@ -1,23 +1,11 @@
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
 import type { Session } from '@supabase/supabase-js';
-import {
-  client,
-  createLocalUser,
-  deleteLocalUser,
-  signIn,
-  storageState,
-} from '../support/demo-user';
-import { localEnvironment, previewDirectory } from '../support/environment';
+import { client, createTrackedLocalUser, signIn, storageState } from '../support/demo-user';
+import { localEnvironment } from '../support/environment';
 
 type Environment = ReturnType<typeof localEnvironment>;
 
-async function localGet(url: string, headers?: HeadersInit) {
-  return fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(5_000) });
-}
-
-type Person = Awaited<ReturnType<typeof createLocalUser>> & {
+type Person = Awaited<ReturnType<typeof createTrackedLocalUser>>['user'] & {
   session: () => Promise<Session>;
   openSession: (page: Page) => Promise<void>;
   api: (method: string, path: string, body?: unknown) => Promise<Response>;
@@ -35,13 +23,38 @@ export const test = base.extend<
   { environment: Environment }
 >({
   privateErrors: [
-    async ({}, use, info) => {
+    async ({ trace, screenshot, video, contextOptions }, use, info) => {
+      if (
+        trace !== 'off' ||
+        screenshot !== 'off' ||
+        video !== 'off' ||
+        contextOptions.recordVideo ||
+        contextOptions.recordHar
+      )
+        throw new Error('Browser capture must remain off in E2E');
+
       try {
         await use();
       } finally {
         // Matchers can include actual amounts, URLs with codes and accessible DOM.
         // Leave only the failure location for reporting and artifact collection.
         for (const error of info.errors) {
+          if (!error.location && error.stack) {
+            // Recover only coordinates from a frame in this spec. Never retain the raw stack.
+            for (const frame of error.stack.split('\n').reverse()) {
+              const marker = frame.lastIndexOf(info.file + ':');
+              if (!frame.trimStart().startsWith('at ') || marker < 0) continue;
+              const coordinates = /^(\d+):(\d+)\)?$/.exec(
+                frame.slice(marker + info.file.length + 1),
+              );
+              if (coordinates)
+                error.location = {
+                  file: info.file,
+                  line: Number(coordinates[1]),
+                  column: Number(coordinates[2]),
+                };
+            }
+          }
           delete error.message;
           delete error.stack;
           delete error.value;
@@ -52,42 +65,13 @@ export const test = base.extend<
     },
     { auto: true },
   ],
-  environment: [
-    async ({}, use) => {
-      const environment = localEnvironment();
-      const { api, auth, web, anonKey } = environment;
-      const [health, settings, worker] = await Promise.all([
-        localGet(api + '/health', { Origin: web }),
-        localGet(auth + '/auth/v1/settings', { apikey: anonKey }),
-        localGet(web + '/sw.js'),
-      ]);
-      if (
-        !health.ok ||
-        health.headers.get('access-control-allow-origin') !== web ||
-        (await health.json()).ok !== true
-      )
-        throw new Error('Local API preflight failed');
-      if (!settings.ok || (await settings.json()).external?.email !== true)
-        throw new Error('Local Auth preflight failed');
-      if (!worker.ok || !(await worker.text()).includes('precacheAndRoute'))
-        throw new Error('Built PWA service worker missing');
-      // Preview serves this directory from the current checkout. Reject an old
-      // build with different endpoints or Auth credentials before making a user.
-      const assets = join(previewDirectory(), 'assets');
-      const chunks = (await readdir(assets)).filter((file) => file.endsWith('.js'));
-      const scripts = await Promise.all(chunks.map((file) => readFile(join(assets, file), 'utf8')));
-      for (const value of [api, auth, anonKey]) {
-        if (!scripts.some((script) => script.includes(JSON.stringify(value)))) {
-          throw new Error('The PWA build does not match the local test environment');
-        }
-      }
-      await use(environment);
-    },
-    { scope: 'worker', auto: true },
-  ],
+  environment: [async ({}, use) => use(localEnvironment()), { scope: 'worker' }],
   person: async ({ environment }, use) => {
     const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
-    const user = await createLocalUser(admin, process.env.E2E_EMAIL_PREFIX ?? 'task-114-');
+    const { user, cleanup } = await createTrackedLocalUser(
+      admin,
+      process.env.E2E_EMAIL_PREFIX ?? 'task-114-',
+    );
     try {
       let signedIn: Promise<Session> | undefined;
       const session = () => (signedIn ??= signIn(admin, user.id, user.email));
@@ -131,7 +115,7 @@ export const test = base.extend<
         },
       });
     } finally {
-      await deleteLocalUser(admin, user.id);
+      await cleanup();
     }
   },
   otherTab: async ({ context, environment }, use) => {

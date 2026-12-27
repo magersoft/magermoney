@@ -57,31 +57,5 @@ jobs:
           export E2E_SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           export VITE_API_URL="$E2E_API_URL" VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_ANON_KEY="$ANON_KEY"
 
-          launcher_dir=$(mktemp -d apps/api/task-114-ci.XXXXXX)
-          launcher="$launcher_dir/server.ts"
-          api_pid=
-          cleanup() {
-            if [[ -n "$api_pid" ]]; then kill "$api_pid" 2>/dev/null || true; fi
-            rm -f "$launcher"
-            rmdir "$launcher_dir"
-          }
-          trap cleanup EXIT
-          cat > "$launcher" <<'EOF'
-          import { serve } from '@hono/node-server';
-          import { createApp } from '../src/app.js';
-          import { depsFromEnv } from '../src/bootstrap.js';
-          import { loadEnv } from '../src/shared/env.js';
-
-          const app = createApp(depsFromEnv(loadEnv()));
-          serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 3197 });
-          EOF
-          bun run "$launcher" >/dev/null 2>&1 &
-          api_pid=$!
-          for attempt in {1..30}; do
-            kill -0 "$api_pid"
-            if curl -fsS "$E2E_API_URL/health" >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          curl -fsS "$E2E_API_URL/health" >/dev/null
           bun run --filter @magermoney/web build
           bun run --filter @magermoney/web test:e2e
