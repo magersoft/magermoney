@@ -295,3 +295,21 @@ describe('a cache restored after the app was left alone', () => {
     expect(qc.getQueryData(CACHE_OWNER_KEY)).toBe(OWNER);
   });
 });
+
+it('batches first answers promptly and still throttles refreshes', async () => {
+  const qc = await persistedClient();
+  await savedJustNow(qc, CACHE_OWNER_KEY, OWNER);
+  const count = savedAt.length;
+  for (let i = 0; i < 15; ++i) {
+    qc.setQueryData(['screen', i], ['first']);
+    await vi.advanceTimersByTimeAsync(2);
+  }
+  await vi.advanceTimersByTimeAsync(100);
+  expect(storedQuery(['screen', 14])).toEqual(['first']);
+  expect(savedAt.length - count).toBeLessThanOrEqual(2);
+  qc.setQueryData(['screen', 14], ['second']);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(storedQuery(['screen', 14])).toEqual(['first']);
+  await vi.advanceTimersByTimeAsync(SECOND);
+  expect(storedQuery(['screen', 14])).toEqual(['second']);
+});

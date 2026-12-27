@@ -533,3 +533,78 @@ describe('two tabs open on one device', () => {
     expect(storedWrites()).toEqual([balanceInA]);
   });
 });
+
+describe('private answers in the shared snapshot', () => {
+  const transfers = ['transfers', 'all'];
+  const goals = ['goals'];
+  const save = () => vi.advanceTimersByTimeAsync(SECOND);
+
+  it('keeps the other window’s transfers when Home opens Goals', async () => {
+    const home = await openTab();
+    const other = await openTab();
+    other.qc.setQueryData(transfers, ['one', 'two']);
+    await save();
+    expect(storedQuery(transfers)).toEqual(['one', 'two']);
+    other.close();
+    home.qc.setQueryData(goals, []);
+    await save();
+    home.close();
+    const offline = await openTab();
+    expect(offline.qc.getQueryData(goals)).toEqual([]);
+    expect(offline.qc.getQueryData(transfers)).toEqual(['one', 'two']);
+  });
+
+  it('keeps the newest answer and an invalidation despite a stale window saving last', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(transfers, ['old']);
+    await save();
+    const b = await openTab();
+    a.qc.setQueryData(transfers, ['new']);
+    await save();
+    b.qc.setQueryData(goals, []);
+    await save();
+    expect(storedQuery(transfers)).toEqual(['new']);
+    const c = await openTab();
+    await a.qc.invalidateQueries({ queryKey: transfers });
+    await save();
+    c.qc.setQueryData(goals, ['another']);
+    await save();
+    expect((await openTab()).qc.getQueryState(transfers)?.isInvalidated).toBe(true);
+    a.qc.setQueryData(transfers, ['refetched']);
+    await save();
+    expect((await openTab()).qc.getQueryState(transfers)?.isInvalidated).toBe(false);
+  });
+
+  it('does not republish a removed answer from either window', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(transfers, ['old']);
+    await save();
+    const b = await openTab();
+    a.qc.removeQueries({ queryKey: transfers });
+    await save();
+    expect(storedQuery(transfers)).toBeUndefined();
+    b.qc.setQueryData(goals, []);
+    await save();
+    expect(storedQuery(transfers)).toBeUndefined();
+  });
+
+  it.each(['owner', 'release', 'age', 'sign-out'])(
+    'never carries an old answer past a change of %s',
+    async (change) => {
+      const a = await openTab();
+      const b = await openTab();
+      a.qc.setQueryData(transfers, ['old']);
+      await save();
+      const snapshot = stored()!;
+      if (change === 'release') snapshot.buster = 'previous';
+      if (change === 'age') snapshot.timestamp -= 8 * 86400000;
+      idb.data.set(STORAGE_KEY, JSON.stringify(snapshot));
+      if (change === 'owner') claimCache(b.qc, SOMEONE_ELSE);
+      if (change === 'sign-out') await createPersister().removeClient();
+      b.qc.setQueryData(goals, []);
+      await save();
+      expect(storedQuery(goals)).toEqual([]);
+      expect(storedQuery(transfers)).toBeUndefined();
+    },
+  );
+});

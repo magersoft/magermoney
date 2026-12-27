@@ -178,3 +178,26 @@ describe('private reads', () => {
     }
   });
 });
+
+it('rejects a reply other than the shell-only acknowledgement before sending a GET', async () => {
+  const controller = { postMessage: vi.fn((_message, [port]) => port.postMessage('wrong')) };
+  vi.stubGlobal('navigator', { serviceWorker: { controller } });
+  const client = createApiClient('http://api.test', async () => tokenOf(A));
+  await expect(client.fetch('/accounts')).rejects.toBeInstanceOf(TypeError);
+  expect(controller.postMessage).toHaveBeenCalledOnce();
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('checks the controller again if it changed while reading the token', async () => {
+  const controller = { postMessage: vi.fn((_message, [port]) => port.postMessage('shell-only')) };
+  const serviceWorker = { controller };
+  vi.stubGlobal('navigator', { serviceWorker });
+  const getToken = vi.fn(async () => {
+    serviceWorker.controller = { postMessage: vi.fn() };
+    return tokenOf(A);
+  });
+  const client = createApiClient('http://api.test', getToken);
+  await expect(client.fetch('/accounts')).rejects.toBeInstanceOf(TypeError);
+  expect(getToken).toHaveBeenCalledOnce();
+  expect(network).not.toHaveBeenCalled();
+});
