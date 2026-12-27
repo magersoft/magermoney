@@ -63,8 +63,11 @@ export interface AccountPeriod {
   outgoing: string;
   /** `incoming + outgoing`: what the ring is a picture of. */
   turnover: string;
-  /** `incoming − outgoing`: what the month did to the balance. */
+  /** `incoming − outgoing`: what the month did to the balance, `closing − opening`. */
   net: string;
+  /** The balances the month began and ended with; nothing before the account's first entry. */
+  opening: string;
+  closing: string;
   /** The turnover split by origin, largest slice first. */
   byOrigin: OriginSlice[];
   /** Movements in the month, zero-sized ones included. */
@@ -109,6 +112,9 @@ export function accountPeriod(entries: readonly BalanceEntryDto[], anchor: IsoDa
     });
   }
 
+  const standing = (until: (day: IsoDate) => boolean) =>
+    sorted.find((e) => until(localDay(e.recordedAt)))?.amount ?? '0';
+
   let incoming = new Decimal(0);
   let outgoing = new Decimal(0);
   const byOrigin = new Map<MovementOrigin, Decimal>();
@@ -128,6 +134,8 @@ export function accountPeriod(entries: readonly BalanceEntryDto[], anchor: IsoDa
     outgoing: outgoing.toString(),
     turnover: incoming.plus(outgoing).toString(),
     net: incoming.minus(outgoing).toString(),
+    opening: standing((day) => day < from),
+    closing: standing((day) => day <= to),
     byOrigin: [...byOrigin.entries()]
       .map(([origin, amount]) => ({ origin, amount: amount.toString(), value: amount.toNumber() }))
       .sort((a, b) => b.value - a.value || a.origin.localeCompare(b.origin)),
@@ -164,12 +172,12 @@ export function movementDays(period: AccountPeriod, origin: MovementOrigin | nul
 }
 
 /**
- * How far a month moved against the one before it, as a ratio for the badge.
- * A month before that held nothing is not a rise of infinity — it is nothing to
- * compare against, and the badge is left out rather than made up.
+ * The newest whole days that hold at least `count` operations, for a list that
+ * opens the rest on demand. Everything, when only one would be left behind.
  */
-export function periodShare(amount: string, previous: string): number | null {
-  const before = new Decimal(previous);
-  if (before.isZero()) return null;
-  return new Decimal(amount).minus(before).dividedBy(before).toDecimalPlaces(4).toNumber();
+export function firstDays(days: readonly MovementDay[], count: number): MovementDay[] {
+  const size = (list: readonly MovementDay[]) => list.reduce((n, d) => n + d.movements.length, 0);
+  let taken = 0;
+  while (taken < days.length && size(days.slice(0, taken)) < count) taken += 1;
+  return size(days.slice(taken)) > 1 ? days.slice(0, taken) : [...days];
 }

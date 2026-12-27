@@ -736,17 +736,10 @@
       "deleteBody": "История остатков удалится вместе с ним. Если по счёту были переводы, удалить нельзя, только архивировать.",
       "deleteConfirm": "Удалить",
       "cancel": "Отмена",
-      "details": "Детали",
-      "card": "{network} {tier} · {last4}",
-      "expires": "до {date}",
       "note": "Заметка",
-      "overview": "Обзор",
       "filters": "Активные фильтры",
       "incoming": "Пришло",
       "outgoing": "Ушло",
-      "vsLastMonth": "к прошлому месяцу",
-      "turnover": "Оборот",
-      "netChange": "Остаток изменился на {amount}",
       "operations": "Операции",
       "emptyMonth": "Ничего не двигалось",
       "emptyPeriod": "В этом месяце ничего не двигалось.",
@@ -757,13 +750,20 @@
       "journalFailed": "Не получилось загрузить операции",
       "journalFailedBody": "Без них не посчитать, сколько пришло и ушло за месяц.",
       "journalRetry": "Попробовать снова",
-      "recordedAt": "Дата"
+      "recordedAt": "Дата",
+      "change": "Как изменился остаток",
+      "balances": "Было {from}, стало {to}",
+      "before": "{amount} в {month}",
+      "more": "Показать все {n}",
+      "dayTotal": "За день"
     },
     "origin": {
       "manual": "Вручную",
       "transfer": "Перевод",
       "inflow": "Поступление",
-      "remove": "Снять фильтр: {origin}"
+      "remove": "Снять фильтр: {origin}",
+      "to": "На счёт {name}",
+      "from": "Со счёта {name}"
     },
     "period": {
       "title": "Какой месяц",
@@ -828,7 +828,8 @@
       "label": "Месяц",
       "held": "{month}, остаток {amount}",
       "none": "{month}, остатка ещё не было",
-      "notYet": "остатка ещё не было"
+      "notYet": "остатка ещё не было",
+      "change": "{amount} за месяц"
     }
   },
   "settings": {

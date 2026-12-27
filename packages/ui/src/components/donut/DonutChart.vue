@@ -40,6 +40,8 @@ const props = withDefaults(
     label: string;
     /** The period total, set in the gap of the ring. */
     amount: string;
+    /** The figure in the gap is itself a change, so it carries a sign and the colour of one. */
+    variant?: 'balance' | 'change';
     code: string;
     scale?: number;
     locale?: AmountLocale;
@@ -69,6 +71,7 @@ const props = withDefaults(
   }>(),
   {
     mode: 'breakdown',
+    variant: 'balance',
     scale: 2,
     locale: 'en',
     segments: () => [],
@@ -241,6 +244,7 @@ const ARROW =
             :code="props.code"
             :scale="props.scale"
             :locale="props.locale"
+            :variant="props.variant"
             class="text-lg"
           />
           <span

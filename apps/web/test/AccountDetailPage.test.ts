@@ -91,9 +91,11 @@ describe('AccountDetailPage', () => {
     const first = wrapper.get(`[data-testid="account-day-${isoDay(day(20))}"]`);
     expect(first.findAll('[data-slot="transaction-row"]')).toHaveLength(2);
     /* −200 and +700 on the same day: the heading adds them up and keeps the sign. */
-    expect(first.get('[data-slot="row-group-subtotal"]').text()).toContain('+');
-    expect(first.get('[data-slot="row-group-subtotal"]').text()).toContain('500');
-    expect(wrapper.find(`[data-testid="account-day-${isoDay(day(5))}"]`).exists()).toBe(true);
+    expect(first.get('[data-testid="account-day-total"]').text()).toContain('+');
+    expect(first.get('[data-testid="account-day-total"]').text()).toContain('500');
+    /* One operation is its own total; the same figure twice is noise. */
+    const single = wrapper.get(`[data-testid="account-day-${isoDay(day(5))}"]`);
+    expect(single.find('[data-testid="account-day-total"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -112,6 +114,88 @@ describe('AccountDetailPage', () => {
     wrapper.unmount();
   });
 
+  /* Turnover is a sum nobody has ever seen in a bank: 1 000 on a month that gained 600. */
+  it('sets what the month did to the balance in the ring, and the two balances under it', async () => {
+    const { wrapper } = await mountWith(journal);
+    await flushPromises();
+
+    const centre = wrapper.get('[data-slot="donut-centre"]').text();
+    expect(centre).toContain('+');
+    expect(centre).toContain('600');
+    expect(wrapper.get('[data-slot="donut-caption"]').text().replace(/\s/g, '')).toBe(
+      'Было$900,00,стало$1500,00',
+    );
+    wrapper.unmount();
+  });
+
+  it('draws no ring of one slice: it would be a picture of nothing', async () => {
+    const { wrapper } = await mountWith([
+      entry(LATEST, '1500', day(5)),
+      entry(OLDER, '900', day(18, 1)),
+    ]);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="account-donut"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="account-incoming"]').text()).toContain('600');
+    wrapper.unmount();
+  });
+
+  it('names the account on the other side of a transfer', async () => {
+    const SAVINGS = '66666666-6666-4666-8666-666666666666';
+    const transfer = (id: string, from: string, to: string) => ({
+      id,
+      fromAccountId: from,
+      toAccountId: to,
+      amountSent: '200',
+      amountReceived: '200',
+      occurredAt: day(20),
+      note: null,
+      realisedRate: null,
+      fee: '0',
+    });
+    const OUT = '44444444-4444-4444-8444-444444444444';
+    const IN = '77777777-7777-4777-8777-777777777777';
+    const { wrapper } = await mountAt(
+      AccountDetailPage,
+      `/accounts/${ACCOUNT_ID}`,
+      apiOf((path) => {
+        if (path === '/accounts')
+          return json([acc(ACCOUNT_ID, 'USD'), acc(SAVINGS, 'USD', { name: 'Накопительный' })]);
+        if (path.startsWith('/transfers'))
+          return json([transfer(OUT, ACCOUNT_ID, SAVINGS), transfer(IN, SAVINGS, ACCOUNT_ID)]);
+        if (path.startsWith(`/accounts/${ACCOUNT_ID}/balances`))
+          return json([
+            entry(LATEST, '1500', day(20), { origin: 'transfer', transferId: OUT }),
+            entry(INFLOW_ID, '1700', day(19), { origin: 'transfer', transferId: IN }),
+            entry(OLDER, '1500', day(5)),
+          ]);
+        return undefined;
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.get(`[data-testid="balance-entry-${LATEST}"]`).text()).toContain(
+      'На счёт Накопительный',
+    );
+    expect(wrapper.get(`[data-testid="balance-entry-${INFLOW_ID}"]`).text()).toContain(
+      'Со счёта Накопительный',
+    );
+    wrapper.unmount();
+  });
+
+  it('shows the last few operations and opens the rest in place', async () => {
+    const { wrapper } = await mountWith(
+      Array.from({ length: 9 }, (_, i) =>
+        entry(`${i}`.repeat(8) + LATEST.slice(8), String(1000 + (9 - i) * 10), day(20 - i)),
+      ),
+    );
+    await flushPromises();
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(5);
+
+    await wrapper.get('[data-testid="account-operations-more"]').trigger('click');
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(9);
+    expect(wrapper.find('[data-testid="account-operations-more"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('narrows the list to the slice that was picked, and says so with a chip that drops it', async () => {
     const { wrapper } = await mountWith(journal);
     await flushPromises();
@@ -126,11 +210,21 @@ describe('AccountDetailPage', () => {
     wrapper.unmount();
   });
 
-  it('pages the month with the ring and names the one it landed on as a filter', async () => {
+  it('names a month that is not the running one as a filter that drops back to it', async () => {
     const { wrapper } = await mountWith(journal);
     await flushPromises();
 
-    await wrapper.get('[data-slot="donut-prev"]').trigger('click');
+    await wrapper.get('[data-testid="account-period-open"]').trigger('click');
+    await flushPromises();
+    const back = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const click = (id: string) =>
+      (document.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+    if (back.getFullYear() !== now.getFullYear()) click('period-prev-year');
+    await flushPromises();
+    click(`period-month-${back.getMonth() + 1}`);
+    await flushPromises();
+    click('period-apply');
+    await flushPromises();
     /* Last month holds the account's first entry: 900 arriving. */
     expect(wrapper.get('[data-testid="account-incoming"]').text()).toContain('900');
     expect(wrapper.find('[data-testid="account-filters"]').exists()).toBe(true);
@@ -429,6 +523,10 @@ describe('AccountDetailPage', () => {
       expect(slider(wrapper).element.value).toBe('11');
       expect(slider(wrapper).attributes('aria-label')).toBe('Месяц');
       expect(slider(wrapper).attributes('aria-valuetext')).toContain('900');
+      /* The headline says 900 already; the line under the year says what changed. */
+      const reading = wrapper.get('[data-testid="account-year-reading"]').text();
+      expect(reading).toContain('+$500,00');
+      expect(reading).not.toContain('900');
       wrapper.unmount();
     });
 
@@ -442,6 +540,7 @@ describe('AccountDetailPage', () => {
       await flushPromises();
 
       expect(wrapper.get('[data-testid="account-year-reading"]').text()).toContain('400');
+      expect(wrapper.get('[data-testid="account-year-change"]').text()).toContain('+');
       expect(wrapper.get('[data-testid="account-incoming"]').text()).toContain('400');
       // The headline stays what the account holds now.
       expect(wrapper.get('[data-testid="account-balance"]').text()).not.toContain('400');

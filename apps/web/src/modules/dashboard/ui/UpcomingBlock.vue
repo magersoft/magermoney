@@ -19,7 +19,7 @@ import {
 } from '@magermoney/ui';
 import type { Money, UpcomingEvent } from '@magermoney/domain';
 import { useConvertToDisplay } from '@/modules/rates';
-import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
+import DayRail from '@/shared/dates/DayRail.vue';
 import type { UpcomingDay } from '../application/build-dashboard';
 
 const { days } = defineProps<{ days: UpcomingDay[]; undated: number }>();
@@ -32,17 +32,6 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const FIRST = 3;
 const all = ref(false);
 const shown = computed(() => (all.value ? days : days.slice(0, FIRST)));
-/** The day's number and its month, apart: the number is what the eye runs down. */
-const parts = (iso: string) => {
-  const at = new Date(`${iso}T12:00:00`);
-  const intl = locale.value === 'ru' ? 'ru-RU' : 'en-US';
-  return {
-    day: at.getDate(),
-    month: new Intl.DateTimeFormat(intl, { month: 'short' }).format(at).replace('.', ''),
-    full: formatDayAndMonth(iso, locale.value as DateLocale),
-  };
-};
-
 /** A charge leaves; the sign says so, and the row stays ink. */
 const signed = (e: UpcomingEvent) =>
   (e.kind === 'expense' ? '-' : '') + e.amount.round().toString();
@@ -96,36 +85,25 @@ const inDisplay = (amount: Money): string | undefined => {
     </div>
 
     <ul v-else class="flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
-      <li
+      <DayRail
         v-for="d in shown"
         :key="d.date"
-        class="flex items-start"
+        :day="d.date"
         :data-testid="`dash-upcoming-day-${d.date}`"
       >
-        <time :datetime="d.date" class="flex w-12 shrink-0 flex-col items-center py-2">
-          <span class="sr-only">{{ parts(d.date).full }}</span>
-          <span aria-hidden="true" class="text-lg font-medium tabular-nums">{{
-            parts(d.date).day
-          }}</span>
-          <span aria-hidden="true" class="text-xs text-muted-foreground">{{
-            parts(d.date).month
-          }}</span>
-        </time>
-        <ul class="min-w-0 flex-1">
-          <li v-for="(e, i) in d.events" :key="`${e.kind}-${e.refId}-${i}`">
-            <TransactionRow
-              :title="e.name"
-              :category="t(`dashboard.upcoming.${e.kind}`)"
-              :amount="signed(e)"
-              :code="e.amount.currency.code"
-              :scale="e.amount.currency.scale"
-              :locale="amountLocale"
-              :show-code="needsCode(e.amount.currency.code)"
-              :time="inDisplay(e.amount)"
-            />
-          </li>
-        </ul>
-      </li>
+        <li v-for="(e, i) in d.events" :key="`${e.kind}-${e.refId}-${i}`">
+          <TransactionRow
+            :title="e.name"
+            :category="t(`dashboard.upcoming.${e.kind}`)"
+            :amount="signed(e)"
+            :code="e.amount.currency.code"
+            :scale="e.amount.currency.scale"
+            :locale="amountLocale"
+            :show-code="needsCode(e.amount.currency.code)"
+            :time="inDisplay(e.amount)"
+          />
+        </li>
+      </DayRail>
       <li v-if="days.length > shown.length">
         <Button
           variant="ghost"

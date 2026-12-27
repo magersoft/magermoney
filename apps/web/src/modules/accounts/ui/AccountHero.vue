@@ -32,11 +32,13 @@ import type { AccountMonth } from '../application/account-year';
 import { cardExpiry } from '../domain/account-card';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 
-const { account, scale, months } = defineProps<{
+const { account, scale, months, change } = defineProps<{
   account: AccountDto;
   scale: number;
   /** Oldest first; empty while the journal is on its way or when it did not come. */
   months: readonly AccountMonth[];
+  /** What the month being read did to the balance: signed, exact. Null when there is nothing to say. */
+  change: string | null;
 }>();
 const month = defineModel<IsoDate>('month', { required: true });
 
@@ -70,6 +72,20 @@ const written = (amount: string) =>
   plainAmount(
     formatAmountLockup(amount, { code: account.currency, scale, locale: amountLocale.value }),
   );
+const changed = computed(() =>
+  change === null
+    ? null
+    : t('accounts.year.change', {
+        amount: plainAmount(
+          formatAmountLockup(change, {
+            code: account.currency,
+            scale,
+            locale: amountLocale.value,
+            signed: true,
+          }),
+        ),
+      }),
+);
 const spoken = computed(() => {
   if (!picked.value) return undefined;
   const name = formatMonth(picked.value.month, dateLocale.value);
@@ -191,23 +207,25 @@ const cardLine = computed(() =>
           {{ initial(m.month) }}
         </li>
       </ol>
-      <!-- The slider already reads this out; here it is for the eye. -->
+      <!-- The balance of the running month is the headline above, so here it says only what changed. -->
       <p
         v-if="picked"
-        aria-hidden="true"
         data-testid="account-year-reading"
         class="mt-3 flex min-h-6 flex-wrap items-baseline gap-x-2 text-sm"
       >
         <span>{{ formatMonth(picked.month, dateLocale) }}</span>
+        <span v-if="picked.balance === null">{{ t('accounts.year.notYet') }}</span>
         <AmountLockup
-          v-if="picked.balance !== null"
+          v-else-if="!isNow"
           class="text-base"
           :amount="picked.balance"
           :code="account.currency"
           :scale="scale"
           :locale="amountLocale"
         />
-        <span v-else>{{ t('accounts.year.notYet') }}</span>
+        <span v-if="picked.balance !== null && changed" data-testid="account-year-change">{{
+          changed
+        }}</span>
       </p>
     </div>
   </header>

@@ -736,17 +736,10 @@
       "deleteBody": "Its balance history goes with it. If it has any transfers, you cannot delete it, only archive it.",
       "deleteConfirm": "Delete",
       "cancel": "Cancel",
-      "details": "Details",
-      "card": "{network} {tier} · {last4}",
-      "expires": "until {date}",
       "note": "Note",
-      "overview": "Overview",
       "filters": "Active filters",
       "incoming": "Came in",
       "outgoing": "Went out",
-      "vsLastMonth": "vs last month",
-      "turnover": "Turnover",
-      "netChange": "Balance moved by {amount}",
       "operations": "Operations",
       "emptyMonth": "Nothing moved",
       "emptyPeriod": "Nothing moved this month.",
@@ -757,13 +750,20 @@
       "journalFailed": "Could not load operations",
       "journalFailedBody": "Without them, the month cannot be added up.",
       "journalRetry": "Try again",
-      "recordedAt": "Date"
+      "recordedAt": "Date",
+      "change": "How the balance changed",
+      "balances": "From {from} to {to}",
+      "before": "{amount} in {month}",
+      "more": "Show all {n}",
+      "dayTotal": "Day total"
     },
     "origin": {
       "manual": "By hand",
       "transfer": "Transfer",
       "inflow": "Inflow",
-      "remove": "Remove filter: {origin}"
+      "remove": "Remove filter: {origin}",
+      "to": "To {name}",
+      "from": "From {name}"
     },
     "period": {
       "title": "Which month",
@@ -828,7 +828,8 @@
       "label": "Month",
       "held": "{month}, balance {amount}",
       "none": "{month}, no balance yet",
-      "notYet": "no balance yet"
+      "notYet": "no balance yet",
+      "change": "{amount} over the month"
     }
   },
   "settings": {
