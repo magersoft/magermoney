@@ -114,19 +114,26 @@ void main() {
   float thick = vSpan.y - vSpan.x;
   float seam = smoothstep(3.0, 7.0, thick);
 
-  float body = mix(mix(0.48, 0.40, dark), mix(1.0, 0.92, dark), soak);
+  float body = mix(mix(0.64, 0.60, dark), mix(1.04, 0.98, dark), soak);
   /* A year is one block: lighter on the lamp's side. */
-  body *= mix(mix(1.14, 0.80, u), 1.0, near);
+  body *= mix(mix(1.12, 0.90, u), 1.0, near);
   /* A month whose top the lamp does not reach stands in the shade whole: that is the pit. */
   float pit = smoothstep(0.0, tall * 0.10, vShade - vSpanTop);
-  body *= mix(1.0, 0.50, pit);
+  body *= mix(1.0, 0.56, pit);
   body = mix(body, 0.8, step(vAt.y, -0.01));
   /* A new number warms the months around it for a moment; under a finger the colour stays the key's. */
-  vec3 front = vTint * body * pool * (1.0 + 0.45 * vWarm * (1.0 - near));
+  /*
+   * Shade deepens a colour rather than only dimming it: dimmed alone, two
+   * currencies side by side come closer together than they are in the key.
+   */
+  vec3 deep = pow(vTint, vec3(1.0 + 0.6 * max(0.0, 1.0 - body)));
+  vec3 front = deep * body * pool * (1.0 + 0.45 * vWarm * (1.0 - near));
   float arris = (1.0 - smoothstep(0.7, 1.7, vAt.x - vYear.x)) * step(0.0, vAt.y);
   front = mix(front, mix(vTint, vec3(1.0), 0.35) * pool, arris * mix(0.25, 0.8, direct));
   front *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 1.2, vAt.y - vSpan.x)) * seam * step(0.5, vSpan.x);
 
+  /* Every currency ends in a thin lit lip: in the shade it is what tells two of them apart. */
+  front = mix(front, mix(vTint, vec3(1.0), 0.30) * mix(0.8, 1.0, soak), 0.75 * seam * (1.0 - smoothstep(0.5, 1.4, up)));
   float rim = (1.0 - smoothstep(1.0, 2.0, up)) * isTop;
   vec3 crest = mix(vTint, vec3(1.0, 0.97, 0.90), mix(0.30, 0.85, direct) + vWarm * 0.15);
   crest *= mix(mix(0.92, 0.75, dark), 1.05, direct) * mix(1.0, 0.72, pit);
