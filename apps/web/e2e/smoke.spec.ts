@@ -180,8 +180,7 @@ test('sign in, see home, switch currency', async ({ page }) => {
     await inflow.locator('[data-slot="quick-action-amount"] input').fill('1000');
     await selectByText(inflow.getByTestId('inflow-account').locator('select'), 'Beta');
     await inflow.locator('[data-slot="quick-action-confirm"]').click();
-    // Home updates optimistically. A full navigation while the sheet is still
-    // saving can unload the page before the credit even reaches the API.
+    // The total changes optimistically. Wait for the save before navigating away.
     await expect(inflow).toBeHidden();
 
     // Home counts it as this month's income, and total capital grew by the credit: 110 -> 1110.
