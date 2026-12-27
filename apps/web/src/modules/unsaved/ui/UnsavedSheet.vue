@@ -10,6 +10,9 @@
  *
  * When a card goes, focus moves to the card that takes its place, so a
  * keyboard does not fall out of the sheet; the last one closes it.
+ *
+ * While amounts are hidden, sending again and letting go ask to show them
+ * first. Putting right does not: it only opens a form, and the form asks.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,10 +23,12 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { formatDateTime, type DateLocale } from '@/shared/dates/format';
+import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney } from '@/shared/money/format';
 import type { UnsavedRow } from '../application/describe-unsaved';
 import { useUnsavedRows, useUnsavedWrites } from '../application/use-unsaved-writes';
@@ -70,6 +75,7 @@ async function refocus(index: number) {
 }
 
 async function sendAgain(row: UnsavedRow, index: number) {
+  if (!revealFirst()) return;
   sending.value = [...sending.value, row.id];
   announcement.value = '';
   try {
@@ -85,6 +91,7 @@ async function sendAgain(row: UnsavedRow, index: number) {
 }
 
 async function letGo(row: UnsavedRow, index: number) {
+  if (!revealFirst()) return;
   dismiss(row.id);
   await refocus(index);
 }
@@ -120,9 +127,12 @@ async function letGo(row: UnsavedRow, index: number) {
                 · {{ row.subject }}</span
               >
             </p>
-            <p v-if="row.amount" class="shrink-0 font-mono text-[15px] tabular-nums">
-              {{ money(row.amount) }}
-            </p>
+            <AmountText
+              v-if="row.amount"
+              class="shrink-0 font-mono text-[15px] tabular-nums"
+              :text="money(row.amount)"
+              :code="row.amount.currency"
+            />
           </div>
           <p class="text-muted-foreground mt-0.5 font-mono text-xs tracking-[0.04em]">
             <time :datetime="madeAt(row.madeAt)">{{

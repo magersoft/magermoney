@@ -23,7 +23,8 @@
  * It is also the example of a form while amounts are hidden (TASK-116). The
  * amount's field and Save look after themselves. What this sheet adds is its
  * own: a change says which way the money went, so it is not worked out at all;
- * a note is free text and may hold a sum; deleting asks to show amounts first.
+ * a note is free text and may hold a sum, so it is a `NoteRow`; deleting asks
+ * to show amounts first.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -40,6 +41,7 @@ import {
   amountsHidden,
   Button,
   InputRow,
+  NoteRow,
   QuickActionSheet,
   revealFirst,
   useToast,
@@ -274,8 +276,7 @@ async function del() {
         data-testid="balance-recorded-at"
         @update:model-value="setDate"
       />
-      <InputRow
-        v-if="!amountsHidden()"
+      <NoteRow
         v-model="note"
         :label="t('accounts.balance.note')"
         :placeholder="t('accounts.balance.notePlaceholder')"

@@ -22,6 +22,7 @@ import {
   Sheet,
   SheetContent,
   SheetTitle,
+  amountsHidden,
   cn,
   type AmountLocale,
   type CurrencyOption,
@@ -120,6 +121,9 @@ function apply() {
     countries: [...draft.countries],
     kinds: [...draft.kinds],
     cardTypes: [...draft.cardTypes],
+    /* Only while amounts are hidden can a bound be applied half-typed: it stays as it was. */
+    ...(invalid.min ? { min: props.filter.min } : {}),
+    ...(invalid.max ? { max: props.filter.max } : {}),
   });
 }
 
@@ -307,7 +311,7 @@ const LEGEND = 'text-muted-foreground mb-2 text-xs font-medium';
           size="lg"
           class="min-h-12 flex-[2]"
           data-testid="filter-apply"
-          :disabled="invalid.min || invalid.max"
+          :disabled="!amountsHidden() && (invalid.min || invalid.max)"
           @click="apply"
         >
           {{ t('accounts.filter.apply') }}

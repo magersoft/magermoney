@@ -636,4 +636,41 @@ describe('an account while amounts are hidden', () => {
     expect(a.said).toMatch(/^\S+ \d{4}\. Сумма скрыта$/);
     expect(await read([...lost])).toEqual(a);
   });
+
+  it('is neither archived nor deleted before amounts are shown', async () => {
+    const ask = vi.fn();
+    const hidden = amountsSwitch(true, ask);
+    const fetch = vi.fn(
+      apiOf((path, init) => {
+        if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+        if (init?.method === 'POST' || init?.method === 'PATCH')
+          return json(acc(ACCOUNT_ID, 'USD'));
+        if (path === '/accounts') return json([acc(ACCOUNT_ID, 'USD')]);
+        if (path.startsWith(`/accounts/${ACCOUNT_ID}/balances`)) return json(journal);
+        return undefined;
+      }),
+    );
+    const writes = () =>
+      fetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET').length;
+    const { wrapper } = await mountAt(AccountDetailPage, `/accounts/${ACCOUNT_ID}`, fetch);
+    await flushPromises();
+    const choose = async (name: string) => {
+      await wrapper.get('[data-testid="account-menu"]').trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')]
+        .find((item) => item.textContent?.trim() === name)!
+        .click();
+      await flushPromises();
+    };
+    await choose('В архив');
+    await choose('Удалить');
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(writes()).toBe(0);
+
+    hidden.value = false;
+    await choose('В архив');
+    expect(writes()).toBe(1);
+    wrapper.unmount();
+  });
 });

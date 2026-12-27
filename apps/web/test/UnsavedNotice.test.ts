@@ -13,6 +13,8 @@ import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import { UNSAVED_KEY, unsavedWrites, type UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
 import { formatMoney } from '../src/shared/money/format.js';
 import { UnsavedNotice } from '../src/modules/unsaved/index.js';
+import { leaks } from '@magermoney/ui/test/leaks';
+import { amountsSwitch, wholePage } from './fixtures/hidden-amounts.js';
 import { acc, apiOf, json, type Fetch } from './fixtures/income-mount.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -319,5 +321,117 @@ describe('the notice of writes that were not saved', () => {
     await body().get('[data-slot="quick-action-sheet"]').trigger('keydown', { key: 'Escape' });
     await flushPromises();
     expect(unsavedWrites(qc).map((w) => w.id)).toEqual(['w-balance']);
+  });
+
+  describe('while amounts are hidden', () => {
+    const ask = vi.fn();
+    const holding = (amount: string, note: string | null): UnsavedWrite => ({
+      ...balance,
+      variables: { ...(balance.variables as object), input: { ...balanceInput, amount, note } },
+    });
+    const only = (id: string) => (qc: QueryClient) =>
+      unsavedWrites(qc)
+        .map((w) => w.id)
+        .join() === id;
+    const refusedOver = (code: string): UnsavedWrite => ({ ...balance, id: `w-${code}`, code });
+    afterEach(() => ask.mockReset());
+
+    it('keeps the count and the list, the same for any amounts', async () => {
+      amountsSwitch(true, ask);
+      const pages = new Set<string>();
+      for (const [amount, note] of [
+        ['1234567', 'было 7654321'],
+        ['-7654321.5', null],
+        ['0', 'x'],
+      ] as const) {
+        await openApp([holding(amount, note), transferRemoval]);
+        expect(plaque().text()).toContain('Не сохранились 2 записи');
+        await openList();
+        expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
+        expect(row('w-balance').text()).toContain('Сумма скрыта, RUB');
+        pages.add(wholePage());
+        for (const w of mounted.splice(0)) w.unmount();
+        document.body.innerHTML = '';
+      }
+      expect(pages.size).toBe(1);
+    });
+
+    it('neither sends again nor lets go before amounts are shown', async () => {
+      const hidden = amountsSwitch(true, ask);
+      const fetch = server();
+      const { qc } = await openApp([balance, transferRemoval], fetch);
+      await openList();
+      await action('w-balance', 'retry').trigger('click');
+      await action('w-balance', 'dismiss').trigger('click');
+      await flushPromises();
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(balancePosts(fetch)).toEqual([]);
+      expect(unsavedWrites(qc)).toHaveLength(2);
+
+      hidden.value = false;
+      await flushPromises();
+      expect(balancePosts(fetch)).toEqual([]);
+      await action('w-balance', 'retry').trigger('click');
+      await until(() => only('w-removal')(qc), 'the balance was saved');
+      expect(balancePosts(fetch)).toEqual([{ key: KEY, body: balanceInput }]);
+    });
+
+    it('does not stop or repeat a write already being sent again', async () => {
+      const hidden = amountsSwitch(false, ask);
+      let answer!: (r: Response) => void;
+      const base = server();
+      const fetch = vi.fn((path: string, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : base(path, init),
+      );
+      const { qc } = await openApp([balance, fromAnOldRelease], fetch);
+      await openList();
+      await action('w-balance', 'retry').trigger('click');
+      await until(() => balancePosts(fetch).length === 1, 'the write went out');
+      hidden.value = true;
+      await flushPromises();
+      expect(plaque().text()).toContain('Не сохранились 2 записи');
+      hidden.value = false;
+      await flushPromises();
+      hidden.value = true;
+      answer(json(entryDto, 201));
+      await until(() => only('w-old')(qc), 'the write was let go');
+      expect(balancePosts(fetch)).toHaveLength(1);
+      expect(plaque().text()).toContain('Не сохранилась 1 запись');
+      expect(document.activeElement).toBe(row('w-old').element);
+    });
+
+    it('opens the form to put it right on the draft, hidden, and sends nothing', async () => {
+      const hidden = amountsSwitch(true, ask);
+      const fetch = server();
+      const { qc } = await openApp([holding('1234567', 'было 7654321')], fetch);
+      await openList();
+      await action('w-balance', 'fix').trigger('click');
+      await until(() => body().find('[data-slot="quick-action-sheet"]').exists(), 'the form');
+      expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
+      await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+      expect(balancePosts(fetch)).toEqual([]);
+      expect(unsavedWrites(qc)).toHaveLength(1);
+      hidden.value = false;
+      await flushPromises();
+      await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+      await until(() => unsavedWrites(qc).length === 0, 'the refused balance was let go');
+      expect(balancePosts(fetch).map((p) => p.body)).toEqual([
+        { ...balanceInput, amount: '1234567', note: 'было 7654321' },
+      ]);
+    });
+
+    it('does not say that a refusal was over money running out', async () => {
+      const hidden = amountsSwitch(true, ask);
+      await openApp([refusedOver('INSUFFICIENT_FUNDS'), refusedOver('non_positive_amount')]);
+      await openList();
+      expect(sheet().text()).not.toContain(ru.errors.insufficientFunds);
+      expect(sheet().text()).not.toContain(ru.errors.nonPositiveAmount);
+      expect(sheet().text()).toContain(ru.errors.amountsHidden);
+      hidden.value = false;
+      await flushPromises();
+      expect(sheet().text()).toContain(ru.errors.insufficientFunds);
+    });
   });
 });

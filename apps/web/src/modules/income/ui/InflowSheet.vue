@@ -8,6 +8,10 @@
  * It is written far more often than a source is set up, so it is one of the
  * kinds of operation the "+" offers, on the same quick-action sheet as its
  * neighbours: the amount first, the source's currency beside it, the rest rows.
+ *
+ * While amounts are hidden the accounts are told by name and currency, nothing
+ * worked out from the amounts is there, and the folded fields do not open by
+ * themselves: that would say one of them is filled in.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,8 +24,11 @@ import {
   fade,
   InputRow,
   MoneyInput,
+  NoteRow,
   QuickActionSheet,
   SelectRow,
+  amountsHidden,
+  revealFirst,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -90,7 +97,10 @@ const dateTouched = ref(false);
 const accountId = ref(NO_ACCOUNT);
 const credited = ref('');
 const usdRate = ref('');
-const more = ref(false);
+/** What the person did with the folded fields; until then they are open if one of them holds something. */
+const toggled = ref<boolean>();
+const filled = ref(false);
+const more = computed(() => toggled.value ?? (filled.value && !amountsHidden()));
 const note = ref('');
 
 const today = todayIso();
@@ -111,12 +121,16 @@ const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
     value: a.id,
-    label: `${a.name} · ${formatMoney(
-      a.balance ?? '0',
-      a.currency,
-      uiLocale.value,
-      currencies.value.find((c) => c.code === a.currency),
-    )}`,
+    label: `${a.name} · ${
+      amountsHidden()
+        ? a.currency
+        : formatMoney(
+            a.balance ?? '0',
+            a.currency,
+            uiLocale.value,
+            currencies.value.find((c) => c.code === a.currency),
+          )
+    }`,
   })),
 ]);
 
@@ -158,7 +172,8 @@ function reset() {
     : (chosenSource.value?.defaultAccountId ?? NO_ACCOUNT);
   credited.value = i?.creditedAmount ?? '';
   usdRate.value = i?.realisedRateToUsd ?? '';
-  more.value = Boolean(i?.realisedRateToUsd || i?.note);
+  toggled.value = undefined;
+  filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
 }
 watch(
@@ -206,7 +221,14 @@ const currencyOf = (code: string): Currency =>
   registry.value.get(code).unwrapOr({ code, kind: 'fiat', scale: scaleOf(code) });
 
 const hint = computed(() => {
-  if (!cross.value || !account.value || amount.value === '' || !rates.table.value) return null;
+  if (
+    amountsHidden() ||
+    !cross.value ||
+    !account.value ||
+    amount.value === '' ||
+    !rates.table.value
+  )
+    return null;
   return rates.table.value
     .convert(Money.of(amount.value, currencyOf(currencyCode.value)), account.value.currency)
     .match(
@@ -215,7 +237,8 @@ const hint = computed(() => {
     );
 });
 const realised = computed(() => {
-  if (!cross.value || !account.value || amount.value === '' || credited.value === '') return null;
+  if (amountsHidden() || !cross.value || !account.value) return null;
+  if (amount.value === '' || credited.value === '') return null;
   const accountCurrency = currencyOf(account.value.currency);
   return deriveInflowCredit({
     amount: Money.of(amount.value, currencyOf(currencyCode.value)),
@@ -308,7 +331,7 @@ async function submit() {
 }
 
 async function del() {
-  if (!props.inflow) return;
+  if (!props.inflow || !revealFirst()) return;
   try {
     const outcome = await remove(
       props.inflow.id,
@@ -430,7 +453,7 @@ async function del() {
         :aria-expanded="more"
         aria-controls="inflow-more-fields"
         data-testid="inflow-more"
-        @click="more = !more"
+        @click="toggled = !more"
       >
         {{ t('inflows.more') }}
       </Button>
@@ -452,7 +475,7 @@ async function del() {
         <p class="text-muted-foreground px-3 text-xs">
           {{ t('inflows.usdRateHint', { code: currencyCode }) }}
         </p>
-        <InputRow v-model="note" :label="t('inflows.note')" maxlength="1000" />
+        <NoteRow v-model="note" :label="t('inflows.note')" maxlength="1000" />
       </div>
     </div>
 

@@ -860,7 +860,8 @@
       "openingBalance": "Current balance",
       "save": "Save",
       "create": "Create",
-      "saveFailed": "That did not save. Try again."
+      "saveFailed": "That did not save. Try again.",
+      "cardNumberRefused": "No need for the full card number: the last 4 digits are enough."
     },
     "balance": {
       "title": "Update balance",
@@ -1163,7 +1164,8 @@
     "monthNotClosable": "This month can't be closed now: months are closed in order, and only once they're over.",
     "monthAlreadyClosed": "This month is already closed.",
     "noAccounts": "There's nothing to close the month with: no accounts yet.",
-    "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends."
+    "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends.",
+    "amountsHidden": "Refused because of the amount. Show amounts to see why."
   },
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",

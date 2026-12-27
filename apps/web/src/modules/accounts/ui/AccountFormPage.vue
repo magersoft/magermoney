@@ -9,8 +9,12 @@
  * The choices are native `<select>`s rather than a rebuilt listbox. In a row
  * that is all a select has to be — the row carries the label and the height,
  * and the platform carries the keyboard, the wheel and the screen reader.
+ *
+ * While amounts are hidden the note and the opening balance are out of sight,
+ * so saving asks to show them first, whatever is in them: a form never sends
+ * what the person cannot see.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Skeleton } from '@magermoney/ui';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -26,7 +30,10 @@ import {
   AccountColorPicker,
   Button,
   CountrySelect,
+  HiddenField,
   MoneyInput,
+  revealFirst,
+  useHiddenField,
   useToast,
   type AccountCardItem,
   type AmountLocale,
@@ -188,6 +195,27 @@ watch(
   (country) => country && (countryMissing.value = false),
 );
 
+const { hidden, focus: focusNote } = useHiddenField(useTemplateRef<HTMLElement>('noteField'));
+
+/*
+ * No field of a card takes a whole card number, however it comes: typed,
+ * pasted, dropped or filled in by the browser. The last four digits are all any
+ * of them needs, so a fifth digit is refused and the field stays as it was.
+ * `maxlength` would do the opposite of help: it keeps the first four.
+ */
+type CardField = 'cardLast4' | 'cardNetwork' | 'cardTier';
+const refused = ref<CardField>();
+const refusedId = useId();
+function typeCard(field: CardField, event: Event) {
+  const input = event.target as HTMLInputElement;
+  const digits = input.value.replace(/\D/g, '');
+  refused.value = digits.length > 4 ? field : undefined;
+  if (!refused.value) form[field] = field === 'cardLast4' ? digits : input.value;
+  input.value = form[field];
+}
+const refusal = (field: CardField) =>
+  refused.value === field ? { 'aria-invalid': true, 'aria-describedby': refusedId } : {};
+
 function payload() {
   const base = {
     name: form.name,
@@ -223,7 +251,7 @@ const complete = computed(
     form.bank.trim() !== '' &&
     Boolean(form.country) &&
     form.currency !== '' &&
-    !openingInvalid.value,
+    (hidden.value || !openingInvalid.value),
 );
 
 const submitLabel = computed(() =>
@@ -254,6 +282,7 @@ usePageAction(() =>
 );
 
 async function submit() {
+  if (!revealFirst()) return;
   if (!form.country) {
     countryMissing.value = true;
     return;
@@ -370,20 +399,38 @@ async function submit() {
         </select>
       </FormFieldRow>
       <FormFieldRow :label="t('accounts.form.cardNetwork')">
-        <input v-model="form.cardNetwork" :class="CONTROL" />
+        <input
+          :value="form.cardNetwork"
+          v-bind="refusal('cardNetwork')"
+          data-testid="form-card-network"
+          :class="CONTROL"
+          @input="typeCard('cardNetwork', $event)"
+        />
       </FormFieldRow>
       <FormFieldRow :label="t('accounts.form.cardTier')">
-        <input v-model="form.cardTier" :class="CONTROL" />
+        <input
+          :value="form.cardTier"
+          v-bind="refusal('cardTier')"
+          data-testid="form-card-tier"
+          :class="CONTROL"
+          @input="typeCard('cardTier', $event)"
+        />
       </FormFieldRow>
       <FormFieldRow :label="t('accounts.form.cardLast4')">
         <input
-          v-model="form.cardLast4"
+          :value="form.cardLast4"
+          v-bind="refusal('cardLast4')"
           inputmode="numeric"
-          maxlength="4"
+          autocomplete="off"
           pattern="\d{4}"
+          data-testid="form-card-last4"
           :class="CONTROL"
+          @input="typeCard('cardLast4', $event)"
         />
       </FormFieldRow>
+      <p v-if="refused" :id="refusedId" role="alert" class="text-negative px-3 text-xs">
+        {{ t('accounts.form.cardNumberRefused') }}
+      </p>
       <FormFieldRow :label="t('accounts.form.cardExpires')">
         <input v-model="form.cardExpires" type="date" :class="CONTROL" />
       </FormFieldRow>
@@ -415,7 +462,14 @@ async function submit() {
 
     <div class="flex flex-col gap-2">
       <FormFieldRow :label="t('accounts.form.note')" class="items-start">
-        <textarea v-model="form.note" rows="2" :class="[CONTROL, 'resize-none']" />
+        <HiddenField v-if="hidden" ref="noteField" :class="CONTROL" :on-revealed="focusNote" />
+        <textarea
+          v-else
+          ref="noteField"
+          v-model="form.note"
+          rows="2"
+          :class="[CONTROL, 'resize-none']"
+        />
       </FormFieldRow>
 
       <FormFieldRow
@@ -444,7 +498,7 @@ async function submit() {
       type="submit"
       size="lg"
       class="h-12 w-full rounded-xl text-base"
-      :disabled="busy || openingInvalid"
+      :disabled="!hidden && (busy || openingInvalid)"
       data-testid="form-submit"
     >
       {{ submitLabel }}

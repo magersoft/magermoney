@@ -3,14 +3,14 @@ import { ref } from 'vue';
 import { vi } from 'vitest';
 import { bindAmountPrivacy } from '@magermoney/ui';
 
-/** The person's choice, for a screen mounted without the app around it. */
-export function amountsSwitch(now = false) {
+/** The person's choice, for a screen mounted without the app around it. `ask` hears every «show amounts?». */
+export function amountsSwitch(now = false, ask: (then?: () => void) => void = () => {}) {
   const hidden = ref(now);
   bindAmountPrivacy({
     hidden: () => hidden.value,
     label: () => 'Сумма скрыта',
     reveal: () => '',
-    ask: () => {},
+    ask,
   });
   return hidden;
 }
@@ -28,6 +28,24 @@ export function giveWidth(width = 390, height = 220) {
       disconnect() {}
     },
   );
+}
+
+/**
+ * The same for everything in the document, sheets included. A sheet's arrival is
+ * caught at whichever frame it has reached; every other style stays in the
+ * comparison, since a width can say an amount too. The order of attributes says
+ * only which of them was set first, so it is evened out.
+ */
+export function wholePage() {
+  const copy = document.body.cloneNode(true) as HTMLElement;
+  for (const element of copy.querySelectorAll('*')) {
+    const all = [...element.attributes].sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const { name } of all) element.removeAttribute(name);
+    for (const attribute of all) element.setAttributeNode(attribute);
+  }
+  return copy.innerHTML
+    .replace(/(SVG|reka-|v-)[\w-]*\d+|\bSVG\w+/g, 'id')
+    .replace(/opacity: [\d.]+;|translateY\([\d.]+px\)/g, 'arriving');
 }
 
 /**

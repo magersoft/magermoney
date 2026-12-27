@@ -57,6 +57,7 @@ import {
   StatTile,
   TransactionRow,
   amountsHidden,
+  revealFirst,
   formatAmountLockup,
   lockupLabel,
   useToast,
@@ -303,8 +304,9 @@ async function togglePin() {
     toast(t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
+/* Both change what there is in all, so both ask to show amounts first. */
 async function archive() {
-  if (!account.value) return;
+  if (!account.value || !revealFirst()) return;
   try {
     await setArchived(account.value.id, account.value.archivedAt === null);
   } catch (e) {
@@ -312,7 +314,7 @@ async function archive() {
   }
 }
 async function del() {
-  if (!account.value) return;
+  if (!account.value || !revealFirst()) return;
   try {
     await remove(account.value.id);
     await router.replace('/accounts');
@@ -383,7 +385,7 @@ async function del() {
               >
                 {{ t('accounts.detail.transfers') }}
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" @select="confirmDelete = true">
+              <DropdownMenuItem variant="destructive" @select="confirmDelete = revealFirst()">
                 {{ t('accounts.detail.delete') }}
               </DropdownMenuItem>
             </DropdownMenuContent>
