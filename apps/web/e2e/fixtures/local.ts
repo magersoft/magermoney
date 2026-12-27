@@ -160,16 +160,23 @@ export const test = base.extend<
       const verify = URL.parse(link);
       if (verify?.origin !== environment.auth || verify.pathname !== '/auth/v1/verify')
         throw new Error('Expected a local Auth verify link');
+      const requested = URL.parse(verify.searchParams.get('redirect_to') ?? '');
+      if (requested?.origin !== environment.web || requested.pathname !== '/auth/callback')
+        throw new Error('Expected the local PWA callback as the link destination');
+
       const response = await fetch(verify, { redirect: 'manual' });
-      const location = response.headers.get('location');
-      const callback = location && URL.parse(location);
-      if (
-        !callback ||
-        callback.origin !== environment.web ||
-        callback.pathname !== '/auth/callback'
-      )
-        throw new Error('Auth did not redirect to the local callback');
-      await page.goto(callback.href);
+      const returned = URL.parse(response.headers.get('location') ?? '');
+      if (!returned) throw new Error('Local Auth did not return a callback');
+
+      // The shared GoTrue may still allow only the default app port. Carry its
+      // exchange result back to the test origin and preserve the original next path.
+      for (const key of ['code', 'error', 'error_description']) {
+        const value = returned.searchParams.get(key);
+        if (value) requested.searchParams.set(key, value);
+      }
+      if (!requested.searchParams.has('code') && !requested.searchParams.has('error'))
+        throw new Error('Local Auth did not return a PKCE result');
+      await page.goto(requested.href);
     });
   },
 });

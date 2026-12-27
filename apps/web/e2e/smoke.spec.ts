@@ -1,3 +1,4 @@
+import { SystemClock } from '@magermoney/domain';
 import { client } from './support/demo-user';
 import { expect, test } from './fixtures/local';
 
@@ -8,7 +9,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   const { error } = await admin.from('rates').insert({
     user_id: person.id,
     base: 'EUR',
-    date: '2020-01-01',
+    date: new SystemClock().today(),
     source: 'manual',
     value: '1.16',
   });
