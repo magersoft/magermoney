@@ -704,3 +704,59 @@ it('tells a store it cannot read from one it cannot write', async () => {
   await here.reset.retry();
   expect(here.reset.state.value).toBe('done');
 });
+
+/** How the eye stands and what the setting says, in one tab. */
+const mask = ({ privacy }: Tab) => ({
+  eye: privacy.hidden.value,
+  setting: privacy.saved.value,
+  onlyHere: privacy.tabOnly.value,
+});
+it.each([
+  ['a lost setting', (r: Record<string, unknown>) => ({ ...r, hidden: 'x' }), true],
+  ['a row that is not a record', () => 'garbage', true],
+  [
+    'an old hidden row with a broken verifier',
+    (r: Record<string, unknown>) => ({ ...r, hidden: true, hideGeneration: 1, binding: 1 }),
+    true,
+  ],
+  ['a broken verifier', (r: Record<string, unknown>) => ({ ...r, binding: { pin: 1 } }), false],
+])('after a reset of %s the eye and the setting agree in every tab', async (_name, raw, hidden) => {
+  for (const missed of [false, true]) {
+    let shown: unknown;
+    const d = await locked();
+    const neighbour = d.tab();
+    await d.session('before');
+    await vi.waitFor(() => expect(neighbour.privacy.enabled.value).toBe(true));
+    expect(await neighbour.pin.unlock(code)).toEqual(ok(undefined));
+    // Hidden and shown again, so this tab has already heard of a few hides.
+    for (const value of [true, true, false])
+      expect(await neighbour.privacy.saveMask(value)).toBe(true);
+    expect(neighbour.privacy.masked.value).toBe(false);
+    d.rows.set(owner, raw(d.rows.get(owner) as Record<string, unknown>));
+    await d.here.privacy.resume();
+    // One neighbour hears the session end, the other slept through it with its grant.
+    if (missed)
+      d.here.provider.signOut.mockImplementationOnce(async () => {
+        d.here.auth.follow(null, null);
+        return { error: null };
+      });
+    const id = await forgot(d.here);
+    if (missed) d.here.auth.follow({ id: owner }, 'after');
+    else await d.session('after');
+    await d.here.reset.settle(id, signedIn());
+    expect(d.here.reset.state.value).toBe('done');
+    await neighbour.privacy.resume();
+    for (const tab of [d.here, neighbour]) {
+      await vi.waitFor(() => expect(tab.privacy.covered.value).toBe(false));
+      shown = { missed, ...mask(tab), masked: tab.privacy.masked.value };
+      expect(shown).toEqual({
+        missed,
+        eye: hidden,
+        setting: hidden,
+        onlyHere: false,
+        masked: hidden,
+      });
+    }
+    expect(d.row().hidden).toBe(hidden);
+  }
+});

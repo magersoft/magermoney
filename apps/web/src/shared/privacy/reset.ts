@@ -47,7 +47,10 @@ export async function resetBinding(
     // Revisions grow by one, so the clock is above all of them.
     revision = Math.max(Date.now(), known(expected), known(row?.revision)) + 1;
     const hidden = row?.hidden !== false;
-    const hideGeneration = known(row?.hideGeneration) || (hidden ? revision : 0);
+    // A damaged row may hide amounts that nobody hid, or hold an old count. An open
+    // tab obeys only a count it has not seen, or its eye would contradict the setting.
+    const counted = found !== null || !hidden;
+    const hideGeneration = counted ? known(row?.hideGeneration) : revision;
     return { version: 1, owner, hidden, hideGeneration, revision, binding: null };
   });
   return revision;
