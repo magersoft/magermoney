@@ -3,7 +3,12 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { PullToRefresh } from '@magermoney/ui';
-import type { CurrencyDto, ProfileDto, RateDto } from '@magermoney/contracts';
+import {
+  ManualRateInputSchema,
+  type CurrencyDto,
+  type ProfileDto,
+  type RateDto,
+} from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
 import RatesPage from '../src/modules/rates/ui/RatesPage.vue';
 import en from '../src/locales/en.json';
@@ -46,6 +51,7 @@ function mountRatesPage(
   fetch: (path: string, init?: RequestInit) => Promise<Response>,
   /** The app's own policy, for what happens with no connection. */
   offline = false,
+  rows = rates,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: offline
@@ -55,9 +61,14 @@ function mountRatesPage(
   queryClient.setQueryData(['me'], profile);
   queryClient.setQueryData(
     ['currencies', 'connected'],
-    [currency('USD'), currency('EUR'), currency('KZT')],
+    [
+      currency('USD'),
+      currency('EUR'),
+      currency('KZT'),
+      { ...currency('BTC'), kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+    ],
   );
-  queryClient.setQueryData(['rates', null], rates);
+  queryClient.setQueryData(['rates', null], rows);
 
   return mount(RatesPage, {
     global: {
@@ -72,6 +83,28 @@ function mountRatesPage(
 }
 
 describe('RatesPage', () => {
+  it.each([
+    ['0.' + '0'.repeat(17) + '1', '$0.' + '0'.repeat(17) + '1'],
+    ['0.' + '0'.repeat(18) + '1', '1e-19 USD'],
+    ['0.' + '0'.repeat(99) + '1', '1e-100 USD'],
+    ['0.' + '0'.repeat(100) + '1', '1e-101 USD'],
+    ['0.' + '0'.repeat(400) + '12345678', '1.23457e-401 USD'],
+    ['1' + '0'.repeat(400), '1e+400 USD'],
+  ])(
+    'keeps extreme manual rates and their neighbours readable (case %#)',
+    async (value, expected) => {
+      const input = ManualRateInputSchema.parse({ base: 'BTC', value, date: '2026-09-11' });
+      const w = mountRatesPage(async () => new Response(null, { status: 500 }), false, [
+        ...rates,
+        { ...input, quote: 'USD', source: 'manual' },
+      ]);
+      await flushPromises();
+      expect(w.get('[data-testid="rate-row-BTC"] button').text()).toBe(expected);
+      expect(w.get('[data-testid="rate-row-EUR"] button').text()).toBe('$1.16');
+      w.unmount();
+    },
+  );
+
   it('shows a manual badge and removes the override by base and date', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const fetch = async (path: string, init?: RequestInit) => {

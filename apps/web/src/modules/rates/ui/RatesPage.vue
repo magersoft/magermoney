@@ -6,7 +6,7 @@ import { formatDay } from '@/shared/dates/format';
 import { Badge, Button, CurrencyIcon, PullToRefresh, Skeleton, useToast } from '@magermoney/ui';
 import { toCurrency, useCurrencies } from '@/modules/currencies';
 import { Money } from '@magermoney/domain';
-import { formatMoney, type MoneyLocale } from '@/shared/money/format';
+import { formatQuote, type MoneyLocale } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useDisplayCurrency } from '../application/use-display-currency';
@@ -59,15 +59,7 @@ const rowList = computed(() =>
     .filter((c) => c.code !== current.value)
     .map((c) => {
       const one = table.value?.convert(Money.of('1', toCurrency(c)), current.value);
-      const quote = one?.isOk() ? one.value : null;
-      const price = quote?.amount.toSignificantDigits(6);
-      const text =
-        quote && price
-          ? formatMoney(price.toFixed(), current.value, uiLocale.value, {
-              ...quote.currency,
-              scale: price.decimalPlaces(),
-            })
-          : t('rates.noRate');
+      const text = one?.isOk() ? formatQuote(one.value, uiLocale.value) : t('rates.noRate');
       return { code: c.code, kind: c.kind, text, manual: manualBases.value.has(c.code) };
     }),
 );

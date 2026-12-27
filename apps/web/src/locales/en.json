@@ -140,7 +140,7 @@
       "ago": "Updated {n} day ago | Updated {n} days ago",
       "never": "Never updated",
       "stale": "before the last close",
-      "record": "Update balance: {name}",
+      "record": "Update balance",
       "empty": "There's nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
       "waiting": "Your accounts will load once you're back online."
     },

@@ -39,9 +39,13 @@ describe('formatMoney', () => {
     expect(fmt('1234.5', 'USD', 'en')).toBe('$1,234.50');
   });
 
-  it('formats crypto with the given scale and symbol', () => {
-    expect(fmt('0.01570000', 'BTC', 'en', { scale: 8, symbol: '₿' })).toBe('₿0.0157');
-    expect(fmt('24715', 'USDT', 'ru', { scale: 2, symbol: '₮' })).toBe('24 715,00 ₮');
+  it('uses crypto codes even when the catalogue has a symbol for search', () => {
+    expect(fmt('0.01570000', 'BTC', 'en', { kind: 'crypto', scale: 8, symbol: '₿' })).toBe(
+      'BTC 0.0157',
+    );
+    expect(fmt('24715', 'USDT', 'ru', { kind: 'crypto', scale: 2, symbol: '₮' })).toBe(
+      '24 715,00 USDT',
+    );
   });
 
   it('does not round a three-letter crypto code like fiat', () => {

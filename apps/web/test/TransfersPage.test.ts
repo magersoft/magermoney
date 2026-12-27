@@ -15,7 +15,7 @@ it('localizes both sides of a transfer without losing the wallet fraction', asyn
       if (path === '/me/currencies')
         return json([
           cur('EUR'),
-          { ...cur('BTC'), kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+          { ...cur('BTC'), kind: 'crypto', symbol: '₿', scale: 8, rateSource: 'coingecko' },
         ]);
       if (path.startsWith('/transfers'))
         return json([

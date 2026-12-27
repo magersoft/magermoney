@@ -91,7 +91,6 @@ function record(id: string) {
         <button
           type="button"
           class="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-start outline-offset-[-2px] transition-colors duration-fast ease-out-quart hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none"
-          :aria-label="t('close.balances.record', { name: row.account.name })"
           :data-testid="`close-account-${row.account.id}`"
           @click="record(row.account.id)"
         >
@@ -109,6 +108,7 @@ function record(id: string) {
             :locale="amountLocale"
             class="shrink-0 text-sm text-ink"
           />
+          <span class="sr-only">{{ t('close.balances.record') }}</span>
           <ChevronRightIcon :size="16" class="shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
       </li>

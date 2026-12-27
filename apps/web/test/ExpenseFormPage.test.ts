@@ -97,6 +97,38 @@ describe('ExpenseFormPage', () => {
   // The display currency is one instance for the whole app; each mount gets its own.
   beforeEach(() => resetDisplayCurrency());
 
+  it.each(['America/Los_Angeles', 'Asia/Tokyo'])(
+    'names and saves the selected billing month in %s',
+    async (zone) => {
+      vi.stubEnv('TZ', zone);
+      const posts: unknown[] = [];
+      const { w } = await mountForm('/plan/expenses/new', async (path, init) => {
+        if (init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return json(dto, 201);
+        }
+        return base(path) ?? json([]);
+      });
+      try {
+        expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+        await field('expense-name').setValue('Annual');
+        await amount().setValue('30');
+        await field('expense-category').setValue('Housing');
+        await sheet().get('[data-testid="expense-period"] select').setValue('yearly');
+        const month = sheet().get('[data-testid="expense-billing-month"] select');
+        expect(month.get('option[value="1"]').text()).toBe('январь');
+        expect(month.get('option[value="12"]').text()).toBe('декабрь');
+        await month.setValue('1');
+        await confirm().trigger('click');
+        await flushPromises();
+        expect(posts[0]).toMatchObject({ period: 'yearly', billingMonth: 1 });
+      } finally {
+        w.unmount();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it('opens a new expense in the currency the screens already report in', async () => {
     const fetch = vi.fn(async (path: string) => {
       if (path === '/me')

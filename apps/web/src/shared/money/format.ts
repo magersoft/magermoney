@@ -17,7 +17,7 @@ export interface FormatMoneyOptions {
   kind?: 'fiat' | 'crypto';
   /** Catalogue scale takes precedence over ICU. */
   scale?: number;
-  /** Symbol for a non-ISO currency; `null` keeps the code itself. */
+  /** Crypto symbols are for catalogue search. Amounts use the ticker. */
   symbol?: string | null;
   showCode?: boolean;
   signed?: boolean;
@@ -44,13 +44,33 @@ export function formatMoney(
     scale,
     signed: opts.signed,
     showCode: opts.showCode,
-    symbol: opts.symbol ?? (iso ? undefined : null),
+    symbol: iso ? (opts.symbol ?? undefined) : null,
   });
   return plainAmount(opts.hide ? { ...parts, integer: '••••', fraction: null } : parts);
 }
 
+// The catalogue goes up to 18 places. A rate can exceed both that scale
+// and Intl's fraction limit, or be too long to fit as a grouped integer.
+function compactRate(rate: Decimal, locale: MoneyLocale): string | null {
+  if (rate.decimalPlaces() <= 18 && rate.e < 18) return null;
+  const text = rate.toExponential();
+  return locale === 'ru' ? text.replace('.', ',') : text;
+}
+
+export function formatQuote(quote: Money, locale: MoneyLocale): string {
+  const price = quote.amount.toSignificantDigits(6);
+  const compact = compactRate(price, locale);
+  if (compact) return `${compact} ${quote.currency.code}`;
+  return formatMoney(price.toFixed(), quote.currency.code, locale, {
+    ...quote.currency,
+    scale: price.decimalPlaces(),
+  });
+}
+
 /** A price per unit can be much smaller than the quote currency's smallest coin. */
 export function formatRate(rate: Decimal, locale: MoneyLocale, realised = false): string {
+  const compact = compactRate(rate.toSignificantDigits(realised ? 4 : 6), locale);
+  if (compact) return compact;
   return new Intl.NumberFormat(locale, {
     minimumSignificantDigits: realised ? 4 : 1,
     maximumSignificantDigits: realised ? 4 : 6,

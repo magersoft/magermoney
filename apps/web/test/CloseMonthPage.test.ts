@@ -94,6 +94,31 @@ describe('CloseMonthPage — the balances', () => {
     wrapper.unmount();
   });
 
+  it('exposes the action, account, age and exact balance in each button name', async () => {
+    const { wrapper } = await open('/close', november);
+    const rows = wrapper.findAll('[data-testid^="close-account-"]');
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      // The name comes from the children, including the lockup's spoken text.
+      expect(row.attributes('aria-label')).toBeUndefined();
+      expect(row.attributes('aria-labelledby')).toBeUndefined();
+      const spoken = row.element.cloneNode(true) as HTMLElement;
+      spoken.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove());
+      const name = spoken.textContent?.replace(/\s/g, ' ');
+      expect(name).toContain('Обновить остаток');
+      if (row.attributes('data-testid') === `close-account-${ACC_EUR}`) {
+        expect(name).toContain('Euro savings');
+        expect(name).toContain('43 дня назад');
+        expect(name).toContain('1 100,00 €');
+      } else {
+        expect(name).toContain('Main');
+        expect(name).toContain('5 дней назад');
+        expect(name).toContain('10 000,00 $');
+      }
+    }
+    wrapper.unmount();
+  });
+
   it('shows the full wallet fraction when checking balances', async () => {
     const wallet = { ...accountsNow[0], currency: 'BTC', balance: '0.18450001' };
     const { wrapper } = await open('/close', { ...november, accounts: [wallet] }, (path) =>

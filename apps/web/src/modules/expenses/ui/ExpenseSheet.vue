@@ -146,6 +146,7 @@ const months = computed(() =>
     value: String(i + 1),
     label: new Intl.DateTimeFormat(uiLocale.value === 'ru' ? 'ru-RU' : 'en-US', {
       month: 'long',
+      timeZone: 'UTC',
     }).format(new Date(Date.UTC(2026, i, 1))),
   })),
 );

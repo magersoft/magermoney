@@ -127,7 +127,7 @@ export function formatAmountLockup(
   };
 }
 
-/** The same amount as one string — what a screen reader is given to read. */
+// The visual lockup leads with the symbol. Russian speech and running text put it after the digits.
 export function plainAmount(parts: AmountLockupParts): string {
   const lead = parts.lead.kind === 'symbol' ? parts.lead.text : `${parts.lead.text} `;
   const tail = parts.code ? ` ${parts.code}` : '';
