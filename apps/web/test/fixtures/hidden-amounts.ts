@@ -3,14 +3,14 @@ import { ref } from 'vue';
 import { vi } from 'vitest';
 import { bindAmountPrivacy } from '@magermoney/ui';
 
-/** The person's choice, for a screen mounted without the app around it. */
-export function amountsSwitch(now = false) {
+/** The person's choice, for a screen mounted without the app around it. `ask` hears each question to show amounts. */
+export function amountsSwitch(now = false, ask: () => void = () => {}) {
   const hidden = ref(now);
   bindAmountPrivacy({
     hidden: () => hidden.value,
     label: () => 'Сумма скрыта',
     reveal: () => '',
-    ask: () => {},
+    ask,
   });
   return hidden;
 }
@@ -39,8 +39,22 @@ export function giveWidth(width = 390, height = 220) {
  * so it says how fast the machine was between two mounts. Only that style, as
  * a whole: any other one stays, an amount can be drawn with it.
  */
-export const page = (wrapper: VueWrapper) =>
-  wrapper
-    .html()
-    .replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id')
-    .replace(/ style="opacity: [\d.e-]+; transform: (translateY\([\d.e-]+px\)|none);"/g, '');
+export const page = (wrapper: VueWrapper) => comparable(wrapper.html());
+
+/** The same for all that is on the screen, with the sheets and questions that sit in the body and what the fields hold. */
+export const screen = () =>
+  comparable(document.body.innerHTML) +
+  [...document.querySelectorAll('input, textarea')]
+    .map((field) => (field as HTMLInputElement).value)
+    .join('|');
+
+/* `fadeUp`, and what an open sheet and the shade under it add to theirs. */
+const ARRIVING = [
+  / style="(pointer-events: auto; )?opacity: [\d.e-]+; transform: (translateY\([\d.e-]+px\)|none);( pointer-events: auto;)?"/g,
+  / style="pointer-events: auto; opacity: [\d.e-]+;"/g,
+];
+const comparable = (html: string) =>
+  ARRIVING.reduce(
+    (left, style) => left.replace(style, ''),
+    html.replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id'),
+  );

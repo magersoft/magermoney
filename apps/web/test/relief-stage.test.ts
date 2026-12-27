@@ -36,11 +36,14 @@ interface Frame {
 class FakeEngine {
   static made: FakeEngine[] = [];
   static refuse = false;
-  static create() {
-    if (FakeEngine.refuse) return Promise.resolve(null);
+  /** The scene is on its way for as long as this is not settled. */
+  static coming: Promise<void> = Promise.resolve();
+  static async create() {
+    await FakeEngine.coming;
+    if (FakeEngine.refuse) return null;
     const made = new FakeEngine();
     FakeEngine.made.push(made);
-    return Promise.resolve(made);
+    return made;
   }
   canvas = document.createElement('canvas');
   onLost: (() => void) | null = null;
@@ -107,6 +110,7 @@ beforeEach(() => {
   hidden = shallowRef(false);
   FakeEngine.made = [];
   FakeEngine.refuse = false;
+  FakeEngine.coming = Promise.resolve();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -517,6 +521,39 @@ describe('the stage with WebGL', () => {
       alike(engine().frame!);
       await flushed;
       alike(engine().frame!);
+      expect(wrapper.text()).toBe('');
+    });
+
+    it('gives nothing to a scene that arrives after the amounts were hidden', async () => {
+      let arrive!: () => void;
+      FakeEngine.coming = new Promise((resolve) => (arrive = resolve));
+      const { wrapper } = await stage({ reading: 0, rise: true });
+      await comeOnScreen();
+      expect(FakeEngine.made).toHaveLength(0);
+
+      hidden.value = true;
+      await flushPromises();
+      arrive();
+      await flushPromises();
+      expect(state(wrapper)).toBe('scene');
+      alike(engine().frame!);
+      /* Not raised: it stands at once, and only the light comes up. */
+      expect(engine().moves).toEqual(['clear', 'enter']);
+    });
+
+    it('draws the same when the amounts change while they are hidden', async () => {
+      hidden.value = true;
+      const { wrapper } = await stage();
+      await comeOnScreen();
+      const before = JSON.stringify(engine().frame);
+      await wrapper.setProps({
+        body: { ...body, months: [...months].reverse(), limit: 77 },
+        ends: { top: '$ 77', bottom: '' },
+        only: 'USD',
+        reading: 1,
+      });
+      await flushPromises();
+      expect(JSON.stringify(engine().frame)).toBe(before);
       expect(wrapper.text()).toBe('');
     });
 

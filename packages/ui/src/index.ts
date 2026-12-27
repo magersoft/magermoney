@@ -101,6 +101,8 @@ export {
   revealFirst,
 } from './lib/amount-privacy';
 export type { AmountPrivacy } from './lib/amount-privacy';
+export { default as HiddenField } from './components/hidden-field/HiddenField.vue';
+export { useHiddenField } from './components/hidden-field/use-hidden-field';
 export { default as AmountFigure } from './components/amount-figure/AmountFigure.vue';
 
 /*

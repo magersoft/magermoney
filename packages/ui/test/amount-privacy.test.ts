@@ -146,6 +146,13 @@ describe('what hides itself', () => {
   );
 });
 
+it('leaves the progress of steps, which counts no money', () => {
+  const rule = (counts: boolean) =>
+    mount(ProgressRule, { props: { value: 2, max: 5, label: 'Step 2 of 5', counts } });
+  expect(rule(true).get('[role="progressbar"]').attributes('aria-valuenow')).toBe('40');
+  expect(rule(false).find('[role="progressbar"]').exists()).toBe(false);
+});
+
 describe('a field', () => {
   const Form = defineComponent({
     props: { percent: Boolean },
@@ -262,5 +269,34 @@ describe('a financial action', () => {
     expect(leaks(document, [A])).not.toEqual([]);
     save();
     expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it('does not tell by the button of the sheet that the draft cannot be read', async () => {
+    hidden.value = false;
+    mount(QuickActionSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        title: 'New',
+        amount: '5',
+        amountLabel: 'Sum',
+        code: 'USD',
+        confirmLabel: 'Save',
+        closeLabel: 'Close',
+      },
+    });
+    await flushPromises();
+    const field = document.querySelector<HTMLInputElement>('[data-slot="money-input"]')!;
+    field.value = '1,2,3';
+    field.dispatchEvent(new Event('input'));
+    await flushPromises();
+    const save = () =>
+      document.querySelector<HTMLButtonElement>('[data-slot="quick-action-confirm"]')!;
+    expect(save().disabled).toBe(true);
+    hidden.value = true;
+    await flushPromises();
+    expect(save().disabled).toBe(false);
+    save().click();
+    expect(ask).toHaveBeenCalledOnce();
   });
 });

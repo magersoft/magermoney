@@ -5,7 +5,14 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { revealFirst } from '@magermoney/ui';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  revealFirst,
+} from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
 import App from '../src/app/App.vue';
 import { SHOWN_ACCOUNT_KEY } from '../src/app/follow-session';
@@ -110,6 +117,34 @@ const AccountScreen = {
   template: '<RecordBalanceSheet :account-id="id" :open="open" @update:open="open = $event" />',
 };
 
+/** A screen that asks before it deletes, as every one of them does. */
+const Deletes = {
+  components: {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogTitle,
+  },
+  setup() {
+    const asks = ref(false);
+    const listed = ref(true);
+    return { asks, listed, confirm: () => void revealFirst() };
+  },
+  template: `<main>
+    <h1>Deletes</h1>
+    <button v-if="listed" data-testid="delete" @click="asks = true">Delete</button>
+    <AlertDialog v-model:open="asks">
+      <AlertDialogContent>
+        <AlertDialogTitle>Delete?</AlertDialogTitle>
+        <AlertDialogDescription>For good.</AlertDialogDescription>
+        <AlertDialogAction data-testid="delete-confirm" @click="confirm">Yes</AlertDialogAction>
+        <button data-testid="unlist" @click="listed = false">Gone</button>
+      </AlertDialogContent>
+    </AlertDialog>
+  </main>`,
+};
+
 let w: VueWrapper | undefined;
 let writes: string[];
 let answerWrite: () => Promise<Response>;
@@ -161,6 +196,7 @@ async function open(privacy: Tab, { at = '/', locale = 'ru' as Locale } = {}) {
         name,
         component: blank,
       })),
+      { path: '/deletes', component: Deletes },
       { path: '/:rest(.*)*', component: blank },
     ],
   });
@@ -342,6 +378,44 @@ describe('another tab', () => {
   });
 });
 
+describe('a question asked over another question', () => {
+  /** Hidden while «Delete?» was open: its button asks to show the amounts and goes away with it. */
+  async function confirmed({ gone = false, focused = true } = {}) {
+    const privacy = await privacyDevice().tab(OWNER);
+    await open(privacy, { at: '/deletes' });
+    /* Safari does not focus a button that was pressed. */
+    if (focused) get('[data-testid="delete"]').focus();
+    get('[data-testid="delete"]').click();
+    await settle();
+    if (gone) get('[data-testid="unlist"]').click();
+    await privacy.saveMask(true);
+    if (focused) get('[data-testid="delete-confirm"]').focus();
+    get('[data-testid="delete-confirm"]').click();
+    await settle();
+    expect(document.querySelector('[data-testid="delete-confirm"]')).toBeNull();
+    return privacy;
+  }
+
+  it.each([
+    ['no', ru.privacy.prompt.keep, true],
+    ['no, in Safari', ru.privacy.prompt.keep, false],
+    ['yes', ru.privacy.prompt.show, true],
+  ])('returns to the button that opened the first one (%s)', async (_, answer, focused) => {
+    await confirmed({ focused });
+    button(answer).click();
+    await settle();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.activeElement).toBe(get('[data-testid="delete"]'));
+  });
+
+  it('goes to the name of the screen when that button is gone too', async () => {
+    await confirmed({ gone: true });
+    button(ru.privacy.prompt.keep).click();
+    await settle();
+    expect(document.activeElement).toBe(get('main h1'));
+  });
+});
+
 describe('a form that is being filled in', () => {
   const field = () => document.querySelector<HTMLInputElement>('[data-slot="money-input"]');
   const DRAFT = '8123456.7';
@@ -381,6 +455,8 @@ describe('a form that is being filled in', () => {
     await flushPromises();
     expect(privacy.masked.value).toBe(true);
     expect(field()).toBeNull();
+    await settle();
+    expect(document.activeElement).toBe(get('[data-slot="hidden-field"]'));
 
     get('[data-slot="hidden-field"]').click();
     await flushPromises();
