@@ -15,8 +15,7 @@ import { replayOfflineMutations } from './query';
  *   emptied of the previous person's otherwise. Synchronously, as the session
  *   changes, so the sign-in screen cannot navigate onto someone else's data.
  *   When it changed hands, what the previous account left outside it goes
- *   too (`forgetPreviousAccount`): the service worker's copy of its answers
- *   would stand in for the new person's on any request that timed out.
+ *   too (`forgetPreviousAccount`). Legacy worker cleanup is best effort.
  * - Then their parked writes go out, and the screens they touch are refetched.
  *
  * Never before the restore: a claim on the empty cache would be overwritten by
@@ -42,8 +41,6 @@ export function bindCacheToSession(
   let isRestored = false;
   const signedIn = async (id: string | null): Promise<void> => {
     if (!isRestored || id === null) return;
-    // The claim is synchronous; what lies outside the query cache is gone
-    // before anything is sent, since sending refetches what the writes touch.
     if (claimCache(qc, id)) await forgetPreviousAccount();
     replayOfflineMutations(qc).catch((error: unknown) => {
       console.error('Could not replay the writes made offline', error);

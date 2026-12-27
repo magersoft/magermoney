@@ -21,6 +21,7 @@ import { startRouting } from '@/app/start-routing';
 import { useSession } from '@/modules/auth';
 import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
+import { dropLegacyApiCache } from '@/shared/cache/client-caches';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import '@/app/styles/index.css';
 
@@ -31,6 +32,7 @@ const update = createAppUpdate(queryClient, async () => {
   if (!persister.shared.lastSaveSucceeded()) throw new Error('Cache save failed');
 });
 app.provide(APP_UPDATE, update);
+void dropLegacyApiCache();
 registerSW({
   immediate: true,
   onRegisteredSW: update.registered,

@@ -145,3 +145,36 @@ describe('a request that names no owner', () => {
     expect(sentWith()).toEqual([`Bearer ${tokenOf(B)}`]);
   });
 });
+
+describe('private reads', () => {
+  const client = createApiClient('http://api.test', async () => tokenOf(A));
+
+  it('bypasses the browser HTTP cache even if requested otherwise', async () => {
+    await client.fetch('/accounts', { cache: 'force-cache' });
+    expect(network).toHaveBeenCalledWith(
+      'http://api.test/accounts',
+      expect.objectContaining({ cache: 'no-store' }),
+    );
+  });
+
+  it('fails a read under a silent old worker, without blocking writes or a later retry', async () => {
+    const serviceWorker = { controller: { postMessage: vi.fn() } };
+    vi.stubGlobal('navigator', { serviceWorker });
+    vi.useFakeTimers();
+    try {
+      const result = expect(client.fetch('/accounts')).rejects.toBeInstanceOf(TypeError);
+      await vi.advanceTimersByTimeAsync(3000);
+      await result;
+      expect(network).not.toHaveBeenCalled();
+      await client.fetch('/accounts', { method: 'POST' });
+      expect(network).toHaveBeenCalledOnce();
+      serviceWorker.controller = {
+        postMessage: vi.fn((_message, [port]) => port.postMessage('shell-only')),
+      };
+      await client.fetch('/accounts', { method: 'get' });
+      expect(network).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
