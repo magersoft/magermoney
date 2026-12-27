@@ -1,13 +1,15 @@
 import { computed, type ComputedRef } from 'vue';
 import { RateHistory, monthResults, type MonthResult } from '@magermoney/domain';
+import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
+import { accountNames } from './unpriced';
 import { useSnapshots } from './use-snapshots';
 
 /** A month as the Snapshots alone tell it: what was put aside, and what there was in the end. */
 export interface SavedMonth extends Pick<
   MonthResult,
-  'month' | 'kind' | 'capital' | 'saved' | 'includesRevaluation' | 'comment'
+  'month' | 'kind' | 'capital' | 'saved' | 'revaluation' | 'includesRevaluation' | 'comment'
 > {
   /** The Accounts `saved` leaves out: they had no frozen rate to the display currency. */
   unpriced: readonly string[];
@@ -28,7 +30,10 @@ export function useSavingsHistory(source: ReturnType<typeof useSnapshots> = useS
   isReady: ComputedRef<boolean>;
   /** When the server last answered with these months. */
   savedAt: ComputedRef<number | null>;
+  /** The names of `unpriced`. A list still on its way names nothing, and never holds the months back. */
+  namesOf: (accounts: readonly string[]) => string[];
 } {
+  const accounts = useAccounts();
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
   const display = computed(() => registry.value.get(current.value).unwrapOr(null));
@@ -41,25 +46,21 @@ export function useSavingsHistory(source: ReturnType<typeof useSnapshots> = useS
       history: new RateHistory([], registry.value),
       display: display.value,
       registry: registry.value,
-    }).map(
-      ({
-        month,
-        kind,
-        capital,
-        saved,
-        includesRevaluation,
-        comment,
-        unconvertible,
-      }): SavedMonth => ({
-        month,
-        kind,
-        capital,
-        saved,
-        includesRevaluation,
-        comment,
-        unpriced: unconvertible.accounts,
-      }),
-    );
+    }).map((m): SavedMonth => ({
+      month: m.month,
+      kind: m.kind,
+      capital: m.capital,
+      saved: m.saved,
+      revaluation: m.revaluation,
+      includesRevaluation: m.includesRevaluation,
+      comment: m.comment,
+      unpriced: m.unconvertible.accounts,
+    }));
   });
-  return { months, isReady, savedAt: source.savedAt };
+  return {
+    months,
+    isReady,
+    savedAt: source.savedAt,
+    namesOf: (ids) => accountNames(ids, accounts.accounts.value),
+  };
 }

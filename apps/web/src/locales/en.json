@@ -286,15 +286,10 @@
       "none": "The first closed month is only a starting point. Savings show up once you close the next one.",
       "notConvertible": "can't convert",
       "average": "Monthly average",
-      "forecast": "By year end, estimated",
-      "forecastHint": "If you keep saving at this pace",
-      "yearEnd": "On accounts at year end",
-      "unknown": "can't calculate",
       "withRates": "{n} month includes rate moves, as in the sheet | {n} months include rate moves, as in the sheet",
       "notConvertibleMonths": "{n} month can't be shown in {code} and is left out of the sum | {n} months can't be shown in {code} and are left out of the sum",
       "unpriced": "No rate, so left out of the sum: {names}",
-      "changed": "Change in {year}",
-      "changeHint": "If it keeps changing like this"
+      "changed": "Change in {year}"
     },
     "bars": {
       "title": "Saved by month in {year}",
@@ -311,7 +306,9 @@
       "notConvertible": "can't convert",
       "partial": "excl. {n} mo.",
       "unpricedMonth": "not all accounts: no rate",
-      "unpricedYear": "not all accounts"
+      "unpricedYear": "not all accounts",
+      "best": "highest",
+      "scale": "Bars: from {less} to {more}"
     },
     "empty": {
       "title": "No closed months yet",
@@ -321,13 +318,39 @@
       "title": "Couldn't load the results"
     },
     "segmentOffline": {
-      "body": "The results need a connection: this device doesn't have the receipts and rates for these days yet."
+      "body": "The results have not been on this device yet. Open them once with a connection, and they will open without one."
     },
     "change": {
       "more": "On accounts: up {amount}",
       "less": "On accounts: down {amount}",
       "same": "On accounts: no change",
       "hidden": "Change on accounts {amount}"
+    },
+    "years": "Years",
+    "reading": {
+      "open": "Open {month}",
+      "says": "{month}: {what}"
+    },
+    "end": {
+      "estimate": "On accounts at the end of {year}, estimated",
+      "yearEnd": "On accounts at the end of {year}",
+      "monthEnd": "On accounts, {month}",
+      "estimateHint": "This is all the money on your accounts, not what you saved this year. It assumes every month ahead adds the monthly average.",
+      "actualHint": "This is all the money on your accounts, not what you saved this year.",
+      "first": "No estimate yet: one month doesn't show how much you save. It appears once you close the next one.",
+      "currency": "Can't be shown in {code}: the latest month doesn't convert to it."
+    },
+    "stored": {
+      "offline": "No connection. Showing data from {date}.",
+      "failed": "Couldn't refresh. Showing data from {date}."
+    },
+    "table": {
+      "month": "Month",
+      "changed": "Change",
+      "capital": "On accounts",
+      "none": "no data",
+      "waiting": "Received and spent need a connection: the receipts aren't on this device yet.",
+      "failed": "Couldn't load the receipts, so received and spent are missing."
     }
   },
   "goals": {

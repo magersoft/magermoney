@@ -33,10 +33,14 @@ const route = useRoute();
 
 /*
  * How wide the screen's column is. A form or a list reads best at 48rem; a
- * screen that carries a scene (`meta.wide`) takes the header's full width. The
+ * screen that carries a scene or a table (`meta.wide`, a function where it
+ * depends on the open tab) takes the header's full width. The
  * header itself never changes, so its links stay put from screen to screen.
  */
-const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
+const page = computed(() => {
+  const { wide } = route.meta;
+  return (typeof wide === 'function' ? wide(route) : wide) ? '72rem' : '48rem';
+});
 
 const bar = providePageBar();
 </script>

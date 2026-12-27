@@ -315,6 +315,78 @@ describe.each(['ru', 'en'] as const)('savings while amounts are hidden (%s)', (l
   );
 });
 
+/** happy-dom is 1024 px wide, where Итоги are a table. */
+const width = (px: number) =>
+  (
+    window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+  ).happyDOM.setViewport({ width: px });
+
+describe.each([
+  ['a list on a phone', 390, 'row-group'],
+  ['a table on a wide window', 1440, 'results-table'],
+] as const)('Итоги as %s while amounts are hidden', (_, px, there) => {
+  beforeEach(() => width(px));
+  afterEach(() => width(1024));
+
+  it.each(['', '&month=2026-10', '&month=2026-09', '&month=2025-12'])(
+    'are one page whatever the amounts are (%s)',
+    async (month) => {
+      const read = async (told: Told) => {
+        await open(SavingsPage, `/goals?tab=results${month}`, world(told));
+        const seen = { screen: screen(), found: leaks(document, KNOWN) };
+        close();
+        return seen;
+      };
+      amountsSwitch(false);
+      expect((await read(gained)).screen).toContain(there);
+      amountsSwitch(true);
+      const hidden = await read(gained);
+      expect(hidden.found).toEqual([]);
+      for (const told of [lost, growing, nothing])
+        expect((await read(told)).screen).toBe(hidden.screen);
+    },
+  );
+
+  it('leaves neither a bar, nor the scale, nor the word for the best month', async () => {
+    const hidden = amountsSwitch(false);
+    /* October lost what November and the sheet did not: a best month, and a zero in the middle. */
+    await open(SavingsPage, '/goals?tab=results', world(growing));
+    const tells = ['[data-below]', '[data-testid=results-month-best]', '[data-testid=results-bar]'];
+    const count = () => tells.map((s) => document.querySelectorAll(s).length);
+    const before = count();
+    expect(before.every((n) => n > 0)).toBe(true);
+    expect(find('results-list-scale')!.textContent!.trim()).not.toBe('');
+    const rooms = () => document.querySelectorAll('[data-slot=saved-bar]').length;
+    const room = rooms();
+
+    hidden.value = true;
+    await flushPromises();
+    expect(count()).toEqual([0, 0, 0]);
+    expect(find('results-list-scale')!.textContent!.trim()).toBe('');
+    /* The room of every bar stays, and there is nothing in it, the zero included. */
+    expect(rooms()).toBe(room);
+    for (const bar of document.querySelectorAll('[data-slot=saved-bar]'))
+      expect(bar.children).toHaveLength(0);
+
+    hidden.value = false;
+    await flushPromises();
+    expect(count()).toEqual(before);
+  });
+
+  it('are still read month by month and opened, without a figure said', async () => {
+    amountsSwitch(true);
+    const { router } = await open(SavingsPage, '/goals?tab=results');
+    await press('month-prev');
+    await press('month-prev');
+    expect(find('results-reading-month')!.textContent).toBe('Сентябрь');
+    expect(find('results-reading-sheet')!.textContent).toBe('из таблицы');
+    expect(find('month-steps-said')!.textContent).toBe('Сентябрь 2026: Сумма скрыта');
+    expect(leaks(document, KNOWN)).toEqual([]);
+    await press('results-open-month');
+    expect(router.currentRoute.value.fullPath).toBe('/results/2026-09');
+  });
+});
+
 describe('what is hidden while it is open', () => {
   it('leaves nothing of the columns of the year, and gives them back', async () => {
     const hidden = amountsSwitch(false);

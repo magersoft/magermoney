@@ -54,6 +54,7 @@ import { useReadRegion } from '@/shared/query/screen-state';
 import { ReliefStage } from '@/shared/relief';
 import { claimJustClosed } from '../application/just-closed';
 import MonthBreakdown from './MonthBreakdown.vue';
+import StoredNote from './StoredNote.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -64,10 +65,10 @@ const today = todayIso();
 
 const month = computed(() => parseMonthKey(String(route.params.month)));
 const snapshots = useSnapshots();
-const { results, isReady, isError, unpriced, left } = useMonthResults();
+const { results, isReady, isError, savedAt, unpriced, left } = useMonthResults();
 const { current: displayCode } = useDisplayCurrency();
-/* Offline on a new day the months are saved but their receipts are not: that waits, it did not fail. */
-const { state, retry, retrying } = useReadRegion({
+/* Offline the months may be saved and their receipts not: that waits, it did not fail. */
+const { state, retry, retrying, refreshFailed } = useReadRegion({
   ready: () => isReady.value,
   failed: () => isError.value,
 });
@@ -175,6 +176,14 @@ usePageAction(() => {
     <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
       {{ month ? formatMonth(firstDayOf(month), dateLocale) : t('results.screenTitle') }}
     </h1>
+
+    <StoredNote
+      v-if="state === 'ready'"
+      :saved-at="savedAt"
+      :failed="refreshFailed"
+      :pending="retrying"
+      @retry="retry"
+    />
 
     <div v-if="state === 'failed'" data-testid="month-error">
       <RouteError

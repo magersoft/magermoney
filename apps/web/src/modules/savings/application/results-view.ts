@@ -1,12 +1,12 @@
 import {
-  Money,
   addMonths,
   compareMonths,
+  savingsSummary,
   type Currency,
-  type MonthResult,
-  type SavingsSummary,
+  type Money,
   type YearMonth,
 } from '@magermoney/domain';
+import type { SavedMonth } from '@/modules/snapshots';
 
 /**
  * What a month's slot on the chart says when it has no bar: the month is not
@@ -16,21 +16,20 @@ import {
  */
 export type SlotState = 'saved' | 'open' | 'start' | 'notConvertible';
 
+export interface MonthRow extends SavedMonth {
+  state: Exclude<SlotState, 'open'>;
+  /** It put the most aside of its year. */
+  best: boolean;
+}
+
 export interface ResultsSlot {
   month: YearMonth;
-  saved: Money | null;
-  /** Saved has the rate moves inside: drawn hatched, and said so to a screen reader. */
-  hatched: boolean;
   state: SlotState;
+  /** Null for a month nobody recorded. */
+  row: MonthRow | null;
 }
 
-export interface MonthRow {
-  result: MonthResult;
-  /** The very first Snapshot: the point counting starts from, never a Saved of its own. */
-  start: boolean;
-}
-
-export interface YearGroup {
+export interface YearTotal {
   year: number;
   /** Σ the year's known Saved; null while the year has none. */
   total: Money | null;
@@ -38,33 +37,57 @@ export interface YearGroup {
   partial: number;
   /** Some month's Saved in `total` leaves out accounts that had no frozen rate. */
   unpriced: boolean;
-  /** Newest first. */
-  months: MonthRow[];
 }
+
+/** What is on the accounts when the year ends: all the money there is, never what was put aside. */
+export type YearEnd =
+  | { kind: 'estimate'; amount: Money }
+  /** The last month on record of a year that is over: December, or the one that stands for it. */
+  | { kind: 'actual'; amount: Money; month: YearMonth }
+  | { kind: 'none'; why: 'first' | 'currency' };
 
 export interface ResultsView {
-  /** Twelve, January first, for the summary's year. */
-  slots: ResultsSlot[];
   /** Newest year first. */
-  groups: YearGroup[];
-  /** The summary year's months that its sum leaves out (`partial` of that year). */
+  years: YearTotal[];
+  /** The month being read. The rest is about its year. */
+  month: MonthRow;
+  year: number;
+  soFar: Money | null;
+  average: Money | null;
+  /** How many of the year's months have the rate moves inside. */
+  withRates: number;
+  /** The year's months its sum leaves out. */
   notConvertible: number;
-  /** The summary year's results, for the names of what they could not price. */
-  ofYear: MonthResult[];
-  /** The latest month is December: the forecast is the year's actual end, not an estimate. */
-  yearDone: boolean;
+  /** The accounts the year's sum leaves out for want of a frozen rate. */
+  unpriced: string[];
+  end: YearEnd;
+  /** Twelve, January first. */
+  slots: ResultsSlot[];
+  /** Newest first. */
+  rows: MonthRow[];
 }
 
-const stateOf = (r: MonthResult, start: boolean): SlotState => {
-  if (r.saved) return 'saved';
-  if (start) return 'start';
-  return 'notConvertible';
-};
+function chosen(months: readonly SavedMonth[], asked: YearMonth | null): SavedMonth | undefined {
+  if (!asked) return months.at(-1);
+  return (
+    months.find((m) => compareMonths(m.month, asked) === 0) ??
+    months.findLast((m) => m.month.year === asked.year) ??
+    months.at(-1)
+  );
+}
+
+/** The most any of them put aside; null where none did, or where there is only one to look at. */
+function mostSaved(months: readonly SavedMonth[]): Money | null {
+  const known = months.flatMap((m) => (m.saved ? [m.saved] : []));
+  if (known.length < 2) return null;
+  const top = known.reduce((a, b) => (b.amount.greaterThan(a.amount) ? b : a));
+  return top.amount.greaterThan(0) ? top : null;
+}
 
 /**
- * The Итоги screen's arrangement of the month results (ascending, as
- * `monthResults` gives them) and their summary: the chart's slots, the months by
- * year, and what the year's sum leaves out.
+ * Итоги, arranged: `months` ascending, as `useSavingsHistory` gives them, and
+ * the one asked for by the address. Everything is about one year, the year of
+ * the month being read, so ten years are as long to look at as one.
  *
  * A month without a Saved is never counted as zero. The first month has none
  * by design; any other month without one is a month the display currency
@@ -72,51 +95,67 @@ const stateOf = (r: MonthResult, start: boolean): SlotState => {
  * currency), and the sums say how many they left out.
  */
 export function resultsView(
-  results: readonly MonthResult[],
-  summary: SavingsSummary,
+  months: readonly SavedMonth[],
   display: Currency,
-): ResultsView {
-  const first = results[0];
-  const isStart = (r: MonthResult) => r === first;
+  asked: YearMonth | null,
+): ResultsView | null {
+  const month = chosen(months, asked);
+  const latest = months.at(-1);
+  if (!month || !latest) return null;
 
-  const byYear = new Map<number, MonthResult[]>();
-  for (const r of results) byYear.set(r.month.year, [...(byYear.get(r.month.year) ?? []), r]);
-
-  const groups = [...byYear.entries()]
-    .sort(([a], [b]) => b - a)
-    .map(([year, months]): YearGroup => {
-      const known = months.flatMap((r) => (r.saved ? [r.saved] : []));
-      return {
-        year,
-        total: known.length
-          ? known.reduce((sum, m) => sum.add(m)._unsafeUnwrap(), Money.of(0, display))
-          : null,
-        partial: months.filter((r) => !r.saved && !isStart(r)).length,
-        unpriced: months.some((r) => r.saved !== null && r.unconvertible.accounts.length > 0),
-        months: [...months]
-          .sort((a, b) => compareMonths(b.month, a.month))
-          .map((result) => ({ result, start: isStart(result) })),
-      };
-    });
-
-  const ofYear = byYear.get(summary.year) ?? [];
-  const slots = summary.bars.map((bar, i): ResultsSlot => {
-    const month = addMonths({ year: summary.year, month: 1 }, i);
-    const r = ofYear.find((x) => compareMonths(x.month, month) === 0);
+  const stateOf = (m: SavedMonth) =>
+    m.saved ? 'saved' : m === months[0] ? 'start' : 'notConvertible';
+  const totalOf = (year: number) => {
+    const ofYear = months.filter((m) => m.month.year === year);
+    const summary = savingsSummary(ofYear, display)!;
     return {
-      month,
-      saved: bar.saved,
-      hatched: bar.includesRevaluation,
-      state: r ? stateOf(r, isStart(r)) : 'open',
+      ofYear,
+      summary,
+      total: {
+        year,
+        total: summary.soFar,
+        partial: ofYear.filter((m) => stateOf(m) === 'notConvertible').length,
+        unpriced: ofYear.some((m) => m.saved !== null && m.unpriced.length > 0),
+      },
     };
-  });
+  };
 
-  const latest = results.at(-1);
+  const year = month.month.year;
+  const { ofYear, summary, total } = totalOf(year);
+  const best = mostSaved(ofYear);
+  const row = (m: SavedMonth): MonthRow => ({
+    ...m,
+    state: stateOf(m),
+    best: best !== null && m.saved !== null && m.saved.amount.equals(best.amount),
+  });
+  const rows = ofYear.map(row);
+
+  const last = ofYear.at(-1)!;
+  const over = last.month.month === 12 || latest.month.year > year;
+  const end = (): YearEnd => {
+    if (!last.capital) return { kind: 'none', why: 'currency' };
+    if (over) return { kind: 'actual', amount: last.capital, month: last.month };
+    if (summary.forecast) return { kind: 'estimate', amount: summary.forecast };
+    return { kind: 'none', why: total.partial > 0 ? 'currency' : 'first' };
+  };
+
   return {
-    slots,
-    groups,
-    notConvertible: groups.find((g) => g.year === summary.year)?.partial ?? 0,
-    ofYear,
-    yearDone: latest?.month.month === 12,
+    years: [...new Set(months.map((m) => m.month.year))]
+      .reverse()
+      .map((y) => (y === year ? total : totalOf(y).total)),
+    month: rows[ofYear.indexOf(month)]!,
+    year,
+    soFar: summary.soFar,
+    average: summary.average,
+    withRates: summary.withRevaluation,
+    notConvertible: total.partial,
+    unpriced: [...new Set(ofYear.flatMap((m) => (m.saved ? m.unpriced : [])))],
+    end: end(),
+    slots: summary.bars.map((_, i): ResultsSlot => {
+      const at = addMonths({ year, month: 1 }, i);
+      const own = rows.find((r) => compareMonths(r.month, at) === 0) ?? null;
+      return { month: at, state: own?.state ?? 'open', row: own };
+    }),
+    rows: rows.reverse(),
   };
 }
