@@ -8,7 +8,7 @@ import { claimJustClosed, markJustClosed } from '../src/modules/savings/applicat
 import MonthResultPage from '../src/modules/savings/ui/MonthResultPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { mountAt } from './fixtures/income-mount.js';
-import { amountsSwitch, giveWidth, page } from './fixtures/hidden-amounts.js';
+import { amountsSwitch, giveWidth, page, stillClock } from './fixtures/hidden-amounts.js';
 import {
   ACC_OLD,
   NOVEMBER_ID,
@@ -45,8 +45,7 @@ async function open(at: string, data: CloseData = months, routes?: Parameters<ty
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-12-15T09:00:00.000Z'));
+  stillClock(new Date('2026-12-15T09:00:00.000Z'));
   resetDisplayCurrency();
 });
 afterEach(() => {

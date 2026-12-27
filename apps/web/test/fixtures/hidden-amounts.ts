@@ -90,7 +90,7 @@ export const screen = () =>
     .join('|');
 
 function comparable(html: string) {
-  if (!vi.getMockedSystemTime())
+  if (!vi.getMockedSystemTime() || !MotionGlobalConfig.skipAnimations)
     throw new Error('Pages are compared under a stopped clock: call stillClock() first');
   return html.replace(/\b(SVG\w+|(reka-[\w-]*|v)-\d+(-\d+)*)\b/g, 'id');
 }
