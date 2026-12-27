@@ -7,14 +7,16 @@ import type {
   OpeningBalance,
 } from '../application/account-repository.js';
 
-type Raw = Omit<AccountRow, 'archivedAt' | 'balanceRecordedAt'> & {
+type Raw = Omit<AccountRow, 'archivedAt' | 'balanceRecordedAt' | 'balanceDeclaredAt'> & {
   archivedAt: Date | null;
   balanceRecordedAt: Date | null;
+  balanceDeclaredAt: Date | null;
 };
 const fromRaw = (r: Raw): AccountRow => ({
   ...r,
   archivedAt: r.archivedAt?.toISOString() ?? null,
   balanceRecordedAt: r.balanceRecordedAt?.toISOString() ?? null,
+  balanceDeclaredAt: r.balanceDeclaredAt?.toISOString() ?? null,
 });
 
 /** `card_expires` is a `date`: read it as text so no timezone can shift the day. */
@@ -22,14 +24,21 @@ const SELECT = `
   select a.id, a.user_id, a.name, a.bank, a.country, a.currency, a.kind, a.card_type, a.is_spending, a.is_pinned,
          a.card_last4, a.card_network, a.card_tier, to_char(a.card_expires, 'YYYY-MM-DD') as card_expires,
          a.colorway, a.note, a.sort_order, a.archived_at, a.goal_id,
-         b.amount::text as balance, b.recorded_at as balance_recorded_at
+         b.amount::text as balance, b.recorded_at as balance_recorded_at,
+         d.recorded_at as balance_declared_at
   from accounts a
   left join lateral (
     select amount, recorded_at from balance_entries e
     where e.account_id = a.id and e.user_id = a.user_id
     order by e.recorded_at desc, e.created_at desc, e.id desc
     limit 1
-  ) b on true`;
+  ) b on true
+  left join lateral (
+    select recorded_at from balance_entries e
+    where e.account_id = a.id and e.user_id = a.user_id and e.origin = 'manual'
+    order by e.recorded_at desc
+    limit 1
+  ) d on true`;
 
 const toColumns = (p: AccountPatch): Record<string, unknown> => {
   const d: Record<string, unknown> = {};

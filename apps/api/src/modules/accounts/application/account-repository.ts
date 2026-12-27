@@ -25,6 +25,8 @@ export interface AccountRow {
   /** Latest balance entry, joined. */
   balance: string | null;
   balanceRecordedAt: string | null;
+  /** Latest entry the owner wrote themselves (`origin = 'manual'`). */
+  balanceDeclaredAt: string | null;
 }
 
 /*
@@ -34,7 +36,7 @@ export interface AccountRow {
  */
 export type NewAccount = Omit<
   AccountRow,
-  'id' | 'userId' | 'archivedAt' | 'goalId' | 'balance' | 'balanceRecordedAt'
+  'id' | 'userId' | 'archivedAt' | 'goalId' | 'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt'
 >;
 export type AccountPatch = Partial<NewAccount> & { goalId?: string | null };
 export interface OpeningBalance {

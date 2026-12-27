@@ -1,9 +1,10 @@
 import { nextTick } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import FieldRow from '../src/components/field-row/FieldRow.vue';
 import QuickAmountGrid from '../src/components/quick-action/QuickAmountGrid.vue';
 import QuickActionSheet from '../src/components/quick-action/QuickActionSheet.vue';
+import { provideSheetSwitch } from '../src/components/quick-action/sheet-switch';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -133,23 +134,27 @@ describe('QuickActionSheet', () => {
 
   const panel = () => document.body.querySelector('[data-slot="quick-action-sheet"]');
 
-  it('accepts a legacy amount when the account loads, then validates edits and currency switches', async () => {
-    const w = await mountSheet({ amount: '12.3456', code: '' });
+  /* The button never goes out over what is typed (Q-6): the amount says what is wrong with it, at once. */
+  it('accepts a legacy amount when the account loads, then says which edits and currencies it does not fit', async () => {
+    const w = await mountSheet({ amount: '12.3456', code: '', amountInvalidText: 'Проверьте' });
     try {
-      const confirm = panel()!.querySelector<HTMLButtonElement>(
-        '[data-slot="quick-action-confirm"]',
-      )!;
+      const wrong = () => panel()!.querySelector('input')!.getAttribute('aria-invalid') === 'true';
+      const told = () => w.emitted('amount-invalid-change')?.at(-1)?.[0];
       await w.setProps({ code: 'EUR' });
-      expect(confirm.disabled).toBe(false);
+      expect([wrong(), told()]).toEqual([false, false]);
       await w.setProps({ code: 'USD' });
-      expect(confirm.disabled).toBe(true);
+      expect([wrong(), told()]).toEqual([true, true]);
+      expect(panel()!.textContent).toContain('Проверьте');
       await w.setProps({ code: 'BTC', scale: 8 });
-      expect(confirm.disabled).toBe(false);
+      expect([wrong(), told()]).toEqual([false, false]);
       const input = panel()!.querySelector('input')!;
       input.value = '0.123456789';
       input.dispatchEvent(new Event('input'));
       await nextTick();
-      expect(confirm.disabled).toBe(true);
+      expect([wrong(), told()]).toEqual([true, true]);
+      expect(
+        panel()!.querySelector<HTMLButtonElement>('[data-slot="quick-action-confirm"]')!.disabled,
+      ).toBe(false);
     } finally {
       w.unmount();
     }
@@ -214,7 +219,7 @@ describe('QuickActionSheet', () => {
     const w = await mountSheet();
     const sheet = panel()!;
     expect(sheet).toBeTruthy();
-    expect(sheet.className).toContain('bottom-0');
+    expect(sheet.className).toContain('bottom-(--sheet-under)');
     expect(sheet.querySelector('[data-slot="money-input"]')).toBeTruthy();
     expect(sheet.querySelector('[data-slot="segmented-control"]')).toBeTruthy();
     expect(sheet.querySelector('[data-test="fields"]')).toBeTruthy();
@@ -258,17 +263,22 @@ describe('QuickActionSheet', () => {
     w.unmount();
   });
 
-  it('confirms once, and not at all while it cannot', async () => {
-    const w = await mountSheet({ confirmDisabled: true });
+  it('confirms once, and not again while it is on its way', async () => {
+    const w = await mountSheet({ busy: true });
     const confirm = panel()!.querySelector<HTMLButtonElement>(
       '[data-slot="quick-action-footer"] button',
     )!;
     expect(confirm.disabled).toBe(true);
+    /* The word stays: a mark turns beside it, and a screen reader is told. */
+    expect(confirm.getAttribute('aria-busy')).toBe('true');
+    expect(confirm.querySelector('svg')).toBeTruthy();
+    expect(confirm.textContent!.trim()).toBe('Добавить');
     confirm.click();
     await w.vm.$nextTick();
     expect(w.emitted('confirm')).toBeUndefined();
 
-    await w.setProps({ confirmDisabled: false });
+    await w.setProps({ busy: false });
+    expect(confirm.hasAttribute('aria-busy')).toBe(false);
     panel()!.querySelector<HTMLButtonElement>('[data-slot="quick-action-footer"] button')!.click();
     await w.vm.$nextTick();
     expect(w.emitted('confirm')).toHaveLength(1);
@@ -339,19 +349,232 @@ describe('QuickActionSheet', () => {
   });
 
   /*
-   * The confirm button is what the sheet exists for, so it cannot be the thing
-   * the on-screen keyboard covers: the panel is capped in `dvh`, which shrinks
-   * with the keyboard, and the footer stays on the bottom edge above the home
-   * indicator rather than scrolling away with the fields.
+   * The confirm button is what the sheet exists for, so nothing shows through it
+   * or beside it: what scrolls is the part above, and the button stands under
+   * that part, clear of the home indicator.
    */
-  it('keeps the button reachable past the keyboard and the home indicator', async () => {
+  it('scrolls what is written and not the button under it', async () => {
     const w = await mountSheet();
     const sheet = panel()!;
-    expect(sheet.className).toContain('dvh');
+    const body = sheet.querySelector('[data-slot="quick-action-body"]')!;
     const footer = sheet.querySelector('[data-slot="quick-action-footer"]')!;
-    expect(footer.className).toContain('sticky');
+    expect(body.className).toContain('overflow-y-auto');
+    expect(body.querySelector('[data-test="fields"]')).toBeTruthy();
+    expect(body.contains(footer)).toBe(false);
+    expect(footer.previousElementSibling).toBe(body);
     expect(footer.className).toContain('safe-area-inset-bottom');
     w.unmount();
+  });
+
+  describe('over the keyboard', () => {
+    /** The part of the screen a phone's keyboard leaves, as the browser tells it. */
+    const room = Object.assign(new EventTarget(), { height: 844, offsetTop: 0, scale: 1 });
+    const keyboard = async (height: number) => {
+      room.height = innerHeight - height;
+      room.dispatchEvent(new Event('resize'));
+      await nextTick();
+      await nextTick();
+    };
+    const style = () => (panel() as HTMLElement).style;
+    beforeEach(() => {
+      room.height = innerHeight;
+      room.scale = 1;
+      vi.stubGlobal('visualViewport', room);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('stands on it, no taller than what is left of the screen', async () => {
+      const w = await mountSheet();
+      expect(style().getPropertyValue('--sheet-under')).toBe('0px');
+      await keyboard(300);
+      expect(style().getPropertyValue('--sheet-under')).toBe('300px');
+      expect(parseFloat(style().getPropertyValue('--sheet-room'))).toBeLessThanOrEqual(
+        innerHeight - 300,
+      );
+      await keyboard(0);
+      expect(style().getPropertyValue('--sheet-under')).toBe('0px');
+      w.unmount();
+    });
+
+    it('does not take a pinch for a keyboard', async () => {
+      const w = await mountSheet();
+      room.scale = 2;
+      await keyboard(400);
+      expect(style().getPropertyValue('--sheet-under')).toBe('0px');
+      w.unmount();
+    });
+
+    it('scrolls as one, button and all, where the button would take half of it', async () => {
+      const tall = vi
+        .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+        .mockImplementation(function (this: HTMLElement) {
+          return this.dataset.slot === 'quick-action-footer' ? 120 : 0;
+        });
+      const w = await mountSheet();
+      const whole = () => panel()!.getAttribute('data-whole');
+      expect(whole()).toBeNull();
+      await keyboard(innerHeight - 200);
+      expect(whole()).toBe('');
+      await keyboard(0);
+      expect(whole()).toBeNull();
+      w.unmount();
+      tall.mockRestore();
+    });
+  });
+
+  it('opens with the cursor in the amount, ready for the digits', async () => {
+    const w = await mountSheet({ amount: '' });
+    await flushPromises();
+    const input = panel()!.querySelector<HTMLInputElement>(
+      '[data-slot="quick-action-amount"] input',
+    )!;
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute('inputmode')).toBe('decimal');
+    w.unmount();
+  });
+
+  /* Empty, the amount is still a place to write: an edge, and the sign it is counted in. */
+  it('shows where the amount goes and in what, before anything is typed', async () => {
+    const w = await mountSheet({ amount: '' });
+    const field = panel()!.querySelector('[data-slot="quick-action-amount"]')!;
+    expect(field.className).toContain('border-input');
+    expect(field.querySelector('[data-slot="amount-lead"]')!.textContent).toBe('₽');
+    expect(field.querySelector('label')!.textContent).toContain('Сумма');
+    await w.setProps({ code: 'USDT' });
+    expect(field.querySelector('[data-slot="amount-lead"]')!.textContent).toBe('USDT');
+    await w.setProps({ code: '' });
+    expect(field.querySelector('[data-slot="amount-lead"]')).toBeNull();
+    w.unmount();
+  });
+
+  /*
+   * Choosing the account brings the currency in. Vue used to move the input to
+   * make room for the sign, and a moved input loses the cursor and the keys.
+   */
+  it('says the currency is the account’s until it is known, and never moves the field', async () => {
+    const w = mount(QuickActionSheet, {
+      props: { ...props, amount: '', code: '', codeHint: 'в валюте счёта', locale: 'ru' },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const hint = () => panel()!.querySelector('[data-slot="amount-code-hint"]');
+    const label = () => panel()!.querySelector('[data-slot="quick-action-amount"] label')!;
+    expect(hint()?.textContent).toBe('в валюте счёта');
+    expect(label().textContent).toContain('в валюте счёта');
+    const input = panel()!.querySelector('[data-slot="money-input"]')!;
+    const watcher = new MutationObserver(() => {});
+    watcher.observe(panel()!, { childList: true, subtree: true });
+    await w.setProps({ code: 'GEL', showCode: true });
+    const removed = watcher.takeRecords().flatMap((record) => [...record.removedNodes]);
+    watcher.disconnect();
+    expect(removed.some((node) => node.contains(input))).toBe(false);
+    expect(hint()).toBeNull();
+    expect(label().textContent).toContain('GEL');
+    expect(panel()!.querySelector('[data-slot="amount-lead"]')).not.toBeNull();
+    w.unmount();
+  });
+
+  /* The code follows the number by the rule of every amount: where the sign is not enough. */
+  it('adds the code only where the sign does not tell the currency', async () => {
+    const w = mount(QuickActionSheet, {
+      props: { ...props, amount: '', code: 'EUR', locale: 'ru' },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const tail = () =>
+      panel()!.querySelector('[data-slot="amount-tail"]')?.textContent?.trim() ?? null;
+    expect(tail()).toBeNull();
+    await w.setProps({ code: 'GEL' });
+    expect(tail()).toBe('GEL');
+    await w.setProps({ code: 'EUR', showCode: true });
+    expect(tail()).toBe('EUR');
+    /* And is heard with the field either way. */
+    expect(panel()!.querySelector('label')!.textContent).toContain('EUR');
+    w.unmount();
+  });
+
+  it('writes the kinds out in full, two in a row', async () => {
+    const w = await mountSheet();
+    const kinds = panel()!.querySelector('[data-slot="segmented-control"]')!;
+    expect(kinds.className).toContain('grid');
+    for (const kind of kinds.querySelectorAll('[role="radio"]'))
+      expect(kind.className).not.toContain('truncate');
+    w.unmount();
+  });
+
+  describe('when the kind is changed and another sheet takes its place', () => {
+    const host = {
+      components: { QuickActionSheet },
+      setup: () => ({ ...provideSheetSwitch() }),
+      data: () => ({ open: false, type: 'expense' }),
+      methods: {
+        show(this: { open: boolean; opened: () => void }) {
+          this.opened();
+          this.open = true;
+        },
+      },
+      template: `
+        <div>
+          <button data-test="trigger" @click="show">плюс</button>
+          <QuickActionSheet v-for="kind in [type]" :key="kind" v-bind="$attrs" :type="kind" :open="open"
+            @update:open="open = $event" @update:type="type = $event" />
+        </div>`,
+    };
+    const up = async () => {
+      const w = mount(host, {
+        attrs: { ...props, open: undefined, type: undefined },
+        attachTo: document.body,
+      });
+      (w.get('[data-test="trigger"]').element as HTMLElement).focus();
+      await w.get('[data-test="trigger"]').trigger('click');
+      await flushPromises();
+      return w;
+    };
+    const settled = async () => {
+      await flushPromises();
+      await new Promise((r) => setTimeout(r, 5));
+      await flushPromises();
+    };
+    const kind = (value: string) =>
+      new DOMWrapper(panel()!.querySelector<HTMLElement>(`[data-value="${value}"]`)!);
+
+    it('is typed into at once after a tap', async () => {
+      const w = await up();
+      await kind('income').trigger('pointerdown');
+      await kind('income').trigger('click');
+      await settled();
+      expect(kind('income').attributes('aria-checked')).toBe('true');
+      expect((document.activeElement as HTMLElement).dataset.slot).toBe('money-input');
+      w.unmount();
+    });
+
+    it('leaves whoever moves by the arrows on the kinds', async () => {
+      const w = await up();
+      (kind('expense').element as HTMLElement).focus();
+      await kind('expense').trigger('keydown', { key: 'ArrowRight' });
+      await settled();
+      expect(document.activeElement).toBe(kind('income').element);
+      w.unmount();
+    });
+
+    /* It stands where the other one stood: nothing slides up a second time. */
+    it('is there from its first frame', async () => {
+      const w = await up();
+      await kind('income').trigger('click');
+      await nextTick();
+      expect((panel() as HTMLElement).style.opacity).not.toBe('0');
+      w.unmount();
+    });
+
+    it('still gives the focus back to whatever opened the first', async () => {
+      const w = await up();
+      await kind('income').trigger('click');
+      await settled();
+      panel()!.querySelector<HTMLElement>('[data-slot="quick-action-close"]')!.click();
+      await settled();
+      expect(document.activeElement).toBe(w.get('[data-test="trigger"]').element);
+      w.unmount();
+    });
   });
 
   /*

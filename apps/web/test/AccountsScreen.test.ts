@@ -528,7 +528,9 @@ describe('a sheet open over the account beside the list', () => {
     await type('4321');
     await elsewhere(without(ONE));
     kept('Первый', '4321');
-    expect(get('balance-account-gone').text()).toBe(ru.accounts.balance.accountGone);
+    expect(body().get('[data-slot="quick-action-sheet"]').text()).toContain(
+      ru.accounts.balance.accountGone,
+    );
     expect(body().get('[data-slot="quick-action-confirm"]').attributes('disabled')).toBeDefined();
 
     await escape();
