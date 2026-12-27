@@ -172,6 +172,51 @@ look like a different click after the first save had already removed the card.
 Older queued operations keep the identity from ADR 0016. The API still gets
 the original Idempotency-Key, never the local attempt id.
 
+## The worker is one file, and a stranded install is dropped (TASK-145)
+
+WebKit sends `install` only after the page that called `register()` has
+confirmed the registration (`SWServerJobQueue::install`, WebKit bug 215122,
+open since 2020). If that document is stopped but still in memory when the
+answer arrives, `SWClientConnection` does not find the job and nobody is told.
+The worker stays `installing` with an empty precache. The browser's job queue
+for the scope is blocked, so `register`, `update` and `unregister` never
+settle while a window is open. About ten seconds after the last window closes
+WebKit stops the worker and unblocks the queue. Registering the same address
+then succeeds but reuses the dead worker, so the install still never runs.
+Only a new browser process, `unregister` or a changed script starts it again.
+Chromium does not wait for the page and is unaffected.
+
+- The page can leave at any point between the download of `sw.js` and
+  `install`. The generated worker loaded `workbox-*.js` and `shell-only.js`
+  there, two trips to the server. `sw/sw.ts` is now the entire worker and
+  must not import anything at run time. Its address stays `/sw.js`.
+- Before registering, `clearStrandedInstall` looks for an install with no
+  waiting or active worker behind it and calls `registration.update()`. The
+  browser does the jobs of one scope in turn, so while an install lives the
+  answer does not come. If it comes and the same worker is still `installing`,
+  the browser has given the install up: the app unregisters it and registers
+  afresh. Nothing is reloaded, and the query cache with the queue is not
+  touched.
+- Time and silence are not evidence. A slow file, a busy worker or a phone
+  locked for an hour all look stranded to a timer, and an `unregister` queued
+  behind a live install runs just after it became the working version. Asking
+  the worker does not help either: a silent one may be alive. Whatever is
+  unclear is left for the next launch: no connection (`update` is refused, and
+  registering again would fail too), another worker in the slot, another
+  window already looking (`navigator.locks`), or no locks at all.
+- When `unregister` is sent the queue is free and the worker is dead, so no
+  live install can finish in between. What remains is a release found by
+  another window in that same instant. It would be dropped too and registered
+  again at once.
+- A blocked queue cannot be helped from the page. In the same session the app
+  works online and tries again on the next launch.
+- An install stranded during an update is left alone. The active worker still
+  opens the app offline, and unregistering would take that away. The next
+  release or a new browser process replaces it. The browser's own checks after
+  a navigation do not wait for a page; only our hourly `update()` does.
+- No test covers `cleanupOutdatedCaches()`. It matters only when a future
+  Workbox renames its cache; check it by hand on such an upgrade.
+
 ## Considered options
 
 - Reloading when the queue drains would still erase a form the person started
