@@ -1,0 +1,295 @@
+import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
+import { InvalidPrivacyRecord, recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
+
+export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
+
+export interface PrivacySession {
+  owner: string;
+  sessionId: string | null;
+}
+export type PrivacySignal =
+  | { owner: string; kind: 'hide'; generation?: number }
+  | { owner: string; kind: 'lock'; revision?: number };
+
+const IDLE = 300_000;
+const AWAY = 60_000;
+export const interactions = ['keydown', 'pointerdown', 'wheel', 'touchstart'];
+
+// A device may sleep through monotonic time. Wall time alone can move backwards.
+const now = () => ({ wall: Date.now(), monotonic: performance.now() });
+function elapsed(start: ReturnType<typeof now>) {
+  const wall = Date.now() - start.wall;
+  return wall < 0 ? Infinity : Math.max(wall, performance.now() - start.monotonic);
+}
+
+/** One instance per tab. The credential module owns verification, never the grant. */
+export function createPrivacy(
+  storage: PrivacyStorage,
+  send: (signal: PrivacySignal) => void,
+  readSession: (stillCurrent: () => boolean) => Promise<PrivacySession | null>,
+) {
+  let session: PrivacySession | null = null;
+  const row = shallowRef<PrivacyRecord>();
+  const checking = ref(true);
+  const failed = ref(false);
+  const granted = ref(false);
+  const away = ref(false);
+  const locked = computed(() => !row.value || (row.value.binding !== null && !granted.value));
+  const covered = computed(() => checking.value || away.value || locked.value);
+  const hidden = ref<boolean>();
+  const temporary = ref(false);
+  const masked = computed(() => covered.value || (hidden.value !== false && !temporary.value));
+  let check = 0;
+  let maskAction = 0;
+  let verification = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastInput = now();
+  let hiddenSince = now();
+
+  function cancel() {
+    verification++;
+  }
+
+  function revoke() {
+    cancel();
+    maskAction++;
+    clearTimeout(timer);
+    granted.value = false;
+    temporary.value = false;
+  }
+
+  // Check before accepting input too: a suspended tab can miss the timeout.
+  function checkDeadline() {
+    clearTimeout(timer);
+    if (!granted.value) return;
+    const remaining = Math.min(
+      IDLE - elapsed(lastInput),
+      away.value ? AWAY - elapsed(hiddenSince) : Infinity,
+    );
+    if (remaining <= 0) revoke();
+    else timer = setTimeout(checkDeadline, remaining);
+  }
+
+  function interact(event: Pick<Event, 'type' | 'isTrusted'>) {
+    if (!granted.value || covered.value || !event.isTrusted || !interactions.includes(event.type))
+      return;
+    if (elapsed(lastInput) >= IDLE) return revoke();
+    lastInput = now();
+    checkDeadline();
+  }
+
+  function background() {
+    if (away.value) return;
+    away.value = true;
+    cancel();
+    hiddenSince = now();
+    checkDeadline();
+  }
+
+  function hide() {
+    maskAction++;
+    hidden.value = true;
+    temporary.value = false;
+  }
+
+  /** A message can only withdraw access. Read the actual binding back from the device. */
+  function receive(signal: PrivacySignal) {
+    if (signal.owner !== session?.owner) return;
+    if (signal.kind === 'lock') {
+      // A failed manual lock still asks live peers to close. There is
+      // no committed revision to re-read or deduplicate in that case.
+      if (signal.revision === undefined) return revoke();
+      if (row.value && signal.revision <= row.value.revision) return;
+      revoke();
+      void restore('resume');
+    } else if (signal.generation === undefined) hide();
+    else if (row.value && signal.generation > row.value.hideGeneration) {
+      hide();
+      row.value = { ...row.value, hidden: true, hideGeneration: signal.generation };
+    }
+  }
+
+  function unavailable() {
+    revoke();
+    hide();
+    failed.value = true;
+    row.value = undefined;
+  }
+
+  async function restore(reason: 'session' | 'resume' | 'verification') {
+    const current = ++check;
+    const expected = session;
+    checking.value = true;
+    if (!expected) return;
+    // A blocked provider or IndexedDB open must eventually offer retry.
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('Privacy read timed out')), 4000);
+    });
+    try {
+      if (reason !== 'session') {
+        const actual = await Promise.race([readSession(() => current === check), stalled]);
+        if (current !== check) return;
+        if (actual?.owner !== expected.owner) return unavailable();
+        // Without a provider id only a fresh check in this tab can open
+        // the screen. No existing grant survives the next wake.
+        if (
+          actual.sessionId !== expected.sessionId ||
+          (!actual.sessionId && reason !== 'verification')
+        ) {
+          revoke();
+          session = actual;
+        }
+      }
+      const next = recordOf(
+        expected.owner,
+        await Promise.race([storage.get(expected.owner), stalled]),
+      );
+      if (current !== check) return;
+      if (row.value && next.revision !== row.value.revision) revoke();
+      if (row.value && next.hideGeneration !== row.value.hideGeneration) hide();
+      else hidden.value ??= next.hidden;
+      row.value = next;
+      checkDeadline();
+      checking.value = false;
+      failed.value = false;
+    } catch {
+      if (current === check) {
+        check++; // A late provider read must not follow its old session.
+        unavailable();
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function setSession(next: PrivacySession | null) {
+    if (next?.sessionId && next.owner === session?.owner && next.sessionId === session.sessionId)
+      return Promise.resolve();
+    checking.value = true;
+    revoke();
+    if (!next || next.owner !== session?.owner) {
+      hidden.value = undefined;
+      row.value = undefined;
+    }
+    session = next;
+    failed.value = false;
+    return restore('session');
+  }
+
+  function resume() {
+    checking.value = true;
+    checkDeadline();
+    away.value = false;
+    return restore('resume');
+  }
+
+  async function unlock(verify: (owner: string, revision: number) => Promise<boolean>) {
+    if (!session || !row.value?.binding || checking.value || away.value) return false;
+    const attempt = ++verification;
+    if (!(await verify(session.owner, row.value.revision)) || attempt !== verification)
+      return false;
+    // Even a frozen peer may have changed the binding while the prompt was open.
+    await restore('verification');
+    if (attempt !== verification || checking.value || away.value) return false;
+    lastInput = now();
+    granted.value = true;
+    checkDeadline();
+    return true;
+  }
+
+  /** Called after the credential module commits a new binding or removes one. */
+  async function bindingChanged(owner: string, revision: number) {
+    send({ owner, kind: 'lock', revision });
+    if (owner !== session?.owner) return;
+    revoke();
+    await restore('resume');
+  }
+
+  async function lockNow() {
+    if (!session || !row.value?.binding) return false;
+    const expected = session;
+    revoke();
+    try {
+      let revision = 0;
+      await storage.update(expected.owner, (raw) => {
+        const prior = recordOf(expected.owner, raw);
+        revision = prior.revision + 1;
+        return { ...prior, revision };
+      });
+      await bindingChanged(expected.owner, revision);
+      return true;
+    } catch {
+      send({ owner: expected.owner, kind: 'lock' });
+      if (expected === session) failed.value = true;
+      return false;
+    }
+  }
+
+  async function saveMask(value: boolean) {
+    const expected = session;
+    if (!expected || covered.value) return false;
+    if (value) {
+      hide();
+      send({ owner: expected.owner, kind: 'hide' });
+    }
+    const action = ++maskAction;
+    try {
+      let saved!: PrivacyRecord;
+      await storage.update(expected.owner, (raw) => {
+        const prior = recordOf(expected.owner, raw);
+        saved = { ...prior, hidden: value, hideGeneration: prior.hideGeneration + (value ? 1 : 0) };
+        return saved;
+      });
+      if (value) send({ owner: expected.owner, kind: 'hide', generation: saved.hideGeneration });
+      if (expected !== session || action !== maskAction) return false;
+      if (saved.revision !== row.value?.revision) revoke();
+      row.value = saved;
+      hidden.value = value;
+      temporary.value = false;
+      failed.value = false;
+      return true;
+    } catch (error) {
+      if (expected === session && action === maskAction) {
+        if (error instanceof InvalidPrivacyRecord) unavailable();
+        else {
+          hide();
+          failed.value = true;
+        }
+      }
+      return false;
+    }
+  }
+
+  function revealHere() {
+    if (!covered.value) temporary.value = true;
+  }
+
+  return {
+    covered,
+    locked,
+    masked,
+    failed: computed(() => failed.value),
+    enabled: computed(() => !!row.value?.binding),
+    receive,
+    setSession,
+    resume,
+    background,
+    interact,
+    unlock,
+    cancel,
+    lockNow,
+    bindingChanged,
+    saveMask,
+    revealHere,
+  };
+}
+
+export type Privacy = ReturnType<typeof createPrivacy>;
+export const PRIVACY_KEY: InjectionKey<Privacy> = Symbol('privacy');
+
+export function usePrivacy(): Privacy {
+  const state = inject(PRIVACY_KEY);
+  if (!state) throw new Error('No privacy state provided');
+  return state;
+}
