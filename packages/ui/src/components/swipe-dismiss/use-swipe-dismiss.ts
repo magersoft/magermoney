@@ -9,6 +9,9 @@
  * scrolls as it always did and closes only once it is back at its first line.
  * A drag that starts in a text field belongs to the field.
  *
+ * Taken away rather than let go of (a second finger, a call, a system
+ * gesture), the sheet settles back wherever it was: nobody asked to close it.
+ *
  * On release the sheet either slides the rest of the way out and then asks to
  * close, or settles back. Both ride the motion tokens, which fall to zero when
  * reduced motion is asked for, so the sheet then simply goes or simply stays.
@@ -62,6 +65,7 @@ export function useSwipeDismiss(
   let dragging = false;
   let scroller: Element | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let settling: ReturnType<typeof setTimeout> | undefined;
 
   function reset() {
     startY = null;
@@ -69,7 +73,22 @@ export function useSwipeDismiss(
     velocity = 0;
   }
 
+  function settle(el: HTMLElement) {
+    const duration = reducedMotion() ? 0 : DURATION_MS;
+    el.style.transition = duration ? TRANSITION : 'none';
+    el.style.transform = '';
+    settling = setTimeout(() => (el.style.transition = ''), duration);
+  }
+
+  /** The drag was ended by something other than letting go, so nobody has said «close». */
+  function interrupted() {
+    if (dragging && sheet) settle(sheet);
+    reset();
+  }
+
   function onTouchstart(e: TouchEvent) {
+    /* A second finger: what it starts is not a drag, and the one under way has to end somewhere. */
+    if (dragging) return interrupted();
     const touch = e.touches[0];
     sheet = e.currentTarget as HTMLElement | null;
     if (!sheet || !touch || e.touches.length > 1 || toValue(options.disabled)) return reset();
@@ -98,6 +117,7 @@ export function useSwipeDismiss(
       const ours = dy > 0 && Math.abs(dy) > Math.abs(dx) && (!scroller || atTop(scroller));
       if (!ours) return reset();
       dragging = true;
+      clearTimeout(settling);
       sheet.style.transition = 'none';
     }
 
@@ -118,9 +138,9 @@ export function useSwipeDismiss(
     const outcome = swipeOutcome({ distance, velocity, height });
     reset();
 
-    const duration = reducedMotion() ? 0 : DURATION_MS;
-    el.style.transition = duration ? TRANSITION : 'none';
     if (outcome === 'dismiss') {
+      const duration = reducedMotion() ? 0 : DURATION_MS;
+      el.style.transition = duration ? TRANSITION : 'none';
       el.style.transform = 'translate3d(0, 100%, 0)';
       /*
        * The sheet has already left the screen, so its own closing animation
@@ -130,18 +150,18 @@ export function useSwipeDismiss(
         el.style.animation = 'none';
         onDismiss();
       }, duration);
-    } else {
-      el.style.transform = '';
-      timer = setTimeout(() => (el.style.transition = ''), duration);
-    }
+    } else settle(el);
   }
 
-  onBeforeUnmount(() => clearTimeout(timer));
+  onBeforeUnmount(() => {
+    clearTimeout(timer);
+    clearTimeout(settling);
+  });
 
   return {
     touchstart: onTouchstart,
     touchmove: onTouchmove,
     touchend: onTouchend,
-    touchcancel: onTouchend,
+    touchcancel: interrupted,
   };
 }

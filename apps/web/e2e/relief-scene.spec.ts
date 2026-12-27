@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
+import { chunksWith, closed, deviceLock, PIN, setPin } from './support/device-lock';
 
 /**
  * The scene on Home, in a real browser (docs/design/direction.md, «Рельеф»): one
@@ -10,14 +11,23 @@ import { createClient } from '@supabase/supabase-js';
 const EMAIL_PREFIX = process.env.E2E_EMAIL_PREFIX ?? 'e2e-';
 const EMAIL_DOMAIN = '@magermoney.test';
 
-type Probe = { draws: number; contexts: number };
+type Probe = {
+  draws: number;
+  contexts: number;
+  /** The app's one canvas, also while no screen has it. */
+  canvas: HTMLCanvasElement | null;
+  /** Points of the last thing drawn that have a colour, read before the browser takes it away. */
+  ink: number;
+  /** Called after each piece of a frame, while one is wanted. */
+  look: (() => void) | null;
+};
 type Watched = Window & { __gl: Probe };
 
 const admin = () =>
   createClient(process.env.E2E_SUPABASE_URL!, process.env.E2E_SUPABASE_SERVICE_ROLE_KEY!);
 
 let userId: string;
-let session: { access_token: string };
+let session: Session;
 let accountId: string;
 
 /** The first day of a month `back` months ago, as the sheet's import writes it. */
@@ -26,21 +36,25 @@ const firstDay = (back: number) => {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth() - back, 1)).toISOString().slice(0, 10);
 };
 
-test.beforeAll(async () => {
+async function invent() {
   const email = `${EMAIL_PREFIX}relief-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${EMAIL_DOMAIN}`;
   const { data: created, error } = await admin().auth.admin.createUser({
     email,
     email_confirm: true,
   });
   if (error) throw error;
-  userId = created.user!.id;
+  const id = created.user!.id;
   const { data: link } = await admin().auth.admin.generateLink({ type: 'magiclink', email });
   const anon = createClient(process.env.E2E_SUPABASE_URL!, process.env.E2E_SUPABASE_ANON_KEY!);
   const { data: signedIn } = await anon.auth.verifyOtp({
     token_hash: link.properties!.hashed_token,
     type: 'magiclink',
   });
-  session = signedIn.session!;
+  return { id, session: signedIn.session! };
+}
+
+test.beforeAll(async () => {
+  ({ id: userId, session } = await invent());
 
   const api = async (method: string, path: string, body?: unknown) => {
     const res = await fetch(`${process.env.E2E_API_URL}${path}`, {
@@ -92,12 +106,15 @@ test.afterAll(async () => {
   if (userId) await admin().auth.admin.deleteUser(userId);
 });
 
+const authKey = () =>
+  `sb-${new URL(process.env.E2E_SUPABASE_URL!).hostname.split('.')[0]}-auth-token`;
+
 /** Counts what the page asks of WebGL, from before its first script. */
 async function open(page: Page, { webgl = true, path = '/' } = {}) {
   await page.addInitScript(
     ([key, value, has]) => {
       localStorage.setItem(key as string, value as string);
-      const gl: Probe = { draws: 0, contexts: 0 };
+      const gl: Probe = { draws: 0, contexts: 0, canvas: null, ink: 0, look: null };
       (window as unknown as Watched).__gl = gl;
       if (!has) {
         Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined });
@@ -117,7 +134,9 @@ async function open(page: Page, { webgl = true, path = '/' } = {}) {
         const draw = proto[name]!;
         proto[name] = function (...args) {
           gl.draws += 1;
-          return draw.apply(this, args);
+          const done = draw.apply(this, args);
+          gl.look?.();
+          return done;
         };
       }
       const seen = new WeakSet<object>();
@@ -129,16 +148,13 @@ async function open(page: Page, { webgl = true, path = '/' } = {}) {
         const context = (getContext as (...a: unknown[]) => object | null).apply(this, args);
         if (context && String(args[0]).startsWith('webgl') && !seen.has(context)) {
           seen.add(context);
+          gl.canvas = this;
           gl.contexts += 1;
         }
         return context;
       } as typeof getContext;
     },
-    [
-      `sb-${new URL(process.env.E2E_SUPABASE_URL!).hostname.split('.')[0]}-auth-token`,
-      JSON.stringify(session),
-      webgl,
-    ] as const,
+    [authKey(), JSON.stringify(session), webgl] as const,
   );
   await page.goto(path);
 }
@@ -146,7 +162,25 @@ async function open(page: Page, { webgl = true, path = '/' } = {}) {
 const stage = (page: Page) => page.locator('[data-slot="relief-stage"]');
 const months = (page: Page) => page.locator('input.relief-slider');
 const drawing = (page: Page) => page.locator('.relief-drawing path');
-const probe = (page: Page) => page.evaluate(() => (window as unknown as Watched).__gl);
+const probe = (page: Page) =>
+  page.evaluate(() => {
+    const { draws, contexts, ink } = (window as unknown as Watched).__gl;
+    return { draws, contexts, ink };
+  });
+/** From now on every frame is read back as it is drawn. */
+const lookAtFrames = (page: Page) =>
+  page.evaluate(() => {
+    const probe = (window as unknown as Watched).__gl;
+    probe.ink = 0;
+    probe.look = () => {
+      const gl = probe.canvas!.getContext('webgl2')!;
+      const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      probe.ink = 0;
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i]! > 200) probe.ink += 1;
+    };
+  });
 
 /** The figures a person came for. They never depend on the picture. */
 async function figuresStand(page: Page) {
@@ -222,8 +256,144 @@ test('goes back to the drawing when the context is lost, and returns with it', a
   await expect(stage(page)).toHaveAttribute('data-state', 'drawing');
   await expect(drawing(page).first()).toBeVisible();
   await figuresStand(page);
+  await lookAtFrames(page);
   await restore.evaluate((extension) => extension.restoreContext());
   await expect(stage(page)).toHaveAttribute('data-state', 'scene');
+  // Everything the scene had on the device is gone with the old context, and is built again.
+  await expect.poll(async () => (await probe(page)).ink).toBeGreaterThan(1000);
+});
+
+/** The browser takes a context away from whatever page it likes, also while nothing shows it. */
+test('keeps the drawing of a screen opened while the context is away', async ({ page }) => {
+  await open(page);
+  await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
+  await page.getByTestId('tab-accounts').click();
+  await expect(stage(page)).toHaveCount(0);
+  const restore = await page.evaluateHandle(() => {
+    const gl = (window as unknown as Watched).__gl.canvas!.getContext('webgl2')!;
+    const extension = gl.getExtension('WEBGL_lose_context')!;
+    extension.loseContext();
+    return extension;
+  });
+  await page.getByTestId('tab-home').click();
+  await figuresStand(page);
+  // Long enough for the scene to have been asked for, on screen and idle.
+  await page.waitForTimeout(2000);
+  await expect(stage(page)).toHaveAttribute('data-state', 'drawing');
+  await expect(drawing(page).first()).toBeVisible();
+  await months(page).press('ArrowLeft');
+  await expect(page.getByTestId('history-total')).toContainText('9 000');
+
+  await restore.evaluate((extension) => extension.restoreContext());
+  await expect(stage(page)).toHaveAttribute('data-state', 'scene');
+});
+
+/**
+ * The scene is caught on its way, in the middle of its first look: what stops
+ * it may not wait for it to come to rest by itself.
+ */
+test.describe('stops at once', () => {
+  const ways: [string, (page: Page) => Promise<unknown>][] = [
+    [
+      'in the background',
+      (page) =>
+        page.evaluate(() => {
+          Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }),
+    ],
+    ['when amounts are hidden', (page) => page.getByTestId('home-hide-amounts').click()],
+    ['when the screen is left', (page) => page.getByTestId('tab-accounts').click()],
+    ['when motion is reduced', (page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+    [
+      'when another person signs in',
+      async (page) => {
+        await page.evaluate(
+          ([key, next]) => {
+            localStorage.setItem(key, JSON.stringify(next));
+            const channel = new BroadcastChannel(key);
+            channel.postMessage({ event: 'SIGNED_IN', session: next });
+            channel.close();
+          },
+          [authKey(), other.session] as const,
+        );
+        await expect(page.getByTestId('capital-total').getByText('10 000')).toHaveCount(0);
+      },
+    ],
+  ];
+  /** Made beforehand: the scene does not wait for them. */
+  let other: Awaited<ReturnType<typeof invent>>;
+  test.beforeAll(async () => {
+    other = await invent();
+  });
+  test.afterAll(async () => {
+    if (other) await admin().auth.admin.deleteUser(other.id);
+  });
+
+  for (const [name, stop] of ways)
+    test(name, async ({ page }) => {
+      await open(page);
+      await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
+      const before = (await probe(page)).draws;
+      await expect.poll(async () => (await probe(page)).draws).toBeGreaterThan(before);
+
+      await stop(page);
+      await page.waitForTimeout(200);
+      const { draws } = await probe(page);
+      await page.waitForTimeout(1000);
+      expect((await probe(page)).draws).toBe(draws);
+    });
+
+  test('behind the lock, and is drawn again with it open', async ({ page }) => {
+    await open(page);
+    await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
+    // Setting the PIN shuts the screen, in the middle of the first look.
+    await setPin(page);
+    await closed(page);
+    await expect(page.locator('canvas')).toHaveCount(0);
+    const { draws } = await probe(page);
+    await page.waitForTimeout(1000);
+    expect((await probe(page)).draws).toBe(draws);
+
+    await lookAtFrames(page);
+    expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
+    await expect(stage(page)).toHaveAttribute('data-state', 'scene');
+    await expect.poll(async () => (await probe(page)).ink).toBeGreaterThan(1000);
+    await settled(page);
+  });
+
+  /** The scene is asked for once the page is idle, and the network answers when it likes. */
+  test('also when it only arrives behind the lock', async ({ page }) => {
+    const [engine, ...more] = chunksWith('webglcontextrestored');
+    expect(more).toEqual([]);
+    let arrive!: () => void;
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    let asked = false;
+    await page.route(`**${engine}`, async (route) => {
+      asked = true;
+      await held;
+      await route.continue();
+    });
+    await open(page);
+    await figuresStand(page);
+    await expect.poll(() => asked).toBe(true);
+    await setPin(page);
+    await closed(page);
+
+    arrive();
+    await expect.poll(async () => (await probe(page)).contexts).toBe(1);
+    // The engine tries its shaders on nothing first; no month of anybody's is in that.
+    await page.waitForTimeout(500);
+    const { draws } = await probe(page);
+    await page.waitForTimeout(1000);
+    expect((await probe(page)).draws).toBe(draws);
+    await expect(page.locator('canvas')).toHaveCount(0);
+
+    await lookAtFrames(page);
+    expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
+    await expect(stage(page)).toHaveAttribute('data-state', 'scene');
+    await expect.poll(async () => (await probe(page)).ink).toBeGreaterThan(1000);
+  });
 });
 
 test.describe('with reduced motion', () => {
