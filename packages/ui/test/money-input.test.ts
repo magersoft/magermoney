@@ -42,6 +42,17 @@ describe('MoneyInput', () => {
     expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['1250.5']);
     expect(input.attributes('aria-invalid')).toBe('true');
   });
+  it('preserves an open draft and emits no change on switching languages', async () => {
+    const w = mount(MoneyInput, { props: { modelValue: '', scale: 8, locale: 'ru' } });
+    const input = w.get('input');
+    await input.setValue('0,00000001');
+    await w.setProps({ modelValue: '0.00000001' });
+    await w.setProps({ locale: 'en' });
+    expect(input.element.value).toBe('0,00000001');
+    await input.trigger('blur');
+    expect(input.element.value).toBe('0.00000001');
+    expect(w.emitted('update:modelValue')).toEqual([['0.00000001']]);
+  });
   it('uses the decimal keyboard', () => {
     const w = mount(MoneyInput, { props: { modelValue: '', scale: 2, locale: 'en' } });
     expect(w.get('input').attributes('inputmode')).toBe('decimal');

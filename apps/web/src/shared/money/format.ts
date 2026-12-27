@@ -3,6 +3,8 @@
  * `Money` (decimal end to end, ADR 0001) and only reaches here to be shown.
  */
 
+import { formatAmountLockup, plainAmount } from '@magermoney/ui';
+
 export type MoneyLocale = 'ru' | 'en';
 
 export interface FormatMoneyOptions {
@@ -12,24 +14,14 @@ export interface FormatMoneyOptions {
    * two decimals. Absent, an ISO-shaped code without a symbol is read as fiat.
    */
   kind?: 'fiat' | 'crypto';
-  /** Fraction digits for currencies `Intl` does not know (crypto). */
+  /** Catalogue scale takes precedence over ICU. */
   scale?: number;
   /** Symbol for a non-ISO currency; `null` keeps the code itself. */
   symbol?: string | null;
+  showCode?: boolean;
+  signed?: boolean;
   /** Replaces the digits with a mask, keeping the currency legible. */
   hide?: boolean;
-}
-
-const HIDDEN = '••••';
-const NUMERIC_PARTS = new Set<Intl.NumberFormatPartTypes>([
-  'integer',
-  'group',
-  'decimal',
-  'fraction',
-]);
-
-function intlLocale(locale: MoneyLocale): string {
-  return locale === 'ru' ? 'ru-RU' : 'en-US';
 }
 
 export function formatMoney(
@@ -38,37 +30,20 @@ export function formatMoney(
   locale: MoneyLocale,
   opts: FormatMoneyOptions = {},
 ): string {
-  const n = Number(amount);
-  const isIso = opts.kind !== 'crypto' && /^[A-Z]{3}$/.test(code) && opts.symbol == null;
-
-  if (isIso) {
-    const f = new Intl.NumberFormat(intlLocale(locale), {
-      style: 'currency',
-      currency: code,
-      currencyDisplay: 'narrowSymbol',
-    });
-    if (!opts.hide) return f.format(n);
-
-    // The mask replaces the whole number, so the first numeric part becomes it
-    // and the rest are dropped — separators included.
-    let masked = false;
-    return f
-      .formatToParts(n)
-      .map((part) => {
-        if (!NUMERIC_PARTS.has(part.type)) return part.value;
-        if (masked) return '';
-        masked = true;
-        return HIDDEN;
-      })
-      .join('');
-  }
-
-  const scale = opts.scale ?? 2;
-  const f = new Intl.NumberFormat(intlLocale(locale), {
-    minimumFractionDigits: Math.min(2, scale),
-    maximumFractionDigits: scale,
+  const iso = opts.kind !== 'crypto' && /^[A-Z]{3}$/.test(code);
+  const scale =
+    opts.scale ??
+    (iso
+      ? new Intl.NumberFormat(locale, { style: 'currency', currency: code }).resolvedOptions()
+          .maximumFractionDigits
+      : 2);
+  const parts = formatAmountLockup(opts.hide ? '0' : amount, {
+    code,
+    locale,
+    scale,
+    signed: opts.signed,
+    showCode: opts.showCode,
+    symbol: opts.symbol ?? (iso ? undefined : null),
   });
-  const digits = opts.hide ? HIDDEN : f.format(n);
-  const symbol = opts.symbol ?? code;
-  return locale === 'ru' ? `${digits} ${symbol}` : `${symbol}${digits}`;
+  return plainAmount(opts.hide ? { ...parts, integer: '••••', fraction: null } : parts);
 }

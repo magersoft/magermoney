@@ -5,7 +5,10 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import type { CurrencyDto, ProfileDto, RateDto } from '@magermoney/contracts';
 import MoneyText from '../src/modules/rates/ui/MoneyText.vue';
-import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import {
+  resetDisplayCurrency,
+  useDisplayCurrency,
+} from '../src/modules/rates/application/use-display-currency.js';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 
@@ -36,7 +39,8 @@ const rates: RateDto[] = [
 ];
 
 /** The screen never fetches here: the cache is seeded, which is what an offline reload looks like. */
-function mountMoneyText() {
+function mountMoneyText(amount = '100') {
+  resetDisplayCurrency();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(['me'], profile);
   queryClient.setQueryData(
@@ -47,7 +51,7 @@ function mountMoneyText() {
 
   const Probe = defineComponent({
     setup() {
-      return () => h(MoneyText, { amount: '100', currency: 'EUR' });
+      return () => h(MoneyText, { amount, currency: 'EUR' });
     },
   });
 
@@ -68,6 +72,23 @@ describe('MoneyText', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('$116.00');
+  });
+
+  it('keeps the original decimal and chosen display currency when switching languages', async () => {
+    const raw = '9007199254740993.125';
+    const wrapper = mountMoneyText(raw);
+    await flushPromises();
+    useDisplayCurrency().set('EUR');
+    await flushPromises();
+    expect(wrapper.get('[data-amount]').text()).toBe('€9,007,199,254,740,993.13');
+    wrapper.vm.$i18n.locale = 'ru';
+    await flushPromises();
+    expect(wrapper.get('[data-amount]').text().replace(/\s/g, ' ')).toBe(
+      '9 007 199 254 740 993,13 €',
+    );
+    expect(useDisplayCurrency().current.value).toBe('EUR');
+    expect(wrapper.getComponent(MoneyText).props('amount')).toBe(raw);
+    wrapper.unmount();
   });
 
   it('says so when the date has no rate for the display currency', async () => {
