@@ -127,6 +127,23 @@ export class ThisTab {
   }
 }
 
+/** Some profiles expose BroadcastChannel but deny opening it or sending on it. */
+export function openChannel(name: string): BroadcastChannel | undefined {
+  try {
+    return typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(name);
+  } catch {
+    return undefined;
+  }
+}
+
+export function notifyPeers(channel: BroadcastChannel | undefined, signal: unknown) {
+  try {
+    channel?.postMessage(signal);
+  } catch {
+    // The device record still stands. Peers can catch up on resume.
+  }
+}
+
 /** The channel the tabs of the app give each other word on. */
 const CHANNEL = 'magermoney:queue';
 
@@ -139,8 +156,9 @@ export function thisTabInBrowser(): ThisTab | undefined {
   // Typed as always there; not in an insecure context, nor in an older browser.
   const locks = (typeof navigator === 'undefined' ? undefined : navigator.locks) as
     LockManager | null | undefined;
-  if (!locks || typeof BroadcastChannel === 'undefined') return undefined;
-  const channel = new BroadcastChannel(CHANNEL);
+  if (!locks) return undefined;
+  const channel = openChannel(CHANNEL);
+  if (!channel) return undefined;
   return new ThisTab(
     locks,
     {
@@ -151,7 +169,7 @@ export function thisTabInBrowser(): ThisTab | undefined {
       },
     },
     {
-      post: () => channel.postMessage(null),
+      post: () => notifyPeers(channel, null),
       listen(listener) {
         const heard = () => listener();
         channel.addEventListener('message', heard);

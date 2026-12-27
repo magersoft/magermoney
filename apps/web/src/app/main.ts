@@ -6,6 +6,7 @@ import { APP_UPDATE, createAppUpdate } from '@/app/app-update';
 import App from '@/app/App.vue';
 import { i18n } from '@/app/i18n';
 import { registerOfflineWrites } from '@/app/offline-writes';
+import { bindPrivacy } from '@/app/privacy';
 import {
   cacheRestored,
   clientPersister,
@@ -20,6 +21,7 @@ import { startRouting } from '@/app/start-routing';
 import { useSession } from '@/modules/auth';
 import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
+import { PRIVACY_KEY } from '@/shared/privacy';
 import '@/app/styles/index.css';
 
 const app = createApp(App).use(createPinia()).use(i18n);
@@ -38,6 +40,9 @@ registerSW({
 });
 
 const session = useSession();
+const privacy = bindPrivacy(session);
+app.provide(PRIVACY_KEY, privacy);
+app.onUnmount(privacy.dispose);
 
 /** Who every request goes as; a write parked offline records it and refuses to travel under anyone else's token. */
 const ownerId = () => session.user.value?.id ?? null;
