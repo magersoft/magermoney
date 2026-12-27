@@ -41,8 +41,8 @@ last response put the private data back.
   an immediate flush (ADR 0013). Closing before a transaction commits can
   still lose the newest answers.
 - Before a GET on a controlled page the client asks **its controller** over
-  a MessageChannel whether it handles only the shell. The new worker imports
-  `shell-only.js` to answer. Concurrent reads share the check. A missing
+  a MessageChannel whether it handles only the shell. The new worker
+  answers it (`sw/sw.ts`). Concurrent reads share the check. A missing
   acknowledgement after 1.5 seconds, a wrong reply or a controller change
   during token lookup fails the read. The usual retry can check again.
   The previous rule intercepted GET only. Writes still follow the existing
