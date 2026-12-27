@@ -21,6 +21,10 @@ const errors = {
 
 export function profileRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
+  r.use('/onboarding', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
   r.use('*', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
   r.openapi(
     createRoute({
@@ -95,7 +99,6 @@ export function profileRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      c.header('Cache-Control', 'no-store');
       const res = await onboarding(deps)(c.var.userId, c.req.valid('json'));
       return res.match(
         (result) => c.json(result, 200),

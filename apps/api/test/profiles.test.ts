@@ -224,6 +224,7 @@ describe('POST /me/onboarding', () => {
     const { app, profiles } = setup();
     const res = await post(app, input);
     expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
     expect(await res.json()).toMatchObject({ code: 'VALIDATION' });
     expect((await profiles.findById(uid))?.onboardingCompletedAt).toBeNull();
   });
@@ -236,8 +237,10 @@ describe('POST /me/onboarding', () => {
       body: JSON.stringify({ action: 'finish' }),
     });
     expect(res.status).toBe(401);
+    expect(res.headers.get('cache-control')).toBe('no-store');
     const missing = await post(app, { action: 'finish' });
     expect(missing.status).toBe(404);
+    expect(missing.headers.get('cache-control')).toBe('no-store');
     expect(await missing.json()).toMatchObject({ code: 'NOT_FOUND', message: 'profile not found' });
   });
 
