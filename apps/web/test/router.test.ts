@@ -59,6 +59,15 @@ describe('routes', () => {
 
     expect(unnamed).toEqual([]);
   });
+  /* `routeForm`: a form kept between two addresses holds what was typed at the first of them. */
+  it('opens every form anew at its address', async () => {
+    const forms = routes.filter((r) => /\/(new|edit)$/.test(r.path));
+    expect(forms).toHaveLength(12);
+    for (const { path, component } of forms) {
+      const screen = (await (component as () => Promise<{ name?: string }>)()) as { name?: string };
+      expect([path, screen.name]).toEqual([path, 'RouteForm']);
+    }
+  });
   it('leaves only sign-in and the auth callback public', () => {
     expect(routes.filter((r) => r.meta?.public).map((r) => r.name)).toEqual([
       'sign-in',

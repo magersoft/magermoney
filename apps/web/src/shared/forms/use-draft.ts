@@ -88,24 +88,11 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     );
   }
 
-  function startOver(): void {
-    held = false;
-    theirs.clear();
-    for (const field of Object.keys(unread) as Field[]) delete unread[field];
-  }
-
-  /** Follows the record the form is open on. Another record starts the form over. */
-  function fillFrom<R extends { id: string }>(
-    record: () => R | undefined,
-    values: (record: R) => Partial<T>,
-  ): void {
-    let open: string | undefined;
+  /** Follows the record the form is open on: one for as long as it is there (`routeForm`). */
+  function fillFrom<R>(record: () => R | undefined, values: (record: R) => Partial<T>): void {
     follow(() => {
       const found = record();
-      if (!found) return undefined;
-      if (open !== undefined && open !== found.id) startOver();
-      open = found.id;
-      return values(found);
+      return found && values(found);
     });
   }
 

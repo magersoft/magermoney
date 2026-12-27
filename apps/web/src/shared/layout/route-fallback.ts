@@ -9,6 +9,7 @@ import {
   type Component,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import { RouteError, RouteLoading } from '@magermoney/ui';
 
 /**
@@ -64,6 +65,24 @@ export function routeComponent(loader: AsyncComponentLoader): Component {
     loadingComponent: LoadingView,
     errorComponent: ErrorView,
     delay: LOADING_DELAY_MS,
+  });
+}
+
+/**
+ * A routed form: `routeComponent`, and a new one at every address. `/…/new` and
+ * `/…/:id/edit` are one component, which the router would keep between them:
+ * what was typed for one record would stand in the form of another, together
+ * with why it was refused and whether it has been saved. A form remembers too
+ * much in too many places to be told to forget it all.
+ */
+export function routeForm(loader: AsyncComponentLoader): Component {
+  const Form = routeComponent(loader);
+  return defineComponent({
+    name: 'RouteForm',
+    setup() {
+      const route = useRoute();
+      return () => h(Form, { key: route.path });
+    },
   });
 }
 
