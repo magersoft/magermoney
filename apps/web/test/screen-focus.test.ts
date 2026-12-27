@@ -1,12 +1,12 @@
 /* eslint-disable vue/one-component-per-file -- each screen here is a few lines of render
    function standing in for a routed page; files of their own would scatter one fixture. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, onMounted, ref, useTemplateRef } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterLink, RouterView, useRoute } from 'vue-router';
 import AppShell from '../src/shared/layout/AppShell.vue';
-import { useScreenFocus } from '../src/shared/layout/screen-focus';
+import { HEADING_WAIT_MS, useScreenFocus } from '../src/shared/layout/screen-focus';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 
@@ -91,14 +91,15 @@ function makeRouter() {
 
 /** The composition root, cut down to what focus depends on: the shell, the routed screen and the hook. */
 const Root = defineComponent({
-  setup() {
-    useScreenFocus({ wait: WAIT });
+  props: { wait: { type: Number, default: WAIT } },
+  setup({ wait }) {
+    useScreenFocus({ wait });
     return () => h(AppShell, null, { default: () => h(RouterView) });
   },
 });
 
 /** Mounted after the first navigation has settled, as `main.ts` does. */
-async function open(at: string) {
+async function open(at: string, wait = WAIT) {
   planReady.value = false;
   const i18n = createI18n({
     legacy: false,
@@ -109,7 +110,11 @@ async function open(at: string) {
   const router = makeRouter();
   await router.push(at);
   await router.isReady();
-  const wrapper = mount(Root, { global: { plugins: [i18n, router] }, attachTo: document.body });
+  const wrapper = mount(Root, {
+    props: { wait },
+    global: { plugins: [i18n, router] },
+    attachTo: document.body,
+  });
   await flushPromises();
   return { wrapper, router };
 }
@@ -134,7 +139,8 @@ describe('focus on a screen change', () => {
   });
 
   it('waits for a heading that arrives after the screen does', async () => {
-    const { router } = await open('/accounts');
+    // As long as in the app: with the short wait a slow machine gives up before the heading is there.
+    const { router } = await open('/accounts', HEADING_WAIT_MS);
 
     await router.push('/plan');
     await flushPromises();
@@ -142,11 +148,9 @@ describe('focus on a screen change', () => {
 
     planReady.value = true;
     await flushPromises();
-    // happy-dom reports DOM mutations on a timer, where a browser uses a microtask.
-    await elapse(0);
-
     expect(heading()?.textContent).toBe('Plan');
-    expect(focused()).toBe(heading());
+    // happy-dom reports DOM mutations on a timer, where a browser uses a microtask.
+    await vi.waitFor(() => expect(focused()).toBe(heading()));
   });
 
   it('treats another account on the same screen as a new screen', async () => {
