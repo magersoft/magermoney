@@ -104,38 +104,42 @@ function record(id: string) {
       <li v-for="row in rows" :key="row.account.id" class="min-w-0">
         <button
           type="button"
-          class="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-start outline-offset-[-2px] transition-colors duration-fast ease-out-quart hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none"
+          class="flex min-h-14 w-full items-center gap-[12px] rounded-lg px-[12px] py-2 text-start outline-offset-[-2px] transition-colors duration-fast ease-out-quart hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none"
           :data-testid="`close-account-${row.account.id}`"
           :data-freshness="row.freshness"
           @click="record(row.account.id)"
         >
           <!-- The line under the name says the same in words. -->
-          <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center">
-            <TriangleAlertIcon v-if="row.freshness === 'old'" class="size-5 text-warning" />
+          <span aria-hidden="true" class="grid size-[20px] shrink-0 place-items-center">
+            <TriangleAlertIcon v-if="row.freshness === 'old'" class="size-[20px] text-warning" />
             <CheckIcon
               v-else-if="row.freshness === 'checked'"
-              class="size-5 text-muted-foreground"
+              class="size-[20px] text-muted-foreground"
             />
           </span>
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate text-sm font-medium text-ink">{{ row.account.name }}</span>
-            <span
-              class="text-xs"
-              :class="
-                row.freshness === 'old' ? 'font-medium text-warning' : 'text-muted-foreground'
-              "
-            >
-              {{ updated(row.days)
-              }}<template v-if="row.beforeClose">, {{ t('close.balances.stale') }}</template>
+          <!-- With text twice as large the balance goes under the name; the icons and
+               the gaps are in px, so all the width that is left is the text's. -->
+          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+            <span class="flex min-w-0 grow basis-20 flex-col">
+              <span class="truncate text-sm font-medium text-ink">{{ row.account.name }}</span>
+              <span
+                class="text-xs"
+                :class="
+                  row.freshness === 'old' ? 'font-medium text-warning' : 'text-muted-foreground'
+                "
+              >
+                {{ updated(row.days)
+                }}<template v-if="row.beforeClose">, {{ t('close.balances.stale') }}</template>
+              </span>
             </span>
+            <AmountLockup
+              :amount="row.account.balance ?? '0'"
+              :code="row.account.currency"
+              :scale="scaleOf(row.account.currency)"
+              :locale="amountLocale"
+              class="max-w-full text-[min(var(--text-sm),7vw)] text-ink [&>span]:flex-wrap"
+            />
           </span>
-          <AmountLockup
-            :amount="row.account.balance ?? '0'"
-            :code="row.account.currency"
-            :scale="scaleOf(row.account.currency)"
-            :locale="amountLocale"
-            class="shrink-0 text-sm text-ink"
-          />
           <span class="sr-only">{{ t('close.balances.record') }}</span>
           <ChevronRightIcon :size="16" class="shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>

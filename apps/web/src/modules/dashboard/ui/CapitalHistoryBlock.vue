@@ -250,7 +250,7 @@ const dot = (code: string | null) => {
         </button>
       </ReliefStage>
 
-      <div class="flex min-w-0 flex-col lg:col-start-2 lg:row-start-4">
+      <div class="@container flex min-w-0 flex-col lg:col-start-2 lg:row-start-4">
         <!-- The key to the one colour that is not a currency's. -->
         <p
           v-if="hasWhole"
@@ -280,8 +280,8 @@ const dot = (code: string | null) => {
             <span v-for="h in held.slice(0, 2)" :key="h.code" class="flex items-center gap-1.5">
               <span aria-hidden="true" class="size-2.5 rounded-[3px]" :style="dot(h.code)" />
               {{ h.code }}
-              <!-- The narrowest phone has the shares in the list this opens. -->
-              <span class="max-[359px]:hidden">{{ h.percent }}</span>
+              <!-- Where they do not fit, the shares are in the list this opens. -->
+              <span class="hidden @[20rem]:inline">{{ h.percent }}</span>
             </span>
             <span v-if="held.length > 2">{{
               t('dashboard.capital.rest', { n: held.length - 2 })
