@@ -13,6 +13,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: string;
     scale: number;
+    currency?: string;
     locale: 'ru' | 'en';
     allowNegative?: boolean;
     class?: string;
@@ -31,13 +32,24 @@ const text = computed(() => draft.value ?? formatAmountInput(props.modelValue, p
 const parsed = computed(() =>
   parseAmountInput(draft.value ?? props.modelValue, props.scale, props.allowNegative),
 );
-const invalid = computed(() => parsed.value === null);
+// Old records can contain finer fractions. Only a new draft or a currency
+// switch needs validation, even when two currencies share the same scale.
+const edited = ref(false);
+const invalid = computed(() => edited.value && parsed.value === null);
 watch(invalid, (value) => emit('invalid-change', value), { immediate: true });
 
 watch(
+  () => props.currency ?? props.scale,
+  () => {
+    edited.value = true;
+  },
+);
+watch(
   () => props.modelValue,
   (value) => {
-    if (parsed.value !== value) draft.value = null;
+    if (draft.value !== null && parsed.value === value) return;
+    draft.value = null;
+    edited.value = false;
   },
 );
 watch(
@@ -49,6 +61,7 @@ watch(
 );
 
 function onInput(e: Event) {
+  edited.value = true;
   draft.value = (e.target as HTMLInputElement).value;
   if (parsed.value !== null) emit('update:modelValue', parsed.value);
 }

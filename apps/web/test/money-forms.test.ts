@@ -29,7 +29,7 @@ const asset = {
   valuedOn: null,
 };
 
-function recording(purchasePrice: string | null = asset.purchasePrice) {
+function recording(amount: string | null = asset.purchasePrice, currency = 'BTC') {
   const writes: { method: string; body: Record<string, unknown> }[] = [];
   const fetch = apiOf((path, init) => {
     if (path === '/me/currencies')
@@ -40,8 +40,8 @@ function recording(purchasePrice: string | null = asset.purchasePrice) {
       ]);
     const method = init?.method ?? 'GET';
     if (method === 'GET') {
-      if (path === '/goals') return json([goal]);
-      if (path === '/assets') return json([{ ...asset, purchasePrice }]);
+      if (path === '/goals') return json([{ ...goal, currency, targetAmount: amount }]);
+      if (path === '/assets') return json([{ ...asset, currency, purchasePrice: amount }]);
       return undefined;
     }
     const body = JSON.parse(String(init?.body));
@@ -63,6 +63,48 @@ describe.each([
   { kind: 'goal', component: GoalFormPage, field: 'goal-target', key: 'targetAmount' },
   { kind: 'asset', component: AssetFormPage, field: 'asset-price', key: 'purchasePrice' },
 ])('$kind currency precision', ({ kind, component, field, key }) => {
+  it.each([
+    ['EUR', '12.3456'],
+    ['BTC', '0.123456780'],
+  ])(
+    'renames a legacy %s record without validating or rewriting its amount',
+    async (currency, amount) => {
+      const { fetch, writes } = recording(amount, currency);
+      const { wrapper } = await mountAt(component, `/${kind}s/${id}/edit`, fetch);
+      await flushPromises();
+      const input = wrapper.get(`[data-testid="${field}"]`);
+      await input.trigger('focus');
+      await input.trigger('blur');
+      expect(input.attributes('aria-invalid')).not.toBe('true');
+      expect((input.element as HTMLInputElement).value).toBe(amount.replace('.', ','));
+      await wrapper.get(`[data-testid="${kind}-name"]`).setValue('Renamed');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(writes).toEqual([
+        { method: 'PATCH', body: expect.objectContaining({ name: 'Renamed' }) },
+      ]);
+      expect(writes[0]?.body).not.toHaveProperty(key);
+      wrapper.unmount();
+    },
+  );
+
+  it('checks a legacy amount even when switching between currencies of the same scale', async () => {
+    const { fetch, writes } = recording('12.3456', 'EUR');
+    const { wrapper } = await mountAt(component, `/${kind}s/${id}/edit`, fetch);
+    await flushPromises();
+    await pickCurrency(wrapper.get(`[data-testid="${kind}-currency"]`).element, 'USD');
+    const input = wrapper.get(`[data-testid="${field}"]`);
+    expect(input.attributes('aria-invalid')).toBe('true');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(writes).toHaveLength(0);
+    await input.setValue('12,3400');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(writes[0]?.body).toMatchObject({ currency: 'USD', [key]: '12.34' });
+    wrapper.unmount();
+  });
+
   it('preserves the draft, blocks too many places after a switch, and saves when it fits again', async () => {
     const { fetch, writes } = recording();
     const { wrapper } = await mountAt(component, `/${kind}s/new`, fetch);

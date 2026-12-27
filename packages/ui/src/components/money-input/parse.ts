@@ -16,12 +16,12 @@ export function parseAmountInput(
   const [, sign, intRaw, fracRaw] = m;
   const int = intRaw ?? '';
   const hasDot = fracRaw !== undefined;
-  const frac = fracRaw ?? '';
+  const frac = (fracRaw ?? '').slice(0, scale);
   // A leading dot/comma ('.5', ',5') means "0.5" — but a bare dot with no
   // digits anywhere ('.') is junk, not zero.
-  if (int === '' && (!hasDot || frac === '')) return null;
+  if (int === '' && (!hasDot || fracRaw === '')) return null;
   if (sign && !allowNegative) return null;
-  if (frac.length > scale) return null;
+  if (/[1-9]/.test(fracRaw?.slice(scale) ?? '')) return null;
   const normalisedInt = int === '' ? '0' : int.replace(/^0+(?=\d)/, '');
   const value = frac.length > 0 ? `${normalisedInt}.${frac}` : normalisedInt;
   return sign ? `-${value}` : value;

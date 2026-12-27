@@ -72,16 +72,21 @@ usePageTitle(() => (editingId.value ? t('goals.form.editTitle') : t('goals.form.
 async function submit() {
   submitted.value = true;
   if (nameInvalid.value || amountInvalid.value || isPending.value) return;
+  const targetAmount = form.targetAmount;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
     color: form.color,
-    targetAmount: form.targetAmount,
     currency: form.currency,
     targetDate: form.targetDate === '' ? null : form.targetDate,
   };
   try {
-    const saved = editingId.value ? await update(editingId.value, input) : await create(input);
+    const saved = editingId.value
+      ? await update(editingId.value, {
+          ...input,
+          ...(targetAmount === existing.value?.targetAmount ? {} : { targetAmount }),
+        })
+      : await create({ ...input, targetAmount });
     toast.success(editingId.value ? t('goals.form.saved') : t('goals.form.created'));
     await router.replace({ name: 'goal', params: { id: saved.id } });
   } catch (e) {
@@ -136,6 +141,7 @@ async function submit() {
         <MoneyInput
           v-model="form.targetAmount"
           :scale="scale"
+          :currency="form.currency"
           :locale="uiLocale"
           data-testid="goal-target"
           :aria-invalid="amountInvalid"

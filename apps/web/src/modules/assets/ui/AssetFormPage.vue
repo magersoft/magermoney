@@ -79,6 +79,7 @@ usePageTitle(() => (editingId.value ? t('assets.form.editTitle') : t('assets.for
 async function submit() {
   submitted.value = true;
   if (nameInvalid.value || draftInvalid.value || isPending.value) return;
+  const purchasePrice = form.purchasePrice || null;
   const input = {
     name: form.name.trim(),
     icon: form.icon,
@@ -86,10 +87,14 @@ async function submit() {
     currency: form.currency,
     countsInTotal: form.countsInTotal,
     acquiredOn: form.acquiredOn === '' ? null : form.acquiredOn,
-    purchasePrice: form.purchasePrice || null,
   };
   try {
-    const saved = editingId.value ? await update(editingId.value, input) : await create(input);
+    const saved = editingId.value
+      ? await update(editingId.value, {
+          ...input,
+          ...(purchasePrice === existing.value?.purchasePrice ? {} : { purchasePrice }),
+        })
+      : await create({ ...input, purchasePrice });
     toast.success(editingId.value ? t('assets.form.saved') : t('assets.form.created'));
     await router.replace({ name: 'asset', params: { id: saved.id } });
   } catch (e) {
@@ -163,6 +168,7 @@ async function submit() {
         <MoneyInput
           v-model="form.purchasePrice"
           :scale="scale"
+          :currency="form.currency"
           :locale="uiLocale"
           data-testid="asset-price"
           class="min-h-11"
