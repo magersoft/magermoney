@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import AccountDetailPage from '../src/modules/accounts/ui/AccountDetailPage.vue';
-import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -83,6 +83,26 @@ const journal = [
   entry('11111111-1111-4111-8111-111111111111', '900', day(18, 1)),
 ];
 
+it('keeps all wallet digits on the account screen', async () => {
+  const { wrapper } = await mountAt(
+    AccountDetailPage,
+    `/accounts/${ACCOUNT_ID}`,
+    apiOf((path) => {
+      if (path === '/me/currencies')
+        return json([
+          cur('EUR'),
+          { ...cur('BTC'), kind: 'crypto', scale: 8, rateSource: 'coingecko' },
+        ]);
+      if (path === '/accounts') return json([acc(ACCOUNT_ID, 'BTC', { balance: '0.18450001' })]);
+    }),
+  );
+  await flushPromises();
+  expect(wrapper.get('[data-testid="account-card"] [data-slot="amount-fraction"]').text()).toBe(
+    ',18450001',
+  );
+  wrapper.unmount();
+});
+
 describe('AccountDetailPage', () => {
   it('reads the month as movements grouped by the day they fell on', async () => {
     const { wrapper } = await mountWith(journal);
@@ -123,7 +143,7 @@ describe('AccountDetailPage', () => {
     expect(centre).toContain('+');
     expect(centre).toContain('600');
     expect(wrapper.get('[data-slot="donut-caption"]').text().replace(/\s/g, '')).toBe(
-      'Было$900,00,стало$1500,00',
+      'Было900,00$,стало1500,00$',
     );
     wrapper.unmount();
   });
@@ -525,7 +545,7 @@ describe('AccountDetailPage', () => {
       expect(slider(wrapper).attributes('aria-valuetext')).toContain('900');
       /* The headline says 900 already; the line under the year says what changed. */
       const reading = wrapper.get('[data-testid="account-year-reading"]').text();
-      expect(reading).toContain('+$500,00');
+      expect(reading).toContain('+500,00\u00a0$');
       expect(reading).not.toContain('900');
       wrapper.unmount();
     });

@@ -27,3 +27,5 @@ export { default as MoneyText } from './ui/MoneyText.vue';
 /** Routed screen, async: the shell imports this barrel statically for `CurrencySwitch` and `MoneyText`. */
 export const RatesPage = routeComponent(() => import('./ui/RatesPage.vue'));
 export { default as ManualRateSheet } from './ui/ManualRateSheet.vue';
+
+export { ratesKey } from './application/use-rates';

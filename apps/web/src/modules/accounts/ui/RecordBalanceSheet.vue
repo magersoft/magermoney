@@ -164,8 +164,7 @@ const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 
 async function submit() {
   if (amount.value === '' || dateError.value) return;
-  const input = {
-    amount: amount.value,
+  const details = {
     ...(dateTouched.value
       ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
       : {}),
@@ -175,8 +174,11 @@ async function submit() {
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
     let parked = false;
-    if (props.entry) parked = (await edit(props.accountId, props.entry.id, input)) === 'parked';
-    else parked = (await record(props.accountId, input)) === 'parked';
+    const input = { ...details, amount: amount.value };
+    if (props.entry) {
+      const patch = props.entry.amount === amount.value ? details : input;
+      parked = (await edit(props.accountId, props.entry.id, patch)) === 'parked';
+    } else parked = (await record(props.accountId, input)) === 'parked';
     emit('saved');
     emit('update:open', false);
     if (parked) toast(t('offline.saved'));

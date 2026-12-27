@@ -15,15 +15,18 @@
  */
 import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatOwnMoney } from '@/shared/money/format';
 import { AmountLockup, MarkDisc, ProgressRule, type AmountLocale } from '@magermoney/ui';
 import type { AccountDto } from '@magermoney/contracts';
 import type { Goal, GoalProgress } from '@magermoney/domain';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { FORECAST_KEYS } from './forecast-labels';
 import { useGoalForecast } from '../application/use-goal-forecast';
 
 const props = defineProps<{
   goal: Goal;
   progress: GoalProgress | undefined;
+  progressUnavailable?: boolean;
   /** The accounts funding this goal — the card measures its own rate from their journals. */
   linked: AccountDto[];
 }>();
@@ -39,16 +42,18 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
 const achieved = computed(() => props.goal.achievedAt !== null);
-const percent = computed(() => Math.round((props.progress?.ratio ?? 0) * 100));
+const percent = computed(() =>
+  props.progress ? Math.round(props.progress.ratio * 100) : undefined,
+);
 
 /** One line, always filled: a date, or the reason there is none. */
 const forecastLine = computed(() => {
-  if (achieved.value) return t('goals.forecast.achieved');
+  if (achieved.value) return t(FORECAST_KEYS.achieved);
   const f = forecast.value;
   if (!f) return t('goals.forecast.pending');
   return f.kind === 'date'
     ? t('goals.forecast.on', { date: formatDay(f.on, uiLocale.value) })
-    : t(`goals.forecast.${f.reason}`);
+    : t(FORECAST_KEYS[f.reason]);
 });
 </script>
 
@@ -86,12 +91,13 @@ const forecastLine = computed(() => {
         :locale="amountLocale"
         class="text-2xl"
       />
-      <p v-else class="text-muted-foreground text-sm">
+      <p v-else-if="!progressUnavailable" class="text-muted-foreground text-sm">
         {{ t('goals.progressPending') }}
       </p>
     </div>
 
     <ProgressRule
+      v-if="percent !== undefined"
       :value="percent"
       :max="100"
       :label="t('goals.progressLabel', { name: goal.name, percent })"
@@ -100,14 +106,17 @@ const forecastLine = computed(() => {
     <p v-if="progress" class="text-muted-foreground text-xs" :data-testid="`goal-of-${goal.id}`">
       {{
         t('goals.fundedOf', {
-          funded: progress.funded.round().toString(),
-          target: goal.target.round().toString(),
-          code: goal.target.currency.code,
+          funded: formatOwnMoney(progress.funded, amountLocale),
+          target: formatOwnMoney(goal.target, amountLocale),
         })
       }}
     </p>
 
-    <p class="text-sm" :data-testid="`goal-forecast-${goal.id}`">
+    <p
+      v-if="!progressUnavailable || achieved"
+      class="text-sm"
+      :data-testid="`goal-forecast-${goal.id}`"
+    >
       {{ forecastLine }}
     </p>
 

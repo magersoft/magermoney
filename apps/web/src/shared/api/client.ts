@@ -1,3 +1,5 @@
+import { tokenClaims } from './token-claims';
+
 /**
  * The HTTP transport. It knows about tokens and JSON bodies and nothing else —
  * the base URL and the token source are injected by `app`, so this file stays
@@ -43,22 +45,8 @@ export class OwnerNotSignedInError extends Error {
  * not a JWT with a subject.
  */
 function subjectOf(token: string | null): string | null {
-  const payload = token?.split('.')[1];
-  if (!payload) return null;
-  try {
-    const bytes = Uint8Array.from(atob(payload.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
-      c.charCodeAt(0),
-    );
-    const claims: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    return typeof claims === 'object' &&
-      claims !== null &&
-      'sub' in claims &&
-      typeof claims.sub === 'string'
-      ? claims.sub
-      : null;
-  } catch {
-    return null;
-  }
+  const subject = tokenClaims(token)?.sub;
+  return typeof subject === 'string' ? subject : null;
 }
 
 /**

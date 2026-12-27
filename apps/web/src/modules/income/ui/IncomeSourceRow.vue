@@ -2,16 +2,16 @@
 /** One source: what it is on the left, what it brings per month on the right, in its own currency first. */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
 import { netMonthly, type IncomeSource } from '@magermoney/domain';
 import { Badge } from '@magermoney/ui';
-import { MoneyText } from '@/modules/rates';
+import { MoneyText, useDisplayCurrency } from '@/modules/rates';
 import { payDaysLabel } from '../domain/labels';
 
 const { source } = defineProps<{ source: IncomeSource }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const { current } = useDisplayCurrency();
 const net = computed(() => netMonthly(source));
-/** Padded to the currency's scale, as every own-currency amount in the app is: `Money.toString()` prints 765, a ledger prints 765.00. */
-const netText = computed(() => net.value.amount.toFixed(net.value.currency.scale));
 const days = computed(() => payDaysLabel(source.payDays));
 </script>
 
@@ -31,10 +31,11 @@ const days = computed(() => payDaysLabel(source.payDays));
       </span>
     </span>
     <span class="text-right">
-      <span class="block font-mono text-[15px] tabular-nums"
-        >{{ netText }} {{ net.currency.code }}</span
-      >
+      <span class="block font-mono text-[15px] tabular-nums">{{
+        formatOwnMoney(net, locale as MoneyLocale)
+      }}</span>
       <MoneyText
+        v-if="net.currency.code !== current"
         class="text-xs text-muted-foreground"
         :amount="net.toString()"
         :currency="net.currency.code"

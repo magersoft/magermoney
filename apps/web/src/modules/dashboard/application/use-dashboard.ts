@@ -21,7 +21,7 @@ import {
   useSnapshots,
   type SinceClose,
 } from '@/modules/snapshots';
-import { useScreenState, type ScreenState } from '@/shared/query/screen-state';
+import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 import { oldestRate } from './oldest-rate';
 
@@ -36,6 +36,8 @@ export function useDashboard(): {
   refetch: () => void;
   /** What the screen can show: the numbers, a skeleton, or why neither is coming. */
   state: ComputedRef<ScreenState>;
+  retry: () => Promise<void>;
+  retrying: ComputedRef<boolean>;
   /** The day of the oldest rate the total rests on. */
   rateDate: ComputedRef<string>;
   /** How far the capital has moved since the latest close; null while there is none to measure from. */
@@ -92,7 +94,12 @@ export function useDashboard(): {
    * months: the tile stays the plan, and Home is never held back by them.
    */
   const model = computed(() =>
-    snapshots.isLoading.value
+    snapshots.isLoading.value ||
+    !assets.isLoaded.value ||
+    !sources.isLoaded.value ||
+    !expenses.isLoaded.value ||
+    !budgets.isLoaded.value ||
+    !inflows.isLoaded.value
       ? undefined
       : buildDashboard({
           capital: capital.summary.value,
@@ -141,7 +148,7 @@ export function useDashboard(): {
       inflows.refetch();
       rateHistory.refetch();
     },
-    state: useScreenState({ ready: () => model.value !== undefined, failed: () => isError.value }),
+    ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
     rateDate: computed(
       () =>
         oldestRate(rates.rows.value, [

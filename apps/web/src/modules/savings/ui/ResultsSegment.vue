@@ -21,18 +21,21 @@ import { useDisplayCurrency } from '@/modules/rates';
 import { useMonthResults } from '@/modules/snapshots';
 import { formatMonthName, type DateLocale } from '@/shared/dates/format';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
-import { useScreenState } from '@/shared/query/screen-state';
+import { useReadRegion } from '@/shared/query/screen-state';
 import { resultsView } from '../application/results-view';
 import MonthList from './MonthList.vue';
 import ResultsSummary from './ResultsSummary.vue';
 
 const { t, locale } = useI18n();
 const dateLocale = computed(() => locale.value as DateLocale);
-const { results, summary, closable, isReady, isError, refetch, unpriced } = useMonthResults();
+const { results, summary, closable, isReady, isError, unpriced } = useMonthResults();
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 /* Offline on a new day the months are saved but their receipts are not: that waits, it did not fail. */
-const state = useScreenState({ ready: () => isReady.value, failed: () => isError.value });
+const { state, retry, retrying } = useReadRegion({
+  ready: () => isReady.value,
+  failed: () => isError.value,
+});
 
 const display = computed(() => registry.value.get(current.value).unwrapOr(null));
 const view = computed(() =>
@@ -58,8 +61,9 @@ const empty = computed(() => state.value === 'ready' && results.value.length ===
     <div v-if="state === 'failed'" data-testid="results-error">
       <RouteError
         :title="t('results.segmentError.title')"
-        :action-label="t('results.error.retry')"
-        @retry="refetch"
+        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :pending="retrying"
+        @retry="retry"
       />
     </div>
 
@@ -67,8 +71,9 @@ const empty = computed(() => state.value === 'ready' && results.value.length ===
       <ScreenNotice
         :title="t('results.offline.title')"
         :body="t('results.segmentOffline.body')"
-        :action-label="t('results.error.retry')"
-        @action="refetch"
+        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :pending="retrying"
+        @action="retry"
       />
     </div>
 

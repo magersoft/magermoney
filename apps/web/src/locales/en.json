@@ -1,4 +1,26 @@
 {
+  "readState": {
+    "inflows": "Could not load inflows",
+    "valuations": "Could not load valuations",
+    "refreshFailed": "Could not refresh data",
+
+    "retrying": "Retrying…",
+    "retry": "Retry",
+    "offline": "Cannot reach the server",
+    "missing": "Some data is still missing",
+    "transfers": "Could not load transfers",
+    "account": "Could not load the account",
+    "accountNotFound": "Account not found",
+    "income": "Could not load the income plan",
+    "incomeSource": "Could not load the income source",
+    "settings": "Could not load settings",
+    "rates": "Could not load exchange rates",
+    "ratesEmpty": "No exchange rates yet",
+    "currencies": "Could not load currencies",
+    "currenciesEmpty": "No connected currencies yet",
+    "firstAccountAction": "Add your first account",
+    "firstAccountClose": "Add your first account to close the month."
+  },
   "app": {
     "name": "Magermoney",
     "tabTitle": "{screen} — {app}"
@@ -162,7 +184,7 @@
       "ago": "Updated {n} day ago | Updated {n} days ago",
       "never": "Never updated",
       "stale": "before the last close",
-      "record": "Update balance: {name}",
+      "record": "Update balance",
       "empty": "There's nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
       "waiting": "Your accounts will load once you're back online.",
       "oldCount": "{n} balance hasn't been updated for a while. It goes into the result as it is. | {n} balances haven't been updated for a while. They go into the result as they are."
@@ -287,8 +309,9 @@
     "remainingLabel": "Still to save",
     "reachedLabel": "Saved",
     "progressLabel": "{name}: {percent}% saved",
+    "progressFailed": "Could not calculate goal progress",
     "progressPending": "Working it out at today's rates",
-    "fundedOf": "{funded} of {target} {code} saved",
+    "fundedOf": "{funded} of {target} saved",
     "unconvertible": "No rate today for: {names}",
     "forecast": {
       "on": "At this pace: {date}",
@@ -347,7 +370,7 @@
   "assets": {
     "title": "Assets",
     "add": "New asset",
-    "total": "Assets in total",
+    "total": "Only assets counted in capital",
     "valuedOn": "Valued {date}",
     "neverValued": "Not valued yet",
     "notCounted": "outside the capital",
@@ -391,8 +414,8 @@
       "created": "Asset created",
       "missing": "No such asset."
     },
-    "gainedSince": "{amount} {code} above the {price} it cost",
-    "lostSince": "{amount} {code} below the {price} it cost",
+    "gainedSince": "{amount} above the {price} it cost",
+    "lostSince": "{amount} below the {price} it cost",
     "delete": "Delete asset",
     "deleteTitle": "Delete “{name}”?",
     "deleteBody": "It leaves the list and your capital, and you won't see its valuation history again. You can't bring it back later.",
@@ -940,6 +963,7 @@
     "refreshing": "Refreshing"
   },
   "money": {
+    "checkAmount": "Check the amount. Use at most {scale} decimal places.",
     "noRate": "No rate for {code} on {date}"
   },
   "currencySelect": {
@@ -1022,7 +1046,7 @@
     "delete": "Delete transfer",
     "empty": "No transfers yet",
     "failed": "That did not transfer. Try again.",
-    "option": "{name} · {balance} {currency}",
+    "option": "{name} · {balance}",
     "row": "{from} → {to}"
   },
   "inflows": {

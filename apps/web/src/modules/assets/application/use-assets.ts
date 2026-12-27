@@ -15,6 +15,7 @@ export function useAssets(): {
   assets: ComputedRef<Asset[]>;
   dtos: ComputedRef<AssetDto[]>;
   isLoading: ComputedRef<boolean>;
+  isLoaded: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
   refetch: () => void;
 } {
@@ -26,6 +27,7 @@ export function useAssets(): {
     dtos,
     assets: computed(() => dtos.value.map((d) => toAsset(d, registry.value))),
     isLoading: computed(() => query.isLoading.value),
+    isLoaded: computed(() => query.data.value !== undefined),
     isError: computed(() => query.isError.value),
     refetch: () => void query.refetch(),
   };

@@ -10,6 +10,7 @@ import { ruPlural } from '../src/app/i18n.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 
@@ -59,6 +60,7 @@ const currencies = [
 const rates = [{ base: 'EUR', quote: 'USD', value: '1.2', date: '2026-09-17', source: 'api' }];
 /* What `/rates/history` answers; a test sets EUR moving inside the month. */
 let historyRows: unknown[] = rates;
+let profileAnswer = async () => json(profile);
 const account = {
   id: ACCOUNT,
   name: 'Card',
@@ -223,7 +225,7 @@ function mountPage(
     if (failing && path.startsWith(failing)) return new Response('boom', { status: 500 });
     if (path === '/rates/refresh')
       return json({ stored: 2, refreshed: true, refreshedAt: '2026-09-20T09:00:00.000Z' });
-    if (path === '/me') return json(profile);
+    if (path === '/me') return profileAnswer();
     if (path === '/me/currencies') return json(connected);
     if (path.startsWith('/rates/history')) return json(historyRows);
     if (path.startsWith('/rates')) return json(rates);
@@ -249,10 +251,12 @@ function mountPage(
       { path: '/goals', name: 'savings', component: blank },
     ],
   });
+  const pinia = createPinia();
+  useSessionStore(pinia).follow({ id: profile.id, email: 'greeting-sentinel@example.test' }, null);
   return mount(DashboardPage, {
     global: {
       plugins: [
-        createPinia(),
+        pinia,
         [VueQueryPlugin, { queryClient }],
         createI18n({
           legacy: false,
@@ -280,6 +284,23 @@ describe('DashboardPage', () => {
     inFlight = () => false;
     connected = currencies;
     historyRows = rates;
+    profileAnswer = async () => json(profile);
+  });
+
+  it('keeps the greeting neutral until the profile supplies a name', async () => {
+    let answer!: (response: Response) => void;
+    profileAnswer = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const w = mountPage({ sources: [], inflows: [], expenses: [] });
+    await flushPromises();
+    const greeting = w.get('[data-testid="home-greeting"]');
+    expect(greeting.text()).toBe(ru.dashboard.greeting.plain);
+    answer(json(profile));
+    await flushPromises();
+    expect(greeting.text()).toContain(profile.displayName);
+    w.unmount();
   });
 
   it('greets the person and hands them the currency switch', async () => {
@@ -430,7 +451,7 @@ describe('DashboardPage', () => {
       inFlight = (path) => path.startsWith('/income-sources');
       const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
       await flushPromises();
-      expect(w.find('[data-testid="dash-stat-income"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(true);
       expect(reminder(w).exists()).toBe(false);
     });
 
@@ -477,7 +498,7 @@ describe('DashboardPage', () => {
     expect(norm(income.text())).toContain('1 500,00');
     expect(income.get('[data-slot="stat-tile-label"]').text()).toBe('Поступило в сентябре');
     // Beside it last month's figure, as an amount: half a month is not "down by half".
-    expect(norm(income.get('[data-slot="stat-tile-note"]').text())).toBe('$1 000,00 в августе');
+    expect(norm(income.get('[data-slot="stat-tile-note"]').text())).toBe('1 000,00 $ в августе');
     expect(income.find('[data-slot="stat-tile-delta"]').exists()).toBe(false);
     expect(norm(w.get('[data-testid="dash-stat-outgo"]').text())).toContain('1 200,00');
     expect(w.find('[data-testid="dash-stat-saved"]').exists()).toBe(false);
@@ -514,7 +535,7 @@ describe('DashboardPage', () => {
       expect(tile.get('[data-slot="stat-tile-label"]').text()).toBe('Отложено в августе');
       expect(norm(tile.text())).toContain('500,00');
       // 500 after July's 1000 is less, and it is still money put aside: nothing here is red.
-      expect(norm(tile.get('[data-slot="stat-tile-note"]').text())).toBe('+$1 000,00 в июле');
+      expect(norm(tile.get('[data-slot="stat-tile-note"]').text())).toBe('+1 000,00 $ в июле');
       expect(tile.find('.text-negative').exists()).toBe(false);
       expect(tile.find('.text-positive').exists()).toBe(true);
       expect(tile.attributes('href')).toBe('/goals?tab=results');
@@ -656,7 +677,7 @@ describe('DashboardPage', () => {
     it('says under the total how much more there is, since when, and leads to Итоги', async () => {
       const w = await open('600');
       const line = w.get('[data-testid="dash-since"]');
-      expect(norm(line.text())).toContain('Стало больше на $198,00');
+      expect(norm(line.text())).toContain('Стало больше на 198,00 $');
       expect(norm(line.text())).toContain('с закрытия 3 сентября');
       expect(line.attributes('data-direction')).toBe('more');
       expect(line.attributes('href')).toBe('/goals?tab=results');
@@ -672,7 +693,7 @@ describe('DashboardPage', () => {
     it('says less in words when there is less, not by colour alone', async () => {
       const w = await open('1000');
       const line = w.get('[data-testid="dash-since"]');
-      expect(norm(line.text())).toContain('Стало меньше на $202,00');
+      expect(norm(line.text())).toContain('Стало меньше на 202,00 $');
       expect(w.get('[data-testid="dash-since-saved"]').text()).toContain(
         ru.dashboard.capital.spentHint,
       );
@@ -843,6 +864,16 @@ describe('DashboardPage', () => {
 
     expect(w.find('[data-testid="dash-error"]').exists()).toBe(false);
     expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
+  });
+
+  it('offers one clearly named first account action without a close reminder', async () => {
+    const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
+    await flushPromises();
+    const actions = w.findAll('a[href="/accounts/new"]');
+    expect(actions).toHaveLength(1);
+    expect(actions[0]!.text()).toBe('Добавить первый счёт');
+    expect(w.find('[data-testid="dash-close-reminder"]').exists()).toBe(false);
+    w.unmount();
   });
 
   it('leads somewhere from every empty block instead of standing blank', async () => {

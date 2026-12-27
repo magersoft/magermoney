@@ -55,8 +55,9 @@ describe('GoalsSegment', () => {
     await flushPromises();
 
     expect(wrapper.get(`[data-testid="goal-remaining-${GOAL_ID}"]`).text()).toContain('7');
-    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text()).toContain('3000');
-    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text()).toContain('10000');
+    expect(wrapper.get(`[data-testid="goal-of-${GOAL_ID}"]`).text().replace(/\s/g, ' ')).toBe(
+      'Собрано 3 000,00 $ из 10 000,00 $',
+    );
     expect(wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text().length).toBeGreaterThan(
       0,
     );
@@ -92,6 +93,30 @@ describe('GoalsSegment', () => {
     const line = wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text();
     expect(line).not.toBe('');
     expect(line).toContain('не растёт');
+    wrapper.unmount();
+  });
+
+  it('explains when a rising balance puts the goal beyond the forecast horizon', async () => {
+    const now = new Date();
+    const slowJournal = journal.map((entry, index) => ({
+      ...entry,
+      id:
+        index === 0
+          ? '33333333-aaaa-4444-8111-111111111111'
+          : '33333333-aaaa-4444-8111-111111111112',
+      amount: index === 0 ? '1001' : '1000',
+      recordedAt: new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (index === 0 ? 1 : 6), 1),
+      ).toISOString(),
+    }));
+    const { wrapper } = await mountWith(
+      [goalDto()],
+      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '1001' })],
+      slowJournal,
+    );
+    await flushPromises();
+
+    expect(wrapper.get(`[data-testid="goal-forecast-${GOAL_ID}"]`).text()).toContain('50');
     wrapper.unmount();
   });
 

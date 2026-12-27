@@ -3,6 +3,9 @@ import { createApp } from './app.js';
 import { depsFromEnv } from './bootstrap.js';
 import { loadEnv } from './shared/env.js';
 
-const app = createApp(depsFromEnv(loadEnv()));
+const env = loadEnv();
+const app = createApp(depsFromEnv(env));
 
-serve({ fetch: app.fetch, port: 3000 }, (i) => console.log(`api on http://localhost:${i.port}`));
+serve({ fetch: app.fetch, port: env.PORT }, (i) =>
+  console.log(`api on http://localhost:${i.port}`),
+);

@@ -26,6 +26,7 @@ describe('resolveCurrencySymbol', () => {
 describe('formatAmountLockup', () => {
   it('leads with the symbol and splits the fraction off the integer', () => {
     expect(formatAmountLockup('8254.32', { code: 'USD', locale: 'en' })).toEqual({
+      locale: 'en',
       sign: '',
       lead: { kind: 'symbol', text: '$' },
       integer: '8,254',
@@ -102,6 +103,25 @@ describe('formatAmountLockup', () => {
 });
 
 describe('AmountLockup', () => {
+  it('reads the same exact rounded digits with the currency in local order', async () => {
+    const w = mount(AmountLockup, {
+      props: { amount: '-9007199254740993.125', code: 'CAD', locale: 'ru' },
+    });
+    expect(w.get('[data-slot="amount-integer"]').text().replace(/\s/g, ' ')).toBe(
+      '9 007 199 254 740 993',
+    );
+    expect(w.get('[data-slot="amount-fraction"]').text()).toBe(',13');
+    expect(w.get('.sr-only').text().replace(/\s/g, ' ')).toBe('−9 007 199 254 740 993,13 $ CAD');
+    await w.setProps({ locale: 'en' });
+    expect(w.get('.sr-only').text()).toBe('−$9,007,199,254,740,993.13 CAD');
+  });
+
+  it('only signs a change that is nonzero at the displayed scale', () => {
+    for (const amount of ['-0.0049', '0.001']) {
+      expect(formatAmountLockup(amount, { code: 'USD', signed: true }).sign).toBe('');
+    }
+  });
+
   it('sets the fraction at 0.6 of the integer and keeps the digits tabular', () => {
     const w = mount(AmountLockup, { props: { amount: '8254.32', code: 'USD', locale: 'en' } });
     const fraction = w.get('[data-slot="amount-fraction"]');

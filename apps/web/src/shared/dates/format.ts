@@ -1,30 +1,35 @@
 export type DateLocale = 'ru' | 'en';
 const intl = (l: DateLocale) => (l === 'ru' ? 'ru-RU' : 'en-US');
 /**
- * `dateStyle: 'medium'` renders ru-RU as "11 сент. 2026 г." on current ICU —
- * a Russian ledger reads dates as dd.mm.yyyy, so ru gets explicit numeric
- * fields instead; en keeps the CLDR medium style ("Sep 11, 2026").
+ * IsoDate denotes a calendar day. Parse and display it in UTC so it never
+ * crosses midnight. An instant belongs to the reader's local calendar.
  */
-const dateOptions = (l: DateLocale): Intl.DateTimeFormatOptions =>
-  l === 'ru' ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { dateStyle: 'medium' };
-const dateTimeOptions = (l: DateLocale): Intl.DateTimeFormatOptions =>
-  l === 'ru'
-    ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
-    : { dateStyle: 'medium', timeStyle: 'short' };
-export const formatDate = (iso: string, locale: DateLocale): string =>
-  new Intl.DateTimeFormat(intl(locale), dateOptions(locale)).format(new Date(iso));
+export function formatDate(iso: string, locale: DateLocale): string {
+  const calendar = iso.length === 10;
+  const date = new Date(iso);
+  const year = calendar ? date.getUTCFullYear() : date.getFullYear();
+  const day = new Intl.DateTimeFormat(intl(locale), {
+    day: 'numeric',
+    month: locale === 'ru' ? 'long' : 'short',
+    timeZone: calendar ? 'UTC' : undefined,
+  }).format(date);
+  if (year === new Date().getFullYear()) return day;
+  return locale === 'ru' ? `${day} ${year}` : `${day}, ${year}`;
+}
+
+export const formatDay = formatDate;
+export const formatDayAndMonth = formatDay;
+
 export const formatDateTime = (iso: string, locale: DateLocale): string =>
-  new Intl.DateTimeFormat(intl(locale), dateTimeOptions(locale)).format(new Date(iso));
+  `${formatDate(iso, locale)}, ${formatTime(iso, locale)}`;
+
 /**
  * The name of the month a calendar date falls in: «Сентябрь 2026». Russian
  * gives it lower case, which is right inside a sentence and wrong as the
  * heading of a period, so the first letter is raised.
  */
 export const formatMonth = (isoDate: string, locale: DateLocale): string => {
-  const day = new Date(`${isoDate}T12:00:00`);
-  /* Built from the month alone: ru-RU's own year pattern adds a «г.» the heading has no use for. */
-  const name = new Intl.DateTimeFormat(intl(locale), { month: 'long' }).format(day);
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${day.getFullYear()}`;
+  return `${formatMonthNameStart(isoDate, locale)} ${isoDate.slice(0, 4)}`;
 };
 
 /**
@@ -33,7 +38,9 @@ export const formatMonth = (isoDate: string, locale: DateLocale): string => {
  * English capitalised, as each language writes it.
  */
 export const formatMonthName = (isoDate: string, locale: DateLocale): string =>
-  new Intl.DateTimeFormat(intl(locale), { month: 'long' }).format(new Date(`${isoDate}T12:00:00`));
+  new Intl.DateTimeFormat(intl(locale), { month: 'long', timeZone: 'UTC' }).format(
+    new Date(isoDate),
+  );
 
 /** The same name at the start of a sentence: «Ноябрь уже закрыт». */
 export const formatMonthNameStart = (isoDate: string, locale: DateLocale): string => {
@@ -56,23 +63,19 @@ export const formatMonthIn = (isoDate: string, locale: DateLocale): string => {
 };
 
 /** The month a day belongs to, after «конец»: «октября» in «с конца октября», "October". */
-export const formatMonthOf = (isoDate: string, locale: DateLocale): string =>
-  locale === 'ru'
-    ? formatDayAndMonth(isoDate, locale).replace(/^\d+\s/, '')
-    : formatMonthName(isoDate, locale);
-
-/** A day under a heading that already named the month: «10 сентября», "Sep 10". */
-export const formatDayAndMonth = (isoDate: string, locale: DateLocale): string =>
-  new Intl.DateTimeFormat(
-    intl(locale),
-    locale === 'ru' ? { day: 'numeric', month: 'long' } : { month: 'short', day: 'numeric' },
-  ).format(new Date(`${isoDate}T12:00:00`));
+export const formatMonthOf = (isoDate: string, locale: DateLocale): string => {
+  if (locale === 'ru') return formatDay(isoDate, locale).replace(/^\d+\s/, '');
+  const year = isoDate.slice(0, 4);
+  const name = formatMonthName(isoDate, locale);
+  return year === String(new Date().getFullYear()) ? name : `${name} ${year}`;
+};
 
 /** When in the day it happened: «14:32». */
 export const formatTime = (iso: string, locale: DateLocale): string =>
-  new Intl.DateTimeFormat(intl(locale), { hour: '2-digit', minute: '2-digit' }).format(
-    new Date(iso),
-  );
+  new Intl.DateTimeFormat(intl(locale), {
+    hour: locale === 'ru' ? '2-digit' : 'numeric',
+    minute: '2-digit',
+  }).format(new Date(iso));
 
 /** `datetime-local` wants local time without the zone. */
 export const toLocalInput = (iso: string): string => {
@@ -89,8 +92,3 @@ export const fromLocalInput = (local: string): string => new Date(local).toISOSt
  */
 export const fromLocalInputKeeping = (local: string, exact: string | undefined): string =>
   exact !== undefined && toLocalInput(exact) === local ? exact : fromLocalInput(local);
-/** A calendar date (`YYYY-MM-DD`), as opposed to an instant: formatted at local noon so no zone can move it to the day before. */
-export const formatDay = (isoDate: string, locale: DateLocale): string =>
-  new Intl.DateTimeFormat(intl(locale), dateOptions(locale)).format(
-    new Date(`${isoDate}T12:00:00`),
-  );

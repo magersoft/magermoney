@@ -10,7 +10,10 @@
  * disc is the way into choosing it — it wears a pencil so that it says so.
  */
 import { computed, ref, watch } from 'vue';
+import { PROFILE_KEY } from '../application/mutation-defaults';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRouter } from 'vue-router';
 import {
   AlertDialog,
@@ -47,7 +50,8 @@ const { toast } = useToast();
 const router = useRouter();
 const session = useSession();
 const { theme, set: setTheme } = useTheme();
-const { profile, isLoading, update } = useProfile();
+const { profile, update } = useProfile();
+const { state, retry, retrying } = useReadRegion({ keys: () => [PROFILE_KEY] });
 
 const displayName = ref('');
 const saving = ref(false);
@@ -133,7 +137,14 @@ async function signOut(): Promise<void> {
       {{ t('settings.title') }}
     </h1>
 
-    <template v-if="isLoading && !profile">
+    <ReadProblem
+      v-if="hasReadProblem(state)"
+      :state="state"
+      :title="t('readState.settings')"
+      :pending="retrying"
+      @retry="retry"
+    />
+    <template v-else-if="state === 'loading'">
       <div class="flex flex-col gap-4 md:mt-8">
         <Skeleton class="h-11 w-full" />
         <Skeleton class="h-11 w-full" />

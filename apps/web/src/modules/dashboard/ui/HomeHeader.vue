@@ -13,15 +13,12 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import { useSession } from '@/modules/auth';
-import { greetingName, ProfileAvatar, useProfile } from '@/modules/profile';
+import { ProfileAvatar, useProfile } from '@/modules/profile';
 import { CurrencySwitch } from '@/modules/rates';
 
 const { t } = useI18n();
 const { profile } = useProfile();
-const { user } = useSession();
-
-const name = computed(() => greetingName(profile.value, user.value?.email ?? null));
+const name = computed(() => profile.value?.displayName?.trim());
 </script>
 
 <template>

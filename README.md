@@ -50,6 +50,8 @@ supabase start
 bun run dev
 ```
 
+Set `PORT` to run the local API on another port (default `3000`).
+
 Then copy `.env.example` into `apps/api/.env.local` and `apps/web/.env.local`, filling the values printed by:
 
 ```bash

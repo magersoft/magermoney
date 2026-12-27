@@ -9,13 +9,14 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { assetsTotal } from '@magermoney/domain';
 import {
   AmountLockup,
   Button,
-  RouteError,
   RowGroup,
   Skeleton,
   listStagger,
@@ -24,11 +25,12 @@ import {
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency, useRates } from '@/modules/rates';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { useAssets } from '../application/use-assets';
+import { ASSETS_KEY, useAssets } from '../application/use-assets';
 import AssetRow from './AssetRow.vue';
 
 const { t, locale } = useI18n();
-const { assets, isLoading, isError, refetch } = useAssets();
+const { assets } = useAssets();
+const { state, retry, retrying, refreshFailed } = useReadRegion({ keys: () => [ASSETS_KEY] });
 const rates = useRates();
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
@@ -37,7 +39,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
 const listed = computed(() => assets.value.filter((a) => !a.archived));
-const isEmpty = computed(() => !isLoading.value && !isError.value && listed.value.length === 0);
+const isEmpty = computed(() => state.value === 'ready' && listed.value.length === 0);
 
 const total = computed(() => {
   const table = rates.table.value;
@@ -53,15 +55,16 @@ const total = computed(() => {
       {{ t('assets.title') }}
     </h2>
 
-    <div v-if="isError" data-testid="assets-error">
-      <RouteError
+    <div v-if="hasReadProblem(state)" data-testid="assets-error">
+      <ReadProblem
+        :state="state"
         :title="t('assets.error.title')"
-        :action-label="t('assets.error.retry')"
-        @retry="refetch"
+        :pending="retrying"
+        @retry="retry"
       />
     </div>
 
-    <div v-else-if="isLoading" class="flex flex-col gap-3">
+    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
       <Skeleton class="h-24 w-full rounded-xl" />
       <Skeleton class="h-24 w-full rounded-xl" />
     </div>
@@ -116,6 +119,7 @@ const total = computed(() => {
         </div>
         <p class="text-muted-foreground px-2 text-xs" data-testid="assets-rate-note">
           {{ t('assets.rateDate', { date: formatDay(rates.date.value, uiLocale) }) }}
+          <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </p>
         <p
           v-if="total.unconvertible.length > 0"

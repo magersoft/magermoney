@@ -1,5 +1,6 @@
 import { mount, type ComponentMountingOptions } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { createPinia } from 'pinia';
 import { h, type Component } from 'vue';
 import AppShell from '../../src/shared/layout/AppShell.vue';
 import { createI18n } from 'vue-i18n';
@@ -98,13 +99,22 @@ export async function mountAt<C extends Component>(
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: blank },
-      { path: '/accounts', component: blank },
+      { path: '/accounts', name: 'accounts', component: blank },
+      { path: '/accounts/new', name: 'account-new', component: blank },
+      { path: '/transfers', component: blank },
+      { path: '/settings', component: blank },
+      { path: '/settings/rates', name: 'rates', component: blank },
+      { path: '/settings/currencies', component: blank },
+      { path: '/auth/callback', component: blank },
+      { path: '/sign-in', name: 'sign-in', component: blank },
       { path: '/accounts/:id', component: blank },
       { path: '/accounts/:id/edit', component: blank },
       { path: '/plan', name: 'plan', component: blank },
       { path: '/plan/income/new', component: blank },
       { path: '/plan/income/:id', component: blank },
       { path: '/plan/income/:id/edit', component: blank },
+      { path: '/plan/expenses/new', name: 'expense-new', component: blank },
+      { path: '/plan/expenses/:id/edit', name: 'expense-edit', component: blank },
       { path: '/plan/budgets/new', name: 'budget-new', component: blank },
       { path: '/plan/budgets/:id/edit', name: 'budget-edit', component: blank },
       { path: '/goals', name: 'savings', component: blank },
@@ -124,7 +134,9 @@ export async function mountAt<C extends Component>(
     ...options,
     ...(inShell ? { slots: { default: () => h(component as Component) } } : {}),
     global: {
+      stubs: options.global?.stubs,
       plugins: [
+        createPinia(),
         [VueQueryPlugin, { queryClient }],
         createI18n({
           legacy: false,
