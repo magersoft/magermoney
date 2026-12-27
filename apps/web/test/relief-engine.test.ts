@@ -144,5 +144,9 @@ describe('the engine', () => {
     const one = took(body(120, (i) => (i === 119 ? 80 : 100)));
     const all = took(body(120, () => 80));
     expect(one).toBeGreaterThan(all);
+
+    /* The same new number, and the scale ends lower for it: every height moves, one amount is new. */
+    const rescaled = took({ ...body(120, (i) => (i === 119 ? 80 : 100)), limit: 600 });
+    expect(rescaled).toBeGreaterThan(all);
   });
 });

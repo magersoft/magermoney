@@ -298,6 +298,7 @@ export class ReliefEngine {
   /** What to show, and how to get there from what is on screen. */
   show(frame: ReliefFrame, move: ReliefMove): void {
     const first = this.frame === null;
+    const unit = this.frame?.box.perUnit ?? 0;
     this.frame = frame;
     const u = this.uniforms;
     u.dark.value = frame.look.dark ? 1 : 0;
@@ -308,7 +309,7 @@ export class ReliefEngine {
     u.reach.value = Math.max(90, frame.box.width * 0.26);
     u.spread.value = frame.box.width >= 640 ? 20 : 13;
 
-    const news = first || move !== 'settle' ? [] : this.changed(frame);
+    const news = first || move !== 'settle' ? [] : this.changed(frame, unit);
     const seen = new Set<string>();
     for (const layer of frame.layers) {
       seen.add(layer.id);
@@ -408,17 +409,24 @@ export class ReliefEngine {
     return [this.place, this.tint, this.look, this.light, this.year, this.span];
   }
 
-  /** The months that stand at another height than they did. */
-  private changed(frame: ReliefFrame): number[] {
+  /**
+   * The months whose amount is another one. Told in money, `unit` px before for
+   * each of it: a new number can move the end of the scale, and then every
+   * month stands at another height.
+   */
+  private changed(frame: ReliefFrame, unit: number): number[] {
     const before = new Float32Array(frame.count);
     const after = new Float32Array(frame.count);
     for (const bed of this.beds.values())
       if (!bed.leaving && bed.layer.month < frame.count)
         before[bed.layer.month]! += bed.high.target - bed.low.target;
     for (const l of frame.layers) after[l.month]! += l.high - l.low;
-    return Array.from(after, (h, month) =>
-      Math.abs(h - before[month]!) > 0.5 ? month : -1,
-    ).filter((month) => month >= 0);
+    const by = unit > 0 ? frame.box.perUnit / unit : 1;
+    const months: number[] = [];
+    after.forEach((h, month) => {
+      if (Math.abs(h - before[month]! * by) > 0.5) months.push(month);
+    });
+    return months;
   }
 
   /** Where the lamp, the widths and the warmth are going. */
