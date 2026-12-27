@@ -3,7 +3,7 @@ import { Decimal, UnknownCurrencyError, type Clock, type CurrencyLookup } from '
 import type { GoalDto, GoalInput, UpdateGoalInput } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
-import { NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import type { GoalPatch, NewGoal } from './goal-repository.js';
 import { toGoalDto } from './dto.js';
 
@@ -13,7 +13,7 @@ export interface GoalDeps {
   clock: Clock;
   uow: UnitOfWork<Repos>;
 }
-export type GoalFailure = NotFoundError | ValidationError | UnknownCurrencyError;
+export type GoalFailure = NotFoundError | ValidationError | UnknownCurrencyError | ConflictError;
 
 type GoalShape = Pick<NewGoal, 'targetAmount' | 'currency'>;
 
@@ -38,6 +38,12 @@ export const getGoal =
     return row ? ok(toGoalDto(row)) : err(new NotFoundError('goal'));
   };
 
+/**
+ * A Goal and the Accounts that fund it from the start are one write: a failure
+ * between them would leave a Goal nothing is saved on, and a person who tries
+ * again would have two. The rows are held while they are checked, so an Account
+ * asked for by two Goals at once goes to one, and the other is not made.
+ */
 export const createGoal =
   (deps: GoalDeps) =>
   async (userId: string, input: GoalInput): Promise<Result<GoalDto, GoalFailure>> => {
@@ -54,7 +60,22 @@ export const createGoal =
     };
     const checked = checkShape(deps, data);
     if (checked.isErr()) return err(checked.error);
-    return ok(toGoalDto(await deps.repos.goals.insert(userId, data)));
+    const ids = [...new Set(input.accountIds ?? [])];
+    if (ids.length === 0) return ok(toGoalDto(await deps.repos.goals.insert(userId, data)));
+    return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
+      const accounts = await repos.accounts.lock(userId, ids);
+      if (accounts.length !== ids.length) return err(new NotFoundError('account'));
+      if (accounts.some((a) => a.archivedAt !== null))
+        return err(new ConflictError('account_archived', 'An archived account funds no goal'));
+      if (accounts.some((a) => a.goalId !== null))
+        return err(
+          new ConflictError('account_already_linked', 'That account already funds another goal'),
+        );
+      const goal = await repos.goals.insert(userId, data);
+      for (const id of ids) await repos.accounts.setGoal(userId, id, goal.id);
+      await stampFromSameCurrency({ ...deps, repos })(userId, goal.id);
+      return ok(toGoalDto((await repos.goals.findById(userId, goal.id))!));
+    });
   };
 
 const toPatch = (input: UpdateGoalInput): GoalPatch => {
@@ -90,6 +111,13 @@ export const updateGoal =
     const checked = checkShape(deps, { ...current, ...patch });
     if (checked.isErr()) return err(checked.error);
 
+    /* The stamp was for the amount it aimed at then. Its owner may still set it in the same write. */
+    const aimsElsewhere =
+      (patch.currency !== undefined && patch.currency !== current.currency) ||
+      (patch.targetAmount !== undefined &&
+        !new Decimal(patch.targetAmount).eq(current.targetAmount));
+    if (aimsElsewhere && patch.achievedAt === undefined) patch.achievedAt = null;
+
     const isArchiving = patch.archivedAt != null && current.archivedAt === null;
     if (!isArchiving) {
       const row = await deps.repos.goals.update(userId, id, patch);
@@ -118,6 +146,25 @@ export const stampAchieved =
     if (!goal || goal.achievedAt !== null) return;
     if (funded.lt(new Decimal(goal.targetAmount))) return;
     await deps.repos.goals.update(userId, goalId, { achievedAt: deps.clock.now().toISOString() });
+  };
+
+/**
+ * A Goal is stamped as achieved on the strength of the Accounts that hold its
+ * own currency, and those alone. Converting the others would need a rate table,
+ * which no request path here has — and a stamp that depends on today's rate is
+ * a stamp that a rate could take back. A Goal funded entirely in other
+ * currencies is stamped by the next same-currency write, or by its owner.
+ */
+export const stampFromSameCurrency =
+  (deps: GoalDeps) =>
+  async (userId: string, goalId: string): Promise<void> => {
+    const goal = await deps.repos.goals.findById(userId, goalId);
+    if (!goal || goal.achievedAt !== null) return;
+    const linked = await deps.repos.accounts.listByGoal(userId, goalId);
+    const funded = linked
+      .filter((a) => a.currency === goal.currency)
+      .reduce((sum, a) => sum.plus(new Decimal(a.balance ?? '0')), new Decimal(0));
+    await stampAchieved(deps)(userId, goalId, funded);
   };
 
 /** Deleting a goal releases its accounts: the foreign key nulls `goal_id`. */

@@ -20,6 +20,76 @@ const setup = async () => {
   return { app, goal, account };
 };
 
+describe('a goal made together with its accounts', () => {
+  const goals = async (app: ReturnType<typeof mk>) => (await authed(app, 'GET', '/goals')).json();
+  const goalOf = async (app: ReturnType<typeof mk>, id: string) =>
+    (await (await authed(app, 'GET', '/accounts')).json()).find((a: { id: string }) => a.id === id)
+      .goalId;
+
+  it('holds them from the start', async () => {
+    const app = mk();
+    const a = await (await authed(app, 'POST', '/accounts', savings)).json();
+    const b = await (await authed(app, 'POST', '/accounts', savings)).json();
+    const res = await authed(app, 'POST', '/goals', { ...car, accountIds: [a.id, b.id, a.id] });
+    expect(res.status).toBe(201);
+    const goal = await res.json();
+    expect(await goalOf(app, a.id)).toBe(goal.id);
+    expect(await goalOf(app, b.id)).toBe(goal.id);
+  });
+
+  it('is reached at once when the accounts already hold enough', async () => {
+    const app = mk();
+    const a = await (
+      await authed(app, 'POST', '/accounts', { ...savings, openingBalance: { amount: '10000' } })
+    ).json();
+    const goal = await (await authed(app, 'POST', '/goals', { ...car, accountIds: [a.id] })).json();
+    expect(goal.achievedAt).not.toBeNull();
+  });
+
+  it('is not made at all when one of them funds another goal', async () => {
+    const { app, goal, account } = await setup();
+    await authed(app, 'PATCH', `/accounts/${account.id}`, { goalId: goal.id });
+    const free = await (await authed(app, 'POST', '/accounts', savings)).json();
+    const res = await authed(app, 'POST', '/goals', {
+      ...car,
+      name: 'Bike',
+      accountIds: [free.id, account.id],
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('account_already_linked');
+    expect(await goals(app)).toHaveLength(1);
+    expect(await goalOf(app, free.id)).toBeNull();
+    expect(await goalOf(app, account.id)).toBe(goal.id);
+  });
+
+  it('is not made with an archived account, nor with one that is not there', async () => {
+    const app = mk();
+    const a = await (await authed(app, 'POST', '/accounts', savings)).json();
+    await authed(app, 'POST', `/accounts/${a.id}/archive`);
+    const archived = await authed(app, 'POST', '/goals', { ...car, accountIds: [a.id] });
+    expect(archived.status).toBe(409);
+    expect((await archived.json()).code).toBe('account_archived');
+    const stranger = await authed(app, 'POST', '/goals', {
+      ...car,
+      accountIds: ['11111111-1111-4111-8111-111111111111'],
+    });
+    expect(stranger.status).toBe(404);
+    expect(await goals(app)).toEqual([]);
+  });
+
+  it('is made once, however often the same request comes', async () => {
+    const app = mk();
+    const a = await (await authed(app, 'POST', '/accounts', savings)).json();
+    const headers = { 'Idempotency-Key': '7d9f1f0e-3a34-4d0c-9c38-0f3f6f1f8a11' };
+    const body = { ...car, accountIds: [a.id] };
+    const first = await authed(app, 'POST', '/goals', body, undefined, headers);
+    const again = await authed(app, 'POST', '/goals', body, undefined, headers);
+    expect(again.status).toBe(201);
+    expect((await again.json()).id).toBe((await first.json()).id);
+    expect(await goals(app)).toHaveLength(1);
+  });
+});
+
 describe('linking an account to a goal', () => {
   it('links and releases', async () => {
     const { app, goal, account } = await setup();
