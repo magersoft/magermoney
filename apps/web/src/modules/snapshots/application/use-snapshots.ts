@@ -18,6 +18,8 @@ export interface SnapshotsQuery {
   isLoaded: ComputedRef<boolean>;
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
+  /** When the server gave this list, for a screen that shows it without a connection. */
+  savedAt: ComputedRef<number | null>;
   refetch: () => void;
 }
 
@@ -37,6 +39,7 @@ export function useSnapshots(): SnapshotsQuery {
     isLoaded: computed(() => query.data.value !== undefined),
     isLoading: computed(() => query.isLoading.value),
     isError: computed(() => query.isError.value),
+    savedAt: computed(() => query.dataUpdatedAt.value || null),
     refetch: () => void query.refetch(),
   };
 }

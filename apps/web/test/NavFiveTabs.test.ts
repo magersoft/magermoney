@@ -23,4 +23,9 @@ describe('the fifth tab', () => {
     expect(backTarget('/plan/budgets/abc/edit')).toBe('/plan?tab=budgets');
     expect(backTarget('/plan/budgets/new')).toBe('/plan?tab=budgets');
   });
+
+  it('sends the back button of a section itself home, never to where it already is', () => {
+    expect(backTarget('/settings')).toBe('/');
+    expect(backTarget('/settings/currencies')).toBe('/settings');
+  });
 });

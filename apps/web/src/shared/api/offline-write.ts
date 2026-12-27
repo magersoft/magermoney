@@ -183,6 +183,18 @@ export class UnreplayableWriteError extends Error {
 }
 
 /**
+ * A write worked out from an earlier one in its queue that was refused: it
+ * carries what the server would not take, so it is not sent either. Not a
+ * network failure, so it is never retried.
+ */
+export class BuiltOnRefusedError extends Error {
+  constructor() {
+    super('This write was built on one that was refused');
+    this.name = 'BuiltOnRefusedError';
+  }
+}
+
+/**
  * What a mutation does when nothing registered says what it does: the client's
  * default, which every registration and every screen's own `mutationFn`
  * overrides. Only a write restored from IndexedDB ever reaches it. Logged by its

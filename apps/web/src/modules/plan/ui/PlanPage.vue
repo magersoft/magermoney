@@ -13,6 +13,7 @@
  * its own month, filters and empty screen are.
  */
 import { computed } from 'vue';
+import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Motion } from 'motion-v';
@@ -56,6 +57,7 @@ usePageTitle(() => t('plan.title'));
 
 usePageAction(() => ({
   label: t('action.add'),
+  icon: PlusIcon,
   ariaLabel: t(`plan.add.${tab.value}`),
   onSelect: () => void router.push({ name: ADD_ROUTE[tab.value] }),
   testid: 'plan-add',

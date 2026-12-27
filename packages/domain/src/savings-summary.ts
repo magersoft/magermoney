@@ -26,6 +26,9 @@ export interface SavingsSummary {
   withRevaluation: number;
 }
 
+/** What the summary reads of a month: no Inflows, so it can be had from the Snapshots alone. */
+type Summed = Pick<MonthResult, 'month' | 'capital' | 'saved' | 'includesRevaluation'>;
+
 /**
  * The year of the latest closed month, summed up for Итоги (spec §3,
  * "Summary"). Months with a known Saved count, the rest leave an empty bar:
@@ -34,10 +37,10 @@ export interface SavingsSummary {
  * counts with the others and is flagged.
  */
 export function savingsSummary(
-  results: readonly MonthResult[],
+  results: readonly Summed[],
   display: Currency,
 ): SavingsSummary | null {
-  let latest: MonthResult | null = null;
+  let latest: Summed | null = null;
   for (const r of results) if (!latest || compareMonths(r.month, latest.month) > 0) latest = r;
   if (!latest) return null;
 

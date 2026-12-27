@@ -1,0 +1,100 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures/local';
+import { capital, monthBack, openWithMonths } from './support/sheet-months';
+
+/**
+ * Итоги as the audit walked them (C-5…C-8): the change on Home opens them by
+ * their name, a month is opened from the chart in two presses, by hand and by
+ * keyboard. Without a connection: `results-offline.spec.ts`.
+ */
+const title = (page: Page) => page.getByTestId('page-title');
+const reading = (page: Page) => page.getByTestId('results-reading-month');
+
+test('a month is found from the change on Home, and Home is there on the way back', async ({
+  page,
+  person,
+  browserName,
+}) => {
+  await openWithMonths(page, person, 2);
+  const target = monthBack(4);
+
+  await page.getByTestId('dash-since-link').click();
+  await expect(title(page)).toHaveText('Итоги');
+  await expect(title(page)).toBeInViewport();
+  await expect(page.getByTestId('results-close')).toHaveText(`Закрыть ${monthBack(1).name}`);
+  /* It is due once a month, so it is in the first screen of the smallest phone, clear of the pill. */
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 568 });
+  const [button, pill] = await Promise.all([
+    page.getByTestId('results-close').boundingBox(),
+    page.locator('nav').last().boundingBox(),
+  ]);
+  expect(button!.y + button!.height).toBeLessThanOrEqual(pill!.y);
+  await page.setViewportSize(size);
+
+  await page
+    .getByTestId('results-bar')
+    .filter({ hasText: capital(target.name) })
+    .click();
+  await expect(reading(page)).toHaveText(capital(target.name));
+  await expect(page.getByTestId('results-reading-amount')).toContainText('1 000,00');
+  await expect(page.getByTestId('results-reading-sheet')).toHaveText('из таблицы');
+  await page.getByTestId('results-open-month').click();
+  await expect(page).toHaveURL(new RegExp(`/results/${target.key}$`));
+
+  await page.goBack();
+  await expect(title(page)).toHaveText('Итоги');
+  await expect(reading(page)).toHaveText(capital(target.name));
+  // Safari gives no focus to a link that is clicked, so there is none to give back.
+  const links = browserName !== 'webkit';
+  if (links) await expect(page.getByTestId('results-open-month')).toBeFocused();
+  await page.goBack();
+  await expect(page.getByTestId('dash-since-link')).toBeVisible();
+  if (links) await expect(page.getByTestId('dash-since-link')).toBeFocused();
+});
+
+test('a link opens the month it names, with nothing left to close', async ({ page, person }) => {
+  await openWithMonths(page, person, 1);
+  await page.goto('/goals?tab=results');
+  await expect(title(page)).toHaveText('Итоги');
+  await expect(page.getByTestId('results-close')).toHaveCount(0);
+
+  const before = monthBack(13);
+  await page.goto(`/goals?tab=results&month=${before.key}`);
+  await expect(reading(page)).toHaveText(capital(before.name));
+  await expect(
+    page.getByTestId('results-year-choice').filter({ hasText: before.key.slice(0, 4) }),
+  ).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the keyboard reads the months one by one and opens one, without WebGL', async ({
+  page,
+  person,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined });
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await openWithMonths(page, person, 1);
+  await page.goto(`/goals?tab=results&month=${monthBack(13).key}`);
+  const bars = page.getByTestId('results-bar');
+  const chosen = bars.locator('input:checked');
+  await expect(chosen).toHaveCount(1);
+  await chosen.focus();
+  const first = await reading(page).textContent();
+  /* The year before has the first month and those after it, whatever today is. */
+  if ((await bars.locator('input:enabled').count()) > 1) {
+    await page.keyboard.press('ArrowRight');
+    await expect(reading(page)).not.toHaveText(first!);
+  }
+  await expect(bars.locator('input:checked')).toBeFocused();
+  await expect(page.getByRole('radio', { checked: true })).toHaveAccessibleName(
+    new RegExp(`^${await reading(page).textContent()}: `),
+  );
+  const next = page.getByTestId('results-open-month');
+  const key = await next.getAttribute('href');
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`${key}$`));
+  await expect(page.getByTestId('month-year')).toBeAttached();
+});

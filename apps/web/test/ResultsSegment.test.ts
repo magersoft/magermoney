@@ -10,6 +10,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, type DOMWrapper } from '@vue/test-utils';
+import { QueryClient, dehydrate, hydrate, onlineManager } from '@tanstack/vue-query';
+import { defaultQueryOptions } from '../src/app/query.js';
 import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
 import {
   resetDisplayCurrency,
@@ -49,20 +51,35 @@ const year = {
   inflows: [inflow('f5555555-5555-4555-8555-555555555555', '2026-11-20', '2000')],
 } satisfies CloseData;
 
-async function open(data: CloseData = year, routes?: Parameters<typeof closeApi>[1]) {
+const RESULTS = '/goals?tab=results';
+async function open(
+  data: CloseData = year,
+  routes?: Parameters<typeof closeApi>[1],
+  at = RESULTS,
+  client?: QueryClient,
+) {
   const api = closeApi(data, routes);
-  const mounted = await mountAt(SavingsPage, '/goals?tab=results', api.fetch, {}, true);
+  const mounted = await mountAt(SavingsPage, at, api.fetch, {}, true, client);
   await flushPromises();
   await flushPromises();
   return mounted;
 }
 
+/** happy-dom is 1024 px wide, where Итоги are a table. */
+const width = (px: number) =>
+  (
+    window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+  ).happyDOM.setViewport({ width: px });
+
 beforeEach(() => {
+  width(390);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-15T09:00:00.000Z'));
   resetDisplayCurrency();
 });
 afterEach(() => {
+  width(1024);
+  onlineManager.setOnline(true);
   vi.useRealTimers();
   localStorage.clear();
 });
@@ -80,21 +97,38 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
-  it('sums the year so far, its monthly average and a forecast worded as an estimate', async () => {
+  it('sums the year so far and its monthly average, and nothing of what there is beside them', async () => {
     const { wrapper } = await open();
-    /* October has the rate moves inside, so the year is a change and nothing here says «Отложено». */
-    expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Изменение за 2026');
-    expect(wrapper.text()).not.toContain('Отложено');
+    /* November has its Saved apart from the rates; the two that have not are marked, not the whole year. */
+    expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Отложено за 2026');
+    expect(wrapper.text()).not.toContain('Изменение');
     expect(digits(wrapper.get('[data-testid="results-so-far"]').text())).toContain('+3200,00');
     expect(digits(wrapper.get('[data-testid="results-average"]').text())).toContain('+1066,67');
-    // November's 11 200 and one more average month: an estimate, and it says so.
-    const forecast = wrapper.get('[data-testid="results-forecast"]');
-    expect(digits(forecast.text())).toContain('12266,67');
-    expect(forecast.text()).toContain('≈');
-    expect(wrapper.get('[data-testid="results-forecast-label"]').text()).toContain('по оценке');
-    expect(wrapper.get('[data-testid="results-forecast-hint"]').text()).toContain(
-      'Если так пойдёт и дальше',
+    wrapper.unmount();
+  });
+
+  it('keeps what there will be on the accounts apart, by its own name, as an estimate', async () => {
+    const { wrapper } = await open();
+    const end = wrapper.get('[data-testid="results-end"]');
+    expect(end.get('h2').text()).toBe('На счетах в конце 2026, по оценке');
+    // November's 11 200 and one more average month.
+    expect(digits(end.get('[data-testid="results-end-amount"]').text())).toContain('12266,67');
+    expect(end.get('[data-testid="results-end-amount"]').text()).toContain('≈');
+    expect(end.get('[data-testid="results-end-hint"]').text()).toContain(
+      'Это все деньги на счетах, а не отложенное за год',
     );
+    /* Neither the sum of the savings nor its heading is in there, and the other way round. */
+    const summary = wrapper.get('[aria-labelledby="results-summary-title"]');
+    expect(summary.element.contains(end.element)).toBe(false);
+    expect(summary.text()).not.toContain('На счетах');
+    wrapper.unmount();
+  });
+
+  it('says why there is no estimate rather than showing a figure', async () => {
+    const { wrapper } = await open({ ...year, snapshots: [septemberLegacy] });
+    const end = wrapper.get('[data-testid="results-end"]');
+    expect(end.get('[data-testid="results-end-none"]').text()).toContain('Оценки пока нет');
+    expect(end.find('[data-amount]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -113,7 +147,17 @@ describe('ResultsSegment', () => {
     expect(digits(november2!.text())).toContain('+500,00');
     expect(december!.text()).toContain('не закрыт');
     expect(wrapper.get('[data-testid="results-with-rates"]').text()).toBe(
-      '2 месяца посчитаны вместе с курсами, как в таблице',
+      '2 месяца посчитаны вместе с курсами, как в вашей старой таблице',
+    );
+    wrapper.unmount();
+  });
+
+  it('calls a year a change only where no month of it has a Saved apart from the rates', async () => {
+    width(1440);
+    const { wrapper } = await open({ ...year, snapshots: [decemberLegacy, septemberLegacy] });
+    expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Изменение за 2026');
+    expect(wrapper.findAll('[data-testid="results-table"] thead th')[1]!.text()).toBe(
+      'Изменение с учётом курсов',
     );
     wrapper.unmount();
   });
@@ -126,30 +170,315 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
-  it('lists the months newest first, by year, with each year’s total and the sheet’s mark', async () => {
-    const { wrapper } = await open();
-    const groups = wrapper.findAll('[data-testid="results-year-group"]');
-    expect(groups.map((g) => g.get('h3').text())).toEqual(['2026', '2025']);
-    expect(digits(groups[0]!.get('[data-testid="results-year-total"]').text())).toContain(
+  it('lists the months of the year, newest first, with the sheet’s mark, and another year at a tap', async () => {
+    const { wrapper, router } = await open();
+    const choices = () => wrapper.findAll('[data-testid="results-year-choice"]');
+    expect(choices().map((c) => c.get('span').text())).toEqual(['2026', '2025']);
+    expect(choices().map((c) => c.attributes('aria-pressed'))).toEqual(['true', 'false']);
+    expect(digits(choices()[0]!.get('[data-testid="results-year-total"]').text())).toContain(
       '+3200,00',
     );
+    expect(choices()[1]!.text()).toContain('точка отсчёта');
 
-    const rows = groups[0]!.findAll('[data-testid="results-month"]');
-    expect(rows.map((r) => r.get('[data-testid="results-month-name"]').text())).toEqual([
+    const rows = () => wrapper.findAll('[data-testid="results-month"]');
+    expect(rows().map((r) => r.get('[data-testid="results-month-name"]').text())).toEqual([
       'Ноябрь',
       'Октябрь',
       'Сентябрь',
     ]);
-    expect(rows[0]!.text()).toContain('Ноябрь');
-    expect(rows[1]!.text()).toContain('Отпуск');
-    expect(rows[2]!.find('[data-testid="results-month-sheet"]').text()).toBe('из таблицы');
-    expect(rows[0]!.find('[data-testid="results-month-sheet"]').exists()).toBe(false);
+    expect(rows()[1]!.text()).toContain('Отпуск');
+    expect(rows()[2]!.find('[data-testid="results-month-sheet"]').text()).toBe('из таблицы');
+    expect(rows()[0]!.find('[data-testid="results-month-sheet"]').exists()).toBe(false);
 
+    await choices()[1]!.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ tab: 'results', month: '2025-12' });
     // The sheet's first month is where counting starts: there is nothing to compare it with.
-    const first = groups[1]!.get('[data-testid="results-month"]');
-    expect(first.text()).toContain('точка отсчёта');
-    expect(first.find('[data-testid="results-month-sheet"]').exists()).toBe(true);
-    expect(groups[1]!.find('[data-testid="results-year-total"]').exists()).toBe(false);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.text()).toContain('точка отсчёта');
+    expect(rows()[0]!.find('[data-testid="results-month-sheet"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="results-end"] h2').text()).toBe('На счетах в конце 2025');
+    wrapper.unmount();
+  });
+
+  it('has no years to choose from while there is one', async () => {
+    const { wrapper } = await open({ ...year, snapshots: [septemberLegacy, octoberClosed] });
+    expect(wrapper.find('[data-testid="results-year-choice"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  describe('a month on the chart', () => {
+    const radio = (w: Awaited<ReturnType<typeof open>>['wrapper'], i: number) =>
+      w.findAll<HTMLInputElement>('[data-testid="results-bar"] input')[i]!;
+    const read = (w: Awaited<ReturnType<typeof open>>['wrapper'], id: string) =>
+      w.get(`[data-testid="results-${id}"]`);
+
+    it('is the latest one at first, and is opened in two presses', async () => {
+      const { wrapper, router } = await open();
+      expect(read(wrapper, 'reading-month').text()).toBe('Ноябрь');
+      expect(radio(wrapper, 10).element.checked).toBe(true);
+      expect(read(wrapper, 'reading-what').text()).toBe('отложено');
+
+      await radio(wrapper, 8).trigger('change');
+      await flushPromises();
+      expect(router.currentRoute.value.query).toEqual({ tab: 'results', month: '2026-09' });
+      expect(radio(wrapper, 8).element.checked).toBe(true);
+      expect(read(wrapper, 'reading-month').text()).toBe('Сентябрь');
+      expect(digits(read(wrapper, 'reading-amount').text())).toContain('+2000,00');
+      expect(read(wrapper, 'reading-sheet').text()).toBe('из таблицы');
+      expect(read(wrapper, 'reading-what').text()).toBe('с курсами');
+      expect(read(wrapper, 'open-month').text()).toBe('Открыть сентябрь');
+
+      await read(wrapper, 'open-month').trigger('click');
+      await flushPromises();
+      expect(router.currentRoute.value.fullPath).toBe('/results/2026-09');
+      wrapper.unmount();
+    });
+
+    it('is the one the address names, and the latest one when it names none there is', async () => {
+      for (const [month, name] of [
+        ['2026-10', 'Октябрь'],
+        ['2026-02', 'Ноябрь'],
+        ['nonsense', 'Ноябрь'],
+      ]) {
+        const { wrapper } = await open(year, undefined, `${RESULTS}&month=${month}`);
+        expect(read(wrapper, 'reading-month').text()).toBe(name);
+        wrapper.unmount();
+      }
+    });
+
+    it('can be chosen only if it is on record, and each says itself whole', async () => {
+      const { wrapper } = await open();
+      const all = wrapper.findAll<HTMLInputElement>('[data-testid="results-bar"] input');
+      expect(all.map((r) => r.element.disabled).lastIndexOf(false)).toBe(10);
+      expect(all.filter((r) => !r.element.disabled)).toHaveLength(3);
+      expect(new Set(all.map((r) => r.attributes('name'))).size).toBe(1);
+      const names = all.map((r) => r.element.closest('label')!.textContent!.replace(/\s+/g, ' '));
+      expect(names[8]).toMatch(/Сентябрь: .*2.000,00.*, вместе с курсами/);
+      expect(names[11]).toContain('Декабрь: не закрыт');
+      wrapper.unmount();
+    });
+
+    it('is reached by the buttons too, into the year before', async () => {
+      const { wrapper } = await open();
+      const prev = () => wrapper.get('[data-testid="month-prev"]').trigger('click');
+      await prev();
+      await flushPromises();
+      expect(read(wrapper, 'reading-month').text()).toBe('Октябрь');
+      expect(wrapper.get('[data-testid="month-steps-said"]').text()).toMatch(
+        /^Октябрь 2026: .*700,00/,
+      );
+      await prev();
+      await flushPromises();
+      await prev();
+      await flushPromises();
+      expect(read(wrapper, 'reading-month').text()).toBe('Декабрь');
+      expect(read(wrapper, 'year').text()).toContain('2025');
+      expect(wrapper.get('[data-testid="month-prev"]').attributes('aria-disabled')).toBe('true');
+      wrapper.unmount();
+    });
+  });
+
+  it('shows the best month without a figure being read: a bar from one zero, and a word', async () => {
+    const { wrapper } = await open();
+    const rows = wrapper.findAll('[data-testid="results-month"]');
+    const long = (i: number) =>
+      parseFloat(
+        rows[i]!.get<HTMLElement>('[data-slot="saved-bar"] [data-below]').element.style.width,
+      );
+    /* +500, +700 and +2000 on one scale. */
+    expect(long(2) / long(0)).toBeCloseTo(4);
+    expect(long(1) / long(0)).toBeCloseTo(1.4);
+    expect(rows.map((r) => r.find('[data-testid="results-month-best"]').exists())).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(wrapper.get('[data-testid="results-list-scale"]').text()).toMatch(
+      /^Полосы: от 0 до \+.?\$.2.000$/,
+    );
+    wrapper.unmount();
+  });
+
+  it('draws less than zero to the left of it, and nothing for a zero', async () => {
+    const closed = (month: string, usd: string) => ({
+      ...november,
+      id: `b0000000-0000-4000-8000-0000000000${month.slice(5)}`,
+      month,
+      takenOn: `${month}-28`,
+      balances: [{ accountId: ACC_USD, amount: usd, currency: 'USD' }],
+    });
+    const { wrapper } = await open({
+      ...year,
+      snapshots: [closed('2026-08', '900'), closed('2026-09', '900'), closed('2026-10', '400')],
+    });
+    const [october, september, august] = wrapper.findAll('[data-testid="results-month"]');
+    expect(october!.get('[data-below]').attributes('data-below')).toBe('true');
+    expect(september!.find('[data-slot="saved-bar"]').exists()).toBe(true);
+    expect(september!.find('[data-below]').exists()).toBe(false);
+    /* The first one has no figure, which is not a zero. */
+    expect(august!.find('[data-slot="saved-bar"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="results-month-best"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('compares the months in a table on a wide window, what came in and went out included', async () => {
+    width(1440);
+    const { wrapper } = await open();
+    const table = wrapper.get('[data-testid="results-table"]');
+    expect(table.findAll('thead th').map((h) => h.text())).toEqual([
+      'Месяц',
+      'Отложено',
+      'Изменение курсов',
+      'Поступило',
+      'Ушло',
+      'На счетах',
+    ]);
+    const [first, , sheet] = table.findAll('[data-testid="results-table-row"]');
+    const cell = (row: typeof first, id: string) =>
+      row!.get(`[data-testid="results-table-${id}"]`).text();
+    expect(first!.get('th[scope="row"]').text()).toContain('Ноябрь');
+    expect(digits(cell(first, 'saved'))).toContain('+500,00');
+    expect(digits(cell(first, 'inflows'))).toContain('2000,00');
+    expect(digits(cell(first, 'outflows'))).toContain('1500,00');
+    expect(digits(cell(first, 'capital'))).toContain('11200,00');
+    expect(cell(sheet, 'inflows')).toContain('нет данных');
+    await first!.get('a').trigger('click');
+    await flushPromises();
+    wrapper.unmount();
+  });
+
+  it('says in words that more was added than recorded, instead of a spending below zero', async () => {
+    width(1440);
+    const { wrapper } = await open({ ...year, inflows: [] });
+    const cell = wrapper.get('[data-testid="results-table-outflows"]');
+    expect(cell.text().replace(/\s+/g, ' ')).toMatch(
+      /^прибавилось на .*500,00.* больше, чем записано$/,
+    );
+    expect(cell.text()).not.toMatch(/[−-]/);
+    wrapper.unmount();
+  });
+
+  /** Итоги on a wide window, opened again with the months newer than the receipts. */
+  const uneven = async (
+    px: number,
+    routes: Parameters<typeof closeApi>[1],
+    offline = false,
+    receipts = '2026-12-15T06:10:00.000Z',
+  ) => {
+    width(px);
+    const first = new QueryClient({ defaultOptions: defaultQueryOptions });
+    (await open(year, undefined, RESULTS, first)).wrapper.unmount();
+    const kept = JSON.parse(JSON.stringify(dehydrate(first))) as ReturnType<typeof dehydrate>;
+    for (const q of kept.queries)
+      q.state.dataUpdatedAt = Date.parse(
+        q.queryKey[0] === 'inflows' ? receipts : '2026-12-15T06:40:00.000Z',
+      );
+    vi.setSystemTime(new Date('2026-12-17T09:00:00.000Z'));
+    if (offline) onlineManager.setOnline(false);
+    const again = new QueryClient({
+      defaultOptions: {
+        ...defaultQueryOptions,
+        queries: { ...defaultQueryOptions.queries, retry: false },
+      },
+    });
+    hydrate(again, kept);
+    const { wrapper } = await open(year, routes, RESULTS, again);
+    await flushPromises();
+    return wrapper;
+  };
+
+  it('dates the table by the older of its two answers without a connection', async () => {
+    const lost = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const table = await uneven(1440, lost, true);
+    expect(digits(table.get('[data-testid="results-table-inflows"]').text())).toContain('2000,00');
+    expect(table.get('[data-testid="results-stored"]').text()).toMatch(/^Нет связи.*, \d\d:10\.$/);
+    table.unmount();
+    onlineManager.setOnline(true);
+    /* The months are the older ones here, and they are the ones to name. */
+    const older = await uneven(1440, lost, true, '2026-12-15T06:55:00.000Z');
+    expect(older.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\.$/);
+    older.unmount();
+    onlineManager.setOnline(true);
+    /* The list has no receipts in it, so their age is nobody's business. */
+    const list = await uneven(390, lost, true);
+    expect(list.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\.$/);
+    list.unmount();
+  });
+
+  it('dates the table by the receipts when they alone could not be refreshed', async () => {
+    const wrapper = await uneven(1440, (path) =>
+      path.startsWith('/inflows') ? json({ code: 'internal', message: 'boom' }, 500) : undefined,
+    );
+    expect(wrapper.get('[data-testid="results-stored"]').text()).toMatch(
+      /^Обновить не получилось\. Показываем данные от 15 декабря, \d\d:10\./,
+    );
+    wrapper.unmount();
+  });
+
+  it('keeps the table when the receipts do not come, and says what is missing', async () => {
+    width(1440);
+    const { wrapper } = await open(year, (path) =>
+      path.startsWith('/inflows') ? json({ code: 'internal', message: 'boom' }, 500) : undefined,
+    );
+    expect(wrapper.findAll('[data-testid="results-table-row"]')).toHaveLength(3);
+    expect(wrapper.get('[data-testid="results-table-waiting"]').text()).toContain('Не получилось');
+    wrapper.unmount();
+  });
+
+  it('opens offline on another day with what the device kept, and says from when it is', async () => {
+    const online = new QueryClient({ defaultOptions: defaultQueryOptions });
+    const before = await open(year, undefined, RESULTS, online);
+    expect(before.wrapper.find('[data-testid="results-stored"]').exists()).toBe(false);
+    before.wrapper.unmount();
+    const kept = JSON.parse(JSON.stringify(dehydrate(online)));
+
+    vi.setSystemTime(new Date('2026-12-17T09:00:00.000Z'));
+    onlineManager.setOnline(false);
+    const offline = new QueryClient({ defaultOptions: defaultQueryOptions });
+    hydrate(offline, kept);
+    const { wrapper } = await open(
+      year,
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+      RESULTS,
+      offline,
+    );
+    expect(digits(wrapper.get('[data-testid="results-so-far"]').text())).toContain('+3200,00');
+    expect(wrapper.get('[data-testid="results-stored"]').text()).toMatch(
+      /^Нет связи\. Показываем данные от 15 декабря, \d\d:00\.$/,
+    );
+    wrapper.unmount();
+  });
+
+  it('says the refresh failed when there is a connection and an older answer', async () => {
+    let fail = false;
+    const { wrapper } = await open(
+      year,
+      (path) =>
+        fail && path === '/snapshots'
+          ? json({ code: 'internal', message: 'boom' }, 500)
+          : undefined,
+      RESULTS,
+      new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    );
+    expect(wrapper.find('[data-testid="results-stored"]').exists()).toBe(false);
+    fail = true;
+    const client = (
+      wrapper.vm.$ as unknown as { appContext: { provides: Record<string, QueryClient> } }
+    ).appContext.provides.VUE_QUERY_CLIENT!;
+    await client.refetchQueries({ queryKey: ['snapshots'] });
+    await flushPromises();
+    const note = wrapper.get('[data-testid="results-stored"]');
+    expect(note.text()).toContain('Обновить не получилось');
+    fail = false;
+    await note.get('button').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="results-stored"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -213,31 +542,41 @@ describe('ResultsSegment', () => {
       'не все счета: нет курса',
     );
     expect(octoberRow!.find('[data-testid="results-month-unpriced"]').exists()).toBe(false);
-    const [y2026, y2025] = wrapper.findAll('[data-testid="results-year-group"]');
+    const [y2026, y2025] = wrapper.findAll('[data-testid="results-year-choice"]');
     expect(y2026!.get('[data-testid="results-year-unpriced"]').text()).toBe('не все счета');
     expect(y2025!.find('[data-testid="results-year-unpriced"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('offers to close a month in the bar only while one can be closed', async () => {
+  it('is named Итоги in the bar and in its heading, whether a month can be closed or not', async () => {
+    for (const snapshots of [year.snapshots, year.snapshots.slice(0, 3), []]) {
+      const { wrapper } = await open({ ...year, snapshots });
+      expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Итоги');
+      expect(wrapper.get('h1').text()).toBe('Итоги');
+      wrapper.unmount();
+    }
+  });
+
+  it('offers to close a month on the screen, by its whole name, only while one can be closed', async () => {
     const closed = await open();
     expect(closed.wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
-    expect(closed.wrapper.get('[data-testid="page-title"]').text()).toBe('Цели');
+    expect(closed.wrapper.find('[data-testid="results-close-why"]').exists()).toBe(false);
     closed.wrapper.unmount();
 
     const { wrapper, router } = await open({
       ...year,
       snapshots: [decemberLegacy, septemberLegacy, octoberClosed],
     });
-    const action = wrapper.get('[data-testid="results-close"]');
+    const action = wrapper.get('main [data-testid="results-close"]');
     expect(action.text()).toBe('Закрыть ноябрь');
-    /*
-     * «Закрыть сентябрь» is wider than the corner a centred title leaves free
-     * on a 320 px phone, and a bare «Закрыть» reads as closing the screen. The
-     * tab strip and the bottom bar already say where this is, so the title
-     * gives the bar's width to the action.
-     */
-    expect(wrapper.find('[data-testid="page-title"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="results-close-why"]').text()).toBe(
+      'Ноябрь закончился, но в итоги ещё не вошёл.',
+    );
+    /* Before the picture, which is what pushed it off the first screen of a phone. */
+    const picture = wrapper.get('[data-testid="results-reading"]').element;
+    expect(
+      action.element.compareDocumentPosition(picture) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await action.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/close');

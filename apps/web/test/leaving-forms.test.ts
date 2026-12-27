@@ -471,3 +471,16 @@ describe('a form holding only what cannot be read', () => {
     expect(await asks(router)).toBe(true);
   });
 });
+
+it('gives way to signing in when the session ended under its question', async () => {
+  const router = await open(GOAL);
+  await control('goal-name').setValue('Моё');
+  void router.push('/settings');
+  await settle();
+  expect(has('form-leave')).toBe(true);
+  router.beforeEach((to) => (to.path === '/public' ? true : '/public'));
+  await get('form-leave').trigger('click');
+  await settle();
+  expect(router.currentRoute.value.path).toBe('/public');
+  expect(body().find('[role="alertdialog"]').exists()).toBe(false);
+});

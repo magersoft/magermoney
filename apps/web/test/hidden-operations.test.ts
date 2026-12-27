@@ -522,6 +522,7 @@ describe('a card in the account form', () => {
     ['cardLast4', 'form-card-last4'],
   ])('says the server’s refusal of %s at that field, and goes there', async (name, testid) => {
     await onCard({}, () => json({ code: 'full_card_number', message: 'no', field: name }, 400));
+    await field(testid).setValue('1234');
     await get('account-form').trigger('submit');
     await flushPromises();
     const said = get(testid).get('[data-slot="field-row-error"]');
