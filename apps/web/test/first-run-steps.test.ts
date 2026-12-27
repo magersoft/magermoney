@@ -20,7 +20,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-const { $, A, at, done, fakeServer, openApp, press, sessionOf, settle } =
+const { $, A, at, aWhile, done, fakeServer, openApp, press, sessionOf, settle, tap } =
   await import('./fixtures/first-run-app');
 const { i18n } = await import('../src/app/i18n.js');
 const { PROFILE_KEY } = await import('../src/modules/profile/index.js');
@@ -103,6 +103,31 @@ describe('the way through', () => {
     expect(server.actions()).toEqual(['check']);
   });
 
+  it('takes a double tap for one step, however many taps are in it', async () => {
+    await begin();
+    await tap('step-next');
+    await tap('step-without');
+    await tap('step-without');
+    expect(here()).toBe('/start/accounts');
+    // Aimed at on purpose, a little later, it counts.
+    await aWhile();
+    await tap('step-without');
+    expect(here()).toBe('/start/income');
+  });
+
+  it('has no «+» beside the questions, and keeps the way to the sections', async () => {
+    await begin();
+    for (const path of ['/start/currencies', '/start/goal', '/start/goal/new', '/start/ready']) {
+      await running.router.push(path);
+      await settle();
+      expect(at('quick-add'), path).toBeNull();
+      expect(document.querySelectorAll('[data-testid^="tab-"]'), path).toHaveLength(4);
+    }
+    await running.router.push('/accounts');
+    await settle();
+    expect(at('quick-add')).not.toBeNull();
+  });
+
   it('gives an unknown step no screen, and the person their Home', async () => {
     await begin();
     await goTo('nowhere');
@@ -137,6 +162,76 @@ describe('what is saved already', () => {
     await goTo('ready');
     expect(heading()).toBe(ru.firstRun.ready.title);
     expect(at('first-run-summary')!.textContent).toMatch(/Карта, Пустой/);
+    expect(at('first-run-summary')!.textContent).not.toContain('Старый');
+  });
+
+  it('says of income what is left of it, and of a budget its limit', async () => {
+    const source = {
+      id: ID,
+      name: 'Работа',
+      grossAmount: '1000',
+      currency: 'EUR',
+      taxRate: '0.2',
+      commissionRate: '0',
+      netMonthly: '800.00',
+      defaultAccountId: null,
+      isPrimary: false,
+      payDays: [],
+      activeFrom: '2020-01-01',
+      activeTo: null,
+    };
+    const budget = {
+      id: ID,
+      name: 'Продукты',
+      icon: null,
+      monthlyLimit: '450',
+      currency: 'EUR',
+      activeFrom: '2020-01-01',
+      activeTo: null,
+    };
+    server.routes = (path) =>
+      path === '/income-sources'
+        ? json([source])
+        : path === '/budgets'
+          ? json([budget])
+          : undefined;
+    await begin();
+    await goTo('income');
+    expect(at(`entry-${ID}`)!.textContent).toMatch(/Работа.*800/);
+    expect(at(`entry-${ID}`)!.textContent).not.toMatch(/1\s?000/);
+    await goTo('budget');
+    expect(at(`entry-${ID}`)!.textContent).toMatch(/Продукты.*450/);
+  });
+
+  it('leaves out a goal that is put away', async () => {
+    const goal = (id: string, name: string, archivedAt: string | null) => ({
+      id,
+      name,
+      icon: null,
+      color: null,
+      currency: 'EUR',
+      targetAmount: '6000',
+      targetDate: null,
+      achievedAt: null,
+      archivedAt,
+      sortOrder: 0,
+    });
+    server.routes = (path) =>
+      path === '/goals'
+        ? json([
+            goal(ID, 'Отпуск', null),
+            goal('a2222222-2222-4222-8222-222222222222', 'Старая', '2026-01-01T00:00:00.000Z'),
+          ])
+        : undefined;
+    await begin();
+    for (const [step, list] of [
+      ['goal', 'first-run-goal-list'],
+      ['ready', 'first-run-summary'],
+    ] as const) {
+      await goTo(step);
+      expect(at(list)!.textContent).toContain('Отпуск');
+      expect(at(list)!.textContent).not.toContain('Старая');
+    }
   });
 
   it('is drawn as the first column, with the amount beside it, as soon as there is money', async () => {
@@ -222,6 +317,33 @@ describe('the language', () => {
   });
 });
 
+describe('the words', () => {
+  it.each([
+    ['ru', ru],
+    ['en', en],
+  ])('name on the last step the sections where the rest is added (%s)', (_, words) => {
+    for (const text of [words.firstRun.ready.hint, words.firstRun.ready.hintEmpty]) {
+      for (const section of [words.nav.accounts, words.nav.plan, words.nav.goals])
+        expect(text).toContain(section);
+      // It writes down what happened: a transfer, an expense, an inflow.
+      expect(text).not.toContain('+');
+    }
+  });
+
+  it('call the way out of all of it an end, the same to the eye and to the ear', async () => {
+    await begin();
+    for (const [locale, word] of [
+      ['ru', 'Закончить'],
+      ['en', 'Finish'],
+    ] as const) {
+      i18n.global.locale.value = locale;
+      await settle();
+      expect(at('first-run-skip')!.textContent!.trim()).toBe(word);
+      expect(at('first-run-skip')!.getAttribute('aria-label')).toMatch(new RegExp(`^${word} \\S`));
+    }
+  });
+});
+
 describe('skipping all of it', () => {
   it('is written down, goes home and says where to find it again', async () => {
     await begin();
@@ -260,6 +382,46 @@ describe('skipping all of it', () => {
     expect(server.actions()).toEqual(['check', 'finish', 'finish']);
   });
 
+  it('stops saying so once the person goes on instead', async () => {
+    await begin();
+    await goTo('accounts');
+    server.onboarding = () => Promise.reject(new TypeError('Failed to fetch'));
+    for (const on of ['step-add', 'step-without']) {
+      await press('first-run-skip');
+      expect(at('first-run-unconfirmed')).not.toBeNull();
+      await press(on);
+      expect(at('first-run-unconfirmed'), on).toBeNull();
+      if (on === 'step-add') running.router.back();
+      await settle();
+      expect(at('first-run-unconfirmed'), on).toBeNull();
+    }
+    expect(here()).toBe('/start/income');
+  });
+
+  it.each([
+    ['done', () => done()],
+    ['no answer', () => new Response('{}', { status: 500 })],
+  ])('takes no late word once the person has gone on (%s)', async (_, answer) => {
+    await begin();
+    let give!: (r: Response) => void;
+    server.onboarding = () => new Promise((resolve) => (give = resolve));
+    at('first-run-skip')!.click();
+    await settle();
+    await press('step-next');
+    // The next screen is not waiting for anything.
+    expect(at('first-run-skip')!.getAttribute('aria-busy')).toBeNull();
+    give(answer());
+    await settle();
+    expect(here()).toBe('/start/accounts');
+    expect(at('first-run-unconfirmed')).toBeNull();
+    expect(document.body.textContent).not.toContain(ru.firstRun.again);
+
+    // Asked again, it ends as usual.
+    server.onboarding = () => done();
+    await press('first-run-skip');
+    expect(here()).toBe('/');
+  });
+
   it('leaves for home unconfirmed, and offers nothing again until a reload', async () => {
     await begin();
     await goTo('ready');
@@ -295,5 +457,58 @@ describe('skipping all of it', () => {
     expect(
       running.queryClient.getQueryData<typeof profile>(PROFILE_KEY)?.onboardingCompletedAt,
     ).toBeTruthy();
+  });
+});
+
+describe('Back after it', () => {
+  const back = async () => {
+    running.router.back();
+    await settle();
+  };
+  async function through() {
+    await press('step-next');
+    for (let i = 0; i < 4; i++) await press('step-without');
+  }
+
+  it('leads from Home to where the person came from', async () => {
+    await begin();
+    await through();
+    await press('first-run-finish');
+    await running.router.push('/settings');
+    await running.router.push('/start');
+    await settle();
+    await through();
+    await press('first-run-finish');
+    expect(here()).toBe('/');
+    await back();
+    expect(here()).toBe('/settings');
+    await back();
+    expect(here()).toBe('/');
+  });
+
+  it('leaves one Home behind an invitation, not two', async () => {
+    await begin();
+    await through();
+    await press('first-run-finish');
+    expect(here()).toBe('/');
+    expect(running.router.options.history.state.position).toBe(0);
+  });
+
+  it('is the same when they left by a tab or skipped the rest', async () => {
+    running = await openApp({ server, path: '/settings' });
+    for (const leave of [
+      () => press('tab-accounts'),
+      () => press('first-run-skip'),
+      () => press('tab-home'),
+    ]) {
+      await running.router.push('/start');
+      await settle();
+      await press('step-next');
+      await press('step-without');
+      await leave();
+      expect(here()).not.toMatch(/start/);
+      await back();
+      expect(here()).toBe('/settings');
+    }
   });
 });

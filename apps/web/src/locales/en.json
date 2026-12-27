@@ -54,10 +54,9 @@
     "step": "Step {n} of {total}",
     "last": "Last step",
     "language": "Language",
-    "skipAll": "Skip",
-    "skipAllLabel": "Skip the first steps",
+    "end": "Finish",
+    "endLabel": "Finish the first steps",
     "next": "Next",
-    "edit": "Edit {name}",
     "again": "You can come back to the first steps in Settings.",
     "offline": "No connection. You need the internet to save and to finish the first steps.",
     "unconfirmed": {
@@ -112,8 +111,8 @@
     "ready": {
       "title": "All set",
       "titleEmpty": "Ready to start",
-      "hint": "Here’s what you have so far. Add the rest when you need it.",
-      "hintEmpty": "Add an account, income, a goal or a budget when you need one. The “+” button is always there.",
+      "hint": "Here’s what you have so far. Add the rest in Accounts, Plan and Goals when you need it.",
+      "hintEmpty": "Add an account in Accounts, income and a budget in Plan, and a goal in Goals.",
       "list": "What you have",
       "currencies": "Currencies",
       "accounts": "Accounts",

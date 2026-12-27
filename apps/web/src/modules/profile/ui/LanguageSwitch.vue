@@ -35,7 +35,7 @@ async function choose(next: string): Promise<void> {
     :model-value="locale"
     :options="options"
     :aria-label="t('settings.language.label')"
-    class="max-w-full [&>button]:flex-auto [&>button]:px-[clamp(5px,calc(24px-0.8rem),11px)]"
+    class="max-w-full [&>button]:min-h-11 [&>button]:flex-auto [&>button]:px-[clamp(5px,calc(24px-0.8rem),11px)]"
     data-testid="language-switch"
     @update:model-value="choose"
   />

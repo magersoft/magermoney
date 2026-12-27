@@ -7,20 +7,21 @@
  * What is asked and saved belongs to the modules: a step shows what is there
  * already and leads to the module's own form. The form stands here in the place
  * of the question, under the same progress, and once it is saved the person is
- * back at the question. There is nothing to skip beside a form: its way out is
- * Back, which asks about what is typed.
+ * back at the question. The way out of all of it is not beside a form: a form's
+ * own is Back, which asks about what is typed.
  */
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Motion } from 'motion-v';
-import { ChevronsRightIcon } from '@lucide/vue';
+import { XIcon } from '@lucide/vue';
 import { fadeUp, useToast } from '@magermoney/ui';
 import { AccountFormPage } from '@/modules/accounts';
 import { BudgetFormPage } from '@/modules/budgets';
 import { GoalFormPage } from '@/modules/goals';
 import { IncomeSourceFormPage } from '@/modules/income';
 import { provideAfterSave } from '@/shared/forms';
+import { doubleTapGuard } from '@/shared/layout/double-tap';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { useOnline } from '@/shared/api/online';
 import { isStep, pathOf, type Step } from '../domain/steps';
@@ -73,26 +74,34 @@ provideAfterSave(async () => {
 
 /* A form says its own name. */
 usePageTitle(() => (step.value && !form.value ? t('firstRun.title') : null));
-async function skipAll(): Promise<void> {
+async function endAll(): Promise<void> {
   if (await run.finish()) toast(() => t('firstRun.again'));
 }
-/* The last step ends the run with its own button, and there is nothing left to skip. */
+/* The last step ends the run with its own button. */
 usePageAction(() =>
   step.value && step.value !== 'ready' && !form.value
     ? {
-        label: t('firstRun.skipAll'),
-        ariaLabel: t('firstRun.skipAllLabel'),
-        icon: ChevronsRightIcon,
+        label: t('firstRun.end'),
+        ariaLabel: t('firstRun.endLabel'),
+        icon: XIcon,
         pending: run.finishing.value,
-        onSelect: () => void skipAll(),
+        onSelect: () => void endAll(),
         testid: 'first-run-skip',
       }
     : null,
 );
+
+/* The next question has its buttons where this one had them, and a saved form gives way to its list. */
+const guardTap = doubleTapGuard(() => route.path);
 </script>
 
 <template>
-  <section v-if="step" class="mx-auto flex max-w-xl flex-col gap-6 pb-8" data-testid="first-run">
+  <section
+    v-if="step"
+    class="mx-auto flex max-w-xl flex-col gap-6 pb-8"
+    data-testid="first-run"
+    @click.capture="guardTap"
+  >
     <StepProgress :step="step" />
     <p
       v-if="!online"
@@ -102,7 +111,7 @@ usePageAction(() =>
     >
       {{ t('firstRun.offline') }}
     </p>
-    <UnconfirmedEnd v-if="run.unconfirmed.value && step !== 'ready'" @retry="skipAll" />
+    <UnconfirmedEnd v-if="run.unconfirmed.value && step !== 'ready'" @retry="endAll" />
     <Motion :key="route.path" v-bind="fadeUp">
       <component :is="form ?? SCREENS[step]" />
     </Motion>

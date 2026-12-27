@@ -1,6 +1,12 @@
 import { createApp, defineComponent, h, type App } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { createMemoryHistory, createRouter, type RouteRecordRaw, type Router } from 'vue-router';
+import {
+  createMemoryHistory,
+  createRouter,
+  type RouteRecordRaw,
+  type Router,
+  type RouterHistory,
+} from 'vue-router';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
 import type { ProfileDto } from '@magermoney/contracts';
@@ -76,12 +82,44 @@ export const settle = async (times = 6) => {
 };
 export const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
 export const at = (id: string) => $(`[data-testid="${id}"]`);
+/*
+ * No finger is on a button in the millisecond it appears, and Vue lets such a
+ * click go once a parent has seen it (it compares whole milliseconds).
+ */
+const aMoment = () => new Promise((resolve) => setTimeout(resolve, 2));
 export async function press(id: string) {
+  await aMoment();
   const el = at(id);
   if (!el) throw new Error(`No ${id} on the page`);
   el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
   el.click();
   await settle();
+}
+
+/** A tap of a finger: unlike `click()` it is counted in `detail`, as a browser counts it. */
+export async function tap(id: string) {
+  await aMoment();
+  const el = at(id);
+  if (!el) throw new Error(`No ${id} on the page`);
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  await settle();
+}
+/** Long enough for the next tap to be one of its own. */
+export const aWhile = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+/** Memory history with what a browser's keeps in `state`: the entry's place and the address before it. */
+function numbered(history: RouterHistory): RouterHistory {
+  const { push, replace } = history;
+  const state = () => history.state as { position?: number; back?: string | null };
+  history.replace = (to, data) =>
+    replace(to, {
+      position: state().position ?? 0,
+      back: state().back ?? null,
+      ...data,
+    });
+  history.push = (to, data) =>
+    push(to, { position: (state().position ?? 0) + 1, back: history.location, ...data });
+  return history;
 }
 
 const word = (name: string) =>
@@ -114,7 +152,7 @@ export async function openApp({
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSession();
-  const history = createMemoryHistory();
+  const history = numbered(createMemoryHistory());
   history.replace(path);
   const router = createRouter({
     history,

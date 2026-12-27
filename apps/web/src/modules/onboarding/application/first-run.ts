@@ -83,6 +83,28 @@ export function provideFirstRun(): FirstRun {
   let gone = false;
   /** The total the picture last stood at. Only compared, never shown. */
   let drawn: string | undefined;
+  /** The browser's entry the run began at. What is before it is where the person came from. */
+  let first: { position: number; back: unknown } | undefined;
+  /** The press whose answer is still waited for. */
+  let ending: AbortController | undefined;
+
+  const entry = () => {
+    const { position, back } = router.options.history.state;
+    return typeof position === 'number' ? { position, back } : undefined;
+  };
+  /** An address of the run without a run: back past all of it, or home where there is nothing to go back to. */
+  function past(): void {
+    const now = entry();
+    const before = first && Math.max(first.position - 1, 0);
+    if (first && now && now.position >= first.position && now.position > before!)
+      router.go(before! - now.position);
+    else void router.replace('/');
+  }
+  /** Home. The one the person was invited from is behind the run already, and a second is not put on top of it. */
+  async function goHome(): Promise<void> {
+    if (first?.back === '/') past();
+    else await router.replace('/');
+  }
 
   const unsent = () => {
     const owner = ownerId();
@@ -129,15 +151,20 @@ export function provideFirstRun(): FirstRun {
   watch(
     () => route.path,
     (path) => {
+      /* Whoever has gone on is not ending it: neither the word that it failed nor a late answer follows them. */
+      unconfirmed.value = false;
+      finishing.value = false;
+      ending = undefined;
       if (!inFirstRun(path)) {
         if (run.value) over = true;
         run.value = null;
-        unconfirmed.value = false;
         drawn = undefined;
       } else if (path === START) {
         run.value = 'active';
+        first = entry();
         void router.replace(firstPath);
-      } else if (!run.value || !stepOf(path)) void router.replace('/');
+      } else if (!run.value) past();
+      else if (!stepOf(path)) void goHome();
     },
     { immediate: true },
   );
@@ -166,6 +193,7 @@ export function provideFirstRun(): FirstRun {
     if (answer?.state !== 'offer' || touched || unsent()) return;
     run.value = 'invited';
     await router.push(firstPath);
+    first = entry();
   }
   watch(
     () => route.name === 'home',
@@ -200,24 +228,23 @@ export function provideFirstRun(): FirstRun {
   watch(closed, (shut) => !shut && void lookAgain());
 
   /* The end. */
-  let ending: AbortController | undefined;
   async function finish(): Promise<boolean> {
     if (finishing.value) return false;
     finishing.value = true;
     unconfirmed.value = false;
-    const answer = await ask('finish', (ending = new AbortController()));
+    const mine = (ending = new AbortController());
+    const answer = await ask('finish', mine);
+    if (ending !== mine) return false;
     finishing.value = false;
-    /* The person may have gone home while it was being written down. */
-    if (!run.value) return false;
     if (answer?.state !== 'done') {
       unconfirmed.value = true;
       return false;
     }
     void qc.invalidateQueries();
-    await router.replace('/');
+    await goHome();
     return true;
   }
-  const leave = () => void router.replace('/');
+  const leave = () => void goHome();
 
   onScopeDispose(() => {
     gone = true;

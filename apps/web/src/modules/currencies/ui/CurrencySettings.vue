@@ -17,6 +17,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { CURRENCIES_KEY, CATALOGUE_KEY } from '../application/query-keys';
 import { useI18n } from 'vue-i18n';
+import { doubleTapGuard } from '@/shared/layout/double-tap';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { MAX_REPORTING_CURRENCIES, type CurrencyUsage } from '@magermoney/contracts';
@@ -207,27 +208,12 @@ async function applySwitch(
   return true;
 }
 
-/*
- * A row that is ticked leaves for the other list, and the next one comes under
- * the finger. The second tap of a double tap is not a choice of that one. Only
- * a pointer has this trouble (`detail` counts its clicks): the keyboard goes
- * with its row.
- */
-const DOUBLE_TAP_MS = 350;
-let lastTap = { code: '', at: Number.NEGATIVE_INFINITY };
-function guardTap(event: MouseEvent) {
-  const code = (event.target as Element)
+/* A row that is ticked leaves for the other list, and the next one comes under the finger. */
+const guardTap = doubleTapGuard((event) =>
+  (event.target as Element)
     .closest('[data-testid^="currency-choice-"]')
-    ?.getAttribute('data-testid');
-  if (!code || event.detail === 0) return;
-  const at = performance.now();
-  if (code !== lastTap.code && at - lastTap.at < DOUBLE_TAP_MS) {
-    event.preventDefault();
-    event.stopPropagation();
-    return;
-  }
-  lastTap = { code, at };
-}
+    ?.getAttribute('data-testid'),
+);
 
 async function toggle(code: string) {
   const main = switchList.value.defaultCurrency;

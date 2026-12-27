@@ -17,7 +17,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-const { $, A, at, fakeServer, openApp, press, sessionOf, settle } =
+const { $, A, at, aWhile, done, fakeServer, openApp, press, sessionOf, settle, tap } =
   await import('./fixtures/first-run-app');
 
 const ID = 'a1111111-1111-4111-8111-111111111111';
@@ -124,6 +124,40 @@ describe('a form in the first run', () => {
     await there(`entry-${ID}`);
     expect(at(`entry-${ID}`)!.textContent).toContain('Отпуск');
     expect(server.actions()).toEqual(['check']);
+  });
+
+  it('does not open the record for a tap too many on the button that saved it', async () => {
+    await goTo('/start/goal');
+    await press('step-add');
+    await there('goal-name');
+    await type('goal-name', 'Отпуск');
+    await type('goal-target', '6000');
+    await tap('form-submit');
+    await vi.waitFor(() => expect(at(`entry-${ID}`)).not.toBeNull(), { interval: 10 });
+    await tap(`entry-${ID}`);
+    await tap(`entry-${ID}`);
+    expect(here()).toBe('/start/goal');
+    expect(written).toHaveLength(1);
+    await aWhile();
+    await tap(`entry-${ID}`);
+    expect(here()).toBe(`/start/goal/${ID}/edit`);
+  });
+
+  it('is not left for a late word about the end, and nothing is said over it', async () => {
+    await goTo('/start/goal');
+    let give!: (r: Response) => void;
+    server.onboarding = () => new Promise((resolve) => (give = resolve));
+    at('first-run-skip')!.click();
+    await settle();
+    await press('step-add');
+    await there('goal-name');
+    await type('goal-name', 'Отпуск');
+    give(done());
+    await settle();
+    expect(here()).toBe('/start/goal/new');
+    expect(at('form-stay')).toBeNull();
+    expect(document.body.textContent).not.toContain(ru.firstRun.again);
+    expect($<HTMLInputElement>('[data-testid="goal-name"] input')!.value).toBe('Отпуск');
   });
 
   it('changes what is there already instead of writing another', async () => {

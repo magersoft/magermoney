@@ -16,6 +16,14 @@ async function open(page: Page, person: Person, path = '/') {
   await person.openSession(page);
   await page.goto(path);
 }
+/*
+ * A tap on the screen that has just come up is the second one of a double tap
+ * and is let go, so between two screens a person's pause is needed.
+ */
+async function press(page: Page, id: string | RegExp) {
+  await page.waitForTimeout(400);
+  await page.getByTestId(id).click();
+}
 const home = (page: Page) => expect(page.getByTestId('capital-total')).toBeVisible();
 /** Home has had its answer, and stayed. */
 async function staysHome(page: Page) {
@@ -62,7 +70,7 @@ test('Back leads out through the same questions, and nothing is written down by 
 }) => {
   await open(page, person);
   await expect(page).toHaveURL(at('currencies'));
-  await page.getByTestId('step-next').click();
+  await press(page, 'step-next');
   await expect(page).toHaveURL(at('accounts'));
   await page.goBack();
   await expect(page).toHaveURL(at('currencies'));
@@ -73,11 +81,63 @@ test('Back leads out through the same questions, and nothing is written down by 
   // The next start asks again, and an address of a step alone is not a run.
   await page.goto('/start/goal');
   await expect(page).toHaveURL(at('currencies'));
-  await page.getByTestId('first-run-skip').click();
+  await press(page, 'first-run-skip');
   await staysHome(page);
   expect(await finishedAt(person)).not.toBeNull();
   await page.goto('/start/goal');
   await staysHome(page);
+});
+
+test('a double tap is one step, and one on the button that saves opens nothing after it', async ({
+  page,
+  person,
+}) => {
+  await open(page, person);
+  await press(page, 'step-next');
+  await expect(page).toHaveURL(at('accounts'));
+  await page.waitForTimeout(400);
+  const twice = async (id: string, pause: number) => {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(pause);
+    await page.mouse.click(x, y);
+  };
+  await twice('step-without', 200);
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(at('income'));
+  await page.goBack();
+
+  await press(page, 'step-add');
+  await page.locator('[data-testid="form-name"] input').fill('Карта');
+  await page.locator('[data-testid="form-bank"] input').fill('Банк');
+  await page.getByTestId('form-country').getByRole('button').click();
+  await page.getByRole('combobox', { name: 'Страна или код' }).fill('Португалия');
+  await page.getByRole('option', { name: 'Португалия' }).click();
+  const submit = (await page.getByTestId('form-submit').boundingBox())!;
+  // An impatient finger, over whatever comes up under it.
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.click(submit.x + submit.width / 2, submit.y + submit.height / 2);
+    await page.waitForTimeout(60);
+  }
+  await expect(page.getByTestId('first-run-accounts-list')).toContainText('Карта');
+  const [saved, ...more] = await accountsOf(person);
+  expect(more).toEqual([]);
+  const row = (await page.getByTestId(`entry-${saved!.id}`).boundingBox())!;
+  await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2);
+  await expect(page).toHaveURL(at('accounts'));
+});
+
+test('Back from Home leads to where the person came from', async ({ page, person }) => {
+  await open(page, person, '/settings');
+  await page.getByTestId('settings-first-run').click();
+  await press(page, 'step-next');
+  for (let i = 0; i < 4; i++) await press(page, 'step-without');
+  await press(page, 'first-run-finish');
+  await staysHome(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByTestId('settings-first-run')).toBeVisible();
 });
 
 test('a link to another screen opens that screen', async ({ page, person }) => {
@@ -109,6 +169,30 @@ test.describe('with the answer held back', () => {
   });
 });
 
+test('a word about the end that comes late does not touch a form begun since', async ({
+  page,
+  person,
+}) => {
+  test.slow();
+  await open(page, person);
+  await press(page, 'step-next');
+  await page.context().route('**/me/onboarding', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue();
+  });
+  const answered = page.waitForResponse('**/me/onboarding');
+  await press(page, 'first-run-skip');
+  await press(page, 'step-add');
+  const name = page.locator('[data-testid="form-name"] input');
+  await name.fill('Карта');
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/start\/accounts\/new$/);
+  await expect(page.getByTestId('form-stay')).toHaveCount(0);
+  await expect(page.getByText('Вернуться к первым шагам')).toHaveCount(0);
+  await expect(name).toHaveValue('Карта');
+});
+
 test('without a connection the end is not claimed, and home is open all the same', async ({
   page,
   person,
@@ -116,12 +200,17 @@ test('without a connection the end is not claimed, and home is open all the same
 }) => {
   await open(page, person);
   await expect(page).toHaveURL(at('currencies'));
-  await page.getByTestId('step-next').click();
+  await press(page, 'step-next');
   await whileOffline(async () => {
     await expect(page.getByTestId('first-run-offline')).toBeVisible();
-    await page.getByTestId('first-run-skip').click();
+    await press(page, 'first-run-skip');
     await expect(page.getByTestId('first-run-unconfirmed')).toBeVisible();
     await expect(page).toHaveURL(at('accounts'));
+    // Gone on with it: the word that it failed does not follow.
+    await press(page, 'step-without');
+    await expect(page).toHaveURL(at('income'));
+    await expect(page.getByTestId('first-run-unconfirmed')).toHaveCount(0);
+    await press(page, 'first-run-skip');
     await page.getByTestId('first-run-home').click();
     await expect(page).toHaveURL(/\/$/);
   });
@@ -144,19 +233,19 @@ test('Settings open it over what is there: nothing is doubled, cleared or asked 
     await page.goto('/settings');
     await page.getByTestId('settings-first-run').click();
     await expect(page).toHaveURL(at('currencies'));
-    await page.getByTestId('step-next').click();
+    await press(page, 'step-next');
     await expect(page.getByTestId(`entry-${account.id}`)).toContainText('Kept account');
     await expect(page.getByTestId('first-run-picture')).toBeVisible();
     // One time to the end, the other out of the middle.
     if (i === 0) {
-      await page.getByTestId('step-next').click();
+      await press(page, 'step-next');
       for (const step of ['income', 'goal', 'budget']) {
         await expect(page).toHaveURL(at(step));
-        await page.getByTestId('step-without').click();
+        await press(page, 'step-without');
       }
       await expect(page.getByTestId('first-run-summary')).toContainText('Kept account');
-      await page.getByTestId('first-run-finish').click();
-    } else await page.getByTestId('first-run-skip').click();
+      await press(page, 'first-run-finish');
+    } else await press(page, 'first-run-skip');
     await staysHome(page);
   }
   expect(await accountsOf(person)).toEqual(before);
@@ -168,8 +257,8 @@ test('every question takes its answer, one record each, and Back meets each ques
   person,
 }) => {
   await open(page, person);
-  await page.getByTestId('step-next').click();
-  await page.getByTestId('step-add').click();
+  await press(page, 'step-next');
+  await press(page, 'step-add');
   await expect(page).toHaveURL(/\/start\/accounts\/new$/);
   await expect(page.locator('main h1')).toBeFocused();
   await page.locator('[data-testid="form-name"] input').fill('Карта');
@@ -185,29 +274,29 @@ test('every question takes its answer, one record each, and Back meets each ques
   await expect(page.getByTestId('first-run-picture')).toContainText('2 450');
   await page.goBack();
   await expect(page).toHaveURL(at('currencies'));
-  await page.getByTestId('step-next').click();
-  await page.getByTestId('step-next').click();
+  await press(page, 'step-next');
+  await press(page, 'step-next');
 
-  await page.getByTestId('step-add').click();
+  await press(page, 'step-add');
   await page.locator('[data-testid="source-name"] input').fill('Работа');
   await page.locator('[data-testid="source-gross"] input').fill('3000');
-  await page.getByTestId('form-submit').click();
+  await press(page, 'form-submit');
   await expect(page).toHaveURL(at('income'));
   await expect(page.getByTestId('first-run-income-list')).toContainText('Работа');
-  await page.getByTestId('step-next').click();
+  await press(page, 'step-next');
 
-  await page.getByTestId('step-add').click();
+  await press(page, 'step-add');
   await page.locator('[data-testid="goal-name"] input').fill('Отпуск');
   await page.locator('[data-testid="goal-target"] input').fill('1500');
-  await page.getByTestId('form-submit').click();
+  await press(page, 'form-submit');
   await expect(page).toHaveURL(at('goal'));
   await expect(page.getByTestId('first-run-goal-list')).toContainText('Отпуск');
-  await page.getByTestId('step-next').click();
+  await press(page, 'step-next');
   await expect(page).toHaveURL(at('budget'));
-  await page.getByTestId('step-without').click();
+  await press(page, 'step-without');
 
   await expect(page.getByTestId('first-run-summary')).toContainText('Работа');
-  await page.getByTestId('first-run-finish').click();
+  await press(page, 'first-run-finish');
   await staysHome(page);
   for (const [path, name] of [
     ['/accounts', 'Карта'],
@@ -227,10 +316,10 @@ test('a connection lost over a form keeps what is typed, and a reload over it go
   const account = await person.createAccount('Kept account');
   await open(page, person, '/settings');
   await page.getByTestId('settings-first-run').click();
-  await page.getByTestId('step-next').click();
-  await page.getByTestId('step-next').click();
-  await page.getByTestId('step-without').click();
-  await page.getByTestId('step-add').click();
+  await press(page, 'step-next');
+  await press(page, 'step-next');
+  await press(page, 'step-without');
+  await press(page, 'step-add');
   const name = page.locator('[data-testid="goal-name"] input');
   await name.fill('Отпуск');
   await whileOffline(async () => {
@@ -241,7 +330,7 @@ test('a connection lost over a form keeps what is typed, and a reload over it go
     await expect(name).toHaveValue('Отпуск');
   });
   await page.locator('[data-testid="goal-target"] input').fill('1500');
-  await page.getByTestId('form-submit').click();
+  await press(page, 'form-submit');
   await expect(page).toHaveURL(at('goal'));
   const goals = (await (await person.api('GET', '/goals')).json()) as { name: string }[];
   expect(goals.map((g) => g.name)).toEqual(['Отпуск']);
@@ -260,13 +349,13 @@ test('the other tab learns of the end, and its own open question still ends well
   await expect(page).toHaveURL(at('currencies'));
   const other = await otherTab('/');
   await expect(other).toHaveURL(at('currencies'));
-  await other.getByTestId('step-next').click();
-  await page.getByTestId('first-run-skip').click();
+  await press(other, 'step-next');
+  await press(page, 'first-run-skip');
   await staysHome(page);
   const ended = await finishedAt(person);
 
   await expect(other).toHaveURL(at('accounts'));
-  await other.getByTestId('first-run-skip').click();
+  await press(other, 'first-run-skip');
   await staysHome(other);
   expect(await finishedAt(person)).toBe(ended);
 });
@@ -276,11 +365,14 @@ test('fits a small phone with text twice as large, in either language', async ({
   person,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.addInitScript(() =>
-    addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')),
-  );
   await open(page, person);
   await expect(page).toHaveURL(at('currencies'));
+  for (const id of ['segment-ru', 'segment-en', 'first-run-skip']) {
+    const { width, height } = (await page.getByTestId(id).boundingBox())!;
+    expect(Math.min(width, height), id).toBeGreaterThanOrEqual(44);
+  }
+  await expect(page.getByTestId('quick-add')).toHaveCount(0);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   await page.getByTestId('segment-en').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.getByTestId('segment-ru').click();
@@ -294,7 +386,6 @@ test('fits a small phone with text twice as large, in either language', async ({
     ).toBeLessThanOrEqual(0);
     if (step === 'ready') break;
     // The way on can be reached past the tab bar.
-    const on = page.getByTestId(/^step-(next|without)$/);
-    await on.click();
+    await press(page, /^step-(next|without)$/);
   }
 });
