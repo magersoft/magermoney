@@ -10,6 +10,7 @@
  * scale says anything.
  */
 import { onMounted, ref } from 'vue';
+import { usePreferredReducedMotion } from '@vueuse/core';
 import { amountsHidden } from '@magermoney/ui';
 import type { ReliefTint } from './layout';
 
@@ -28,7 +29,7 @@ const props = defineProps<{
 }>();
 defineSlots<{ amount: (of: { id: string }) => unknown }>();
 
-const out = ref(!props.arrive);
+const out = ref(!props.arrive || usePreferredReducedMotion().value === 'reduce');
 onMounted(() => {
   if (!out.value) requestAnimationFrame(() => requestAnimationFrame(() => (out.value = true)));
 });
