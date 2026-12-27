@@ -88,7 +88,7 @@ async function enable() {
         </p>
         <Button
           type="submit"
-          class="min-h-11 w-full"
+          class="h-auto min-h-11 w-full whitespace-normal"
           aria-describedby="pin-enable-note"
           :disabled="busy"
           :aria-busy="busy"

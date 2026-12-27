@@ -70,7 +70,7 @@ function cancel() {
     <Button
       type="submit"
       variant="destructive"
-      class="min-h-11 w-full"
+      class="h-auto min-h-11 w-full whitespace-normal"
       :aria-describedby="id"
       :disabled="held"
       :aria-busy="busy"

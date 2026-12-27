@@ -1649,7 +1649,7 @@
       "lead": "A PIN closes the screen to someone who picks up your unlocked phone or sits down at your open computer.",
       "when": "The screen closes if you leave the app for more than a minute, or don’t touch anything for five.",
       "limits": "The PIN doesn’t encrypt the data on this device and won’t help if the device itself is broken into. Amounts can still show in screenshots and in the app switcher.",
-      "forgot": "If you forget the PIN, sign in to your account again and it is removed. So can anyone else who signs in to your account on this device.",
+      "forgot": "If you forget the PIN, sign in to your account again and it is removed. Anyone else who can sign in to your account on this device can do the same.",
       "separate": "Every browser and the installed app have a lock of their own. Don’t clear the app’s data: entries not sent yet would go with the lock."
     },
     "newPin": "New PIN",

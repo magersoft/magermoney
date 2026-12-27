@@ -116,6 +116,7 @@ for (const locale of ['ru', 'en'])
       '/settings',
       '/settings/currencies',
       '/settings/rates',
+      '/settings/lock',
     ];
 
     await page.goto('/sign-in');

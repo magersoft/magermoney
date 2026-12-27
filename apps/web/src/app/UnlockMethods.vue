@@ -146,11 +146,14 @@ onMounted(() => {
 
   <div v-else-if="reset.state.value !== 'working'" class="flex flex-col gap-6">
     <div v-if="hasPasskey || problem" class="space-y-3">
-      <Button v-if="hasPasskey" as-child>
+      <Button
+        v-if="hasPasskey"
+        as-child
+        class="h-auto min-h-16 w-full gap-3 px-4 py-3 text-base whitespace-normal"
+      >
         <button
           ref="passkeyButton"
           type="button"
-          class="h-auto min-h-16 w-full gap-3 px-4 py-3 text-base whitespace-normal"
           data-testid="lock-passkey"
           :disabled="gate.busy.value && method === 'passkey'"
           @click="openByPasskey"
@@ -192,7 +195,7 @@ onMounted(() => {
       <Button
         type="button"
         variant="link"
-        class="min-h-11 px-0"
+        class="h-auto min-h-11 px-0 whitespace-normal"
         data-testid="lock-forgot"
         aria-haspopup="dialog"
         @click="asking = true"

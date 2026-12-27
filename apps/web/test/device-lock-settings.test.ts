@@ -225,6 +225,7 @@ describe('changing the PIN', () => {
     expect(await unlock(PIN)).toBe(false);
     expect(await unlock(NEXT)).toBe(true);
     expect($('lock-notice')!.textContent).toContain(copy.done.changed);
+    expect(document.activeElement).toBe($('lock-notice'));
   });
 
   it('says a wrong current PIN at its field and keeps the new one', async () => {
@@ -335,11 +336,12 @@ describe('the check of the device', () => {
     await press('key-create');
     await press('lock-cancel');
     expect(fields()).toHaveLength(1);
-    await type(0, '13');
+    // Begun again and already a step further when the first answer comes.
+    await type(0, PIN);
     late(passkey);
     await settle();
     expect($('key-try')).toBeNull();
-    expect(fields()[0]!.value).toBe('13');
+    expect($('key-create')).not.toBeNull();
     expect(said()).toBe('');
   });
 });
@@ -397,10 +399,16 @@ describe('taking the lock off', () => {
     await open({ pin: true });
     await openRow('off');
     await type(0, PIN);
+    const whole = record();
     store.rows.set(OWNER, { broken: true });
     await press('lock-confirm');
     expect(privacy.closed.value).toBe(true);
     expect(privacy.failed.value).toBe(true);
+    // Read again, it has nothing old to say about the check.
+    store.rows.set(OWNER, whole);
+    await privacy.resume();
+    expect(await unlock(PIN)).toBe(true);
+    expect($('lock-confirm')).not.toBeNull();
     expect(said()).toBe('');
   });
 });

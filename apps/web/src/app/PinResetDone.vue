@@ -20,19 +20,30 @@ function set() {
 </script>
 
 <template>
+  <!-- On a phone an account's card reaches up under the notice, so it keeps further off. -->
   <div
     v-if="reset?.state.value === 'done'"
-    class="mb-4 flex flex-wrap items-center justify-between gap-x-2 rounded-xl bg-surface py-1 ps-4 pe-2 text-sm shadow-card"
+    class="mb-8 flex flex-wrap items-center justify-between gap-x-2 rounded-xl bg-surface py-1 ps-4 pe-2 text-sm shadow-card md:mb-4"
     data-testid="reset-done"
   >
     <p role="status" class="py-2">
       {{ t('pinReset.done') }}
     </p>
     <div class="-ms-4 flex flex-wrap sm:ms-0">
-      <Button variant="link" class="min-h-11" data-testid="reset-set" @click="set">
+      <Button
+        variant="link"
+        class="h-auto min-h-11 whitespace-normal"
+        data-testid="reset-set"
+        @click="set"
+      >
         {{ t('pinReset.set') }}
       </Button>
-      <Button variant="ghost" class="min-h-11" data-testid="reset-later" @click="reset.dismiss()">
+      <Button
+        variant="ghost"
+        class="h-auto min-h-11 whitespace-normal"
+        data-testid="reset-later"
+        @click="reset.dismiss()"
+      >
         {{ t('pinReset.notNow') }}
       </Button>
     </div>

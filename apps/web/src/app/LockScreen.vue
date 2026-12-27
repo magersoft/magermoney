@@ -124,7 +124,7 @@ async function retry() {
               <div class="flex flex-wrap gap-3">
                 <Button
                   type="button"
-                  class="min-h-11"
+                  class="h-auto min-h-11 whitespace-normal"
                   data-testid="lock-retry"
                   :disabled="retrying"
                   @click="retry"

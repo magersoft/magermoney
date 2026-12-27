@@ -163,7 +163,12 @@ async function google(): Promise<void> {
         <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
           {{ t('auth.signIn.sentSameBrowser') }}
         </p>
-        <Button variant="link" type="button" class="mt-4 min-h-11 px-0" @click="sent = false">
+        <Button
+          variant="link"
+          type="button"
+          class="mt-4 h-auto min-h-11 px-0 text-start whitespace-normal"
+          @click="sent = false"
+        >
           {{ t('auth.signIn.useAnother') }}
         </Button>
       </div>
@@ -229,7 +234,7 @@ async function google(): Promise<void> {
       v-if="resetId"
       variant="ghost"
       type="button"
-      class="mt-4 min-h-11 w-full"
+      class="mt-4 h-auto min-h-11 w-full whitespace-normal"
       data-testid="keep-pin"
       @click="keepPin"
     >

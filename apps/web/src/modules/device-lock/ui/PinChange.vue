@@ -139,7 +139,7 @@ function confirmBy(next: 'pin' | 'device') {
       </p>
       <Button
         type="submit"
-        class="min-h-11 w-full"
+        class="h-auto min-h-11 w-full whitespace-normal"
         aria-describedby="pin-change-note"
         :disabled="busy || paused"
         :aria-busy="busy"

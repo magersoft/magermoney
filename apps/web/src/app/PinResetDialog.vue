@@ -58,7 +58,9 @@ watch(privacy.locked, (locked) => void (!locked && starting.value && stay()), { 
   <AlertDialog :open="open" @update:open="(now: boolean) => !now && stay()">
     <AlertDialogContent aria-modal="true">
       <AlertDialogHeader>
-        <AlertDialogTitle>{{ t('pinReset.title') }}</AlertDialogTitle>
+        <AlertDialogTitle class="text-start">
+          {{ t('pinReset.title') }}
+        </AlertDialogTitle>
         <AlertDialogDescription as="div" class="space-y-2 text-start text-pretty">
           <p>{{ t('pinReset.body') }}</p>
           <p>{{ t('pinReset.drafts') }}</p>
@@ -76,7 +78,7 @@ watch(privacy.locked, (locked) => void (!locked && starting.value && stay()), { 
         <Button
           type="button"
           variant="outline"
-          class="min-h-11"
+          class="h-auto min-h-11 whitespace-normal"
           data-testid="reset-stay"
           @click="stay"
         >
@@ -84,7 +86,7 @@ watch(privacy.locked, (locked) => void (!locked && starting.value && stay()), { 
         </Button>
         <Button
           type="button"
-          class="min-h-11"
+          class="h-auto min-h-11 whitespace-normal"
           data-testid="reset-start"
           :disabled="starting"
           @click="start"

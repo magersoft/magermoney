@@ -107,7 +107,7 @@ function cancel() {
     <Button
       v-else
       type="button"
-      class="min-h-11 w-full"
+      class="h-auto min-h-11 w-full whitespace-normal"
       data-step
       :aria-describedby="id"
       :disabled="busy"

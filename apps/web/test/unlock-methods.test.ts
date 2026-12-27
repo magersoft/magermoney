@@ -317,6 +317,7 @@ describe('a device that does not answer', () => {
 describe('a lock that cannot be read', () => {
   it('offers to read it again and the way out, whatever the check answered', async () => {
     await open({ key: true });
+    const whole = store.rows.get(OWNER);
     keys.unlock.mockImplementation(async () => {
       store.rows.set(OWNER, { version: 1, owner: OWNER, binding: 'broken' });
       await privacy.resume();
@@ -335,6 +336,14 @@ describe('a lock that cannot be read', () => {
     recover.click();
     await settle();
     expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+    // Read again after all, it asks anew and has nothing old to say.
+    store.rows.set(OWNER, whole);
+    await privacy.resume();
+    await settle();
+    expect(privacy.failed.value).toBe(false);
+    expect($('lock-passkey')).not.toBeNull();
+    expect(page()).not.toContain(ru.lock.unfinished);
   });
 });
 

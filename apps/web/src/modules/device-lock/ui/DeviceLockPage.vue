@@ -127,7 +127,13 @@ async function retry() {
       <p role="alert" class="text-sm leading-relaxed">
         {{ t('lockSettings.problem.unread') }}
       </p>
-      <Button type="button" variant="outline" class="min-h-11" :disabled="retrying" @click="retry">
+      <Button
+        type="button"
+        variant="outline"
+        class="h-auto min-h-11 whitespace-normal"
+        :disabled="retrying"
+        @click="retry"
+      >
         {{ t('readState.retry') }}
       </Button>
     </div>
@@ -136,9 +142,11 @@ async function retry() {
 
     <template v-else-if="known === 'on'">
       <div class="space-y-2">
+        <!-- Steps back while a form below has a button of its own. -->
         <Button
           type="button"
-          class="min-h-11 w-full gap-2 sm:w-auto sm:px-5"
+          class="h-auto min-h-11 w-full gap-2 sm:w-auto sm:px-5 whitespace-normal"
+          :variant="row ? 'outline' : 'default'"
           aria-describedby="lock-now-note"
           data-testid="lock-now"
           @click="lockNow"
@@ -165,7 +173,12 @@ async function retry() {
             <p role="alert" class="text-sm leading-relaxed">
               {{ t('lockSettings.device.notLoaded') }}
             </p>
-            <Button type="button" variant="outline" class="min-h-11" @click="loadPasskeys">
+            <Button
+              type="button"
+              variant="outline"
+              class="h-auto min-h-11 whitespace-normal"
+              @click="loadPasskeys"
+            >
               {{ t('readState.retry') }}
             </Button>
           </div>
@@ -190,7 +203,7 @@ async function retry() {
                   v-if="device === 'ready'"
                   type="button"
                   variant="outline"
-                  class="min-h-11"
+                  class="h-auto min-h-11 whitespace-normal"
                   data-testid="key-replace"
                   @click="toKey('add')"
                 >
@@ -199,7 +212,7 @@ async function retry() {
                 <Button
                   type="button"
                   variant="destructive"
-                  class="min-h-11"
+                  class="h-auto min-h-11 whitespace-normal"
                   data-testid="key-remove"
                   @click="toKey('remove')"
                 >
