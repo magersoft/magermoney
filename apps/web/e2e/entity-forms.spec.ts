@@ -301,7 +301,7 @@ test(
 test(
   'an empty date says so, opens the picker, and can be emptied again',
   { tag: '@half-written-date' },
-  async ({ page, person }) => {
+  async ({ page, person, browserName }) => {
     const { budget } = await oneOfEach(person);
     const sent: unknown[] = [];
     page.on('request', (r) => {
@@ -344,11 +344,15 @@ test(
     await date.focus();
     await page.keyboard.type('0');
     await expect(words).toBeHidden();
-    await page.keyboard.type('5052031');
+    /* Chromium goes from a full part to the next by itself, WebKit waits for Tab. */
+    for (const key of browserName === 'webkit' ? '5\t05\t2031' : '5052031')
+      await page.keyboard.press(key === '\t' ? 'Tab' : key);
     await expect(date).toHaveValue('2031-05-05');
     await expect(clear).toBeVisible();
     await page.getByTestId('form-submit').click();
-    await expect.poll(() => sent).toEqual([{ activeTo: '2031-05-05' }]);
+    /* The form is left once the answer is here; opened again before that, it would show the old date. */
+    await expect(page).toHaveURL(/\/plan\?/);
+    expect(sent).toEqual([{ activeTo: '2031-05-05' }]);
 
     await page.goto(budget);
     await expect(date).toHaveValue('2031-05-05');
@@ -361,6 +365,48 @@ test(
     expect(sent).toHaveLength(1);
     await page.getByTestId('form-submit').click();
     await expect.poll(() => sent.at(-1)).toEqual({ activeTo: null });
+  },
+);
+
+/** The browser cuts a date that does not fit without a word, so its width is worked out from its own font. */
+test(
+  'a date and a time are read whole on a phone with large text',
+  { tag: '@half-written-date' },
+  async ({ page, person, browserName }) => {
+    const { account } = await oneOfEach(person);
+    /* Chrome's calendar is 20px and stands on the line of the date. */
+    const calendar = browserName === 'chromium' ? 20 : 0;
+    await largeText(page);
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    const whole = (id: string, text: string) =>
+      expect
+        .poll(() =>
+          field(page, id).evaluate(
+            (el: HTMLInputElement, [written, beside]) => {
+              const css = getComputedStyle(el);
+              const pen = document.createElement('canvas').getContext('2d')!;
+              pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+              const lines = Math.round(el.clientHeight / Number.parseFloat(css.lineHeight));
+              return pen.measureText(written).width + beside <= el.clientWidth * lines;
+            },
+            [text, calendar] as const,
+          ),
+        )
+        .toBe(true);
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/plan/budgets/new');
+      await field(page, 'budget-active-to').fill('2028-08-28');
+      await page.evaluate(() => document.fonts.ready);
+      await whole('budget-active-to', '28/08/2028');
+
+      await page.goto(account.replace(/\/edit$/, ''));
+      await page.getByTestId('account-record').click();
+      await field(page, 'balance-recorded-at').fill('2026-08-28T20:28');
+      await whole('balance-recorded-at', '28/08/2026, 20:28');
+    }
   },
 );
 

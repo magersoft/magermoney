@@ -130,8 +130,12 @@ const empty = computed(
 /** Keys are going into the parts of the date, so they have to be seen, empty or not. */
 const writing = ref(false);
 const resting = computed(() => empty.value && !writing.value);
-/* Tab is seen on its way up: on its way down it belongs to the field being left. */
+/*
+ * Tab is seen on its way up: on its way down it belongs to the field being left.
+ * Escape shuts the picker and writes nothing.
+ */
 function pressed(e: KeyboardEvent) {
+  if (e.key === 'Escape') return;
   if ((e.key === 'Tab') === (e.type === 'keyup')) writing.value = true;
 }
 function left(e: Event) {
@@ -234,7 +238,10 @@ function clear(e: MouseEvent) {
                 !unfinished &&
                 'text-muted-foreground font-normal',
               /* Colour for the browsers that have no parts to a date, opacity for the parts. */
-              resting && 'text-transparent [&::-webkit-datetime-edit]:opacity-0',
+              resting
+                ? 'text-transparent [&::-webkit-datetime-edit]:opacity-0'
+                : /* What does not fit goes to a line of its own; the browser would cut it. */
+                  '[&::-webkit-datetime-edit-fields-wrapper]:flex [&::-webkit-datetime-edit-fields-wrapper]:flex-wrap',
             )
           "
           @input="typed"
@@ -266,7 +273,7 @@ function clear(e: MouseEvent) {
         type="button"
         data-slot="input-row-clear"
         :aria-label="props.clearLabel"
-        class="text-muted-foreground hover:text-ink focus-visible:outline-ring -my-[4px] -ms-3 -me-[8px] grid size-[44px] shrink-0 place-items-center rounded-full outline-offset-[-4px] focus-visible:outline-2"
+        class="text-muted-foreground hover:text-ink focus-visible:outline-ring -my-[4px] -ms-[calc(0.75rem+6px)] -me-[12px] grid size-[44px] shrink-0 place-items-center rounded-full outline-offset-[-4px] focus-visible:outline-2"
         @click="clear"
       >
         <XIcon aria-hidden="true" class="size-[18px]" />

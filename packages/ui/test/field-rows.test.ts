@@ -209,6 +209,13 @@ describe('InputRow with an empty date', () => {
     }
   });
 
+  it('stays when the picker is only shut again', async () => {
+    const w = mountDate();
+    await w.get('input').trigger('focus');
+    await w.get('input').trigger('keydown', { key: 'Escape' });
+    expect(says(w)).toBe(true);
+  });
+
   it('never covers a date left half written', async () => {
     const w = mountDate();
     await w.get('input').trigger('keydown', { key: '2' });
