@@ -67,7 +67,7 @@ const swipe = useSwipeDismiss(() => dialog.onOpenChange(false), {
       v-bind="{ ...$attrs, ...forwarded }"
       v-on="swipe"
     >
-      <!-- The grip says the sheet can be dragged; the gesture works from anywhere on it. -->
+      <!-- The grip says the sheet can be dragged; the gesture works from anywhere but a field. -->
       <div
         v-if="side === 'bottom'"
         data-slot="sheet-grip"

@@ -7,7 +7,13 @@
  * drag with it would fight text selection. The gesture arms on a downward drag
  * only while whatever scrolls under the finger is at its top, so a long sheet
  * scrolls as it always did and closes only once it is back at its first line.
- * A drag that starts in a text field belongs to the field.
+ * A drag that starts in a field belongs to the field, its name included: the
+ * finger there is placing the cursor or reaching for the keys.
+ *
+ * What has been typed is only in the sheet, and closing loses it. So from the
+ * first letter on the sheet is let go of by its handle alone — the grip, the
+ * heading, the strip they stand in — and only when it is pulled the whole way:
+ * a flick is as likely a slip.
  *
  * Taken away rather than let go of (a second finger, a call, a system
  * gesture), the sheet settles back wherever it was: nobody asked to close it.
@@ -31,9 +37,53 @@ const reducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Where a drag can start without being taken for one. */
-const OWN_GESTURES =
-  'textarea, [contenteditable=""], [contenteditable="true"], [data-swipe-ignore]';
+/** What a person writes in, and what stands in its place while amounts are hidden. */
+const NOT_WRITTEN_IN = ['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'hidden', 'file']
+  .map((type) => `:not([type="${type}"])`)
+  .join('');
+const FIELD = `input${NOT_WRITTEN_IN}, select, textarea, [contenteditable=""], [contenteditable="true"], [data-slot="hidden-field"]`;
+
+/** What the sheet is held by, wherever it is: the grip itself is 4px high. */
+const HANDLE =
+  '[data-slot="sheet-grip"], [data-slot="sheet-header"], [data-slot="sheet-title"], header';
+const HANDLE_STRIP = 44;
+
+/** On a field, on its name, or inside its frame. */
+function onField(from: Element): boolean {
+  if (from.closest(`${FIELD}, [data-swipe-ignore]`)) return true;
+  const label = from.closest('label');
+  return Boolean(
+    label?.control?.matches(FIELD) ||
+    label?.querySelector(FIELD) ||
+    from.closest('[data-field-shell]')?.querySelector(FIELD),
+  );
+}
+
+type Field = HTMLInputElement | HTMLTextAreaElement;
+/** A search is typed anew in a second; anything else would be missed. */
+const KEPT = `input:not([type="search"])${NOT_WRITTEN_IN}, textarea`;
+/** What was written in while its sheet has been open, by the sheet: each opening has its own. */
+const written = new WeakMap<HTMLElement, Set<Field>>();
+/** What stood in a field when it was first seen, for a value put there by a button. */
+const firstSeen = new WeakMap<Field, string>();
+
+function noteWritten(sheet: HTMLElement, field: Field) {
+  if (!written.has(sheet)) written.set(sheet, new Set());
+  written.get(sheet)!.add(field);
+}
+
+/** A press that fills a field in is a touch first, so looking at each touch is enough. */
+function lookAtFields(sheet: HTMLElement) {
+  for (const field of sheet.querySelectorAll<Field>(KEPT)) {
+    const before = firstSeen.get(field);
+    if (before === undefined) firstSeen.set(field, field.value);
+    else if (before !== field.value) noteWritten(sheet, field);
+  }
+}
+
+/** A field that is gone may have left what was typed in the draft: hiding the amounts does that. */
+const somethingWritten = (sheet: HTMLElement) =>
+  [...(written.get(sheet) ?? [])].some((field) => field.value !== '' || !field.isConnected);
 
 /** Keyed by event name, as `v-on="…"` takes them. */
 export interface SwipeHandlers {
@@ -41,6 +91,7 @@ export interface SwipeHandlers {
   touchmove: (e: TouchEvent) => void;
   touchend: () => void;
   touchcancel: () => void;
+  input: (e: Event) => void;
 }
 
 /**
@@ -63,6 +114,8 @@ export function useSwipeDismiss(
   let lastT = 0;
   let velocity = 0;
   let dragging = false;
+  /** Something would be lost, so a flick is not enough. */
+  let careful = false;
   let scroller: Element | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settling: ReturnType<typeof setTimeout> | undefined;
@@ -92,11 +145,22 @@ export function useSwipeDismiss(
     const touch = e.touches[0];
     sheet = e.currentTarget as HTMLElement | null;
     if (!sheet || !touch || e.touches.length > 1 || toValue(options.disabled)) return reset();
-    const from = e.target as Element | null;
-    if (from?.closest(OWN_GESTURES)) return reset();
+    lookAtFields(sheet);
+    const from = e.target as Element;
+    if (onField(from)) return reset();
+    const byHandle =
+      from.closest(HANDLE) !== null ||
+      touch.clientY - sheet.getBoundingClientRect().top <= HANDLE_STRIP;
+    careful = somethingWritten(sheet);
+    if (careful && !byHandle) return reset();
     scroller = scrollableAncestor(from);
     /* A scroller outside the sheet is the page behind it, which is not ours to ask. */
     if (scroller && !sheet.contains(scroller)) scroller = null;
+    /* A button under the fields does not scroll itself, but the sheet is not at its top either. */
+    if (!scroller && !byHandle)
+      scroller =
+        [...sheet.querySelectorAll('*')].find((el) => el.scrollTop > 0 && !el.matches(FIELD)) ??
+        null;
     startX = touch.clientX;
     startY = touch.clientY;
     lastY = touch.clientY;
@@ -135,7 +199,7 @@ export function useSwipeDismiss(
     if (!dragging || startY === null || !el) return reset();
     const distance = lastY - startY;
     const height = el.getBoundingClientRect().height;
-    const outcome = swipeOutcome({ distance, velocity, height });
+    const outcome = swipeOutcome({ distance, velocity: careful ? 0 : velocity, height });
     reset();
 
     if (outcome === 'dismiss') {
@@ -153,6 +217,11 @@ export function useSwipeDismiss(
     } else settle(el);
   }
 
+  function onInput(e: Event) {
+    const field = e.target as Element | null;
+    if (field?.matches(KEPT)) noteWritten(e.currentTarget as HTMLElement, field as Field);
+  }
+
   onBeforeUnmount(() => {
     clearTimeout(timer);
     clearTimeout(settling);
@@ -163,5 +232,6 @@ export function useSwipeDismiss(
     touchmove: onTouchmove,
     touchend: onTouchend,
     touchcancel: interrupted,
+    input: onInput,
   };
 }

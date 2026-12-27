@@ -22,6 +22,7 @@ import { computed, onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useAskedFrom } from '@/shared/layout/asked-from';
+import { onHistoryMove } from '@/shared/layout/history-moves';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -83,11 +84,9 @@ function letThrough(to: string): true {
  * step to undo and not two.
  */
 let steps: number | undefined;
-onScopeDispose(
-  router.options.history.listen((_to, _from, { delta }) => {
-    steps = delta;
-  }),
-);
+onHistoryMove(router, (_to, _from, { delta }) => {
+  steps = delta;
+});
 onScopeDispose(
   router.beforeEach((to, from) => {
     const back = steps;
