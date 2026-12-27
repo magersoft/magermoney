@@ -229,41 +229,47 @@ test('an account deleted on another device keeps the amount and says that it is 
   await focusStands(page);
 });
 
-test('a refused balance keeps the sheet, and a written one keeps the account and the focus', async ({
-  page,
-  person,
-}) => {
-  const [first, second] = await byAmount(page, person);
-  await atLeast(page, '500');
-  const balances = new RegExp(`/accounts/${first}/balances$`);
-  let refuse = () => {};
-  const asked = new Promise<void>((done) => (refuse = done));
-  await page.route(balances, async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    await asked;
-    await route.fulfill({
-      status: 422,
-      headers: { 'access-control-allow-origin': '*' },
-      json: { code: 'validation_failed', message: '' },
-    });
-  });
-  await typeAmount(page, '43');
-  await save(page);
-  // Written ahead of the answer, the amount is under the bound: the account leaves the list.
-  await expect(row(page, first)).toHaveCount(0);
-  refuse();
-  await expect(row(page, first)).toHaveCount(1);
-  await expect(amountField(page)).toHaveValue('43');
-  await expect(card(page)).toContainText('Pocket 1');
+test.describe('with the refusal made up by the test', () => {
+  // WebKit does not show `page.route` what a page under a worker sends, so the
+  // server would take the balance instead.
+  test.use({ serviceWorkers: 'block' });
 
-  await page.unroute(balances);
-  await save(page);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(row(page, first)).toHaveCount(0);
-  await expect(row(page, second)).toHaveCount(1);
-  await expect(card(page)).toContainText('Pocket 1');
-  await expect(card(page)).toContainText('43');
-  await expect(page.getByTestId('account-record')).toBeFocused();
+  test('a refused balance keeps the sheet, and a written one keeps the account and the focus', async ({
+    page,
+    person,
+  }) => {
+    const [first, second] = await byAmount(page, person);
+    await atLeast(page, '500');
+    const balances = new RegExp(`/accounts/${first}/balances$`);
+    let refuse = () => {};
+    const asked = new Promise<void>((done) => (refuse = done));
+    await page.route(balances, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await asked;
+      await route.fulfill({
+        status: 422,
+        headers: { 'access-control-allow-origin': '*' },
+        json: { code: 'validation_failed', message: '' },
+      });
+    });
+    await typeAmount(page, '43');
+    await save(page);
+    // Written ahead of the answer, the amount is under the bound: the account leaves the list.
+    await expect(row(page, first)).toHaveCount(0);
+    refuse();
+    await expect(row(page, first)).toHaveCount(1);
+    await expect(amountField(page)).toHaveValue('43');
+    await expect(card(page)).toContainText('Pocket 1');
+
+    await page.unroute(balances);
+    await save(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row(page, first)).toHaveCount(0);
+    await expect(row(page, second)).toHaveCount(1);
+    await expect(card(page)).toContainText('Pocket 1');
+    await expect(card(page)).toContainText('43');
+    await expect(page.getByTestId('account-record')).toBeFocused();
+  });
 });
 
 test('amounts hidden in another tab give back the sheet and what was typed', async ({

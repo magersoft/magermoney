@@ -46,16 +46,16 @@ export default defineConfig(({ command }) => {
         // Without this the manifest and the worker only exist in a build, so a
         // PWA problem is only ever found after `vite build`.
         devOptions: { enabled: true, type: 'module', suppressWarnings: true },
-        workbox: {
+        // Our own worker instead of a generated one: it has to be a single file,
+        // with nothing left to load before `install` (ADR 0021).
+        strategies: 'injectManifest',
+        srcDir: 'sw',
+        filename: 'sw.ts',
+        injectManifest: {
+          rollupFormat: 'iife',
           // The two scripts the interface is written in, so text looks the same offline;
           // the rarer subsets are fetched if a name ever needs them.
           globPatterns: ['**/*.{js,css,html}', '**/golos-ui-*.woff2', '**/ibm-plex-mono-*.woff2'],
-          // Include the first visit among the clients an update waits for.
-          clientsClaim: true,
-          navigateFallback: '/index.html',
-          // Only the precached shell. Private API reads require this worker's
-          // acknowledgement before leaving a controlled page (ADR 0028).
-          importScripts: ['/shell-only.js'],
         },
       }),
     ],
