@@ -13,7 +13,7 @@
  * in full, so with it alone the quick-action sheet still rose 24px for someone
  * who had asked it not to. When the person asks for reduced motion, a preset
  * keeps its fade and holds its transform at rest in every state, leaving
- * included — gentler, not absent. For motion driven outside motion-v, use
+ * included, and rows stop waiting for each other — gentler, not absent. For motion driven outside motion-v, use
  * `withMotionPreference()` below.
  */
 
@@ -23,6 +23,9 @@ export const EASE_OUT_QUART = [0.25, 1, 0.5, 1] as const;
 /** Beyond this many items a stagger stops reading as sequence and starts reading as lag. */
 const STAGGER_CAP = 8;
 const STAGGER_STEP = 0.04;
+
+/** How long the row `i` waits. Not at all under reduced motion: a sequence is motion too. */
+const turn = (i: number, reduce: boolean) => (reduce ? 0 : Math.min(i, STAGGER_CAP) * STAGGER_STEP);
 
 /**
  * Asked each time, not once at load: someone who turns the setting on after
@@ -130,14 +133,9 @@ export const fade = {
  * not end with a row arriving two seconds late.
  */
 export const listStagger = (i: number) => {
-  const row = fadeUpFor(prefersReducedMotion());
-  return {
-    ...row,
-    transition: {
-      ...row.transition,
-      delay: Math.min(i, STAGGER_CAP) * STAGGER_STEP,
-    },
-  };
+  const reduce = prefersReducedMotion();
+  const row = fadeUpFor(reduce);
+  return { ...row, transition: { ...row.transition, delay: turn(i, reduce) } };
 };
 
 /** The shape every preset satisfies; `listStagger` returns one of these. */
@@ -185,7 +183,7 @@ export const columnRise = (i: number) => {
     transition: {
       duration: 0.24,
       ease: EASE_OUT_QUART,
-      delay: Math.min(i, STAGGER_CAP) * STAGGER_STEP,
+      delay: turn(i, reduce),
     },
   } as const;
 };
