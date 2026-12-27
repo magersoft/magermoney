@@ -466,9 +466,11 @@ describe('word of a sign-out that comes late', () => {
     'clears the tab of the person who signed out while the device holds %s',
     async (now) => {
       if (now) signInOnDevice(now);
+      const signsOut = vi.spyOn(persister.shared, 'signsOut');
 
       hear();
       await vi.waitFor(() => expect(removeClient).toHaveBeenCalledOnce());
+      expect(signsOut).not.toHaveBeenCalled();
 
       expect(queryClient.getQueryData(UNSAVED_KEY)).toBeUndefined();
       expect(queryClient.getMutationCache().getAll()).toEqual([]);

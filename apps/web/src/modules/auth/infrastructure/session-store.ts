@@ -156,7 +156,7 @@ export const useSessionStore = defineStore('session', () => {
           // may have writes parked here. The word is not about them.
           if (user.value && deviceSession()?.user.id === user.value.id) return;
           lapsed.value = false;
-          void clearClientCaches();
+          void clearClientCaches(false);
         });
         await read();
       } catch {

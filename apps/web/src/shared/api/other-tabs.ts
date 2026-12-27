@@ -400,6 +400,8 @@ export interface QueueLook {
 export interface SharedCache {
   /** Until it is called, a tab replaces another person's snapshot without asking whose the session is. */
   followDevice(owner: DeviceOwner): void;
+  /** The person `owner` signs out in this tab: the next removal takes their cache whoever claimed it. */
+  signsOut(owner: unknown): void;
   /** Follow the query families the application's writes actually patch or invalidate. */
   watchWrites(client: QueryClient): void;
   /** TanStack rejected the snapshot. Do not write an empty client over it. */
@@ -487,6 +489,7 @@ export function sharedWithOtherTabs(
   /** The claim this tab restored or last saved under. */
   let claim: string | undefined;
   let device: DeviceOwner | undefined;
+  let leaving: unknown;
   const listeners = new Set<(ids: ReadonlySet<string>, unsure: boolean) => void>();
   let told = '';
   let saved = true;
@@ -621,6 +624,9 @@ export function sharedWithOtherTabs(
     followDevice(owner) {
       device = owner;
     },
+    signsOut(owner) {
+      leaving = owner;
+    },
     watchWrites(client) {
       stopWatching?.();
       stopWatching = client.getQueryCache().subscribe((event) => {
@@ -694,10 +700,13 @@ export function sharedWithOtherTabs(
         // Word of a sign-out can arrive after someone has signed in since.
         // What was claimed after this tab's own claim is not its to delete.
         await store.update(CACHE_STORAGE_KEY, (raw) => {
-          const current = claimOf(parse(raw));
-          return current === undefined || current === claim ? undefined : raw;
+          const current = parse(raw);
+          const known = claimOf(current);
+          if (!current || known === undefined || known === claim) return undefined;
+          return leaving !== undefined && ownerOfCache(current) === leaving ? undefined : raw;
         });
         claim = undefined;
+        leaving = undefined;
         mine = new Set();
         held.answers?.clear();
         affected.clear();

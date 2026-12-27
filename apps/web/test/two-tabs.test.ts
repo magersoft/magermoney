@@ -120,8 +120,8 @@ interface Tab {
   qc: QueryClient;
   /** The page is hidden: the whole cache is written now (`flushWhenLeaving`, `takeTurns`). */
   hide(): Promise<void>;
-  /** The person presses "Sign out" here, or the tab hears that they did elsewhere. */
-  forget(): Promise<void>;
+  /** The tab hears that the person signed out in another one, or they press "Sign out" `here`. */
+  forget(here?: boolean): Promise<void>;
   /** How many times the tab was told that its person is not the one signed in. */
   told: number;
   /** The tab is closed: what it held in memory is gone, and it saves nothing more. */
@@ -162,7 +162,8 @@ async function openTab(owner: string | null = OWNER, transport = api): Promise<T
       await persistQueryClientSave(options);
       await persister.flush();
     },
-    async forget() {
+    async forget(here = false) {
+      if (here) persister.shared.signsOut(qc.getQueryData(CACHE_OWNER_KEY));
       qc.clear();
       await persister.removeClient();
     },
@@ -891,6 +892,43 @@ describe('a tab that missed a change of owner', () => {
     await a.forget();
 
     expect(idb.data.get(STORAGE_KEY)).toBe(snapshot);
+  });
+
+  it('clears the device for a person who signs out here before the tab has caught up', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await later();
+    (await openTab(SOMEONE_ELSE)).close();
+    vi.setSystemTime(Date.now() + SECOND);
+    (await openTab(OWNER)).close();
+    expect(storedQuery(CACHE_OWNER_KEY)).toBe(OWNER);
+
+    await a.forget(true);
+
+    expect(stored()).toBeUndefined();
+  });
+
+  it('leaves the next owner’s queue when the previous person signs out in the old tab', async () => {
+    const { a, snapshot } = await missedSwitch();
+
+    await a.forget(true);
+
+    expect(idb.data.get(STORAGE_KEY)).toBe(snapshot);
+  });
+
+  it('keeps what its person wrote after the sign-out it hears of late', async () => {
+    const a = await openTab();
+    (await openTab(SOMEONE_ELSE)).close();
+    vi.setSystemTime(Date.now() + SECOND);
+    const back = await openTab(OWNER);
+    void write(back.qc, RECORD_BALANCE_KEY, balanceInB);
+    await settle();
+    back.close();
+    session.owner = undefined;
+
+    await a.forget();
+
+    expect(storedWrites()).toEqual([balanceInB]);
   });
 
   it('keeps its person’s refused writes through a switch there and back', async () => {
