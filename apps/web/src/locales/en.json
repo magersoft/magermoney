@@ -1081,7 +1081,7 @@
     "to": "To",
     "sent": "Sent",
     "received": "Received",
-    "fee": "Fee (optional)",
+    "fee": "Fee",
     "hint": "Today's rate ≈ {amount}",
     "rate": "Actual rate: 1 {from} = {rate} {to}",
     "occurredAt": "When",

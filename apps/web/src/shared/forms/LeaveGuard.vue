@@ -107,10 +107,10 @@ function closed(event: Event): void {
         <AlertDialogDescription>{{ t('form.leaveBody') }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel data-testid="form-stay" @click="answer(false)">
+        <AlertDialogCancel class="min-h-11" data-testid="form-stay" @click="answer(false)">
           {{ t('form.stay') }}
         </AlertDialogCancel>
-        <AlertDialogAction data-testid="form-leave" @click="answer(true)">
+        <AlertDialogAction class="min-h-11" data-testid="form-leave" @click="answer(true)">
           {{ t('form.leave') }}
         </AlertDialogAction>
       </AlertDialogFooter>

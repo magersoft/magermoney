@@ -341,6 +341,8 @@ test('leaving a form whose amounts are hidden: one question at a time, and the w
   await page.goBack();
   await expect(stay).toBeFocused();
   await expect(reveal).toHaveCount(0);
+  for (const answer of [stay, page.getByTestId('form-leave')])
+    expect(await answer.evaluate((el: HTMLElement) => el.offsetHeight)).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('7654321');
   await page.keyboard.press('Enter');
   await expect(stay).toHaveCount(0);
