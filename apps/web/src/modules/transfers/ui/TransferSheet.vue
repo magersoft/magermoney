@@ -29,6 +29,7 @@ import {
   SelectRow,
   amountsHidden,
   revealFirst,
+  useSheetStart,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -152,10 +153,9 @@ function lostOnTheWay(draft: CreateTransferInput): string {
     .map((m) => (m.isZero() ? '' : m.toString()))
     .unwrapOr('');
 }
-watch(
+useSheetStart(
   () => props.open,
-  (open) => {
-    if (!open) return;
+  () => {
     const draft = props.transfer ? undefined : props.draft;
     from.value = props.transfer?.fromAccountId ?? draft?.fromAccountId ?? props.fromAccountId ?? '';
     to.value = props.transfer?.toAccountId ?? draft?.toAccountId ?? '';
@@ -170,7 +170,6 @@ watch(
     draftAt.value = draft?.occurredAt;
     forget();
   },
-  { immediate: true },
 );
 /** The accounts can arrive after the sheet opened with a draft: only then is its fee known. */
 watch(accounts, () => {
@@ -237,10 +236,13 @@ const realised = computed(() => {
     () => null,
   );
 });
-/* Deleted on another device meanwhile: the rest of what was typed is still good for another account. */
-const isGone = (id: string) =>
-  isLoaded.value && !props.transfer && id !== '' && !accounts.value.some((a) => a.id === id);
-const goneError = (id: string) => (isGone(id) ? t('transfers.accountGone') : undefined);
+/* Deleted or archived on another device meanwhile: the rest of what was typed is still good for another account. */
+function goneError(id: string): string | undefined {
+  if (!isLoaded.value || props.transfer || id === '') return undefined;
+  const account = accounts.value.find((a) => a.id === id);
+  if (!account) return t('transfers.accountGone');
+  return account.archivedAt === null ? undefined : t('transfers.accountArchived');
+}
 
 function amounts() {
   if (cross.value) return { amountSent: sent.value, amountReceived: received.value };

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
+import { QueryClient } from '@tanstack/vue-query';
 import { bindAmountPrivacy } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
 import QuickActions from '../src/app/QuickActions.vue';
@@ -57,8 +58,28 @@ const names = () =>
     .findAll('[role="option"]')
     .map((o) => o.get('.text-base').text());
 
+/** What another device did meanwhile, as it comes with the next reading of the accounts. */
+let reread: (rows: Row[]) => Promise<void>;
+const pick = async (id: string) => {
+  await body().get(`[data-testid="balance-pick-${id}"]`).trigger('click');
+  await nextTick();
+};
+const press = async () => {
+  await confirm().trigger('click');
+  await flushPromises();
+};
+const chosen = () => body().get('[data-testid="balance-account"]');
+
 async function open(rows?: Row[]) {
   if (rows) accounts = () => json(rows);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  reread = async (now) => {
+    accounts = () => json(now);
+    await queryClient.refetchQueries({ queryKey: ['accounts'] });
+    await flushPromises();
+  };
   const mounted = await mountAt(
     QuickActions,
     '/',
@@ -87,6 +108,8 @@ async function open(rows?: Row[]) {
         'onUpdate:open': (now: boolean) => void mounted.wrapper.setProps({ open: now }),
       },
     },
+    false,
+    queryClient,
   );
   wrapper = mounted.wrapper as unknown as VueWrapper;
   await flushPromises();
@@ -223,6 +246,143 @@ describe('a balance from the "+"', () => {
     await nextTick();
     expect(body().get('[data-testid="balance-before"]').text()).toMatch(/^Было \$\s900,00$/);
   });
+
+  /* The next one of a round is at the top, and the one just written is out of the way. */
+  it('puts what was updated today at the end, but not what a transfer moved today', async () => {
+    const today = '2026-12-27T08:00:00.000Z';
+    await open([
+      { ...ACCOUNTS[2]!, balanceRecordedAt: today, balanceDeclaredAt: today } as Row,
+      {
+        ...ACCOUNTS[0]!,
+        balanceRecordedAt: today,
+        balanceDeclaredAt: '2026-11-12T10:00:00.000Z',
+      } as Row,
+      ACCOUNTS[1]!,
+    ]);
+    expect(names()).toEqual(['Cash', 'Lari', 'Daily']);
+    const row = (id: string) => body().get(`[data-testid="balance-pick-${id}"]`).text();
+    expect(row(CASH)).toContain('Обновлён 45 дней назад');
+    expect(row(DAILY)).toContain(ru.accounts.balance.updatedToday);
+  });
+
+  it('marks the chosen account in the list with more than a tint', async () => {
+    await open();
+    const marks = () =>
+      body()
+        .findAll('[role="option"]')
+        .filter((o) => o.find('[data-slot="picked-mark"]').exists())
+        .map((o) => o.attributes('data-testid'));
+    expect(marks()).toEqual([]);
+    await pick(LARI);
+    await chosen().trigger('click');
+    await flushPromises();
+    expect(marks()).toEqual([`balance-pick-${LARI}`]);
+  });
+
+  /* A sheet is kept between two openings, and the second person to open it has pressed nothing. */
+  it('opens again with nothing marked and nothing typed', async () => {
+    await open();
+    await press();
+    expect(body().findAll('[aria-invalid="true"]')).toHaveLength(2);
+    await amount().setValue('5');
+    await body().get('[data-slot="quick-action-close"]').trigger('click');
+    await flushPromises();
+    expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(false);
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    expect(amount().element.value).toBe('');
+    expect(body().findAll('[aria-invalid="true"]')).toHaveLength(0);
+    expect(body().findAll('[data-slot="field-row-error"]')).toHaveLength(0);
+  });
+
+  describe('below zero on an account that cannot be', () => {
+    const debit = () => body().get('[data-slot="quick-action-amount"]').text();
+
+    it('says so when the minus was typed before the account', async () => {
+      await open();
+      await amount().setValue('-5');
+      await amount().trigger('blur');
+      expect(debit()).not.toContain(ru.accounts.balance.notNegative);
+      await pick(CASH);
+      expect(debit()).toContain(ru.accounts.balance.notNegative);
+      expect(body().find('[data-testid="balance-change"]').exists()).toBe(false);
+      await press();
+      expect(sent).toEqual([]);
+      expect(debit()).toContain(ru.accounts.balance.notNegative);
+      expect(debit()).not.toContain('Знаков после запятой');
+    });
+
+    it('says so when it is typed after it', async () => {
+      await open();
+      await pick(CASH);
+      await amount().setValue('-5');
+      expect(debit()).toContain(ru.accounts.balance.notNegative);
+      expect(debit()).not.toContain('Знаков после запятой');
+      await press();
+      expect(sent).toEqual([]);
+      await amount().setValue('5');
+      await press();
+      expect(sent[0]?.body).toMatchObject({ amount: '5' });
+    });
+
+    it('takes it on a credit card', async () => {
+      await open([
+        { ...ACCOUNTS[0]!, kind: 'card', cardType: 'credit' } as unknown as Row,
+        ACCOUNTS[1]!,
+      ]);
+      await pick(CASH);
+      await amount().setValue('-5');
+      await press();
+      expect(sent[0]?.body).toMatchObject({ amount: '-5' });
+    });
+  });
+
+  /* Deleted or archived on another device while the sheet is open: say it, ask for another, send nothing. */
+  describe.each([
+    ['deleted', ru.accounts.balance.pickedGone, (rows: Row[]) => rows.filter((a) => a.id !== CASH)],
+    [
+      'archived',
+      ru.accounts.balance.pickedArchived,
+      (rows: Row[]) =>
+        rows.map((a) => (a.id === CASH ? { ...a, archivedAt: '2026-12-27T11:00:00.000Z' } : a)),
+    ],
+  ] as const)('the chosen account is %s meanwhile', (_what, said, without) => {
+    it.each([
+      ['one is left', [ACCOUNTS[0]!, ACCOUNTS[2]!]],
+      ['several are left', ACCOUNTS],
+    ])('names it and asks for another while %s', async (_left, rows) => {
+      await open(rows as Row[]);
+      await pick(CASH);
+      await amount().setValue('300');
+      await reread(without(rows as Row[]) as Row[]);
+
+      expect(chosen().text()).toContain('Cash');
+      expect(chosen().text()).toContain(said);
+      await press();
+      expect(sent).toEqual([]);
+      expect(chosen().attributes('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(chosen().element);
+
+      await chosen().trigger('click');
+      await flushPromises();
+      expect(list().text()).toContain(said);
+      expect(names()).not.toContain('Cash');
+      await pick(DAILY);
+      expect(body().get('[data-slot="quick-action-body"]').text()).not.toContain(said);
+      expect(body().get('[data-slot="quick-action-body"]').text()).toContain('Daily');
+      await press();
+      expect(sent).toEqual([
+        { path: `/accounts/${DAILY}/balances`, body: { amount: '300', note: null } },
+      ]);
+    });
+
+    it('leads to a new account where none is left', async () => {
+      await open([ACCOUNTS[0]!]);
+      await reread(without([ACCOUNTS[0]!]) as Row[]);
+      expect(confirm().element.disabled).toBe(true);
+      expect(body().find('[data-testid="balance-add-account"]').exists()).toBe(true);
+    });
+  });
 });
 
 describe('a balance from the "+" while amounts are hidden', () => {
@@ -248,6 +408,21 @@ describe('a balance from the "+" while amounts are hidden', () => {
           await page([{ ...ACCOUNTS[0]!, balance, balanceRecordedAt } as Row, ACCOUNTS[2]!]),
         );
     expect(pages.size).toBe(1);
-    expect([...pages][0]).not.toContain('Обновл');
+    expect([...pages][0]).not.toMatch(/Обновлён (сегодня|\d)|Ещё не обновлялся/);
+  });
+
+  /* The order is of dates alone, and which of them a person wrote is not told either. */
+  it('is in the same order whatever the balances are', async () => {
+    const orders = new Set<string>();
+    for (const balances of [
+      ['1', '2', '3'],
+      ['900', '-5', null],
+    ]) {
+      hidden.value = true;
+      await open(ACCOUNTS.map((a, i) => ({ ...a, balance: balances[i]! })) as Row[]);
+      orders.add(names().join());
+      wrapper.unmount();
+    }
+    expect([...orders]).toEqual(['Daily,Lari,Cash']);
   });
 });

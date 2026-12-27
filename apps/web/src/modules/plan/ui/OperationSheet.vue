@@ -10,9 +10,9 @@
  * The segment is the whole point of the pattern: picking the kind of operation
  * is part of writing it down, not a menu in front of it.
  *
- * Only one sheet is mounted at a time, so switching kind starts a clean form
- * rather than carrying a half-typed expense into a transfer, where none of its
- * fields mean anything.
+ * Every kind is a form of its own: a half-typed expense means nothing to a
+ * transfer. A kind that was looked at stays mounted, closed, until the whole
+ * sheet is closed, so coming back to it finds what was typed there.
  *
  * The Plan owns this because it is where the modules already meet: it
  * composes them through their public barrels, and no data module has to learn
@@ -59,12 +59,32 @@ const isType = (v: string): v is OperationType => (TYPES as readonly string[]).i
 function pick(value: string) {
   if (isType(value)) type.value = value;
 }
+/** The kinds shown in this opening; each new one starts them all afresh. */
+const seen = ref<ReadonlySet<OperationType>>(new Set());
+const opening = ref(0);
 const { opened } = provideSheetSwitch();
-watch(open, (now) => {
-  if (!now) return;
-  type.value = props.type;
-  opened();
-});
+watch(
+  open,
+  (now) => {
+    if (now) {
+      type.value = props.type;
+      opening.value += 1;
+      opened();
+    }
+    /* Closed, the one on screen is left to give the focus back; the others go with what was typed. */
+    seen.value = new Set([type.value]);
+  },
+  { immediate: true },
+);
+/* A slow answer may come after the person went on to another kind: that one is not closed over them. */
+function show(kind: OperationType, now: boolean) {
+  if (kind === type.value) open.value = now;
+}
+/** And what was written must not wait there as if it still had to be. */
+function written(kind: OperationType) {
+  if (kind !== type.value) seen.value = new Set([...seen.value].filter((k) => k !== kind));
+}
+watch(type, (now) => (seen.value = new Set([...seen.value, now])));
 
 /*
  * Fetched when the inflow is asked for with the sheet open — never before, and
@@ -82,44 +102,56 @@ watch(
 
 <template>
   <RecordBalanceSheet
-    v-if="type === 'balance'"
-    v-model:open="open"
+    v-if="seen.has('balance')"
+    :key="`balance-${opening}`"
+    :open="open && type === 'balance'"
     :types="types"
     :type="type"
+    @update:open="show('balance', $event)"
+    @saved="written('balance')"
     @update:type="pick"
   />
 
   <TransferSheet
-    v-else-if="type === 'transfer'"
-    v-model:open="open"
+    v-if="seen.has('transfer')"
+    :key="`transfer-${opening}`"
+    :open="open && type === 'transfer'"
     :types="types"
     :type="type"
+    @update:open="show('transfer', $event)"
+    @saved="written('transfer')"
     @update:type="pick"
   />
 
   <ExpenseSheet
-    v-else-if="type === 'expense'"
-    :open="open"
+    v-if="seen.has('expense')"
+    :key="`expense-${opening}`"
+    :open="open && type === 'expense'"
     :types="types"
     :type="type"
-    @update:open="open = $event"
+    @update:open="show('expense', $event)"
     @update:type="pick"
-    @done="open = false"
+    @done="
+      written('expense');
+      show('expense', false);
+    "
   />
 
   <component
     :is="InflowSheet"
-    v-else-if="InflowSheet"
-    :open="open"
+    v-if="InflowSheet && seen.has('inflow')"
+    :key="`inflow-${opening}`"
+    :open="open && type === 'inflow'"
     :types="types"
     :type="type"
-    @update:open="open = $event"
+    @update:open="show('inflow', $event)"
+    @saved="written('inflow')"
     @update:type="pick"
   />
 
   <!-- Nothing for the first moment of a fetch: a chunk already cached must not flash a skeleton. -->
   <SheetFallback
-    v-else-if="inflowState === 'failed' || inflowSlow"
+    v-if="type === 'inflow' && !InflowSheet && (inflowState === 'failed' || inflowSlow)"
     :open="open"
     :title="t('quick.types.inflow')"
     :state="inflowState === 'failed' ? 'failed' : 'loading'"

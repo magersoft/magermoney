@@ -4,7 +4,8 @@
  * not a menu to open first, because this choice stands between the person and
  * the thing they open the app for (Q-1).
  *
- * The order is `balanceOrder`'s, said in words over the list, and it is taken
+ * The order is `balanceOrder`'s, said in words over the list (the words give
+ * way to the rows while the keyboard is up), and it is taken
  * once: an answer that comes in while the list is open must not move a row
  * under a finger.
  *
@@ -16,6 +17,7 @@
  */
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { CheckIcon } from '@lucide/vue';
 import type { AccountDto } from '@magermoney/contracts';
 import { daysBetween } from '@magermoney/domain';
 import {
@@ -27,7 +29,7 @@ import {
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { todayIso } from '@/modules/rates';
-import { balanceOrder } from '../application/balance-order';
+import { balanceOrder, declaredAt } from '../application/balance-order';
 import { useAccountMoney } from '../application/use-account-money';
 
 const props = defineProps<{
@@ -49,15 +51,16 @@ watch(
   () => props.accounts,
   (accounts) => {
     const known = new Set(order.value);
-    const fresh = balanceOrder(accounts).map((a) => a.id);
+    const fresh = balanceOrder(accounts, todayIso()).map((a) => a.id);
     order.value = [...order.value, ...fresh.filter((id) => !known.has(id))];
   },
   { immediate: true },
 );
 
 function updated(account: AccountDto): string {
-  if (account.balanceRecordedAt === null) return t('accounts.balance.neverUpdated');
-  const days = Math.max(0, daysBetween(account.balanceRecordedAt.slice(0, 10), todayIso()));
+  const at = declaredAt(account);
+  if (at === null) return t('accounts.balance.neverUpdated');
+  const days = Math.max(0, daysBetween(at.slice(0, 10), todayIso()));
   return days === 0
     ? t('accounts.balance.updatedToday')
     : t('accounts.balance.updatedAgo', { n: days }, days);
@@ -131,6 +134,7 @@ function onKeydown(event: KeyboardEvent) {
         :id="`${uid}-note`"
         :error="props.error"
         :hint="rows.length > 1 ? t('accounts.balance.pickOrder') : undefined"
+        :class="!props.error && 'group-data-keyboard/sheet:sr-only'"
       />
     </div>
     <!-- A press must not take the focus out of the amount: the phone's keys would go down and come up again. -->
@@ -166,6 +170,15 @@ function onKeydown(event: KeyboardEvent) {
             <span v-if="row.updated" class="text-muted-foreground text-xs">{{ row.updated }}</span>
           </span>
           <AmountLockup v-if="row.lockup" v-bind="row.lockup" class="ms-auto text-base" />
+        </span>
+        <!-- The list may be open again only to look: which one the balance goes to is seen from afar. -->
+        <span
+          v-if="row.id === props.modelValue"
+          data-slot="picked-mark"
+          aria-hidden="true"
+          class="bg-primary text-primary-foreground grid size-[24px] shrink-0 place-items-center rounded-full"
+        >
+          <CheckIcon class="size-[16px]" stroke-width="3" />
         </span>
       </li>
     </ul>

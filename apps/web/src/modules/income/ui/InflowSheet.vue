@@ -17,7 +17,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate } from '@/shared/money/format';
 import { Motion } from 'motion-v';
-import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
+import type { CreateInflowInput, IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
 import {
   Button,
@@ -29,6 +29,7 @@ import {
   SelectRow,
   amountsHidden,
   revealFirst,
+  useSheetStart,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -80,7 +81,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const online = useOnline();
 const { dtos: sources } = useIncomeSources();
-const { accounts } = useAccounts();
+const { accounts, isLoaded: accountsLoaded } = useAccounts();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
@@ -130,6 +131,7 @@ const { errors, check, forget } = useFormCheck({
     if (credited.value === '') return t('inflows.creditedRequired');
     return new Decimal(credited.value).gt(0) ? undefined : t('form.amountPositive');
   },
+  account: () => lost.value,
   rate: () => (rateInvalid.value ? t('money.checkAmount', { scale: 10 }) : undefined),
 });
 const accountId = ref(NO_ACCOUNT);
@@ -198,6 +200,13 @@ function fromDraft(d: CreateInflowInput) {
   };
 }
 
+/** Where the source's money usually goes, while that account is still in use. */
+function usualAccount(from: IncomeSourceDto | undefined): string {
+  const id = from?.defaultAccountId ?? NO_ACCOUNT;
+  const inUse = accounts.value.some((a) => a.id === id && a.archivedAt === null);
+  return inUse || !accountsLoaded.value ? id : NO_ACCOUNT;
+}
+
 function reset() {
   priming = true;
   void nextTick(() => (priming = false));
@@ -208,24 +217,20 @@ function reset() {
   amountTyped.value = false;
   receivedOn.value = i?.receivedOn ?? todayIso();
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
-  accountId.value = i
-    ? (i.accountId ?? NO_ACCOUNT)
-    : (chosenSource.value?.defaultAccountId ?? NO_ACCOUNT);
+  accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
   credited.value = i?.creditedAmount ?? '';
   usdRate.value = i?.realisedRateToUsd ?? '';
   toggled.value = undefined;
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
 }
-watch(
+useSheetStart(
   () => props.open,
-  (open) => {
-    if (!open) return;
+  () => {
     currencyPicked.value = false;
     forget();
     reset();
   },
-  { immediate: true },
 );
 /** The sheet can open before the lists arrive; the defaults are re-read once, as long as nothing was typed. */
 watch([sources, accounts], () => {
@@ -234,7 +239,7 @@ watch([sources, accounts], () => {
 /** Choosing another source moves the account to that source's usual one. */
 watch(source, (id, before) => {
   if (!before || props.inflow) return;
-  accountId.value = sources.value.find((s) => s.id === id)?.defaultAccountId ?? NO_ACCOUNT;
+  accountId.value = usualAccount(sources.value.find((s) => s.id === id));
 });
 
 const isNew = computed(() => source.value === NEW_SOURCE);
@@ -242,6 +247,15 @@ const currencyCode = computed(() =>
   isNew.value ? newCurrency.value : (props.inflow?.currency ?? chosenSource.value?.currency ?? ''),
 );
 const account = computed(() => accounts.value.find((a) => a.id === accountId.value));
+/**
+ * Deleted or archived on another device meanwhile. A new inflow would go out
+ * with no account, or to one that is out of use, and say nothing of it.
+ */
+const lost = computed(() => {
+  if (props.inflow || accountId.value === NO_ACCOUNT || !accountsLoaded.value) return undefined;
+  if (!account.value) return t('inflows.accountGone');
+  return account.value.archivedAt === null ? undefined : t('inflows.accountArchived');
+});
 /**
  * A credited amount is typed in one account's currency, for one source's
  * currency. Changing either would otherwise send a number typed for euros as
@@ -457,6 +471,7 @@ async function del() {
         v-model="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
+        :error="lost"
         data-testid="inflow-account"
       />
 

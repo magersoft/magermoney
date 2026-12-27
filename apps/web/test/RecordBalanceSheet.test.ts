@@ -154,6 +154,22 @@ describe('RecordBalanceSheet', () => {
     w.unmount();
   });
 
+  /* On an account's own screen the sheet is kept between two openings: the second has pressed nothing yet. */
+  it('opens again with nothing marked and nothing typed', async () => {
+    const w = mountSheet(api(), {});
+    await flushPromises();
+    await dateInput().setValue('2999-01-01T10:00');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(body().findAll('[data-slot="field-row-error"]')).toHaveLength(2);
+    await w.setProps({ open: false });
+    await w.setProps({ open: true });
+    await flushPromises();
+    expect(body().findAll('[data-slot="field-row-error"]')).toHaveLength(0);
+    expect(body().findAll('[aria-invalid="true"]')).toHaveLength(0);
+    w.unmount();
+  });
+
   it('posts the parsed amount for the account and closes', async () => {
     const fetch = api(() => created('1250.5'));
     const w = mountSheet(fetch, {});

@@ -32,7 +32,7 @@
  * a note is free text and may hold a sum, so it is a `NoteRow`; deleting asks
  * to show amounts first.
  */
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
@@ -52,6 +52,7 @@ import {
   QuickActionSheet,
   revealFirst,
   Skeleton,
+  useSheetStart,
   useToast,
   type SegmentedOption,
 } from '@magermoney/ui';
@@ -106,6 +107,17 @@ const listOpen = ref(true);
 const only = computed(() => (active.value.length === 1 ? active.value[0]?.id : undefined));
 const accountId = computed(() => props.accountId ?? (picked.value || only.value || ''));
 const { account, gone } = useLastSeenAccount(accountId);
+/**
+ * The chosen account was deleted or archived on another device meanwhile. It
+ * stays chosen, so that the person reads which one it was, and has to be
+ * replaced by them: the one that is left is not the one they meant.
+ */
+const lost = computed(() => {
+  if (!picked.value) return undefined;
+  if (gone.value) return t('accounts.balance.pickedGone');
+  return account.value?.archivedAt ? t('accounts.balance.pickedArchived') : undefined;
+});
+const nothingToChoose = computed(() => Boolean(only.value) && !lost.value);
 /** The accounts are what the question is about, so without them the sheet says why there is none. */
 const { state: accountsState, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 const unread = computed(
@@ -147,11 +159,14 @@ const scale = computed(() =>
     ? (currency.value?.scale ?? 2)
     : Math.max(2, ...currencies.value.map((c) => c.scale)),
 );
-const allowNegative = computed(
-  () => !account.value || (account.value.kind === 'card' && account.value.cardType === 'credit'),
-);
-
 const amount = ref('');
+/** Only a credit card is below zero. Told at once, and only once it is known whose balance it is. */
+const belowZero = computed(() => {
+  const a = account.value;
+  if (!a || !amount.value.startsWith('-') || (a.kind === 'card' && a.cardType === 'credit'))
+    return undefined;
+  return t('accounts.balance.notNegative');
+});
 const recordedAt = ref(toLocalInput(new Date().toISOString()));
 const note = ref('');
 /**
@@ -173,22 +188,20 @@ const amountInvalid = ref(false);
 const { errors, check, forget } = useFormCheck({
   amount: () => {
     if (amount.value === '') return t('accounts.balance.amountRequired');
-    const readable = !amountInvalid.value && (allowNegative.value || !amount.value.startsWith('-'));
-    return readable ? undefined : t('money.checkAmount', { scale: scale.value });
+    return amountInvalid.value ? t('money.checkAmount', { scale: scale.value }) : belowZero.value;
   },
   account: () => {
     if (accountId.value === '') return t('accounts.balance.accountRequired');
-    return gone.value ? t('accounts.balance.pickedGone') : undefined;
+    return lost.value;
   },
   date: () => {
     if (dateUnfinished.value) return t('form.dateTimeUnfinished');
     return recordedAt.value === '' ? t('form.dateRequired') : dateError.value;
   },
 });
-watch(
+useSheetStart(
   () => props.open,
-  (open) => {
-    if (!open) return;
+  () => {
     const draft = props.entry ? undefined : props.draft;
     amount.value = props.entry?.amount ?? draft?.amount ?? '';
     recordedAt.value = toLocalInput(
@@ -202,7 +215,6 @@ watch(
     listOpen.value = true;
     forget();
   },
-  { immediate: true },
 );
 function setDate(value: string) {
   recordedAt.value = value;
@@ -228,7 +240,8 @@ const before = computed(() => props.entry?.amount ?? account.value?.balance ?? n
 const { money: moneyOf, needsCode } = useAccountMoney();
 const money = (value: string) => moneyOf(value, code.value);
 const change = computed(() => {
-  const diff = amountsHidden() ? null : balanceChange(before.value, amount.value);
+  const diff =
+    amountsHidden() || belowZero.value ? null : balanceChange(before.value, amount.value);
   if (diff === null) return null;
   if (/^-?0(\.0+)?$/.test(diff)) return { tone: 'none', text: t('accounts.balance.unchanged') };
   const negative = diff.startsWith('-');
@@ -288,20 +301,20 @@ async function del() {
     ref="sheet"
     :open="props.open"
     :title="props.entry ? t('accounts.balance.editTitle') : t('accounts.balance.title')"
-    :description="choosing && !only ? undefined : account?.name"
+    :description="choosing && !nothingToChoose ? undefined : account?.name"
     :types="props.types"
     :type="props.type"
     :type-label="t('quick.type')"
     :amount="amount"
     :amount-label="t('accounts.balance.amount')"
-    :amount-error="errors.amount"
+    :amount-error="belowZero ?? errors.amount"
     :amount-invalid-text="t('money.checkAmount', { scale })"
     :code="code"
     :code-hint="t('form.accountCurrency')"
     :show-code="needsCode(code)"
     :scale="scale"
     :locale="uiLocale"
-    :allow-negative="allowNegative"
+    allow-negative
     :confirm-label="t('accounts.balance.save')"
     :close-label="t('accounts.balance.close')"
     :busy="busy"
@@ -316,13 +329,14 @@ async function del() {
     <template #fields>
       <!--
         Before and after, on one line: the old balance quiet on the left, the
-        change it makes on the right in the colour of its direction. Only the
+        change it makes on the right in the colour of its direction; a minus
+        never stays behind when its number goes to the next line. Only the
         change is a live region: the old balance does not move, and repeating
         it on every keystroke would bury the one thing that does.
       -->
       <p
         v-if="account && (before !== null || amountsHidden())"
-        class="text-muted-foreground -mt-2 mb-1 flex min-h-6 items-baseline justify-between gap-3 pr-1 text-sm"
+        class="text-muted-foreground -mt-2 mb-1 flex min-h-6 flex-wrap items-baseline justify-between gap-x-3 pr-1 text-sm"
       >
         <span data-testid="balance-before"
           >{{ t('accounts.balance.before') }}
@@ -332,7 +346,7 @@ async function del() {
           <span
             v-if="change"
             data-testid="balance-change"
-            class="font-medium"
+            class="font-medium whitespace-nowrap"
             :class="{
               tabular: change.tone !== 'none',
               'text-positive': change.tone === 'up',
@@ -343,7 +357,7 @@ async function del() {
         </span>
       </p>
 
-      <template v-if="choosing && !only">
+      <template v-if="choosing && !nothingToChoose">
         <Button v-if="nowhere" as-child size="lg" class="h-auto min-h-12 whitespace-normal">
           <RouterLink
             to="/accounts/new"
@@ -366,14 +380,14 @@ async function del() {
           ref="list"
           :accounts="active"
           :model-value="accountId"
-          :error="errors.account"
+          :error="lost ?? errors.account"
           @update:model-value="pick"
         />
         <FieldRow
           v-else
           :label="t('accounts.balance.account')"
           :value="account.name"
-          :error="gone ? t('accounts.balance.pickedGone') : undefined"
+          :error="lost"
           data-testid="balance-account"
           @open="pickAnother"
         />
