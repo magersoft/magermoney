@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue';
 import { useRouter, type RouteLocationRaw } from 'vue-router';
+import { useAfterSave } from './after-save';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -28,6 +29,7 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[][] = []) {
   type Field = keyof T;
   const router = useRouter();
+  const elsewhere = useAfterSave();
   const state = reactive(copy(blank)) as T;
   /** The record as it is now, under what is written over it. */
   const under = reactive(copy(blank)) as T;
@@ -141,10 +143,10 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   let going = false;
   onScopeDispose(() => (gone = true));
 
-  /** Where a save that went through takes the person. */
+  /** Where a save that went through takes the person, unless the screen around the form says otherwise. */
   async function leave(to: RouteLocationRaw): Promise<void> {
     saved.value = true;
-    if (!gone && !going) await router.replace(to);
+    if (!gone && !going) await (elsewhere ? elsewhere() : router.replace(to));
   }
 
   return {

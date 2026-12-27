@@ -27,6 +27,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** The message key of the screen's name, for the tab when the screen itself says nothing more precise. */
     title?: string;
+    /** False where the pill has no «+»: there is nothing yet to write an operation down to. */
+    quickAdd?: boolean;
   }
 }
 

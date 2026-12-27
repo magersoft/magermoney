@@ -4,16 +4,6 @@ import { expect, test } from './fixtures/local';
 
 test('sign in, see home, switch currency', async ({ page, person }) => {
   await person.api('GET', '/me');
-  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
-  // Give only this person a Rate. The shared stack needs no cron or external rate provider.
-  const { error } = await admin.from('rates').insert({
-    user_id: person.id,
-    base: 'EUR',
-    date: new SystemClock().today(),
-    source: 'manual',
-    value: '1.16',
-  });
-  expect(error === null).toBe(true);
 
   // The <select> options of this app are labelled "<name> · <balance>
   // <currency>" (accounts) or by the source name (inflows), so an option is
@@ -27,6 +17,22 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
 
   await page.goto('/sign-in');
   await person.openSession(page);
+  await page.goto('/');
+  // Nothing is there yet, so Home first asks its questions. They can all be left for later.
+  await expect(page).toHaveURL(/\/start\/currencies$/);
+  await page.getByTestId('first-run-skip').click();
+  await expect(page).toHaveURL(/\/$/);
+
+  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
+  // Give only this person a Rate. The shared stack needs no cron or external rate provider.
+  const { error } = await admin.from('rates').insert({
+    user_id: person.id,
+    base: 'EUR',
+    date: new SystemClock().today(),
+    source: 'manual',
+    value: '1.16',
+  });
+  expect(error === null).toBe(true);
   await page.goto('/');
   await expect(page.getByTestId('capital-total')).toBeVisible();
 
