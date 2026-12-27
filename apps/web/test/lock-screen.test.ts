@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+import { createMemoryHistory, createRouter, onBeforeRouteLeave, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
 import { MoneyInput, Sheet, SheetContent, SheetTitle, useToast } from '@magermoney/ui';
@@ -39,6 +39,7 @@ const { default: AppRoot } = await import('../src/app/App.vue');
 const { i18n } = await import('../src/app/i18n.js');
 const { bindPrivacy } = await import('../src/app/privacy.js');
 const { startRouting } = await import('../src/app/start-routing.js');
+const { createDeviceLock } = await import('../src/modules/device-lock/index.js');
 const { UNLOCK_METHODS_KEY, useLockGate } = await import('../src/app/lock-gate.js');
 const { useSession } = await import('../src/modules/auth/index.js');
 const { API_KEY, OWNER_KEY } = await import('../src/shared/api/use-api.js');
@@ -63,9 +64,14 @@ const says = (event: string, session: typeof device.session) => {
 /** Everything a screen can put in front of a person, and in more places than the page. */
 const mounted = vi.fn();
 const saved = vi.fn();
+/** A form's own "leave without saving?", which stays without an answer. */
+const askToLeave = vi.fn(() => false);
+const asksToLeave = ref(false);
+const api = vi.fn<(path: string) => Promise<Response>>(async () => Response.json([]));
 const Screen = defineComponent({
   setup() {
     mounted();
+    onBeforeRouteLeave(() => (asksToLeave.value ? askToLeave() : true));
     usePageTitle('Вклад Анны');
     const draft = ref('');
     const amount = ref('');
@@ -145,7 +151,7 @@ async function open({ at = '/accounts', methods }: { at?: string; methods?: Comp
   });
   app = createApp(AppRoot);
   app.use(pinia).use(i18n).use(VueQueryPlugin, { queryClient: new QueryClient() });
-  app.provide(API_KEY, { fetch: async () => Response.json([]) });
+  app.provide(API_KEY, { fetch: api });
   app.provide(OWNER_KEY, () => session.user.value?.id ?? null);
   privacy = bindPrivacy(session, store.storage);
   app.provide(PRIVACY_KEY, privacy);
@@ -202,6 +208,9 @@ beforeEach(() => {
   store = privacyDevice();
   device.session = sessionOf(A);
   mounted.mockClear();
+  api.mockClear();
+  askToLeave.mockClear();
+  asksToLeave.value = false;
   turn('visible');
 });
 afterEach(async () => {
@@ -220,12 +229,15 @@ describe('a cold start', () => {
     pin(A);
     await open({ at: '/settings' });
     expectClosed();
+    // Nothing under the account's root exists, a first-run setup included: it asks for no profile.
     expect(mounted).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
     expect($('[data-slot="lock-screen"] h1')?.textContent).toBe(ru.lock.title);
 
     await unlock();
     expect(router.currentRoute.value.path).toBe('/settings');
     expect(mounted).toHaveBeenCalledOnce();
+    expect(api.mock.calls.map(([path]) => path)).toContain('/me');
     expect($('[data-slot="lock-screen"]')).toBeNull();
     expect(document.title).toContain('Вклад Анны');
     expect(document.activeElement?.textContent).toBe('Вклад Анны');
@@ -504,33 +516,32 @@ describe('the session under a closed screen', () => {
     expectClosed();
   });
 
-  it('goes to sign-in when it lapses, without asking about the draft, and comes back to the lock', async () => {
-    pin(A);
-    await open({ at: '/settings' });
-    await unlock();
-    await typeDraft();
-    await privacy.lockNow();
-    // A form's own "leave without saving?" has nobody to ask.
-    const leaving = vi.fn();
-    const stop = router.beforeEach((to) => {
-      if ($('#draft') || mounted.mock.calls.length > 1) leaving(to.path);
-    });
-    says('SIGNED_OUT', null);
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('sign-in'));
-    await settle();
-    expect(document.body.textContent).toContain('sign-in');
-    expect(router.currentRoute.value.query.redirect).toBe('/settings');
-    stop();
+  it.each(['closed', 'open'])(
+    'goes to sign-in when it lapses %s, without asking about the draft, and comes back to the lock',
+    async (how) => {
+      pin(A);
+      await open({ at: '/settings' });
+      await unlock();
+      await typeDraft();
+      if (how === 'closed') await privacy.lockNow();
+      asksToLeave.value = true;
+      says('SIGNED_OUT', null);
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('sign-in'));
+      await settle();
+      expect(document.body.textContent).toContain('sign-in');
+      expect(router.currentRoute.value.query.redirect).toBe('/settings');
+      expect(askToLeave).not.toHaveBeenCalled();
 
-    says('SIGNED_IN', sessionOf(A, 'another'));
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/settings'));
-    await settle();
-    expectClosed();
-    await unlock();
-    // The draft went with the session (ADR 0015).
-    expect($('#draft')).toBeNull();
-    expect(mounted).toHaveBeenCalledTimes(2);
-  });
+      says('SIGNED_IN', sessionOf(A, 'another'));
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/settings'));
+      await settle();
+      expectClosed();
+      await unlock();
+      // The draft went with the session (ADR 0015).
+      expect($('#draft')).toBeNull();
+      expect(mounted).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('gives the next person their own lock and Home, and tells them only after it opens', async () => {
     pin(A);
@@ -544,6 +555,8 @@ describe('the session under a closed screen', () => {
     await settle();
     expectClosed();
     expect(document.body.textContent).not.toContain('boris@');
+    // Raised now, it would be over before anyone could read it.
+    expect(useToast().toast.getToasts()).toEqual([]);
 
     await unlock();
     expect($('#draft')).toBeNull();
@@ -608,6 +621,72 @@ describe('a check that hangs', () => {
     await settle();
     expect(told).toEqual([undefined, true]);
     expect($('canvas')).not.toBeNull();
+  });
+
+  it('stays closed while the PIN check waits for a stalled IndexedDB, and opens with the next one', async () => {
+    pin(A);
+    const made: { lock?: ReturnType<typeof createDeviceLock> } = {};
+    const Pin = defineComponent({
+      setup() {
+        const gate = useLockGate();
+        const press = async () => told.push(await gate.attempt(() => made.lock!.unlock('135790')));
+        return () => h('button', { id: 'pin', onClick: press }, 'PIN');
+      },
+    });
+    // The PIN is set by the module itself, so the check below is the one people get.
+    store.rows.clear();
+    await open({ methods: Pin });
+    const lock = (made.lock = createDeviceLock(privacy, store.storage));
+    expect((await lock.enroll('135790', '135790')).isOk()).toBe(true);
+    await settle();
+    expectClosed();
+
+    const waiting: (() => void)[] = [];
+    const get = store.storage.get;
+    const stalled = vi.spyOn(store.storage, 'get').mockImplementation(
+      (owner) =>
+        new Promise((resolve, reject) => {
+          waiting.push(() => void get.call(store.storage, owner).then(resolve, reject));
+        }),
+    );
+    $('#pin')!.click();
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    // Longer than any limit there is for reading the lock back (four seconds).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    await vi.advanceTimersByTimeAsync(20_000);
+    vi.useRealTimers();
+    await settle();
+    expectClosed();
+    expect(told).toEqual([]);
+    expect($('[data-slot="lock-screen"] [role="status"]')?.textContent).toContain(ru.lock.checking);
+    $('[data-testid="lock-cancel"]')!.click();
+    await settle();
+    expect($('[role="status"]')).toBeNull();
+
+    stalled.mockRestore();
+    $('#pin')!.click();
+    // The first answer arrives in the middle of the second check, and is about nothing.
+    waiting.forEach((answer) => answer());
+    await vi.waitFor(() => expect($('canvas')).not.toBeNull());
+    expect(told).toHaveLength(2);
+    expect(told.filter((answer) => answer !== undefined)).toHaveLength(1);
+
+    // Late once more, now over an open screen: it neither closes nor opens anything.
+    await privacy.lockNow();
+    await settle();
+    expectClosed();
+  });
+
+  it('stays closed when the answer comes after the cancel and nobody asks again', async () => {
+    pin(A);
+    await open({ methods: Methods });
+    $('#pin')!.click();
+    await settle();
+    $('[data-testid="lock-cancel"]')!.click();
+    started[0]!(true);
+    await settle();
+    expectClosed();
+    expect(told).toEqual([undefined]);
   });
 
   it('keeps the same buttons while the lock is read again', async () => {

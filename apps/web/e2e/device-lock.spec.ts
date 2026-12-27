@@ -154,16 +154,16 @@ test('the next person never sees the previous one behind their lock', async ({ p
     await setPin(page);
     await closed(page);
     await forget(page);
-
-    await person.openSession(page);
-    await page.evaluate(
-      ({ name, value }) => {
+    /** Someone signs in on another tab: the token is on the device, and the provider says so. */
+    const comeBack = (token: { name: string; value: string }) =>
+      page.evaluate(({ name, value }) => {
+        localStorage.setItem(name, value);
         const channel = new BroadcastChannel(name);
         channel.postMessage({ event: 'SIGNED_IN', session: JSON.parse(value) });
         channel.close();
-      },
-      storageState(await person.session()).origins[0]!.localStorage[0]!,
-    );
+      }, token);
+
+    await comeBack(storageState(await person.session()).origins[0]!.localStorage[0]!);
     await expect(page.getByTestId('dash-accounts')).toContainText(account.name);
     await expect(lockScreen(page)).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe('/');
@@ -187,6 +187,15 @@ test('the next person never sees the previous one behind their lock', async ({ p
           }),
       ),
     ).toBe(2);
+
+    // Back to the previous person, who learns of it when they open their lock, however late.
+    await comeBack(saved!);
+    await expect.poll(() => page.evaluate(() => document.querySelector('nav') === null)).toBe(true);
+    await page.waitForTimeout(4500);
+    await closed(page);
+    await expect(page.locator('body')).not.toContainText('Теперь здесь');
+    await expect.poll(() => deviceLock(page, 'unlock', PIN)).toBe('ok');
+    await expect(page.getByText('Теперь здесь аккаунт')).toBeVisible();
   } finally {
     await previous.cleanup();
   }
