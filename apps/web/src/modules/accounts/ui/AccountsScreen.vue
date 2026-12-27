@@ -31,7 +31,7 @@ import AccountsPage from './AccountsPage.vue';
 
 const route = useRoute();
 const { t } = useI18n();
-const { filter, archive } = useListView();
+const { filter, archive, toArchive } = useListView();
 const { accounts, isLoaded } = useAccounts();
 const { summary, isLoading } = useCapitalSummary();
 const { shown } = useFilteredAccounts(summary, filter);
@@ -92,12 +92,26 @@ watch(
   { flush: 'post' },
 );
 
-/* The list scrolls by itself, so it brings the open account into its own view. */
+/*
+ * The list scrolls by itself, so it brings the open account into its own view.
+ * A link to the archive is about the foot of the list: it wins, once.
+ */
+let archiveAwaits = toArchive;
 const list = useTemplateRef<HTMLElement>('list');
 watch(
   [openId, panes, () => summary.value !== undefined],
   async () => {
     await nextTick();
+    const folded = archiveAwaits && list.value?.querySelector('#archived-accounts');
+    if (folded) {
+      archiveAwaits = false;
+      /* With the button that folds it. Beside an account only the list moves. */
+      if (panes.value)
+        list.value!.scrollTop +=
+          folded.getBoundingClientRect().top - list.value!.getBoundingClientRect().top - 72;
+      else folded.scrollIntoView({ block: 'start' });
+      return;
+    }
     const row = list.value?.querySelector<HTMLElement>('[aria-current]');
     if (!panes.value || !list.value || !row) return;
     const [view, at] = [list.value.getBoundingClientRect(), row.getBoundingClientRect()];

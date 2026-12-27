@@ -17,8 +17,8 @@ import { useI18n } from 'vue-i18n';
 import type { AccountDto } from '@magermoney/contracts';
 import { maskCardNumber, type IsoDate } from '@magermoney/domain';
 import {
-  AmountLockup,
   HeroAmount,
+  Skeleton,
   amountsHidden,
   cardFill,
   cardFillStyle,
@@ -30,16 +30,19 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { formatMonth, formatMonthShort, type DateLocale } from '@/shared/dates/format';
+import { fitsBar } from '@/shared/layout/page-bar';
 import { MonthSteps, ReliefStage, reliefScale, scaleEnd, type ReliefBody } from '@/shared/relief';
 import type { AccountMonth } from '../application/account-year';
 import { cardExpiry } from '../domain/account-card';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
+import AccountYearReading from './AccountYearReading.vue';
 
 const {
   account,
   heading = 'h1',
   scale,
   months,
+  loading = false,
   opening,
   change,
 } = defineProps<{
@@ -49,6 +52,8 @@ const {
   scale: number;
   /** Oldest first; empty while the journal is on its way or when it did not come. */
   months: readonly AccountMonth[];
+  /** The journal is on its way: the year keeps its place empty. */
+  loading?: boolean;
   /** What the month being read began with, and what it did to that: exact. */
   opening: string;
   change: string;
@@ -120,16 +125,6 @@ const spoken = computed(() => {
 const ticks = computed(() =>
   months.map((m, i) => ({ month: i, label: formatMonthShort(m.month, dateLocale.value) })),
 );
-const lockup = (amount: string) => ({
-  amount,
-  code: account.currency,
-  scale,
-  locale: amountLocale.value,
-});
-
-/** About as many letters as the bar of a narrow phone holds in its two lines; a longer name is written out here. */
-const BAR_LETTERS = 20;
-const fitsBar = (name: string) => name.length <= BAR_LETTERS;
 
 /** What a payment card is known by, on one line. */
 const cardLine = computed(() =>
@@ -161,7 +156,7 @@ const cardLine = computed(() =>
           <!-- The bar carries this on a phone, where it fits there; a wide window's bar carries the links. -->
           <component
             :is="heading"
-            class="text-lg font-semibold tracking-[-0.01em] break-words md:text-2xl"
+            class="text-lg font-semibold tracking-[-0.01em] break-words hyphens-auto md:text-2xl"
             :class="fitsBar(account.name) && 'sr-only md:not-sr-only'"
             data-testid="account-name"
           >
@@ -198,39 +193,17 @@ const cardLine = computed(() =>
       class="flex min-w-0 flex-col gap-2"
       :aria-label="t('accounts.year.title')"
     >
-      <!-- Two lines in every state: what the month did, and between which two balances. -->
       <div v-if="picked" data-testid="account-year-reading" class="flex items-center gap-x-2">
-        <div class="min-w-0 flex-1">
-          <p
-            class="flex min-h-6 flex-wrap items-baseline justify-between gap-x-3 text-base font-medium"
-          >
-            <span>{{ formatMonth(picked.month, dateLocale) }}</span>
-            <AmountLockup
-              v-if="!blank"
-              v-bind="lockup(change)"
-              variant="change"
-              data-testid="account-year-change"
-            />
-          </p>
-          <p class="min-h-5 text-sm text-muted-foreground">
-            <template v-if="blank">
-              {{ t('accounts.year.notYet') }}
-            </template>
-            <i18n-t
-              v-else
-              :keypath="isNow ? 'accounts.year.began' : 'accounts.year.wentFrom'"
-              tag="span"
-              scope="global"
-            >
-              <template #from>
-                <AmountLockup v-bind="lockup(opening)" class="text-ink" />
-              </template>
-              <template #to>
-                <AmountLockup v-bind="lockup(picked.balance ?? '0')" class="text-ink" />
-              </template>
-            </i18n-t>
-          </p>
-        </div>
+        <AccountYearReading
+          :month="picked.month"
+          :code="account.currency"
+          :scale="scale"
+          :opening="opening"
+          :closing="picked.balance ?? '0'"
+          :change="change"
+          :is-now="isNow"
+          :blank="blank"
+        />
         <MonthSteps
           v-if="at >= 0"
           class="-me-3"
@@ -252,5 +225,33 @@ const cardLine = computed(() =>
         @read="month = months[$event]!.month"
       />
     </section>
+    <!--
+      The year keeps its place while the journal is on its way: under it is what
+      the screen is opened for, and it may not move from under the finger. The
+      balance stands in for the amounts, which are about as long.
+    -->
+    <div
+      v-else-if="loading && (amountsHidden() || account.balance !== null)"
+      data-testid="account-year-loading"
+      class="flex min-w-0 flex-col gap-2"
+      aria-hidden="true"
+    >
+      <div class="flex items-center gap-x-2">
+        <AccountYearReading
+          class="invisible"
+          :month="month"
+          :code="account.currency"
+          :scale="scale"
+          :opening="account.balance ?? '0'"
+          :closing="account.balance ?? '0'"
+          :change="account.balance ?? '0'"
+          is-now
+          :blank="false"
+        />
+        <!-- As large as `MonthSteps`. -->
+        <div class="-me-3 h-[44px] w-[88px] shrink-0" />
+      </div>
+      <Skeleton class="h-[150px] w-full rounded-xl md:h-[200px] lg:h-[220px]" />
+    </div>
   </div>
 </template>

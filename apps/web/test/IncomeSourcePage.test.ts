@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import ru from '../src/locales/ru.json';
 import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
 import { inflowDto, sourceDto } from './fixtures/income.js';
@@ -153,6 +154,31 @@ describe('IncomeSourcePage', () => {
     release();
     await flushPromises();
     expect(wrapper.get('[data-testid="source-end"]').attributes('disabled')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  /* Named once, in one place: in the bar if it fits there, on the page if it does not. */
+  it.each([
+    ['Everyday', 'Everyday', true],
+    ['Savings for travel and repairs', ru.income.detailTitle, false],
+  ])('writes «%s» whole, in the bar or on the page', async (name, inBar, hidden) => {
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      `/plan/income/${sourceDto.id}`,
+      apiOf((p) => {
+        if (p === '/income-sources') return json([{ ...sourceDto, name }]);
+        if (p.startsWith('/inflows')) return json([]);
+        return undefined;
+      }),
+      {},
+      true,
+    );
+    await flushPromises();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="page-title"]').text()).toBe(inBar);
+    const heading = wrapper.get('main h1');
+    expect(heading.text()).toBe(name);
+    expect(heading.classes().includes('sr-only')).toBe(hidden);
     wrapper.unmount();
   });
 });

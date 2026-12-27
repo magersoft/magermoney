@@ -330,3 +330,19 @@ test('a direct link brings the account into the view of a long list', async ({ p
   await expect(row(page, last)).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => scrollY)).toBe(0);
 });
+
+test('a link to the archive shows what is in it, and moves nothing else', async ({
+  page,
+  person,
+}) => {
+  const [, , third] = (await threeAccounts(page, person)) as [string, string, string];
+  await person.api('POST', `/accounts/${third}/archive`);
+  for (const size of [WIDE, PHONE]) {
+    /* Too low a window for the whole list. */
+    await page.setViewportSize({ ...size, height: 420 });
+    await page.goto('/accounts?archive=open');
+    await expect(row(page, third)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Скрыть архив' })).toBeInViewport({ ratio: 1 });
+    if (size === WIDE) expect(await page.evaluate(() => scrollY)).toBe(0);
+  }
+});

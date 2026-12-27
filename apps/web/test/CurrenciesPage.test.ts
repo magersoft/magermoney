@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
-import type { CurrencyDto, ProfileDto } from '@magermoney/contracts';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import type { CurrencyDto, CurrencyUsage, ProfileDto } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { routes } from '../src/app/router.js';
 import CurrenciesPage from '../src/modules/currencies/ui/CurrenciesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -72,12 +74,34 @@ function mountPage(
       plugins: [
         [VueQueryPlugin, { queryClient }],
         createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { ru, en } }),
+        createRouter({ history: createMemoryHistory(), routes }),
       ],
       provide: { api: { fetch } },
     },
     attachTo: document.body,
   });
 }
+
+/** The API's refusal to take a currency off, holding whatever `usage` says. */
+const inUseBy = (usage: Partial<CurrencyUsage>) =>
+  json(
+    {
+      code: 'CURRENCY_IN_USE',
+      message: 'EUR is still used by 2 accounts',
+      usage: {
+        accounts: 0,
+        archivedAccounts: 0,
+        incomeSources: 0,
+        inflows: 0,
+        expenses: 0,
+        budgets: 0,
+        goals: 0,
+        assets: 0,
+        ...usage,
+      } satisfies CurrencyUsage,
+    },
+    409,
+  );
 
 /** Something a request waits for until the test lets it go. */
 function deferred() {
@@ -216,6 +240,54 @@ describe('CurrenciesPage', () => {
     await choose(w, 'EUR', 'currency-remove-EUR');
     expect(w.find('[role="alert"]').exists()).toBe(false);
     expect(w.find('[data-testid="currency-row-EUR"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('names every place that holds the currency, with a way there', async () => {
+    const w = mountPage(async (path, init) => {
+      if (init?.method === 'DELETE')
+        return inUseBy({
+          accounts: 2,
+          archivedAccounts: 1,
+          incomeSources: 1,
+          inflows: 4,
+          expenses: 3,
+          budgets: 5,
+          goals: 6,
+          assets: 7,
+        });
+      return json(path === '/me' ? profile(['USD']) : CONNECTED);
+    });
+    await flushPromises();
+    await choose(w, 'EUR', 'currency-remove-EUR');
+
+    const places = w.findAll('[data-testid="currency-row-EUR"] [role="alert"] a');
+    expect(places.map((a) => [a.text(), a.attributes('href')])).toEqual([
+      ['Accounts: 2', '/accounts'],
+      ['Archived accounts: 1', '/accounts?archive=open'],
+      ['Income sources: 1', '/plan?tab=income'],
+      ['Inflows: 4', '/plan?tab=income'],
+      ['Expenses: 3', '/plan?tab=expenses'],
+      ['Budgets: 5', '/plan?tab=budgets'],
+      ['Goals: 6', '/goals?tab=goals'],
+      ['Assets: 7', '/goals?tab=assets'],
+    ]);
+    expect(w.text()).toContain(en.currencies.usedIn.ended);
+    w.unmount();
+  });
+
+  /* The case that used to send the person to a list where the account is not. */
+  it('sends nobody to the list of accounts when only an archived one holds it', async () => {
+    const w = mountPage(async (path, init) => {
+      if (init?.method === 'DELETE') return inUseBy({ archivedAccounts: 1 });
+      return json(path === '/me' ? profile(['USD']) : CONNECTED);
+    });
+    await flushPromises();
+    await choose(w, 'EUR', 'currency-remove-EUR');
+
+    const refusal = w.get('[data-testid="currency-row-EUR"] [role="alert"]');
+    expect(refusal.findAll('a').map((a) => a.text())).toEqual(['Archived accounts: 1']);
+    expect(refusal.text()).not.toContain(en.currencies.usedIn.ended);
     w.unmount();
   });
 

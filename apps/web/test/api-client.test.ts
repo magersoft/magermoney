@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ErrorDtoSchema } from '@magermoney/contracts';
 import {
+  ApiError,
   OwnerNotSignedInError,
   createApiClient,
   isSessionLost,
+  listOf,
+  parse,
   sendAs,
 } from '../src/shared/api/client.js';
 
@@ -200,4 +204,26 @@ it('checks the controller again if it changed while reading the token', async ()
   await expect(client.fetch('/accounts')).rejects.toBeInstanceOf(TypeError);
   expect(getToken).toHaveBeenCalledOnce();
   expect(network).not.toHaveBeenCalled();
+});
+
+/* A server older or newer than the page may count other places: what they were is lost, why it refused is not. */
+describe('a refusal whose detail does not match the contract', () => {
+  const refusal = (usage: unknown) =>
+    parse(
+      new Response(JSON.stringify({ code: 'CURRENCY_IN_USE', message: 'in use', usage }), {
+        status: 409,
+      }),
+      listOf(ErrorDtoSchema),
+    ).catch((e: unknown) => e);
+
+  it.each([[{ accounts: 2 }], ['many'], [null]])('keeps its code with usage %j', async (usage) => {
+    const error = (await refusal(usage)) as ApiError;
+    expect(error).toBeInstanceOf(ApiError);
+    expect([error.status, error.code, error.message, error.usage]).toEqual([
+      409,
+      'CURRENCY_IN_USE',
+      'in use',
+      undefined,
+    ]);
+  });
 });
