@@ -108,9 +108,18 @@ const accountId = computed(() => props.accountId ?? (picked.value || only.value 
 const { account, gone } = useLastSeenAccount(accountId);
 /** The accounts are what the question is about, so without them the sheet says why there is none. */
 const { state: accountsState, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
+const unread = computed(
+  () => choosing.value && !only.value && !['ready', 'loading'].includes(accountsState.value),
+);
 const nowhere = computed(
   () => choosing.value && accountsState.value === 'ready' && active.value.length === 0,
 );
+/** What no press can mend: nowhere to write it to. */
+const heldBy = computed(() => {
+  if (nowhere.value) return t('accounts.balance.noAccounts');
+  if (unread.value) return t('accounts.balance.accountsProblem');
+  return gone.value && !choosing.value ? t('accounts.balance.accountGone') : undefined;
+});
 const sheet = useTemplateRef<InstanceType<typeof QuickActionSheet>>('sheet');
 const list = useTemplateRef<InstanceType<typeof AccountPick>>('list');
 function pick(id: string) {
@@ -296,13 +305,7 @@ async function del() {
     :confirm-label="t('accounts.balance.save')"
     :close-label="t('accounts.balance.close')"
     :busy="busy"
-    :held-by="
-      nowhere
-        ? t('accounts.balance.noAccounts')
-        : gone && !choosing
-          ? t('accounts.balance.accountGone')
-          : undefined
-    "
+    :held-by="heldBy"
     data-testid="balance-form"
     @update:open="emit('update:open', $event)"
     @update:type="emit('update:type', $event)"
@@ -352,7 +355,7 @@ async function del() {
         </Button>
         <Skeleton v-else-if="accountsState === 'loading'" class="h-14 w-full rounded-lg" />
         <ReadProblem
-          v-else-if="accountsState !== 'ready'"
+          v-else-if="unread"
           :state="accountsState"
           :title="t('accounts.balance.accountsProblem')"
           :pending="retrying"
