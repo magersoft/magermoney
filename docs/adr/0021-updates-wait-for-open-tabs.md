@@ -110,19 +110,31 @@ snapshots (ADRs 0009 and 0013).
 
 At startup each read or claim opens its own connection to the original
 `keyval-store` database. A shared pending open would strand the retry too.
-After two seconds, a stalled open or read gets the same retry as a read
-error. A late connection closes without starting a transaction. A claim
-still reads and writes in one transaction. Retry only after a successful
-abort. If commit has already started, its outcome remains unknown until the
-browser reports it. Ordinary saves and sign-out have no new deadline.
+A late connection closes without starting a transaction. The claim still
+reads and writes in one transaction. Ordinary saves and sign-out have no
+new deadline.
 
-The entire restore has one five-second limit, starting before the Web Locks
-query. It includes the retry and any wait for a commit notification. Hitting
-this limit retires the client even if the notification never arrives. It
-does not decide the transaction's outcome. A late result cannot start a
-claim, publish a snapshot, replay a write or open a form. During normal
-replay, bound the tab lookup inside a queue turn too. An unanswered lookup
-ends that turn and frees the queue lock without assuming any holder closed.
+One watchdog measures inactivity from the first Web Locks query. Listing
+tabs, opening a connection, reading the snapshot (including the read inside
+the claim) and confirming the claim each restart it. A healthy sequence
+can take more than five seconds. There are finitely many steps and at most
+one fallback read. Network, visibility and peer signals cannot extend startup.
+
+- After two seconds without an IndexedDB event, retry a stalled open or read
+  as for a read error. During a claim, retry the read only if abort succeeds.
+  If commit has already started, allow the remaining three seconds for its
+  outcome. Silence leaves the outcome unknown.
+- Five seconds without the list of tabs or confirmation of a claim retires
+  this client. A late result cannot start a claim, publish a snapshot, replay
+  a write or open a form.
+- A timer firing at least 500 ms late may reflect a suspended thread. Re-arm
+  it once for the same interval to let queued events run. A second late
+  firing without progress gets no further extension.
+
+During normal replay the watchdog bounds only the tab lookup inside a queue
+turn. An unanswered lookup releases the queue lock without assuming any
+holder closed. Signals received during that turn coalesce into one check
+after unlock. A timeout alone never schedules another turn.
 
 At the limit, after two failed reads, or if conversion or hydration fails,
 protect the disk from the empty or incomplete client. TanStack never sees
@@ -131,10 +143,11 @@ this window's locks. A peer can then recover from the committed snapshot.
 Retry reloads this window with a fresh client and reads that same source of
 truth. No form has mounted yet, so the reload loses no input.
 
-Explain in the last interface language that server data is safe and new
-entries cannot be saved offline. Suggest closing other app windows, retrying
-and then restarting the phone or browser. Clearing site data could destroy
-the only copy of a pending write. We keep the recovery screen even when the
+Explain in the last interface language that this failure leaves entries
+already on the server intact and that new entries cannot be saved offline.
+Warn against uninstalling the app or clearing its data. Either could destroy
+the only copy of a pending write. Suggest closing other app windows, retrying
+and then restarting the phone or browser. We keep the recovery screen even when the
 network works. A separate online viewer for this rare failure would need
 its own privacy checks, fresh reads and write restrictions, increasing the
 risk of disclosing stale data or bypassing the offline queue.
