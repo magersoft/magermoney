@@ -14,9 +14,9 @@ export function parseAmountInput(
   if (negative && !allowNegative) return null;
   let digits = text.replace(/^[+-]/, '');
 
-  // One separator followed by three digits could also be a thousands group.
-  // Never pick an interpretation based on the currency's scale.
-  if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(digits)) return null;
+  // A lone English thousands group could also be a decimal comma, but
+  // only if the currency permits three fractional digits.
+  if (locale === 'en' && scale >= 3 && /^[1-9]\d{0,2},\d{3}$/.test(digits)) return null;
   if (locale === 'en' && /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(digits)) {
     digits = digits.replaceAll(',', '');
   } else if (/^[1-9]\d{0,2}([ \u00a0\u202f]\d{3})+([.,]\d*)?$/.test(digits)) {
@@ -31,9 +31,11 @@ export function parseAmountInput(
 }
 
 /** Grouped digits with the locale's separators; the fraction is kept as typed, never rounded. */
-export function formatAmountInput(decimal: string, locale: 'ru' | 'en'): string {
+export function formatAmountInput(decimal: string, locale: 'ru' | 'en', scale = 2): string {
   if (decimal === '') return '';
   const [intPart, frac] = decimal.replace('-', '').split('.') as [string, string | undefined];
+  // Keep the text copyable when a single comma would be ambiguous on paste.
+  if (locale === 'en' && scale >= 3 && frac === undefined && intPart.length <= 6) return decimal;
   const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, locale === 'ru' ? ' ' : ',');
   const sep = locale === 'ru' ? ',' : '.';
   const sign = decimal.startsWith('-') ? '-' : '';

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import { mount } from '@vue/test-utils';
 import { formatAmountInput, parseAmountInput } from '../src/components/money-input/parse';
 import MoneyInput from '../src/components/money-input/MoneyInput.vue';
@@ -23,14 +24,23 @@ describe('parseAmountInput', () => {
   });
   it.each([
     // Input, locale, scale, result. A single group can also be a fraction.
-    ['1,000', 'en', 2, null],
+    ['1,000', 'en', 2, '1000'],
     ['1.000', 'en', 2, null],
-    ['1,234', 'en', 2, null],
+    ['1,234', 'en', 0, '1234'],
+    ['1,234', 'en', 1, '1234'],
+    ['1,234', 'en', 2, '1234'],
+    ['1,234', 'en', 3, null],
+    ['1,234', 'en', 8, null],
+    ['12,345,678', 'en', 8, '12345678'],
     ['1.234', 'en', 2, null],
     ['1,000', 'ru', 2, null],
     ['1.000', 'ru', 2, null],
-    ['1,234', 'ru', 8, null],
-    ['1.234', 'en', 8, null],
+    ['1,234', 'ru', 2, null],
+    ['1.234', 'ru', 2, null],
+    ['1,234', 'ru', 8, '1.234'],
+    ['1.234', 'ru', 8, '1.234'],
+    ['1 234', 'ru', 2, '1234'],
+    ['1.234', 'en', 8, '1.234'],
     ['1,000.00', 'en', 2, '1000.00'],
     ['1,234.56', 'en', 2, '1234.56'],
     ['1,234,567', 'en', 2, '1234567'],
@@ -62,6 +72,21 @@ describe('parseAmountInput', () => {
     },
   );
 
+  describe.each(['ru', 'en'] as const)('round trips in %s', (locale) => {
+    it.each([0, 2, 8])('preserves every displayed digit at scale %i', (scale) => {
+      const whole = fc.stringMatching(/^(0|[1-9][0-9]{0,20})$/);
+      const fraction = fc.array(fc.integer({ min: 0, max: 9 }), { maxLength: scale });
+      fc.assert(
+        fc.property(fc.boolean(), whole, fraction, (negative, integer, digits) => {
+          const value =
+            (negative ? '-' : '') + integer + (digits.length ? '.' + digits.join('') : '');
+          const displayed = formatAmountInput(value, locale, scale);
+          return parseAmountInput(displayed, scale, true, locale) === value;
+        }),
+        { numRuns: 500 },
+      );
+    });
+  });
   it('treats a leading-dot fraction as zero point something', () => {
     expect(parseAmountInput('.5', 2, false)).toBe('0.5');
     expect(parseAmountInput(',5', 2, false)).toBe('0.5');
@@ -74,6 +99,29 @@ describe('parseAmountInput', () => {
 });
 
 describe('MoneyInput', () => {
+  it('keeps every prefix of a Russian BTC fraction valid while typing', async () => {
+    const w = mount(MoneyInput, {
+      props: { modelValue: '', currency: 'BTC', scale: 8, locale: 'ru' },
+    });
+    const input = w.get('input');
+    for (const prefix of ['1', '1,', '1,2', '1,23', '1,234', '1,2345']) {
+      await input.setValue(prefix);
+      expect(input.attributes('aria-invalid')).toBeUndefined();
+    }
+    expect(w.emitted('invalid-change')).toEqual([[false]]);
+    expect(w.emitted('update:modelValue')?.slice(-2)).toEqual([['1.234'], ['1.2345']]);
+  });
+  it('can paste its own unambiguous English integer back at high precision', async () => {
+    const w = mount(MoneyInput, {
+      props: { modelValue: '1234', currency: 'BTC', scale: 8, locale: 'en' },
+    });
+    const input = w.get('input');
+    const shown = input.element.value;
+    await input.setValue('');
+    await input.setValue(shown);
+    expect(input.attributes('aria-invalid')).toBeUndefined();
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['1234']);
+  });
   it('emits the normalised decimal string and keeps invalid input unemitted', async () => {
     const w = mount(MoneyInput, { props: { modelValue: '', scale: 2, locale: 'ru' } });
     const input = w.get('input');

@@ -29,31 +29,35 @@ const emit = defineEmits<{
 // separator and may contain harmless padding beyond the currency scale.
 const draft = ref<string | null>(null);
 const draftLocale = ref(props.locale);
-const text = computed(() => draft.value ?? formatAmountInput(props.modelValue, props.locale));
+const text = computed(
+  () => draft.value ?? formatAmountInput(props.modelValue, props.locale, props.scale),
+);
 const parsed = computed(() =>
   draft.value === null
     ? props.modelValue
     : parseAmountInput(draft.value, props.scale, props.allowNegative, draftLocale.value),
 );
-const edit = ref<'none' | 'currency' | 'amount'>('none');
+const storedCurrency = ref(props.currency);
+const amountEdited = ref(false);
 const invalid = computed(() => {
   if (draft.value !== null) return parsed.value === null;
-  if (edit.value === 'none') return false;
+  if (!amountEdited.value && storedCurrency.value === props.currency) return false;
   const fraction = props.modelValue.split('.')[1] ?? '';
   const excess = fraction.slice(props.scale);
-  return edit.value === 'amount' ? excess.length > 0 : /[1-9]/.test(excess);
+  return amountEdited.value ? excess.length > 0 : /[1-9]/.test(excess);
 });
 watch(invalid, (value) => emit('invalid-change', value), { immediate: true });
 
 // Loading a record may replace the default currency and amount together.
 // A later catalogue response changes the scale without changing the currency.
-watch([() => props.modelValue, () => props.currency], ([value, code], [previous, oldCode]) => {
+watch([() => props.modelValue, () => props.currency], ([value, code], [previous]) => {
   if (value !== previous) {
     if (draft.value !== null && parsed.value === value) return;
     draft.value = null;
-    edit.value = 'none';
-  } else if (edit.value === 'none' && oldCode && code && code !== oldCode) {
-    edit.value = 'currency';
+    amountEdited.value = false;
+    storedCurrency.value = code;
+  } else if (!storedCurrency.value) {
+    storedCurrency.value = code;
   }
 });
 watch(
@@ -65,7 +69,7 @@ watch(
 );
 
 function onInput(e: Event) {
-  edit.value = 'amount';
+  amountEdited.value = true;
   draftLocale.value = props.locale;
   draft.value = (e.target as HTMLInputElement).value;
   if (parsed.value !== null) emit('update:modelValue', parsed.value);

@@ -88,6 +88,26 @@ describe.each([
     },
   );
 
+  it('allows a rename after returning an untouched legacy amount to its saved currency', async () => {
+    const { fetch, writes } = recording('12.3456', 'EUR');
+    const { wrapper } = await mountAt(component, `/${kind}s/${id}/edit`, fetch);
+    await flushPromises();
+    const picker = wrapper.get(`[data-testid="${kind}-currency"]`).element;
+    const input = wrapper.get(`[data-testid="${field}"]`);
+    await pickCurrency(picker, 'USD');
+    expect(input.attributes('aria-invalid')).toBe('true');
+    await pickCurrency(picker, 'EUR');
+    expect(input.attributes('aria-invalid')).not.toBe('true');
+    await wrapper.get(`[data-testid="${kind}-name"]`).setValue('Renamed');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(writes).toEqual([
+      { method: 'PATCH', body: expect.objectContaining({ name: 'Renamed', currency: 'EUR' }) },
+    ]);
+    expect(writes[0]?.body).not.toHaveProperty(key);
+    wrapper.unmount();
+  });
+
   it('checks a legacy amount even when switching between currencies of the same scale', async () => {
     const { fetch, writes } = recording('12.3456', 'EUR');
     const { wrapper } = await mountAt(component, `/${kind}s/${id}/edit`, fetch);
