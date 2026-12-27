@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** One account: what it is on the left, what it holds on the right, in its own currency first. */
 import { useI18n } from 'vue-i18n';
+import AmountText from '@/shared/money/AmountText.vue';
 import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
 import type { Account } from '@magermoney/domain';
 import { CurrencyIcon } from '@magermoney/ui';
@@ -34,9 +35,11 @@ const { current } = useDisplayCurrency();
       </span>
     </span>
     <span class="text-right">
-      <span class="block font-mono text-[15px] tabular-nums">{{
-        formatOwnMoney(account.balance, locale as MoneyLocale)
-      }}</span>
+      <AmountText
+        class="block font-mono text-[15px] tabular-nums"
+        :text="formatOwnMoney(account.balance, locale as MoneyLocale)"
+        :code="account.balance.currency.code"
+      />
       <MoneyText
         v-if="account.balance.currency.code !== current"
         class="text-xs text-muted-foreground"

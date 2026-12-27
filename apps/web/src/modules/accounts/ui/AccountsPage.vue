@@ -30,6 +30,7 @@ import {
   PullToRefresh,
   RouteError,
   Skeleton,
+  amountsHidden,
   useToast,
   type AccountCardItem,
   type AmountLocale,
@@ -68,10 +69,18 @@ const filter = ref<AccountFilter>(EMPTY_FILTER);
 const filterOpen = ref(false);
 /* Where focus goes back to when the sheet closes, whichever way it was closed. */
 const filterButton = useTemplateRef<{ $el: HTMLElement }>('filterButton');
-const filterCount = computed(() => activeFilterCount(filter.value));
+/*
+ * Which cards a bound leaves on the screen says which side of it they are on.
+ * While amounts are hidden the bounds are out of force and out of sight, and
+ * are back with the amounts.
+ */
+const inForce = computed<AccountFilter>(() =>
+  amountsHidden() ? { ...filter.value, min: '', max: '' } : filter.value,
+);
+const filterCount = computed(() => activeFilterCount(inForce.value));
 
 const active = computed(() => (summary.value?.groups ?? []).flatMap((g) => g.accounts));
-const { shown, choices, total, unconvertible } = useFilteredAccounts(summary, filter);
+const { shown, choices, total, unconvertible } = useFilteredAccounts(summary, inForce);
 const currencies = useCurrencies();
 const displayScale = computed(
   () => currencies.value.find((c) => c.code === baseCode.value)?.scale ?? 2,
@@ -100,7 +109,7 @@ const cards = computed<AccountCardItem[]>(() =>
  * wallets, nothing else.
  */
 const chips = computed<FilterChipItem[]>(() => {
-  const f = filter.value;
+  const f = inForce.value;
   const money = (amount: string) =>
     formatMoney(amount, baseCode.value, amountLocale.value, { scale: displayScale.value });
   const labelled = [

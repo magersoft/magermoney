@@ -4,6 +4,7 @@ import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
+import { said } from './fixtures/toasts.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -181,7 +182,7 @@ describe('InflowSheet', () => {
     expect(calls.some(([p, i]) => p === `/inflows/${inflowDto.id}` && i?.method === 'PATCH')).toBe(
       true,
     );
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining('самое свежее'));
+    expect(said(toast).join()).toContain('самое свежее');
     expect(wrapper.emitted('update:open')).toBeUndefined();
     wrapper.unmount();
   });

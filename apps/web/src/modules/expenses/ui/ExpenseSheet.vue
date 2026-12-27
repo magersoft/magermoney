@@ -216,7 +216,7 @@ async function submit() {
     emit('done');
   } catch (e) {
     /* The sheet stays open: a failed save must leave what was typed where it is. */
-    toast(t(errorKeyFor(e, 'expenses.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed')));
   }
 }
 async function endToday() {
@@ -225,7 +225,7 @@ async function endToday() {
     await update(props.expenseId, { activeTo: todayIso() });
     emit('done');
   } catch (e) {
-    toast(t(errorKeyFor(e, 'expenses.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed')));
   }
 }
 async function del() {
@@ -234,7 +234,7 @@ async function del() {
     await remove(props.expenseId);
     emit('done');
   } catch (e) {
-    toast(t(errorKeyFor(e, 'expenses.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed')));
   }
 }
 </script>
