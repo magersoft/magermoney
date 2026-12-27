@@ -397,7 +397,9 @@ describe('a write A left waiting on the device', () => {
 
     await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Карта Бориса · 100'));
     await flushPromises();
-    expect(requests.filter((r) => r.method === 'POST')).toEqual([]);
+    // Whether B is new here is asked for B; it is not a write of anybody's.
+    const writes = requests.filter((r) => r.method === 'POST' && r.path !== '/me/onboarding');
+    expect(writes).toEqual([]);
     expect(qc.getMutationCache().getAll()).toEqual([]);
     expect(unsavedWrites(qc)).toEqual([]);
     expect(document.body.textContent).toContain(

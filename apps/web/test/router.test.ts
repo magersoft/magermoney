@@ -61,7 +61,10 @@ describe('routes', () => {
   });
   /* `routeForm`: a form kept between two addresses holds what was typed at the first of them. */
   it('opens every form anew at its address', async () => {
-    const forms = routes.filter((r) => /\/(new|edit)$/.test(r.path));
+    // The first run holds the same forms inside its own screen (`first-run-forms.test.ts`).
+    const forms = routes.filter(
+      (r) => /\/(new|edit)$/.test(r.path) && !r.path.startsWith('/start/'),
+    );
     expect(forms).toHaveLength(12);
     for (const { path, component } of forms) {
       const screen = (await (component as () => Promise<{ name?: string }>)()) as { name?: string };

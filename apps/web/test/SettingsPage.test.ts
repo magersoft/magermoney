@@ -97,7 +97,7 @@ describe('SettingsPage', () => {
     applyTheme('system');
   });
 
-  it('is where the rates screen is reached from', async () => {
+  it('is where the rates screen and the first steps are reached from', async () => {
     const w = mount(SettingsPage, {
       global: {
         plugins: [
@@ -122,6 +122,9 @@ describe('SettingsPage', () => {
       .findAllComponents(RouterLinkStub)
       .find((l) => l.props('to') === '/settings/rates');
     expect(link?.text()).toContain('Exchange rates');
+    // The address that starts them over, not the one of a step (`provideFirstRun`).
+    const again = w.findAllComponents(RouterLinkStub).find((l) => l.props('to') === '/start');
+    expect(again?.text()).toContain('First steps');
   });
 
   describe('the screen lock', () => {
