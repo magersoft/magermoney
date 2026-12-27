@@ -313,3 +313,15 @@ it('batches first answers promptly and still throttles refreshes', async () => {
   await vi.advanceTimersByTimeAsync(SECOND);
   expect(storedQuery(['screen', 14])).toEqual(['second']);
 });
+
+it('a full navigation after a write cannot restore the old list as fresh', async () => {
+  const qc = await persistedClient();
+  const key = ['snapshots'];
+  await savedJustNow(qc, key, ['old']);
+  qc.setQueryData(key, ['old', 'closed']);
+  await qc.invalidateQueries({ queryKey: key });
+  await settle();
+  const reopened = await persistedClient();
+  expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
+  expect(reopened.getQueryData(key)).toEqual(['old', 'closed']);
+});

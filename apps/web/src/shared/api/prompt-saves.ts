@@ -1,4 +1,5 @@
 import type { PersistedClient, Persister, Promisable } from '@tanstack/query-persist-client-core';
+import { answerVersions } from './answer-cache';
 import { OFFLINE_KEY } from './pending-ids';
 
 /** A save that fails is the wrapped persister's to report; the one after it still goes. */
@@ -39,7 +40,7 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
   /** What the newest save held that cannot be fetched again. */
   let held = '';
   let lastWrite = Number.NEGATIVE_INFINITY;
-  let keys = new Set<string>();
+  let answers: ReturnType<typeof answerVersions> = new Map();
   let due = Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writing: Promise<void> = Promise.resolve();
@@ -58,7 +59,7 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
     cancel();
     if (waiting) {
       lastWrite = Date.now();
-      keys = new Set(waiting.clientState.queries.map((q) => q.queryHash));
+      answers = answerVersions(waiting);
     }
     return queue(() => {
       const client = waiting;
@@ -71,11 +72,20 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
     persistClient(client) {
       waiting = client;
       const now = irreplaceable(client);
-      if (now !== held || Date.now() - lastWrite >= interval) {
+      // A write can change the list just before a full navigation. If only
+      // the old fresh copy reaches the next page, it won't even refetch.
+      const invalidated = client.clientState.queries.some(({ queryHash, state }) => {
+        if (!state.isInvalidated) return false;
+        const previous = answers.get(queryHash);
+        return !previous?.isInvalidated || previous.dataUpdatedAt !== state.dataUpdatedAt;
+      });
+      if (invalidated || now !== held || Date.now() - lastWrite >= interval) {
         held = now;
         return flush();
       }
-      const first = client.clientState.queries.some((q) => !keys.has(q.queryHash));
+      const first = client.clientState.queries.some(
+        (q) => q.queryKey[0] !== OFFLINE_KEY[0] && !answers.has(q.queryHash),
+      );
       const deadline = Math.min(
         lastWrite + interval,
         first ? Date.now() + FIRST_BATCH_MS : Infinity,
@@ -89,7 +99,7 @@ export function savePromptly(persister: Persister, interval: number): PromptPers
     removeClient() {
       cancel();
       waiting = undefined;
-      keys.clear();
+      answers.clear();
       return queue(() => persister.removeClient());
     },
     flush,
