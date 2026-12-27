@@ -137,3 +137,121 @@ test('hiding in one window hides the other, whose reveal and draft are its own',
   await reveal.click();
   await expect(amount).toHaveValue('55');
 });
+
+/** Leaves the tab and comes back to it, the way switching to another app does. */
+const awayAndBack = (page: Page) =>
+  page.evaluate(async () => {
+    const turn = (state: string) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    turn('hidden');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    turn('visible');
+    window.dispatchEvent(new Event('focus'));
+  });
+
+test('with a lapsed token and no network, a person who hid nothing keeps the amounts and records a balance', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  const account = await person.createAccount('Offline account');
+  const balances = `/accounts/${account.id}/balances`;
+  const rows = async () => (await (await person.api('GET', balances)).json()).length;
+  const before = await rows();
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/accounts/${account.id}`);
+  const card = page.getByTestId('account-card');
+  await expect(card).toContainText(AMOUNT);
+  await page.evaluate(() => {
+    const seen = window as unknown as { maskSeen: boolean };
+    seen.maskSeen = false;
+    new MutationObserver(() => {
+      seen.maskSeen ||= document.body.textContent!.includes('••••');
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+
+  await whileOffline(async () => {
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((name) => /^sb-.*-auth-token$/.test(name))!;
+      const session = JSON.parse(localStorage.getItem(key)!);
+      const [head, body, signature] = session.access_token.split('.');
+      const claims = JSON.parse(atob(body.replace(/-/g, '+').replace(/_/g, '/')));
+      const exp = Math.floor(Date.now() / 1000) - 60;
+      const lapsed = btoa(JSON.stringify({ ...claims, exp }))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+      session.access_token = [head, lapsed, signature].join('.');
+      session.expires_at = exp;
+      localStorage.setItem(key, JSON.stringify(session));
+    });
+    await awayAndBack(page);
+    // Longer than any read of the session or the setting may take.
+    await page.waitForTimeout(4500);
+    await expect(card).toContainText(AMOUNT);
+
+    await page.getByTestId('account-record').click();
+    const amount = page.locator('[data-slot="quick-action-amount"] input');
+    const note = page.getByTestId('balance-note').locator('input');
+    await amount.fill('17');
+    await note.fill('в дороге');
+    for (const input of [amount, note]) {
+      await input.focus();
+      await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 1));
+      await awayAndBack(page);
+      await page.waitForTimeout(300);
+      await expect(input).toBeFocused();
+      expect(await input.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(1);
+    }
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.getByTestId('balance-form')).toBeHidden();
+    await expect(card).toContainText('17');
+    expect(await page.evaluate(() => (window as unknown as { maskSeen: boolean }).maskSeen)).toBe(
+      false,
+    );
+    expect(await rows()).toBe(before);
+  });
+  await expect.poll(rows, { timeout: 15_000 }).toBe(before + 1);
+});
+
+test('the question to show amounts fits a small phone with text twice as large', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Large text account');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  await page.getByTestId('home-hide-amounts').click();
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  await page.goto(`/accounts/${account.id}`);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await page.getByTestId('account-record').click();
+  await page.locator('[data-slot="quick-action-amount"] [data-slot="hidden-field"]').click();
+  const dialog = page.getByTestId('reveal-amounts');
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = (await dialog.boundingBox())!;
+      return [box.x, box.y, 320 - box.x - box.width, 568 - box.y - box.height].every((g) => g >= 8);
+    })
+    .toBe(true);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Each part can be scrolled to in full, and nothing in it is cut off at the side.
+  const parts = [
+    dialog.getByRole('heading'),
+    dialog.getByRole('button', { name: 'Оставить скрытыми' }),
+    dialog.getByRole('button', { name: 'Показать' }),
+  ];
+  for (const part of parts) {
+    await part.scrollIntoViewIfNeeded();
+    await expect(part).toBeInViewport({ ratio: 1 });
+    expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await parts[2]!.click();
+  await expect(page.locator('[data-slot="quick-action-amount"] input')).toBeFocused();
+});
