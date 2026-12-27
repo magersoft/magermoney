@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
 import AppShell from '@/shared/layout/AppShell.vue';
 import { useDisplayCurrency } from '@/modules/rates';
@@ -78,6 +79,7 @@ const quickOpen = ref(false);
       because the sheet that made them closed long ago.
     -->
     <template #notice>
+      <UpdateNotice />
       <UnsavedNotice />
     </template>
     <RouterView />

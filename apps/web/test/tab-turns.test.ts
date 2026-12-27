@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-query';
+import {
+  dismissUnsaved,
+  retryUnsaved,
+  unsavedWrites,
+  type UnsavedWrite,
+} from '../src/shared/api/unsaved-writes.js';
+import { QueryClient, QueryObserver, onlineManager, type MutationKey } from '@tanstack/vue-query';
 import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
+import { describeUnsaved } from '../src/modules/unsaved/application/describe-unsaved.js';
 import {
+  ACCOUNTS_KEY,
   DELETE_BALANCE_KEY,
   EDIT_BALANCE_KEY,
   RECORD_BALANCE_KEY,
@@ -258,7 +266,12 @@ const open: Tab[] = [];
  * over the one IndexedDB, its place among the tabs (Web Locks), restored,
  * claimed and replayed for whoever it follows.
  */
-async function openTab(name: string, owner: string | null = OWNER): Promise<Tab> {
+async function openTab(
+  name: string,
+  owner: string | null = OWNER,
+  release = __APP_VERSION__,
+  api = apiFor(name),
+): Promise<Tab> {
   let shown = true;
   const watchers = new Set<() => void>();
   const tab = new ThisTab(
@@ -280,10 +293,13 @@ async function openTab(name: string, owner: string | null = OWNER): Promise<Tab>
     mutationCache: new SessionMutationCache().holdWhileSignedOut(() => owner !== null),
   });
   qc.mount();
-  registerOfflineWrites(qc, apiFor(name), () => owner);
+  registerOfflineWrites(qc, api, () => owner);
   const persister = createPersister(tab);
   const stopTurns = sendInTurns(qc, persister, tab, () => owner);
-  const [stop, restoring] = persistQueryClient(persistOptions(qc, persister));
+  const [stop, restoring] = persistQueryClient({
+    ...persistOptions(qc, persister),
+    buster: release,
+  });
   await restoring;
   const restored = qc.getMutationCache().getAll().length;
   if (owner !== null) {
@@ -371,6 +387,69 @@ afterEach(async () => {
 });
 
 describe('tabs open on one device send each parked write once, in the order it was made', () => {
+  it('recovers a parked write when an update reloads the tab during transmission', async () => {
+    const key = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
+    // The browser starts the request, but the reload cuts it off before the API receives it.
+    const attempts: (string | null)[] = [];
+    const old = await openTab('old', OWNER, 'previous', {
+      fetch: async (path, init) => {
+        if (!network.online) return apiFor('old').fetch(path, init);
+        attempts.push(new Headers(init?.headers).get('Idempotency-Key'));
+        return new Promise<Response>(() => {});
+      },
+    });
+    void write(old.qc, RECORD_BALANCE_KEY, balance('120', key));
+    await settle();
+    expect(storedWrites()).toHaveLength(1);
+    await goOnline();
+    expect(attempts).toEqual([key]);
+    expect(old.qc.getMutationCache().getAll()[0]?.state.isPaused).toBe(false);
+    old.hide();
+    await settle();
+    old.close();
+
+    const received: (string | null)[] = [];
+    const next = await openTab('next', OWNER, __APP_VERSION__, {
+      fetch: (path, init) => {
+        received.push(new Headers(init?.headers).get('Idempotency-Key'));
+        return apiFor('next').fetch(path, init);
+      },
+    });
+    expect(next.restored).toBe(1);
+    expect(received).toEqual([key]);
+    expect(storedWrites()).toHaveLength(0);
+    next.close();
+    await openTab('again');
+    expect(sent.map((request) => request.tab)).toEqual(['next']);
+  });
+
+  it('drops the old snapshot even when another tab saved under this release before restore', async () => {
+    const a = await openTab('a', OWNER, 'previous');
+    const accounts = [{ id: ACCOUNT_ID, name: 'Previous' }];
+    a.qc.setQueryData(ACCOUNTS_KEY, accounts);
+    void write(a.qc, EDIT_BALANCE_KEY, correction('150'));
+    await settle();
+    expect(stored()?.clientState.mutations[0]?.state.context).toEqual({ accounts });
+    const b = await openTab('b');
+    expect(b.restored).toBe(0);
+    b.qc.setQueryData(ACCOUNTS_KEY, []);
+    await vi.advanceTimersByTimeAsync(1000);
+    const merged = stored()!;
+    expect(merged.buster).toBe(__APP_VERSION__);
+    expect(merged.clientState.mutations).toHaveLength(1);
+    expect(merged.clientState.mutations[0]!.state.context).toBeUndefined();
+    a.close();
+
+    // Older clients could already have stamped a stale snapshot with the new
+    // buster. A closed tab's write must lose it at takeover as well.
+    merged.clientState.mutations[0]!.state.context = { accounts };
+    idb.data.set(STORAGE_KEY, JSON.stringify(merged));
+    const next = await openTab('next');
+    expect(next.restored).toBe(1);
+    expect(next.qc.getMutationCache().getAll()[0]?.state.context).toBeUndefined();
+    expect(stored()?.clientState.mutations[0]?.state.context).toBeUndefined();
+  });
+
   it('leaves the writes of a tab that is still open to it, and sends each once', async () => {
     const a = await openTab('a');
     void write(a.qc, RECORD_BALANCE_KEY, balance('120', '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f'));
@@ -602,5 +681,580 @@ describe('tabs open on one device send each parked write once, in the order it w
       ['a', { amount: '155' }],
       ['b', { amount: '160' }],
     ]);
+  });
+});
+
+const journalWrites = [
+  ['POST', RECORD_BALANCE_KEY, balance('120', RECEIPT_KEY)],
+  ['PATCH', EDIT_BALANCE_KEY, correction('150')],
+  ['DELETE', DELETE_BALANCE_KEY, { ownerId: OWNER, accountId: ACCOUNT_ID, entryId: ENTRY_ID }],
+] as const;
+const refusal = () => json({ code: 'not_newest', message: 'A newer entry exists' }, 409);
+
+it('restores and retries a refused note-only PATCH without inventing an amount', async () => {
+  const input = { note: 'Updated note' };
+  const a = await openTab('a', OWNER, 'previous', {
+    fetch: async (path, init) => {
+      await apiFor('a').fetch(path, init);
+      return refusal();
+    },
+  });
+  void write(a.qc, EDIT_BALANCE_KEY, {
+    ownerId: OWNER,
+    accountId: ACCOUNT_ID,
+    entryId: ENTRY_ID,
+    input,
+  } satisfies EditBalanceVars);
+  await settle();
+  await goOnline();
+  expect(unsavedWrites(a.qc)).toHaveLength(1);
+  a.close();
+
+  const b = await openTab('b');
+  const [card] = unsavedWrites(b.qc);
+  expect(
+    describeUnsaved(card!, {
+      accounts: [{ id: ACCOUNT_ID, name: 'Test', currency: 'EUR' }],
+      sources: [],
+    }),
+  ).toMatchObject({ kind: 'balance-edit', subject: 'Test', amount: null, canRetry: true });
+  const retry = retryUnsaved(b.qc, card!.id);
+  await settle();
+  expect(await retry).toBe('sent');
+  expect(unsavedWrites(b.qc)).toHaveLength(0);
+  b.close();
+
+  const c = await openTab('c');
+  expect(unsavedWrites(c.qc)).toHaveLength(0);
+  expect(c.restored).toBe(0);
+  expect(sent.map(({ tab, method, body }) => [tab, method, body])).toEqual([
+    ['a', 'PATCH', input],
+    ['b', 'PATCH', input],
+  ]);
+});
+
+for (const [method, key, variables] of journalWrites) {
+  describe(`a parked ${method} across releases`, () => {
+    it.each([false, true])(
+      'commits the answer before the screen refetches (refused: %s)',
+      async (refused) => {
+        let answered = false;
+        const a = await openTab('a', OWNER, 'previous', {
+          fetch: async (path, init) => {
+            const result = refused ? refusal() : await apiFor('a').fetch(path, init);
+            answered = true;
+            return result;
+          },
+        });
+        void write(a.qc, key, variables);
+        await settle();
+        expect(storedWrites()).toHaveLength(1);
+        let beforeRead: { queued: number; unsaved: number } | undefined;
+        const observer = new QueryObserver(a.qc, {
+          queryKey: ACCOUNTS_KEY,
+          queryFn: async () => {
+            if (!answered) return [];
+            const snapshot = stored()!.clientState;
+            const list = snapshot.queries.find((q) => q.queryKey[1] === 'unsaved')?.state.data;
+            beforeRead = {
+              queued: snapshot.mutations.length,
+              unsaved: Array.isArray(list) ? list.length : 0,
+            };
+            return new Promise<never>(() => {});
+          },
+        });
+        const stop = observer.subscribe(() => {});
+        await settle();
+        await goOnline();
+        expect(beforeRead).toEqual({ queued: 0, unsaved: refused ? 1 : 0 });
+        stop();
+        a.close();
+        const b = await openTab('b');
+        expect(b.restored).toBe(0);
+        expect(sent.filter((request) => request.tab === 'b')).toHaveLength(0);
+        expect(unsavedWrites(b.qc)).toHaveLength(refused ? 1 : 0);
+      },
+    );
+
+    it.each([false, true])(
+      'remembers the original refusal through an interrupted retry (refused again: %s)',
+      async (refused) => {
+        let attempts = 0;
+        const a = await openTab('a', OWNER, 'previous', {
+          fetch: async () => (++attempts === 1 ? refusal() : new Promise<Response>(() => {})),
+        });
+        void write(a.qc, key, variables);
+        await settle();
+        await goOnline();
+        const [original] = unsavedWrites(a.qc);
+        expect(original).toBeDefined();
+        await vi.advanceTimersByTimeAsync(10);
+        void retryUnsaved(a.qc, original!.id);
+        await settle();
+        expect(attempts).toBe(2);
+        expect(storedWrites()).toHaveLength(1);
+        a.close();
+
+        const b = await openTab(
+          'b',
+          OWNER,
+          __APP_VERSION__,
+          refused ? { fetch: async () => refusal() } : apiFor('b'),
+        );
+        expect(b.restored).toBe(1);
+        expect(storedWrites()).toHaveLength(0);
+        expect(unsavedWrites(b.qc).map((w) => w.id)).toEqual(refused ? [original!.id] : []);
+        b.close();
+        const c = await openTab('c');
+        expect(c.restored).toBe(0);
+        expect(unsavedWrites(c.qc).map((w) => w.id)).toEqual(refused ? [original!.id] : []);
+      },
+    );
+  });
+}
+
+// Enumerate the legal orders around one retry. B can have missed the first
+// refusal or restored it. Either A sends or B takes over. The other window
+// saves its stale view before the reply, after it, or after the sender closes.
+const orders = [false, true].flatMap((restored) =>
+  [false, true].flatMap((takeover) =>
+    [false, true].flatMap((refused) =>
+      ['during', 'after', 'after close'].map((hide) => ({ restored, takeover, refused, hide })),
+    ),
+  ),
+);
+
+for (const [method, key, variables] of journalWrites) {
+  describe(`${method} retry across two windows`, () => {
+    const refuseOnce = async () => {
+      const a = await openTab('a', OWNER, 'previous', { fetch: async () => refusal() });
+      void write(a.qc, key, variables);
+      await settle();
+      await goOnline();
+      const [card] = unsavedWrites(a.qc);
+      expect(card).toBeDefined();
+      return { a, card: card! };
+    };
+
+    const diskCards = () =>
+      (stored()?.clientState.queries.find((q) => q.queryKey[1] === 'unsaved')?.state.data ??
+        []) as UnsavedWrite[];
+
+    it.each([false, true])(
+      'saves a stale list before hearing about a retry (refused twice: %s)',
+      async (refused) => {
+        const { a, card } = await refuseOnce();
+        const b = await openTab(
+          'b',
+          OWNER,
+          __APP_VERSION__,
+          refused ? { fetch: async () => refusal() } : apiFor('b'),
+        );
+        channel.missesWord('a');
+        let previous: string | undefined;
+        for (let attempt = 0; attempt < (refused ? 2 : 1); attempt++) {
+          const result = retryUnsaved(b.qc, card.id).catch(() => 'refused');
+          await settle();
+          expect(await result).toBe(refused ? 'refused' : 'sent');
+          if (refused) {
+            expect(diskCards()[0]?.refusedAt).toBe(card.refusedAt);
+            expect(diskCards()[0]?.revision).not.toBe(previous);
+            previous = diskCards()[0]?.revision;
+          }
+          expect(storedWrites()).toHaveLength(0);
+          expect(diskCards()).toHaveLength(refused ? 1 : 0);
+        }
+        const revision = diskCards()[0]?.revision;
+        expect(unsavedWrites(a.qc)[0]).toEqual(card);
+        // No visibility change: the write must be safe before any sync.
+        a.qc.setQueryData(['probe'], true);
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(stored()?.clientState.queries.some((q) => q.queryKey[0] === 'probe')).toBe(true);
+        expect(diskCards()).toHaveLength(refused ? 1 : 0);
+        if (refused) {
+          expect(diskCards()[0]?.revision).toBe(revision);
+          dismissUnsaved(a.qc, card.id);
+          await settle();
+          expect(diskCards()[0]?.revision).toBe(revision);
+        }
+        a.close();
+        b.close();
+        const next = await openTab('fresh');
+        expect(unsavedWrites(next.qc)).toHaveLength(refused ? 1 : 0);
+        expect(unsavedWrites(next.qc)[0]?.revision).toBe(revision);
+      },
+    );
+
+    // First count all writes on a normal run. Repeat with a single abort at
+    // each commit boundary, including the takeover on an offline cold start.
+    it.each([
+      { offline: false, refused: false },
+      { offline: false, refused: true },
+      { offline: true, refused: false },
+      { offline: true, refused: true },
+    ])(
+      'survives one aborted transaction at each step (offline=$offline refused=$refused)',
+      async ({ offline, refused }) => {
+        const { a, card } = await refuseOnce();
+        a.close();
+        const original = idb.data.get(STORAGE_KEY)!;
+        const run = async (abortAt: number) => {
+          idb.data.set(STORAGE_KEY, original);
+          sent = [];
+          let refusals = 0;
+          const start = (name: string) =>
+            openTab(
+              name + abortAt,
+              OWNER,
+              __APP_VERSION__,
+              refused
+                ? {
+                    fetch: async () => {
+                      refusals++;
+                      return refusal();
+                    },
+                  }
+                : apiFor(name),
+            );
+          const b = await start('b');
+          if (offline) {
+            network.online = false;
+            onlineManager.setOnline(false);
+            await settle();
+          }
+          const set = idb.data.set.bind(idb.data);
+          let index = 0;
+          let aborted = false;
+          const spy = vi.spyOn(idb.data, 'set').mockImplementation((k, v) => {
+            if (++index === abortAt) {
+              aborted = true;
+              throw new DOMException('Aborted', 'AbortError');
+            }
+            return set(k, v);
+          });
+          try {
+            let outcome: string | undefined;
+            void retryUnsaved(b.qc, card.id).then(
+              (value) => {
+                outcome = value;
+              },
+              () => {
+                outcome = 'refused';
+              },
+            );
+            await settle();
+            await vi.advanceTimersByTimeAsync(1200);
+            b.hide();
+            await settle();
+            b.show();
+            await settle();
+            if (outcome === 'sent') expect(sent).toHaveLength(1);
+            expect(diskCards().length + storedWrites().length + sent.length).toBe(1);
+            b.close();
+            const c = await start('c');
+            await goOnline();
+            await settle();
+            expect(unsavedWrites(c.qc).length + parkedIn(c.qc).length + sent.length).toBe(1);
+            expect(diskCards().length + storedWrites().length + sent.length).toBe(1);
+            expect(refusals + sent.length).toBe(1);
+            if (refused) expect(unsavedWrites(c.qc)[0]?.revision).toBeDefined();
+            c.close();
+            expect(aborted).toBe(abortAt > 0);
+            return index;
+          } finally {
+            spy.mockRestore();
+          }
+        };
+        const steps = await run(0);
+        expect(steps).toBeGreaterThan(1);
+        for (let step = 1; step <= steps; step++) {
+          await run(step);
+        }
+      },
+    );
+
+    it.each(orders)(
+      'restored=$restored takeover=$takeover refused=$refused hide=$hide',
+      async ({ restored, takeover, refused, hide }) => {
+        const attempts: string[] = [];
+        const release = holdAnswers();
+        const api = (name: string): ApiClient => ({
+          fetch: async (path, init) => {
+            attempts.push(name);
+            if (attempts.length === 1) return refusal();
+            await answering;
+            return refused ? refusal() : apiFor(name).fetch(path, init);
+          },
+        });
+        const startB = () => openTab('b', OWNER, __APP_VERSION__, api('b'));
+        const early = restored ? undefined : await startB();
+        const a = await openTab('a', OWNER, 'previous', api('a'));
+        void write(a.qc, key, variables);
+        await settle();
+        await goOnline();
+        const [original] = unsavedWrites(a.qc);
+        expect(original).toBeDefined();
+        const b = early ?? (await startB());
+        expect(unsavedWrites(b.qc)).toHaveLength(restored ? 1 : 0);
+
+        const state = (): [number, number] => {
+          const snapshot = stored()!.clientState;
+          const cards = snapshot.queries.find((q) => q.queryKey[1] === 'unsaved')?.state.data;
+          return [snapshot.mutations.length, Array.isArray(cards) ? cards.length : 0];
+        };
+        expect(state()).toEqual([0, 1]);
+        const histories: [number, number][] = [];
+        const set = idb.data.set.bind(idb.data);
+        const spy = vi.spyOn(idb.data, 'set').mockImplementation((k, v) => {
+          set(k, v);
+          histories.push(state());
+          return idb.data;
+        });
+        try {
+          network.online = false;
+          onlineManager.setOnline(false);
+          await vi.advanceTimersByTimeAsync(10);
+          const retry = retryUnsaved(a.qc, original!.id);
+          await settle();
+          expect(await retry).toBe('parked');
+          expect(state()).toEqual([1, 0]);
+          const [sender, stale] = takeover ? [b, a] : [a, b];
+          stale.hide();
+          await settle();
+          await goOnline();
+          expect(attempts).toEqual(['a', sender.name]);
+          expect(state()).toEqual([1, 0]);
+          const saveStale = async () => {
+            stale.show();
+            await settle();
+            stale.hide();
+            await settle();
+          };
+          if (hide === 'during') await saveStale();
+          expect(histories.every(([q, n]) => q + n === 1)).toBe(true);
+          release();
+          await settle();
+          const final = [0, refused ? 1 : 0];
+          expect(state()).toEqual(final);
+          if (hide === 'after') await saveStale();
+          sender.close();
+          if (hide === 'after close') await saveStale();
+          stale.close();
+          expect(state()).toEqual(final);
+          const next = await openTab('next');
+          expect(next.restored).toBe(0);
+          expect(unsavedWrites(next.qc).map((w) => w.id)).toEqual(refused ? [original!.id] : []);
+          if (refused)
+            expect(unsavedWrites(next.qc)[0]?.refusedAt).toBeGreaterThan(original!.refusedAt);
+          expect(attempts).toHaveLength(2);
+          // No transaction duplicates a copy or drops it before the final
+          // accepted state. No later transaction can undo acceptance.
+          let accepted = false;
+          for (const [queued, cards] of histories) {
+            const count = queued + cards;
+            if (!refused && count === 0) accepted = true;
+            expect(count).toBe(accepted ? 0 : 1);
+          }
+        } finally {
+          release();
+          spy.mockRestore();
+        }
+      },
+    );
+  });
+}
+
+it('retires a restored card on return after missing word of a successful retry', async () => {
+  let first = true;
+  const a = await openTab('a', OWNER, __APP_VERSION__, {
+    fetch: async (path, init) => {
+      if (!first) return apiFor('a').fetch(path, init);
+      first = false;
+      return refusal();
+    },
+  });
+  void write(a.qc, EDIT_BALANCE_KEY, correction('1'));
+  await settle();
+  await goOnline();
+  const b = await openTab('b');
+  const [card] = unsavedWrites(b.qc);
+  expect(card).toBeDefined();
+  b.hide();
+  channel.missesWord('b');
+  await settle();
+  await vi.advanceTimersByTimeAsync(10);
+  const retry = retryUnsaved(a.qc, card!.id);
+  await settle();
+  expect(await retry).toBe('sent');
+  expect(unsavedWrites(b.qc)).toHaveLength(1);
+  a.close();
+  b.show();
+  await settle();
+  expect(unsavedWrites(b.qc)).toHaveLength(0);
+});
+
+it.each([false, true])(
+  'cannot retry an obsolete card even before hearing from the other tab (refused: %s)',
+  async (refused) => {
+    let attempts = 0;
+    const a = await openTab('a', OWNER, __APP_VERSION__, {
+      fetch: async (path, init) => {
+        if (++attempts === 1 || refused) return refusal();
+        return apiFor('a').fetch(path, init);
+      },
+    });
+    void write(a.qc, EDIT_BALANCE_KEY, correction('1'));
+    await settle();
+    await goOnline();
+    const b = await openTab('b');
+    const [card] = unsavedWrites(b.qc);
+    channel.missesWord('b');
+    await vi.advanceTimersByTimeAsync(10);
+    const retry = retryUnsaved(a.qc, card!.id).catch(() => 'refused');
+    await settle();
+    expect(await retry).toBe(refused ? 'refused' : 'sent');
+    expect(unsavedWrites(b.qc)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10);
+    let done = false;
+    void retryUnsaved(b.qc, card!.id).then(() => {
+      done = true;
+    });
+    await settle();
+    expect(sent.filter((request) => request.tab === 'b')).toHaveLength(0);
+    expect(done).toBe(true);
+    expect(storedWrites()).toHaveLength(0);
+    a.close();
+    b.close();
+    const c = await openTab('c');
+    expect(unsavedWrites(c.qc)).toHaveLength(refused ? 1 : 0);
+  },
+);
+
+it('keeps the same retry when the optimistic snapshot finishes on a later clock tick', async () => {
+  const a = await openTab('a', OWNER, __APP_VERSION__, { fetch: async () => refusal() });
+  void write(a.qc, EDIT_BALANCE_KEY, correction('1'));
+  await settle();
+  await goOnline();
+  const [card] = unsavedWrites(a.qc);
+  network.online = false;
+  onlineManager.setOnline(false);
+  await vi.advanceTimersByTimeAsync(10);
+  // TanStack dispatches pending twice when onMutate returns context. Real
+  // IndexedDB can commit the first snapshot before that second dispatch.
+  const defaults = a.qc.getMutationDefaults(EDIT_BALANCE_KEY);
+  a.qc.setMutationDefaults(EDIT_BALANCE_KEY, {
+    ...defaults,
+    onMutate: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return {};
+    },
+  });
+  const result = retryUnsaved(a.qc, card!.id);
+  await settle();
+  const first = stored()!.clientState.mutations[0]!.state.submittedAt;
+  await vi.advanceTimersByTimeAsync(10);
+  await settle();
+  expect(await result).toBe('parked');
+  expect(storedWrites()).toHaveLength(1);
+  expect(stored()!.clientState.mutations[0]!.state.submittedAt).toBeGreaterThan(first);
+  a.close();
+  const b = await openTab('b');
+  expect(b.restored).toBe(1);
+  await goOnline();
+  expect(sent).toHaveLength(1);
+});
+
+describe('TanStack restoration cannot erase the device queue', () => {
+  const fail = (): never => {
+    throw new DOMException('Aborted', 'AbortError');
+  };
+
+  async function leaveBoth() {
+    const source = await openTab('source', OWNER, 'previous', { fetch: async () => refusal() });
+    void write(source.qc, EDIT_BALANCE_KEY, correction('1'));
+    await settle();
+    await goOnline();
+    expect(unsavedWrites(source.qc)).toHaveLength(1);
+    network.online = false;
+    onlineManager.setOnline(false);
+    void write(source.qc, RECORD_BALANCE_KEY, balance('2', RECEIPT_KEY));
+    await settle();
+    expect(storedWrites()).toHaveLength(1);
+    source.close();
+  }
+
+  it.each([
+    'read without locks',
+    'lock list',
+    'read before claim',
+    'claim transaction',
+    'both reads',
+    'release conversion',
+    'hydration',
+  ])('survives failure during %s and a clean start sends once', async (step) => {
+    await leaveBoth();
+    const before = idb.data.get(STORAGE_KEY);
+    const tab = new ThisTab(
+      locks.forTab('broken'),
+      { isShown: () => true, subscribe: () => () => {} },
+      channel.forTab('broken'),
+    );
+    const client = new QueryClient();
+    const device = createPersister(step === 'read without locks' ? undefined : tab);
+    const options = persistOptions(client, device);
+    const deletion = vi.spyOn(idb.data, 'delete');
+    const read = vi.spyOn(idb.data, 'get');
+    const commit = vi.spyOn(idb.data, 'set');
+    if (step === 'read without locks' || step === 'read before claim')
+      read.mockImplementationOnce(fail);
+    if (step === 'lock list') vi.spyOn(tab, 'around').mockImplementationOnce(fail);
+    if (step === 'claim transaction') commit.mockImplementationOnce(fail);
+    if (step === 'both reads') read.mockImplementationOnce(fail).mockImplementationOnce(fail);
+    if (step === 'release conversion') {
+      vi.spyOn(device.shared.persister, 'restoreClient').mockResolvedValue({
+        timestamp: 1,
+        buster: 'previous',
+        get clientState(): PersistedClient['clientState'] {
+          return fail();
+        },
+      });
+    }
+    if (step === 'hydration')
+      vi.spyOn(client.getMutationCache(), 'build').mockImplementationOnce(fail);
+    const [stop, ready] = persistQueryClient(options);
+    try {
+      // Hydration runs inside TanStack, after restoreClient has returned.
+      if (step === 'hydration') await expect(ready).rejects.toThrow('Aborted');
+      else await expect(ready).resolves.toBeUndefined();
+      expect(deletion).not.toHaveBeenCalled();
+      if (step === 'both reads' || step === 'release conversion') {
+        if (step === 'both reads') expect(read.mock.calls.length).toBeGreaterThanOrEqual(2);
+        claimCache(client, OWNER);
+        await device.flush();
+        expect(commit).not.toHaveBeenCalled();
+        expect(device.shared.lastSaveSucceeded()).toBe(false);
+      } else if (step !== 'hydration') {
+        expect(unsavedWrites(client)).toHaveLength(1);
+        expect(parkedIn(client)).toHaveLength(step === 'read without locks' ? 1 : 0);
+      }
+    } finally {
+      stop();
+      tab.close();
+      locks.close('broken');
+      client.clear();
+      vi.restoreAllMocks();
+    }
+    if (step !== 'hydration') expect(idb.data.get(STORAGE_KEY) === before).toBe(true);
+    const fresh = await openTab('fresh');
+    expect(fresh.restored).toBe(1);
+    expect(unsavedWrites(fresh.qc)).toHaveLength(1);
+    await goOnline();
+    expect(sent.map((request) => request.method)).toEqual(['POST']);
+    expect(storedWrites()).toHaveLength(0);
+    fresh.close();
+    const again = await openTab('again');
+    expect(again.restored).toBe(0);
+    expect(unsavedWrites(again.qc)).toHaveLength(1);
+    expect(sent).toHaveLength(1);
   });
 });

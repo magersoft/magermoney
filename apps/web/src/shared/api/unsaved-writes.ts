@@ -32,6 +32,8 @@ export const UNSAVED_KEY = [...OFFLINE_KEY, 'unsaved'] as const;
 export interface UnsavedWrite {
   /** This device's id for it; the list and its actions name it by this. */
   id: string;
+  /** A retry refused again has a new version of the same card (ADR 0021). */
+  revision?: string;
   mutationKey: MutationKey;
   /** What the write would have sent, exactly as it was made. Holds amounts: never logged. */
   variables: unknown;
@@ -46,7 +48,9 @@ export interface UnsavedWrite {
 }
 
 /** Any write, as the mutation cache lists them. */
-type AnyMutation = Mutation<unknown, Error, unknown, unknown>;
+type AnyMutation = Pick<Mutation<unknown, unknown, unknown, unknown>, 'state' | 'meta'> & {
+  options: { mutationKey?: MutationKey };
+};
 
 /**
  * The writes whose outcome nobody is waiting for. Mutations are objects of one
@@ -61,8 +65,33 @@ const unattended = new WeakSet<AnyMutation>();
  * a write nobody waits for; one a form waits for stays with its tab (ADR 0018).
  */
 export const isWaitedFor = (m: AnyMutation): boolean => !unattended.has(m);
-/** A write sent again from the list: which entry it is, and when the person first made it. */
-const retried = new WeakMap<AnyMutation, Pick<UnsavedWrite, 'id' | 'madeAt'>>();
+/** TanStack still calls a write pending while its screen refetches (ADR 0021). */
+const answered = new WeakSet<AnyMutation>();
+export const hasAnswer = (m: AnyMutation): boolean => answered.has(m);
+
+/** A persisted client must commit its answer before the screen starts reading. */
+const savers = new WeakMap<QueryClient, () => Promise<void>>();
+export function saveBeforeRefetch(qc: QueryClient, save: () => Promise<void>): void {
+  savers.set(qc, save);
+}
+
+/** Mutation metadata survives both a restart and a handover, unlike a form's promise. */
+export function retryOf(
+  meta?: Record<string, unknown>,
+): Pick<UnsavedWrite, 'id' | 'madeAt'> | undefined {
+  const value = meta?.retryOf;
+  if (typeof value !== 'object' || !value || !('id' in value) || !('madeAt' in value)) return;
+  if (typeof value.id === 'string' && typeof value.madeAt === 'number')
+    return { id: value.id, madeAt: value.madeAt };
+}
+
+/** The original id doubles as the first revision, including on older devices. */
+const refusalIdentity = (mutation: AnyMutation) => {
+  const retry = retryOf(mutation.meta);
+  return retry
+    ? { ...retry, revision: crypto.randomUUID() }
+    : { id: crypto.randomUUID(), madeAt: mutation.state.submittedAt };
+};
 
 /** Kept where it was when it is already listed (a write sent again and refused again), added at the end otherwise. */
 const keep = (qc: QueryClient, write: UnsavedWrite): void => {
@@ -172,34 +201,54 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
   const stopCache = qc.getMutationCache().subscribe((event) => {
     if (event.type === 'added' && event.mutation.state.isPaused) unattended.add(event.mutation);
     if (event.type !== 'updated') return;
-    const { mutation, action } = event;
-    if (isUnattended(mutation)) unattended.add(mutation);
-    if (action.type !== 'error' || !unattended.has(mutation)) return;
+    if (isUnattended(event.mutation)) unattended.add(event.mutation);
+  });
+
+  // The cache callback runs after the optimistic rollback or pending-id
+  // mapping, but before the mutation's onSettled awaits its screen's GET.
+  const cache = qc.getMutationCache();
+  const previous = cache.config.onSettled;
+  const commit = async (mutation: AnyMutation, error: unknown) => {
+    if (!unattended.has(mutation) || answered.has(mutation)) return;
+    const retry = retryOf(mutation.meta);
     const mutationKey = mutation.options.mutationKey ?? [];
-    if (!qc.getMutationCache().getAll().includes(mutation)) {
-      console.warn('A write made offline was not saved', mutationKey, 'signed out');
+    if (!cache.getAll().some((m) => m === mutation)) {
+      if (error !== null)
+        console.warn('A write made offline was not saved', mutationKey, 'signed out');
       return;
     }
     if (!isTheirs(mutation.state.variables, signedIn())) {
-      console.warn('A write made offline was not saved', mutationKey, 'foreign');
+      if (error !== null)
+        console.warn('A write made offline was not saved', mutationKey, 'foreign');
       return;
     }
-    const reason = reasonOf(action.error);
+    // Mark first: the very save triggered by keep/forget must also remove
+    // the mutation. No snapshot may show a refusal without its card.
+    answered.add(mutation);
+    if (error === null) {
+      if (retry) forget(qc, retry.id);
+      return savers.get(qc)?.();
+    }
+    const reason = reasonOf(error);
     console.warn('A write made offline was not saved', mutationKey, reason.code);
     // Told here alone, not by a form that still waits for it. A write sent
     // again from the list is the list's own, and its refusal goes back to it.
-    if (!retried.has(mutation)) markListed(action.error);
+    if (!retry) markListed(error);
     keep(qc, {
-      id: crypto.randomUUID(),
-      madeAt: mutation.state.submittedAt,
-      ...retried.get(mutation),
+      ...refusalIdentity(mutation),
       mutationKey,
       variables: mutation.state.variables,
       ...reason,
       refusedAt: Date.now(),
     });
-  });
+    await savers.get(qc)?.();
+  };
+  cache.config.onSettled = async (...args) => {
+    await commit(args[4], args[1]);
+    return previous?.(...args);
+  };
   return () => {
+    cache.config.onSettled = previous;
     stopCache();
     stopOnline();
     stopSession();
@@ -234,12 +283,11 @@ export function setAsideExpiredWrites(qc: QueryClient): void {
     console.warn('A write made offline was not saved', mutationKey, 'expired');
     // Listed before it leaves the queue: a save between the two would hold it twice, never nowhere.
     keep(qc, {
-      id: crypto.randomUUID(),
+      ...refusalIdentity(m),
       mutationKey,
       variables,
       status: null,
       code: 'expired',
-      madeAt: submittedAt,
       refusedAt: now,
     });
     cache.remove(m);
@@ -273,19 +321,29 @@ export function unsavedWrites(qc: QueryClient): UnsavedWrite[] {
 export function retryUnsaved(qc: QueryClient, id: string): Promise<WriteOutcome> {
   const write = unsavedWrites(qc).find((w) => w.id === id);
   if (!write) return Promise.resolve('sent');
-  const mutation = qc
-    .getMutationCache()
-    .build<unknown, Error, unknown, unknown>(qc, { mutationKey: write.mutationKey });
-  unattended.add(mutation);
-  retried.set(mutation, { id: write.id, madeAt: write.madeAt });
-  const isPaused = ref(false);
-  const stop = qc.getMutationCache().subscribe((event) => {
-    if (event.type === 'updated' && event.mutation === mutation)
-      isPaused.value = mutation.state.isPaused;
+  const mutation = qc.getMutationCache().build<unknown, Error, unknown, unknown>(qc, {
+    mutationKey: write.mutationKey,
+    meta: { retryOf: { id: write.id, madeAt: write.madeAt }, retryAttempt: crypto.randomUUID() },
   });
-  return settledOrParked(mutation.execute(write.variables), isPaused)
+  unattended.add(mutation);
+  const isPaused = ref(false);
+  // A retry retired before its turn never runs and its TanStack promise
+  // never settles. Release the button just as for an already absent card.
+  let release!: () => void;
+  const retired = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stop = qc.getMutationCache().subscribe((event) => {
+    if (event.mutation !== mutation) return;
+    if (event.type === 'updated') isPaused.value = mutation.state.isPaused;
+    if (event.type === 'removed') {
+      if (unsavedWrites(qc).includes(write)) forget(qc, id);
+      release();
+    }
+  });
+  return settledOrParked(Promise.race([mutation.execute(write.variables), retired]), isPaused)
     .then((outcome) => {
-      forget(qc, id);
+      if (outcome === 'parked') forget(qc, id);
       return outcome;
     })
     .finally(stop);

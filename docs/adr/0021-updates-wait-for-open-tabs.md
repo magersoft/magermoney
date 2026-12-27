@@ -1,0 +1,192 @@
+# 0021 — Updates wait for consent or closed windows and a replay stays until its answer
+
+Status: accepted · 2026-12-27 · TASK-106
+
+## Context
+
+When a parked write resumes, TanStack clears `isPaused` before the API answers.
+Its default dehydration filter then leaves the write out of the next save.
+The prompt save (ADR 0013) removes the only copy from IndexedDB. A new service
+worker used to activate immediately and reload the tab, cutting off a request
+that might never have reached the API. The reload also cleared unfinished forms.
+
+Keeping everything marked `pending` for replay goes too far. TanStack still
+reports that state after the answer while a screen reads fresh data in
+`onSettled`. Restarting during that read would repeat even a refused write.
+A repeated PATCH could overwrite a later edit. A retry from the unsaved list
+could also leave its original card behind when the window that started it closed.
+
+A second race concerns the optimistic snapshot. A tab can save a previous
+release's write under its own buster (ADR 0016). On the next start the buster
+matches, so the release check in ADR 0009 alone cannot protect the new cache
+from a rollback to old answers.
+
+## Decision
+
+- The worker installs in the background with `registerType: 'prompt'`. On
+  returning to a visible, online window, the app checks for updates at most
+  once an hour. It shares the time in local storage when available and keeps
+  it per window otherwise. The browser's own checks remain independent.
+  Without confirmation the incoming worker waits for all windows controlled
+  by the previous worker to close, including installed PWA windows. This also
+  protects the first rollout to a client without the new notice.
+- A waiting worker or an update activated elsewhere brings up a notice.
+  Choosing Update always warns that this window's unfinished input will be
+  discarded. Cancel keeps the form. Confirmation is disabled during an active
+  write. On confirmation this window asks a waiting worker to activate, waits
+  for control, flushes the queue to IndexedDB and checks again for consent and
+  active writes before reloading. A failed save prevents the reload. Paused
+  writes can cross the release. Other windows keep running their own code
+  and forms even after the controller changes.
+- On startup, seed TanStack's online manager with an offline browser's
+  reported state before restoring writes. The new document may receive no
+  offline event. Reconnecting resumes the queue without a manual retry.
+- `persistOptions` keeps paused mutations and also pending, unattended writes
+  registered for replay. A write being sent stays in memory as running.
+  `withOtherTabs` parks its stored copy so restart still applies the owner
+  and expiry checks and can resume it without Web Locks. The same key,
+  variables, queue and submission time travel with it.
+- The mutation cache commits the outcome after the pending-id mapping or
+  rollback and before the screen's `onSettled` reads. It excludes the answered
+  write from every subsequent save. Success removes it from the stored queue.
+  A final refusal replaces it with an unsaved entry in the same snapshot
+  (ADR 0010). The cache waits for persistence before letting the screen refetch.
+  A retry carries the original card id and creation time in its mutation
+  metadata. Only the retry is stored while it runs, so a restart or takeover
+  leaves no card on success and exactly one on another refusal.
+- When two caches merge, writes crossing a buster lose their snapshot, including
+  when a tab with no owner adopts the stored cache. A Web Locks takeover also
+  clears the snapshot in the transaction and in the copy returned to TanStack.
+  This covers caches already mislabeled by older clients. Starting a tab and
+  taking a turn now follow the same rule (ADR 0018).
+
+## Merging unsaved entries (supersedes the entry rule of ADR 0016)
+
+For one person's write the device holds one queued operation or one unsaved
+entry until acceptance, then neither. Dismissal explicitly abandons the write.
+The entry id identifies the original refusal across retries. The first version
+uses the id itself, including entries from earlier releases. Each new refusal
+of a retry, including expiry, gets a fresh random revision. Taking a turn,
+restoring, hiding and saving never mint revisions. Two replies can share a
+timestamp, so time does not identify a version.
+
+Each tab remembers the versions in its **local** list at restore or its last
+successful save. A transaction starts with the current stored list for the
+owner and applies only changes since that baseline.
+
+- Unseen and unchanged entries give the tab no say. The stored version wins,
+  including its absence. An old window cannot republish a card by saving.
+- Removing a local entry can remove only that exact stored version. A new
+  local refusal publishes its own version. A tab that took the retry can
+  publish its refusal even if it never held the original card.
+- A retry moves the entry to the queue in the same snapshot. Its metadata
+  carries the original id and creation time. The queue represents it even if
+  the button is still waiting in memory. Acceptance removes the queue item
+  without adding a card. Another refusal replaces it with the new version.
+
+After commit, advance the baseline to the submitted local list, excluding
+entries seen only in the merge. A failed transaction leaves it untouched.
+No shared deletion log is needed. A tab can forget a removed version after
+its local removal commits or when it closes. Each stale tab still has its own
+baseline and a new tab starts from the committed state.
+
+The same commit boundary applies to queue ownership. A successful `put` can
+still be rolled back. Only after the transaction completes may the tab treat
+a missing write as evidence that another window took it.
+
+On startup retry a failed read once. If listing the other windows or claiming
+the queue failed, read without claiming any writes. The next queue turn checks
+again. An unknown set of open windows cannot establish that a holder closed.
+On devices without Web Locks a successful retry restores the queue directly.
+
+TanStack calls `removeClient` for a missing or falsy timestamp, an expired
+cache, a mismatched release, or an exception during restore or hydration.
+None of these warrants deleting the queue. The adapter catches restore
+failures and gives TanStack a no-op removal method. Only explicit sign-out
+deletes the snapshot. A change of owner filters out the previous owner's
+writes and cards (ADR 0011). For old or incompatible answers, `acrossReleases`
+keeps the queue and its bookkeeping and drops the answers and rollback
+snapshots (ADRs 0009 and 0013).
+
+If both reads fail, conversion fails or hydration throws, protect the disk
+from the empty or incomplete client. This window cannot persist new offline
+changes or apply an update until a successful restore or explicit sign-out.
+A stalled storage request and how to notify the person are tracked in TASK-142.
+
+On a queue check, a window retires obsolete actions for versions it previously
+committed or restored. Returning to the window triggers the same check even
+after a missed broadcast. A click can still race another window's answer.
+When moving a card into the queue the transaction compares its baseline
+version with the stored one. Where Web Locks coordinate turns, the sender
+waits for that transaction before granting a retry. A stale click loses its
+turn as a write taken by another window would. Continuing an already stored
+operation does not require the card it replaced.
+
+Each click creates a separate local `retryAttempt` UUID in mutation metadata.
+That is the queue identity until the attempt settles, including after takeover.
+TanStack can set `submittedAt` twice while the optimistic snapshot is being
+prepared. Using that timestamp to identify a retry could make its second save
+look like a different click after the first save had already removed the card.
+Older queued operations keep the identity from ADR 0016. The API still gets
+the original Idempotency-Key, never the local attempt id.
+
+## Considered options
+
+- Reloading when the queue drains would still erase a form the person started
+  meanwhile. Waiting only for closure can leave an installed app on an old
+  release indefinitely. Consent belongs to the window where it was given.
+- Keeping the write only until the request starts assumes delivery.
+  Persisting every pending mutation would include screen-only actions with no
+  replay handler (ADR 0012).
+
+## Consequences
+
+Closing or manually reloading a tab still discards unfinished input. Old
+windows need a backwards-compatible API. On a later navigation, a missing
+module still gets one full navigation via `installChunkReload`. A missing
+async screen shows `RouteError` with its reload action.
+
+If a window closes before the answer reaches IndexedDB, another window may
+send the request again. A create keeps the original Idempotency-Key (ADR 0007).
+The age check runs at cache claim on startup or sign-in and when taking over
+stored writes. It sets expired creates aside as unsaved. As in ADR 0013,
+reconnecting in the same long-lived window does **not** by itself check age.
+After 32 days offline that window can still send a create whose key the server
+has forgotten. Without Web Locks the multi-tab limits of ADR 0016 still apply.
+A refused takeover relies on refetch even within a release.
+
+## Local verification
+
+From `apps/web`, with the local API running and the usual local E2E Supabase
+credentials exported, build two distinct releases. Use a fresh disposable
+preview directory. Each test swaps it for a copy of `dist` during the POST
+and restores the first build afterwards.
+The host for all three services must be `127.0.0.1`.
+
+```sh
+VERCEL_GIT_COMMIT_SHA=first bunx vite build --outDir .turbo/task-106/live
+VERCEL_GIT_COMMIT_SHA=second bunx vite build
+bunx vite preview --outDir .turbo/task-106/live --host 127.0.0.1 --port 5183 --strictPort
+```
+
+In another terminal, also from `apps/web`:
+
+```sh
+E2E_BASE_URL=http://127.0.0.1:5183 E2E_API_URL=http://127.0.0.1:3183 \
+  E2E_PWA_UPDATE=1 bunx playwright test pwa-update --workers=1
+```
+
+Both cases hold a balance POST before it reaches the API and check for a
+single request and journal entry. One leaves the worker waiting until closure.
+The other confirms after the POST and checks the other window's draft and
+navigation. `app-update.test.ts` checks the interval and withdrawn consent.
+`tab-turns.test.ts` covers interruption before the answer, during the next
+read and during a retry for POST, PATCH and DELETE. Its deterministic matrix
+checks each transaction and a fresh start across 72 orders of restoration,
+takeover, response, visibility changes and closure. It also checks stale saves
+before synchronization, refusals at the same instant, a missed broadcast and
+a click on an obsolete card. For each method, online and offline, it counts
+the transactions through acceptance or refusal and aborts each in turn in
+separate runs. `two-tabs.test.ts` covers recovery
+without Web Locks. `offline-start.test.ts` covers startup without an offline
+event.

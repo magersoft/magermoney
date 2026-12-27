@@ -9,7 +9,14 @@ import { queueOf, writeId, writeIdOf, type SharedCache, type StoredWrite } from 
 import { PENDING_IDS_KEY } from './pending-ids';
 import { mayWait, SessionMutationCache } from './session-hold';
 import type { TabsAround, ThisTab } from './tabs';
-import { isWaitedFor, ownerOf, setAsideExpiredWrites } from './unsaved-writes';
+import {
+  isWaitedFor,
+  ownerOf,
+  retryOf,
+  setAsideExpiredWrites,
+  UNSAVED_KEY,
+  unsavedWrites,
+} from './unsaved-writes';
 
 type AnyMutation = Mutation<unknown, Error, unknown, unknown>;
 
@@ -156,6 +163,13 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     for (;;) {
       const [next] = pending(queue);
       if (!next || next.state.submittedAt > oldestAhead || !canSend()) break;
+      if (retryOf(next.meta)) {
+        // The transaction may retire this click if another window already
+        // moved the same version out of the list. Only grant it after that.
+        await save();
+        if (!canSend() || !shared.lastSaveSucceeded()) break;
+        if (!cache.getAll().includes(next)) continue;
+      }
       await send(next);
       sent = true;
       if (next.state.status === 'pending') break;
@@ -165,7 +179,16 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
   };
 
   const round = async (): Promise<void> => {
-    const others = await shared.others(ours());
+    const { writes: others, retired } = await shared.others(ours());
+    if (stopped) return;
+    // Drop stale actions on return even if the tab missed the broadcast.
+    // A retry still waiting here keeps its own disabled button until it settles.
+    const cards = unsavedWrites(qc);
+    if (cards.length) {
+      const retrying = new Set(pending().map((m) => retryOf(m.meta)?.id));
+      const current = cards.filter((card) => retrying.has(card.id) || !retired(card));
+      if (current.length !== cards.length) qc.setQueryData(UNSAVED_KEY, current);
+    }
     if (!canSend()) return;
     const me = signedIn();
     const queues = new Set(
