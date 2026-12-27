@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 import InputRow from '../src/components/field-row/InputRow.vue';
-import { askUnfinished } from '../src/index.js';
+import { askUnfinished, focusFirstInvalid } from '../src/index.js';
 import { finishWriting, halfWrite } from './support/half-written.js';
 import SelectRow from '../src/components/field-row/SelectRow.vue';
 
@@ -276,6 +276,47 @@ describe('InputRow with an empty date', () => {
     await w.get('button').trigger('click');
     expect(document.activeElement).toBe(w.element);
     expect(says(w)).toBe(true);
+  });
+
+  describe('a press on the button that finds it wrong', () => {
+    const wrong = async (props: Record<string, unknown>, touch: boolean) => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: touch && query === '(pointer: coarse)',
+      }));
+      const w = mountDate({ error: 'Укажите дату', ...props });
+      focusFirstInvalid(w.element.parentElement);
+      return w;
+    };
+
+    it('stops at the edge of an empty date under a finger, by its name and its reason', async () => {
+      const w = await wrong({}, true);
+      expect(document.activeElement).toBe(w.element);
+      const named = (by: string) =>
+        (w.attributes(by) ?? '')
+          .split(' ')
+          .map((id) => document.getElementById(id)?.textContent)
+          .join(' ');
+      expect(w.attributes('role')).toBe('group');
+      expect(named('aria-labelledby')).toContain('Дата окончания');
+      expect(named('aria-describedby')).toContain('Укажите дату');
+      expect(w.text()).toContain('Укажите дату');
+      /* A group only while it stands for the field. */
+      await w.trigger('blur');
+      expect(w.attributes('role')).toBeUndefined();
+      expect(w.attributes('tabindex')).toBeUndefined();
+    });
+
+    it('goes into the field where that opens nothing', async () => {
+      for (const [props, touch] of [
+        [{}, false],
+        [{ modelValue: '2027-02-28' }, true],
+        [{ type: 'text' }, true],
+      ] as const) {
+        const w = await wrong(props, touch);
+        expect(document.activeElement).toBe(w.get('input').element);
+        w.unmount();
+      }
+    });
   });
 
   it('offers no way to empty a date that has to be there, or is locked', () => {

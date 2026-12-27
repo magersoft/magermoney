@@ -93,7 +93,11 @@ function press(event: MouseEvent) {
     @click="press"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-      <label :for="controlId" data-slot="field-row-label" class="text-muted-foreground text-xs"
+      <label
+        :id="`${uid}-label`"
+        :for="controlId"
+        data-slot="field-row-label"
+        class="text-muted-foreground text-xs"
         >{{ props.label }}<template v-if="props.optional">, {{ props.optional }}</template
         ><slot name="label"
       /></label>

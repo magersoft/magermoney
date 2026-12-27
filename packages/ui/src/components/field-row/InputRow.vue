@@ -19,6 +19,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { HTMLAttributes, InputHTMLAttributes } from 'vue';
 import { XIcon } from '@lucide/vue';
+import { stopAtEdge } from '../../lib/form-press';
 import { cn } from '../../lib/utils';
 import FormField from './FormField.vue';
 import { FIELD_CONTROL } from './shell';
@@ -167,18 +168,10 @@ const clearable = computed(
     props.modelValue !== '' &&
     !props.disabled,
 );
-/**
- * The button goes with the date, so the focus moves on. By touch it stops at the
- * field's edge: inside, it opens the picker, and iOS writes today's date the
- * moment one opens over an empty field.
- */
-function clear(e: MouseEvent) {
+/** The button goes with the date, so the focus moves on: into the field, by touch to its edge. */
+function clear() {
   emit('update:modelValue', '');
-  if (!window.matchMedia?.('(pointer: coarse)').matches) return input.value?.focus();
-  const edge = (e.currentTarget as Element).closest<HTMLElement>('[data-field-shell]');
-  if (!edge) return;
-  edge.tabIndex = -1;
-  edge.focus();
+  if (input.value && !stopAtEdge(input.value)) input.value.focus();
 }
 </script>
 

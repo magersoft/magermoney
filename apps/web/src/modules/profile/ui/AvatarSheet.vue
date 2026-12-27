@@ -122,7 +122,7 @@ const CHECKED = 'ring-ink ring-offset-background ring-2 ring-offset-2';
       data-testid="avatar-sheet"
       :close-label="t('sheet.close')"
     >
-      <div class="px-4 pt-4 pb-2">
+      <div class="pt-4 pr-14 pb-2 pl-4">
         <SheetTitle class="text-base font-medium">
           {{ t('settings.profile.avatar.title') }}
         </SheetTitle>
@@ -140,10 +140,11 @@ const CHECKED = 'ring-ink ring-offset-background ring-2 ring-offset-2';
           <p id="avatar-emoji-label" :class="LEGEND">
             {{ t('settings.profile.avatar.emoji') }}
           </p>
+          <!-- Six in a row, nine on a wide screen, and fewer where large text makes the emoji wider. -->
           <div
             role="radiogroup"
             aria-labelledby="avatar-emoji-label"
-            class="grid grid-cols-6 gap-2 sm:grid-cols-9"
+            class="grid grid-cols-[repeat(auto-fill,minmax(max(2.25rem,calc((100%-(var(--in-row)-1)*0.5rem)/var(--in-row)-1px)),1fr))] gap-2 [--in-row:6] sm:[--in-row:9]"
             data-testid="avatar-emoji"
             @keydown="(e: KeyboardEvent) => onKey(e, emojiChoices, emoji, pickEmoji)"
           >

@@ -258,25 +258,6 @@ describe('RatesPage', () => {
       w.unmount();
     }, 10000);
 
-    it('says a manual rate was not saved, and keeps the sheet open on it', async () => {
-      toast.mockClear();
-      const w = mountRatesPage(offlineFetch, true);
-      await flushPromises();
-      onlineManager.setOnline(false);
-
-      await w
-        .get('[data-testid="rate-row-EUR"] button[aria-label="1 EUR = $1.16"]')
-        .trigger('click');
-      await flushPromises();
-      const body = new DOMWrapper(document.body);
-      await body.get('[data-slot="quick-action-amount"] input').setValue('1.2');
-      await body.get('[data-slot="quick-action-confirm"]').trigger('click');
-
-      await vi.waitFor(() => expect(said(toast)).toContain(notSaved), { timeout: 3000 });
-      expect(body.find('[data-testid="manual-rate-sheet"]').exists()).toBe(true);
-      w.unmount();
-    }, 10000);
-
     /* A refresh is no write of the person's: it ends at once and says the rates did not come. */
     it('ends a pull at once, and says the rates could not be fetched', async () => {
       toast.mockClear();

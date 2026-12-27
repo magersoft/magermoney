@@ -8,6 +8,7 @@ import { AppCurrencySelect } from '@/modules/currencies';
 import { useFormCheck } from '@/shared/forms';
 import { formatRate, type MoneyLocale } from '@/shared/money/format';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useOnline } from '@/shared/api/online';
 import { todayIso } from '../domain';
 import { useManualRate } from '../application/use-manual-rate';
 import { useNewRecordCurrency } from '../application/use-new-record-currency';
@@ -18,6 +19,7 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const { set, isPending } = useManualRate();
+const online = useOnline();
 /** Decimal places a rate may be typed with. */
 const SCALE = 10;
 /* Rates are stored against the dollar, so the dollar cannot be the one being priced. */
@@ -111,6 +113,7 @@ async function submit() {
     :confirm-label="t('rates.save')"
     :close-label="t('sheet.close')"
     :busy="isPending"
+    :held-by="online ? undefined : t('form.offline')"
     enter-saves
     data-testid="manual-rate-sheet"
     @update:open="emit('update:open', $event)"

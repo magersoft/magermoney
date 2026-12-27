@@ -19,6 +19,7 @@ import {
 import { Decimal } from '@magermoney/domain';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useOnline } from '@/shared/api/online';
 import { useFormCheck } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
 
@@ -29,6 +30,7 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { add, isPending } = useAddValuation(props.assetId);
+const online = useOnline();
 
 const value = ref('');
 const valuedOn = ref(todayIso());
@@ -84,6 +86,7 @@ async function submit() {
     :confirm-label="t('assets.form.save')"
     :close-label="t('sheet.close')"
     :busy="isPending"
+    :held-by="online ? undefined : t('form.offline')"
     enter-saves
     data-testid="valuation-sheet"
     @update:open="emit('update:open', $event)"
