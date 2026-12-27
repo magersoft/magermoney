@@ -1,6 +1,5 @@
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { expect, test } from './fixtures/local';
+import { workerProxy } from './support/worker-proxy';
 
 test('opens the built PWA, signs in and reads an Account', async ({
   page,
@@ -27,6 +26,25 @@ test('opens the built PWA, signs in and reads an Account', async ({
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 });
 
+test('opens an address inside the app without a connection', async ({ browser, environment }) => {
+  const site = await workerProxy(environment.web);
+  const context = await browser.newContext({ baseURL: site.origin });
+  try {
+    const page = await context.newPage();
+    await page.goto('/sign-in');
+    await expect
+      .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20_000 })
+      .toBe(true);
+    site.stop();
+    // Only the worker can answer now, and the precache has no `/accounts`.
+    await page.goto('/accounts');
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+  } finally {
+    await context.close();
+    site.close();
+  }
+});
+
 /**
  * WebKit sends `install` only after the page that registered the worker has
  * confirmed the registration. A page left between the download of `sw.js` and
@@ -40,34 +58,21 @@ test('leaving the page while the worker starts does not strand its install', asy
   environment,
 }) => {
   test.setTimeout(90_000);
-  let served = 0;
-  const server = createServer(async (request, response) => {
-    const own = request.headers.referer?.endsWith('/sw.js');
-    if (own && Date.now() - served < 600)
-      await new Promise((resolve) => setTimeout(resolve, served + 600 - Date.now()));
-    const answer = await fetch(environment.web + request.url, {
-      headers: { accept: request.headers.accept ?? '*/*' },
-    });
-    const body = Buffer.from(await answer.arrayBuffer());
-    response.writeHead(answer.status, {
-      'content-type': answer.headers.get('content-type') ?? 'application/octet-stream',
-      'cache-control': 'no-cache',
-    });
-    response.end(body, () => {
-      if (request.url === '/sw.js') served = Date.now();
-    });
+  const site = await workerProxy(environment.web, ({ own }) => {
+    const wait = site.sent.worker + 600 - Date.now();
+    if (own && wait > 0) return new Promise((resolve) => setTimeout(resolve, wait));
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   try {
     for (const after of [50, 150, 300]) {
-      served = 0;
-      const context = await browser.newContext({ baseURL: origin });
+      site.sent.worker = 0;
+      const context = await browser.newContext({ baseURL: site.origin });
       const page = await context.newPage();
       await page.goto('/sign-in', { waitUntil: 'commit' });
-      await expect.poll(() => served, { intervals: [5], timeout: 15_000 }).toBeGreaterThan(0);
-      await page.waitForTimeout(Math.max(0, served + after - Date.now()));
+      await expect
+        .poll(() => site.sent.worker, { intervals: [5], timeout: 15_000 })
+        .toBeGreaterThan(0);
+      await page.waitForTimeout(Math.max(0, site.sent.worker + after - Date.now()));
       await page.goto('/sign-in?next=/accounts', { waitUntil: 'commit' });
       await expect
         .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20_000 })
@@ -75,8 +80,7 @@ test('leaving the page while the worker starts does not strand its install', asy
       await context.close();
     }
   } finally {
-    server.closeAllConnections();
-    server.close();
+    site.close();
   }
 });
 
@@ -146,7 +150,7 @@ test('a stranded install starts again on the next launch and keeps the unsent en
   const next = await context.newPage();
   await next.goto(path);
   await next.evaluate(() => (document.documentElement.dataset.launch = 'same'));
-  // Ten seconds without progress tell a stranded install from a slow one.
+  // The browser has moved past the dead install, so it is dropped and started again.
   await expect
     .poll(() => next.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 40_000 })
     .toBe(true);

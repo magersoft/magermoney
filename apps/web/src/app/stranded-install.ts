@@ -1,15 +1,11 @@
-/** How long an install may show no progress before it counts as stranded. */
-const PATIENCE = 10_000;
-/** A blocked queue never answers `unregister`. */
-const ANSWER = 3_000;
+const LOCK = 'magermoney:stranded-install';
 
-const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Files saved by any precache. A broken earlier install may have left some. */
-async function savedFiles(): Promise<number> {
-  const names = (await caches.keys()).filter((name) => name.includes('-precache-'));
-  const files = await Promise.all(names.map(async (name) => (await caches.open(name)).keys()));
-  return files.reduce((sum, keys) => sum + keys.length, 0);
+/** The first install, while there is no version that could open the app. */
+async function firstInstall() {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  const worker = registration?.installing;
+  if (!worker || registration.waiting || registration.active) return;
+  return { registration, worker };
 }
 
 /**
@@ -19,23 +15,28 @@ async function savedFiles(): Promise<number> {
  * with the same dead worker, so without this the app would have no offline
  * start until the whole browser restarts.
  *
- * Only a registration with no working version is dropped. One with an active
- * worker still opens offline, and dropping it would take that away.
+ * Time says nothing about a live install: a file may be slow, the thread busy,
+ * the phone locked. So the browser is asked instead. It does the jobs of one
+ * scope strictly in turn, and `update` waits for as long as an install lives.
+ * An answer that finds the same worker still installing means that the browser
+ * has given the install up. Anything less clear is left for the next launch.
+ *
+ * Waiting costs nothing: `register` would stand in the same queue.
  */
 export async function clearStrandedInstall(): Promise<void> {
   try {
-    const registration = await navigator.serviceWorker?.getRegistration();
-    const worker = registration?.installing;
-    if (!registration || !worker || registration.waiting || registration.active) return;
-
-    const before = await savedFiles();
-    await Promise.race([
-      new Promise((resolve) => worker.addEventListener('statechange', resolve, { once: true })),
-      after(PATIENCE),
-    ]);
-    if (worker.state !== 'installing' || (await savedFiles()) !== before) return;
-    await Promise.race([registration.unregister(), after(ANSWER)]);
+    if (!(await firstInstall())) return;
+    // One window at a time, or a late one could drop the install that the
+    // first has just started again.
+    await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
+      const before = lock && (await firstInstall());
+      if (!before) return;
+      // Refused without a connection. Starting again would fail as well.
+      await before.registration.update();
+      const after = await firstInstall();
+      if (after?.worker === before.worker) await after.registration.unregister();
+    });
   } catch {
-    /* Storage or workers may be refused. Registering reports its own errors. */
+    /* Workers or locks may be refused. Registering reports its own errors. */
   }
 }
