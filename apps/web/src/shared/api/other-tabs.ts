@@ -92,7 +92,7 @@ const ownerOfCache = (client: PersistedClient): unknown =>
 
 /** Writes ever held, and the versions in the last committed local list. */
 interface Held {
-  answers: ReturnType<typeof answerVersions>;
+  answers?: ReturnType<typeof answerVersions>;
   writes: Set<string>;
   unsaved: Map<string, string>;
 }
@@ -301,7 +301,7 @@ function withOtherTabs(
   });
 
   const queries = owner
-    ? mergeAnswers(main, stored, owner === storedOwner, held.answers, affected)
+    ? mergeAnswers(main, stored, owner === storedOwner, affected, held.answers)
     : main.clientState.queries;
   const merged = [unsaved, pendingIds].filter((query) => query !== undefined);
   return {
@@ -443,9 +443,7 @@ const withWrites = (client: PersistedClient, mutations: DehydratedWrite[]): Pers
  * amounts. The next save writes the whole cache again.
  */
 export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): SharedCache {
-  let affected = new Set<unknown>();
-  let stopWatching: (() => void) | undefined;
-  const held: Held = { answers: new Map(), writes: new Set(), unsaved: new Map() };
+  const held: Held = { writes: new Set(), unsaved: new Map() };
   /** The writes this tab last stored under its name. */
   let mine = new Set<string>();
   /** The writes another tab has taken from this one. */
@@ -453,6 +451,8 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
   let waitedFor: (write: DehydratedWrite) => boolean = () => false;
   /** Whose the cache this tab last saved was. */
   let owner: unknown;
+  let affected = new Set<unknown>();
+  let stopWatching: (() => void) | undefined;
   const listeners = new Set<(ids: ReadonlySet<string>) => void>();
   let told = '';
   let saved = true;
@@ -611,10 +611,10 @@ export function sharedWithOtherTabs(store: DeviceStore, tab?: TabOnDevice): Shar
       },
       async removeClient() {
         await store.del(CACHE_STORAGE_KEY);
-        held.answers.clear();
-        affected.clear();
         protectedSnapshot = false;
         mine = new Set();
+        held.answers?.clear();
+        affected.clear();
       },
     },
 

@@ -24,8 +24,8 @@ export function mergeAnswers(
   main: PersistedClient,
   stored: PersistedClient,
   sameOwner: boolean,
-  held: Map<string, Version>,
   affected: ReadonlySet<unknown>,
+  held: Map<string, Version> = new Map(),
 ) {
   const cutoff = Date.now() - PERSIST_MAX_AGE;
   const answers = new Map<string, Answer>();
