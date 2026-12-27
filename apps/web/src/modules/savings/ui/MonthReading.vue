@@ -65,15 +65,18 @@ const says = computed(() => {
           }}</span>
         </h3>
         <p
-          class="min-h-6 text-lg leading-6 font-semibold [--hero-size:1.125rem]"
+          class="flex min-h-6 flex-wrap items-baseline gap-x-2 text-lg leading-6 font-semibold [--hero-size:1.125rem]"
           data-testid="results-reading-amount"
         >
-          <HeroAmount
-            v-if="month.saved"
-            v-bind="lockup(month.saved, locale)"
-            variant="change"
-            inline
-          />
+          <template v-if="month.saved">
+            <HeroAmount v-bind="lockup(month.saved, locale)" variant="change" inline />
+            <!-- What the figure is, by the word it has on every other screen. -->
+            <span
+              class="text-xs font-normal text-muted-foreground"
+              data-testid="results-reading-what"
+              >{{ t(`results.reading.${month.includesRevaluation ? 'withRates' : 'saved'}`) }}</span
+            >
+          </template>
           <span v-else class="text-base font-medium text-muted-foreground">{{
             t(`results.list.${month.state}`)
           }}</span>

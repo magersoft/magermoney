@@ -396,7 +396,7 @@ describe('what is hidden while it is open', () => {
     await flushPromises();
     expect(document.querySelectorAll('[data-testid=results-bar]')).toHaveLength(0);
     expect(document.querySelector('[data-slot=hidden-figure]')!.getAttribute('aria-label')).toMatch(
-      /^Изменение по месяцам за 2026\. Сумма скрыта$/,
+      /^Отложено по месяцам за 2026\. Сумма скрыта$/,
     );
     expect(leaks(document, KNOWN)).toEqual([]);
     hidden.value = false;

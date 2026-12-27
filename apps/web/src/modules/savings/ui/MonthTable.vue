@@ -9,7 +9,7 @@
  * on Итоги needs. They are asked for here and arrive when they arrive; without
  * them the rest of the table stands and says what is missing.
  */
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { ChevronRightIcon } from '@lucide/vue';
@@ -20,6 +20,7 @@ import { useOnline } from '@/shared/api/online';
 import type { MonthRow } from '../application/results-view';
 import type { SavedScale } from '../application/saved-scale';
 import MonthName from './MonthName.vue';
+import OutflowsAmount from './OutflowsAmount.vue';
 import SavedBar from './SavedBar.vue';
 import { lockup } from './lockup';
 
@@ -27,12 +28,17 @@ const { rows } = defineProps<{
   rows: readonly MonthRow[];
   scale: SavedScale;
   title: string;
-  /** Some month of the year has the rate moves inside, so the column is a change. */
-  withRates: boolean;
+  /** What the year is called, and its column with it. */
+  named: 'saved' | 'changed';
+}>();
+const emit = defineEmits<{
+  /** When the oldest of the answers the table stands on came: the receipts have an age of their own. */
+  savedAt: [at: number | null];
 }>();
 const { t, locale } = useI18n();
 const online = useOnline();
-const { results, isReady, isLoading } = useMonthResults();
+const { results, isReady, isLoading, savedAt } = useMonthResults();
+watch(savedAt, (at) => emit('savedAt', at), { immediate: true });
 const flows = computed(() => new Map(results.value.map((r) => [monthKey(r.month), r])));
 
 const lines = computed(() =>
@@ -48,20 +54,26 @@ const lines = computed(() =>
     return { key, row, cells };
   }),
 );
-const HEAD = 'px-3 py-2 text-xs font-medium text-muted-foreground';
+const HEAD =
+  'px-[min(0.75rem,1.1cqi)] py-2 text-[length:min(var(--text-xs),1.4cqi)] font-medium text-muted-foreground';
 </script>
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="rounded-xl bg-surface p-2 shadow-card">
-      <table class="w-full border-collapse text-sm" :aria-label="title" data-testid="results-table">
+    <!-- In enlarged text the figures get smaller with the room there is, as every long amount does. -->
+    <div class="@container relative overflow-x-auto rounded-xl bg-surface p-2 shadow-card">
+      <table
+        class="w-full border-collapse text-[length:min(var(--text-sm),1.6cqi)]"
+        :aria-label="title"
+        data-testid="results-table"
+      >
         <thead>
           <tr>
-            <th scope="col" :class="HEAD" class="w-56 text-start">
+            <th scope="col" :class="HEAD" class="w-[min(14rem,20cqi)] text-start">
               {{ t('results.table.month') }}
             </th>
             <th scope="col" colspan="2" :class="HEAD" class="text-end">
-              {{ t(withRates ? 'results.table.changed' : 'close.result.saved') }}
+              {{ t(named === 'changed' ? 'close.result.savedWithRates' : 'close.result.saved') }}
             </th>
             <th scope="col" :class="HEAD" class="text-end">
               {{ t('close.result.revaluation') }}
@@ -92,7 +104,7 @@ const HEAD = 'px-3 py-2 text-xs font-medium text-muted-foreground';
                 />
               </RouterLink>
             </th>
-            <td class="w-44 px-3">
+            <td class="w-[min(11rem,14cqi)] px-3">
               <SavedBar
                 v-if="row.saved"
                 :scale="scale"
@@ -100,7 +112,7 @@ const HEAD = 'px-3 py-2 text-xs font-medium text-muted-foreground';
                 :hatched="row.includesRevaluation"
               />
             </td>
-            <td class="px-3 text-end" data-testid="results-table-saved">
+            <td class="px-[min(0.75rem,1.1cqi)] text-end" data-testid="results-table-saved">
               <AmountLockup v-if="row.saved" v-bind="lockup(row.saved, locale)" variant="change" />
               <span v-else class="text-xs text-muted-foreground">{{
                 t(`results.list.${row.state}`)
@@ -109,11 +121,17 @@ const HEAD = 'px-3 py-2 text-xs font-medium text-muted-foreground';
             <td
               v-for="cell in cells"
               :key="cell.id"
-              class="px-3 text-end"
+              class="px-[min(0.75rem,1.1cqi)] text-end"
               :data-testid="`results-table-${cell.id}`"
             >
+              <OutflowsAmount
+                v-if="cell.amount && cell.id === 'outflows'"
+                :amount="cell.amount"
+                amount-class="font-medium"
+                class="ms-auto block max-w-[13em]"
+              />
               <AmountLockup
-                v-if="cell.amount"
+                v-else-if="cell.amount"
                 v-bind="lockup(cell.amount, locale)"
                 :variant="cell.change ? 'change' : 'balance'"
                 class="font-medium"

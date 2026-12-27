@@ -90,6 +90,8 @@ usePageAction(() => {
     />
 
     <!--
+      The page is as wide as Итоги need on every tab, so the strip stands still
+      from one to the next; the lists keep the width a list reads best at.
       One panel, named by whichever tab is open. The key remounts it, so the
       change reads as a change of screen rather than as rows quietly swapping.
     -->
@@ -101,6 +103,7 @@ usePageAction(() => {
       tabindex="0"
       :aria-labelledby="`tab-${tab}`"
       class="rounded-xl outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+      :class="tab !== 'results' && 'md:max-w-[45rem]'"
       :data-testid="`savings-segment-${tab}`"
       v-bind="fadeUp"
     >

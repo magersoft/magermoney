@@ -30,7 +30,7 @@ import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
 import { MonthSteps, ReasonBars, ReliefStage } from '@/shared/relief';
 
 const { history } = defineProps<{ history: CapitalMonth[] }>();
-defineSlots<{ lead: () => unknown; foot: () => unknown }>();
+defineSlots<{ lead: () => unknown; due: () => unknown; foot: () => unknown }>();
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
@@ -194,101 +194,107 @@ const dot = (code: string | null) => {
     <template v-if="month && hasMoney">
       <!-- On a phone the change is two lines, the amount and since when, however long the amount is: so
            neither another month nor hiding the amounts moves what is below. -->
-      <div
-        class="flex min-w-0 flex-col gap-1"
-        :class="hasParts ? 'min-h-49 min-[26rem]:min-h-45' : 'min-h-35 min-[26rem]:min-h-28'"
-        data-testid="history-reading"
-      >
-        <div class="flex min-h-11 items-center justify-between gap-x-2">
-          <div class="min-w-0">
-            <h3
-              :class="reading === null ? 'text-base font-medium' : 'text-sm leading-5'"
-              data-testid="history-month"
+      <div class="flex min-w-0 flex-col gap-3">
+        <div
+          class="flex min-w-0 flex-col gap-1"
+          :class="hasParts ? 'min-h-49 min-[26rem]:min-h-45' : 'min-h-35 min-[26rem]:min-h-28'"
+          data-testid="history-reading"
+        >
+          <div class="flex min-h-11 items-center justify-between gap-x-2">
+            <div class="min-w-0">
+              <h3
+                :class="reading === null ? 'text-base font-medium' : 'text-sm leading-5'"
+                data-testid="history-month"
+              >
+                {{
+                  reading === null
+                    ? t('dashboard.capital.onAccounts')
+                    : t('dashboard.capital.onAccountsIn', {
+                        month: monthName(month).toLocaleLowerCase(locale),
+                      })
+                }}
+              </h3>
+              <!-- The headline already says what there is now; a past month has to say it here. -->
+              <p
+                v-if="reading !== null && month.total"
+                class="h-6 text-lg leading-6 font-semibold"
+                data-testid="history-total"
+              >
+                <AmountLockup
+                  :amount="month.total.round().toString()"
+                  :code="month.total.currency.code"
+                  :scale="month.total.currency.scale"
+                  :locale="amountLocale"
+                />
+              </p>
+            </div>
+            <MonthSteps
+              v-if="history.length > 1"
+              class="-me-3"
+              :at="reading ?? last"
+              :count="history.length"
+              :says="says"
+              @read="picked = $event"
+            />
+          </div>
+          <!-- 44 px for the finger, out of the room above and below it: the line stands where it stood. -->
+          <component
+            :is="opens ? RouterLink : 'div'"
+            v-bind="opens ? { to: opens, 'data-testid': 'dash-since-link' } : {}"
+            class="relative w-fit max-w-full rounded-lg"
+            :class="
+              opens &&
+              'min-h-11 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring min-[26rem]:-mt-1 min-[26rem]:-mb-4 min-[26rem]:pt-1'
+            "
+          >
+            <p class="min-h-6 text-base" data-testid="dash-since" :data-direction="direction">
+              <template v-if="nothing">
+                {{ nothing }}<ChevronRightIcon v-if="opens" aria-hidden="true" :class="CHEVRON" />
+              </template>
+              <template v-else>
+                <i18n-t :keypath="`dashboard.capital.${direction}`" tag="span" scope="global">
+                  <template #amount>
+                    <AmountLockup
+                      class="leading-none font-medium"
+                      :class="TONE[direction]"
+                      :amount="month.change!.round().amount.abs().toFixed()"
+                      :code="month.change!.currency.code"
+                      :scale="month.change!.currency.scale"
+                      :locale="amountLocale"
+                    />
+                  </template> </i18n-t
+                ><span class="block text-muted-foreground min-[26rem]:inline"
+                  >{{ ` ${when}`
+                  }}<ChevronRightIcon v-if="opens" aria-hidden="true" :class="CHEVRON"
+                /></span>
+              </template>
+            </p>
+            <span v-if="opens" class="sr-only"
+              >.
+              {{ t(`dashboard.capital.${reading === null ? 'openResults' : 'openMonth'}`) }}</span
             >
-              {{
-                reading === null
-                  ? t('dashboard.capital.onAccounts')
-                  : t('dashboard.capital.onAccountsIn', {
-                      month: monthName(month).toLocaleLowerCase(locale),
-                    })
-              }}
-            </h3>
-            <!-- The headline already says what there is now; a past month has to say it here. -->
-            <p
-              v-if="reading !== null && month.total"
-              class="h-6 text-lg leading-6 font-semibold"
-              data-testid="history-total"
-            >
+          </component>
+          <ReasonBars v-if="why" class="mt-1" :reasons="why.reasons" :scale="why.scale">
+            <template #amount="{ id }">
               <AmountLockup
-                :amount="month.total.round().toString()"
-                :code="month.total.currency.code"
-                :scale="month.total.currency.scale"
+                variant="change"
+                :amount="amountOf(id).toString()"
+                :code="amountOf(id).currency.code"
+                :scale="amountOf(id).currency.scale"
                 :locale="amountLocale"
               />
-            </p>
-          </div>
-          <MonthSteps
-            v-if="history.length > 1"
-            class="-me-3"
-            :at="reading ?? last"
-            :count="history.length"
-            :says="says"
-            @read="picked = $event"
-          />
-        </div>
-        <!-- 44 px for the finger, out of the room above and below it: the line stands where it stood. -->
-        <component
-          :is="opens ? RouterLink : 'div'"
-          v-bind="opens ? { to: opens, 'data-testid': 'dash-since-link' } : {}"
-          class="relative w-fit max-w-full rounded-lg"
-          :class="
-            opens &&
-            'min-h-11 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring min-[26rem]:-mt-1 min-[26rem]:-mb-4 min-[26rem]:pt-1'
-          "
-        >
-          <p class="min-h-6 text-base" data-testid="dash-since" :data-direction="direction">
-            <template v-if="nothing">
-              {{ nothing }}<ChevronRightIcon v-if="opens" aria-hidden="true" :class="CHEVRON" />
             </template>
-            <template v-else>
-              <i18n-t :keypath="`dashboard.capital.${direction}`" tag="span" scope="global">
-                <template #amount>
-                  <AmountLockup
-                    class="leading-none font-medium"
-                    :class="TONE[direction]"
-                    :amount="month.change!.round().amount.abs().toFixed()"
-                    :code="month.change!.currency.code"
-                    :scale="month.change!.currency.scale"
-                    :locale="amountLocale"
-                  />
-                </template> </i18n-t
-              ><span class="block text-muted-foreground min-[26rem]:inline"
-                >{{ ` ${when}` }}<ChevronRightIcon v-if="opens" aria-hidden="true" :class="CHEVRON"
-              /></span>
-            </template>
-          </p>
-          <span v-if="opens" class="sr-only"
-            >. {{ t(`dashboard.capital.${reading === null ? 'openResults' : 'openMonth'}`) }}</span
+          </ReasonBars>
+          <p
+            v-else-if="month.change"
+            class="text-sm text-balance text-muted-foreground"
+            data-testid="history-unsplit-why"
           >
-        </component>
-        <ReasonBars v-if="why" class="mt-1" :reasons="why.reasons" :scale="why.scale">
-          <template #amount="{ id }">
-            <AmountLockup
-              variant="change"
-              :amount="amountOf(id).toString()"
-              :code="amountOf(id).currency.code"
-              :scale="amountOf(id).currency.scale"
-              :locale="amountLocale"
-            />
-          </template>
-        </ReasonBars>
-        <p
-          v-else-if="month.change"
-          class="text-sm text-balance text-muted-foreground"
-          data-testid="history-unsplit-why"
-        >
-          {{ t('dashboard.capital.unsplit') }}
-        </p>
+            {{ t('dashboard.capital.unsplit') }}
+          </p>
+        </div>
+        <!-- Under the answers and over the picture: it is about the time since the last close, and is there a few days a month. -->
+        <slot name="due" />
       </div>
 
       <ReliefStage
@@ -403,6 +409,8 @@ const dot = (code: string | null) => {
         </ul>
       </div>
     </template>
+
+    <slot v-if="!month || !hasMoney" name="due" />
 
     <div class="min-w-0 lg:col-start-1 lg:row-start-3 lg:mt-3">
       <slot name="foot" />

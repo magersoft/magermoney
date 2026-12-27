@@ -467,6 +467,7 @@ describe('DashboardPage', () => {
       const block = reminder(w);
       expect(block.text().replace(/\s+/g, ' ')).toContain('Август не закрыт · ждём: Job');
       expect(block.attributes('href')).toBe('/close');
+      expect(w.get('[data-testid="dash-history"]').element.contains(block.element)).toBe(false);
       const tiles = w.get('[data-testid="dash-stat-income"]').element;
       expect(
         block.element.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -477,6 +478,11 @@ describe('DashboardPage', () => {
       const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
       await flushPromises();
       expect(reminder(w).text()).toContain('Можно закрыть август');
+      expect(w.findAll('[data-testid="dash-close-reminder"]')).toHaveLength(1);
+      /* There is something to do now, so it is above the accounts, with the capital. */
+      expect(w.get('[data-testid="dash-history"]').element.contains(reminder(w).element)).toBe(
+        true,
+      );
     });
 
     it('says nothing while the income sources are on their way, rather than "can close"', async () => {

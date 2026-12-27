@@ -99,9 +99,9 @@ describe('ResultsSegment', () => {
 
   it('sums the year so far and its monthly average, and nothing of what there is beside them', async () => {
     const { wrapper } = await open();
-    /* October has the rate moves inside, so the year is a change and nothing here says «Отложено». */
-    expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Изменение за 2026');
-    expect(wrapper.text()).not.toContain('Отложено');
+    /* November has its Saved apart from the rates; the two that have not are marked, not the whole year. */
+    expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Отложено за 2026');
+    expect(wrapper.text()).not.toContain('Изменение');
     expect(digits(wrapper.get('[data-testid="results-so-far"]').text())).toContain('+3200,00');
     expect(digits(wrapper.get('[data-testid="results-average"]').text())).toContain('+1066,67');
     wrapper.unmount();
@@ -147,7 +147,17 @@ describe('ResultsSegment', () => {
     expect(digits(november2!.text())).toContain('+500,00');
     expect(december!.text()).toContain('не закрыт');
     expect(wrapper.get('[data-testid="results-with-rates"]').text()).toBe(
-      '2 месяца посчитаны вместе с курсами, как в таблице',
+      '2 месяца посчитаны вместе с курсами, как в вашей старой таблице',
+    );
+    wrapper.unmount();
+  });
+
+  it('calls a year a change only where no month of it has a Saved apart from the rates', async () => {
+    width(1440);
+    const { wrapper } = await open({ ...year, snapshots: [decemberLegacy, septemberLegacy] });
+    expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Изменение за 2026');
+    expect(wrapper.findAll('[data-testid="results-table"] thead th')[1]!.text()).toBe(
+      'Изменение с учётом курсов',
     );
     wrapper.unmount();
   });
@@ -207,6 +217,7 @@ describe('ResultsSegment', () => {
       const { wrapper, router } = await open();
       expect(read(wrapper, 'reading-month').text()).toBe('Ноябрь');
       expect(radio(wrapper, 10).element.checked).toBe(true);
+      expect(read(wrapper, 'reading-what').text()).toBe('отложено');
 
       await radio(wrapper, 8).trigger('change');
       await flushPromises();
@@ -215,6 +226,7 @@ describe('ResultsSegment', () => {
       expect(read(wrapper, 'reading-month').text()).toBe('Сентябрь');
       expect(digits(read(wrapper, 'reading-amount').text())).toContain('+2000,00');
       expect(read(wrapper, 'reading-sheet').text()).toBe('из таблицы');
+      expect(read(wrapper, 'reading-what').text()).toBe('с курсами');
       expect(read(wrapper, 'open-month').text()).toBe('Открыть сентябрь');
 
       await read(wrapper, 'open-month').trigger('click');
@@ -316,7 +328,7 @@ describe('ResultsSegment', () => {
     const table = wrapper.get('[data-testid="results-table"]');
     expect(table.findAll('thead th').map((h) => h.text())).toEqual([
       'Месяц',
-      'Изменение',
+      'Отложено',
       'Изменение курсов',
       'Поступило',
       'Ушло',
@@ -333,6 +345,76 @@ describe('ResultsSegment', () => {
     expect(cell(sheet, 'inflows')).toContain('нет данных');
     await first!.get('a').trigger('click');
     await flushPromises();
+    wrapper.unmount();
+  });
+
+  it('says in words that more was added than recorded, instead of a spending below zero', async () => {
+    width(1440);
+    const { wrapper } = await open({ ...year, inflows: [] });
+    const cell = wrapper.get('[data-testid="results-table-outflows"]');
+    expect(cell.text().replace(/\s+/g, ' ')).toMatch(
+      /^прибавилось на .*500,00.* больше, чем записано$/,
+    );
+    expect(cell.text()).not.toMatch(/[−-]/);
+    wrapper.unmount();
+  });
+
+  /** Итоги on a wide window, opened again with the months newer than the receipts. */
+  const uneven = async (
+    px: number,
+    routes: Parameters<typeof closeApi>[1],
+    offline = false,
+    receipts = '2026-12-15T06:10:00.000Z',
+  ) => {
+    width(px);
+    const first = new QueryClient({ defaultOptions: defaultQueryOptions });
+    (await open(year, undefined, RESULTS, first)).wrapper.unmount();
+    const kept = JSON.parse(JSON.stringify(dehydrate(first))) as ReturnType<typeof dehydrate>;
+    for (const q of kept.queries)
+      q.state.dataUpdatedAt = Date.parse(
+        q.queryKey[0] === 'inflows' ? receipts : '2026-12-15T06:40:00.000Z',
+      );
+    vi.setSystemTime(new Date('2026-12-17T09:00:00.000Z'));
+    if (offline) onlineManager.setOnline(false);
+    const again = new QueryClient({
+      defaultOptions: {
+        ...defaultQueryOptions,
+        queries: { ...defaultQueryOptions.queries, retry: false },
+      },
+    });
+    hydrate(again, kept);
+    const { wrapper } = await open(year, routes, RESULTS, again);
+    await flushPromises();
+    return wrapper;
+  };
+
+  it('dates the table by the older of its two answers without a connection', async () => {
+    const lost = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const table = await uneven(1440, lost, true);
+    expect(digits(table.get('[data-testid="results-table-inflows"]').text())).toContain('2000,00');
+    expect(table.get('[data-testid="results-stored"]').text()).toMatch(/^Нет связи.*, \d\d:10\.$/);
+    table.unmount();
+    onlineManager.setOnline(true);
+    /* The months are the older ones here, and they are the ones to name. */
+    const older = await uneven(1440, lost, true, '2026-12-15T06:55:00.000Z');
+    expect(older.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\.$/);
+    older.unmount();
+    onlineManager.setOnline(true);
+    /* The list has no receipts in it, so their age is nobody's business. */
+    const list = await uneven(390, lost, true);
+    expect(list.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\.$/);
+    list.unmount();
+  });
+
+  it('dates the table by the receipts when they alone could not be refreshed', async () => {
+    const wrapper = await uneven(1440, (path) =>
+      path.startsWith('/inflows') ? json({ code: 'internal', message: 'boom' }, 500) : undefined,
+    );
+    expect(wrapper.get('[data-testid="results-stored"]').text()).toMatch(
+      /^Обновить не получилось\. Показываем данные от 15 декабря, \d\d:10\./,
+    );
     wrapper.unmount();
   });
 
@@ -478,6 +560,7 @@ describe('ResultsSegment', () => {
   it('offers to close a month on the screen, by its whole name, only while one can be closed', async () => {
     const closed = await open();
     expect(closed.wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
+    expect(closed.wrapper.find('[data-testid="results-close-why"]').exists()).toBe(false);
     closed.wrapper.unmount();
 
     const { wrapper, router } = await open({
@@ -486,6 +569,14 @@ describe('ResultsSegment', () => {
     });
     const action = wrapper.get('main [data-testid="results-close"]');
     expect(action.text()).toBe('Закрыть ноябрь');
+    expect(wrapper.get('[data-testid="results-close-why"]').text()).toBe(
+      'Ноябрь закончился, но в итоги ещё не вошёл.',
+    );
+    /* Before the picture, which is what pushed it off the first screen of a phone. */
+    const picture = wrapper.get('[data-testid="results-reading"]').element;
+    expect(
+      action.element.compareDocumentPosition(picture) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await action.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/close');

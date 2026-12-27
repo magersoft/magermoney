@@ -18,14 +18,12 @@
  */
 import { toValue, watchEffect, type MaybeRefOrGetter } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, type RouteLocationNormalizedLoaded } from 'vue-router';
+import { useRoute } from 'vue-router';
 
 declare module 'vue-router' {
   interface RouteMeta {
     /** The message key of the screen's name, for the tab when the screen itself says nothing more precise. */
     title?: string;
-    /** The screen takes the header's full width: always, or while the address says so. */
-    wide?: boolean | ((route: RouteLocationNormalizedLoaded) => boolean);
   }
 }
 

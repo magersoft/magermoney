@@ -22,6 +22,15 @@ test('a month is found from the change on Home, and Home is there on the way bac
   await expect(title(page)).toHaveText('Итоги');
   await expect(title(page)).toBeInViewport();
   await expect(page.getByTestId('results-close')).toHaveText(`Закрыть ${monthBack(1).name}`);
+  /* It is due once a month, so it is in the first screen of the smallest phone, clear of the pill. */
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 568 });
+  const [button, pill] = await Promise.all([
+    page.getByTestId('results-close').boundingBox(),
+    page.locator('nav').last().boundingBox(),
+  ]);
+  expect(button!.y + button!.height).toBeLessThanOrEqual(pill!.y);
+  await page.setViewportSize(size);
 
   await page
     .getByTestId('results-bar')

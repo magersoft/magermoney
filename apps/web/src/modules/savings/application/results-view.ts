@@ -56,6 +56,11 @@ export interface ResultsView {
   average: Money | null;
   /** How many of the year's months have the rate moves inside. */
   withRates: number;
+  /**
+   * What the year is called. «Отложено» as soon as one month of it has a Saved apart from the
+   * rates, with the others marked; a year where no month has one only knows how much it changed.
+   */
+  named: 'saved' | 'changed';
   /** The year's months its sum leaves out. */
   notConvertible: number;
   /** The accounts the year's sum leaves out for want of a frozen rate. */
@@ -76,12 +81,15 @@ function chosen(months: readonly SavedMonth[], asked: YearMonth | null): SavedMo
   );
 }
 
-/** The most any of them put aside; null where none did, or where there is only one to look at. */
-function mostSaved(months: readonly SavedMonth[]): Money | null {
-  const known = months.flatMap((m) => (m.saved ? [m.saved] : []));
-  if (known.length < 2) return null;
-  const top = known.reduce((a, b) => (b.amount.greaterThan(a.amount) ? b : a));
-  return top.amount.greaterThan(0) ? top : null;
+/**
+ * The month that put the most aside; none where nobody did, where there is only one to look at,
+ * or where two read the same: neither is the most then, and their bars say they are equal.
+ */
+function mostSaved(months: readonly SavedMonth[]): SavedMonth | null {
+  const [top, next] = months
+    .flatMap((m) => (m.saved ? [{ m, amount: m.saved.round().amount }] : []))
+    .sort((a, b) => b.amount.comparedTo(a.amount));
+  return top && next && top.amount.greaterThan(0) && !top.amount.equals(next.amount) ? top.m : null;
 }
 
 /**
@@ -126,7 +134,7 @@ export function resultsView(
   const row = (m: SavedMonth): MonthRow => ({
     ...m,
     state: stateOf(m),
-    best: best !== null && m.saved !== null && m.saved.amount.equals(best.amount),
+    best: m === best,
   });
   const rows = ofYear.map(row);
 
@@ -148,6 +156,10 @@ export function resultsView(
     soFar: summary.soFar,
     average: summary.average,
     withRates: summary.withRevaluation,
+    named:
+      summary.withRevaluation > 0 && ofYear.every((m) => !m.saved || m.includesRevaluation)
+        ? 'changed'
+        : 'saved',
     notConvertible: total.partial,
     unpriced: [...new Set(ofYear.flatMap((m) => (m.saved ? m.unpriced : [])))],
     end: end(),

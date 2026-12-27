@@ -23,7 +23,7 @@ import { AmountFigure, Button, RouteError, Skeleton, amountsHidden } from '@mage
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import { useClosableMonth, useSavingsHistory, useSnapshots } from '@/modules/snapshots';
-import { formatMonthName, type DateLocale } from '@/shared/dates/format';
+import { formatMonthName, formatMonthNameStart, type DateLocale } from '@/shared/dates/format';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import type { MoneyLocale } from '@/shared/money/format';
 import { useReadRegion } from '@/shared/query/screen-state';
@@ -49,6 +49,13 @@ const { closable } = useClosableMonth(snapshots);
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 const wide = useMediaQuery('(min-width: 64rem)');
+/** The table also stands on the receipts, a second answer with an age of its own. */
+const tableSavedAt = ref<number | null>(null);
+const storedAt = computed(() =>
+  wide.value && savedAt.value !== null && tableSavedAt.value !== null
+    ? Math.min(savedAt.value, tableSavedAt.value)
+    : savedAt.value,
+);
 const { state, retry, retrying, refreshFailed } = useReadRegion({
   ready: () => isReady.value,
   failed: () => snapshots.isError.value,
@@ -87,20 +94,20 @@ const reach = computed(() => {
 });
 
 const barsTitle = computed(() =>
-  view.value
-    ? t(`results.bars.${view.value.withRates > 0 ? 'changed' : 'title'}`, { year: view.value.year })
-    : '',
+  view.value ? t(`results.bars.${view.value.named}`, { year: view.value.year }) : '',
 );
 const listTitle = computed(() =>
   view.value ? t('results.list.months', { year: view.value.year }) : '',
 );
-const closeLabel = computed(() =>
-  closable.value
-    ? t('close.title', {
-        month: formatMonthName(firstDayOf(closable.value), locale.value as DateLocale),
-      })
-    : null,
-);
+const close = computed(() => {
+  if (!closable.value) return null;
+  const day = firstDayOf(closable.value);
+  const dates = locale.value as DateLocale;
+  return {
+    label: t('close.title', { month: formatMonthName(day, dates) }),
+    why: t('results.closeWhy', { month: formatMonthNameStart(day, dates) }),
+  };
+});
 
 const at = computed(() => months.value.findIndex((m) => m.month === view.value?.month.month));
 function read(month: string) {
@@ -121,7 +128,7 @@ function openYear(year: number) {
   <section class="flex flex-col gap-5" data-testid="results-segment">
     <StoredNote
       v-if="state === 'ready'"
-      :saved-at="savedAt"
+      :saved-at="storedAt"
       :failed="refreshFailed"
       :pending="retrying"
       @retry="retry"
@@ -157,9 +164,9 @@ function openYear(year: number) {
       <p class="max-w-prose text-sm text-muted-foreground">
         {{ t('results.empty.body') }}
       </p>
-      <Button v-if="closeLabel" as-child class="mt-2 min-h-11 rounded-xl px-4">
+      <Button v-if="close" as-child class="mt-2 min-h-11 rounded-xl px-4">
         <RouterLink :to="{ name: 'close-month' }" data-testid="results-close">
-          {{ closeLabel }}
+          {{ close.label }}
         </RouterLink>
       </Button>
     </div>
@@ -174,9 +181,21 @@ function openYear(year: number) {
 
       <!-- One column on a phone, in the order of the question; the picture beside the words on a wide window. -->
       <div
-        class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-5 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]"
+        class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-5 lg:grid-cols-[min(24rem,45%)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]"
       >
         <ResultsSummary :view="view" />
+
+        <!-- Once a month, and the year goes no further without it: over the picture, in the first screen of any phone. -->
+        <div v-if="close" class="flex flex-col gap-2 lg:items-start">
+          <p class="text-sm" data-testid="results-close-why">
+            {{ close.why }}
+          </p>
+          <Button as-child class="min-h-11 rounded-xl px-4">
+            <RouterLink :to="{ name: 'close-month' }" data-testid="results-close">
+              {{ close.label }}
+            </RouterLink>
+          </Button>
+        </div>
 
         <section
           class="flex min-w-0 flex-col gap-1 lg:col-start-2 lg:row-span-4 lg:row-start-1"
@@ -199,17 +218,6 @@ function openYear(year: number) {
 
         <ResultsNotes :view="view" :unpriced-accounts="unpricedAccounts" :display-code="current" />
 
-        <Button
-          v-if="closeLabel"
-          as-child
-          variant="outline"
-          class="min-h-11 rounded-xl px-4 lg:w-fit"
-        >
-          <RouterLink :to="{ name: 'close-month' }" data-testid="results-close">
-            {{ closeLabel }}
-          </RouterLink>
-        </Button>
-
         <YearEnd :end="view.end" :year="view.year" :display-code="current" />
       </div>
 
@@ -230,7 +238,8 @@ function openYear(year: number) {
           :rows="view.rows"
           :scale="scale"
           :title="listTitle"
-          :with-rates="view.withRates > 0"
+          :named="view.named"
+          @saved-at="tableSavedAt = $event"
         />
         <MonthList v-else :rows="view.rows" :scale="scale" :title="listTitle" />
       </section>

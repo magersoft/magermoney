@@ -108,8 +108,10 @@ describe('the best month', () => {
     expect(best('10')).toEqual([]);
     expect(best('10', null)).toEqual([]);
   });
-  it('is every one of equals', () => {
-    expect(best('30', '10', '30.00')).toEqual([3, 1]);
+  it('is none of two that read the same: neither is the most', () => {
+    expect(best('30', '10', '30.00')).toEqual([]);
+    expect(best('30.001', '10', '30')).toEqual([]);
+    expect(best('30', '10', '10')).toEqual([1]);
   });
 });
 

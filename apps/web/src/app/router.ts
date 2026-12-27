@@ -102,8 +102,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/goals',
     name: 'savings',
     component: () => import('@/modules/savings').then((m) => m.SavingsPage),
-    // Итоги compare the months in a table; the other tabs are lists.
-    meta: { title: 'savings.title', wide: (route) => route.query.tab === 'results' },
+    meta: { title: 'savings.title', wide: true },
   },
   {
     path: '/close',
