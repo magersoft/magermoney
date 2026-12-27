@@ -1,24 +1,92 @@
 import { defineConfig, devices } from '@playwright/test';
+import { localEnvironment, previewDirectory } from './e2e/support/environment';
 
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
+const forbidden = /^--(?:trace|reporter|add-reporter|debug|ui(?:-host|-port)?)(?:=|$)/;
+const playwrightDebug = (process.env.DEBUG ?? '').split(/[,\s]+/).some((namespace) => {
+  const prefix = namespace.split('*', 1)[0]!;
+  return (
+    namespace === 'pw' ||
+    prefix.startsWith('pw:') ||
+    (namespace.includes('*') && 'pw:'.startsWith(prefix))
+  );
+});
+
+// This guard assumes the repository config and a trusted local Auth endpoint.
+if (
+  process.argv.some((argument) => forbidden.test(argument)) ||
+  process.env.PWDEBUG ||
+  playwrightDebug ||
+  process.env.DEBUG_FILE !== undefined
+) {
+  throw new Error('E2E requires the configured private reporter with browser capture off');
+}
+
+const { web, api, auth } = localEnvironment();
+const database = URL.parse(process.env.DATABASE_URL ?? '');
+if (
+  !database ||
+  !['postgres:', 'postgresql:'].includes(database.protocol) ||
+  !['127.0.0.1', 'localhost', '[::1]'].includes(database.hostname)
+) {
+  throw new Error('DATABASE_URL must point to local Postgres');
+}
+const url = new URL(web);
+const update = process.env.E2E_PWA_UPDATE === '1';
+
+// Suppress Playwright's automatic DOM snapshot on failure as well as traces.
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 
 export default defineConfig({
   testDir: 'e2e',
-  // A preview deployment is cold and shares a staging database with every other
-  // PR, so a first failure is as likely to be the environment as the app.
-  retries: process.env.CI ? 2 : 0,
-  use: { baseURL },
+  globalSetup: './e2e/support/setup.ts',
+  reporter: './e2e/support/reporter.ts',
+  preserveOutput: 'never',
+  captureGitInfo: { commit: false, diff: false },
+  retries: 0,
+  use: { baseURL: web, trace: 'off', screenshot: 'off', video: 'off' },
   projects: [
     {
       name: 'chromium',
+      testMatch: update ? '**/pwa-update.spec.ts' : ['**/*.spec.ts'],
+      testIgnore: update ? [] : ['**/pwa-webkit.spec.ts', '**/pwa-update.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
     },
+    ...(update
+      ? []
+      : [
+          {
+            name: 'webkit',
+            testMatch: '**/pwa-webkit.spec.ts',
+            use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
+          },
+        ]),
   ],
-  webServer: process.env.E2E_BASE_URL
-    ? undefined
-    : {
-        command: 'bun run dev',
-        url: baseURL,
-        reuseExistingServer: true,
+  webServer: [
+    {
+      command: 'bun src/index.ts',
+      cwd: '../api',
+      env: {
+        PORT: new URL(api).port,
+        DATABASE_URL: database.href,
+        SUPABASE_URL: auth,
+        CORS_ORIGINS: web,
+        LOG_LEVEL: 'silent',
       },
+      port: Number(new URL(api).port),
+      reuseExistingServer: false,
+      stderr: 'ignore',
+    },
+    {
+      command:
+        'bunx vite preview --host "$E2E_PREVIEW_HOST" --port "$E2E_PREVIEW_PORT" --outDir "$E2E_PREVIEW_DIR" --strictPort',
+      env: {
+        E2E_PREVIEW_HOST: url.hostname.replace(/^\[|\]$/g, ''),
+        E2E_PREVIEW_PORT: url.port,
+        E2E_PREVIEW_DIR: previewDirectory(),
+      },
+      port: Number(url.port),
+      reuseExistingServer: false,
+      stderr: 'ignore',
+    },
+  ],
 });
