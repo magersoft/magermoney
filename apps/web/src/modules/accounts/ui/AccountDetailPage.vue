@@ -27,7 +27,7 @@
  * the form, next to the menu: it is a thing you change while looking at the
  * account, not a setting you open an editor to reach.
  */
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from 'vue';
 import { PencilIcon, StarIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -81,7 +81,12 @@ import {
   type MovementOrigin,
 } from '../application/account-period';
 import { accountYear } from '../application/account-year';
-import { ACCOUNTS_KEY, balancesKey, useAccounts } from '../application/use-accounts';
+import {
+  ACCOUNTS_KEY,
+  balancesKey,
+  useAccounts,
+  useLastSeenAccount,
+} from '../application/use-accounts';
 import { useAccountBalances } from '../application/use-account-balances';
 import {
   useArchiveAccount,
@@ -112,7 +117,16 @@ const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => accountId);
 const { accounts } = useAccounts();
-const account = computed(() => accounts.value.find((item) => item.id === id.value));
+const balanceOpen = ref(false);
+const transferOpen = ref(false);
+const periodOpen = ref(false);
+const confirmDelete = ref(false);
+const covered = computed(
+  () => balanceOpen.value || transferOpen.value || periodOpen.value || confirmDelete.value,
+);
+/* Deleted elsewhere, the account stays under an open sheet for as long as the sheet is open. */
+const { account: seen, gone } = useLastSeenAccount(id);
+const account = computed(() => (gone.value && !covered.value ? undefined : seen.value));
 const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 
 usePageTitle(() => (leads ? (account.value?.name ?? null) : null));
@@ -160,13 +174,9 @@ async function refreshAccount() {
   if (!(await refresh())) toast(t('rates.refreshFailed'));
 }
 
-const balanceOpen = ref(false);
-const transferOpen = ref(false);
-const periodOpen = ref(false);
 const editing = ref<BalanceEntryDto | undefined>();
-const confirmDelete = ref(false);
 watchEffect(() => {
-  busy.value = balanceOpen.value || transferOpen.value || periodOpen.value || confirmDelete.value;
+  busy.value = covered.value;
 });
 onBeforeUnmount(() => (busy.value = false));
 
@@ -303,10 +313,24 @@ function pickSlice(sliceId: string | null) {
   origin.value = sliceId as MovementOrigin | null;
 }
 
+/*
+ * A closed sheet gives focus back to what had it. That is the button of a new
+ * balance even where the press came from the empty journal, whose own button
+ * goes with the first entry, and in Safari, which gives no button focus for a
+ * press. An entry that was deleted leaves nothing to go back to either.
+ */
+const recordButton = useTemplateRef<{ $el: HTMLElement }>('recordButton');
+const toRecordButton = () => recordButton.value?.$el.focus({ preventScroll: true });
 function openRecord(entry?: BalanceEntryDto) {
   editing.value = entry;
+  if (!entry) toRecordButton();
   balanceOpen.value = true;
 }
+watch(balanceOpen, async (open) => {
+  if (open) return;
+  await nextTick();
+  setTimeout(() => document.activeElement === document.body && toRecordButton());
+});
 async function togglePin() {
   if (!account.value) return;
   try {
@@ -411,7 +435,13 @@ async function del() {
       >
         <div class="flex flex-col gap-6">
           <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-2">
-            <Button size="lg" class="min-h-11" data-testid="account-record" @click="openRecord()">
+            <Button
+              ref="recordButton"
+              size="lg"
+              class="min-h-11"
+              data-testid="account-record"
+              @click="openRecord()"
+            >
               {{ t('accounts.detail.recordBalance') }}
             </Button>
             <Button
@@ -488,9 +518,12 @@ async function del() {
 
             <Skeleton v-if="isLoading" class="h-24 w-full rounded-xl" />
 
-            <!-- An account with no journal at all is a different screen from a quiet month. -->
+            <!--
+              An account with no journal at all is a different screen from a quiet month. Not while
+              amounts are hidden: that nobody wrote a balance is then said nowhere, as in the list.
+            -->
             <div
-              v-else-if="entries.length === 0"
+              v-else-if="entries.length === 0 && !amountsHidden()"
               class="bg-surface shadow-card flex flex-col items-start gap-2 rounded-xl p-4"
               data-testid="account-no-history"
             >

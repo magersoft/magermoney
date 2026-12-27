@@ -8,6 +8,9 @@
  *
  * A month is read by a finger along the relief, by the arrow keys or in the
  * calendar, and everything on the screen is then about that month.
+ *
+ * While amounts are hidden, an account or a month nobody wrote a balance for
+ * looks like any other, here as in the list (`AccountRow`).
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -77,6 +80,8 @@ const body = computed<ReliefBody>(() => {
 
 const at = computed(() => months.findIndex((m) => m.month === month.value));
 const picked = computed(() => months[at.value] ?? null);
+/** Nobody had written a balance by the end of that month. */
+const blank = computed(() => picked.value?.balance === null && !amountsHidden());
 const isNow = computed(() => at.value === months.length - 1);
 
 /** In the words of the slider, and at the ends of the scale the way the lockups beside it are set. */
@@ -95,12 +100,12 @@ const ends = computed(() => ({ top: end(body.value.limit), bottom: end(-body.val
 const spoken = computed(() => {
   if (!picked.value) return undefined;
   const name = formatMonth(picked.value.month, dateLocale.value);
-  if (picked.value.balance === null) return t('accounts.year.none', { month: name });
+  if (blank.value) return t('accounts.year.none', { month: name });
   return amountsHidden()
     ? `${name}. ${hiddenAmountLabel()}`
     : t('accounts.year.held', {
         month: name,
-        amount: plainAmount(parts(picked.value.balance, scale)),
+        amount: plainAmount(parts(picked.value.balance ?? '0', scale)),
         change: plainAmount(
           formatAmountLockup(change, {
             code: account.currency,
@@ -182,13 +187,13 @@ const cardLine = computed(() =>
         :scale="scale"
         :locale="amountLocale"
       />
-      <p v-if="!account.balance" class="text-sm">
+      <p v-if="account.balance === null && !amountsHidden()" class="text-sm">
         {{ t('accounts.noBalance') }}
       </p>
     </header>
 
     <section
-      v-if="months.some((m) => m.balance !== null)"
+      v-if="months.length > 0 && (amountsHidden() || months.some((m) => m.balance !== null))"
       data-testid="account-year"
       class="flex min-w-0 flex-col gap-2"
       :aria-label="t('accounts.year.title')"
@@ -201,14 +206,14 @@ const cardLine = computed(() =>
           >
             <span>{{ formatMonth(picked.month, dateLocale) }}</span>
             <AmountLockup
-              v-if="picked.balance !== null"
+              v-if="!blank"
               v-bind="lockup(change)"
               variant="change"
               data-testid="account-year-change"
             />
           </p>
           <p class="min-h-5 text-sm text-muted-foreground">
-            <template v-if="picked.balance === null">
+            <template v-if="blank">
               {{ t('accounts.year.notYet') }}
             </template>
             <i18n-t
@@ -221,7 +226,7 @@ const cardLine = computed(() =>
                 <AmountLockup v-bind="lockup(opening)" class="text-ink" />
               </template>
               <template #to>
-                <AmountLockup v-bind="lockup(picked.balance)" class="text-ink" />
+                <AmountLockup v-bind="lockup(picked.balance ?? '0')" class="text-ink" />
               </template>
             </i18n-t>
           </p>

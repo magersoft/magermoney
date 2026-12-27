@@ -81,9 +81,6 @@
       "total": "Total money",
       "under": "<1%",
       "owed": "A debt of {amounts} is already subtracted.",
-      "rate": "At the rates of {date}",
-      "rateStale": "Rates are out of date: {date}",
-      "rateOpen": "Open rates",
       "more": "Up {amount}",
       "less": "Down {amount}",
       "same": "No change",
@@ -687,8 +684,8 @@
     "title": "Accounts",
     "detailTitle": "Account",
     "total": "On accounts",
-    "rateDate": "Rates for {date}",
     "unconvertible": "No rate: {codes}. These accounts are left out of the total.",
+    "unwritten": "No balance: {n} account. It is left out of the total. | No balance: {n} accounts. They are left out of the total.",
     "count": "{n} account | {n} accounts",
     "filter": {
       "label": "Active filters",
@@ -867,6 +864,7 @@
       "cardFieldRefused": "The server didn't accept this. Correct it and save again."
     },
     "balance": {
+      "accountGone": "This account was deleted, so the balance cannot be saved. The amount stays here until you close this.",
       "title": "Update balance",
       "editTitle": "Edit entry",
       "amount": "How much is on it now",
@@ -1056,6 +1054,11 @@
     "othersHint": "Tick a currency to see amounts in it too."
   },
   "rates": {
+    "note": {
+      "at": "At the rates of {date}",
+      "stale": "Rates are out of date: {date}",
+      "open": "Open rates"
+    },
     "title": "Rates",
     "asOf": "Rates for {date}, in {code}",
     "manual": "manual",
@@ -1077,6 +1080,7 @@
     "refreshFailed": "Could not fetch the rates. Try again in a moment."
   },
   "transfers": {
+    "accountGone": "This account is gone. Pick another one.",
     "title": "Transfers",
     "sheetTitle": "Transfer",
     "editTitle": "Edit transfer",

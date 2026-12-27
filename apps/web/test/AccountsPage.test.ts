@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import ru from '../src/locales/ru.json';
+import { ruPlural } from '../src/app/i18n.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import {
@@ -114,6 +115,8 @@ let unreachable: (path: string) => boolean = () => false;
 let failing: string | undefined;
 /** The connected currencies the fake API answers with; a test empties it to leave the rates unusable. */
 let connected: unknown[] = currencies;
+/** The rates the fake API answers with. */
+let known: unknown[] = rates;
 /** Replaces the default client: the app's own `offlineFirst` defaults, for the tests that go offline. */
 let client: QueryClient | undefined;
 
@@ -153,7 +156,7 @@ function mountPage(accounts: unknown[], inShell = false, refreshStatus = 200) {
             status: 502,
             headers: { 'content-type': 'application/json' },
           });
-    if (path.startsWith('/rates')) return json(rates);
+    if (path.startsWith('/rates')) return json(known);
     return json(accounts);
   });
   const router = createRouter({
@@ -177,7 +180,12 @@ function mountPage(accounts: unknown[], inShell = false, refreshStatus = 200) {
               client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } }),
           },
         ],
-        createI18n({ legacy: false, locale: 'ru', messages: { ru } }),
+        createI18n({
+          legacy: false,
+          locale: 'ru',
+          pluralRules: { ru: ruPlural },
+          messages: { ru },
+        }),
         router,
       ],
       provide: { [API_KEY as unknown as string]: { fetch } },
@@ -194,6 +202,7 @@ describe('AccountsPage', () => {
     unreachable = () => false;
     failing = undefined;
     connected = currencies;
+    known = rates;
     client = undefined;
   });
 
@@ -241,6 +250,53 @@ describe('AccountsPage', () => {
     expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('11 сентября');
     expect(w.findAll(ROW)).toHaveLength(2);
     expect(w.get('[data-testid="accounts-count"]').text()).toContain('2');
+  });
+
+  describe('the day of the rates', () => {
+    const day = '2026-09-12';
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T10:00:00Z`) }));
+    afterEach(() => vi.useRealTimers());
+    const note = async (accounts: unknown[]) => {
+      const w = mountPage(accounts);
+      await flushPromises();
+      return w.get('[data-testid="accounts-rate-note"]');
+    };
+
+    it('is that of the oldest rate the amounts on the screen rest on, and an old one is said to be old', async () => {
+      known = [
+        { ...rates[1]!, date: '2026-09-12' },
+        { ...rates[0]!, date: '2026-09-01' },
+      ];
+      const euro = await note([acc(USD_ID, {}), acc(EUR_ID, { currency: 'EUR' })]);
+      expect(euro.text()).toContain('Курс устарел: он от 1 сентября');
+      expect(euro.attributes('data-stale')).toBe('true');
+      expect(euro.attributes('href')).toBe('/settings/rates');
+    });
+
+    it('is not aged by a currency nobody holds', async () => {
+      known = [
+        { ...rates[0]!, date: '2026-09-01' },
+        { ...rates[1]!, date: '2026-09-12' },
+      ];
+      const roubles = await note([acc(USD_ID, {}), acc(RUB_ID, { currency: 'RUB' })]);
+      expect(roubles.text()).toContain('12 сентября');
+      expect(roubles.attributes('data-stale')).toBeUndefined();
+    });
+
+    it('is not aged by an archived account until the archive is open', async () => {
+      known = [
+        { ...rates[1]!, date: '2026-09-12' },
+        { ...rates[0]!, date: '2026-09-01' },
+      ];
+      const w = mountPage([
+        acc(RUB_ID, { currency: 'RUB' }),
+        acc(ARCHIVED_ID, { currency: 'EUR', archivedAt: '2026-01-01T00:00:00.000Z' }),
+      ]);
+      await flushPromises();
+      expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('12 сентября');
+      await w.get('[aria-controls="archived-accounts"]').trigger('click');
+      expect(w.get('[data-testid="accounts-rate-note"]').text()).toContain('1 сентября');
+    });
   });
 
   it('marks the accounts that are on the home screen', async () => {
@@ -327,6 +383,20 @@ describe('AccountsPage', () => {
       expect(row(w, EUR_ID).text()).toContain(ru.accounts.noBalance);
       expect(converted(w, EUR_ID).exists()).toBe(false);
       expect(row(w, EUR_ID).find('[data-amount]').exists()).toBe(false);
+    });
+
+    it('gives no total that leaves an account out, and says which are left out of the one on top', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'Alpha' }),
+        acc(EUR_ID, { bank: 'Alpha', balance: null }),
+        acc(RUB_ID, { bank: 'Beta', balance: null }),
+      ]);
+      await flushPromises();
+
+      expect(w.find('[data-testid="account-provider-total"]').exists()).toBe(false);
+      expect(w.get('[data-testid="accounts-unwritten"]').text()).toBe(
+        'Без остатка: 2 счёта. Они не вошли в сумму.',
+      );
     });
 
     it('leads every row with the picture of its kind, painted or not, whatever its country', async () => {

@@ -42,8 +42,31 @@ const resize = async (width: number) => {
 
 const mounted: VueWrapper[] = [];
 let router: Router;
-async function open(at: string, width: number, accounts: unknown[] = ACCOUNTS, answer = json) {
+let client: QueryClient;
+/** What the server holds, for a test that changes it from another device. */
+let served: unknown[] = [];
+/** How the server answers a balance written down. */
+let onRecord: () => Response | Promise<Response> = () => json(entryOf(ONE), 201);
+const entryOf = (accountId: string, over: object = {}) => ({
+  id: uuid(9),
+  accountId,
+  amount: '100',
+  recordedAt: new Date().toISOString(),
+  origin: 'manual',
+  transferId: null,
+  inflowId: null,
+  note: null,
+  ...over,
+});
+async function open(
+  at: string,
+  width: number,
+  accounts: unknown[] = ACCOUNTS,
+  answer = json,
+  journalOf = (id: string): unknown[] => [entryOf(id)],
+) {
   await resize(width);
+  served = accounts;
   const blank = { template: '<h1>Другой экран</h1>' };
   router = createRouter({
     history: createMemoryHistory(),
@@ -57,22 +80,18 @@ async function open(at: string, width: number, accounts: unknown[] = ACCOUNTS, a
     ],
   });
   await router.push(at);
-  const fetch = apiOf((path) => {
-    if (path === '/accounts') return answer(accounts);
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const fetch = apiOf((path, init) => {
+    if (path === '/accounts') return answer(served);
+    if (path.endsWith('/balances') && init?.method === 'POST') return onRecord() as Response;
+    if (init?.method === 'DELETE') {
+      served = served.filter((a) => !path.endsWith((a as { id: string }).id));
+      return new Response(null, { status: 204 });
+    }
     const journal = path.match(/^\/accounts\/([\w-]+)\/balances/);
-    if (journal)
-      return json([
-        {
-          id: uuid(9),
-          accountId: journal[1],
-          amount: '100',
-          recordedAt: new Date().toISOString(),
-          origin: 'manual',
-          transferId: null,
-          inflowId: null,
-          note: null,
-        },
-      ]);
+    if (journal) return json(journalOf(journal[1]!));
     return undefined;
   });
   const wrapper = mount(AppShell, {
@@ -81,10 +100,7 @@ async function open(at: string, width: number, accounts: unknown[] = ACCOUNTS, a
     global: {
       plugins: [
         createPinia(),
-        [
-          VueQueryPlugin,
-          { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-        ],
+        [VueQueryPlugin, { queryClient: client }],
         createI18n({
           legacy: false,
           locale: 'ru',
@@ -128,11 +144,54 @@ async function onlyCards() {
   await flushPromises();
 }
 
+const SHEET = '[data-slot="quick-action-amount"] input';
+const typed = () => body().find<HTMLInputElement>(SHEET);
+/** Opens a sheet over the account on the screen and types an amount in it. */
+async function type(amount: string, sheet: 'record' | 'transfer' = 'record') {
+  await get(`account-${sheet}`).trigger('click');
+  await flushPromises();
+  await typed().setValue(amount);
+}
+/** The accounts change on another device, and this window hears of it. */
+async function elsewhere(change: (accounts: unknown[]) => unknown[]) {
+  served = change(served);
+  await client.invalidateQueries();
+  await flushPromises();
+  await flushPromises();
+}
+const without = (id: string) => (accounts: unknown[]) =>
+  accounts.filter((a) => (a as { id: string }).id !== id);
+const archivedNow = (id: string) => (accounts: unknown[]) =>
+  accounts.map((a) =>
+    (a as { id: string }).id === id
+      ? { ...(a as object), archivedAt: '2026-12-01T00:00:00.000Z' }
+      : a,
+  );
+/** Leaves the accounts worth so much and more. */
+async function from(min: string) {
+  await get('accounts-filter-open').trigger('click');
+  await flushPromises();
+  await get('filter-min').setValue(min);
+  await get('filter-apply').trigger('click');
+  await flushPromises();
+}
+const escape = async () => {
+  typed().element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await flushPromises();
+};
+/** The first two are worth more than 150, the third is not. */
+const RICH = [
+  { ...ACCOUNTS[0]!, balance: '200' },
+  { ...ACCOUNTS[1]!, balance: '900' },
+  ...ACCOUNTS.slice(2),
+];
+
 let hidden: ReturnType<typeof amountsSwitch>;
 beforeEach(() => {
   resetDisplayCurrency();
   giveWidth(688);
   hidden = amountsSwitch(false);
+  onRecord = () => json(entryOf(ONE), 201);
 });
 afterEach(async () => {
   for (const w of mounted.splice(0)) w.unmount();
@@ -208,16 +267,49 @@ describe('the accounts in a wide window', () => {
     }
   });
 
-  it('show the first of what a filter leaves, but never close the account that was chosen', async () => {
+  it('do not change the account that stands open because the list was filtered', async () => {
     await open('/accounts', WIDE);
+    const card = get('account-card').element;
     await onlyCards();
     expect(rows()).toEqual([TWO]);
-    expect(name()).toBe('Второй');
+    expect(name()).toBe('Первый');
+    expect(get('account-card').element).toBe(card);
 
     await go(TWO);
     await body().get('[data-slot="filter-chip-remove"]').trigger('click');
     await flushPromises();
     expect(name()).toBe('Второй');
+  });
+
+  it('do not change it because it went to the archive, and mark it there', async () => {
+    await open('/accounts', WIDE);
+    await elsewhere(archivedNow(ONE));
+    expect(name()).toBe('Первый');
+    expect(chosen()).toEqual([ONE]);
+  });
+
+  it('open the next one when it was deleted, and focus is on its name and not lost', async () => {
+    await open('/accounts', WIDE);
+    await elsewhere(without(ONE));
+    expect(name()).toBe('Второй');
+    expect(chosen()).toEqual([TWO]);
+    await vi.waitFor(() => expect(document.activeElement).toBe(get('account-name').element));
+  });
+
+  it('bring the open account into the view of the list', async () => {
+    const place = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const top = this.matches('[aria-current]') ? 1200 : 0;
+      return { top, bottom: top + (top ? 60 : 800) } as DOMRect;
+    });
+    try {
+      await open(`/accounts/${THREE}`, WIDE);
+      const list = body().get(`section[aria-label="${ru.accounts.title}"]`).element;
+      expect(list.scrollTop).toBe(1200 + 60 + 16 - 800);
+    } finally {
+      place.mockRestore();
+    }
   });
 
   it('are one column where there is nothing to open, and where nothing came', async () => {
@@ -293,6 +385,31 @@ describe('a window that changes its width', () => {
     expect(chosen()).toEqual([TWO]);
   });
 
+  it('puts the two side by side from 64rem and not before', async () => {
+    await open(`/accounts/${TWO}`, 1023);
+    expect(rows()).toHaveLength(0);
+    await resize(1024);
+    expect(rows()).toHaveLength(3);
+    await resize(768);
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('does not take away the filter that is being set', async () => {
+    await open(`/accounts/${TWO}`, WIDE);
+    await get('accounts-filter-open').trigger('click');
+    await flushPromises();
+    await get('filter-min').setValue('150');
+    const field = get('filter-min').element;
+
+    await resize(PHONE);
+    expect(get('filter-min').element).toBe(field);
+    await get('filter-apply').trigger('click');
+    await flushPromises();
+    await vi.waitFor(() => expect(rows()).toHaveLength(0));
+    await resize(WIDE);
+    expect(all('accounts-filter-count')).toHaveLength(1);
+  });
+
   it('goes back to the list where nobody chose an account', async () => {
     await open('/accounts', WIDE);
     await resize(PHONE);
@@ -323,7 +440,132 @@ describe('a window that changes its width', () => {
   });
 });
 
+describe('a sheet open over the account beside the list', () => {
+  const kept = (account: string, amount: string) => {
+    expect(name()).toBe(account);
+    expect(typed().exists()).toBe(true);
+    expect(typed().element.value).toBe(amount);
+  };
+
+  it.each(['record', 'transfer'] as const)(
+    'stays with what was typed when the account goes to the archive elsewhere (%s)',
+    async (sheet) => {
+      await open('/accounts', WIDE);
+      await type('4321', sheet);
+      await elsewhere(archivedNow(ONE));
+      kept('Первый', '4321');
+    },
+  );
+
+  it('stays when the server refuses an amount that took the account out of the filter', async () => {
+    await open('/accounts', WIDE, RICH);
+    await from('150');
+    expect(rows()).toEqual([ONE, TWO]);
+    let refuse = () => {};
+    const refused = new Promise<Response>((done) => {
+      refuse = () => done(json({ code: 'validation_failed', message: '' }, 422));
+    });
+    onRecord = () => refused;
+    await type('43');
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    await vi.waitFor(() => expect(rows()).toEqual([TWO]));
+    kept('Первый', '43');
+    refuse();
+    await vi.waitFor(() => expect(rows()).toEqual([ONE, TWO]));
+    kept('Первый', '43');
+  });
+
+  it('stays when amounts are hidden in another tab, and has the amount again once they are shown', async () => {
+    /* The filter leaves out the first account of the list, so another one stands open. */
+    await open('/accounts', PHONE, [
+      ACCOUNTS[0]!,
+      { ...ACCOUNTS[1]!, balance: '900' },
+      ACCOUNTS[2]!,
+    ]);
+    await from('150');
+    await resize(WIDE);
+    expect(name()).toBe('Второй');
+    await type('4321');
+
+    hidden.value = true;
+    await flushPromises();
+    expect(name()).toBe('Второй');
+    hidden.value = false;
+    await flushPromises();
+    kept('Второй', '4321');
+  });
+
+  it.each([
+    ['the first of the list', '/accounts'],
+    ['the one that was chosen', `/accounts/${ONE}`],
+  ])('keeps the balance typed for an account that is gone, and says so: %s', async (_, at) => {
+    await open(at, WIDE);
+    await type('4321');
+    await elsewhere(without(ONE));
+    kept('Первый', '4321');
+    expect(get('balance-account-gone').text()).toBe(ru.accounts.balance.accountGone);
+    expect(body().get('[data-slot="quick-action-confirm"]').attributes('disabled')).toBeDefined();
+
+    await escape();
+    await vi.waitFor(() => expect(typed().exists()).toBe(false));
+    if (at === '/accounts') expect(name()).toBe('Второй');
+    else expect(document.body.textContent).toContain(ru.readState.accountNotFound);
+  });
+
+  it('keeps a transfer from an account that is gone, for another one to be picked', async () => {
+    await open('/accounts', WIDE);
+    await type('777', 'transfer');
+    await elsewhere(without(ONE));
+    kept('Первый', '777');
+    expect(get('transfer-form').text()).toContain(ru.transfers.accountGone);
+  });
+
+  it('closes on the same account once the balance is written, wherever the amount leaves it in the filter', async () => {
+    await open('/accounts', WIDE, RICH);
+    await from('150');
+    const card = get('account-card').element;
+    onRecord = () => {
+      served = [{ ...RICH[0]!, balance: '43' }, ...RICH.slice(1)];
+      return json(entryOf(ONE, { amount: '43' }), 201);
+    };
+    await type('43');
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    await vi.waitFor(() => expect(typed().exists()).toBe(false));
+    await flushPromises();
+    expect(rows()).toEqual([TWO]);
+    expect(get('account-card').element).toBe(card);
+    expect(get('account-balance').text()).toContain('43');
+  });
+});
+
 describe('two panes while amounts are hidden', () => {
+  it('are the same page for an account nobody wrote a balance for and for one written long ago', async () => {
+    const page = async (first: string | null, entries: unknown[], at: string) => {
+      await open(
+        at,
+        WIDE,
+        [{ ...ACCOUNTS[0]!, balance: first }, ACCOUNTS[1]!, ACCOUNTS[2]!],
+        json,
+        () => entries,
+      );
+      const seen = wholePage();
+      await get('account-record').trigger('click');
+      await flushPromises();
+      const sheet = wholePage();
+      for (const w of mounted.splice(0)) w.unmount();
+      document.body.innerHTML = '';
+      return [seen, sheet];
+    };
+    const long = [entryOf(ONE, { recordedAt: '2025-01-10T10:00:00.000Z' })];
+    for (const at of ['/accounts', `/accounts/${ONE}`]) {
+      hidden.value = true;
+      expect(await page(null, [], at)).toEqual(await page('100', long, at));
+      /* And the observer sees the difference where there is one. */
+      hidden.value = false;
+      expect(await page(null, [], at)).not.toEqual(await page('100', long, at));
+    }
+  });
+
   it('are the same page for larger and for smaller amounts', async () => {
     hidden.value = true;
     const pages = new Set<string>();

@@ -17,10 +17,10 @@
 import { computed, useId, useTemplateRef } from 'vue';
 import { PlusIcon, SlidersHorizontalIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
-import { formatDay } from '@/shared/dates/format';
 import { RouterLink, useRouter } from 'vue-router';
 import {
   AmountLockup,
+  amountsHidden,
   Button,
   FilterChipRow,
   HeroAmount,
@@ -32,7 +32,14 @@ import {
   type FilterChipItem,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
-import { ratesKey, useConvertToDisplay, useRefreshRates } from '@/modules/rates';
+import {
+  RateNote,
+  oldestRate,
+  ratesKey,
+  useConvertToDisplay,
+  useRates,
+  useRefreshRates,
+} from '@/modules/rates';
 import { formatMoney } from '@/shared/money/format';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
@@ -65,7 +72,7 @@ const showArchived = defineModel<boolean>('archive', { default: false });
 
 const { t, locale } = useI18n();
 const router = useRouter();
-const { summary, rateDate, hasRates } = useCapitalSummary();
+const { summary } = useCapitalSummary();
 /* The skeleton is only for a list that is on its way; anything else says why it is not. */
 const { state, retry, retrying, refreshFailed } = useReadRegion({
   keys: () => [ACCOUNTS_KEY, ratesKey(), CURRENCIES_KEY],
@@ -98,6 +105,22 @@ const sections = computed(() =>
 );
 const archived = computed(() =>
   archivedRows(summary.value?.archived ?? [], dtos.value, convertToDisplay, baseCode.value),
+);
+
+/*
+ * Every second line on the screen rests on a rate, so the day under the total is
+ * the oldest of them all. Where nothing is converted there is no rate to date.
+ */
+const { rows: rates } = useRates();
+const rateDay = computed(() => {
+  const foreign = [...shown.value, ...(showArchived.value ? (summary.value?.archived ?? []) : [])]
+    .map((a) => a.balance.currency.code)
+    .filter((code) => code !== baseCode.value);
+  return foreign.length === 0 ? null : oldestRate(rates.value, [baseCode.value, ...foreign]);
+});
+/* Counted as nothing in the total over the list. Hidden, the rows do not say it and neither does this. */
+const unwritten = computed(() =>
+  amountsHidden() ? 0 : sections.value.flatMap((s) => s.rows).filter((row) => !row.written).length,
 );
 /* Every account and not only the ones the filter left: a code that comes and goes with a filter is no rule. */
 const needsCode = computed(() =>
@@ -273,22 +296,36 @@ async function refreshAccounts() {
           :locale="amountLocale"
         />
         <!-- How many accounts the figure and the list under it are about, and at which rate. -->
-        <p v-if="summary" class="flex flex-wrap gap-x-1 text-sm text-muted-foreground">
+        <div
+          v-if="summary"
+          class="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground"
+        >
           <span v-if="shown.length > 0" data-testid="accounts-count">
             {{ t('accounts.count', { n: shown.length }, shown.length) }}
           </span>
-          <span v-if="shown.length > 0 && hasRates" aria-hidden="true">·</span>
-          <span v-if="hasRates" data-testid="accounts-rate-note">
-            {{ t('accounts.rateDate', { date: formatDay(rateDate, amountLocale) }) }}
-            <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
-          </span>
-        </p>
+          <span v-if="shown.length > 0 && rateDay" aria-hidden="true" class="me-2">·</span>
+          <!-- A finger gets its 44px without the line growing: there is nothing to press right above or below. -->
+          <RateNote
+            v-if="rateDay"
+            :date="rateDay"
+            class="-my-1 pointer-coarse:-my-3"
+            data-testid="accounts-rate-note"
+          />
+          <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
+        </div>
         <p
           v-if="summary && unconvertible.length > 0"
           class="text-sm text-muted-foreground"
           data-testid="accounts-unconvertible"
         >
           {{ t('accounts.unconvertible', { codes: unconvertibleCodes }) }}
+        </p>
+        <p
+          v-if="unwritten > 0"
+          class="text-sm text-muted-foreground"
+          data-testid="accounts-unwritten"
+        >
+          {{ t('accounts.unwritten', { n: unwritten }, unwritten) }}
         </p>
       </header>
 
@@ -386,7 +423,7 @@ async function refreshAccounts() {
               {{ section.bank || t('accounts.noProvider') }}
             </h2>
             <AmountLockup
-              v-if="section.total"
+              v-if="section.total && (section.written || amountsHidden())"
               data-testid="account-provider-total"
               class="ms-auto text-sm font-medium text-muted-foreground"
               :amount="section.total.round().toString()"

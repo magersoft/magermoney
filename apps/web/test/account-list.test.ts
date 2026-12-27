@@ -99,6 +99,12 @@ describe('the list of accounts by provider', () => {
     );
   });
 
+  it('knows a provider it cannot add up whole: one account has no balance written', () => {
+    const got = sections([dto('one'), dto('two', { balance: null })])[0]!;
+    expect(got.written).toBe(false);
+    expect(sections([dto('one'), dto('two', { balance: '0' })])[0]!.written).toBe(true);
+  });
+
   it('tells an account nobody wrote a balance for from an empty one', () => {
     const rows = sections([dto('empty', { balance: '0' }), dto('unknown', { balance: null })])[0]!
       .rows;

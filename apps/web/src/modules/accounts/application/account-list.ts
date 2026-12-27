@@ -29,6 +29,8 @@ export interface ProviderSection {
   rows: AccountListRow[];
   /** Only for two accounts and more, and only when every one of them has a rate. */
   total: Money | null;
+  /** Whether every one of them has a balance written down: without it the total is not all of it. */
+  written: boolean;
 }
 
 const lastFour = (text: string | null) => text?.replace(/\D/g, '').slice(-4) || null;
@@ -78,6 +80,7 @@ export function accountSections(
       bank: group.bank.trim(),
       rows: abroad ? rows.map((row, i) => ({ ...row, country: group.accounts[i]!.country })) : rows,
       total: rows.length < 2 ? null : sum(rows),
+      written: rows.every((row) => row.written),
     };
   });
 }

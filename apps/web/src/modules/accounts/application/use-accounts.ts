@@ -1,4 +1,4 @@
-import { computed, type ComputedRef, type MaybeRefOrGetter, toValue } from 'vue';
+import { computed, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import type { AccountDto } from '@magermoney/contracts';
 import { useApi } from '@/shared/api/use-api';
@@ -30,4 +30,24 @@ export function useAccounts(): {
 export function useAccount(id: MaybeRefOrGetter<string>): ComputedRef<AccountDto | undefined> {
   const { accounts } = useAccounts();
   return computed(() => accounts.value.find((a) => a.id === toValue(id)));
+}
+
+/**
+ * The account as it was last seen. One that was deleted on another device is
+ * still what an open sheet is about, and what was typed there is not taken off
+ * the screen with it: the sheet stays and says that the account is `gone`.
+ */
+export function useLastSeenAccount(id: MaybeRefOrGetter<string>): {
+  account: ComputedRef<AccountDto | undefined>;
+  gone: ComputedRef<boolean>;
+} {
+  const { isLoaded } = useAccounts();
+  const listed = useAccount(id);
+  const seen = shallowRef<AccountDto>();
+  watch(listed, (now) => now && (seen.value = now), { immediate: true, flush: 'sync' });
+  const last = computed(() => (seen.value?.id === toValue(id) ? seen.value : undefined));
+  return {
+    account: computed(() => listed.value ?? last.value),
+    gone: computed(() => isLoaded.value && !listed.value && last.value !== undefined),
+  };
 }
