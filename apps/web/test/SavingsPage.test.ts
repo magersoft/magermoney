@@ -43,13 +43,17 @@ describe('SavingsPage', () => {
   it('hands the bar action to whichever segment is showing', async () => {
     const { wrapper } = await mountSavings();
     await flushPromises();
-    expect(wrapper.get('[data-testid="savings-add"]').attributes('aria-label')).toBe('Новая цель');
+    expect(wrapper.get('[data-testid="savings-add"]').attributes('aria-label')).toBe(
+      'Добавить цель',
+    );
 
     const strip = wrapper.get('[data-testid="savings-tabs"]');
     await strip.get('[data-testid="tab-assets"]').trigger('click');
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="savings-add"]').attributes('aria-label')).toBe('Новый актив');
+    expect(wrapper.get('[data-testid="savings-add"]').attributes('aria-label')).toBe(
+      'Добавить актив',
+    );
     wrapper.unmount();
   });
 

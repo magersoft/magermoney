@@ -87,16 +87,28 @@ export const isCurrent = (item: NavItem, path: string): boolean =>
     : item.owns.some((p) => path === p || path.startsWith(`${p}/`));
 
 /**
- * A tab's own screen — the place the navigation lands you. These are where a
- * visit starts, so there is nothing behind them and the top bar shows no way
- * back.
+ * A section's own screen — the place the navigation lands you.
  */
 export const isRoot = (path: string): boolean => NAV.some((item) => item.to === path);
 
 /**
+ * At which widths a screen shows the way back. A section is where a visit
+ * starts, so there is nothing behind it. Settings are a section only in the
+ * wide window's bar: on a phone they are pushed from the face in the corner,
+ * the pill has no tab for them, and the way out has to be drawn.
+ */
+export const backShown = (path: string): 'always' | 'phone' | 'never' => {
+  if (!isRoot(path)) return 'always';
+  return PILL_NAV.some((item) => item.to === path) ? 'never' : 'phone';
+};
+
+/**
  * Where "back" goes when there is no history to step through: a screen opened
  * from a link, a notification or a reloaded tab still owes the person a way
- * out, and the tab that owns the path is the one they would have come from.
+ * out, and the section that owns the path is the one they would have come
+ * from. A section itself is left for home.
  */
-export const backTarget = (path: string): string =>
-  NAV.find((item) => item.owns.some((p) => path === p || path.startsWith(`${p}/`)))?.to ?? '/';
+export const backTarget = (path: string): string => {
+  const owner = NAV.find((item) => item.owns.some((p) => path === p || path.startsWith(`${p}/`)));
+  return owner === undefined || owner.to === path ? '/' : owner.to;
+};

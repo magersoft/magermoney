@@ -313,6 +313,20 @@ describe.each(['ru', 'en'] as const)('hiding amounts in the app shell (%s)', (lo
     expect(leaks(document, [BALANCE])).not.toEqual([]);
   });
 
+  /* The switch lies in a row that takes the tap too: one tap is one change, wherever it lands. */
+  it('changes once for a tap on the switch and once for a tap on its row', async () => {
+    const privacy = await privacyDevice().tab(OWNER);
+    await open(privacy, { at: '/settings', locale });
+    const save = vi.spyOn(privacy, 'saveMask');
+    setting().click();
+    await settle();
+    expect(save.mock.calls).toEqual([[true]]);
+    document.getElementById(setting().getAttribute('aria-labelledby')!)!.click();
+    await settle();
+    expect(save.mock.calls).toEqual([[true], [false]]);
+    expect(setting().getAttribute('aria-checked')).toBe('false');
+  });
+
   it('gives the tab the route’s own name while amounts are hidden', async () => {
     const privacy = await privacyDevice().tab(OWNER);
     await open(privacy, { at: `/accounts/${account.id}`, locale });
