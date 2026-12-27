@@ -4,6 +4,7 @@ import {
   lockRevision,
   privacyStorage,
   resetBinding,
+  shortLived,
   type Privacy,
   type PrivacySession,
 } from '@/shared/privacy';
@@ -20,9 +21,10 @@ export type PinResetError = 'offline' | 'unavailable' | 'stale';
  * - `working`: signed in again, the lock is being removed.
  * - `done`: PIN and passkey are gone. Offer a new lock, then `dismiss()`.
  * - `unavailable`: signed in, but the device cannot write. The lock stays, `retry()` repeats.
+ * - `expired`: `retry()` came more than five minutes after the sign-in. Only a new `start()` helps.
  * - `rejected`: the request was cancelled, replaced or already used. The lock stays.
  */
-export type PinResetState = 'working' | 'done' | 'unavailable' | 'rejected' | null;
+export type PinResetState = 'working' | 'done' | 'unavailable' | 'expired' | 'rejected' | null;
 
 /** Kept next to the lock and shared by the tabs. Never a token. */
 interface Intent extends PrivacySession {
@@ -45,7 +47,8 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
   const auth = useSessionStore();
   const state = ref<PinResetState>(null);
   // A finished sign-in of this tab. In memory only: after a reload the person asks again.
-  let proof: (PrivacySession & { id: string }) | undefined;
+  // It opens the lock without a PIN, so it is as short as any other proof (ADR 0024).
+  let proof: (PrivacySession & { id: string; fresh: () => boolean }) | undefined;
   // The number for the sign-in address, and the attempt `cancel` can still stop.
   let carried: string | undefined;
   let active: string | undefined;
@@ -56,6 +59,9 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
     state.value = null;
   }
   watch(() => auth.identity, dismiss, { flush: 'sync' });
+  // The PIN or passkey worked after all. What the sign-in proved must not
+  // outlive that visit: the next person at the gate may be someone else.
+  watch(privacy.locked, (locked) => void (!locked && proof && dismiss()), { flush: 'sync' });
 
   /** Forgets the request with this number, or any request. */
   function discard(id?: string) {
@@ -130,22 +136,26 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
     const attempt = proof;
     if (!attempt) return;
     const current = () => proof === attempt;
+    // Asked at the press and again inside the write. A timer would sleep with the tab.
+    const valid = () => current() && attempt.fresh();
     state.value = 'working';
     try {
       const intent = (await storage.get(KEY)) as Intent | undefined;
       const asked =
+        valid() &&
         intent?.id === attempt.id &&
         intent.owner === attempt.owner &&
         intent.sessionId !== attempt.sessionId;
       // The new revision spends the request even if deleting it fails.
       const revision = asked
-        ? await resetBinding(storage, attempt.owner, intent.revision, current)
+        ? await resetBinding(storage, attempt.owner, intent.revision, valid)
         : undefined;
       if (current()) {
         proof = undefined;
         if (revision !== undefined) state.value = 'done';
         // Someone else's request is not news for the person who signed in.
-        else state.value = intent && intent.owner !== attempt.owner ? null : 'rejected';
+        else if (intent && intent.owner !== attempt.owner) state.value = null;
+        else state.value = attempt.fresh() ? 'rejected' : 'expired';
       }
       await discard().catch(() => undefined);
       if (revision !== undefined) await privacy.bindingReset(attempt.owner, revision);
@@ -157,7 +167,7 @@ export function createPinReset(privacy: Privacy, storage = privacyStorage, clien
   /** The callback signed someone in. Without a number it is an ordinary sign-in, which ends any request. */
   async function settle(id: string | null, session: PrivacySession | null) {
     if (!id || !session?.sessionId) return void (await discard().catch(() => undefined));
-    proof = { id, ...session };
+    proof = { id, ...session, fresh: shortLived() };
     await retry();
   }
 

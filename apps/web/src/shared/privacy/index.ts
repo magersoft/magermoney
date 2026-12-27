@@ -25,6 +25,11 @@ function elapsed(start: ReturnType<typeof now>) {
   const wall = Date.now() - start.wall;
   return wall < 0 ? Infinity : Math.max(wall, performance.now() - start.monotonic);
 }
+/** For a proof of the person: whether it is still younger than the idle limit. */
+export function shortLived() {
+  const start = now();
+  return () => elapsed(start) < IDLE;
+}
 
 /** One instance per tab. The credential module owns verification, never the grant. */
 export function createPrivacy(

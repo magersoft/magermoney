@@ -519,3 +519,108 @@ it('a sign-out during the write leaves the lock in place', async () => {
   expect(row().binding).not.toBeNull();
   expect(here.reset.state.value).toBeNull();
 });
+
+/** Signed in again, but the device refused the write. It has room again by now. */
+async function stuck() {
+  const d = await locked();
+  const id = await forgot(d.here);
+  await d.session('after');
+  d.flags.readOnly = true;
+  await d.here.reset.settle(id, signedIn());
+  expect(d.here.reset.state.value).toBe('unavailable');
+  d.flags.readOnly = false;
+  return d;
+}
+/** Both clocks of the device, moved apart when it slept or somebody set the time. */
+function clocks(wall: number, monotonic = wall) {
+  const [date, ticks] = [Date.now(), performance.now()];
+  vi.spyOn(Date, 'now').mockReturnValue(date + wall);
+  vi.spyOn(performance, 'now').mockReturnValue(ticks + monotonic);
+}
+const minutes = (n: number) => n * 60_000;
+
+it.each([
+  ['the PIN', (here: Tab) => here.pin.unlock(code)],
+  ['a passkey', (here: Tab) => here.privacy.unlock(async () => true)],
+])('a retry is worth nothing once %s has opened the screen', async (_name, open) => {
+  const { here, row } = await stuck();
+  await open(here);
+  expect(here.privacy.covered.value).toBe(false);
+  expect(here.reset.state.value).toBeNull();
+
+  // At once, before any time limit, and after the idle lock has closed the screen.
+  await here.reset.retry();
+  expect(row().binding).not.toBeNull();
+  clocks(minutes(30));
+  await here.privacy.resume();
+  expect(here.privacy.locked.value).toBe(true);
+  await here.reset.retry();
+  expect(row().binding).not.toBeNull();
+  expect(here.privacy.locked.value).toBe(true);
+});
+
+it.each([
+  ['five minutes later', minutes(5), minutes(5)],
+  ['a day later', minutes(24 * 60), minutes(24 * 60)],
+  ['after a sleep the monotonic clock did not count', minutes(6), 0],
+  ['after the clock was turned back', -minutes(60), minutes(1)],
+  ['after the clock was turned back by less than the time that passed', minutes(1), minutes(6)],
+])('a retry removes nothing %s and leads to a new reset', async (_name, wall, monotonic) => {
+  const { here, row, rows, session } = await stuck();
+  here.privacy.background();
+  clocks(wall, monotonic);
+  await here.privacy.resume();
+  await here.reset.retry();
+  expect(here.reset.state.value).toBe('expired');
+  expect(row().binding).not.toBeNull();
+  expect(here.privacy.locked.value).toBe(true);
+  expect(rows.get('pin-reset')).toBeUndefined();
+
+  // Turning the clock again brings nothing back.
+  vi.restoreAllMocks();
+  await here.reset.retry();
+  expect(row().binding).not.toBeNull();
+
+  const id = await forgot(here);
+  expect(here.reset.state.value).toBeNull();
+  await session('again');
+  await here.reset.settle(id, signedIn('again'));
+  expect(here.reset.state.value).toBe('done');
+  expect(row().binding).toBeNull();
+});
+
+it('a retry works within five minutes, also after a trip to free some space', async () => {
+  const { here, row } = await stuck();
+  here.privacy.background();
+  clocks(minutes(5) - 1000);
+  await here.privacy.resume();
+  await here.reset.retry();
+  expect(here.reset.state.value).toBe('done');
+  expect(row().binding).toBeNull();
+});
+
+it('a failed retry does not prolong the sign-in', async () => {
+  const { here, flags, row } = await stuck();
+  flags.readOnly = true;
+  clocks(minutes(4));
+  await here.reset.retry();
+  expect(here.reset.state.value).toBe('unavailable');
+  flags.readOnly = false;
+  clocks(minutes(2));
+  await here.reset.retry();
+  expect(here.reset.state.value).toBe('expired');
+  expect(row().binding).not.toBeNull();
+});
+
+it('a write that waited past the limit removes nothing', async () => {
+  const { here, row, storage } = await stuck();
+  const read = storage.get;
+  storage.get = async (key) => {
+    const raw = await read(key);
+    clocks(minutes(6));
+    return raw;
+  };
+  await here.reset.retry();
+  expect(here.reset.state.value).toBe('expired');
+  expect(row().binding).not.toBeNull();
+});
