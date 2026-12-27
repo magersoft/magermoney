@@ -178,8 +178,8 @@
       "results": "Results"
     },
     "add": {
-      "goals": "New goal",
-      "assets": "New asset"
+      "goals": "Add a goal",
+      "assets": "Add an asset"
     }
   },
   "close": {
@@ -1026,7 +1026,6 @@
     "title": "Currencies",
     "hint": "What you can hold, earn and spend. Everything else on the app offers exactly this list.",
     "add": "Add a currency",
-    "addAria": "Add a currency to your list",
     "alreadyAdded": "added",
     "loading": "Loading the catalogue",
     "noRateSource": "No rate available. Set one by hand on the rates screen.",

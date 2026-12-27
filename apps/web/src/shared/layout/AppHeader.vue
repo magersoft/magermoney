@@ -16,6 +16,12 @@
  * "Back" rather than drawing a lone chevron — a chevron is a hint, and the one
  * control everybody reaches for should not have to be guessed at.
  *
+ * Where the bar is narrow for its text something has to give, and nothing is
+ * ever cut or laid over something else. The action gives first: its word goes
+ * and the glyph the screen declared stands in its place, under the same name.
+ * Then the title takes a line of its own. Both steps are measured in `rem`
+ * against the bar, so a small phone and a large text ask the same question.
+ *
  * The left corner belongs to the way back whenever there is one. Where there
  * is not — a tab's own screen — the `lead` slot fills it, and the composition
  * root puts the person there, because `shared/` may not reach into a module to
@@ -32,7 +38,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeftIcon, Loader2Icon } from '@lucide/vue';
 import { Button } from '@magermoney/ui';
-import { backTarget, isCurrent, isRoot, NAV } from '@/shared/layout/nav';
+import { backShown, backTarget, isCurrent, NAV } from '@/shared/layout/nav';
 import type { PageAction } from '@/shared/layout/page-bar';
 
 const { action, title } = defineProps<{ action: PageAction | null; title: string | null }>();
@@ -41,35 +47,57 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-const canGoBack = computed(() => !isRoot(route.path));
+const wayBack = computed(() => backShown(route.path));
 /** Nothing to hold at phone width, where the wordmark and the links are hidden. */
-const bare = computed(() => !canGoBack.value && !action && !title);
+const bare = computed(() => wayBack.value === 'never' && !action && !title);
 
 /**
  * `router.back()` needs somewhere to go back to. A screen opened from a link,
  * a notification or a reloaded tab has nothing behind it, and stepping into
  * whatever the browser was showing before this app is not "back" — so those
- * land on the tab that owns the screen instead.
+ * land on the section that owns the screen instead, in the place of the screen
+ * they leave: added on top of it, that section's own "back" would lead down
+ * again.
  */
 function goBack(): void {
   if (router.options.history.state.back) router.back();
-  else void router.push(backTarget(route.path));
+  else void router.replace(backTarget(route.path));
 }
+
+/*
+ * Back, a title and a word are what makes a small phone's bar narrow. Without
+ * either of the first two the word stands until the text itself is large: a
+ * word says more than a glyph, and "Add" drawn as a plus would sit one line
+ * above the navigation's own plus, which does something else.
+ */
+const narrow = computed(() =>
+  title && wayBack.value !== 'never'
+    ? { word: '@max-[22rem]/bar:hidden', glyph: '@max-[22rem]/bar:block' }
+    : { word: '@max-[18rem]/bar:hidden', glyph: '@max-[18rem]/bar:block' },
+);
 </script>
 
 <template>
   <header
-    class="sticky top-0 z-20 border-b border-border bg-background"
+    class="@container/bar sticky top-0 z-20 border-b border-border bg-background"
     :class="bare ? 'hidden md:block' : ''"
     style="padding-top: env(safe-area-inset-top)"
   >
-    <div class="relative mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 md:px-6">
+    <!--
+      Three places on a phone, and the outer two are equal while they can be: the
+      title then stands in the middle of the bar, not of whatever the corners
+      left. Pinned there it used to run under them; here it moves aside instead.
+    -->
+    <div
+      class="mx-auto grid min-h-14 w-full max-w-6xl grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-x-2 px-4 max-md:@max-[18rem]/bar:flex max-md:@max-[18rem]/bar:flex-wrap md:flex md:px-6"
+    >
       <Button
-        v-if="canGoBack"
+        v-if="wayBack !== 'never'"
         variant="ghost"
         size="sm"
         type="button"
-        class="-ms-2 min-h-11 shrink-0 gap-0.5 rounded-full ps-1 pe-3 text-[15px] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground"
+        class="col-start-1 -ms-2 min-h-11 shrink-0 gap-0.5 justify-self-start rounded-full ps-1 pe-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground"
+        :class="wayBack === 'phone' ? 'md:hidden' : ''"
         data-testid="nav-back"
         @click="goBack"
       >
@@ -85,17 +113,12 @@ function goBack(): void {
       <slot v-else name="lead" />
 
       <!--
-        Centred on the bar, not between the corners. Only one corner is filled
-        on most screens, and a title that centres itself in the leftover space
-        sits visibly left of centre on one screen and right of centre on the
-        next — which reads as the bar moving rather than the screen changing.
-        So it is pinned to the middle and capped at the width that clears both
-        corners, in px, as the corners' own words do not grow with the text. A
-        long name takes a second line there before it is cut.
+        Whole at every width: a name is somebody's own text, and half of it
+        behind an ellipsis names nothing. A long one takes the lines it needs.
       -->
       <h2
         v-if="title"
-        class="absolute left-1/2 line-clamp-2 w-max max-w-[calc(100%-228px)] -translate-x-1/2 text-center text-[17px] leading-[20px] font-semibold tracking-[-0.01em] text-balance break-words md:hidden"
+        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere max-md:@max-[18rem]/bar:order-last max-md:@max-[18rem]/bar:basis-full max-md:@max-[18rem]/bar:pt-0 md:hidden"
         data-testid="page-title"
       >
         {{ title }}
@@ -147,8 +170,8 @@ function goBack(): void {
         variant="ghost"
         size="sm"
         type="button"
-        class="-me-2 ms-auto min-h-11 shrink-0 rounded-full px-3 text-[15px] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground disabled:text-muted-foreground disabled:opacity-100"
-        :aria-label="action.ariaLabel"
+        class="col-start-3 -me-2 ms-auto min-h-11 min-w-11 shrink-0 justify-self-end rounded-full px-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground disabled:text-muted-foreground disabled:opacity-100"
+        :aria-label="action.ariaLabel ?? action.label"
         :disabled="action.disabled || action.pending"
         :aria-busy="action.pending ? 'true' : undefined"
         :data-testid="action.testid ?? 'page-action'"
@@ -156,7 +179,16 @@ function goBack(): void {
       >
         <Loader2Icon v-if="action.pending" :size="18" class="animate-spin" aria-hidden="true" />
         <template v-else>
-          {{ action.label }}
+          <component
+            :is="action.icon"
+            v-if="action.icon"
+            :size="20"
+            class="hidden size-5"
+            :class="narrow.glyph"
+            aria-hidden="true"
+            data-testid="page-action-icon"
+          />
+          <span :class="action.icon ? narrow.word : ''">{{ action.label }}</span>
         </template>
       </Button>
     </div>

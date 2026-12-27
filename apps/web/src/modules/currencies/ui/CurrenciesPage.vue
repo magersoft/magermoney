@@ -28,7 +28,7 @@ import { MAX_REPORTING_CURRENCIES } from '@magermoney/contracts';
 import { Button, CurrencyIcon, CurrencySelect, Skeleton, useToast } from '@magermoney/ui';
 import { PROFILE_KEY, useProfile } from '@/modules/profile';
 import { ApiError } from '@/shared/api/client';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageTitle } from '@/shared/layout/page-bar';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import {
   addToSwitch,
@@ -85,21 +85,6 @@ const switchRows = computed(() => inSwitch.value.flatMap((c) => byCode.value.get
 const otherRows = computed(() => rows.value.filter((r) => !inSwitch.value.includes(r.code)));
 
 usePageTitle(() => t('currencies.title'));
-/*
- * The bar's action opens the same picker the row does, rather than being a
- * second way to add a currency: two controls that do one thing are two places
- * for the list to disagree about what is already connected.
- */
-const picker = ref<HTMLElement | null>(null);
-usePageAction(() => ({
-  label: t('currencies.add'),
-  ariaLabel: t('currencies.addAria'),
-  onSelect: () =>
-    picker.value?.querySelector<HTMLElement>('[data-testid="currency-trigger"]')?.click(),
-  pending: isPending.value,
-  testid: 'currencies-add',
-}));
-
 /*
  * The picker is an action, not a field: choosing a currency connects it and the
  * control returns to its placeholder. `pending` is never a real currency, so
@@ -185,7 +170,7 @@ const {
     />
     <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />
 
-    <div v-if="state === 'ready'" ref="picker" class="mt-4">
+    <div v-if="state === 'ready'" class="mt-4">
       <!-- No `:key` to force a remount: `onPick` clears `pending` itself, and
            remounting would rebuild a list of two hundred rows on every add. -->
       <CurrencySelect

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** One source: what it brings, when it pays, and every receipt that actually came from it. */
 import { computed, ref } from 'vue';
+import { BanknoteArrowDownIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -73,6 +74,7 @@ usePageAction(() =>
   dto.value
     ? {
         label: t('action.record'),
+        icon: BanknoteArrowDownIcon,
         ariaLabel: t('inflows.record'),
         onSelect: () => openSheet(),
         testid: 'source-record-inflow',

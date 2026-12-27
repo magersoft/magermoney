@@ -17,7 +17,7 @@
  * the stack all answer to it together.
  */
 import { computed, markRaw, ref, useTemplateRef } from 'vue';
-import { SlidersHorizontalIcon } from '@lucide/vue';
+import { PlusIcon, SlidersHorizontalIcon } from '@lucide/vue';
 import { ACCOUNTS_KEY } from '../application/use-accounts';
 import { useI18n } from 'vue-i18n';
 import { formatDay } from '@/shared/dates/format';
@@ -160,6 +160,7 @@ usePageTitle(() => t('accounts.title'));
  */
 usePageAction(() => ({
   label: t('action.add'),
+  icon: PlusIcon,
   ariaLabel: t('accounts.add'),
   onSelect: () => void router.push('/accounts/new'),
   testid: 'accounts-add-action',
