@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Repos } from '../../src/app.js';
+import { setAccountArchived } from '../../src/modules/accounts/application/archive-account.js';
 import { updateAccount } from '../../src/modules/accounts/application/update-account.js';
 import { createGoal } from '../../src/modules/goals/application/goals.js';
 import type { UnitOfWork } from '../../src/shared/db/unit-of-work.js';
@@ -62,5 +63,42 @@ describe('a goal made together with its accounts', () => {
       [first, second].map((g) => updateAccount(deps)(uid, a.id, { goalId: g.id })),
     );
     expect(linked.filter((r) => r.isOk())).toHaveLength(1);
+  });
+});
+
+describe('the stamp of a goal that was reached', () => {
+  const at = new Date('2026-09-01T00:00:00.000Z').toISOString();
+  const holding = (uid: string, name: string, amount: string, currency = 'USD') =>
+    repos.accounts.create(uid, { ...usd(name), currency }, { amount, recordedAt: at });
+  const link = async (uid: string, accountId: string, goalId: string) =>
+    (await updateAccount(deps)(uid, accountId, { goalId }))._unsafeUnwrap();
+  const stamp = async (uid: string, id: string) =>
+    (await repos.goals.findById(uid, id))!.achievedAt;
+
+  it('leaves out an account in the archive, and one already put stays', async () => {
+    const uid = await newUser('goal-stamp');
+    const old = await holding(uid, 'old', '6000');
+    const next = await holding(uid, 'next', '5000');
+    const goal = (await createGoal(deps)(uid, { ...car, accountIds: [old.id] }))._unsafeUnwrap();
+    (await setAccountArchived(deps)(uid, old.id, true))._unsafeUnwrap();
+    await link(uid, next.id, goal.id);
+    expect(await stamp(uid, goal.id)).toBeNull();
+
+    await link(uid, (await holding(uid, 'last', '5000')).id, goal.id);
+    const put = await stamp(uid, goal.id);
+    expect(put).not.toBeNull();
+    (await setAccountArchived(deps)(uid, next.id, true))._unsafeUnwrap();
+    await link(uid, (await holding(uid, 'more', '1')).id, goal.id);
+    expect(await stamp(uid, goal.id)).toBe(put);
+  });
+
+  it('is not put over a debt in another currency', async () => {
+    const uid = await newUser('goal-stamp-debt');
+    const ids = [
+      (await holding(uid, 'enough', '11000')).id,
+      (await holding(uid, 'debt', '-900', 'EUR')).id,
+    ];
+    const goal = (await createGoal(deps)(uid, { ...car, accountIds: ids }))._unsafeUnwrap();
+    expect(goal.achievedAt).toBeNull();
   });
 });

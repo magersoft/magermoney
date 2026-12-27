@@ -90,6 +90,61 @@ describe('a goal made together with its accounts', () => {
   });
 });
 
+describe('the stamp of a goal that was reached', () => {
+  const opened = async (app: ReturnType<typeof mk>, amount: string, currency = 'EUR') =>
+    (
+      await authed(app, 'POST', '/accounts', { ...savings, currency, openingBalance: { amount } })
+    ).json();
+  const goalNow = async (app: ReturnType<typeof mk>, id: string) =>
+    (await authed(app, 'GET', `/goals/${id}`)).json();
+  const goal = { name: 'Car', targetAmount: '1000', currency: 'EUR' };
+
+  /* The screen leaves the archive out of the goal, and this stamp is what it calls reached. */
+  it('is not put on the strength of an account in the archive', async () => {
+    const app = mk();
+    const old = await opened(app, '600');
+    const next = await opened(app, '500');
+    const { id } = await (
+      await authed(app, 'POST', '/goals', { ...goal, accountIds: [old.id] })
+    ).json();
+    await authed(app, 'POST', `/accounts/${old.id}/archive`);
+    await authed(app, 'PATCH', `/accounts/${next.id}`, { goalId: id });
+    expect((await goalNow(app, id)).achievedAt).toBeNull();
+
+    const last = await opened(app, '500');
+    await authed(app, 'PATCH', `/accounts/${last.id}`, { goalId: id });
+    expect((await goalNow(app, id)).achievedAt).not.toBeNull();
+  });
+
+  /* What a debt in another currency takes back is not known here: there are no rates. */
+  it('is not put over a debt in another currency, whichever way the accounts came', async () => {
+    const app = mk();
+    const enough = await opened(app, '1100');
+    const debt = await opened(app, '-900', 'USD');
+    const together = await (
+      await authed(app, 'POST', '/goals', { ...goal, accountIds: [enough.id, debt.id] })
+    ).json();
+    expect(together.achievedAt).toBeNull();
+
+    const more = await opened(app, '100');
+    await authed(app, 'PATCH', `/accounts/${more.id}`, { goalId: together.id });
+    expect((await goalNow(app, together.id)).achievedAt).toBeNull();
+
+    // Put away, it is no part of the goal any more.
+    await authed(app, 'POST', `/accounts/${debt.id}/archive`);
+    const last = await opened(app, '1');
+    await authed(app, 'PATCH', `/accounts/${last.id}`, { goalId: together.id });
+    expect((await goalNow(app, together.id)).achievedAt).not.toBeNull();
+  });
+
+  it('is put beside money in another currency, which can only add to it', async () => {
+    const app = mk();
+    const ids = [(await opened(app, '1000')).id, (await opened(app, '5', 'USD')).id];
+    const made = await (await authed(app, 'POST', '/goals', { ...goal, accountIds: ids })).json();
+    expect(made.achievedAt).not.toBeNull();
+  });
+});
+
 describe('linking an account to a goal', () => {
   it('links and releases', async () => {
     const { app, goal, account } = await setup();

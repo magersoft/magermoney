@@ -154,16 +154,24 @@ export const stampAchieved =
  * which no request path here has — and a stamp that depends on today's rate is
  * a stamp that a rate could take back. A Goal funded entirely in other
  * currencies is stamped by the next same-currency write, or by its owner.
+ *
+ * It is the screen's own rule (`goalReached`): an archived Account stays linked
+ * and holds nothing for the Goal, and a debt in another currency takes back an
+ * amount nobody knows here, so over one there is no stamp. The stamp is never
+ * taken back, and a wrong one would be on the screen for good.
  */
 export const stampFromSameCurrency =
   (deps: GoalDeps) =>
   async (userId: string, goalId: string): Promise<void> => {
     const goal = await deps.repos.goals.findById(userId, goalId);
     if (!goal || goal.achievedAt !== null) return;
-    const linked = await deps.repos.accounts.listByGoal(userId, goalId);
+    const linked = (await deps.repos.accounts.listByGoal(userId, goalId))
+      .filter((a) => a.archivedAt === null)
+      .map((a) => ({ currency: a.currency, balance: new Decimal(a.balance ?? '0') }));
+    if (linked.some((a) => a.currency !== goal.currency && a.balance.lt(0))) return;
     const funded = linked
       .filter((a) => a.currency === goal.currency)
-      .reduce((sum, a) => sum.plus(new Decimal(a.balance ?? '0')), new Decimal(0));
+      .reduce((sum, a) => sum.plus(a.balance), new Decimal(0));
     await stampAchieved(deps)(userId, goalId, funded);
   };
 
