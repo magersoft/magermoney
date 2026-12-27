@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import IncomeSourceSheet from '../src/modules/income/ui/IncomeSourceSheet.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import { sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
@@ -92,6 +93,40 @@ describe('IncomeSourceFormPage', () => {
     expect(body?.activeFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(router.currentRoute.value.path).toBe(`/plan/income/${sourceDto.id}`);
     wrapper.unmount();
+  });
+
+  it('renames a legacy source when its own currency arrives after the default', async () => {
+    const pending = Promise.withResolvers<Response>();
+    const stored = { ...sourceDto, grossAmount: '12.3456' };
+    const patches: unknown[] = [];
+    const api = apiOf((path, init) => {
+      if (init?.method === 'PATCH') {
+        patches.push(JSON.parse(String(init.body)));
+        return json(stored);
+      }
+      return undefined;
+    });
+    const { wrapper } = await mountAt(
+      IncomeSourceSheet,
+      '/',
+      (path, init) => (path === '/income-sources' ? pending.promise : api(path, init)),
+      { props: { open: true, sourceId: stored.id } },
+    );
+    try {
+      await flushPromises();
+      expect(sheet().get('[data-testid="currency-value"]').text()).toBe('EUR');
+      pending.resolve(json([stored]));
+      await flushPromises();
+      expect(sheet().get('[data-testid="currency-value"]').text()).toBe('USD');
+      expect(amount().attributes('aria-invalid')).not.toBe('true');
+      await field('source-name').setValue('Updated');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(patches[0]).toMatchObject({ name: 'Updated', currency: 'USD' });
+      expect(patches[0]).not.toHaveProperty('grossAmount');
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('fills the form from the source being edited and patches it', async () => {

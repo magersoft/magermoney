@@ -25,34 +25,41 @@ const emit = defineEmits<{
   'invalid-change': [invalid: boolean];
 }>();
 
-// Only parse user text or the exact model. Group separators in the formatted
-// display (especially English commas) are not decimal input.
+// Parse only human input. A stored decimal has no grouping or ambiguous
+// separator and may contain harmless padding beyond the currency scale.
 const draft = ref<string | null>(null);
-const text = computed(() => draft.value ?? formatAmountInput(props.modelValue, props.locale));
-const parsed = computed(() =>
-  parseAmountInput(draft.value ?? props.modelValue, props.scale, props.allowNegative),
+const draftLocale = ref(props.locale);
+const text = computed(
+  () => draft.value ?? formatAmountInput(props.modelValue, props.locale, props.scale),
 );
-// Old records can contain finer fractions. Only a new draft or a currency
-// switch needs validation, even when two currencies share the same scale.
-const edited = ref(false);
-const invalid = computed(() => edited.value && parsed.value === null);
+const parsed = computed(() =>
+  draft.value === null
+    ? props.modelValue
+    : parseAmountInput(draft.value, props.scale, props.allowNegative, draftLocale.value),
+);
+const storedCurrency = ref(props.currency);
+const amountEdited = ref(false);
+const invalid = computed(() => {
+  if (draft.value !== null) return parsed.value === null;
+  if (!amountEdited.value && storedCurrency.value === props.currency) return false;
+  const fraction = props.modelValue.split('.')[1] ?? '';
+  const excess = fraction.slice(props.scale);
+  return amountEdited.value ? excess.length > 0 : /[1-9]/.test(excess);
+});
 watch(invalid, (value) => emit('invalid-change', value), { immediate: true });
 
-watch(
-  () => props.currency ?? props.scale,
-  (_, before) => {
-    // An empty code means the form is still loading its account.
-    if (before !== '') edited.value = true;
-  },
-);
-watch(
-  () => props.modelValue,
-  (value) => {
+// Loading a record may replace the default currency and amount together.
+// A later catalogue response changes the scale without changing the currency.
+watch([() => props.modelValue, () => props.currency], ([value, code], [previous]) => {
+  if (value !== previous) {
     if (draft.value !== null && parsed.value === value) return;
     draft.value = null;
-    edited.value = false;
-  },
-);
+    amountEdited.value = false;
+    storedCurrency.value = code;
+  } else if (!storedCurrency.value) {
+    storedCurrency.value = code;
+  }
+});
 watch(
   () => props.scale,
   () => {
@@ -62,7 +69,8 @@ watch(
 );
 
 function onInput(e: Event) {
-  edited.value = true;
+  amountEdited.value = true;
+  draftLocale.value = props.locale;
   draft.value = (e.target as HTMLInputElement).value;
   if (parsed.value !== null) emit('update:modelValue', parsed.value);
 }

@@ -211,7 +211,12 @@ const toError = computed(() => {
 
 function amounts() {
   if (cross.value) return { amountSent: sent.value, amountReceived: received.value };
-  if (fee.value === '' || fee.value === '0') return { amountSent: sent.value };
+  // A PATCH without amountReceived preserves the old fee. Clearing it must
+  // explicitly credit the entire amount, unlike the default on creation.
+  if (fee.value === '' || fee.value === '0')
+    return props.transfer
+      ? { amountSent: sent.value, amountReceived: sent.value }
+      : { amountSent: sent.value };
   const cur = registry.value
     .get(fromAcc.value!.currency)
     .unwrapOr({ code: 'X', kind: 'fiat' as const, scale: 2 });

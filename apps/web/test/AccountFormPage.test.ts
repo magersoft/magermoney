@@ -252,6 +252,20 @@ describe('AccountFormPage', () => {
    * drives: the card in front of them repaints, and what is saved is the colour
    * that was on it.
    */
+  it('does not create an account from the last good prefix of ambiguous input', async () => {
+    const { w, fetch } = await mountForm();
+    await flushPromises();
+    await w.get('[data-testid="form-name"]').setValue('Pocket');
+    await w.get('[data-testid="form-bank"]').setValue('Bank');
+    await pickCountry(w, 'Росс', 'RU');
+    const opening = w.get('[data-testid="form-opening"]');
+    await opening.setValue('1');
+    await opening.setValue('1,000');
+    await w.get('[data-testid="account-form"]').trigger('submit');
+    await flushPromises();
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
   it('paints the card as the colour is picked, and saves the colour that is on it', async () => {
     const { w, fetch } = await mountForm();
     await flushPromises();

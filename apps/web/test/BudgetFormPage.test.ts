@@ -45,8 +45,12 @@ describe('BudgetFormPage — the wizard', () => {
     await wrapper.get('[data-testid="budget-custom-add"]').trigger('click');
     await next(wrapper);
 
-    await wrapper.get('[data-testid="budget-limit-groceries"]').setValue('300');
+    const groceries = wrapper.get('[data-testid="budget-limit-groceries"]');
+    await groceries.setValue('300');
     await wrapper.get('[data-testid="budget-limit-custom:няня"]').setValue('120');
+    await groceries.setValue('1,000');
+    expect(wrapper.get('[data-testid="budget-next"]').attributes('disabled')).toBeDefined();
+    await groceries.setValue('300');
     await next(wrapper);
 
     expect(wrapper.get('[data-testid="budget-summary"]').text()).toContain('Няня');
