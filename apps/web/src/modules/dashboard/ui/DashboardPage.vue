@@ -108,6 +108,10 @@ async function refreshHome() {
               :on-accounts="history?.at(-1)?.total ?? null"
             />
           </template>
+          <!-- Its money has come: the one thing to do here, so it is in the first screen. -->
+          <template #due>
+            <CloseReminderBlock v-if="reminder?.state === 'ready'" :reminder="reminder" />
+          </template>
           <template #foot>
             <PaydayBlock
               v-if="model.capital.availableUntilPayday || model.payday.days === null"
@@ -123,8 +127,8 @@ async function refreshHome() {
         <Motion v-bind="listStagger(2)">
           <div class="grid grid-cols-[minmax(0,1fr)] gap-5 md:gap-8 lg:grid-cols-2 lg:items-start">
             <div class="flex min-w-0 flex-col gap-5 md:gap-8">
-              <!-- Above the month's tiles: the month it is about is the one they compare against. -->
-              <CloseReminderBlock v-if="reminder" :reminder="reminder" />
+              <!-- Waiting is nothing to do yet, so it stays by the month's tiles, which compare against the same month. -->
+              <CloseReminderBlock v-if="reminder?.state === 'waiting'" :reminder="reminder" />
               <MonthStatsBlock
                 :stats="model.stats"
                 :unconvertible="model.incomeUnconvertible.map((r) => r.name)"

@@ -61,6 +61,7 @@ export default defineConfig({
               '**/storage-startup.spec.ts',
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
+              '**/results.spec.ts',
               '**/top-bar.spec.ts',
               '**/currencies.spec.ts',
             ],

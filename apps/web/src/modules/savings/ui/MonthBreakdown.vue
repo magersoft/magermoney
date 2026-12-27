@@ -29,6 +29,7 @@ import { AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
 import { useCapitalHistory, useCapitalRelief } from '@/modules/snapshots';
 import { ReasonBars } from '@/shared/relief';
+import OutflowsAmount from './OutflowsAmount.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -260,7 +261,7 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                   {{ t('close.result.outflows') }}
                 </dt>
                 <dd class="ms-auto" :data-testid="id('outflows')">
-                  <AmountLockup v-bind="lockup(result.outflows)" class="text-base text-ink" />
+                  <OutflowsAmount :amount="result.outflows" class="text-base text-ink" />
                 </dd>
               </div>
               <div class="flex flex-wrap items-baseline justify-between gap-x-3">
