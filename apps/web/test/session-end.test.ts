@@ -182,3 +182,101 @@ describe('telling a lapse from a sign-out', () => {
     expect(useSessionStore().lapsed).toBe(true);
   });
 });
+
+describe('privacy follows the provider without taking over session or queue cleanup', () => {
+  const identity = (id: string, sessionId: string, serial: number) => ({
+    user: { id },
+    access_token: [
+      'x',
+      btoa(JSON.stringify({ sub: id, session_id: sessionId, iat: serial })),
+      'x',
+    ].join('.'),
+  });
+  const binding = {
+    version: 1,
+    owner: OWNER,
+    hidden: true,
+    hideGeneration: 1,
+    revision: 1,
+    binding: { method: 'test' },
+  };
+
+  beforeEach(async () => {
+    setActivePinia(createPinia());
+    // Each test creates a fresh Pinia. Do not retain it in the tab's singleton listener.
+    const channel = await import('../src/modules/auth/infrastructure/sign-out-channel.js');
+    vi.spyOn(channel, 'onSignOutElsewhere').mockImplementation(() => undefined);
+    auth.session = identity(OWNER, 'one', 1);
+    vi.spyOn(persister, 'removeClient').mockResolvedValue(undefined);
+    await useSessionStore().init();
+    holding();
+  });
+
+  afterEach(() => {
+    queryClient.clear();
+    vi.restoreAllMocks();
+  });
+
+  async function start() {
+    const { bindPrivacy } = await import('../src/app/privacy.js');
+    const rows = new Map<string, unknown>([[OWNER, binding]]);
+    const privacy = bindPrivacy(useSession(), {
+      get: async (owner) => rows.get(owner),
+      async update(owner, change) {
+        rows.set(owner, change(rows.get(owner)));
+      },
+    });
+    await vi.waitFor(() => expect(privacy.enabled.value).toBe(true));
+    expect(await privacy.unlock(async () => true)).toBe(true);
+    return { privacy, rows };
+  }
+
+  it('distinguishes a refreshed token, a missed new session, and a direct switch', async () => {
+    const { privacy } = await start();
+    try {
+      auth.session = identity(OWNER, 'one', 2);
+      auth.listener?.('TOKEN_REFRESHED', auth.session);
+      expect(privacy.covered.value).toBe(false);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(privacy.covered.value).toBe(true);
+      auth.session = identity(OWNER, 'two', 3);
+      window.dispatchEvent(new Event('pageshow'));
+      await vi.waitFor(() => expect(privacy.locked.value).toBe(true));
+      await vi.waitFor(async () => expect(await privacy.unlock(async () => true)).toBe(true));
+      auth.session = identity('another', 'three', 4);
+      auth.listener?.('SIGNED_IN', auth.session);
+      expect(privacy.covered.value).toBe(true);
+      await vi.waitFor(() => expect(privacy.masked.value).toBe(false));
+      expect(privacy.enabled.value).toBe(false);
+    } finally {
+      privacy.dispose();
+    }
+  });
+
+  it.each(['lapse', 'sign-out'])('leaves auth and parked writes alone until %s', async (end) => {
+    const { privacy, rows } = await start();
+    try {
+      const current = useSessionStore().user;
+      const write = queryClient.getMutationCache().getAll()[0];
+      expect(write).toBeDefined();
+      await privacy.lockNow();
+      expect(privacy.locked.value).toBe(true);
+      expect(useSessionStore().user).toBe(current);
+      expect(queryClient.getMutationCache().getAll()[0]).toBe(write);
+      expect(queryClient.getQueryData(UNSAVED_KEY)).toHaveLength(1);
+      expect(persister.removeClient).not.toHaveBeenCalled();
+      expect(await privacy.unlock(async () => true)).toBe(true);
+      if (end === 'lapse') auth.listener?.('SIGNED_OUT', null);
+      else await useSession().signOut();
+      expect(privacy.covered.value).toBe(true);
+      expect(useSessionStore().lapsed).toBe(end === 'lapse');
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(end === 'lapse' ? 1 : 0);
+      expect(rows.get(OWNER)).toEqual({ ...binding, revision: 2 });
+      auth.listener?.('SIGNED_IN', auth.session);
+      await vi.waitFor(() => expect(privacy.enabled.value).toBe(true));
+      expect(privacy.locked.value).toBe(true);
+    } finally {
+      privacy.dispose();
+    }
+  });
+});

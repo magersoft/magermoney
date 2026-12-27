@@ -1,0 +1,50 @@
+import { watch } from 'vue';
+import { useSessionStore, type Session } from '@/modules/auth';
+import { createPrivacy, interactions, privacyStorage, type PrivacySignal } from '@/shared/privacy';
+
+/** Follow the existing session and leave cache ownership, routing and replay alone. */
+export function bindPrivacy(session: Session, storage = privacyStorage) {
+  const auth = useSessionStore();
+  const channel =
+    typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('magermoney:privacy');
+  const privacy = createPrivacy(
+    storage,
+    (signal) => channel?.postMessage(signal),
+    async () => {
+      // The usual token read catches up with the device even if SDK events were missed.
+      const token = await session.getAccessToken();
+      return token ? auth.identity : null;
+    },
+  );
+  const stop = watch(
+    () => auth.identity,
+    (identity) => void privacy.setSession(identity),
+    {
+      immediate: true,
+      flush: 'sync',
+    },
+  );
+  if (channel) channel.onmessage = ({ data }: MessageEvent<PrivacySignal>) => privacy.receive(data);
+
+  const events = new AbortController();
+  const options = { signal: events.signal, capture: true, passive: true };
+  const visible = () => {
+    if (document.visibilityState === 'hidden') privacy.background();
+    else void privacy.resume();
+  };
+  if (document.visibilityState === 'hidden') privacy.background();
+  document.addEventListener('visibilitychange', visible, options);
+  document.addEventListener('resume', visible, options);
+  window.addEventListener('focus', visible, { signal: events.signal });
+  window.addEventListener('pageshow', visible, options);
+  window.addEventListener('pagehide', privacy.background, options);
+  for (const type of interactions) window.addEventListener(type, privacy.interact, options);
+
+  function dispose() {
+    stop();
+    channel?.close();
+    events.abort();
+    void privacy.setSession(null);
+  }
+  return { ...privacy, dispose };
+}

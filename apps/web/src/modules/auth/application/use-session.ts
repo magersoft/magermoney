@@ -78,7 +78,7 @@ export function useSession(): Session {
       // also how this one learns who is signed in on the device now. A session
       // that failed to refresh is still there, offline most of all: the empty
       // answer that comes with the error says nothing about who is.
-      if (!error) store.follow(data.session?.user ?? null);
+      if (!error) store.follow(data.session?.user ?? null, data.session?.access_token);
       return data.session?.access_token ?? null;
     },
   };

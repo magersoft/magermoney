@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue';
+import { computed, inject, ref, shallowRef, type InjectionKey } from 'vue';
 import { recordOf, type PrivacyRecord, type PrivacyStorage } from './storage';
 
 export { privacyStorage, recordOf, type PrivacyStorage, type PrivacyRecord } from './storage';
@@ -249,4 +249,13 @@ export function createPrivacy(
     saveMask,
     revealHere,
   };
+}
+
+export type Privacy = ReturnType<typeof createPrivacy>;
+export const PRIVACY_KEY: InjectionKey<Privacy> = Symbol('privacy');
+
+export function usePrivacy(): Privacy {
+  const state = inject(PRIVACY_KEY);
+  if (!state) throw new Error('No privacy state provided');
+  return state;
 }
