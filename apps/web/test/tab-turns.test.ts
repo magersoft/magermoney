@@ -1258,3 +1258,30 @@ describe('TanStack restoration cannot erase the device queue', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+it('does not save an empty cache when hidden before the restore and claim', async () => {
+  const hidden = new Set<() => void>();
+  const tab = new ThisTab(
+    locks.forTab('starting'),
+    {
+      isShown: () => false,
+      subscribe: (listener) => {
+        hidden.add(listener);
+        return () => hidden.delete(listener);
+      },
+    },
+    channel.forTab('starting'),
+  );
+  const client = new QueryClient();
+  const device = createPersister(tab);
+  const stop = sendInTurns(client, device, tab, () => OWNER);
+  try {
+    for (const listener of hidden) listener();
+    await settle();
+    expect(idb.data.has(STORAGE_KEY)).toBe(false);
+  } finally {
+    stop();
+    tab.close();
+    locks.close('starting');
+  }
+});
