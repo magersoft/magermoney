@@ -133,7 +133,10 @@ async function forward() {
 </script>
 
 <template>
-  <section class="flex min-h-[70vh] flex-col gap-5 pb-8" data-testid="budget-wizard">
+  <section
+    class="flex min-h-[70vh] w-full max-w-lg flex-col gap-5 pb-8"
+    data-testid="budget-wizard"
+  >
     <header class="flex flex-col gap-1">
       <p class="text-muted-foreground text-xs" aria-live="polite" data-testid="budget-step-of">
         {{ t('budgets.wizard.stepOf', { step: index + 1, total: BUDGET_STEPS.length }) }}
@@ -198,13 +201,13 @@ async function forward() {
           </li>
         </ul>
 
-        <div class="flex items-end gap-2">
+        <div class="flex flex-wrap items-end gap-2">
           <InputRow
             v-model="custom"
             :label="t('budgets.wizard.own')"
             maxlength="60"
             :placeholder="t('budgets.wizard.ownHint')"
-            class="min-w-0 flex-1"
+            class="min-w-0 flex-[1_1_10rem]"
             data-testid="budget-custom"
             @keydown.enter.prevent="addCustom"
           />
@@ -276,7 +279,7 @@ async function forward() {
       arrow on the right, and the progress of the steps under both.
     -->
     <footer class="flex flex-col gap-3">
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <Button
           type="button"
           variant="ghost"
