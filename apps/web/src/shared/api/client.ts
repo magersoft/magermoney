@@ -11,7 +11,9 @@ import {
   CurrencyUsageSchema,
   ErrorDtoSchema,
   IDEMPOTENCY_KEY_HEADER,
+  SavedBeforeSchema,
   type CurrencyUsage,
+  type SavedBefore,
 } from '@magermoney/contracts';
 
 export type GetToken = () => Promise<string | null>;
@@ -177,6 +179,8 @@ export class ApiError extends Error {
     readonly field?: string,
     /** The records still holding the currency a `CURRENCY_IN_USE` refusal is about. */
     readonly usage?: CurrencyUsage,
+    /** The record an `idempotency_key_reused` refusal is about: the first try made it. */
+    readonly saved?: SavedBefore,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -229,12 +233,13 @@ export interface ResponseSchema<T> {
 }
 
 /*
- * What a refusal says is its code; `usage` only adds to it. The server may be
+ * What a refusal says is its code; `usage` and `saved` only add to it. The server may be
  * older than the page and count fewer places, and then the detail is dropped
  * and the refusal stays the one it is.
  */
 const RefusalSchema = ErrorDtoSchema.extend({
   usage: CurrencyUsageSchema.optional().catch(undefined),
+  saved: SavedBeforeSchema.optional().catch(undefined),
 });
 
 /**
@@ -253,6 +258,7 @@ export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promis
           parsed.data.message,
           parsed.data.field,
           parsed.data.usage,
+          parsed.data.saved,
         )
       : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
   }

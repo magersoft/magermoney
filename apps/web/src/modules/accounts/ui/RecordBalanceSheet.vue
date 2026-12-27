@@ -49,8 +49,9 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { useWriteHold } from '@/shared/forms';
+import { SavedBefore, useWriteHold } from '@/shared/forms';
 import { formatMoney } from '@/shared/money/format';
 import { balanceChange } from '../application/balance-change';
 import { useLastSeenAccount } from '../application/use-accounts';
@@ -169,6 +170,8 @@ const change = computed(() => {
 const { record, isPending: recording } = useRecordBalance();
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
 const busy = computed(() => hold.held.value || recording.value || editing.value);
 const confirmDelete = ref(false);
@@ -184,6 +187,7 @@ async function submit() {
   }
   const letGo = hold.take();
   if (!letGo) return;
+  saved.value = undefined;
   const details = {
     ...(dateTouched.value
       ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
@@ -204,6 +208,10 @@ async function submit() {
     if (parked) toast(t('offline.saved'));
   } catch (e) {
     letGo();
+    if (e instanceof SavedBeforeError) {
+      saved.value = e;
+      return;
+    }
     if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
     else toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
   }
@@ -217,6 +225,10 @@ async function del() {
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
   }
+}
+function openSaved() {
+  emit('saved');
+  emit('update:open', false);
 }
 </script>
 
@@ -318,6 +330,13 @@ async function del() {
         {{ t('accounts.balance.delete') }}
       </Button>
     </div>
+
+    <SavedBefore
+      :failure="saved"
+      :to="(made) => `/accounts/${made.accountId ?? accountId}`"
+      @open="openSaved"
+      @another="submit"
+    />
   </QuickActionSheet>
 
   <AlertDialog v-model:open="confirmDelete">

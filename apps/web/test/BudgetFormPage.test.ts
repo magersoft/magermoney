@@ -129,6 +129,39 @@ describe('BudgetFormPage — the wizard', () => {
     wrapper.unmount();
   });
 
+  it('asks what to do about a budget already saved with other values', async () => {
+    const saved = '99999999-9999-4999-8999-999999999999';
+    const { posts, routes } = posting((n) => {
+      if (n === 2) return new Response('Gateway Timeout', { status: 504 });
+      return n > 2 && posts[n - 1]!.key === posts[1]!.key
+        ? json({ code: 'idempotency_key_reused', message: '', saved: { id: saved } }, 422)
+        : json(dto, 201);
+    });
+    const { wrapper, router } = await openWizard(routes);
+    await toConfirm(wrapper);
+    await next(wrapper);
+    await flushPromises();
+    await wrapper.get('[data-testid="budget-back"]').trigger('click');
+    await wrapper.get('[data-testid="budget-limit-dining"] input').setValue('90');
+    await next(wrapper);
+    const page = new DOMWrapper(document.body);
+    for (let i = 0; i < 2; i++) {
+      await next(wrapper);
+      await flushPromises();
+      await page.get('[data-testid="saved-before-back"]').trigger('click');
+      await flushPromises();
+    }
+    expect(new Set(posts.map((p) => p.key)).size).toBe(2);
+
+    await next(wrapper);
+    await flushPromises();
+    await page.get('[data-testid="saved-before-open"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe(`/plan/budgets/${saved}/edit`);
+    expect(posts).toHaveLength(5);
+    wrapper.unmount();
+  });
+
   /* Going back is what makes it a wizard rather than five screens in a row. */
   it('keeps what was entered when a step is walked back to', async () => {
     const { wrapper } = await openWizard();

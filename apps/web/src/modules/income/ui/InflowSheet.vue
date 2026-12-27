@@ -13,7 +13,7 @@
  * worked out from the amounts is there, and the folded fields do not open by
  * themselves: that would say one of them is filled in.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { Motion } from 'motion-v';
@@ -38,8 +38,9 @@ import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules
 import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { DateLocale } from '@/shared/dates/format';
-import { useWriteHold } from '@/shared/forms';
+import { SavedBefore, useWriteHold } from '@/shared/forms';
 import { useIncomeSources } from '../application/use-income-sources';
 import { useCreateIncomeSource } from '../application/use-income-source-mutations';
 import {
@@ -281,6 +282,8 @@ const realised = computed(() => {
     () => null,
   );
 });
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
 const busy = computed(
   () => hold.held.value || creating.value || updating.value || creatingSource.value,
@@ -324,6 +327,7 @@ async function submit() {
   if (dateMissing.value) return;
   const letGo = hold.take();
   if (!letGo) return;
+  saved.value = undefined;
   try {
     const credit = account.value
       ? { accountId: account.value.id, ...(cross.value ? { creditedAmount: credited.value } : {}) }
@@ -371,6 +375,10 @@ async function submit() {
     if (parked) toast(t('offline.saved'));
   } catch (e) {
     letGo();
+    if (e instanceof SavedBeforeError) {
+      saved.value = e;
+      return;
+    }
     toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
 }
@@ -387,6 +395,10 @@ async function del() {
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
+}
+function openSaved() {
+  emit('saved');
+  emit('update:open', false);
 }
 </script>
 
@@ -530,5 +542,12 @@ async function del() {
         {{ t('inflows.delete') }}
       </Button>
     </div>
+
+    <SavedBefore
+      :failure="saved"
+      :to="(made) => `/plan/income/${made.incomeSourceId ?? made.id}`"
+      @open="openSaved"
+      @another="submit"
+    />
   </QuickActionSheet>
 </template>

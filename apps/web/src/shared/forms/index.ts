@@ -5,6 +5,7 @@
  */
 export { default as EntityForm } from './EntityForm.vue';
 export { default as FormSection } from './FormSection.vue';
+export { default as SavedBefore } from './SavedBefore.vue';
 export { default as LeaveGuard } from './LeaveGuard.vue';
 export { provideAfterSave } from './after-save';
 export { useDraft } from './use-draft';

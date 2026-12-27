@@ -84,6 +84,8 @@ for (const { what, at, lists, button, fill } of SCREENS)
     person,
     environment,
   }) => {
+    /* Without one, Home is the first run. */
+    await person.createAccount('Alpha');
     await enter(page, person, at);
     await fill(page);
     let writes = 0;
@@ -147,13 +149,10 @@ test('a balance whose answer was lost is not called unsaved, and the repeat leav
   environment,
 }) => {
   const { id } = await person.createAccount('Alpha');
-  /* With one account there is nothing to pick. */
-  await person.createAccount('Beta');
   const balances = `/accounts/${id}/balances`;
   const before = await count(person, balances);
-  await enter(page, person, '/');
-  await page.getByTestId('quick-add').click();
-  await page.getByTestId(`balance-pick-${id}`).click();
+  await enter(page, person, `/accounts/${id}`);
+  await page.getByTestId('account-record').click();
   await page.locator('[data-slot="quick-action-amount"] input').fill('10');
   const answers = await loseAnswers(page, environment.api, balances);
   const save = page.locator('[data-slot="quick-action-confirm"]');
@@ -166,4 +165,64 @@ test('a balance whose answer was lost is not called unsaved, and the repeat leav
   await expect(save).toHaveCount(0);
   expect(await count(person, balances)).toBe(before + 1);
   expect(answers.keys.size).toBe(1);
+});
+
+test('a goal changed after a lost answer is asked about, not written twice by itself', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await enter(page, person, '/goals/new');
+  await SCREENS[0]!.fill(page);
+  const answers = await loseAnswers(page, environment.api, '/goals');
+  const save = page.getByTestId('form-submit');
+  await save.click();
+  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: 15_000 });
+  answers.hear();
+  await field(page, 'goal-target').fill('600');
+
+  const question = page.getByTestId('saved-before');
+  for (let i = 0; i < 2; i++) {
+    await save.click();
+    await expect(question).toBeVisible();
+    await expect(page.getByTestId('saved-before-back')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(question).toBeHidden();
+    await expect(save).toBeFocused();
+  }
+  expect(await count(person, '/goals')).toBe(1);
+
+  await save.click();
+  await page.getByTestId('saved-before-open').click();
+  await expect(page).toHaveURL(/\/goals\/[0-9a-f-]+\/edit$/);
+  await expect(field(page, 'goal-target')).toHaveValue(/^500/);
+  expect(await count(person, '/goals')).toBe(1);
+});
+
+test('one more balance after a lost answer is written only when it is asked for', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await person.createAccount('Alpha');
+  const balances = `/accounts/${id}/balances`;
+  const before = await count(person, balances);
+  await enter(page, person, `/accounts/${id}`);
+  await page.getByTestId('account-record').click();
+  const amount = page.locator('[data-slot="quick-action-amount"] input');
+  await amount.fill('10');
+  const answers = await loseAnswers(page, environment.api, balances);
+  const save = page.locator('[data-slot="quick-action-confirm"]');
+  await save.click();
+  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+  answers.hear();
+  await amount.fill('20');
+  await save.click();
+  await expect(page.getByTestId('saved-before')).toBeVisible();
+  expect(await count(person, balances)).toBe(before + 1);
+
+  await page.getByTestId('saved-before-another').click();
+  await expect(save).toHaveCount(0);
+  expect(await count(person, balances)).toBe(before + 2);
+  expect(answers.keys.size).toBe(2);
 });

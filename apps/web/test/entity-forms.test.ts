@@ -580,6 +580,63 @@ describe('an answer that never came', () => {
   );
 });
 
+describe('changed after an answer that never came', () => {
+  const SAVED = '99999999-9999-4999-8999-999999999999';
+  /** A server that has written the first try and remembers its key. */
+  async function lostThenChanged(form: (typeof NEW)[number]) {
+    const keys: (string | null)[] = [];
+    const { router } = await open(form, form.fresh.path, {
+      routes: (_path, init) => {
+        if (!init?.method || init.method === 'GET') return undefined;
+        const key = new Headers(init.headers).get('idempotency-key');
+        keys.push(key);
+        if (keys.length === 1) throw new TypeError('Failed to fetch');
+        return key === keys[0]
+          ? json({ code: 'idempotency_key_reused', message: '', saved: { id: SAVED } }, 422)
+          : undefined;
+      },
+    });
+    await form.fresh.fill();
+    await submit(form);
+    await type(form.name, 'Другое');
+    await submit(form);
+    return { router, keys };
+  }
+  const question = () => page().find('[data-testid="saved-before"]');
+
+  it.each(NEW)('asks, and never writes a second one by itself — $thing', async (form) => {
+    const { router, keys } = await lostThenChanged(form);
+    expect(question().text()).toContain(ru.form.savedBefore.title);
+    await page().get('[data-testid="saved-before-back"]').trigger('click');
+    await settle();
+    expect(question().exists()).toBe(false);
+    expect(valueOf(form.name)).toBe('Другое');
+    expect(alert().text()).toBe(ru.errors.idempotencyKeyReused);
+
+    await submit(form);
+    expect(question().exists()).toBe(true);
+    expect(new Set(keys).size).toBe(1);
+    expect(router.currentRoute.value.path).toBe(form.fresh.path);
+  });
+
+  it.each(NEW)('opens the one that is saved — $thing', async (form) => {
+    const { router, keys } = await lostThenChanged(form);
+    await page().get('[data-testid="saved-before-open"]').trigger('click');
+    await settle();
+    expect(router.currentRoute.value.path).toBe(form.edit.replace(ID, SAVED));
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it.each(NEW)('writes one more when the person says so — $thing', async (form) => {
+    const { router, keys } = await lostThenChanged(form);
+    await page().get('[data-testid="saved-before-another"]').trigger('click');
+    await settle();
+    expect(new Set(keys).size).toBe(2);
+    expect(keys).toHaveLength(3);
+    expect(router.currentRoute.value.path).not.toBe(form.fresh.path);
+  });
+});
+
 /* «С неё начинаются новые записи», says the main currency of the list («Валюты»). */
 describe.each(NEW)('the currency of a new record: $thing', (form) => {
   const shown = () =>

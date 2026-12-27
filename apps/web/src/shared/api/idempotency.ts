@@ -27,6 +27,23 @@ export const idempotencyHeaders = (key: string | undefined): Record<string, stri
   key ? { [IDEMPOTENCY_KEY_HEADER]: key } : {};
 
 /**
+ * The key has already made a record, out of other values: an answer was lost, and
+ * the person changed something before pressing again. The key stays, so that no
+ * press writes a second record by itself; `another` is for when they say they
+ * want one (`SavedBefore` asks).
+ */
+export class SavedBeforeError extends ApiError {
+  constructor(
+    refusal: ApiError,
+    /** The next send goes out under a key of its own. */
+    readonly another: () => void,
+  ) {
+    super(refusal.status, refusal.code, refusal.message, refusal.field, undefined, refusal.saved);
+    this.name = 'SavedBeforeError';
+  }
+}
+
+/**
  * Whether a failure leaves the write open: it may have been saved, now or by an
  * earlier try, so a repeat has to carry the same key. A failure of the server
  * counts, whatever it says: the key is kept there only together with the write,
@@ -49,7 +66,7 @@ const leavesOpen = (error: unknown): boolean =>
  * Once the outcome is known the intent is over and the next save gets a new
  * key: after a success, after the write was parked (the parked mutation keeps
  * its key in its variables), and after a refusal from the server, which wrote
- * nothing.
+ * nothing. The one refusal that says the opposite is `SavedBeforeError`.
  */
 export function intentKey() {
   let key = newIdempotencyKey();
@@ -61,7 +78,12 @@ export function intentKey() {
         if (key === sent) key = newIdempotencyKey();
         return result;
       } catch (error) {
-        if (!leavesOpen(error) && key === sent) key = newIdempotencyKey();
+        const renew = () => {
+          if (key === sent) key = newIdempotencyKey();
+        };
+        if (error instanceof ApiError && error.code === 'idempotency_key_reused')
+          throw new SavedBeforeError(error, renew);
+        if (!leavesOpen(error)) renew();
         throw error;
       }
     },

@@ -1,0 +1,117 @@
+<script setup lang="ts">
+/**
+ * An answer was lost, the person changed what they had typed and pressed again:
+ * the first try is saved, with the values it had. Writing the changed ones as a
+ * record of their own is a thing to ask about and never to do by itself, so
+ * every such press ends in this question, however many there are.
+ *
+ * It takes any failure and asks about this one alone. It stands in the form from
+ * the start: the button that was pressed is where the person comes back to. A
+ * form that leaves in a way of its own listens to `open`; a sheet gives `to`.
+ *
+ * It names no amount: they may be hidden, and the question is asked all the same.
+ */
+import { computed, inject, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { routerKey, type RouteLocationRaw } from 'vue-router';
+import type { SavedBefore } from '@magermoney/contracts';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  revealFirst,
+} from '@magermoney/ui';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import { useAskedFrom } from '@/shared/layout/asked-from';
+
+const props = defineProps<{
+  failure: unknown;
+  /** Where the saved record is to be seen and put right. */
+  to?: (saved: SavedBefore) => RouteLocationRaw;
+}>();
+const emit = defineEmits<{
+  /** To the saved record: what is written here is left. */
+  open: [saved: SavedBefore];
+  /** One more record, under a key of its own: send it again. */
+  another: [];
+}>();
+
+const { t } = useI18n();
+/* A sheet mounted by itself has none, and only `to` needs it. */
+const router = inject(routerKey, undefined);
+const { remember, goBack } = useAskedFrom();
+
+const before = computed(() =>
+  props.failure instanceof SavedBeforeError ? props.failure : undefined,
+);
+const asking = ref(false);
+watch(
+  before,
+  (failure) => {
+    asking.value = false;
+    if (!failure) return;
+    remember();
+    asking.value = true;
+  },
+  { immediate: true },
+);
+
+let away = false;
+function open(saved: SavedBefore) {
+  away = true;
+  asking.value = false;
+  emit('open', saved);
+  if (props.to) void router?.push(props.to(saved));
+}
+/* Asked again at the answer: amounts may have been hidden while the question stood open. */
+function another() {
+  const failure = before.value;
+  if (!failure || !revealFirst()) return;
+  asking.value = false;
+  failure.another();
+  emit('another');
+}
+function closed(event: Event) {
+  event.preventDefault();
+  if (!away) goBack();
+}
+</script>
+
+<template>
+  <AlertDialog :open="asking" @update:open="asking = $event">
+    <AlertDialogContent data-testid="saved-before" @close-auto-focus="closed">
+      <AlertDialogHeader>
+        <AlertDialogTitle>{{ t('form.savedBefore.title') }}</AlertDialogTitle>
+        <AlertDialogDescription>{{ t('form.savedBefore.body') }}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <!-- Three answers in words do not fit in a row. -->
+      <AlertDialogFooter class="sm:flex-col-reverse">
+        <AlertDialogCancel class="min-h-11" data-testid="saved-before-back">
+          {{ t('form.savedBefore.back') }}
+        </AlertDialogCancel>
+        <AlertDialogAction
+          variant="outline"
+          class="min-h-11"
+          data-testid="saved-before-another"
+          @click.prevent="another"
+        >
+          {{ t('form.savedBefore.another') }}
+        </AlertDialogAction>
+        <!-- An older server does not say which one it is. -->
+        <AlertDialogAction
+          v-if="before?.saved"
+          class="min-h-11"
+          data-testid="saved-before-open"
+          @click="open(before.saved)"
+        >
+          {{ t('form.savedBefore.open') }}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+</template>

@@ -122,6 +122,11 @@ function wizardLeft(): boolean {
   askUnfinished(page.value);
   return dirty.value && !finished.value;
 }
+/** With others still unsaved the way out asks first, as it does from any started form. */
+async function openSaved(id: string, more: boolean) {
+  finished.value = !more;
+  await draft.leave(`/plan/budgets/${id}/edit`);
+}
 async function wizardDone() {
   finished.value = true;
   await back();
@@ -184,6 +189,7 @@ function del() {
       v-if="editingId === null"
       @done="wizardDone"
       @cancel="back"
+      @open-saved="openSaved"
       @update:dirty="dirty = $event"
       @update:sending="sending = $event"
     />

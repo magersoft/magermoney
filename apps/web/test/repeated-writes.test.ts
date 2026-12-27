@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref, type Component } from 'vue';
+import type { Router } from 'vue-router';
 import QuickActions from '../src/app/QuickActions.vue';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
 import ValuationSheet from '../src/modules/assets/ui/ValuationSheet.vue';
@@ -40,6 +41,7 @@ let writes: Write[];
 /** What the server says to a write instead of taking it. */
 let refuse: (write: Write, n: number) => Response | undefined;
 let wrapper: VueWrapper;
+let router: Router;
 
 function answer({ path, body }: Write): Response {
   const saved = (rest: object) => json({ id: OTHER, note: null, ...body, ...rest }, 201);
@@ -74,7 +76,9 @@ const fetch: typeof routes = async (path, init) => {
   return answered;
 };
 const mountSheet = async (sheet: Component, props: object) => {
-  wrapper = (await mountAt(sheet, '/', fetch, { props } as never)).wrapper as unknown as VueWrapper;
+  const mounted = await mountAt(sheet, '/', fetch, { props } as never);
+  wrapper = mounted.wrapper as unknown as VueWrapper;
+  router = mounted.router;
   await flushPromises();
 };
 
@@ -189,6 +193,68 @@ describe.each(KINDS)('the sheet of $kind', (kind) => {
     expect(first!.key).toBeTruthy();
     expect(second!.key).toBe(first!.key);
     expect(second!.body).toEqual(first!.body);
+  });
+});
+
+/** What the server answers to a key it has already written something else under. */
+const reused = (saved: object) =>
+  json({ code: 'idempotency_key_reused', message: '', saved: { id: OTHER, ...saved } }, 422);
+const answerTo = async (what: 'back' | 'open' | 'another') => {
+  await body().get(`[data-testid="saved-before-${what}"]`).trigger('click');
+  for (let i = 0; i < 20; i++) await task();
+};
+
+describe.each([
+  { kind: KINDS[0]!, saved: { accountId: OTHER }, at: `/accounts/${OTHER}` },
+  { kind: KINDS[1]!, saved: {}, at: '/transfers' },
+  {
+    kind: KINDS[2]!,
+    saved: { incomeSourceId: NEW_SOURCE, accountId: null },
+    at: `/plan/income/${NEW_SOURCE}`,
+  },
+  { kind: KINDS[3]!, saved: {}, at: `/plan/expenses/${OTHER}/edit` },
+])('the sheet of $kind.kind, changed after a lost answer', ({ kind, saved, at }) => {
+  const last = kind.paths.at(-1)!;
+  async function changed() {
+    await open(kind);
+    refuse = (write) => {
+      if (write.path !== last) return undefined;
+      const tries = writes.filter((w) => w.path === last);
+      if (tries.length === 1) return gateway();
+      return write.key === tries[0]!.key ? reused(saved) : undefined;
+    };
+    await save();
+    await amount().setValue('20');
+    await save();
+    toast.mockClear();
+  }
+  const keys = () => new Set(writes.filter((w) => w.path === last).map((w) => w.key)).size;
+
+  it('asks again at every press and writes nothing by itself', async () => {
+    await changed();
+    await answerTo('back');
+    await save();
+    expect(body().find('[data-testid="saved-before"]').exists()).toBe(true);
+    expect(keys()).toBe(1);
+  });
+
+  it('closes and goes to the one that is saved', async () => {
+    await changed();
+    await answerTo('open');
+    expect(confirm().exists()).toBe(false);
+    expect(router.currentRoute.value.path).toBe(at);
+    expect(keys()).toBe(1);
+  });
+
+  it('writes one more when the person says so', async () => {
+    await changed();
+    await answerTo('another');
+    expect(confirm().exists()).toBe(false);
+    expect(keys()).toBe(2);
+    expect(writes.at(-1)!.body).toMatchObject(
+      kind.kind === 'transfer' ? { amountSent: '20' } : { amount: '20' },
+    );
+    expect(writes.filter((w) => w.path === '/income-sources').length).toBeLessThan(2);
   });
 });
 

@@ -14,7 +14,7 @@
  * While amounts are hidden the accounts are told by name and currency, and
  * nothing worked out from the amounts is there: neither hint nor rate.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate, formatMoney, formatOwnMoney } from '@/shared/money/format';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
@@ -37,8 +37,9 @@ import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { useWriteHold } from '@/shared/forms';
+import { SavedBefore, useWriteHold } from '@/shared/forms';
 import {
   useCreateTransfer,
   useDeleteTransfer,
@@ -83,6 +84,8 @@ const registry = useCurrencyRegistry();
 const rates = useRates();
 const { create, isPending: creating } = useCreateTransfer();
 const { update, isPending: updating } = useUpdateTransfer();
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
 const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
@@ -285,6 +288,7 @@ async function submit() {
   }
   const letGo = hold.take();
   if (!letGo) return;
+  saved.value = undefined;
   const details = {
     ...(dateTouched.value
       ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
@@ -316,6 +320,10 @@ async function submit() {
     if (parked) toast(t('offline.saved'));
   } catch (e) {
     letGo();
+    if (e instanceof SavedBeforeError) {
+      saved.value = e;
+      return;
+    }
     toast(messageFor(e));
   }
 }
@@ -328,6 +336,10 @@ async function del() {
   } catch (e) {
     toast(messageFor(e));
   }
+}
+function openSaved() {
+  emit('saved');
+  emit('update:open', false);
 }
 </script>
 
@@ -444,5 +456,7 @@ async function del() {
     >
       {{ t('transfers.delete') }}
     </Button>
+
+    <SavedBefore :failure="saved" :to="() => '/transfers'" @open="openSaved" @another="submit" />
   </QuickActionSheet>
 </template>

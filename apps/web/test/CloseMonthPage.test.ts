@@ -428,6 +428,26 @@ describe('CloseMonthPage — the result', () => {
     wrapper.unmount();
   });
 
+  it('takes the person to a month closed by a try whose answer was lost', async () => {
+    let tries = 0;
+    const { wrapper, router } = await open('/close?step=result', november, (path, init) => {
+      if (path !== '/snapshots' || init?.method !== 'POST') return undefined;
+      return ++tries === 1
+        ? new Response('Gateway Timeout', { status: 504 })
+        : json({ code: 'idempotency_key_reused', message: 'no' }, 422);
+    });
+    const press = async () => {
+      await wrapper.get('[data-testid="close-submit"]').trigger('click');
+      await flushPromises();
+    };
+    await press();
+    expect(router.currentRoute.value.path).toBe('/close');
+    await wrapper.get('[data-testid="close-comment"]').setValue('Премия');
+    await press();
+    expect(router.currentRoute.value.path).toBe('/results/2026-11');
+    wrapper.unmount();
+  });
+
   it('does not call a month refused as not closable "closed on another device"', async () => {
     // The server's clock or order disagrees: nothing was closed, so nothing is said to be.
     const { wrapper } = await open('/close?step=result', november, (path, init) =>

@@ -41,6 +41,12 @@ it happens.
   no answer, an answer that cannot be read, any 5xx, a `409` for a key still in
   progress, or being turned away at the door (401, 429). It is renewed once the
   server has taken or refused the write, or the write is parked.
+- **A key reused with other values asks the person** (TASK-152). An answer was
+  lost, they changed something and pressed again. The `422` names the record the
+  key has made (`saved`: its id and where to find it, no amounts), and the client
+  keeps the key, so no press writes a second record by itself. The form offers to
+  open that record or to create one more, and only then takes a new key
+  (`SavedBeforeError`, `SavedBefore.vue`).
 
 ## Considered options
 

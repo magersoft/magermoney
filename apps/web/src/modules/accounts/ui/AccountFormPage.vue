@@ -330,6 +330,8 @@ async function submit() {
     :kept-offline="editingId !== null"
     :busy="busy"
     :error="failure ? t(errorKeyFor(failure, 'accounts.form.saveFailed')) : undefined"
+    :failure="failure"
+    :saved-at="(id) => `/accounts/${id}/edit`"
     :state="state"
     :retrying="retrying"
     :problem="t('readState.account')"

@@ -191,5 +191,5 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
 /** What `EntityForm` needs of a draft. */
 export type FormDraft = Pick<
   ReturnType<typeof useDraft>,
-  'unsaved' | 'held' | 'maybeSaved' | 'away'
+  'unsaved' | 'held' | 'maybeSaved' | 'leave' | 'away'
 >;

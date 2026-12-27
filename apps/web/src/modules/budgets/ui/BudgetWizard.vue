@@ -36,7 +36,8 @@ import { todayIso, useDisplayCurrency, useNewRecordCurrency } from '@/modules/ra
 import { useOnline } from '@/shared/api/online';
 import { isUnanswered } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { useWriteHold } from '@/shared/forms';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import { SavedBefore, useWriteHold } from '@/shared/forms';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { BUDGET_PALETTE, customId } from '../domain/palette';
 import {
@@ -60,6 +61,8 @@ const emit = defineEmits<{
   'update:dirty': [dirty: boolean];
   /** The budgets are being written; leaving now does not stop the one on its way. */
   'update:sending': [sending: boolean];
+  /** To a budget saved by a try whose answer was lost; `more`: others are not saved yet. */
+  openSaved: [id: string, more: boolean];
 }>();
 
 const { t, locale } = useI18n();
@@ -184,7 +187,7 @@ async function forward() {
     draft.value.picked = draft.value.picked.slice(saved);
     partly.value = saved > 0;
     failure.value = e;
-    toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
+    if (!(e instanceof SavedBeforeError)) toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
   } finally {
     /* With no answer it may be saved, and leaving has to say so as well. */
     emit('update:sending', isUnanswered(failure.value));
@@ -389,5 +392,11 @@ async function forward() {
         data-testid="budget-progress"
       />
     </footer>
+
+    <SavedBefore
+      :failure="failure"
+      @open="emit('openSaved', $event.id, draft.picked.length > 1)"
+      @another="forward"
+    />
   </section>
 </template>

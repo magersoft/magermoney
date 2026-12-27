@@ -57,6 +57,7 @@ import {
 } from '@/modules/snapshots';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
 import { useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
 import {
@@ -212,6 +213,14 @@ async function submit() {
       .catch(() => undefined);
   } catch (e) {
     letGo();
+    /* Closed by a try whose answer was lost, with the comment it had then. */
+    if (e instanceof SavedBeforeError) {
+      toast(() => t(errorKeyFor(e, 'close.error.title')));
+      await router
+        .replace({ name: 'month-result', params: { month: monthKey(m) } })
+        .catch(() => undefined);
+      return;
+    }
     pinned.value = null;
     if (!retakeId.value && e instanceof ApiError && e.code === ALREADY_CLOSED) taken.value = m;
     else toast.error(() => t(errorKeyFor(e, 'close.error.title')));

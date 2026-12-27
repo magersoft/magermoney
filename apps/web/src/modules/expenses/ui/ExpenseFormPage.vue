@@ -91,6 +91,8 @@ function del() {
     :draft="expense.draft"
     :busy="saving"
     :error="failure ? t(errorKeyFor(failure, 'expenses.form.saveFailed')) : undefined"
+    :failure="failure"
+    :saved-at="(id) => `/plan/expenses/${id}/edit`"
     :state="deleted ? 'ready' : state"
     :retrying="retrying"
     :problem="t('expenses.error.title')"

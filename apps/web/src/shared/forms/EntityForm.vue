@@ -21,6 +21,7 @@
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { RouteLocationRaw } from 'vue-router';
 import { askUnfinished, Button, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import { LoaderCircleIcon } from '@lucide/vue';
 import { useOnline } from '@/shared/api/online';
@@ -28,6 +29,7 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import type { ScreenState } from '@/shared/query/screen-state';
 import LeaveGuard from './LeaveGuard.vue';
+import SavedBefore from './SavedBefore.vue';
 import type { FormDraft } from './use-draft';
 
 defineOptions({ inheritAttrs: false });
@@ -54,6 +56,10 @@ const props = withDefaults(
      * The words change when amounts are hidden: keep the failure, not its words.
      */
     error?: string | undefined;
+    /** The failure itself, of a new record: one that says it is saved already is asked about. */
+    failure?: unknown;
+    /** Where that record is changed, by its id. */
+    savedAt?: ((id: string) => RouteLocationRaw) | undefined;
     /** From `useEdited`; a form of something new is always ready. */
     state?: ScreenState;
     retrying?: boolean;
@@ -68,6 +74,8 @@ const props = withDefaults(
     keptOffline: false,
     busy: false,
     error: undefined,
+    failure: undefined,
+    savedAt: undefined,
     state: 'ready',
     retrying: false,
     problem: '',
@@ -130,6 +138,10 @@ async function toInvalid() {
   focusFirstInvalid(form.value);
 }
 defineExpose({ toInvalid });
+
+function openSaved(id: string) {
+  if (props.savedAt) void props.draft?.leave(props.savedAt(id));
+}
 
 /*
  * A button that is held loses the focus, and after a refusal the person would
@@ -228,6 +240,7 @@ watch(
       >
         <slot name="after" />
       </div>
+      <SavedBefore :failure="props.failure" @open="openSaved($event.id)" @another="press" />
       <LeaveGuard
         :when="somethingToLose"
         :sending="() => props.draft?.maybeSaved.value === true"

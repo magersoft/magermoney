@@ -7,7 +7,7 @@
  * same thing back when the date is already taken, rather than leaving the
  * refusal to look like a failure.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
@@ -26,7 +26,8 @@ import {
 import { Decimal } from '@magermoney/domain';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
-import { useWriteHold } from '@/shared/forms';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import { SavedBefore, useWriteHold } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
 
 const props = defineProps<{ open: boolean; assetId: string; scale: number }>();
@@ -36,6 +37,8 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { add, isPending } = useAddValuation(props.assetId);
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
 const busy = computed(() => hold.held.value || isPending.value);
 
@@ -62,14 +65,22 @@ async function submit() {
   if (invalid.value || busy.value) return;
   const letGo = hold.take();
   if (!letGo) return;
+  saved.value = undefined;
   try {
     await add({ value: form.value, valuedOn: form.valuedOn });
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
   } catch (e) {
     letGo();
+    if (e instanceof SavedBeforeError) {
+      saved.value = e;
+      return;
+    }
     toast.error(() => t(errorKeyFor(e, 'assets.error.title')));
   }
+}
+function openSaved() {
+  emit('update:open', false);
 }
 </script>
 
@@ -118,6 +129,8 @@ async function submit() {
           {{ t('assets.form.save') }}
         </Button>
       </form>
+
+      <SavedBefore :failure="saved" @open="openSaved" @another="submit" />
     </SheetContent>
   </Sheet>
 </template>
