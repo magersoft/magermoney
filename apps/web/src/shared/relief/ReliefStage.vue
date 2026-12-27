@@ -366,8 +366,8 @@ const flat = computed(() => {
     const b = slot.x + slot.half;
     const top = ground.value - l.high;
     const h = l.high - l.low;
-    /* Between two years there is light, so of a side only what the next year does not reach is drawn. */
-    const seen = january(l.month + 1) ? Math.max(l.low, tops.value[l.month + 1]!) : l.low;
+    /* A side is seen where the money fell: the next month hides the rest, and between two years there is light. */
+    const seen = Math.max(l.low, l.high > 0 ? (tops.value[l.month + 1] ?? 0) : l.low);
     p.near += `M${a} ${top.toFixed(2)}h${w}v${h.toFixed(2)}h-${w}z`;
     if (l.top) p.up += `M${a} ${top.toFixed(2)}h${w}l${dx} -${dy}h-${w}z`;
     if (l.high > seen)

@@ -114,12 +114,12 @@ void main() {
   float thick = vSpan.y - vSpan.x;
   float seam = smoothstep(3.0, 7.0, thick);
 
-  float body = mix(mix(0.62, 0.40, dark), mix(1.0, 0.92, dark), soak);
+  float body = mix(mix(0.48, 0.40, dark), mix(1.0, 0.92, dark), soak);
   /* A year is one block: lighter on the lamp's side. */
-  body *= mix(mix(1.10, 0.86, u), 1.0, near);
+  body *= mix(mix(1.14, 0.80, u), 1.0, near);
   /* A month whose top the lamp does not reach stands in the shade whole: that is the pit. */
   float pit = smoothstep(0.0, tall * 0.10, vShade - vSpanTop);
-  body *= mix(1.0, mix(0.60, 0.50, dark), pit);
+  body *= mix(1.0, 0.50, pit);
   body = mix(body, 0.8, step(vAt.y, -0.01));
   /* A new number warms the months around it for a moment; under a finger the colour stays the key's. */
   vec3 front = vTint * body * pool * (1.0 + 0.45 * vWarm * (1.0 - near));
@@ -187,9 +187,10 @@ varying vec2 vAt;
 varying float vShade;
 
 void main() {
-  float edge = smoothstep(-tall * 0.03, tall * 0.03, vAt.y - vShade);
+  /* The ground is lit under all of the body, or its shade would end in a step at the zero line. */
+  float edge = vAt.y < 0.0 ? 1.0 : smoothstep(-tall * 0.03, tall * 0.03, vAt.y - vShade);
   float light = edge * haze(vAt);
-  float shade = (1.0 - edge) * mix(0.12, 0.34, dark) * step(0.0, vAt.y);
+  float shade = (1.0 - edge) * mix(0.24, 0.36, dark);
   vec3 colour = mix(mix(vec3(0.30, 0.34, 0.48), vec3(0.03, 0.03, 0.06), dark), LIGHT, light / max(light + shade, 1e-4));
   float alpha = (light + shade) * sun;
   gl_FragColor = vec4(colour * alpha, alpha);

@@ -28,6 +28,7 @@ const PROPS = {
 
 interface Frame {
   focus: number | null;
+  january: (month: number) => boolean;
   layers: { id: string; low: number; high: number }[];
 }
 
@@ -214,7 +215,7 @@ describe('the stage without WebGL', () => {
   });
 
   describe('under a finger', () => {
-    /* 390 px, twelve places for three months: the last three, about 29 px each. */
+    /* 390 px, twelve places for three months: the last three, about 28.7 px each, now from 331 on. */
     const point = (w: Stage, type: string, x: number, y: number, over: PointerEventInit = {}) =>
       w.get('[data-slot="relief-stage"]').element.dispatchEvent(
         new PointerEvent(type, {
@@ -254,7 +255,7 @@ describe('the stage without WebGL', () => {
       point(wrapper, 'pointermove', 353, 101);
       expect(wrapper.emitted('read')).toBeUndefined();
 
-      point(wrapper, 'pointermove', 335, 103);
+      point(wrapper, 'pointermove', 322, 103);
       expect(wrapper.emitted('read')).toEqual([[1]]);
     });
 
@@ -271,9 +272,9 @@ describe('the stage without WebGL', () => {
 
     it('reads a month that was tapped, and at once under a mouse', async () => {
       const { wrapper } = await stage();
-      point(wrapper, 'pointerdown', 330, 100);
+      point(wrapper, 'pointerdown', 318, 100);
       expect(wrapper.emitted('read')).toBeUndefined();
-      point(wrapper, 'pointerup', 332, 102);
+      point(wrapper, 'pointerup', 320, 102);
       expect(wrapper.emitted('read')).toEqual([[1]]);
 
       point(wrapper, 'pointerdown', 300, 100, { pointerType: 'mouse' });
@@ -303,6 +304,35 @@ describe('the stage without WebGL', () => {
     const zero = months.map((m) => (m.state === 'gap' ? { ...m, state: 'closed' as const } : m));
     await wrapper.setProps({ body: { ...body, months: zero } });
     expect(wrapper.findAll('.relief-zero')).toHaveLength(1);
+  });
+
+  it('leaves light between two years: a side is drawn only where the money fell', async () => {
+    const sides = async (after: number) => {
+      const at = (id: string, value: number, january = false) => ({
+        id,
+        state: 'closed' as const,
+        january,
+        layers: [{ code: null, value }],
+      });
+      const { wrapper } = await stage({
+        body: {
+          ...body,
+          months: [at('2025-12', 800), at('2026-01', after, true), at('2026-02', 900)],
+        },
+      });
+      const heights = [
+        ...wrapper
+          .get('.relief-side')
+          .attributes('d')!
+          .matchAll(/v([\d.]+)/g),
+      ];
+      return heights.map(([, h]) => Number(h));
+    };
+
+    /* Every month higher than the one before: only the last has a side to see. */
+    expect(await sides(850)).toHaveLength(1);
+    const [cliff, last] = await sides(200);
+    expect(cliff! / last!).toBeCloseTo(600 / 900, 2);
   });
 
   it('draws now in its own colour inside a contour', async () => {
@@ -413,6 +443,46 @@ describe('the stage with WebGL', () => {
 
       alike(engine().frame!);
       expect(engine().moves).not.toContain('arrive');
+    });
+
+    it('gives it the same picture whatever the money was, and no year to count from', async () => {
+      hidden.value = true;
+      const seenBy = async (of: ReliefBody) => {
+        FakeEngine.made = [];
+        seen = [];
+        const { wrapper } = await stage({ body: of });
+        await comeOnScreen();
+        const { january, ...rest } = engine().frame!;
+        const shown = { ...rest, years: of.months.filter((_, i) => january(i)).length };
+        wrapper.unmount();
+        return shown;
+      };
+      const month = (id: string, layers: ReliefBody['months'][number]['layers']) => ({
+        id,
+        state: 'closed' as const,
+        january: true,
+        layers,
+      });
+      const total = await seenBy({
+        limit: 1000,
+        depth: 0,
+        months: ['a', 'b', 'c'].map((id) => month(id, [{ code: null, value: 900 }])),
+      });
+      const split = await seenBy({
+        limit: 50,
+        depth: 20,
+        months: [
+          month('a', [{ code: null, value: 3 }]),
+          month('b', [
+            { code: 'USD', value: 30 },
+            { code: 'EUR', value: 12 },
+          ]),
+          month('c', [{ code: 'RUB', value: -15 }]),
+        ],
+      });
+
+      expect(split).toEqual(total);
+      expect(split.years).toBe(0);
     });
 
     it('is hidden from the very next frame: the old body is dropped, not faded', async () => {

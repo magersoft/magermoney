@@ -275,8 +275,14 @@ export class ReliefEngine {
     });
     if (!context) return null;
     const engine = new ReliefEngine(canvas, context);
+    /* A driver that refuses the shaders would leave an empty stage where the drawing was. */
+    let refused = false;
+    engine.renderer.debug.onShaderError = () => (refused = true);
     await engine.renderer.compileAsync(engine.scene, engine.camera);
-    return engine;
+    engine.renderer.render(engine.scene, engine.camera);
+    if (!refused) return engine;
+    engine.dispose();
+    return null;
   }
 
   resize(width: number, height: number, ratio: number): void {
