@@ -163,6 +163,13 @@ describe('an inflow on an account the saved list does not know', () => {
     expect(writes).toEqual([[`PATCH /inflows/${inflowDto.id}`, { creditedAmount: '99' }]]);
   });
 
+  it('closes without a request when nothing was changed', async () => {
+    const { writes } = await edit();
+    await press();
+    expect(writes).toEqual([]);
+    expect(mounted?.emitted('update:open')?.at(-1)).toEqual([false]);
+  });
+
   it('takes the money off the account when the person says so', async () => {
     const { writes, accounts } = await edit();
     await accounts[0]!.answer(FRESH);
@@ -319,6 +326,13 @@ describe('a transfer between accounts the saved list does not know', () => {
     await note().setValue('Новая');
     await press();
     expect(writes).toEqual([[`PATCH /transfers/${transfer.id}`, { note: 'Новая' }]]);
+    expect(mounted?.emitted('update:open')?.at(-1)).toEqual([false]);
+  });
+
+  it('closes without a request when nothing was changed', async () => {
+    const { writes } = await edit();
+    await press();
+    expect(writes).toEqual([]);
     expect(mounted?.emitted('update:open')?.at(-1)).toEqual([false]);
   });
 
