@@ -13,7 +13,7 @@ export function bindPrivacy(session: Session, storage = privacyStorage) {
     async (stillCurrent) => {
       // The usual token read catches up with the device even if SDK events were missed.
       const token = await session.getAccessToken(stillCurrent);
-      return token ? auth.identity : null;
+      return token ? auth.identity : auth.localIdentity();
     },
   );
   const stop = watch(

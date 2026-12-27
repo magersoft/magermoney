@@ -18,7 +18,8 @@ import {
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
-import { useSession } from '@/modules/auth';
+import { useSession, useSessionStore } from '@/modules/auth';
+import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import { PRIVACY_KEY } from '@/shared/privacy';
@@ -39,7 +40,11 @@ registerSW({
   onNeedReload: update.offer,
 });
 
-const session = useSession();
+const auth = useSessionStore();
+const session = useSession(async () => {
+  await cacheRestored;
+  return queryClient.getQueryData<string>(CACHE_OWNER_KEY);
+});
 const privacy = bindPrivacy(session);
 app.provide(PRIVACY_KEY, privacy);
 app.onUnmount(privacy.dispose);
@@ -47,6 +52,9 @@ app.onUnmount(privacy.dispose);
 /** Who every request goes as; a write parked offline records it and refuses to travel under anyone else's token. */
 const ownerId = () => session.user.value?.id ?? null;
 
+// Local reading requires a matching claim already on disk. A fresh token
+// lets the normal claim and replay run, including when connectivity returns.
+const sendingOwner = () => (auth.localOnly ? null : ownerId());
 const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken, ownerId);
 
 app.provide(API_KEY, api);
@@ -54,14 +62,14 @@ app.provide(OWNER_KEY, ownerId);
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
 // The tabs on the device take turns at the queue; the first turn waits for the claim.
-sendInTurns(queryClient, persister, thisTab, ownerId);
+sendInTurns(queryClient, persister, thisTab, sendingOwner);
 app.use(VueQueryPlugin, { queryClient, clientPersister });
 /**
  * The writes wait while nobody is signed in, and the cache is claimed for
  * whoever signs in — kept if it was theirs, emptied of a previous account's
  * otherwise — before their parked writes go out (ADR 0011).
  */
-const cacheClaimed = bindCacheToSession(queryClient, ownerId, cacheRestored);
+const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored);
 
 /**
  * The guard goes on before the router is installed — installing it is what

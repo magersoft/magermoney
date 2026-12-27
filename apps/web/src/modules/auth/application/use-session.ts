@@ -5,6 +5,7 @@ import type { SessionUser } from '../domain/session';
 import { safeRedirect } from '../domain/redirect';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 import { announceSignOut } from '../infrastructure/sign-out-channel';
+import { deviceSession, sessionKey } from '../infrastructure/device-session';
 import { supabase } from '../infrastructure/supabase';
 import { providerSessionId, useSessionStore } from '../infrastructure/session-store';
 
@@ -39,7 +40,7 @@ export interface Session {
  * back as a `Result` rather than a throw: a wrong e-mail is an outcome the
  * sign-in form has to render, not an exception.
  */
-export function useSession(): Session {
+export function useSession(cacheOwner?: () => Promise<string | undefined>): Session {
   const store = useSessionStore();
   const { user, ready, lapsed } = storeToRefs(store);
 
@@ -47,7 +48,7 @@ export function useSession(): Session {
     user,
     ready,
     lapsed,
-    whenReady: () => store.init(),
+    whenReady: () => store.init(cacheOwner),
     signInWithGoogle: async (redirect?: string) => {
       const { error } = await supabase().auth.signInWithOAuth({
         provider: 'google',
@@ -64,7 +65,17 @@ export function useSession(): Session {
     },
     signOut: async () => {
       // Theirs, so not a lapse: nobody is sent to sign-in with an explanation they do not need.
-      await store.endedByPerson(() => supabase().auth.signOut());
+      await store.endedByPerson(async () => {
+        const before = store.identity;
+        const { error } = await supabase().auth.signOut();
+        // An expired session can fail before the SDK gets to its local cleanup.
+        if (error && before && store.identity === before) {
+          const saved = deviceSession();
+          if (saved?.sessionId === before.sessionId && saved.user.id === before.owner)
+            localStorage.removeItem(sessionKey);
+          store.follow(null, null);
+        }
+      });
       // Nothing the previous account fetched may survive into the next one on
       // this device, here or in any other open tab. Only this path clears: a
       // session that lapsed without the person signing out leaves the writes
@@ -74,6 +85,7 @@ export function useSession(): Session {
     },
     getAccessToken: async (stillCurrent) => {
       const before = store.identity;
+      if (store.localOnly || (!navigator.onLine && deviceSession()?.expired)) return null;
       const { data, error } = await supabase().auth.getSession();
       // A late read must never reclaim the cache after a switch, sign-out or newer wake.
       if (before !== store.identity || (stillCurrent && !stillCurrent())) return null;

@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { authStorage, sessionKey } from './device-session';
+
 let client: SupabaseClient | undefined;
 
 /**
@@ -23,6 +25,8 @@ export function supabase(): SupabaseClient {
     {
       auth: {
         flowType: 'pkce',
+        storageKey: sessionKey,
+        storage: authStorage(),
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,

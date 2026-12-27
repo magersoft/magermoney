@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia, disposePinia } from 'pinia';
+import { watch } from 'vue';
+import { bindPrivacy } from '../src/app/privacy';
+import { useSession, useSessionStore } from '../src/modules/auth';
+import * as channel from '../src/modules/auth/infrastructure/sign-out-channel';
+import { testBinding } from './fixtures/privacy';
+
+const key = 'sb-127-auth-token';
+const owner = crypto.randomUUID();
+const other = crypto.randomUUID();
+const sessionId = crypto.randomUUID();
+const stored = (id = owner, exp = 1) => ({
+  user: { id },
+  access_token: ['x', btoa(JSON.stringify({ sub: id, session_id: sessionId, exp })), 'x'].join('.'),
+  refresh_token: 'fixture',
+  expires_at: exp,
+  token_type: 'bearer',
+});
+const save = (value: unknown) => localStorage.setItem(key, JSON.stringify(value));
+
+const sdk = vi.hoisted(() => ({
+  read: vi.fn(),
+  event: vi.fn<(event: string, session: unknown) => void>() as (
+    event: string,
+    session: unknown,
+  ) => void,
+}));
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    auth: {
+      getSession: sdk.read,
+      signOut: async () => ({ error: new Error('Refresh failed') }),
+      onAuthStateChange: (listener: typeof sdk.event) => {
+        sdk.event = listener;
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
+    },
+  }),
+}));
+
+describe('local session after expiry', () => {
+  let pinia: ReturnType<typeof createPinia>;
+  beforeEach(() => {
+    vi.spyOn(channel, 'onSignOutElsewhere').mockImplementation(() => undefined);
+    pinia = createPinia();
+    setActivePinia(pinia);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    sdk.read.mockResolvedValue({ data: { session: null }, error: new Error('Offline') });
+    save(stored());
+  });
+  afterEach(() => {
+    disposePinia(pinia);
+    vi.restoreAllMocks();
+    localStorage.removeItem(key);
+  });
+
+  it('restores only the owner and session id, even after an empty INITIAL_SESSION', async () => {
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    sdk.event('INITIAL_SESSION', null);
+    expect(session.user.value?.id).toBe(owner);
+    expect(useSessionStore().identity).toEqual({ owner, sessionId });
+    expect(await session.getAccessToken()).toBeNull();
+    expect(session.lapsed.value).toBe(false);
+  });
+
+  it('requires a fresh grant and checks the stored session again before revealing data', async () => {
+    const session = useSession(async () => owner);
+    const privacy = bindPrivacy(session, {
+      get: async () => ({
+        version: 1,
+        owner,
+        revision: 1,
+        hidden: false,
+        hideGeneration: 0,
+        binding: testBinding(),
+      }),
+      update: vi.fn(),
+    });
+    try {
+      await session.whenReady();
+      await privacy.resume();
+      expect(privacy.covered.value).toBe(true);
+      expect(privacy.enabled.value).toBe(true);
+      expect(await privacy.unlock(async () => true)).toBe(true);
+      expect(privacy.covered.value).toBe(false);
+      save(stored(other));
+      await privacy.resume();
+      expect(privacy.covered.value).toBe(true);
+    } finally {
+      privacy.dispose();
+    }
+  });
+
+  it.each([
+    null,
+    {},
+    { ...stored(), refresh_token: '' },
+    { ...stored(), access_token: 'broken' },
+    { ...stored(), expires_at: 5 },
+    { ...stored(), user: { id: other } },
+    stored(other),
+  ])('refuses missing, damaged and foreign records, case %#', async (value) => {
+    if (value) save(value);
+    else localStorage.removeItem(key);
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    expect(session.user.value).toBeNull();
+    expect(await session.getAccessToken()).toBeNull();
+  });
+
+  it('clears the device even if SDK sign-out cannot refresh first', async () => {
+    const session = useSession(async () => owner);
+    await session.whenReady();
+    expect(session.user.value?.id).toBe(owner);
+    await session.signOut();
+    expect(session.user.value).toBeNull();
+    expect(localStorage.getItem(key) === null).toBe(true);
+    expect(session.lapsed.value).toBe(false);
+  });
+
+  it.each(['removed', 'switched'])('re-reads after cache hydration when %s', async (event) => {
+    const seen: string[] = [];
+    const session = useSession(async () => {
+      if (event === 'removed') localStorage.removeItem(key);
+      else save(stored(other));
+      return owner;
+    });
+    watch(
+      session.user,
+      (u) => {
+        if (u) seen.push(u.id);
+      },
+      { flush: 'sync' },
+    );
+    await session.whenReady();
+    expect(localStorage.getItem(key) !== JSON.stringify(stored())).toBe(true);
+    expect(seen).toEqual([]);
+  });
+});
