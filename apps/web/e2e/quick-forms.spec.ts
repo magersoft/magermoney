@@ -187,6 +187,100 @@ test('an empty press marks every field that is needed and sends nothing, in all 
   expect(writes).toEqual([]);
 });
 
+/** The accounts are asked for and not answered until `release`. */
+async function accountsLate(page: Page, environment: { api: string }) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${environment.api}/accounts`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+const LATE = 'Счета ещё не загрузились';
+
+test('an inflow changed before the accounts are here waits for them and stays on its account', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const account = await person.createAccount('Alpha');
+  const source = await (
+    await person.api('POST', '/income-sources', {
+      name: 'Test source',
+      grossAmount: '0',
+      currency: 'USD',
+      taxRate: '0',
+      commissionRate: '0',
+      payDays: [],
+      isPrimary: false,
+      activeFrom: '2026-01-01',
+    })
+  ).json();
+  const inflow = await (
+    await person.api('POST', '/inflows', {
+      incomeSourceId: source.id,
+      amount: '50',
+      accountId: account.id,
+    })
+  ).json();
+  const saved = async () => (await person.api('GET', `/inflows?sourceId=${source.id}`)).json();
+  const release = await accountsLate(page, environment);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/plan/income/${source.id}`);
+  await page.getByTestId(`inflow-row-${inflow.id}`).click();
+  await expect(confirmOf(page)).toBeEnabled();
+  await amountOf(page).fill('60');
+  await expect(confirmOf(page)).toBeDisabled();
+  await expect(sheetOf(page)).toContainText(LATE);
+  release();
+  await expect(sheetOf(page)).not.toContainText(LATE);
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  const [row] = await saved();
+  expect([Number(row.amount), row.accountId]).toEqual([60, account.id]);
+});
+
+test('a transfer changed before the accounts are here keeps what arrived in the other currency', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const from = await person.createAccount('Alpha');
+  const to = await (
+    await person.api('POST', '/accounts', {
+      name: 'Beta',
+      bank: 'Quick test provider',
+      country: 'PT',
+      currency: 'EUR',
+      kind: 'bank_account',
+    })
+  ).json();
+  const transfer = await (
+    await person.api('POST', '/transfers', {
+      fromAccountId: from.id,
+      toAccountId: to.id,
+      amountSent: '110',
+      amountReceived: '100',
+    })
+  ).json();
+  const release = await accountsLate(page, environment);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/transfers');
+  await page.getByTestId(`transfer-${transfer.id}`).click();
+  await amountOf(page).fill('120');
+  await expect(confirmOf(page)).toBeDisabled();
+  await expect(sheetOf(page)).toContainText(LATE);
+  release();
+  await expect(sheetOf(page)).not.toContainText(LATE);
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  const [row] = await (await person.api('GET', '/transfers')).json();
+  expect([Number(row.amountSent), Number(row.amountReceived)]).toEqual([120, 100]);
+});
+
 test('whoever comes to write a dinner down is told where it goes before anything is saved', async ({
   page,
   person,

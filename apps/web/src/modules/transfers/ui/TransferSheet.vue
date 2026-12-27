@@ -92,6 +92,8 @@ const to = ref('');
 const sent = ref('');
 const received = ref('');
 const fee = ref('');
+/** The person wrote an amount here: one of the two, or the fee. */
+const moneyTyped = ref(false);
 const occurredAt = ref(toLocalInput(new Date().toISOString()));
 const note = ref('');
 const sentInvalid = ref(false);
@@ -168,6 +170,7 @@ useSheetStart(
     note.value = props.transfer?.note ?? draft?.note ?? '';
     dateTouched.value = draft?.occurredAt !== undefined;
     draftAt.value = draft?.occurredAt;
+    moneyTyped.value = false;
     forget();
   },
 );
@@ -179,6 +182,11 @@ watch(accounts, () => {
     fee.value = lostOnTheWay(draft);
 });
 
+function typeSent(value: string) {
+  sent.value = value;
+  moneyTyped.value = true;
+}
+
 const active = computed(() => accounts.value.filter((a) => a.archivedAt === null));
 const fromAcc = computed(() => accounts.value.find((a) => a.id === from.value));
 const toAcc = computed(() => accounts.value.find((a) => a.id === to.value));
@@ -186,6 +194,18 @@ const scaleOf = (code: string | undefined) =>
   currencies.value.find((c) => c.code === code)?.scale ?? 2;
 const cross = computed(() =>
   Boolean(fromAcc.value && toAcc.value && fromAcc.value.currency !== toAcc.value.currency),
+);
+/**
+ * Whether both accounts are kept in one currency is not known before their list
+ * is here, and what was sent would be written as what arrived. The button waits
+ * for it, unless nothing about the money is being changed.
+ */
+const accountsLate = computed(
+  () =>
+    !isLoaded.value &&
+    from.value !== '' &&
+    to.value !== '' &&
+    (!props.transfer || moneyTyped.value),
 );
 const { money, needsCode } = useAccountMoney();
 const label = (a: (typeof accounts.value)[number]) =>
@@ -339,9 +359,10 @@ async function del() {
     :confirm-label="props.transfer ? t('transfers.update') : t('transfers.save')"
     :close-label="t('transfers.cancel')"
     :busy="creating || updating"
+    :held-by="accountsLate ? t('form.accountsLate') : undefined"
     data-testid="transfer-form"
     @update:open="emit('update:open', $event)"
-    @update:amount="sent = $event"
+    @update:amount="typeSent"
     @update:type="emit('update:type', $event)"
     @amount-invalid-change="sentInvalid = $event"
     @confirm="submit"
@@ -391,6 +412,7 @@ async function del() {
         :locale="uiLocale"
         :invalid-text="t('money.checkAmount', { scale: scaleOf(fromAcc?.currency) })"
         data-testid="transfer-fee"
+        @update:model-value="moneyTyped = true"
         @invalid-change="secondaryInvalid = $event"
       />
 

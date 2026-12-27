@@ -3,8 +3,11 @@ import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import type { Component } from 'vue';
 import ru from '../src/locales/ru.json';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
+import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
-import { apiOf, json, mountAt } from './fixtures/income-mount.js';
+import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
+import { inflowDto, SOURCE_ID, sourceDto } from './fixtures/income.js';
+import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
  * What a record points at is known from the record, and its name comes with a
@@ -150,5 +153,147 @@ describe('an expense whose categories are late', () => {
     await save();
     await arrives([home]);
     expect(writes).toEqual([[`PATCH /expenses/${ID}`, { categoryName: 'Дача' }]]);
+  });
+});
+
+/** The accounts say in which currency the money arrived, so nothing about it is sent without them. */
+const USD = '33333333-3333-4333-8333-333333333333';
+const EUR = '44444444-4444-4444-8444-444444444444';
+const accounts = [acc(USD, 'USD'), acc(EUR, 'EUR')];
+const amount = () => page().get('[data-slot="quick-action-amount"] input');
+const confirm = () => page().get('[data-slot="quick-action-confirm"]');
+const press = async () => {
+  await confirm().trigger('click');
+  await settle();
+};
+const held = () => (confirm().element as HTMLButtonElement).disabled;
+
+describe('an inflow whose accounts are late', () => {
+  const credited = { ...inflowDto, accountId: EUR, creditedAmount: '98' };
+  const sheet = (props: Record<string, unknown>) =>
+    open(
+      InflowSheet,
+      '/',
+      '/accounts',
+      { '/inflows': [credited], '/income-sources': [{ ...sourceDto, defaultAccountId: USD }] },
+      { open: true, ...props },
+    );
+
+  it('waits for them with a new amount, and does not take the money off its account', async () => {
+    const { writes, arrives } = await sheet({ inflow: credited });
+    expect(held()).toBe(false);
+    await amount().setValue('600');
+    expect(held()).toBe(true);
+    expect(page().text()).toContain(ru.form.accountsLate);
+    await press();
+    expect(writes).toEqual([]);
+
+    await arrives(accounts);
+    expect(held()).toBe(false);
+    expect(page().text()).not.toContain(ru.form.accountsLate);
+    await press();
+    expect(writes).toEqual([
+      [
+        `PATCH /inflows/${inflowDto.id}`,
+        { amount: '600', accountId: EUR, creditedAmount: '98', note: null },
+      ],
+    ]);
+  });
+
+  it('does not wait for them with a note', async () => {
+    const { writes } = await sheet({ inflow: { ...credited, note: 'Старая' } });
+    await page().get('#inflow-more-fields [data-slot="note-row"] input').setValue('Новая');
+    await press();
+    expect(writes).toEqual([[`PATCH /inflows/${inflowDto.id}`, { note: 'Новая' }]]);
+  });
+
+  it('does not wait for them when the money goes to no account', async () => {
+    const { writes } = await sheet({ inflow: inflowDto });
+    await amount().setValue('600');
+    expect(held()).toBe(false);
+    await press();
+    expect(writes).toEqual([
+      [`PATCH /inflows/${inflowDto.id}`, { amount: '600', accountId: null, note: null }],
+    ]);
+  });
+
+  it('is not written past the usual account of its source', async () => {
+    const { writes, arrives } = await sheet({ sourceId: SOURCE_ID });
+    await amount().setValue('50');
+    expect(held()).toBe(true);
+    await press();
+    expect(writes).toEqual([]);
+    await arrives(accounts);
+    await press();
+    expect(writes).toEqual([
+      ['POST /inflows', { incomeSourceId: SOURCE_ID, amount: '50', accountId: USD, note: null }],
+    ]);
+  });
+});
+
+describe('a transfer whose accounts are late', () => {
+  const transfer = {
+    id: ID,
+    fromAccountId: USD,
+    toAccountId: EUR,
+    amountSent: '116',
+    amountReceived: '98',
+    fee: null,
+    occurredAt: '2026-09-11T00:00:00.000Z',
+    note: null,
+  };
+  const sheet = (props: Record<string, unknown>) =>
+    open(TransferSheet, '/', '/accounts', { '/transfers': [transfer] }, { open: true, ...props });
+
+  it('waits for them with a new amount, and does not write it as what arrived', async () => {
+    const { writes, arrives } = await sheet({ transfer });
+    expect(held()).toBe(false);
+    await amount().setValue('120');
+    expect(held()).toBe(true);
+    expect(page().text()).toContain(ru.form.accountsLate);
+    await press();
+    expect(writes).toEqual([]);
+
+    await arrives(accounts);
+    await press();
+    expect(writes).toEqual([
+      [`PATCH /transfers/${ID}`, { amountSent: '120', amountReceived: '98', note: null }],
+    ]);
+  });
+
+  it('waits for them with a fee', async () => {
+    const { writes } = await sheet({ transfer });
+    await input('transfer-fee').setValue('1');
+    expect(held()).toBe(true);
+    await press();
+    expect(writes).toEqual([]);
+  });
+
+  it('does not wait for them with a note', async () => {
+    const { writes } = await sheet({ transfer });
+    await page().get('[data-slot="note-row"] input').setValue('Новая');
+    await press();
+    expect(writes).toEqual([[`PATCH /transfers/${ID}`, { note: 'Новая' }]]);
+  });
+
+  it('waits for them when a refused one is sent again', async () => {
+    const { writes, arrives } = await sheet({
+      draft: { fromAccountId: USD, toAccountId: EUR, amountSent: '116', amountReceived: '98' },
+    });
+    expect(held()).toBe(true);
+    await arrives(accounts);
+    await press();
+    expect(writes).toEqual([
+      [
+        'POST /transfers',
+        {
+          fromAccountId: USD,
+          toAccountId: EUR,
+          amountSent: '116',
+          amountReceived: '98',
+          note: null,
+        },
+      ],
+    ]);
   });
 });

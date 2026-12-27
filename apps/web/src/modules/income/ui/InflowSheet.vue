@@ -257,6 +257,19 @@ const lost = computed(() => {
   return account.value.archivedAt === null ? undefined : t('inflows.accountArchived');
 });
 /**
+ * An account is chosen and the list that says what it is kept in is not here.
+ * Sent now, the money would go to no account at all, so the button waits. What
+ * else an inflow holds has nothing to do with it and is not held up.
+ */
+const accountsLate = computed(
+  () =>
+    accountId.value !== NO_ACCOUNT && !accountsLoaded.value && (!props.inflow || amountTyped.value),
+);
+const heldBy = computed(() => {
+  if (isNew.value && !online.value) return t('inflows.newSourceOffline');
+  return accountsLate.value ? t('form.accountsLate') : undefined;
+});
+/**
  * A credited amount is typed in one account's currency, for one source's
  * currency. Changing either would otherwise send a number typed for euros as
  * pounds, so the field is emptied and Save waits for it to be typed again.
@@ -414,7 +427,7 @@ async function del() {
     :confirm-label="inflow ? t('inflows.update') : t('inflows.save')"
     :close-label="t('inflows.close')"
     :busy="busy"
-    :held-by="isNew && !online ? t('inflows.newSourceOffline') : undefined"
+    :held-by="heldBy"
     data-testid="inflow-form"
     @update:open="emit('update:open', $event)"
     @update:amount="typeAmount"
