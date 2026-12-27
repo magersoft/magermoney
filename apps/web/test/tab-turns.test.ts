@@ -844,16 +844,36 @@ for (const [method, key, variables] of journalWrites) {
 
     // First count all writes on a normal run. Repeat with a single abort at
     // each commit boundary, including the takeover on an offline cold start.
-    it.each([false, true])(
-      'survives one aborted transaction at each step (offline click: %s)',
-      async (offline) => {
+    it.each([
+      { offline: false, refused: false },
+      { offline: false, refused: true },
+      { offline: true, refused: false },
+      { offline: true, refused: true },
+    ])(
+      'survives one aborted transaction at each step (offline=$offline refused=$refused)',
+      async ({ offline, refused }) => {
         const { a, card } = await refuseOnce();
         a.close();
         const original = idb.data.get(STORAGE_KEY)!;
         const run = async (abortAt: number) => {
           idb.data.set(STORAGE_KEY, original);
           sent = [];
-          const b = await openTab('b' + abortAt);
+          let refusals = 0;
+          const start = (name: string) =>
+            openTab(
+              name + abortAt,
+              OWNER,
+              __APP_VERSION__,
+              refused
+                ? {
+                    fetch: async () => {
+                      refusals++;
+                      return refusal();
+                    },
+                  }
+                : apiFor(name),
+            );
+          const b = await start('b');
           if (offline) {
             network.online = false;
             onlineManager.setOnline(false);
@@ -871,9 +891,14 @@ for (const [method, key, variables] of journalWrites) {
           });
           try {
             let outcome: string | undefined;
-            void retryUnsaved(b.qc, card.id).then((value) => {
-              outcome = value;
-            });
+            void retryUnsaved(b.qc, card.id).then(
+              (value) => {
+                outcome = value;
+              },
+              () => {
+                outcome = 'refused';
+              },
+            );
             await settle();
             await vi.advanceTimersByTimeAsync(1200);
             b.hide();
@@ -883,11 +908,13 @@ for (const [method, key, variables] of journalWrites) {
             if (outcome === 'sent') expect(sent).toHaveLength(1);
             expect(diskCards().length + storedWrites().length + sent.length).toBe(1);
             b.close();
-            const c = await openTab('c' + abortAt);
+            const c = await start('c');
             await goOnline();
             await settle();
             expect(unsavedWrites(c.qc).length + parkedIn(c.qc).length + sent.length).toBe(1);
             expect(diskCards().length + storedWrites().length + sent.length).toBe(1);
+            expect(refusals + sent.length).toBe(1);
+            if (refused) expect(unsavedWrites(c.qc)[0]?.revision).toBeDefined();
             c.close();
             expect(aborted).toBe(abortAt > 0);
             return index;
