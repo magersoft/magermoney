@@ -8,6 +8,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import CurrenciesPage from '../src/modules/currencies/ui/CurrenciesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
+import { said as told } from './fixtures/toasts.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -183,7 +184,7 @@ describe('CurrenciesPage', () => {
 
     await w.get('[data-testid="currency-remove-EUR"]').trigger('click');
     await flushPromises();
-    expect(toast).toHaveBeenCalledWith('EUR is still used by 2 accounts');
+    expect(told(toast)).toContain('EUR is still used by 2 accounts');
     w.unmount();
   });
 
@@ -420,7 +421,7 @@ describe('CurrenciesPage, the display switch', () => {
 
       document.querySelector<HTMLElement>('[data-testid="currency-option-COP"]')!.click();
 
-      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      await vi.waitFor(() => expect(told(toast)).toContain(notSaved), { timeout: 3000 });
       expect(w.find('[data-testid="currency-row-COP"]').exists()).toBe(false);
       w.unmount();
     }, 10000);
@@ -432,7 +433,7 @@ describe('CurrenciesPage, the display switch', () => {
 
       await w.get('[data-testid="currency-remove-EUR"]').trigger('click');
 
-      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(notSaved), { timeout: 3000 });
+      await vi.waitFor(() => expect(told(toast)).toContain(notSaved), { timeout: 3000 });
       expect(w.find('[data-testid="currency-row-EUR"]').exists()).toBe(true);
       w.unmount();
     }, 10000);

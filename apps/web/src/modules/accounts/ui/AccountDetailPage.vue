@@ -57,6 +57,7 @@ import {
   StatTile,
   TransactionRow,
   amountsHidden,
+  revealFirst,
   formatAmountLockup,
   lockupLabel,
   useToast,
@@ -300,24 +301,25 @@ async function togglePin() {
     const outcome = await update(account.value.id, { isPinned: !account.value.isPinned });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
-    toast(t(errorKeyFor(e, 'accounts.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
+/* Both change what there is in all, so both ask to show amounts first. */
 async function archive() {
-  if (!account.value) return;
+  if (!account.value || !revealFirst()) return;
   try {
     await setArchived(account.value.id, account.value.archivedAt === null);
   } catch (e) {
-    toast(t(errorKeyFor(e, 'accounts.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
 async function del() {
-  if (!account.value) return;
+  if (!account.value || !revealFirst()) return;
   try {
     await remove(account.value.id);
     await router.replace('/accounts');
   } catch (e) {
-    toast(t(errorKeyFor(e, 'accounts.form.saveFailed')));
+    toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
 </script>
@@ -383,7 +385,7 @@ async function del() {
               >
                 {{ t('accounts.detail.transfers') }}
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" @select="confirmDelete = true">
+              <DropdownMenuItem variant="destructive" @select="confirmDelete = revealFirst()">
                 {{ t('accounts.detail.delete') }}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -608,8 +610,9 @@ async function del() {
               />
             </div>
 
+            <!-- By kinds and not by what is left to draw: while amounts are hidden the ring's place may not say that an operation changed nothing. -->
             <div
-              v-if="!isLoading && segments.length > 1"
+              v-if="!isLoading && period.kinds > 1"
               class="bg-surface shadow-card rounded-xl p-4"
             >
               <DonutChart

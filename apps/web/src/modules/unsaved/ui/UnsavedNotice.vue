@@ -8,10 +8,12 @@
  *
  * A refused create is put right in its own form, opened with what it held; the
  * list closes first, so two sheets never stack. Once the form's write is sent
- * or parked, the refused one is let go.
+ * or parked, the refused one is let go. An account's form is a screen of its
+ * own: it is opened by its address, and lets go of the write itself.
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { ChevronRightIcon, CloudAlertIcon } from '@lucide/vue';
 import { RecordBalanceSheet } from '@/modules/accounts';
 import { InflowSheet } from '@/modules/income';
@@ -21,6 +23,7 @@ import { useUnsavedWrites } from '../application/use-unsaved-writes';
 import UnsavedSheet from './UnsavedSheet.vue';
 
 const { t } = useI18n();
+const router = useRouter();
 const { writes, dismiss } = useUnsavedWrites();
 const count = computed(() => writes.value.length);
 
@@ -32,11 +35,15 @@ function openList() {
   listOpen.value = true;
 }
 
-const fixing = ref<{ id: string; fix: UnsavedFix }>();
+const fixing = ref<{ id: string; fix: Exclude<UnsavedFix, { form: 'account' }> }>();
 const formOpen = ref(false);
 function putRight(row: UnsavedRow) {
   if (!row.fix) return;
   listOpen.value = false;
+  if (row.fix.form === 'account') {
+    void router.push({ path: `/accounts/${row.fix.accountId}/edit`, query: { unsaved: row.id } });
+    return;
+  }
   fixing.value = { id: row.id, fix: row.fix };
   formOpen.value = true;
 }

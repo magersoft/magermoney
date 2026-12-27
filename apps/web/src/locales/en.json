@@ -860,7 +860,9 @@
       "openingBalance": "Current balance",
       "save": "Save",
       "create": "Create",
-      "saveFailed": "That did not save. Try again."
+      "saveFailed": "That did not save. Try again.",
+      "cardNumberRefused": "We don't keep full card numbers. The last four digits are enough.",
+      "cardFieldRefused": "The server didn't accept this. Correct it and save again."
     },
     "balance": {
       "title": "Update balance",
@@ -1004,7 +1006,7 @@
     "settingHint": "Every screen shows dots instead of numbers. The setting stays on this device.",
     "prompt": {
       "title": "Show amounts?",
-      "body": "They will show in this tab only, until you hide them again, reload the page or the app locks. The setting itself stays as it is.",
+      "body": "They will show in this tab only, until you hide them again, reload the page or the app locks. The setting itself stays as it is. If you were saving or deleting something, press the button again afterwards.",
       "show": "Show",
       "keep": "Keep hidden"
     },
@@ -1166,7 +1168,9 @@
     "monthNotClosable": "This month can't be closed now: months are closed in order, and only once they're over.",
     "monthAlreadyClosed": "This month is already closed.",
     "noAccounts": "There's nothing to close the month with: no accounts yet.",
-    "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends."
+    "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends.",
+    "amountsHidden": "Refused because of the amount. Show amounts to see why.",
+    "fullCardNumber": "This holds a full card number, which can't be stored. Leave the last 4 digits."
   },
   "offline": {
     "saved": "Saved on this device. It will be sent when you are back online.",

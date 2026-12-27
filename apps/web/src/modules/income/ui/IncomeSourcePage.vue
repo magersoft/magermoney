@@ -99,7 +99,7 @@ async function end() {
   try {
     await update(dto.value.id, { activeTo: todayIso() });
   } catch (e) {
-    toast(t(errorKeyFor(e, 'income.source.failed')));
+    toast(() => t(errorKeyFor(e, 'income.source.failed')));
   }
 }
 async function del() {
@@ -108,7 +108,7 @@ async function del() {
     await remove(dto.value.id);
     await router.replace({ path: '/plan', query: { tab: 'income' } });
   } catch (e) {
-    toast(t(errorKeyFor(e, 'income.source.failed')));
+    toast(() => t(errorKeyFor(e, 'income.source.failed')));
   }
 }
 </script>

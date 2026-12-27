@@ -16,7 +16,7 @@
  * which step this is — because a progress bar is a picture, and a picture is
  * not an announcement.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMoney } from '@/shared/money/format';
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
@@ -66,7 +66,11 @@ const { create, isPending } = useCreateBudget();
 const step = ref<BudgetStep>('period');
 const draft = ref(emptyDraft(todayIso(), displayCurrency.value));
 const custom = ref('');
-const failed = ref('');
+/** What went wrong; the words are put together where it is shown. */
+const failure = shallowRef<unknown>();
+const failed = computed(() =>
+  failure.value === undefined ? '' : t(errorKeyFor(failure.value, 'budgets.form.saveFailed')),
+);
 
 /* The currency list and the profile arrive in either order; the draft follows
  * the display currency until the person reaches the step that claims it. */
@@ -132,15 +136,15 @@ async function forward() {
     step.value = nextStep(step.value);
     return;
   }
-  failed.value = '';
+  failure.value = undefined;
   try {
     /* One after another rather than at once: each is its own budget, and the
      * first failure says which of them did not make it. */
     for (const input of budgetInputs(draft.value)) await create(input);
     emit('done');
   } catch (e) {
-    failed.value = t(errorKeyFor(e, 'budgets.form.saveFailed'));
-    toast(failed.value);
+    failure.value = e;
+    toast(() => t(errorKeyFor(e, 'budgets.form.saveFailed')));
   }
 }
 </script>

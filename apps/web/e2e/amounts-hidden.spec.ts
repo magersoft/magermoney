@@ -20,13 +20,22 @@ const watch = (page: Page) =>
     const spoken = ['aria-label', 'aria-valuetext', 'aria-description', 'title', 'alt', 'value'];
     const look = () => {
       if (seen.amountSeen) return;
-      const text = [document.title, document.body?.textContent ?? ''];
+      const text = [document.title];
+      // One line for each block: a sign that ends one row does not stand before the next.
+      const lines = new Map<Element | null, string>();
+      const nodes = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+      while (nodes.nextNode()) {
+        const node = nodes.currentNode as Text;
+        const block = node.parentElement!.closest('li, button, p, div, label, option, body');
+        lines.set(block, (lines.get(block) ?? '') + node.data);
+      }
+      text.push(...lines.values());
       for (const el of document.querySelectorAll(spoken.map((a) => `[${a}]`).join()))
         text.push(...spoken.map((a) => el.getAttribute(a) ?? ''));
       for (const el of document.querySelectorAll('input, textarea'))
         text.push((el as HTMLInputElement).value);
-      // The known one, however it is printed, and anything a currency sign stands before.
-      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d/.test(t));
+      // The known one, however it is printed, and any number next to a currency sign.
+      seen.amountSeen = text.some((t) => t.includes(amount) || /[$€₽]\s?\d|\d\s?[$€₽]/.test(t));
     };
     new MutationObserver(look).observe(document, {
       subtree: true,
@@ -101,6 +110,31 @@ async function closeMonths(userId: string, accountId: string) {
   return { month: first(1).slice(0, 7), id: months[1]!.id };
 }
 
+/** A second account and money moved to it, with the amount in the note as well. */
+async function moveMoney(
+  api: (method: string, path: string, body?: unknown) => Promise<Response>,
+  fromAccountId: string,
+) {
+  const { id: toAccountId } = await (
+    await api('POST', '/accounts', {
+      name: 'Second pocket',
+      bank: 'PWA test provider',
+      country: 'PT',
+      currency: 'USD',
+      kind: 'cash',
+      note: `Держать ${AMOUNT}`,
+      openingBalance: { amount: '1' },
+    })
+  ).json();
+  const moved = await api('POST', '/transfers', {
+    fromAccountId,
+    toAccountId,
+    amountSent: '7.34',
+    note: `Было ${AMOUNT}`,
+  });
+  return { toAccountId: toAccountId as string, id: (await moved.json()).id as string };
+}
+
 /** One of each thing the Plan is made of, every one of them with the amount in it. */
 async function makePlan(person: Person) {
   const add = async (path: string, body: object) =>
@@ -160,6 +194,8 @@ interface Screen {
   relief?: boolean;
   /** A sum inside a line of text is only the mask; a figure of its own says it in words too. */
   plain?: boolean;
+  /** The attribute of its button that says it, where no text does. */
+  said?: string;
 }
 
 /** Opens each screen cold, first with the amounts shown and then hidden, and watches every frame of it. */
@@ -179,10 +215,11 @@ async function walk(page: Page, person: Person, screens: Screen[]) {
 
   await hideInSettings(page);
 
-  for (const { path, holds, relief, plain } of screens) {
+  for (const { path, holds, relief, plain, said } of screens) {
     await page.goto(path);
-    await expect(holds).toContainText('••••');
-    if (!plain) await expect(holds).toContainText('Сумма скрыта');
+    if (said) await expect(holds.getByRole('button').first()).toHaveAttribute(said, /Сумма скрыта/);
+    else await expect(holds).toContainText('••••');
+    if (!plain && !said) await expect(holds).toContainText('Сумма скрыта');
     if (relief) {
       await expect(stage).toHaveAttribute('data-masked', 'true');
       await expect(stage.locator('input')).toHaveCount(0);
@@ -208,11 +245,15 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
   const account = await person.createAccount('Hidden amounts account');
   await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
   const { month } = await closeMonths(person.id, account.id);
+  const transfer = await moveMoney(person.api, account.id);
   await walk(page, person, [
     { path: '/accounts', holds: page.getByRole('link', { name: account.name }) },
     { path: '/', holds: page.getByTestId('capital-total'), relief: true },
     { path: `/accounts/${account.id}`, holds: page.getByTestId('account-card'), relief: true },
     { path: `/results/${month}`, holds: page.getByTestId('month-change'), relief: true },
+    { path: '/transfers', holds: page.getByTestId(`transfer-${transfer.id}`) },
+    { path: `/accounts/${transfer.toAccountId}/edit`, holds: page.getByTestId('account-form') },
+    { path: '/settings/rates', holds: page.getByTestId('rate-row-EUR'), said: 'aria-label' },
   ]);
 });
 
@@ -517,6 +558,208 @@ test('hiding in one window hides the other, whose reveal and draft are its own',
   await field.click();
   await reveal.click();
   await expect(amount).toHaveValue('55');
+});
+
+test('a transfer open in another window hides with its note, and comes back where it was left', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const account = await person.createAccount('Moving account');
+  const { id } = await moveMoney(person.api, account.id);
+  const sent = async () => (await (await person.api('GET', '/transfers')).json()).length;
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const eye = page.getByTestId('home-hide-amounts');
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+
+  const other = await otherTab('/transfers');
+  await other.getByTestId(`transfer-${id}`).press('Enter');
+  const form = other.getByTestId('transfer-form');
+  const note = form.locator('[data-slot="note-row"] input');
+  await note.fill(`Стало ${AMOUNT}`);
+  await expect(note).toBeFocused();
+
+  await eye.focus();
+  await page.keyboard.press('Enter');
+  await expect(form.locator('[data-slot="hidden-field"]')).toHaveCount(3);
+  // The sheet, the list under it, and what a person would copy from either.
+  const readable = () =>
+    other.evaluate(() => {
+      getSelection()!.selectAllChildren(document.body);
+      const copied = getSelection()!.toString();
+      getSelection()!.removeAllRanges();
+      const typed = [...document.querySelectorAll('input, textarea')].map(
+        (el) => (el as HTMLInputElement).value,
+      );
+      return [copied, document.body.textContent, ...typed].join(' ');
+    });
+  expect(await readable()).not.toMatch(/734|7[.,]34/);
+  await expect(note).toHaveCount(0);
+  const stand = form.locator('[data-slot="note-row"] [data-slot="hidden-field"]');
+  await expect(stand).toBeFocused();
+
+  // Deleting and saving ask first; keeping amounts hidden changes nothing.
+  const prompt = other.getByTestId('reveal-amounts');
+  for (const button of [
+    form.getByTestId('transfer-delete'),
+    form.locator('[data-slot="quick-action-confirm"]'),
+  ]) {
+    await button.press('Enter');
+    await prompt.getByRole('button', { name: 'Оставить скрытыми' }).press('Enter');
+    await expect(prompt).toHaveCount(0);
+    await expect(button).toBeFocused();
+  }
+  expect(await sent()).toBe(1);
+
+  await stand.press('Enter');
+  await prompt.getByRole('button', { name: 'Показать' }).press('Enter');
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue(`Стало ${AMOUNT}`);
+  await form.getByTestId('transfer-delete').press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect.poll(sent).toBe(0);
+});
+
+test('an Enter held on «show» saves and deletes nothing, and a refusal over amounts goes with them', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const account = await person.createAccount('Held key account');
+  const { id } = await moveMoney(person.api, account.id);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const eye = page.getByTestId('home-hide-amounts');
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+
+  const other = await otherTab('/transfers');
+  const writes: string[] = [];
+  other.on('request', (request) => {
+    if (/\/transfers\//.test(request.url()) && !['GET', 'OPTIONS'].includes(request.method()))
+      writes.push(request.method());
+  });
+  await other.getByTestId(`transfer-${id}`).press('Enter');
+  const form = other.getByTestId('transfer-form');
+  const amount = form.locator('[data-slot="quick-action-amount"] input');
+  const save = form.locator('[data-slot="quick-action-confirm"]');
+  const prompt = other.getByTestId('reveal-amounts');
+
+  for (const button of [form.getByTestId('transfer-delete'), save]) {
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    // The other window hears of it twice: at once, and when it is on the device.
+    await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+    await expect(amount).toHaveCount(0);
+    await button.press('Enter');
+    await expect(prompt.getByRole('button', { name: 'Оставить скрытыми' })).toBeFocused();
+    await prompt.getByRole('button', { name: 'Показать' }).focus();
+    // The second and later ones are the keyboard's own repeats.
+    for (let i = 0; i < 25; i++) {
+      await other.keyboard.down('Enter');
+      await other.waitForTimeout(40);
+    }
+    await other.keyboard.up('Enter');
+    await expect(prompt).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(amount).toBeVisible();
+    expect(writes).toEqual([]);
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+  }
+
+  await amount.fill('99999999');
+  await save.press('Enter');
+  const toast = other.locator('[data-sonner-toast]');
+  await expect(toast).toContainText('не хватает');
+  await eye.click();
+  await expect(toast).toContainText('Не принято из-за суммы');
+  expect(await other.evaluate(() => document.documentElement.outerHTML)).not.toContain(
+    'не хватает',
+  );
+});
+
+test('the focus stays on something live when the button that asked is off', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Empty amount account');
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  await page.getByTestId('home-hide-amounts').click();
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  await page.goto(`/accounts/${account.id}`);
+  await page.getByTestId('account-record').click();
+  await page.locator('[data-slot="quick-action-confirm"]').press('Enter');
+  await page.getByTestId('reveal-amounts').getByRole('button', { name: 'Показать' }).press('Enter');
+  await expect(page.locator('[data-slot="quick-action-confirm"]')).toBeDisabled();
+  await expect(page.locator('[data-slot="quick-action-amount"] input')).toBeFocused();
+});
+
+test('an account that kept a whole card number is renamed offline and shortened', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  const account = await person.createAccount('Old card account');
+  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
+  // From before the contract refused it. The number is the published test one.
+  const { error } = await admin
+    .from('accounts')
+    .update({ kind: 'card', card_type: 'debit', card_network: 'Visa 4111 1111 1111 1111' })
+    .eq('id', account.id)
+    .eq('user_id', person.id);
+  if (error) throw new Error('Could not seed the card');
+  const saved = async () => {
+    const all = await (await person.api('GET', '/accounts')).json();
+    return all.find((a: { id: string }) => a.id === account.id);
+  };
+  const whole = () =>
+    page.evaluate(() =>
+      [
+        document.body.innerHTML,
+        ...[...document.querySelectorAll('input')].map((input) => input.value),
+      ].some((text) => text.replace(/\s/g, '').includes('411111111111')),
+    );
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/accounts/${account.id}`);
+  await expect(page.getByTestId('account-card')).toContainText('Visa •• 1111');
+  expect(await whole()).toBe(false);
+
+  await page.goto(`/accounts/${account.id}/edit`);
+  const network = page.getByTestId('form-card-network');
+  await expect(network).toHaveValue('Visa •• 1111');
+  await whileOffline(async () => {
+    await page.getByTestId('form-name').fill('Renamed card');
+    await page.getByTestId('form-submit').click();
+    await expect(page.getByTestId('account-form')).toHaveCount(0);
+  });
+  await expect.poll(async () => (await saved()).name, { timeout: 15_000 }).toBe('Renamed card');
+  await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
+
+  await page.goto(`/accounts/${account.id}/edit`);
+  await expect(network).toHaveValue('Visa •• 1111');
+  await network.focus();
+  await page.keyboard.press('End');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Backspace');
+  await expect(network).toHaveValue('Visa');
+
+  // A number from the keyboard stays whole in its field, where it cannot be saved, until it is erased.
+  await page.keyboard.type(' 4111 1111 1111 1111');
+  await expect(network).toHaveValue('Visa 4111 1111 1111 1111');
+  await expect(network).toHaveAttribute('aria-invalid', 'true');
+  await page.getByTestId('form-submit').click();
+  await expect(network).toBeFocused();
+  expect((await saved()).cardNetwork).toContain('1111 1111');
+  await page.keyboard.press('End');
+  for (let i = 0; i < 20; i++) await page.keyboard.press('Backspace');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByTestId('form-submit').click();
+  await expect.poll(async () => (await saved()).cardNetwork).toBe('Visa');
 });
 
 test('a deletion that amounts were hidden under gives the focus back to its button', async ({

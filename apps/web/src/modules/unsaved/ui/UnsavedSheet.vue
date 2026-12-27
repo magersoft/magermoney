@@ -10,6 +10,9 @@
  *
  * When a card goes, focus moves to the card that takes its place, so a
  * keyboard does not fall out of the sheet; the last one closes it.
+ *
+ * While amounts are hidden, sending again and letting go ask to show them
+ * first. Putting right does not: it only opens a form, and the form asks.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,10 +23,13 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  amountsHidden,
+  revealFirst,
   useToast,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { formatDateTime, type DateLocale } from '@/shared/dates/format';
+import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney } from '@/shared/money/format';
 import type { UnsavedRow } from '../application/describe-unsaved';
 import { useUnsavedRows, useUnsavedWrites } from '../application/use-unsaved-writes';
@@ -40,8 +46,22 @@ const { writes, retry, dismiss } = useUnsavedWrites();
 const rows = useUnsavedRows(writes);
 
 const sending = ref<string[]>([]);
-/** Said once, politely, after a write sent again was refused again; the card itself already shows why. */
-const announcement = ref('');
+/**
+ * The write that was sent again and refused again: said once, politely, since
+ * its card already shows why. Kept by its id, so the words are the ones the
+ * card has now. Hiding amounts ends it: the region would only read itself out
+ * once more.
+ */
+const refusedAgain = ref<string>();
+const announcement = computed(() => {
+  const row = rows.value.find((r) => r.id === refusedAgain.value);
+  if (!row) return '';
+  const reasonKey = row.reasonKey ?? goneKey(row.kind);
+  return t('unsaved.refusedAgain', { reason: reasonKey ? t(reasonKey) : '' });
+});
+watch(amountsHidden, (hidden) => {
+  if (hidden) refusedAgain.value = undefined;
+});
 const cards = ref<HTMLElement[]>([]);
 
 const money = ({ value, currency }: { value: string; currency: string }) => {
@@ -70,21 +90,21 @@ async function refocus(index: number) {
 }
 
 async function sendAgain(row: UnsavedRow, index: number) {
+  if (!revealFirst()) return;
   sending.value = [...sending.value, row.id];
-  announcement.value = '';
+  refusedAgain.value = undefined;
   try {
     if ((await retry(row.id)) === 'parked') toast(t('offline.saved'));
     await refocus(index);
   } catch {
-    const now = rows.value.find((r) => r.id === row.id);
-    const reasonKey = now && (now.reasonKey ?? goneKey(now.kind));
-    announcement.value = t('unsaved.refusedAgain', { reason: reasonKey ? t(reasonKey) : '' });
+    refusedAgain.value = row.id;
   } finally {
     sending.value = sending.value.filter((id) => id !== row.id);
   }
 }
 
 async function letGo(row: UnsavedRow, index: number) {
+  if (!revealFirst()) return;
   dismiss(row.id);
   await refocus(index);
 }
@@ -120,9 +140,12 @@ async function letGo(row: UnsavedRow, index: number) {
                 · {{ row.subject }}</span
               >
             </p>
-            <p v-if="row.amount" class="shrink-0 font-mono text-[15px] tabular-nums">
-              {{ money(row.amount) }}
-            </p>
+            <AmountText
+              v-if="row.amount"
+              class="shrink-0 font-mono text-[15px] tabular-nums"
+              :text="money(row.amount)"
+              :code="row.amount.currency"
+            />
           </div>
           <p class="text-muted-foreground mt-0.5 font-mono text-xs tracking-[0.04em]">
             <time :datetime="madeAt(row.madeAt)">{{
