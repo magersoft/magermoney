@@ -51,10 +51,18 @@ const page = () => document.body.textContent!.replace(/\s+/g, ' ');
 const said = () =>
   [...document.querySelectorAll('[role="alert"]')].map((p) => p.textContent?.trim()).join(' ');
 const record = () => store.rows.get(OWNER) as PrivacyRecord | undefined;
+/** Real key derivation runs on a thread of its own and takes as long as the machine is busy. */
+const deriving = new Set<Promise<unknown>>();
+function watched<T>(work: Promise<T>): Promise<T> {
+  const done = () => void deriving.delete(work);
+  deriving.add(work);
+  work.then(done, done);
+  return work;
+}
 const settle = async () => {
-  // Real key derivation leaves the microtask queue.
   for (let i = 0; i < 12; i++) {
     await flushPromises();
+    await Promise.allSettled(deriving);
     await new Promise((done) => setImmediate(done));
   }
 };
@@ -134,7 +142,13 @@ beforeEach(() => {
   key.assertPasskey.mockReset().mockResolvedValue(undefined);
   const derive = crypto.subtle.deriveBits.bind(crypto.subtle);
   vi.spyOn(crypto.subtle, 'deriveBits').mockImplementation((params, from, length) =>
-    derive({ ...(params as Pbkdf2Params), iterations: 1 }, from, length),
+    watched(derive({ ...(params as Pbkdf2Params), iterations: 1 }, from, length)),
+  );
+  const imported = crypto.subtle.importKey.bind(crypto.subtle) as (
+    ...args: unknown[]
+  ) => Promise<CryptoKey>;
+  vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args: unknown[]) =>
+    watched(imported(...args)),
   );
 });
 afterEach(() => {
