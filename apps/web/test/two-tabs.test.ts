@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, onlineManager, type MutationKey } from '@tanstack/vue-query';
-import { persistQueryClient, type PersistedClient } from '@tanstack/query-persist-client-core';
+import {
+  persistQueryClient,
+  persistQueryClientSave,
+  type PersistedClient,
+} from '@tanstack/query-persist-client-core';
 import { DELETE_TRANSFER_KEY } from '../src/modules/transfers/offline.js';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { ACCOUNTS_KEY, RECORD_BALANCE_KEY } from '../src/modules/accounts/offline.js';
@@ -98,6 +102,9 @@ const refused = (id: string, refusedAt: number, ownerId = OWNER): UnsavedWrite =
   refusedAt,
 });
 
+/** Whose session the device holds. Every tab reads the same one, whatever it remembers itself. */
+const session: { owner: string | undefined; reads: number } = { owner: undefined, reads: 0 };
+
 /** The device's connection, shared by its tabs: none, until a test brings it back. */
 const network = { online: false };
 const json = (body: unknown, status = 200) =>
@@ -111,6 +118,12 @@ const api: ApiClient = {
 
 interface Tab {
   qc: QueryClient;
+  /** The page is hidden: the whole cache is written now (`flushWhenLeaving`, `takeTurns`). */
+  hide(): Promise<void>;
+  /** The person presses "Sign out" here, or the tab hears that they did elsewhere. */
+  forget(): Promise<void>;
+  /** How many times the tab was told that its person is not the one signed in. */
+  told: number;
   /** The tab is closed: what it held in memory is gone, and it saves nothing more. */
   close(): void;
 }
@@ -122,6 +135,7 @@ const open: Tab[] = [];
  * pause as soon as they find no network, or nobody signed in.
  */
 async function openTab(owner: string | null = OWNER, transport = api): Promise<Tab> {
+  if (owner !== null) session.owner = owner;
   const qc = new QueryClient({
     defaultOptions: {
       ...defaultQueryOptions,
@@ -131,12 +145,27 @@ async function openTab(owner: string | null = OWNER, transport = api): Promise<T
   });
   qc.mount();
   registerOfflineWrites(qc, transport, () => owner);
-  const [stop, restored] = persistQueryClient(persistOptions(qc, createPersister()));
-  await restored;
-  if (owner !== null) claimCache(qc, owner);
-  await settle();
+  const persister = createPersister();
+  persister.shared.followDevice({
+    read: () => {
+      session.reads++;
+      return session.owner;
+    },
+    changed: () => tab.told++,
+  });
+  const options = persistOptions(qc, persister);
+  const [stop, restored] = persistQueryClient(options);
   const tab: Tab = {
     qc,
+    told: 0,
+    async hide() {
+      await persistQueryClientSave(options);
+      await persister.flush();
+    },
+    async forget() {
+      qc.clear();
+      await persister.removeClient();
+    },
     close() {
       stop();
       qc.unmount();
@@ -145,6 +174,9 @@ async function openTab(owner: string | null = OWNER, transport = api): Promise<T
     },
   };
   open.push(tab);
+  await restored;
+  if (owner !== null) claimCache(qc, owner);
+  await settle();
   return tab;
 }
 
@@ -183,6 +215,8 @@ beforeEach(() => {
   now += 3_600_000;
   vi.setSystemTime(now);
   idb.data.clear();
+  session.owner = undefined;
+  session.reads = 0;
   network.online = false;
   onlineManager.setOnline(false);
 });
@@ -365,6 +399,7 @@ describe('two tabs open on one device', () => {
     rememberSentId(theirs.qc, 'pending-y', 'sent-y');
     await settle();
 
+    session.owner = OWNER;
     void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
     await settle();
     const inB = refused('wb', 2);
@@ -625,8 +660,11 @@ describe('private answers in the shared snapshot', () => {
       if (change === 'release') snapshot.buster = 'previous';
       if (change === 'age') snapshot.timestamp -= 8 * 86400000;
       idb.data.set(STORAGE_KEY, JSON.stringify(snapshot));
-      if (change === 'owner') claimCache(b.qc, SOMEONE_ELSE);
-      if (change === 'sign-out') await createPersister().removeClient();
+      if (change === 'owner') {
+        session.owner = SOMEONE_ELSE;
+        claimCache(b.qc, SOMEONE_ELSE);
+      }
+      if (change === 'sign-out') await a.forget();
       b.qc.setQueryData(goals, []);
       await save();
       expect(storedQuery(goals)).toEqual([]);
@@ -715,5 +753,175 @@ describe('removing a transfer across saves', () => {
     await save();
     expect(storedQuery(filtered)).toBeUndefined();
     expect(storedQuery(['goals'])).toEqual([]);
+  });
+});
+
+describe('a tab that missed a change of owner', () => {
+  const balanceOfB = { ...balanceInB, ownerId: SOMEONE_ELSE };
+  const goals = ['goals'];
+  const later = () => vi.advanceTimersByTimeAsync(2 * SECOND);
+
+  /** A's tab is open, B signed in elsewhere, parked a balance and closed the app. */
+  async function missedSwitch() {
+    const a = await openTab();
+    a.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await later();
+    const b = await openTab(SOMEONE_ELSE);
+    void write(b.qc, RECORD_BALANCE_KEY, balanceOfB);
+    await settle();
+    b.close();
+    expect(storedQuery(CACHE_OWNER_KEY)).toBe(SOMEONE_ELSE);
+    expect(storedWrites()).toEqual([balanceOfB]);
+    return { a, snapshot: idb.data.get(STORAGE_KEY)! };
+  }
+  const goOnline = async () => {
+    network.online = true;
+    onlineManager.setOnline(true);
+    await settle();
+  };
+
+  it.each([
+    ['goes to the background', (a: Tab) => a.hide()],
+    [
+      'gets a late answer',
+      async (a: Tab) => {
+        a.qc.setQueryData(goals, []);
+        await later();
+      },
+    ],
+    [
+      'wakes a day later',
+      async (a: Tab) => {
+        await vi.advanceTimersByTimeAsync(24 * 3_600_000);
+        await a.hide();
+      },
+    ],
+    [
+      'parks a write of its own',
+      async (a: Tab) => {
+        void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+        await settle();
+      },
+    ],
+  ])('leaves the next owner’s queue as it is when it %s', async (_how, act) => {
+    const { a, snapshot } = await missedSwitch();
+
+    await act(a);
+
+    expect(idb.data.get(STORAGE_KEY)).toBe(snapshot);
+    expect(a.told).toBeGreaterThan(0);
+    a.close();
+    const sent: unknown[] = [];
+    const next = await openTab(SOMEONE_ELSE, {
+      fetch: async (path, init) => {
+        if (network.online && init?.method === 'POST') sent.push(init.body);
+        return api.fetch(path, init);
+      },
+    });
+    expect(parkedIn(next.qc)).toEqual([balanceOfB]);
+    await goOnline();
+    await next.qc.resumePausedMutations();
+    expect(sent).toHaveLength(1);
+    expect(storedWrites()).toEqual([]);
+  });
+
+  it.each(['lapsed', 'signed out'])(
+    'leaves the snapshot alone once the next owner has %s too',
+    async (how) => {
+      const { a, snapshot } = await missedSwitch();
+      session.owner = undefined;
+      if (how === 'signed out') idb.data.delete(STORAGE_KEY);
+
+      await a.hide();
+
+      expect(idb.data.get(STORAGE_KEY)).toBe(how === 'lapsed' ? snapshot : undefined);
+      expect(a.told).toBe(1);
+    },
+  );
+
+  it('does not bring back a cache its person cleared by signing out in another tab', async () => {
+    const a = await openTab();
+    a.qc.setQueryData(ACCOUNTS_KEY, [account]);
+    await later();
+    const other = await openTab();
+    session.owner = undefined;
+    await other.forget();
+    expect(stored()).toBeUndefined();
+
+    a.qc.setQueryData(goals, []);
+    await later();
+
+    expect(stored()).toBeUndefined();
+  });
+
+  it('gives way when the previous tab saves first and the next owner after it', async () => {
+    const a = await openTab();
+    void write(a.qc, RECORD_BALANCE_KEY, balanceInA);
+    await settle();
+    const b = await openTab(SOMEONE_ELSE);
+    // Both saves are asked for before either is written, the old tab's first.
+    const free = idb.busy();
+    const hidden = a.hide();
+    void write(b.qc, RECORD_BALANCE_KEY, balanceOfB);
+    await settle();
+    free();
+    await hidden;
+    await later();
+
+    expect(storedWrites()).toEqual([balanceOfB]);
+    expect(storedQuery(CACHE_OWNER_KEY)).toBe(SOMEONE_ELSE);
+  });
+
+  it('takes the cache over again once its person has signed back in', async () => {
+    const { a } = await missedSwitch();
+    session.owner = OWNER;
+
+    a.qc.setQueryData(goals, []);
+    await later();
+
+    expect(storedQuery(CACHE_OWNER_KEY)).toBe(OWNER);
+    expect(storedQuery(goals)).toEqual([]);
+    expect(storedWrites()).toEqual([]);
+    expect(a.told).toBe(0);
+  });
+
+  it('keeps the next owner’s queue when word of the sign-out comes late', async () => {
+    const { a, snapshot } = await missedSwitch();
+
+    await a.forget();
+
+    expect(idb.data.get(STORAGE_KEY)).toBe(snapshot);
+  });
+
+  it('keeps its person’s refused writes through a switch there and back', async () => {
+    const a = await openTab();
+    const card = refused('wa', 1);
+    a.qc.setQueryData<UnsavedWrite[]>(UNSAVED_KEY, [card]);
+    await settle();
+    (await openTab(SOMEONE_ELSE)).close();
+    vi.setSystemTime(Date.now() + SECOND);
+    (await openTab(OWNER)).close();
+    expect(storedQuery(UNSAVED_KEY) ?? []).toEqual([]);
+
+    await a.hide();
+
+    expect(storedQuery(UNSAVED_KEY)).toEqual([card]);
+  });
+
+  it('reads the session only to replace another person’s cache, or to start one', async () => {
+    const a = await openTab();
+    const b = await openTab();
+    session.reads = 0;
+
+    a.qc.setQueryData(goals, ['a']);
+    await later();
+    void write(b.qc, RECORD_BALANCE_KEY, balanceInB);
+    await settle();
+    await a.hide();
+    await b.hide();
+
+    expect(storedQuery(goals)).toEqual(['a']);
+    expect(storedWrites()).toEqual([balanceInB]);
+    expect(session.reads).toBe(0);
   });
 });

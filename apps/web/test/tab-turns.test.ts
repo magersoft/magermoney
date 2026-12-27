@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   dismissUnsaved,
   retryUnsaved,
+  UNSAVED_KEY,
   unsavedWrites,
   type UnsavedWrite,
 } from '../src/shared/api/unsaved-writes.js';
@@ -1398,3 +1399,120 @@ it.each(['none', 'visible', 'online', 'still stuck'])(
     }
   },
 );
+
+describe('a tab that slept while someone else had the device', () => {
+  const key = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
+
+  /** Someone else's tab claims the cache, then the person signs in again in a third one. Both close. */
+  async function thereAndBack() {
+    for (const [name, owner] of [
+      ['theirs', SOMEONE_ELSE],
+      ['again', OWNER],
+    ] as const) {
+      await vi.advanceTimersByTimeAsync(1000);
+      const tab = await openTab(name, owner);
+      tab.hide();
+      await settle();
+      tab.close();
+    }
+    expect(storedWrites()).toEqual([]);
+  }
+
+  it('asks the person about a write that left the device with the other claim', async () => {
+    const asleep = await openTab('asleep');
+    void write(asleep.qc, RECORD_BALANCE_KEY, balance('120', key));
+    await settle();
+    asleep.hide();
+    await settle();
+    expect(storedWrites()).toHaveLength(1);
+    await thereAndBack();
+
+    asleep.show();
+    await goOnline();
+
+    // Nobody can tell whether it was sent before the switch: not sent again, and not lost.
+    expect(sent).toEqual([]);
+    expect(parkedIn(asleep.qc)).toEqual([]);
+    expect(unsavedWrites(asleep.qc)).toMatchObject([
+      { code: 'owner_changed', variables: balance('120', key) },
+    ]);
+    asleep.close();
+    const next = await openTab('next');
+    expect(unsavedWrites(next.qc)).toHaveLength(1);
+    void retryUnsaved(next.qc, unsavedWrites(next.qc)[0]!.id);
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(unsavedWrites(next.qc)).toEqual([]);
+  });
+
+  it('keeps a refused write that left the device with the other claim', async () => {
+    const asleep = await openTab('asleep');
+    const card: UnsavedWrite = {
+      id: 'card',
+      mutationKey: RECORD_BALANCE_KEY,
+      variables: balance('120', key),
+      status: 404,
+      code: 'NOT_FOUND',
+      madeAt: 1,
+      refusedAt: 2,
+    };
+    asleep.qc.setQueryData(UNSAVED_KEY, [card]);
+    await settle();
+    asleep.hide();
+    await thereAndBack();
+
+    asleep.show();
+    await settle();
+
+    expect(unsavedWrites(asleep.qc)).toEqual([card]);
+  });
+
+  it('still lets go of a write that a tab of the same person took and sent', async () => {
+    const asleep = await openTab('asleep');
+    void write(asleep.qc, RECORD_BALANCE_KEY, balance('120', key));
+    await settle();
+    channel.missesWord('asleep');
+    asleep.hide();
+    await settle();
+    const other = await openTab('other');
+    await goOnline();
+    expect(sent.map(({ tab }) => tab)).toEqual(['other']);
+    other.close();
+
+    asleep.show();
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(parkedIn(asleep.qc)).toEqual([]);
+    expect(unsavedWrites(asleep.qc)).toEqual([]);
+  });
+
+  it('takes two tabs that each claimed the cache for the same person as one claim', async () => {
+    const asleep = await openTab('asleep');
+    const other = await openTab('other');
+    // The person comes back in both open tabs, a moment apart.
+    for (const { qc } of [asleep, other]) {
+      claimCache(qc, SOMEONE_ELSE);
+      claimCache(qc, OWNER);
+      await settle();
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    void write(asleep.qc, RECORD_BALANCE_KEY, balance('120', key));
+    await settle();
+    channel.missesWord('asleep');
+    asleep.hide();
+    await settle();
+    await goOnline();
+    expect(sent).toHaveLength(1);
+    await settle();
+    other.qc.setQueryData(ACCOUNTS_KEY, []);
+    await settle();
+
+    asleep.show();
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(parkedIn(asleep.qc)).toEqual([]);
+    expect(unsavedWrites(asleep.qc)).toEqual([]);
+  });
+});

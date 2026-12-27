@@ -152,6 +152,9 @@ export const useSessionStore = defineStore('session', () => {
         );
         // The person signed out there: the end this tab already heard was theirs, not a lapse.
         onSignOutElsewhere(() => {
+          // A frozen tab hears it late, once someone has signed in again and
+          // may have writes parked here. The word is not about them.
+          if (user.value && deviceSession()?.user.id === user.value.id) return;
           lapsed.value = false;
           void clearClientCaches();
         });

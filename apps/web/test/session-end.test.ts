@@ -251,9 +251,6 @@ describe('privacy follows the provider without taking over session or queue clea
       update: async (_, change) => {
         disk = change(disk);
       },
-      del: async () => {
-        disk = undefined;
-      },
     });
     const save = async () => {
       await persister.persistClient({
@@ -416,4 +413,65 @@ describe('privacy follows the provider without taking over session or queue clea
       privacy.dispose();
     }
   });
+});
+
+describe('word of a sign-out that comes late', () => {
+  const key = 'sb-127-auth-token';
+  const SOMEONE_ELSE = '88888888-8888-4888-8888-888888888888';
+  /** The session as the SDK leaves it on the device. */
+  const signInOnDevice = (id: string) => {
+    const claims = { sub: id, session_id: crypto.randomUUID(), exp: 4102444800 };
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        user: { id },
+        access_token: ['x', btoa(JSON.stringify(claims)), 'x'].join('.'),
+        refresh_token: 'fixture',
+        expires_at: claims.exp,
+      }),
+    );
+  };
+  let removeClient: ReturnType<typeof vi.spyOn>;
+  let hear: () => void;
+
+  beforeEach(async () => {
+    setActivePinia(createPinia());
+    // The channel is one per tab and keeps the listeners of the stores before this one.
+    const channel = await import('../src/modules/auth/infrastructure/sign-out-channel.js');
+    vi.spyOn(channel, 'onSignOutElsewhere').mockImplementation((listener) => (hear = listener));
+    auth.session = signedInAs(OWNER);
+    removeClient = vi.spyOn(persister, 'removeClient').mockResolvedValue(undefined);
+    await useSessionStore().init();
+    holding();
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(key);
+    queryClient.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('clears nothing once the tab follows whoever has signed in since', async () => {
+    signInOnDevice(OWNER);
+
+    hear();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(removeClient).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(UNSAVED_KEY)).toHaveLength(1);
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+  });
+
+  it.each([null, SOMEONE_ELSE])(
+    'clears the tab of the person who signed out while the device holds %s',
+    async (now) => {
+      if (now) signInOnDevice(now);
+
+      hear();
+      await vi.waitFor(() => expect(removeClient).toHaveBeenCalledOnce());
+
+      expect(queryClient.getQueryData(UNSAVED_KEY)).toBeUndefined();
+      expect(queryClient.getMutationCache().getAll()).toEqual([]);
+    },
+  );
 });

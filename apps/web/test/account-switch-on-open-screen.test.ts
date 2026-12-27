@@ -305,6 +305,7 @@ describe('someone else signs in on the device while a screen is open', () => {
     expectNothingOfA();
     // The screen changed by itself, so it says why.
     await vi.waitFor(() => expect(document.body.textContent).toContain(SWITCHED_TO_B));
+    expect(document.body.textContent).not.toMatch(/могл[аи] не сохраниться/);
     // Whatever went out since went as B.
     expect(requests.slice(before).every((r) => r.as === B)).toBe(true);
   });
@@ -378,7 +379,7 @@ describe('a session that lapses and comes back as someone else', () => {
 });
 
 describe('a write A left waiting on the device', () => {
-  it('is neither sent under B nor shown to B', async () => {
+  it('is neither sent under B nor shown to B, and the switch says that it went', async () => {
     const { qc } = await openAsA();
     onlineManager.setOnline(false);
     $('[data-testid="record"]')?.click();
@@ -395,6 +396,9 @@ describe('a write A left waiting on the device', () => {
     expect(requests.filter((r) => r.method === 'POST')).toEqual([]);
     expect(qc.getMutationCache().getAll()).toEqual([]);
     expect(unsavedWrites(qc)).toEqual([]);
+    expect(document.body.textContent).toContain(
+      '1 запись прежнего аккаунта могла не сохраниться. Войдите в него и проверьте операции.',
+    );
     expect(document.body.textContent).not.toContain('250');
     expectNothingOfA();
   });

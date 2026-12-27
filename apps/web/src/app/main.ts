@@ -20,7 +20,7 @@ import {
 import { router } from '@/app/router';
 import { bindCacheToSession } from '@/app/session-cache';
 import { startRouting } from '@/app/start-routing';
-import { useSession, useSessionStore } from '@/modules/auth';
+import { deviceOwner, useSession, useSessionStore } from '@/modules/auth';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
@@ -68,6 +68,12 @@ const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken
 
 app.provide(API_KEY, api);
 app.provide(OWNER_KEY, ownerId);
+// A refused save means this tab missed a change of session. Reading the token
+// is how a tab catches up (ADR 0014), and the open screen goes with it (ADR 0017).
+persister.shared.followDevice({
+  read: deviceOwner,
+  changed: () => void session.getAccessToken().catch(() => undefined),
+});
 // Before the plugin restores the cache: a restored write takes its code from these.
 registerOfflineWrites(queryClient, api, ownerId);
 // The tabs on the device take turns at the queue; the first turn waits for the claim.

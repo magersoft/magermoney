@@ -4,7 +4,7 @@ import {
   persistQueryClientSave,
   type PersistQueryClientOptions,
 } from '@tanstack/query-persist-client-core';
-import { del, get, update, type UseStore } from 'idb-keyval';
+import { get, update, type UseStore } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
@@ -83,7 +83,6 @@ queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
 const deviceStore = (connection?: UseStore): DeviceStore => ({
   get: (key) => get<string>(key, connection),
   update: (key, updater) => update<string | undefined>(key, updater, connection),
-  del: (key) => del(key, connection),
 });
 
 /**

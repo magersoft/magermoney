@@ -927,7 +927,8 @@
       "retry": "Back to sign in"
     },
     "switched": "Now signed in as {email}. We closed the previous account's screen.",
-    "switchedNoEmail": "Now signed in to another account. We closed the previous account's screen."
+    "switchedNoEmail": "Now signed in to another account. We closed the previous account's screen.",
+    "previousUnsent": "{n} entry from the previous account may not have been saved. Sign in to it and check your operations. | {n} entries from the previous account may not have been saved. Sign in to it and check your operations."
   },
   "action": {
     "back": "Back",
@@ -1136,6 +1137,7 @@
       "unsentRow": "It corrects an entry that wasn't saved either.",
       "network": "The server didn't answer. Retry when your connection is better.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
+      "ownerChanged": "Another account was used on this device while it waited. The server may have saved it already. Look for it in your operations before you retry.",
       "refused": "The server refused it."
     },
     "action": {

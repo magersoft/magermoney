@@ -1,9 +1,21 @@
 import { watch } from 'vue';
 import type { QueryClient } from '@tanstack/vue-query';
-import { claimCache } from '@/shared/api/cache-owner';
+import { useToast } from '@magermoney/ui';
+import { CACHE_OWNER_KEY, claimCache } from '@/shared/api/cache-owner';
 import { SessionMutationCache } from '@/shared/api/session-hold';
+import { countUnsentWrites } from '@/shared/api/unsaved-writes';
 import { forgetPreviousAccount } from '@/shared/cache/client-caches';
+import { i18n } from './i18n';
 import { replayOfflineMutations } from './query';
+
+/** Stays until it is closed: the switch may happen while nobody is looking. */
+function tellUnsent(n: number): void {
+  const { t } = i18n.global;
+  useToast().toast(t('auth.previousUnsent', { n }, n), {
+    duration: Infinity,
+    action: { label: t('sheet.close'), onClick: () => undefined },
+  });
+}
 
 /**
  * Ties the cache to whoever is signed in (ADR 0011).
@@ -16,6 +28,9 @@ import { replayOfflineMutations } from './query';
  *   changes, so the sign-in screen cannot navigate onto someone else's data.
  *   When it changed hands, what the previous account left outside it goes
  *   too (`forgetPreviousAccount`). Legacy worker cleanup is best effort.
+ * - When that happens in an open tab, it says how many of the previous person's
+ *   writes went. They may exist nowhere else, and only that person can tell
+ *   whether they were saved (ADR 0017).
  * - Then their parked writes go out, and the screens they touch are refetched.
  *
  * Never before the restore: a claim on the empty cache would be overwritten by
@@ -36,7 +51,11 @@ export function bindCacheToSession(
 
   const signedIn = async (id: string | null): Promise<void> => {
     if (!isRestored || id === null) return;
-    if (claimCache(qc, id)) await forgetPreviousAccount();
+    const before = qc.getQueryData<string>(CACHE_OWNER_KEY);
+    const unsent = before && before !== id ? countUnsentWrites(qc, before) : 0;
+    const changedHands = claimCache(qc, id);
+    if (unsent) tellUnsent(unsent);
+    if (changedHands) await forgetPreviousAccount();
     replayOfflineMutations(qc).catch((error: unknown) => {
       console.error('Could not replay the writes made offline', error);
     });
