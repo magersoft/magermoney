@@ -622,7 +622,7 @@
       "amountRequired": "Enter an amount above zero",
       "notFound": "This expense is gone. It was probably deleted.",
       "quickTitle": "New regular expense",
-      "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases do not go here: update the account balance and they count in the month’s result.",
+      "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don't go here: update the account balance, and they count in the month's result.",
       "quickCreate": "Create regular expense",
       "nameExample": "For example, rent"
     }
@@ -922,12 +922,11 @@
       "before": "Was",
       "unchanged": "No change",
       "close": "Close",
-      "currency": "Account currency",
       "notePlaceholder": "For example, from the bank statement",
       "amountRequired": "Enter how much is on it now",
       "account": "Account",
       "pick": "Which account",
-      "pickOrder": "Last updated first, then those waiting the longest.",
+      "pickOrder": "The one you updated last, then the longest untouched.",
       "accountRequired": "Pick an account",
       "pickedGone": "This account is gone. Pick another one.",
       "noAccounts": "A balance belongs to an account, and you have none yet.",
@@ -1162,7 +1161,6 @@
     "update": "Save",
     "cancel": "Cancel",
     "pick": "Pick an account",
-    "sentCurrency": "Account currency",
     "fromRequired": "Pick where it comes from",
     "toRequired": "Pick where it goes",
     "sameAccount": "The accounts have to differ",
@@ -1605,7 +1603,7 @@
     "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
     "leave": "Leave",
     "stay": "Stay",
-    "accountCurrency": "in the account’s currency",
+    "accountCurrency": "in the account's currency",
     "amountRequired": "Enter an amount",
     "amountPositive": "Enter an amount above zero"
   }
