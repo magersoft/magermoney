@@ -25,6 +25,7 @@
     "motion-v": "^2.4.2",
     "neverthrow": "^8.2.0",
     "pinia": "^4.0.3",
+    "three": "^0.188.0",
     "vue": "^3.5.42",
     "vue-i18n": "^11.4.10",
     "vue-router": "^5.3.1"
@@ -33,6 +34,7 @@
     "@magermoney/config": "workspace:*",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/three": "^0.188.0",
     "@vercel/config": "^0.7.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "@vue/test-utils": "^2.5.0",
