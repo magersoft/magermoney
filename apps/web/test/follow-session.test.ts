@@ -209,6 +209,20 @@ describe('when someone signs in while sign-in is open', () => {
     expect(router.currentRoute.value.fullPath).toBe('/accounts?view=all');
   });
 
+  it('takes someone else home, not to the screen the lapse took the previous person from', async () => {
+    const s = fakeSession('a');
+    const { router, shown } = await routedWith('/accounts?view=all', s);
+    s.lapse();
+    await flushPromises();
+    expect(where(router).name).toBe('sign-in');
+
+    s.signIn('b');
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe('/');
+    expect(shown.value).toBe('b');
+  });
+
   it('goes home when there is nowhere safe to go back to', async () => {
     const s = fakeSession(null);
     const router = await routedAt(`/sign-in?redirect=${encodeURIComponent('//evil.test')}`, s);
