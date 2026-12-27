@@ -172,6 +172,40 @@ test('a budget opened by its address refuses an empty limit and saves the new on
   expect(Number(row.monthlyLimit)).toBe(150);
 });
 
+test('a new budget whose answer was lost is sent again and stays one budget', async ({
+  page,
+  person,
+}) => {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan/budgets/new');
+  await expect(page.getByTestId('currency-trigger')).toContainText('EUR');
+  await page.getByTestId('budget-chip-groceries').click();
+  await field(page, 'budget-limit').fill('250');
+  /* The server writes the budget, and only its first answer never arrives. */
+  const answers: number[] = [];
+  const keys = new Set<string | undefined>();
+  await page.route(
+    (url) => url.pathname.endsWith('/budgets'),
+    async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      keys.add(route.request().headers()['idempotency-key']);
+      const response = await route.fetch();
+      answers.push(response.status());
+      return answers.length === 1 ? route.abort('failed') : route.fulfill({ response });
+    },
+  );
+  await page.getByTestId('form-submit').click();
+  await expect(page).toHaveURL(/tab=budgets/);
+  await expect(page.getByText('Продукты')).toHaveCount(1);
+  /* Once the worker holds the page, WebKit shows its requests to nobody: the
+     form leaves only on an answer, so the second request is known by that. */
+  expect(new Set(answers)).toEqual(new Set([201]));
+  expect(keys.size).toBe(1);
+  expect(keys.has(undefined)).toBe(false);
+  expect(await (await person.api('GET', '/budgets')).json()).toHaveLength(1);
+});
+
 /** One record of each kind, with a date in it, and where it is changed. */
 async function oneOfEach(person: Person) {
   const add = async (list: string, body: object) =>
@@ -226,41 +260,42 @@ const largeText = (page: Page) =>
     }),
   );
 
-test('a date with a part taken out stops the save instead of going out empty', async ({
-  page,
-  person,
-}) => {
-  const edit = await oneOfEach(person);
-  let writes = 0;
-  page.on('request', (r) => {
-    if (r.method() === 'PATCH') writes += 1;
-  });
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  for (const [path, id] of [
-    [edit.goal, 'goal-date'],
-    [edit.asset, 'asset-acquired'],
-    [edit.source, 'source-active-from'],
-    [edit.expense, 'expense-active-from'],
-    [edit.budget, 'budget-active-from'],
-  ] as const) {
-    await page.goto(path);
-    const date = field(page, id);
-    await expect(date).not.toHaveValue('');
-    await date.focus();
-    await page.keyboard.press('Backspace');
-    /* What the whole of this is about: the browser itself says there is a date and no value. */
-    expect(
-      await date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput]),
-      path,
-    ).toEqual(['', true]);
-    await page.getByTestId('form-submit').click();
-    await expect(date, path).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.getByTestId(id), path).toContainText('Допишите дату');
-    await expect(date, path).toBeFocused();
-  }
-  expect(writes).toBe(0);
-});
+test(
+  'a date with a part taken out stops the save instead of going out empty',
+  { tag: '@half-written-date' },
+  async ({ page, person }) => {
+    const edit = await oneOfEach(person);
+    let writes = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') writes += 1;
+    });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    for (const [path, id] of [
+      [edit.goal, 'goal-date'],
+      [edit.asset, 'asset-acquired'],
+      [edit.source, 'source-active-from'],
+      [edit.expense, 'expense-active-from'],
+      [edit.budget, 'budget-active-from'],
+    ] as const) {
+      await page.goto(path);
+      const date = field(page, id);
+      await expect(date).not.toHaveValue('');
+      await date.focus();
+      await page.keyboard.press('Backspace');
+      /* What the whole of this is about: the browser itself says there is a date and no value. */
+      expect(
+        await date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput]),
+        path,
+      ).toEqual(['', true]);
+      await page.getByTestId('form-submit').click();
+      await expect(date, path).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByTestId(id), path).toContainText('Допишите дату');
+      await expect(date, path).toBeFocused();
+    }
+    expect(writes).toBe(0);
+  },
+);
 
 for (const text of ['plain', 'twice as large'] as const) {
   test(`the first wrong field stands clear of the bar over a keyboard, text ${text}`, async ({
@@ -358,32 +393,33 @@ test('a save from an open form does not undo what was saved from another device'
   }
 });
 
-test('a date being typed is not written over by one from another device', async ({
-  page,
-  person,
-}) => {
-  const { goal } = await oneOfEach(person);
-  const elsewhere = (change: object) =>
-    person.api('PATCH', `/goals/${goal.split('/').at(-2)}`, change);
-  await elsewhere({ targetDate: null });
-  await page.clock.install();
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  await page.goto(goal);
-  await expect(field(page, 'goal-name')).toHaveValue('Alpha');
-  const date = field(page, 'goal-date');
-  const held = () =>
-    date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput] as const);
-  await date.focus();
-  await page.keyboard.press('0');
-  await page.keyboard.press('3');
-  expect(await held()).toEqual(['', true]);
+test(
+  'a date being typed is not written over by one from another device',
+  { tag: '@half-written-date' },
+  async ({ page, person }) => {
+    const { goal } = await oneOfEach(person);
+    const elsewhere = (change: object) =>
+      person.api('PATCH', `/goals/${goal.split('/').at(-2)}`, change);
+    await elsewhere({ targetDate: null });
+    await page.clock.install();
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto(goal);
+    await expect(field(page, 'goal-name')).toHaveValue('Alpha');
+    const date = field(page, 'goal-date');
+    const held = () =>
+      date.evaluate((el: HTMLInputElement) => [el.value, el.validity.badInput] as const);
+    await date.focus();
+    await page.keyboard.press('0');
+    await page.keyboard.press('3');
+    expect(await held()).toEqual(['', true]);
 
-  await elsewhere({ name: 'Theirs', targetDate: '2031-05-05' });
-  await comeBack(page);
-  await expect(field(page, 'goal-name')).toHaveValue('Theirs');
-  expect(await held()).toEqual(['', true]);
-});
+    await elsewhere({ name: 'Theirs', targetDate: '2031-05-05' });
+    await comeBack(page);
+    await expect(field(page, 'goal-name')).toHaveValue('Theirs');
+    expect(await held()).toEqual(['', true]);
+  },
+);
 
 test('a form with something written asks before a tab or Back takes it away', async ({
   page,
