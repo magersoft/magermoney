@@ -68,8 +68,8 @@ Production build, gzip -9, against `main` at 17ab5a4:
 
 |                                |    Before |     After |        Budget |
 | ------------------------------ | --------: | --------: | ------------: |
-| Entry chunk                    | 385,938 B | 388,772 B | +5 KB at most |
-| Scene chunk, Three.js included |         — | 135,408 B |        180 KB |
+| Entry chunk                    | 385,938 B | 388,762 B | +5 KB at most |
+| Scene chunk, Three.js included |         — | 135,407 B |        180 KB |
 
 Chrome with a GPU, 390×844 at 3x, CPU slowed 4 times, 119 months in 12
 currencies: 117 to 120 fps in every movement, worst frame 17.2 ms, no long
