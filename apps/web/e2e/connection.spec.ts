@@ -145,6 +145,32 @@ test.describe('with the server gone', () => {
   });
 });
 
+test.describe('with a server that takes requests and is silent', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a screen with nothing kept offers to try again, and the line says why', async ({
+    page,
+    person,
+    environment,
+  }) => {
+    test.setTimeout(60_000);
+    await person.createAccount('Молчит');
+    await open(page, person, '/accounts');
+    await expect(page.getByRole('link', { name: 'Молчит' })).toBeVisible();
+    const api = `${environment.api}/**`;
+    await page.route(api, () => new Promise(() => undefined));
+    await go(page, '/goals');
+    const problem = page.locator('main [role="alert"]').first();
+    await expect(problem).toContainText('Нет связи с сервером', { timeout: 15_000 });
+    // Nothing of this screen is kept, so there is nothing to date.
+    await expect(mark(page)).toHaveText('Сервер не отвечает.', SOON);
+    await page.unroute(api);
+    await problem.getByRole('button', { name: 'Повторить' }).click();
+    await expect(problem).toHaveCount(0, SOON);
+    await expect(mark(page)).toHaveText('', { timeout: 25_000 });
+  });
+});
+
 test('of several notices one is shown, and an account keeps clear of it', async ({
   page,
   person,
@@ -196,7 +222,7 @@ test('of several notices one is shown, and an account keeps clear of it', async 
     expect(card.y).toBeGreaterThanOrEqual(notice.y + notice.height + 8);
 
     await unsaved.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('dialog')).toContainText('Доступна новая версия');
   });
 });
 

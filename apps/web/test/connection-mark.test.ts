@@ -322,10 +322,10 @@ describe('asking again', () => {
     const { qc } = await open();
     silence();
     void qc.refetchQueries({ queryKey: ['accounts'] });
-    await pass(ASK_EVERY);
-    vi.setSystemTime(Date.now() - 2 * OLD_AFTER);
+    await pass(SHOW_AFTER);
     replies = { accounts: ['a'], me: { id: 'me' } };
-    await pass(ASK_EVERY);
+    await pass(ASK_EVERY + HIDE_AFTER);
+    vi.setSystemTime(Date.now() - 2 * OLD_AFTER);
     silence();
     void qc.refetchQueries({ queryKey: ['accounts'] });
     await pass(0);
@@ -388,6 +388,15 @@ describe('the time of a screen', () => {
     onlineManager.setOnline(false);
     await pass(SHOW_AFTER);
     expect(text()).toContain('12:50');
+  });
+
+  it('is not there for a screen whose money never came', async () => {
+    replies.goals = new TypeError('Failed to fetch');
+    replies.me = { id: 'me' };
+    const { text } = await open([['goals']]);
+    onlineManager.setOnline(false);
+    await pass(SHOW_AFTER);
+    expect(text()).toBe('Нет сети.');
   });
 
   it('is that of the profile on a screen without money', async () => {

@@ -52,18 +52,18 @@ export function useConnectionMark(): {
   /*
    * A screen is as old as the oldest answer it is made of, and what the shell
    * reads for itself is not one of them. A screen without any money, such as
-   * Settings, is made of the profile, which the app reads for all of them.
+   * Settings, is made of the profile, which the app reads for all of them; one
+   * whose money never came is made of nothing.
    */
   const screenAt = (): number | null => {
-    const shown = cache.findAll({
-      type: 'active',
-      predicate: (query: Query) => query.state.data !== undefined,
-    });
-    const money = shown.filter((query) => !APART.has(query.queryKey[0]) && isOnScreen(query));
+    const reads = cache.findAll({ type: 'active' });
+    const money = reads.filter((query) => !APART.has(query.queryKey[0]) && isOnScreen(query));
     const from = money.length
       ? money
-      : shown.filter(({ queryKey }) => queryKey[0] === PROFILE_KEY[0]);
-    const times = from.map((query) => receivedAt(client, query));
+      : reads.filter(({ queryKey }) => queryKey[0] === PROFILE_KEY[0]);
+    const times = from
+      .filter(({ state }) => state.data !== undefined)
+      .map((query) => receivedAt(client, query));
     return times.length === 0 || times.includes(null) ? null : Math.min(...(times as number[]));
   };
 

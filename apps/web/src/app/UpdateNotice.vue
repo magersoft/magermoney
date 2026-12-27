@@ -43,8 +43,8 @@ async function apply() {
   <div
     v-if="update?.available.value"
     :data-notice="inList ? undefined : ''"
-    class="mb-4 flex flex-wrap items-center justify-between gap-x-2 rounded-xl py-1 ps-4 pe-2 text-sm"
-    :class="inList ? 'bg-surface-sunken mx-4' : 'bg-surface shadow-card'"
+    class="flex flex-wrap items-center justify-between gap-x-2 rounded-xl py-1 ps-4 pe-2 text-sm"
+    :class="inList ? 'bg-surface-sunken mx-4' : 'bg-surface shadow-card mb-4'"
   >
     <span role="status" class="py-2">{{ t('update.available') }}</span>
     <Button variant="link" class="min-h-11 shrink-0" aria-haspopup="dialog" @click="open = true">
