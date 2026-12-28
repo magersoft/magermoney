@@ -346,7 +346,7 @@ describe.each(['ru', 'en'] as const)('a goal while amounts are hidden (%s)', (lo
     amountsSwitch(true);
     await open(steady, { locale });
     expect(text('goal-deadline')).toBe(
-      locale === 'ru' ? 'Срок 1 июня 2028' : 'Wanted by Jun 1, 2028',
+      locale === 'ru' ? 'Срок 1 июня 2028' : 'Target date: Jun 1, 2028',
     );
     expect(w!.text()).not.toContain('2027');
     expect(w!.find('.relief-level').exists()).toBe(false);
