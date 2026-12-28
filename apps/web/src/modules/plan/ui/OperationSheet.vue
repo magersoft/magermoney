@@ -56,7 +56,7 @@ function pick(value: string) {
 /** The kinds shown in this opening; each new one starts them all afresh. */
 const seen = ref<ReadonlySet<OperationType>>(new Set());
 const opening = ref(0);
-const { opened } = provideSheetSwitch();
+const { opened, writtenKind } = provideSheetSwitch(() => type.value);
 watch(
   open,
   (now) => {
@@ -64,9 +64,13 @@ watch(
       type.value = props.type;
       opening.value += 1;
       opened();
-      // Start these on opening the sheet, before the next tap.
-      sheets.transfer.load();
-      sheets.expense.load();
+      // A speculative import offline before installation poisons WebKit's
+      // module map. The list of refused writes also needs the transfer file.
+      // An explicit choice below always tries, even without a controller.
+      if (navigator.onLine !== false || navigator.serviceWorker?.controller) {
+        sheets.transfer.load();
+        sheets.expense.load();
+      }
     }
     /* Closed, the one on screen is left to give the focus back; the others go with what was typed. */
     seen.value = new Set([type.value]);
@@ -93,7 +97,7 @@ watch(
 );
 const fallback = computed(() => {
   const part = current.value;
-  if (part?.state.value === 'failed') return 'failed';
+  if (part?.state.value === 'failed' || part?.state.value === 'late') return part.state.value;
   if (part?.slow.value) return 'loading';
   return undefined;
 });
@@ -151,9 +155,12 @@ const fallback = computed(() => {
   <!-- Nothing for the first moment of a fetch: a chunk already cached must not flash a skeleton. -->
   <SheetFallback
     v-if="fallback"
+    :key="opening + type"
+    :draft="writtenKind()"
     :open="open"
     :title="t(`quick.types.${type}`)"
     :state="fallback"
+    @return="pick"
     @update:open="open = $event"
   >
     <SegmentedControl

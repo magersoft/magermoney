@@ -94,7 +94,8 @@ function fixed(id: string | undefined) {
     v-if="listOpen && !sheets && (state === 'failed' || slow)"
     v-model:open="listOpen"
     :title="t('unsaved.title')"
-    :state="state === 'failed' ? 'failed' : 'loading'"
+    list
+    :state="state === 'failed' || state === 'late' ? state : 'loading'"
   />
   <template v-if="sheets && listMounted">
     <sheets.UnsavedSheet v-model:open="listOpen" @fix="putRight">

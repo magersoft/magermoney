@@ -12,9 +12,11 @@
  * working while its form is missing, such as the segment that leads to the
  * other kinds of operation.
  */
+import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { XIcon } from '@lucide/vue';
 import {
+  Button,
   Sheet,
   SheetClose,
   SheetContent,
@@ -28,11 +30,22 @@ const props = defineProps<{
   open: boolean;
   /** The name of the sheet that is missing, so the person knows which one failed. */
   title: string;
-  state: 'loading' | 'failed';
+  state: 'loading' | 'failed' | 'late';
+  list?: boolean;
+  draft?: string;
 }>();
-const emit = defineEmits<{ 'update:open': [open: boolean] }>();
+const emit = defineEmits<{ 'update:open': [open: boolean]; return: [kind: string] }>();
 
 const { t } = useI18n();
+const asking = ref(false);
+const heading = computed(() => {
+  if (props.list) return props.state === 'late' ? t('unsaved.slow') : t('unsaved.failed');
+  return props.state === 'late' ? t('sheet.slow') : t('sheet.failed');
+});
+const hint = computed(() => {
+  if (props.list) return t('unsaved.kept');
+  return props.state === 'late' ? t('sheet.slowHint') : t('sheet.hint');
+});
 </script>
 
 <template>
@@ -47,7 +60,7 @@ const { t } = useI18n();
     <SheetContent
       side="bottom"
       :show-close-button="false"
-      v-bind="props.state === 'failed' ? {} : { 'aria-describedby': undefined }"
+      v-bind="props.state !== 'loading' ? {} : { 'aria-describedby': undefined }"
       data-testid="sheet-fallback"
       class="bg-surface-raised text-ink mx-auto max-h-[92dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-t-2xl border-t-0 px-4 pt-0 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
@@ -69,23 +82,52 @@ const { t } = useI18n();
 
       <slot />
 
-      <template v-if="props.state === 'failed'">
+      <template v-if="props.state !== 'loading'">
         <!-- The dialog's description as well as an alert: read on arrival, and announced if it replaces the skeleton. -->
         <SheetDescription as="div" role="alert" class="text-ink flex flex-col gap-1 py-4">
           <p class="text-base font-medium">
-            {{ t('sheet.failed') }}
+            {{ heading }}
           </p>
           <p class="text-muted-foreground text-sm">
-            {{ t('sheet.hint') }}
+            {{ hint }}
           </p>
         </SheetDescription>
-        <!-- The one thing that brings the missing code back, where the sheet's own button would be. -->
-        <ReloadButton size="lg" class="min-h-12 w-full" data-testid="route-reload" />
+        <template v-if="asking && props.draft">
+          <p role="alert">
+            {{ t('update.warning') }}
+          </p>
+          <Button
+            size="lg"
+            type="button"
+            class="min-h-12 w-full"
+            data-testid="return-to-draft"
+            @click="emit('return', props.draft)"
+          >
+            {{ t('sheet.return') }}
+          </Button>
+          <ReloadButton
+            variant="outline"
+            size="lg"
+            class="min-h-12 w-full"
+            data-testid="confirm-reload"
+          />
+        </template>
+        <Button
+          v-else-if="props.draft"
+          type="button"
+          size="lg"
+          class="min-h-12 w-full"
+          data-testid="route-reload"
+          @click="asking = true"
+        >
+          {{ t('route.reload') }}
+        </Button>
+        <ReloadButton v-else size="lg" class="min-h-12 w-full" data-testid="route-reload" />
       </template>
 
       <!-- The shape of a form on its way: the amount, then its rows. -->
       <div v-else role="status" aria-live="polite" class="flex flex-col gap-2">
-        <span class="sr-only">{{ t('sheet.loading') }}</span>
+        <span class="sr-only">{{ props.list ? t('unsaved.loading') : t('sheet.loading') }}</span>
         <Skeleton class="h-14 w-40" />
         <Skeleton class="h-14 w-full rounded-lg" />
         <Skeleton class="h-14 w-full rounded-lg" />
