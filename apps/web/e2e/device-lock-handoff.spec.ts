@@ -286,7 +286,7 @@ for (const frames of ['ordinary', 'slow'] as const)
         },
         'a transfer of more than there is': {
           at: '/transfers',
-          status: 422,
+          status: 400,
           says: 'На счёте не хватает денег',
           open: async (page: Page, { account, second }: Own) => {
             await page.goto(`/accounts/${account}`);
@@ -299,9 +299,11 @@ for (const frames of ['ordinary', 'slow'] as const)
           at: '/valuations',
           status: 201,
           says: 'Оценка записана',
-          open: async (page: Page, { asset }: Own) => {
+          // One a day is all there is: the next is of another one.
+          open: async (page: Page, { asset }: Own, day: string) => {
             await page.goto(`/assets/${asset}`);
             await page.getByTestId('asset-revalue').first().click();
+            await page.getByTestId('valuation-date').locator('input').fill(day);
             await page.locator('[data-slot="quick-action-amount"] input').fill(RECORDED);
           },
         },
@@ -337,9 +339,9 @@ for (const frames of ['ordinary', 'slow'] as const)
             if (ours(route.request())) await asked;
             await route.continue();
           });
-          const press = async () => {
+          const press = async (day: string) => {
             asked = new Promise((done) => (answer = done));
-            await open(page, { account, second, asset });
+            await open(page, { account, second, asset }, day);
             const sent = page.waitForRequest(ours);
             await page.locator('[data-slot="quick-action-confirm"]').click();
             await sent;
@@ -351,11 +353,11 @@ for (const frames of ['ordinary', 'slow'] as const)
           };
 
           // The same words are there to be met: its own person reads them.
-          await press();
+          await press('2026-09-01');
           await answered();
           await expect(message(page).filter({ hasText: says })).toBeVisible();
 
-          await press();
+          await press('2026-09-02');
           const met = await watchFor(
             page,
             person,
