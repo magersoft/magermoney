@@ -68,6 +68,7 @@ export default defineConfig({
               '**/entity-forms.spec.ts',
               '**/new-record-currency.spec.ts',
               '**/repeated-writes.spec.ts',
+              '**/suggested-and-written.spec.ts',
               '**/quick-forms.spec.ts',
               '**/small-sheets.spec.ts',
               '**/device-lock.spec.ts',
