@@ -1,4 +1,4 @@
-/** TASK-128 adds its release journeys here as they are integrated. */
+/** The journeys a release does not go out without: a run that skipped one has failed. */
 export const requiredScenarios =
   process.env.E2E_PWA_UPDATE === '1'
     ? ([
@@ -35,5 +35,35 @@ export const requiredScenarios =
         ],
         ['chromium', 'smoke.spec.ts', 'sign in, see home, switch currency'],
         ['chromium', 'month-close.spec.ts', 'closes last month and sees it in Итоги and on Home'],
+        [
+          'chromium',
+          'sign-in.spec.ts',
+          'a letter leads back to the screen that was asked for, and a wrong or spent link leads nowhere',
+        ],
+        [
+          'chromium',
+          'money-journey.spec.ts',
+          'a journal kept by hand adds up in any currency, and what lies under a newer entry stays as it is',
+        ],
+        [
+          'chromium',
+          'money-journey.spec.ts',
+          'the plan, a goal, an asset and a closed month come to the figures worked out by hand',
+        ],
+        [
+          'chromium',
+          'stale-tab.spec.ts',
+          'two open windows send what each wrote without a network once, in the order it was written',
+        ],
+        [
+          'chromium',
+          'device-lock.spec.ts',
+          'the clock closes it on the very minute, and a tab that slept through a lock wakes up closed',
+        ],
+        [
+          'webkit',
+          'device-lock.spec.ts',
+          'with the server gone and the browser started anew, the PIN opens the app with its amounts still hidden',
+        ],
         ['webkit', 'pwa-webkit.spec.ts', 'opens the built PWA, signs in and reads an Account'],
       ] as const);
