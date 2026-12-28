@@ -5,6 +5,7 @@ import {
   type SnapshotDto,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const snapshots = listOf(SnapshotDtoSchema);
@@ -23,10 +24,11 @@ export const snapshotsApi = (client: ApiClient) => ({
       SnapshotDtoSchema,
     ),
   /** Adds no row, so it takes no key. */
-  retake: async (id: string, input: RetakeInput): Promise<SnapshotDto> =>
+  retake: async (id: string, input: RetakeInput, version?: string): Promise<SnapshotDto> =>
     parse(
       await client.fetch(`/snapshots/${id}/retake`, {
         method: 'POST',
+        headers: versionHeader(version),
         body: JSON.stringify(input),
       }),
       SnapshotDtoSchema,

@@ -19,6 +19,8 @@
  * the difference between one entry and the one before it. The entry is still
  * the thing that can be edited, and only while it is the newest and a person
  * wrote it — which is why the newest manual row, and only it, is a button.
+ * An entry that says the same balance again moved nothing: it is told as a
+ * confirmation with no amount, and several in a row take one line.
  *
  * The account holds one currency, so no rate and no footnote: every figure on
  * this screen is already in the currency the account is kept in.
@@ -74,11 +76,18 @@ import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
-import { formatMonth, formatMonthIn, formatTime, type DateLocale } from '@/shared/dates/format';
+import {
+  formatDay,
+  formatMonth,
+  formatMonthIn,
+  formatTime,
+  type DateLocale,
+} from '@/shared/dates/format';
 import { useDeletionEnd } from '@/shared/forms';
 import {
   accountPeriod,
   firstDays,
+  foldConfirmations,
   movementDays,
   type AccountMovement,
   type MovementOrigin,
@@ -205,7 +214,11 @@ const year = computed(() => {
   const recent = accountYear(entries.value, thisMonth);
   return month.value < recent[0]!.month ? accountYear(entries.value, month.value) : recent;
 });
-const days = computed(() => movementDays(period.value, origin.value));
+/* That a balance had not changed is a fact about its amount: while those are hidden, it is a line like any other. */
+const told = computed(() =>
+  amountsHidden() ? period.value.days : foldConfirmations(period.value.days),
+);
+const days = computed(() => movementDays({ days: told.value }, origin.value));
 const monthLabel = computed(() => formatMonth(month.value, uiLocale.value));
 
 const segments = computed<DonutSegment[]>(() =>
@@ -290,7 +303,20 @@ const otherSide = computed(
       }),
     ),
 );
+const confirmedLine = ({ times, first }: { times: number; first: string }, last: string) => {
+  const said = t('accounts.origin.confirmedTimes', { n: times }, times);
+  return first === last
+    ? said
+    : t('accounts.origin.confirmedSince', { times: said, date: formatDay(first, uiLocale.value) });
+};
 function naming(m: AccountMovement): { title: string; category?: string } {
+  if (m.confirmed) {
+    const title = t('accounts.origin.confirmed');
+    if (m.note) return { title: m.note, category: title };
+    return m.confirmed.times > 1
+      ? { title, category: confirmedLine(m.confirmed, m.day) }
+      : { title };
+  }
   const from = t(ORIGIN_KEYS[m.origin]);
   const transferId = entryOf(m.id)?.transferId;
   const other = transferId ? otherSide.value.get(transferId) : undefined;
@@ -347,7 +373,11 @@ watch(balanceOpen, async (open) => {
 async function togglePin() {
   if (!account.value) return;
   try {
-    const outcome = await update(account.value.id, { isPinned: !account.value.isPinned });
+    const outcome = await update(
+      account.value.id,
+      { isPinned: !account.value.isPinned },
+      account.value,
+    );
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
@@ -357,7 +387,7 @@ async function togglePin() {
 async function archive() {
   if (!account.value || !revealFirst()) return;
   try {
-    await setArchived(account.value.id, account.value.archivedAt === null);
+    await setArchived(account.value, account.value.archivedAt === null);
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
@@ -586,7 +616,7 @@ async function del() {
               >
                 <!-- One operation is its own total; two are worth adding up. -->
                 <li
-                  v-if="day.movements.length > 1"
+                  v-if="day.movements.filter((m) => !m.confirmed).length > 1"
                   class="flex min-h-9 flex-wrap items-center justify-between gap-x-3 px-[8px] text-sm text-muted-foreground"
                   data-testid="account-day-total"
                 >
@@ -612,7 +642,7 @@ async function del() {
                     :as="m.id === latestManualId ? 'button' : 'div'"
                     :type="m.id === latestManualId ? 'button' : undefined"
                     v-bind="naming(m)"
-                    :amount="m.delta"
+                    :amount="m.confirmed ? undefined : m.delta"
                     :code="account.currency"
                     :scale="scale"
                     :locale="amountLocale"

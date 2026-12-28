@@ -1,3 +1,4 @@
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   Profile,
   ProfilePatch,
@@ -9,7 +10,7 @@ export class MemoryProfileRepository implements ProfileRepository {
     seed: Profile[],
     private readonly ownersWithRecords = new Set<string>(),
   ) {
-    this.rows = new Map(seed.map((p) => [p.id, p]));
+    this.rows = new Map(seed.map((p) => [p.id, { version: nextVersion(), ...p }]));
   }
   lock(id: string) {
     return this.findById(id);
@@ -23,7 +24,7 @@ export class MemoryProfileRepository implements ProfileRepository {
   async update(id: string, patch: ProfilePatch) {
     const cur = this.rows.get(id);
     if (!cur) return null;
-    const next = { ...cur, ...patch };
+    const next = { ...cur, ...patch, version: nextVersion() };
     this.rows.set(id, next);
     return next;
   }

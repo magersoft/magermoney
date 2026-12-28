@@ -6,6 +6,7 @@ import type { JWTVerifyGetKey } from 'jose';
 import type { Clock, CurrencyLookup } from '@magermoney/domain';
 import { mountOpenApi } from './shared/openapi.js';
 import { logger } from './shared/logger.js';
+import { watchErrors, type ReportError } from './shared/errors/report.js';
 import { refuseInvalid } from './shared/errors/validation.js';
 import { profileRoutes } from './modules/profiles/http/routes.js';
 import type { ProfileRepository } from './modules/profiles/application/profile-repository.js';
@@ -35,6 +36,7 @@ import type { UnitOfWork } from './shared/db/unit-of-work.js';
 import type { AccountRepository } from './modules/accounts/application/account-repository.js';
 import type { BalanceRepository } from './modules/accounts/application/balance-repository.js';
 import type { TransferRepository } from './modules/transfers/application/transfer-repository.js';
+import type { EditLock } from './shared/edits/edit-lock.js';
 import type { IdempotencyRepository } from './shared/idempotency/idempotency-repository.js';
 import { snapshotRoutes } from './modules/snapshots/http/routes.js';
 import type { SnapshotRepository } from './modules/snapshots/application/snapshot-repository.js';
@@ -61,6 +63,8 @@ export interface Repos {
   rates: RateRepository;
   /* The keys creates were sent with; written in the same transaction as the create itself. */
   idempotency: IdempotencyRepository;
+  /* Holds a record while an edit compares its version and writes (ADR 0031). */
+  edits: EditLock;
 }
 
 export type AppEnv = { Variables: { userId: string; requestId: string } };
@@ -85,6 +89,8 @@ export interface AppDeps {
   rateProviders: RateProvider[];
   repos: Repos;
   uow: UnitOfWork<Repos>;
+  /** Tells the error service of an answer 5xx. Absent, nothing is told (ADR 0032). */
+  reportError?: ReportError | undefined;
 }
 
 const VERCEL_PREVIEW = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
@@ -104,6 +110,7 @@ export function originAllowList(deps: AppDeps): (origin: string) => string | nul
 
 export function createApp(deps: AppDeps) {
   const app = new OpenAPIHono<AppEnv>({ defaultHook: refuseInvalid });
+  if (deps.reportError) app.use('*', watchErrors(deps.reportError));
   app.use('*', requestId());
   app.use(
     '*',

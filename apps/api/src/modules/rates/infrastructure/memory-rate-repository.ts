@@ -1,3 +1,4 @@
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type { CurrencyDto } from '@magermoney/contracts';
 import { SAMPLE_CURRENCIES, SystemClock, type Clock } from '@magermoney/domain';
 import type { RateRepository, RateRow } from '../application/rate-repository.js';
@@ -15,6 +16,13 @@ export class MemoryRateRepository implements RateRepository {
   async latestOnOrBefore(date: string, userId: string) {
     return this.rows.filter((r) => r.date <= date && (r.userId === null || r.userId === userId));
   }
+  async manualOn(userId: string, base: string, date: string) {
+    return (
+      this.rows.find(
+        (r) => r.source === 'manual' && r.userId === userId && r.base === base && r.date === date,
+      ) ?? null
+    );
+  }
   async history(from: string, to: string, userId: string) {
     const visible = this.rows.filter((r) => r.userId === null || r.userId === userId);
     const before = new Map<string, RateRow>();
@@ -26,7 +34,7 @@ export class MemoryRateRepository implements RateRepository {
     }
     return [...before.values(), ...visible.filter((r) => r.date >= from && r.date <= to)];
   }
-  async upsertMany(rows: Omit<RateRow, 'quote'>[]) {
+  async upsertMany(rows: Omit<RateRow, 'quote' | 'version'>[]) {
     if (rows.some((r) => r.source === 'api')) this.lastApiRefresh = this.clock.now();
     let n = 0;
     for (const r of rows) {
@@ -34,9 +42,11 @@ export class MemoryRateRepository implements RateRepository {
         (x) =>
           x.base === r.base && x.date === r.date && x.source === r.source && x.userId === r.userId,
       );
-      if (i >= 0) this.rows[i] = { ...r, quote: 'USD' };
+      const row: RateRow = { ...r, quote: 'USD' };
+      if (r.source === 'manual') row.version = nextVersion();
+      if (i >= 0) this.rows[i] = row;
       else {
-        this.rows.push({ ...r, quote: 'USD' });
+        this.rows.push(row);
         n++;
       }
     }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type { MemoryAccountRepository } from '../../accounts/infrastructure/memory-account-repository.js';
 import type {
   FrozenMonth,
@@ -38,14 +39,21 @@ export class MemorySnapshotRepository implements SnapshotRepository {
   }
   async insertClosed(userId: string, data: NewClosedSnapshot) {
     if (this.mine(userId).some((r) => r.month === data.month)) return null;
-    const row: SnapshotRow = { ...data, id: randomUUID(), userId, kind: 'closed', totals: [] };
+    const row: SnapshotRow = {
+      ...data,
+      id: randomUUID(),
+      version: nextVersion(),
+      userId,
+      kind: 'closed',
+      totals: [],
+    };
     this.rows.push(row);
     return ordered(row);
   }
   async replaceClosed(userId: string, id: string, data: FrozenMonth) {
     const row = this.mine(userId).find((r) => r.id === id && r.kind === 'closed');
     if (!row) return null;
-    Object.assign(row, data);
+    Object.assign(row, data, { version: nextVersion() });
     return ordered(row);
   }
   async insertLegacy(userId: string, rows: NewLegacySnapshot[]) {
@@ -53,6 +61,7 @@ export class MemorySnapshotRepository implements SnapshotRepository {
       this.rows.push({
         ...r,
         id: randomUUID(),
+        version: nextVersion(),
         userId,
         kind: 'legacy',
         plannedOutgoUsd: null,

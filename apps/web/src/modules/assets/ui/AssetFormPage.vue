@@ -100,7 +100,7 @@ async function submit() {
   try {
     const id = editingId.value;
     const saved = id
-      ? await draft.sendTouched(input, (touched) => update(id, touched))
+      ? await draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
       : await draft.send(() => create(input));
     /* Nothing touched, nothing written: nothing to say. */
     if (saved && !draft.left())

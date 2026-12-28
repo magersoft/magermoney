@@ -1,10 +1,11 @@
 import { watch } from 'vue';
 import type { QueryClient } from '@tanstack/vue-query';
-import { useToast } from '@magermoney/ui';
+import { dropToasts, useToast } from '@magermoney/ui';
 import { CACHE_OWNER_KEY, claimCache } from '@/shared/api/cache-owner';
 import { SessionMutationCache } from '@/shared/api/session-hold';
 import { countUnsentWrites } from '@/shared/api/unsaved-writes';
 import { forgetPreviousAccount } from '@/shared/cache/client-caches';
+import { caught } from '@/shared/errors/caught';
 import { i18n } from './i18n';
 import { replayOfflineMutations } from './query';
 
@@ -65,9 +66,12 @@ export function bindCacheToSession(
     const before = qc.getQueryData<string>(CACHE_OWNER_KEY);
     const unsent = before && before !== id ? countUnsentWrites(qc, before) : 0;
     const changedHands = claimCache(qc, id);
+    /* They name what the previous person has, and this one may be looking already. */
+    if (changedHands) dropToasts();
     if (unsent) told = tellUnsent(unsent);
     if (changedHands) await forgetPreviousAccount();
     replayOfflineMutations(qc).catch((error: unknown) => {
+      caught(error, 'Could not replay the writes made offline');
       console.error('Could not replay the writes made offline', error);
     });
   };

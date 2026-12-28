@@ -8,9 +8,11 @@ import {
   IdParamSchema,
   UpdateExpenseCategoryInputSchema,
   UpdateExpenseInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce, readsAs } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
@@ -20,6 +22,7 @@ import {
   updateCategory,
 } from '../application/categories.js';
 import { deleteExpense } from '../application/delete-expense.js';
+import { toExpenseDto } from '../application/dto.js';
 import { listExpenses } from '../application/list-expenses.js';
 import { createExpense, updateExpense, type ExpenseDeps } from '../application/save-expense.js';
 
@@ -127,14 +130,33 @@ export function expenseRoutes(deps: AppDeps) {
       method: 'patch',
       path: '/expenses/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema, body: body(UpdateExpenseInputSchema) },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        body: body(UpdateExpenseInputSchema),
+      },
       responses: { 200: json(ExpenseDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateExpense(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `expenses/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.expenses.findById(c.var.userId, id);
+          return row && toExpenseDto(row);
+        },
+        // A category typed in is asked for by its name and kept by its id.
+        asks: async (current, { repos }) => {
+          const { categoryName, ...fields } = input;
+          if (!readsAs(current, fields)) return false;
+          if (categoryName === undefined) return true;
+          const named = await repos.expenseCategories.findByName(c.var.userId, categoryName);
+          return named?.id === current.categoryId;
+        },
+        run: (tx) => updateExpense({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

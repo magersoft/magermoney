@@ -38,6 +38,8 @@ export const ErrorDtoSchema = z
     usage: CurrencyUsageSchema.optional(),
     /** With `idempotency_key_reused`: the record the key has already made. */
     saved: SavedBeforeSchema.optional(),
+    /** With `record_changed`: the record as it is now, or null when it is not there any more. */
+    current: z.looseObject({}).nullable().optional(),
   })
   .openapi('Error');
 export type ErrorDto = z.infer<typeof ErrorDtoSchema>;

@@ -12,7 +12,9 @@ import { usePrivacy } from '@/shared/privacy';
 
 /** It answers a question the person may have left a while ago. For each, up to four of them. */
 const TO_READ = 10_000;
-const WAIT = 'write-wait';
+/** Each time under an id of its own: told again under that of a message on its way out, it would leave with it. */
+let waits = 0;
+const waitId = () => `write-wait-${waits}`;
 
 /** What came of it, and what there is to do about that. */
 interface Words {
@@ -66,15 +68,16 @@ export function useWriteWords(): void {
   watch(
     () => waitedLong.value && !closed.value,
     (now) => {
-      if (!now) return void toast.dismiss(WAIT);
+      if (!now) return void toast.dismiss(waitId());
+      waits++;
       toast(() => t('write.waitTitle'), {
-        id: WAIT,
+        id: waitId(),
         description: () => t('write.waitBody'),
         duration: Number.POSITIVE_INFINITY,
       });
     },
   );
-  onScopeDispose(() => toast.dismiss(WAIT));
+  onScopeDispose(() => toast.dismiss(waitId()));
 
   /** The notice in sight, and what it tells: the next answer is added to it. */
   let id: string | number | undefined;

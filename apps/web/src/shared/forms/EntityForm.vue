@@ -24,10 +24,13 @@ import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 import { askUnfinished, Button, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import { LoaderCircleIcon } from '@lucide/vue';
+import type { RecordChangedError } from '@/shared/api/edits';
 import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import type { ScreenState } from '@/shared/query/screen-state';
+import ChangedElsewhere from './ChangedElsewhere.vue';
+import type { Say } from './changed-fields';
 import LeaveGuard from './LeaveGuard.vue';
 import SavedBefore from './SavedBefore.vue';
 import type { FormDraft } from './use-draft';
@@ -56,10 +59,15 @@ const props = withDefaults(
      * The words change when amounts are hidden: keep the failure, not its words.
      */
     error?: string | undefined;
-    /** The failure itself, of a new record: one that says it is saved already is asked about. */
+    /**
+     * The failure itself, of a save: that a new record is saved already, or that an
+     * edited one was changed elsewhere, is asked about.
+     */
     failure?: unknown;
     /** Where that record is changed, by its id. */
     savedAt?: ((id: string) => RouteLocationRaw) | undefined;
+    /** What only this form knows of a changed value: the name behind an id. */
+    says?: Say | undefined;
     /** From `useEdited`; a form of something new is always ready. */
     state?: ScreenState;
     retrying?: boolean;
@@ -76,6 +84,7 @@ const props = withDefaults(
     error: undefined,
     failure: undefined,
     savedAt: undefined,
+    says: undefined,
     state: 'ready',
     retrying: false,
     problem: '',
@@ -141,6 +150,15 @@ defineExpose({ toInvalid });
 
 function openSaved(id: string) {
   if (props.savedAt) void props.draft?.leave(props.savedAt(id));
+}
+
+function saveMine(changed: RecordChangedError) {
+  props.draft?.saw(changed);
+  void press();
+}
+function keepTheirs(changed: RecordChangedError) {
+  props.draft?.takeTheirs(changed);
+  void press();
 }
 
 /*
@@ -241,6 +259,12 @@ watch(
         <slot name="after" />
       </div>
       <SavedBefore :failure="props.failure" @open="openSaved($event.id)" @another="press" />
+      <ChangedElsewhere
+        :failure="props.failure"
+        :say="props.says"
+        @mine="saveMine"
+        @theirs="keepTheirs"
+      />
       <LeaveGuard
         :when="somethingToLose"
         :sending="() => props.draft?.maybeSaved.value === true"

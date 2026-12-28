@@ -6,6 +6,7 @@ import {
   IsoDateSchema,
   NonNegativeDecimalString,
 } from './common.js';
+import { versioned } from './edit.js';
 
 export const PayDaysSchema = z
   .array(z.number().int().min(1).max(31))
@@ -18,6 +19,7 @@ export const PayDaysSchema = z
 export const IncomeSourceDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     name: z.string(),
     grossAmount: DecimalString,
     currency: CurrencyCodeSchema,

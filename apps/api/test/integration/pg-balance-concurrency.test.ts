@@ -51,6 +51,7 @@ const gatedUpdate = (repos: Repos, gate: Promise<void>): Repos => ({
   snapshots: repos.snapshots,
   rates: repos.rates,
   idempotency: repos.idempotency,
+  edits: repos.edits,
   balances: new Proxy(repos.balances, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target) as unknown;
@@ -63,6 +64,20 @@ const gatedUpdate = (repos: Repos, gate: Promise<void>): Repos => ({
     },
   }),
 });
+
+/** Until some statement waits for a row lock another transaction holds. */
+async function somebodyWaits() {
+  await expect
+    .poll(
+      async () =>
+        (
+          await sql`select 1 from pg_stat_activity
+            where wait_event_type = 'Lock' and query like 'select id from accounts%'`
+        ).length,
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThan(0);
+}
 
 describe('balance writes under concurrency', () => {
   it('serialises an edit and a concurrent recordBalance on the same account', async () => {
@@ -124,5 +139,48 @@ describe('balance writes under concurrency', () => {
     }
     const entries = await repos.balances.listByAccount(uid, account.id, 10);
     expect(entries[0]?.amount).toBe('200');
+  });
+
+  /** Without the lock the archive would be read as it was before the other device's press. */
+  it('waits for an archive on its way, and then refuses a balance of the round', async () => {
+    const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+    const { data } = await admin.auth.admin.createUser({
+      email: `ba-${Date.now()}@test.local`,
+      email_confirm: true,
+    });
+    const uid = data.user!.id;
+    const repos = pgRepos(sql);
+    const account = await repos.accounts.create(uid, acc('archived'), {
+      amount: '100',
+      recordedAt: '2026-09-01T00:00:00.000Z',
+    });
+    const deps = {
+      uow: pgUnitOfWork(sql),
+      repos,
+      registry: CurrencyRegistry.sample(),
+      clock: new SystemClock(),
+    };
+    const now = Date.now();
+    let recording: ReturnType<ReturnType<typeof recordBalance>> | undefined;
+    await pgUnitOfWork(sql)(async (tx) => {
+      await tx.accounts.setArchived(uid, account.id, new Date(now).toISOString());
+      recording = recordBalance(deps)(uid, account.id, {
+        amount: '200',
+        activeAt: new Date(now + 1).toISOString(),
+      });
+      /* The archive is not committed until the balance stands in the queue behind it. */
+      await somebodyWaits();
+    });
+    const outcome = await recording!;
+    expect(outcome._unsafeUnwrapErr()).toMatchObject({ code: 'account_archived_meanwhile' });
+
+    /* Written before the archive, it lands after it. */
+    const earlier = await recordBalance(deps)(uid, account.id, {
+      amount: '300',
+      activeAt: new Date(now - 1).toISOString(),
+    });
+    expect(earlier.isOk()).toBe(true);
+    expect((await repos.accounts.findById(uid, account.id))?.balance).toBe('300');
+    await admin.auth.admin.deleteUser(uid);
   });
 });

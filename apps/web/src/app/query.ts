@@ -30,6 +30,7 @@ import {
 } from '@/shared/api/unsaved-writes';
 import { PERSIST_MAX_AGE } from '@/shared/api/answer-cache';
 import { onClearClientCaches } from '@/shared/cache/client-caches';
+import { caught } from '@/shared/errors/caught';
 
 export { PERSIST_MAX_AGE };
 /** Interval for repeat reads. First answers are batched promptly. */
@@ -195,6 +196,7 @@ export function persistOptions(
           return await tab.restoreClient();
         } catch (error) {
           tab.shared.protectSnapshot();
+          caught(error, 'Could not restore the device cache');
           console.error(
             'Could not restore the device cache',
             error instanceof Error ? error.name : 'unknown',

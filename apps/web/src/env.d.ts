@@ -3,6 +3,7 @@
 
 /** Vite injects the deployed commit SHA as the persisted query cache buster. */
 declare const __APP_VERSION__: string;
+declare const __APP_ENVIRONMENT__: string;
 
 interface Window {
   /** `index.html`: a new page if there is one to come, `false` if not. */

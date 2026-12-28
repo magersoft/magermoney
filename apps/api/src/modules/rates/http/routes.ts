@@ -8,12 +8,14 @@ import {
   RateHistoryQuerySchema,
   RatesQuerySchema,
   RefreshRatesResultSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { toHttpError } from '../../../shared/errors/http.js';
 import { getRateHistory } from '../application/get-rate-history.js';
-import { getRates } from '../application/get-rates.js';
+import { getRates, toRateDto } from '../application/get-rates.js';
 import { listCurrencies } from '../application/list-currencies.js';
 import { removeManualRate } from '../application/remove-manual-rate.js';
 import { setManualRate } from '../application/set-manual-rate.js';
@@ -132,24 +134,35 @@ export function ratesRoutes(deps: AppDeps) {
       method: 'put',
       path: '/rates/manual',
       security: [{ bearer: [] }],
-      request: { body: { content: { 'application/json': { schema: ManualRateInputSchema } } } },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        body: { content: { 'application/json': { schema: ManualRateInputSchema } } },
+      },
       responses: {
         200: {
           description: 'Manual rate',
           content: { 'application/json': { schema: RateDtoSchema } },
         },
+        409: {
+          description: 'The rate was changed since',
+          content: { 'application/json': { schema: ErrorDtoSchema } },
+        },
         ...errorsWith400,
       },
     }),
     async (c) => {
-      const res = await setManualRate(deps.rates, deps.registry)(c.var.userId, c.req.valid('json'));
-      return res.match(
-        (rate) => c.json(rate, 200),
-        (e) => {
-          const h = toHttpError(e);
-          return c.json(h.body, h.status as 400);
+      const input = c.req.valid('json');
+      const { base, date } = input;
+      return editOnce(c, deps, {
+        record: `rates/${base}/${date}`,
+        read: async ({ repos }) => {
+          const row = await repos.rates.manualOn(c.var.userId, base, date);
+          return row && toRateDto(row);
         },
-      );
+        asks: input,
+        makes: true,
+        run: ({ repos }) => setManualRate(repos.rates, deps.registry)(c.var.userId, input),
+      });
     },
   );
 

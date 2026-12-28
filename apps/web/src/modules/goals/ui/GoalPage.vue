@@ -96,9 +96,10 @@ usePageAction(() => ({
 }));
 
 async function release(accountId: string) {
-  if (!revealFirst()) return;
+  const account = linked.value.find((a) => a.id === accountId);
+  if (!account || !revealFirst()) return;
   try {
-    const outcome = await update(accountId, { goalId: null });
+    const outcome = await update(accountId, { goalId: null }, account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'goals.releaseFailed')));

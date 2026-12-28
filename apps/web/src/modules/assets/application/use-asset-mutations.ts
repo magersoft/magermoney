@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type {
+  AssetDto,
   AssetInput,
   UpdateAssetInput,
   UpdateValuationInput,
@@ -7,6 +8,7 @@ import type {
 } from '@magermoney/contracts';
 import { archiveInList, dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
+import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -34,12 +36,21 @@ export function useUpdateAsset() {
   const api = assetsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateAssetInput }) => api.update(id, input),
+    mutationFn: ({
+      id,
+      input,
+      edit,
+    }: {
+      id: string;
+      input: UpdateAssetInput;
+      edit: EditStamp | undefined;
+    }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset),
     onSettled: () => refreshed(qc, ASSETS_KEY),
   });
   return {
-    update: (id: string, input: UpdateAssetInput) => m.mutateAsync({ id, input }),
+    update: (id: string, input: UpdateAssetInput, seen: SeenRecord) =>
+      m.mutateAsync({ id, input, edit: editOver(`assets/${id}`, seen, input) }),
     isPending: m.isPending,
   };
 }
@@ -51,8 +62,15 @@ export function useUpdateAsset() {
  */
 export function useArchiveAsset() {
   const api = assetsApi(useApi());
+  const qc = useQueryClient();
   const { remove: archive, isPending } = useDeletion(
-    (id) => api.update(id, { archivedAt: new Date().toISOString() }),
+    (id) => {
+      const input = { archivedAt: new Date().toISOString() };
+      const seen = qc.getQueryData<AssetDto[]>(ASSETS_KEY)?.find((r) => r.id === id) ?? {};
+      return sendEdit(editOver(`assets/${id}`, seen, input), input, (mine, version) =>
+        api.update(id, mine, version),
+      );
+    },
     { drop: (qc, id) => archiveInList(qc, ASSETS_KEY, id), lists: [ASSETS_KEY] },
   );
   return { archive, isPending };
@@ -87,12 +105,20 @@ export function useUpdateValuation(assetId: string) {
   const api = assetsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateValuationInput }) =>
-      api.updateValuation(id, input),
+    mutationFn: ({
+      id,
+      input,
+      edit,
+    }: {
+      id: string;
+      input: UpdateValuationInput;
+      edit: EditStamp | undefined;
+    }) => sendEdit(edit, input, (mine, version) => api.updateValuation(id, mine, version)),
     onSettled: invalidateBoth(qc, assetId),
   });
   return {
-    update: (id: string, input: UpdateValuationInput) => m.mutateAsync({ id, input }),
+    update: (id: string, input: UpdateValuationInput, seen: SeenRecord) =>
+      m.mutateAsync({ id, input, edit: editOver(`valuations/${id}`, seen, input) }),
     isPending: m.isPending,
   };
 }

@@ -32,7 +32,7 @@ const writes = [
   {
     name: 'correcting a balance',
     use: useEditBalance,
-    send: (w: ReturnType<typeof useEditBalance>) => w.edit(A, ENTRY_ID, { amount: '130' }),
+    send: (w: ReturnType<typeof useEditBalance>) => w.edit(A, ENTRY_ID, { amount: '130' }, {}),
     answer: () =>
       json({
         id: ENTRY_ID,
@@ -54,7 +54,7 @@ const writes = [
   {
     name: 'correcting an inflow',
     use: useUpdateInflow,
-    send: (w: ReturnType<typeof useUpdateInflow>) => w.update(INFLOW_ID, { amount: '450' }, []),
+    send: (w: ReturnType<typeof useUpdateInflow>) => w.update(INFLOW_ID, { amount: '450' }, [], {}),
     answer: () => json({ ...inflowDto, amount: '450' }),
   },
   {
@@ -66,7 +66,7 @@ const writes = [
   {
     name: 'correcting a transfer',
     use: useUpdateTransfer,
-    send: (w: ReturnType<typeof useUpdateTransfer>) => w.update(TRANSFER_ID, { note: 'rent' }),
+    send: (w: ReturnType<typeof useUpdateTransfer>) => w.update(TRANSFER_ID, { note: 'rent' }, {}),
     answer: () =>
       json({
         id: TRANSFER_ID,

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h, ref, type App } from 'vue';
+import { createApp, defineComponent, h, ref, type App, type VNode } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
+import { useToast } from '@magermoney/ui';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import { privacyDevice } from './fixtures/privacy-tab';
 
@@ -54,6 +55,10 @@ const { useAccounts, useRecordBalance } = await import('../src/modules/accounts/
 const { createApiClient } = await import('../src/shared/api/client.js');
 const { SessionMutationCache } = await import('../src/shared/api/session-hold.js');
 const { unsavedWrites } = await import('../src/shared/api/unsaved-writes.js');
+const { useRecorded } = await import('../src/shared/forms/index.js');
+const { default: RecordBalanceSheet } =
+  await import('../src/modules/accounts/ui/RecordBalanceSheet.vue');
+const { default: ValuationSheet } = await import('../src/modules/assets/ui/ValuationSheet.vue');
 const { API_KEY, OWNER_KEY } = await import('../src/shared/api/use-api.js');
 
 const A = '99999999-9999-4999-8999-999999999999';
@@ -129,6 +134,8 @@ const entryOf = (accountId: string) => ({
 
 /** Every request that reached the API, and whose token it carried. */
 let requests: { method: string; path: string; as: string | null }[];
+/** What the API says to the next write of a sheet, once the test lets it. */
+let held: Promise<Response> | undefined;
 /** The API, answering each request as the account its token names. */
 const server = vi.fn(async (url: string, init: RequestInit = {}) => {
   if (!onlineManager.isOnline()) throw new TypeError('Failed to fetch');
@@ -139,6 +146,7 @@ const server = vi.fn(async (url: string, init: RequestInit = {}) => {
   requests.push({ method, path, as });
   if (as === null || as === 'forged')
     return json({ code: 'UNAUTHORIZED', message: 'Sign in required' }, 401);
+  if (held && method === 'POST' && /\/(balances|valuations)$/.test(path)) return held;
   if (path === '/me') return json(profileOf(as));
   if (path === '/accounts') return json([accountOf(as)]);
   if (method === 'POST' && path.endsWith('/balances'))
@@ -151,8 +159,14 @@ const server = vi.fn(async (url: string, init: RequestInit = {}) => {
  * cache, a form whose draft the person typed, a sheet they opened, and a write
  * that waits on the device for a connection.
  */
+/** What each screen built so far says once its write is answered, in the order they were built. */
+const told: ReturnType<typeof useRecorded>[] = [];
+/** A sheet of the app's own, on the screens built while it is set. */
+let onScreen: (() => VNode) | undefined;
 const AccountsScreen = defineComponent({
   setup() {
+    const sheet = onScreen;
+    told.push(useRecorded(() => undefined));
     const { accounts } = useAccounts();
     const { record } = useRecordBalance();
     const draft = ref('');
@@ -181,6 +195,7 @@ const AccountsScreen = defineComponent({
         sheetOpen.value
           ? h('section', { 'data-testid': 'sheet' }, `Лист: ${accounts.value[0]?.name}`)
           : null,
+        sheet?.(),
       ]);
   },
 });
@@ -190,6 +205,8 @@ let host: HTMLElement | undefined;
 
 beforeEach(() => {
   nextLocale = 'ru';
+  held = undefined;
+  onScreen = undefined;
   vi.stubGlobal('fetch', server);
   onlineManager.setOnline(true);
   requests = [];
@@ -240,7 +257,7 @@ async function openAsA(slowToSignIn?: Promise<void>): Promise<Tab> {
       { path: '/accounts', name: 'accounts', component: AccountsScreen },
       { path: '/settings', name: 'settings', component: AccountsScreen },
       // Linked from the shell's navigation.
-      { path: '/plan', name: 'plan', component: AccountsScreen },
+      { path: '/plan', name: 'plan', component: { render: () => h('p', 'plan') } },
       { path: '/goals', name: 'goals', component: AccountsScreen },
       {
         path: '/sign-in',
@@ -381,6 +398,129 @@ describe('a session that lapses and comes back as someone else', () => {
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('home');
     expectNothingOfA();
+  });
+});
+
+describe('the messages A had on the screen', () => {
+  it.each([
+    ['at once', async () => {}],
+    [
+      'through a session that lapsed',
+      async () => {
+        device.session = null;
+        device.listener?.('SIGNED_OUT', null);
+        await flushPromises();
+      },
+    ],
+  ])('are never in the document of B, who comes %s', async (_how, between) => {
+    await openAsA();
+    const { toast } = useToast();
+    toast('Записано: Вклад Анны');
+    toast('Ждём ответа о вкладе Анны', { duration: Infinity });
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-sonner-toast]')).toHaveLength(2),
+    );
+    await between();
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+    // Microtasks only: no frame fits before the first look.
+    for (let i = 0; i < 10; i++) await null;
+    expect(document.body.textContent).not.toMatch(/Анн/);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Карта Бориса'));
+    expect(document.body.textContent).not.toMatch(/Анн/);
+  });
+
+  it('do not come for a write answered once B is here', async () => {
+    told.length = 0;
+    await openAsA();
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Карта Бориса'));
+    told[0]!({ parked: false, what: () => 'Вклад Анны: 250' });
+    told.at(-1)!({ parked: false, what: () => 'Карта Бориса: 12' });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Карта Бориса: 12'));
+    expectNothingOfA();
+  });
+});
+
+describe('what came of a write of A', () => {
+  const refused = (code: string, status = 422) => json({ code, message: 'no' }, status);
+  const balance = () => h(RecordBalanceSheet, { open: true, accountId: A_ACCOUNT });
+  const valuation = () =>
+    h(ValuationSheet, { open: true, assetId: A_ACCOUNT, currency: 'USD', scale: 2 });
+  const worth = { id: B_ACCOUNT, assetId: A_ACCOUNT, value: '250', valuedOn: '2026-09-11' };
+  const cases = [
+    {
+      what: 'a refusal for want of money',
+      sheet: balance,
+      answer: () => refused('INSUFFICIENT_FUNDS'),
+      here: 'На счёте не хватает денег',
+      left: 'На счёте не хватает денег',
+    },
+    {
+      what: 'a failure',
+      sheet: balance,
+      answer: () => refused('INTERNAL', 500),
+      here: 'Не удалось записать',
+      left: 'Остаток',
+    },
+    {
+      what: 'a success',
+      sheet: valuation,
+      answer: () => json(worth, 201),
+      here: 'Оценка записана',
+      left: 'Оценка записана',
+    },
+  ];
+  /** A has pressed «Save» and the server is slow. Returns what lets it answer. */
+  async function pressed({ sheet, answer }: (typeof cases)[number]) {
+    let letIt = () => {};
+    onScreen = sheet;
+    const tab = await openAsA();
+    onScreen = undefined;
+    held = new Promise((done) => (letIt = () => done(answer())));
+    const amount = $('[data-slot="quick-action-amount"] input') as HTMLInputElement;
+    amount.value = '250';
+    amount.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    const before = requests.length;
+    $('[data-slot="quick-action-confirm"]')!.click();
+    await vi.waitFor(() =>
+      expect(requests.slice(before).filter(({ method }) => method === 'POST')).toHaveLength(1),
+    );
+    return { ...tab, answered: letIt };
+  }
+  /** But for the one that says how many writes of A went, which is the only word of them for B. */
+  const messages = () =>
+    [...document.querySelectorAll('[data-sonner-toast]')]
+      .map((one) => one.textContent ?? '')
+      .filter((said) => !/^1 запись прежнего аккаунта могла не сохраниться/.test(said));
+
+  it.each(cases)('is not told to B: $what', async (one) => {
+    const { answered } = await pressed(one);
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+    await vi.waitFor(() => expect(messages()).toEqual([SWITCHED_TO_B]));
+    answered();
+    // Long enough for the toaster to draw what it was given.
+    await new Promise((done) => setTimeout(done, 100));
+    await flushPromises();
+    expect(messages()).toEqual([SWITCHED_TO_B]);
+  });
+
+  it.each(cases)('is told to A where they wait for it: $what', async (one) => {
+    const { answered } = await pressed(one);
+    answered();
+    await vi.waitFor(() => expect(messages()).toEqual([expect.stringContaining(one.here)]));
+  });
+
+  it.each(cases)('is told to A who has gone to another screen: $what', async (one) => {
+    const { answered, router } = await pressed(one);
+    await router.push('/plan');
+    await flushPromises();
+    answered();
+    await vi.waitFor(() => expect(messages()).toEqual([expect.stringContaining(one.left)]));
+    expect(messages()[0]).not.toContain('Попробуйте ещё раз');
   });
 });
 

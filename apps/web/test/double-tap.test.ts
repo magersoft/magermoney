@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { doubleTapGuard } from '../src/shared/layout/double-tap';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, nextTick, ref } from 'vue';
+import { DOUBLE_TAP_MS, doubleTapGuard, usePressBegan } from '../src/shared/layout/double-tap';
 
 let now = 0;
 beforeEach(() => {
@@ -70,4 +71,76 @@ it('leaves the keyboard alone', () => {
       'quick',
     ),
   ).toEqual(['written', 'quick']);
+});
+
+describe('when the press in hand began', () => {
+  let scope = effectScope();
+  afterEach(() => scope.stop());
+  function watching(on = ref(true)) {
+    scope = effectScope();
+    return scope.run(() => usePressBegan(() => on.value))!;
+  }
+  /** A finger comes down `after` ms later; the page may get to it much later than that. */
+  const down = (after: number, x = 10, y = 10) => {
+    now += after;
+    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y }));
+  };
+
+  it('is the first tap of a series in one place', () => {
+    const began = watching();
+    down(0);
+    const first = now;
+    for (let i = 0; i < 20; i++) down(DOUBLE_TAP_MS - 1, 10 + (i % 3) * 10);
+    expect(began()).toBe(first);
+    down(DOUBLE_TAP_MS);
+    expect(began()).toBe(now);
+  });
+
+  it('is the tap itself in another place', () => {
+    const began = watching();
+    down(0);
+    down(100, 100);
+    expect(began()).toBe(now);
+  });
+
+  it('is now for a key, and for a press with no finger behind it', () => {
+    const began = watching();
+    down(0);
+    down(100);
+    now += 50;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(began()).toBe(now);
+    down(50);
+    now += 5000;
+    expect(began()).toBe(now);
+  });
+
+  it('is told by when the finger came down, however late the page gets to it', () => {
+    const began = watching();
+    down(0);
+    const first = now;
+    const late = new PointerEvent('pointerdown', { clientX: 10, clientY: 10 });
+    Object.defineProperty(late, 'timeStamp', { value: first + 100 });
+    now += 900;
+    window.dispatchEvent(late);
+    expect(began()).toBe(first);
+  });
+
+  it('is watched only while it is asked for', async () => {
+    const on = ref(false);
+    const began = watching(on);
+    down(0);
+    now += 100;
+    expect(began()).toBe(now);
+    on.value = true;
+    await nextTick();
+    down(0);
+    const first = now;
+    now += 100;
+    expect(began()).toBe(first);
+    scope.stop();
+    down(500);
+    now += 1;
+    expect(began()).not.toBe(now - 1);
+  });
 });

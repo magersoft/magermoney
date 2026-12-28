@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient, onlineManager } from '@tanstack/vue-query';
 import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
+import './fixtures/change-question.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { lateAnswers } from '../src/shared/api/late-answers.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
@@ -570,6 +571,54 @@ describe('CloseMonthPage — a retake', () => {
     expect(post.headers.has(IDEMPOTENCY_KEY_HEADER)).toBe(false);
     expect(router.currentRoute.value.fullPath).toBe('/results/2026-11');
     wrapper.unmount();
+  });
+
+  describe('of a month that was taken again elsewhere meanwhile (ADR 0031)', () => {
+    const elsewhere = { ...novemberClosed, version: '2', comment: 'С другого устройства' };
+    const conflict = async () => {
+      const months = [octoberClosed, { ...novemberClosed, version: '1' }];
+      const opened = await open(
+        `/close?retake=${NOVEMBER_ID}&step=result`,
+        { snapshots: months },
+        (path, init) =>
+          path !== `/snapshots/${NOVEMBER_ID}/retake` || init?.method !== 'POST'
+            ? undefined
+            : new Headers(init.headers).get('record-version') === '2'
+              ? json({ ...elsewhere, version: '3', comment: 'Поправил остаток' })
+              : json({ code: 'record_changed', message: '', current: elsewhere }, 409),
+      );
+      await opened.wrapper.get('[data-testid="close-comment"]').setValue('Поправил остаток');
+      await opened.wrapper.get('[data-testid="close-submit"]').trigger('click');
+      await flushPromises();
+      const at = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      await vi.waitFor(() => expect(at('changed-elsewhere')).not.toBeNull());
+      const versions = () =>
+        opened.api.calls
+          .filter((c) => c.path === `/snapshots/${NOVEMBER_ID}/retake`)
+          .map((c) => c.headers.get('record-version'));
+      return { ...opened, at, versions };
+    };
+
+    it('shows both reasons, and takes it again once the person has seen the other', async () => {
+      const { wrapper, router, at, versions } = await conflict();
+      expect(at('changed-now')?.textContent.trim()).toBe('С другого устройства');
+      expect(at('changed-mine')?.textContent.trim()).toBe('Поправил остаток');
+      expect(versions()).toEqual(['1']);
+      at('changed-save-mine')?.click();
+      await flushPromises();
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/results/2026-11'));
+      expect(versions()).toEqual(['1', '2']);
+      wrapper.unmount();
+    });
+
+    it('goes to the month as it was taken elsewhere when they leave it so', async () => {
+      const { wrapper, router, at, versions } = await conflict();
+      at('changed-keep-theirs')?.click();
+      await flushPromises();
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/results/2026-11'));
+      expect(versions()).toEqual(['1']);
+      wrapper.unmount();
+    });
   });
 
   it('says on the first step that the month is being retaken', async () => {

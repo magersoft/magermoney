@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   IncomeSourceRepository,
   IncomeSourceRow,
@@ -23,21 +24,28 @@ export class MemoryIncomeSourceRepository implements IncomeSourceRepository {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
   async insert(userId: string, data: NewIncomeSource) {
-    const row: IncomeSourceRow = { ...data, payDays: [...data.payDays], id: randomUUID(), userId };
+    const row: IncomeSourceRow = {
+      ...data,
+      payDays: [...data.payDays],
+      id: randomUUID(),
+      version: nextVersion(),
+      userId,
+    };
     this.rows.push(row);
     return row;
   }
   async update(userId: string, id: string, data: NewIncomeSource) {
     const row = await this.findById(userId, id);
     if (!row) return null;
-    Object.assign(row, data, { payDays: [...data.payDays] });
+    Object.assign(row, data, { payDays: [...data.payDays], version: nextVersion() });
     return row;
   }
   async lockAll() {
     // One process, one thread: nothing to serialise.
   }
   async clearPrimary(userId: string) {
-    for (const r of this.mine(userId)) r.isPrimary = false;
+    for (const r of this.mine(userId))
+      if (r.isPrimary) Object.assign(r, { isPrimary: false, version: nextVersion() });
   }
   async countInflows(userId: string, id: string) {
     return (await this.findById(userId, id)) ? this.inflowCountOf(id) : 0;

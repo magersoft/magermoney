@@ -5,6 +5,7 @@ import {
   type UpdateBudgetInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const list = listOf(BudgetDtoSchema);
@@ -22,9 +23,13 @@ export const budgetsApi = (client: ApiClient) => ({
       }),
       BudgetDtoSchema,
     ),
-  update: async (id: string, input: UpdateBudgetInput): Promise<BudgetDto> =>
+  update: async (id: string, input: UpdateBudgetInput, version?: string): Promise<BudgetDto> =>
     parse(
-      await client.fetch(`/budgets/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/budgets/${id}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       BudgetDtoSchema,
     ),
   remove: async (id: string): Promise<void> =>

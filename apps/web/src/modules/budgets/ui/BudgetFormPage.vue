@@ -8,6 +8,7 @@
  */
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { BudgetDto } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import {
   AlertDialog,
@@ -133,15 +134,20 @@ const problem = computed(() => {
 const screen = useTemplateRef('screen');
 /* Only a save turns the button, and `EntityForm` sees to it; anything under way holds them all. */
 const busy = computed(() => draft.held.value || updating.value || removing.value);
-async function run(action: () => Promise<unknown>) {
-  failure.value = undefined;
+/** The failure of a save, and not of ending it: only that is asked about in the form. */
+const ofSave = shallowRef<unknown>();
+async function run(action: () => Promise<unknown>, save = false) {
+  failure.value = ofSave.value = undefined;
   failedToDelete.value = false;
   try {
     await action();
     await back();
   } catch (e) {
     if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
-    else failure.value = e;
+    else {
+      failure.value = e;
+      if (save) ofSave.value = e;
+    }
   }
 }
 async function submit() {
@@ -154,24 +160,29 @@ async function submit() {
     activeTo: form.activeTo || null,
   };
   const id = editingId.value;
-  await run(() =>
-    id !== null
-      ? draft.sendTouched(input, (touched) => update(id, touched))
-      : draft.send(() =>
-          create({
-            ...input,
-            icon: suggested.value.find((c) => isCategory(c, form.name))?.emoji ?? null,
-          }),
-        ),
+  await run(
+    () =>
+      id !== null
+        ? draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
+        : draft.send(() =>
+            create({
+              ...input,
+              icon: suggested.value.find((c) => isCategory(c, form.name))?.emoji ?? null,
+            }),
+          ),
+    true,
   );
 }
 /** What has not started has no day of its own to end on: it is moved or deleted. */
 const canEnd = computed(
   () => !!existing.value && !existing.value.activeTo && existing.value.activeFrom <= todayIso(),
 );
+/* Ended elsewhere meanwhile: the form shows that day, and the words above the button say why. */
+const endOver = (seen: BudgetDto) => update(seen.id, { activeTo: todayIso() }, seen);
 function endToday() {
   if (!revealFirst()) return;
-  void run(() => update(editingId.value!, { activeTo: todayIso() }));
+  const seen = existing.value;
+  if (seen) void run(() => endOver(seen));
 }
 const deletion = useDeletionEnd('budget', back);
 /* Asked again at the answer: amounts may have been hidden while the question stood open. */
@@ -199,7 +210,7 @@ function del() {
     :submit-label="editingId ? t('budgets.form.save') : t('budgets.form.create')"
     :draft="draft"
     :error="problem"
-    :failure="failure"
+    :failure="ofSave"
     :saved-at="(id) => `/plan/budgets/${id}/edit`"
     :state="deleted ? 'ready' : state"
     :retrying="retrying"

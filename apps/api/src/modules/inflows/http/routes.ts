@@ -6,14 +6,16 @@ import {
   InflowDtoSchema,
   InflowsQuerySchema,
   UpdateInflowInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { createInflow, type InflowDeps } from '../application/create-inflow.js';
 import { deleteInflow } from '../application/delete-inflow.js';
-import { listInflows } from '../application/list-inflows.js';
+import { getInflow, listInflows } from '../application/list-inflows.js';
 import { updateInflow } from '../application/update-inflow.js';
 
 const json = (schema: z.ZodTypeAny, description: string) => ({
@@ -66,16 +68,22 @@ export function inflowRoutes(deps: AppDeps) {
       path: '/inflows/{id}',
       security: [{ bearer: [] }],
       request: {
+        headers: RecordVersionHeaderSchema,
         params: IdParamSchema,
         body: { content: { 'application/json': { schema: UpdateInflowInputSchema } } },
       },
       responses: { 200: json(InflowDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateInflow(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `inflows/${id}`,
+        read: (tx) => getInflow({ ...uc, ...tx })(c.var.userId, id),
+        asks: input,
+        run: (tx) => updateInflow({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

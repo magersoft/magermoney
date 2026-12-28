@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { ProfileDto, UpdateProfileInput } from '@magermoney/contracts';
+import { editOver } from '@/shared/api/edits';
 import { settledOrParked, type WriteOutcome } from '@/shared/api/offline-write';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { profileApi } from '../infrastructure/profile-api';
 import {
   PROFILE_KEY,
+  PROFILE_RECORD,
   refreshProfile,
   registerProfileMutations,
   UPDATE_PROFILE_KEY,
@@ -45,7 +47,14 @@ export function useProfile() {
      * that cannot answer until the network is back.
      */
     update: (input: UpdateProfileInput): Promise<WriteOutcome> =>
-      settledOrParked(mutation.mutateAsync({ ownerId: ownerId(), input }), mutation),
+      settledOrParked(
+        mutation.mutateAsync({
+          ownerId: ownerId(),
+          input,
+          edit: editOver(PROFILE_RECORD, query.data.value ?? {}, input),
+        }),
+        mutation,
+      ),
     /** Reads it again, after something else on the server changed it. */
     refresh: () => refreshProfile(qc),
     /** True while the write is parked offline, waiting for a connection. */

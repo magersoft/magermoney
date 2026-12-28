@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { IncomeSourceInput, UpdateIncomeSourceInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
+import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -35,13 +36,21 @@ export function useUpdateIncomeSource() {
   const api = incomeSourcesApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateIncomeSourceInput }) =>
-      api.update(id, input),
+    mutationFn: ({
+      id,
+      input,
+      edit,
+    }: {
+      id: string;
+      input: UpdateIncomeSourceInput;
+      edit: EditStamp | undefined;
+    }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (source) => putInList(qc, INCOME_SOURCES_KEY, source),
     onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
   return {
-    update: (id: string, input: UpdateIncomeSourceInput) => m.mutateAsync({ id, input }),
+    update: (id: string, input: UpdateIncomeSourceInput, seen: SeenRecord) =>
+      m.mutateAsync({ id, input, edit: editOver(`income-sources/${id}`, seen, input) }),
     isPending: m.isPending,
   };
 }

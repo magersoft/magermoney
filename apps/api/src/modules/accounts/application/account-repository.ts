@@ -1,6 +1,8 @@
 import type { AccountColorway, AccountKind, CardType } from '@magermoney/domain';
 
 export interface AccountRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   name: string;
@@ -36,7 +38,14 @@ export interface AccountRow {
  */
 export type NewAccount = Omit<
   AccountRow,
-  'id' | 'userId' | 'archivedAt' | 'goalId' | 'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt'
+  | 'id'
+  | 'version'
+  | 'userId'
+  | 'archivedAt'
+  | 'goalId'
+  | 'balance'
+  | 'balanceRecordedAt'
+  | 'balanceDeclaredAt'
 >;
 export type AccountPatch = Partial<NewAccount> & { goalId?: string | null };
 export interface OpeningBalance {

@@ -126,5 +126,13 @@ function fixed(id: string | undefined) {
       :refused="refused"
       @saved="fixed"
     />
+    <sheets.InflowSheet
+      v-else-if="fixing?.fix.form === 'inflow-edit'"
+      v-model:open="formOpen"
+      :inflow="fixing.fix.inflow"
+      :over="fixing.fix.over"
+      :refused="refused"
+      @saved="fixed"
+    />
   </template>
 </template>

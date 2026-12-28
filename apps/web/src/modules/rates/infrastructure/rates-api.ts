@@ -7,6 +7,7 @@ import {
   type RefreshRatesResult,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 
 const rateList = listOf(RateDtoSchema);
 
@@ -36,10 +37,11 @@ export const ratesApi = (client: ApiClient) => ({
     parse(await client.fetch('/rates/refresh', { method: 'POST' }), RefreshRatesResultSchema),
 
   /** Sets — or replaces — the manual override for one currency on one day. */
-  setManual: async (input: ManualRateInput): Promise<RateDto> =>
+  setManual: async (input: ManualRateInput, version?: string): Promise<RateDto> =>
     parse(
       await client.fetch('/rates/manual', {
         method: 'PUT',
+        headers: versionHeader(version),
         body: JSON.stringify(ManualRateInputSchema.parse(input)),
       }),
       RateDtoSchema,

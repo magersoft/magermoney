@@ -139,6 +139,8 @@ const emit = defineEmits<{
   /** The text stopped or started being an amount: the last good one is still in `amount`, so the save has to wait. */
   'amount-invalid-change': [invalid: boolean];
   confirm: [];
+  /** Open, and the cursor is in its place: a screen that needs it in another field moves it now. */
+  shown: [];
 }>();
 
 /*
@@ -257,6 +259,7 @@ function takeFocus(event: Event) {
   else if (cameBy.value === 'typing') amountField()?.focus();
   else if (mayPutCursor()) focusAmount();
   else focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
+  emit('shown');
 }
 function giveFocusBack(event: Event) {
   if (gaveWay.value) return event.preventDefault();

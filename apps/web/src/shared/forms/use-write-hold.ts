@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { useToast } from '@magermoney/ui';
 import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
 import { useWriteWait } from '@/shared/api/use-write-wait';
@@ -49,6 +49,8 @@ export function useWriteHold(kind: WriteKind, open?: () => boolean) {
   /** The opening the write on its way was made in. */
   let from = 0;
   let tell: (failure: unknown) => void = () => {};
+  let gone = false;
+  onScopeDispose(() => void (gone = true));
   if (open)
     watch(
       open,
@@ -94,7 +96,7 @@ export function useWriteHold(kind: WriteKind, open?: () => boolean) {
     },
     /** Closed since the press, or open for another record: the app tells of the failure, and not the sheet. */
     leftWith(failure: unknown): boolean {
-      if (!open || (open() && from === opening)) return false;
+      if (!open || (!gone && open() && from === opening)) return false;
       tell(failure);
       return true;
     },

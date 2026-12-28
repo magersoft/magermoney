@@ -6,7 +6,7 @@ import type {
 } from '../application/income-source-repository.js';
 
 /** `date` columns are read as text so no timezone can shift the day; numerics as text (ADR 0001). */
-const COLS = `id, user_id, name, gross_amount::text as gross_amount, currency,
+const COLS = `id, xmin::text as version, user_id, name, gross_amount::text as gross_amount, currency,
   tax_rate::text as tax_rate, commission_rate::text as commission_rate, pay_days, is_primary,
   to_char(active_from, 'YYYY-MM-DD') as active_from, to_char(active_to, 'YYYY-MM-DD') as active_to,
   default_account_id`;

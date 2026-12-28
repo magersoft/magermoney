@@ -28,8 +28,8 @@ interface Props extends PrimitiveProps {
   wrapTitle?: boolean;
   /** Which category it fell into. Optional — a transfer has none. */
   category?: string;
-  /** The exact decimal string, as stored. */
-  amount: string;
+  /** The exact decimal string, as stored. Nothing for a row that moved no money. */
+  amount?: string;
   code: string;
   scale?: number;
   locale?: AmountLocale;
@@ -47,6 +47,7 @@ interface Props extends PrimitiveProps {
 const props = withDefaults(defineProps<Props>(), {
   as: 'div',
   category: undefined,
+  amount: undefined,
   wrapTitle: false,
   scale: 2,
   locale: 'en',
@@ -119,6 +120,7 @@ const linkAttrs = computed(() => {
       >
         <slot name="amount">
           <AmountLockup
+            v-if="props.amount !== undefined"
             wrap
             :amount="props.amount"
             :code="props.code"

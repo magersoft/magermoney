@@ -27,7 +27,6 @@ import {
 import { json, type Fetch } from './fixtures/income-mount.js';
 import {
   ACC_EUR,
-  NOVEMBER_ID,
   OCTOBER_ID,
   budget,
   closeApi,
@@ -485,7 +484,7 @@ describe('useRetake', () => {
     await flushPromises();
     const gets = () => api.calls.filter((c) => c.path === '/snapshots').length;
     const before = gets();
-    await state().retake(OCTOBER_ID, 'Забыл про вклад');
+    await state().retake(octoberClosed as never, 'Забыл про вклад');
     await flushPromises();
     const post = api.calls.find((c) => c.method === 'POST')!;
     expect(post.path).toBe(`/snapshots/${OCTOBER_ID}/retake`);
@@ -529,7 +528,7 @@ describe('the close and the retake are online only (ADR 0012)', () => {
     const client = appClient();
     const { state } = probe(() => useRetake(), unreachable, client);
     onlineManager.setOnline(false);
-    const settled = state().retake(NOVEMBER_ID, 'Ещё раз');
+    const settled = state().retake(octoberClosed as never, 'Ещё раз');
     expect(await within(settled, 1500)).toBe('rejected');
     expect(dehydrate(client).mutations).toEqual([]);
     client.unmount();

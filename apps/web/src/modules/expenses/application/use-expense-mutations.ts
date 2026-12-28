@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/vue-que
 import type { ExpenseCategoryDto, ExpenseInput, UpdateExpenseInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
+import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -38,14 +39,23 @@ export function useUpdateExpense() {
   const api = expensesApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateExpenseInput }) => api.update(id, input),
+    mutationFn: ({
+      id,
+      input,
+      edit,
+    }: {
+      id: string;
+      input: UpdateExpenseInput;
+      edit: EditStamp | undefined;
+    }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (expense) => putInList(qc, EXPENSES_KEY, expense),
     /* Only a category typed in can be new; else a save would wait for a list it does not change. */
     onSettled: (_answer, _error, { input }) =>
       input.categoryName === undefined ? refreshed(qc, EXPENSES_KEY) : refresh(qc)(),
   });
   return {
-    update: (id: string, input: UpdateExpenseInput) => m.mutateAsync({ id, input }),
+    update: (id: string, input: UpdateExpenseInput, seen: SeenRecord) =>
+      m.mutateAsync({ id, input, edit: editOver(`expenses/${id}`, seen, input) }),
     isPending: m.isPending,
   };
 }
