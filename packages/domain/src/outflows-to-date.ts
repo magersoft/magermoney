@@ -43,8 +43,11 @@ export type OutflowsUnknown =
   | { code: 'archived-money'; accounts: string[] }
   /** Bought in the period for a price nobody wrote down. */
   | { code: 'asset-price'; assets: string[] }
-  /** Dated between the days the balances were written: they may hold it or not. */
-  | { code: 'unplaced'; inflows: string[]; assets: string[] }
+  /**
+   * Dated between the days the balances were written: they may hold it or not.
+   * `accounts` are the ones written before it, and updating them settles it.
+   */
+  | { code: 'unplaced'; inflows: string[]; assets: string[]; accounts: string[] }
   /**
    * Their pay day has passed, no Inflow is recorded for it, and the balances may
    * hold the money. `inflows` are recorded ones that may be this very pay:
@@ -100,7 +103,8 @@ class ByCurrency {
 }
 
 /**
- * Whether the balances hold money that moved on `day`. An Account written down
+ * Whether the balances hold money that moved on `day`, and the Accounts that do
+ * not yet. An Account written down
  * on that day or later does; `after` is the close on that very day the money
  * came after, so a balance written before it does not. `accountId` is where the
  * money is known to go; without it all the active Accounts have to agree.
@@ -114,12 +118,12 @@ function heldBy(
   const active = accounts.filter((a) => !a.archived);
   const named = active.filter((a) => a.id === accountId);
   const among = named.length ? named : active;
-  const holding = among.filter((a) => {
-    if (a.updatedOn === null || a.updatedOn < day) return false;
-    return !(after && a.updatedOn === day && a.updatedAt && a.updatedAt <= after);
-  }).length;
-  if (holding === 0) return 'none';
-  return holding === among.length ? 'all' : 'some';
+  const behind = among.filter((a) => {
+    if (a.updatedOn === null || a.updatedOn < day) return true;
+    return after && a.updatedOn === day && a.updatedAt && a.updatedAt <= after;
+  });
+  const held = behind.length === among.length ? 'none' : behind.length ? 'some' : 'all';
+  return { held, behind: behind.map((a) => a.id) };
 }
 
 /** What the recorded operations put on an Account: credits and Transfers in, less Transfers out. */
@@ -256,22 +260,25 @@ export function findOutflows(input: OutflowsInput): Result<OutflowsFound, Outflo
     .map((f) => ({
       id: f.id,
       money: f.amount,
-      held: heldBy(
-        accounts,
-        f.receivedOn,
-        account.get(f.incomeSourceId) ?? null,
-        since(f.receivedOn),
-      ),
+      ...heldBy(accounts, f.receivedOn, account.get(f.incomeSourceId) ?? null, since(f.receivedOn)),
     }));
   const purchases = bought.map(({ asset, on }) => ({
     id: asset.id,
     money: asset.purchasePrice!,
-    held: heldBy(accounts, on, null, since(on)),
+    ...heldBy(accounts, on, null, since(on)),
   }));
-  const unplaced = (list: { id: string; held: string }[]) =>
-    list.filter((x) => x.held === 'some').map((x) => x.id);
-  const nowhere = { inflows: unplaced(loose), assets: unplaced(purchases) };
-  if (nowhere.inflows.length || nowhere.assets.length) return err({ code: 'unplaced', ...nowhere });
+  const unplaced = [...loose, ...purchases].filter((x) => x.held === 'some');
+  if (unplaced.length) {
+    const among = (list: { id: string }[]) =>
+      unplaced.filter((x) => list.some((y) => y.id === x.id)).map((x) => x.id);
+    const behind = new Set(unplaced.flatMap((x) => x.behind));
+    return err({
+      code: 'unplaced',
+      inflows: among(loose),
+      assets: among(purchases),
+      accounts: accounts.filter((a) => behind.has(a.id)).map((a) => a.id),
+    });
+  }
 
   // A pay day is over the day after it: until then its money may still come.
   const missing = input.sources.flatMap((source) =>
@@ -282,7 +289,7 @@ export function findOutflows(input: OutflowsInput): Result<OutflowsFound, Outflo
       to: addDays(today, -1),
       today,
     })
-      .filter((x) => heldBy(accounts, x.payout.date, source.defaultAccountId) !== 'none')
+      .filter((x) => heldBy(accounts, x.payout.date, source.defaultAccountId).held !== 'none')
       .map((x) => ({ source: source.id, maybe: x.maybe })),
   );
   if (missing.length)

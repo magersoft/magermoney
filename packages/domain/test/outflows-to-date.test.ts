@@ -136,7 +136,12 @@ describe('outflowsToDate', () => {
         accounts: [account('card', m('4400')), savings(m('5000'), '2026-12-12')],
         inflows: [inflow('i', m('3000'), '2026-12-20')],
       };
-      expect(run(input)).toEqual({ code: 'unplaced', inflows: ['i'], assets: [] });
+      expect(run(input)).toEqual({
+        code: 'unplaced',
+        inflows: ['i'],
+        assets: [],
+        accounts: ['savings'],
+      });
       const paid = (defaultAccountId: string) => [source({ payDays: [], defaultAccountId })];
       expect(run({ ...input, sources: paid('card') })).toBe('600');
       expect(
@@ -298,7 +303,7 @@ describe('outflowsToDate', () => {
           accounts: [accounts[0]!, savings(m('1000'), '2026-12-14')],
           assets: [asset()],
         }),
-      ).toEqual({ code: 'unplaced', inflows: [], assets: ['car'] });
+      ).toEqual({ code: 'unplaced', inflows: [], assets: ['car'], accounts: ['savings'] });
     });
   });
 
