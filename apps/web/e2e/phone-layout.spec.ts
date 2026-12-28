@@ -488,7 +488,10 @@ test('the full Home fits its height budget', async ({ page, person }) => {
         height: document.documentElement.scrollHeight,
         bottom: parseFloat(getComputedStyle(document.querySelector('main')!).paddingBottom),
         cells: least(shared),
-        jump: Math.min(parseFloat(area.width), parseFloat(area.height)),
+        jump: Math.max(
+          least([jump]),
+          area.content === 'none' ? 0 : Math.min(parseFloat(area.width), parseFloat(area.height)),
+        ),
         smallest: least(targets.filter((el) => el !== jump && !shared.includes(el))),
       };
     });

@@ -540,7 +540,7 @@ for (const viewport of [
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
         expect(wide).toBe(0);
-        const tab = (await page.getByTestId('tab-goals').boundingBox())!;
+        const tab = (await page.getByTestId('nav-pill').getByTestId('tab-goals').boundingBox())!;
         expect(tab.x + tab.width).toBeLessThanOrEqual(viewport.width);
         expect(tab.width).toBeGreaterThanOrEqual(44);
       });

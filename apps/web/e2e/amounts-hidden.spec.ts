@@ -431,9 +431,15 @@ test('the vessel of hidden amounts is one still picture, whatever they are and h
   const account = await person.createAccount('Scene account');
   await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
   await closeMonths(person.id, account.id);
-  await makePlan(person);
+  // No pay day: one gone by without its inflow would leave the plan without a fact.
+  await person.api('POST', '/budgets', {
+    name: 'Hidden budget',
+    currency: 'USD',
+    activeFrom: '2026-01-01',
+    monthlyLimit: '734.29',
+  });
   const { picture } = await scene(page, '.vessel-glass[data-lit]');
-  const state = page.getByTestId('vessel');
+  const state = page.getByTestId('dash-vessel');
   const same = async (what: string, wanted: string) =>
     expect((await picture()) === wanted, what).toBe(true);
 
