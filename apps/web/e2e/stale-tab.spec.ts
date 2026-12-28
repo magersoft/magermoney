@@ -53,13 +53,14 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
       // In the page, not on the network: WebKit cannot route or cut a page's requests
       // apart from its service worker's. What is let through goes to the local API.
       await context.addInitScript(
-        ({ accounts, balances }) => {
+        ({ accounts, balances, rates }) => {
           const fetch = window.fetch.bind(window);
           const until = async (done: () => boolean) => {
             while (!done()) await new Promise((resolve) => setTimeout(resolve, 20));
           };
           window.fetch = (input, init) => {
             const asked = document.documentElement.dataset;
+            if (input === rates) asked.rates = 'asked';
             asked.waiting = String(Number(asked.waiting ?? 0) + 1);
             return answer(input, init).finally(() => {
               asked.waiting = String(Number(asked.waiting) - 1);
@@ -79,7 +80,11 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
             return fetch(input, init);
           };
         },
-        { accounts: environment.api + '/accounts', balances: environment.api + balances },
+        {
+          accounts: environment.api + '/accounts',
+          balances: environment.api + balances,
+          rates: environment.api + '/rates',
+        },
       );
       const switched = () =>
         page.evaluate(() => document.documentElement.dataset.switched === 'true');
@@ -152,6 +157,11 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
       // Every request reads the token, and through it learns of a change of person. A tab
       // still loading when the next one signs in would follow them before it ever slept.
       if (moment === 'background') await expect(page.getByTestId('accounts-add')).toBeVisible();
+      // The rates are asked for last, by a part of the app that is loaded on its own.
+      if (!moment.endsWith('locked'))
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.dataset.rates))
+          .toBe('asked');
       await expect
         .poll(() => page.evaluate(() => document.documentElement.dataset.waiting ?? '0'))
         .toBe(moment === 'late answer' ? '1' : '0');
