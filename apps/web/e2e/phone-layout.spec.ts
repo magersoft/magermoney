@@ -27,6 +27,12 @@ function lines() {
     let left = 0;
     let right = innerWidth;
     for (let box: HTMLElement | null = element; box; box = box.parentElement) {
+      if (box.dataset.slot === 'donut-centre') {
+        // The horizontal padding reserves the ring itself.
+        const rect = box.getBoundingClientRect();
+        left = Math.max(left, rect.left + parseFloat(getComputedStyle(box).paddingLeft));
+        right = Math.min(right, rect.right - parseFloat(getComputedStyle(box).paddingRight));
+      }
       if (
         getComputedStyle(box).overflowX === 'visible' &&
         !box.matches('a, button, li, [data-amount], .shadow-card')
