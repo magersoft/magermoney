@@ -268,6 +268,12 @@ test('a write refused after its window and its release are gone shows what the s
     refuse = true;
 
     const next = await context.newPage();
+    // Not even for the moment between the refusal and the next answer.
+    await next.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.body?.textContent.includes('734,29')) sessionStorage.setItem('old', 'seen');
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
     await next.goto(path);
     const notice = next.getByTestId('unsaved-notice');
     await expect(notice).toBeVisible({ timeout: 20_000 });
@@ -276,6 +282,7 @@ test('a write refused after its window and its release are gone shows what the s
     const shown = next.getByTestId('account-card');
     await expect(shown).toContainText('900,41');
     await expect(shown).not.toContainText(/734,29|17,00/);
+    expect(await next.evaluate(() => sessionStorage.getItem('old'))).toBeNull();
     // It is refused and not lost: the amount is there to be put right.
     await notice.click();
     await expect(next.getByTestId('unsaved-sheet')).toContainText('17,00');
