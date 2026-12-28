@@ -43,9 +43,10 @@ export function checkEntry(
     bytes += gzipSync(part.code, { level: 9 }).length;
     for (const dependency of part.imports) files.add(dependency);
     for (const [id, { renderedLength }] of Object.entries(part.modules)) {
-      if (id.endsWith('/modules/plan/index.ts'))
+      const route = id.match(/\/modules\/(plan|savings)\/index\.ts$/)?.[1];
+      if (route)
         throw new Error(
-          'Keep plan/index out of the entry so the router handles a missing release (ADR 0021)',
+          `Keep ${route}/index out of the entry so the router handles a missing release (ADR 0021)`,
         );
       if (!renderedLength) continue;
       const key = group(id);

@@ -1515,7 +1515,7 @@
     "loading": "Loading the list",
     "failed": "The list didn’t load",
     "slow": "The list is taking longer than usual to load",
-    "kept": "Your records are still on this device. Reload the page to open the list.",
+    "kept": "Your entries are still on this device. Reload the page to open the list.",
     "notice": "{n} entry not saved | {n} entries not saved",
     "noticeHint": "Retry, fix or remove",
     "title": "Not saved",

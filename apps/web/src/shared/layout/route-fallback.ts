@@ -92,6 +92,7 @@ const CHUNK_ERRORS = [
   'Failed to fetch dynamically imported module', // Chromium
   'error loading dynamically imported module', // Firefox
   'Importing a module script failed', // Safari
+  'is not a valid JavaScript MIME type', // Safari when a missing file returns index.html
 ];
 
 /**
