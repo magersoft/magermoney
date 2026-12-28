@@ -7,7 +7,7 @@ import type {
 } from '../application/expense-repository.js';
 
 /** `active_from` / `active_to` are `date`: read them as text so no timezone can shift the day. */
-const COLS = `id, user_id, category_id, name, amount::text as amount, currency, period, billing_day, billing_month,
+const COLS = `id, xmin::text as version, user_id, category_id, name, amount::text as amount, currency, period, billing_day, billing_month,
   is_essential, to_char(active_from, 'YYYY-MM-DD') as active_from, to_char(active_to, 'YYYY-MM-DD') as active_to`;
 
 const toColumns = (p: ExpensePatch): Record<string, unknown> => {

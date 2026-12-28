@@ -482,9 +482,17 @@ const balances = async (person: Person, id: string) =>
 const aGoal = (person: Person) =>
   made(person, '/goals', { name: 'Alpha', targetAmount: '500', currency: 'USD' });
 
-const OVERTOOK = 'проверьте, что записано';
+/** That it arrives is what counts, and not how fast the machine is. */
+const ARRIVES = { timeout: 20_000 };
+/** Long enough for the page to have said something about an answer it has just had. */
+const nothingIsSaid = async (page: Page) => {
+  await page.waitForTimeout(1000);
+  await expect(toasts(page).filter({ hasText: /проверьте|не сохранен/i })).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
+};
 
-test('an edit that lands after a newer one is told of, and the screen shows what is saved', async ({
+test('an edit that lands after a newer one of the same person changes nothing (ADR 0031)', async ({
   page,
   person,
   environment,
@@ -503,12 +511,12 @@ test('an edit that lands after a newer one is told of, and the screen shows what
   await expect(page.getByTestId('form-submit')).toHaveCount(0);
   await expect(page.locator('main')).toContainText('700,00');
   await server.held[0]!.land();
-  await expect(toasts(page).filter({ hasText: OVERTOOK })).toContainText('Цель');
-  await expect(page.locator('main')).toContainText('600,00');
-  expect((await read(person, '/goals')).map((goal) => goal.targetAmount)).toEqual(['600']);
+  await nothingIsSaid(page);
+  await expect(page.locator('main')).toContainText('700,00');
+  expect((await read(person, '/goals')).map((goal) => goal.targetAmount)).toEqual(['700']);
 });
 
-test('the same is told of an edit in the queue, which was repeated in between', async ({
+test('nor does one of the queue, which was repeated in between', async ({
   page,
   person,
   environment,
@@ -526,14 +534,14 @@ test('the same is told of an edit in the queue, which was repeated in between', 
   await server.silent(1);
   await pass(page, LET_GO + 3000);
   await expect(page.locator(confirm)).toHaveCount(0);
-  await expect.poll(async () => (await balances(person, id))[0]).toBe(200);
+  await expect.poll(async () => (await balances(person, id))[0], ARRIVES).toBe(200);
   await edit('300');
-  await expect.poll(async () => (await balances(person, id))[0]).toBe(300);
+  await expect.poll(async () => (await balances(person, id))[0], ARRIVES).toBe(300);
   await expect(page.locator(confirm)).toHaveCount(0);
   await server.held[0]!.land();
-  await expect(toasts(page).filter({ hasText: OVERTOOK })).toContainText('Остаток');
-  await expect(page.locator('main')).toContainText('200,00');
-  expect((await balances(person, id))[0]).toBe(200);
+  await nothingIsSaid(page);
+  await expect(page.locator('main')).toContainText('300,00');
+  expect((await balances(person, id))[0]).toBe(300);
 });
 
 test('a write behind a silent one is let go of at once, and both are written in their order', async ({

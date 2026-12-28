@@ -5,6 +5,7 @@ import {
   type UpdateInflowInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const inflowList = listOf(InflowDtoSchema);
@@ -49,9 +50,13 @@ export const inflowsApi = (client: ApiClient) => ({
       }),
       InflowDtoSchema,
     ),
-  update: async (id: string, input: UpdateInflowInput): Promise<InflowDto> =>
+  update: async (id: string, input: UpdateInflowInput, version?: string): Promise<InflowDto> =>
     parse(
-      await client.fetch(`/inflows/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/inflows/${id}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       InflowDtoSchema,
     ),
   remove: async (id: string): Promise<void> =>

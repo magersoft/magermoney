@@ -9,6 +9,7 @@ import {
   type ValuationInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const assets = listOf(AssetDtoSchema);
@@ -27,9 +28,13 @@ export const assetsApi = (client: ApiClient) => ({
       }),
       AssetDtoSchema,
     ),
-  update: async (id: string, input: UpdateAssetInput): Promise<AssetDto> =>
+  update: async (id: string, input: UpdateAssetInput, version?: string): Promise<AssetDto> =>
     parse(
-      await client.fetch(`/assets/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/assets/${id}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       AssetDtoSchema,
     ),
 
@@ -48,9 +53,17 @@ export const assetsApi = (client: ApiClient) => ({
       }),
       ValuationDtoSchema,
     ),
-  updateValuation: async (id: string, input: UpdateValuationInput): Promise<ValuationDto> =>
+  updateValuation: async (
+    id: string,
+    input: UpdateValuationInput,
+    version?: string,
+  ): Promise<ValuationDto> =>
     parse(
-      await client.fetch(`/valuations/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/valuations/${id}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       ValuationDtoSchema,
     ),
   removeValuation: async (id: string): Promise<void> =>

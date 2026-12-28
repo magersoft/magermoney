@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   ExpensePatch,
   ExpenseRepository,
@@ -20,14 +21,14 @@ export class MemoryExpenseRepository implements ExpenseRepository {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
   async insert(userId: string, data: NewExpense) {
-    const row: ExpenseRow = { ...data, id: randomUUID(), userId };
+    const row: ExpenseRow = { ...data, id: randomUUID(), version: nextVersion(), userId };
     this.rows.push(row);
     return row;
   }
   async update(userId: string, id: string, patch: ExpensePatch) {
     const row = await this.findById(userId, id);
     if (!row) return null;
-    Object.assign(row, patch);
+    Object.assign(row, patch, { version: nextVersion() });
     return row;
   }
   async delete(userId: string, id: string) {

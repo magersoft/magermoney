@@ -1,6 +1,7 @@
 import { z } from '@hono/zod-openapi';
 import { AVATAR_COLORS, isAvatarEmoji } from '@magermoney/domain';
 import { CurrencyCodeSchema } from './common.js';
+import { versioned } from './edit.js';
 
 /** One emoji, drawn on the disc in place of the initial. */
 export const AvatarEmojiSchema = z
@@ -22,6 +23,7 @@ export const MAX_REPORTING_CURRENCIES = 5;
 export const ProfileDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     displayName: z.string().nullable(),
     locale: z.enum(['ru', 'en']),
     defaultCurrency: CurrencyCodeSchema,

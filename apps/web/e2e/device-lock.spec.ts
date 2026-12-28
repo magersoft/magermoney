@@ -301,8 +301,6 @@ test('the next person never sees the previous one, closed or open, and has a loc
     await closed(page);
     await forget(page);
     expect(await seen(page)).toEqual([]);
-    // Nobody types a PIN sooner: a dismissed message takes a quarter of a second to leave.
-    await page.waitForTimeout(300);
     expect(await deviceLock(page, 'unlock', PIN)).not.toBe('ok');
     await closed(page);
     expect(await deviceLock(page, 'unlock', nextPin)).toBe('ok');

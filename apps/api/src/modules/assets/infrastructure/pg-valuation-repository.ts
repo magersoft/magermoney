@@ -1,3 +1,4 @@
+import type { TransactionSql } from 'postgres';
 import type { Sql } from '../../../shared/db/client.js';
 import type {
   NewValuation,
@@ -7,7 +8,7 @@ import type {
 } from '../application/valuation-repository.js';
 
 /** `valued_on` is a `date`: read it as text so no timezone can shift the day. */
-const COLS = `id, user_id, asset_id, value::text as value,
+const COLS = `id, xmin::text as version, user_id, asset_id, value::text as value,
   to_char(valued_on, 'YYYY-MM-DD') as valued_on`;
 
 /** The `(asset_id, valued_on)` unique index — one opinion about a thing per day. */
@@ -48,12 +49,18 @@ export class PgValuationRepository implements ValuationRepository {
     if (patch.value !== undefined) d.value = patch.value;
     if (patch.valuedOn !== undefined) d.valued_on = patch.valuedOn;
     if (Object.keys(d).length === 0) return this.findById(userId, id);
-    try {
-      const [row] = await this.sql<ValuationRow[]>`
-        update asset_valuations set ${this.sql(d)}
+    const write = async (sql: Sql) => {
+      const [row] = await sql<ValuationRow[]>`
+        update asset_valuations set ${sql(d)}
         where user_id = ${userId} and id = ${id}
-        returning ${this.sql.unsafe(COLS)}`;
+        returning ${sql.unsafe(COLS)}`;
       return row ?? null;
+    };
+    try {
+      // Inside a transaction a caught error would leave it aborted, so the write has a savepoint.
+      return await ('savepoint' in this.sql
+        ? (this.sql as unknown as TransactionSql).savepoint((tx) => write(tx as unknown as Sql))
+        : write(this.sql));
     } catch (e) {
       if (isDuplicate(e)) return null;
       throw e;

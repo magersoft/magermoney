@@ -1,6 +1,8 @@
 import type { MarkColor } from '@magermoney/domain';
 
 export interface AssetRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   name: string;
@@ -17,7 +19,10 @@ export interface AssetRow {
   valuedOn: string | null; // YYYY-MM-DD
 }
 
-export type NewAsset = Omit<AssetRow, 'id' | 'userId' | 'archivedAt' | 'value' | 'valuedOn'>;
+export type NewAsset = Omit<
+  AssetRow,
+  'id' | 'version' | 'userId' | 'archivedAt' | 'value' | 'valuedOn'
+>;
 export type AssetPatch = Partial<NewAsset> & { archivedAt?: string | null };
 
 export interface AssetRepository {

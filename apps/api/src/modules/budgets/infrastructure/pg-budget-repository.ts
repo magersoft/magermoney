@@ -7,7 +7,7 @@ import type {
 } from '../application/budget-repository.js';
 
 /** `active_from` / `active_to` are `date`: read them as text so no timezone can shift the day. */
-const COLS = `id, user_id, name, icon, monthly_limit::text as monthly_limit, currency,
+const COLS = `id, xmin::text as version, user_id, name, icon, monthly_limit::text as monthly_limit, currency,
   to_char(active_from, 'YYYY-MM-DD') as active_from, to_char(active_to, 'YYYY-MM-DD') as active_to`;
 
 const toColumns = (p: BudgetPatch): Record<string, unknown> => {

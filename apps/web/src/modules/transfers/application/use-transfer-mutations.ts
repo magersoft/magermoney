@@ -6,12 +6,14 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
+import { editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
   CREATE_TRANSFER_KEY,
   DELETE_TRANSFER_KEY,
   registerTransferMutations,
+  transferRecord,
   UPDATE_TRANSFER_KEY,
   type CreateTransferVars,
   type DeleteTransferVars,
@@ -56,8 +58,16 @@ export function useUpdateTransfer() {
   });
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
-    update: (id: string, input: UpdateTransferInput) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m),
+    update: (id: string, input: UpdateTransferInput, seen: SeenRecord) =>
+      settledOrParked(
+        m.mutateAsync({
+          ownerId: ownerId(),
+          id,
+          input,
+          edit: editOver(transferRecord(id), seen, input),
+        }),
+        m,
+      ),
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };

@@ -2,6 +2,8 @@ import type { SnapshotDto } from '@magermoney/contracts';
 
 /** A stored Snapshot with its rows, as the API answers with it, plus whose it is. */
 export interface SnapshotRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   /** `YYYY-MM`: the month closed (stored as its first day). */

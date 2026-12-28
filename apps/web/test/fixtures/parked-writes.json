@@ -370,6 +370,226 @@
           "id": "profile"
         }
       }
+    },
+    {
+      "parkedBy": "task-172, 2026-12-28",
+      "sends": [
+        "PATCH",
+        "/balances/44444444-4444-4444-8444-444444444444",
+        {
+          "amount": "1500",
+          "note": null
+        },
+        null,
+        "748213"
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "edit-balance"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "accountId": "11111111-1111-4111-8111-111111111111",
+            "entryId": "44444444-4444-4444-8444-444444444444",
+            "input": {
+              "amount": "1500",
+              "note": null
+            },
+            "edit": {
+              "record": "balances/44444444-4444-4444-8444-444444444444",
+              "at": 1798459200000,
+              "base": "748213",
+              "known": [
+                {
+                  "amount": "1400",
+                  "note": "cash count"
+                }
+              ]
+            }
+          },
+          "submittedAt": 1798459200000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-172, 2026-12-28",
+      "sends": [
+        "PATCH",
+        "/accounts/11111111-1111-4111-8111-111111111111",
+        {
+          "colorway": "teal"
+        },
+        null,
+        "748213"
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "11111111-1111-4111-8111-111111111111",
+            "input": {
+              "colorway": "teal"
+            },
+            "edit": {
+              "record": "accounts/11111111-1111-4111-8111-111111111111",
+              "at": 1798459200000,
+              "base": "748213",
+              "known": [
+                {
+                  "colorway": null
+                }
+              ]
+            }
+          },
+          "submittedAt": 1798459200000
+        }
+      }
+    },
+    {
+      "parkedBy": "task-172, 2026-12-28",
+      "sends": [
+        "PATCH",
+        "/transfers/55555555-5555-4555-8555-555555555555",
+        {
+          "amountSent": "260"
+        },
+        null,
+        "748213"
+      ],
+      "mutation": {
+        "mutationKey": ["transfers", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "55555555-5555-4555-8555-555555555555",
+            "input": {
+              "amountSent": "260"
+            },
+            "edit": {
+              "record": "transfers/55555555-5555-4555-8555-555555555555",
+              "at": 1798459200000,
+              "base": "748213",
+              "known": [
+                {
+                  "amountSent": "250",
+                  "amountReceived": "250"
+                }
+              ]
+            }
+          },
+          "submittedAt": 1798459200000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-172, 2026-12-28",
+      "sends": [
+        "PATCH",
+        "/inflows/22222222-2222-4222-8222-222222222222",
+        {
+          "amount": "3100"
+        },
+        null,
+        "748213"
+      ],
+      "mutation": {
+        "mutationKey": ["inflows", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "22222222-2222-4222-8222-222222222222",
+            "input": {
+              "amount": "3100"
+            },
+            "accountIds": ["11111111-1111-4111-8111-111111111111"],
+            "edit": {
+              "record": "inflows/22222222-2222-4222-8222-222222222222",
+              "at": 1798459200000,
+              "base": "748213",
+              "known": [
+                {
+                  "amount": "3000",
+                  "currency": "EUR",
+                  "accountId": "11111111-1111-4111-8111-111111111111",
+                  "creditedAmount": "3000"
+                }
+              ]
+            }
+          },
+          "submittedAt": 1798459200000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-172, 2026-12-28",
+      "sends": [
+        "PATCH",
+        "/me",
+        {
+          "locale": "en"
+        },
+        null,
+        "748213"
+      ],
+      "mutation": {
+        "mutationKey": ["me", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "input": {
+              "locale": "en"
+            },
+            "edit": {
+              "record": "me",
+              "at": 1798459200000,
+              "base": "748213",
+              "known": [
+                {
+                  "locale": "ru"
+                }
+              ]
+            }
+          },
+          "submittedAt": 1798459200000
+        },
+        "scope": {
+          "id": "profile"
+        }
+      }
     }
   ]
 }

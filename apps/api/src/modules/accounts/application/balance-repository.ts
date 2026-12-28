@@ -1,6 +1,8 @@
 export type BalanceOrigin = 'manual' | 'transfer' | 'inflow';
 
 export interface BalanceEntryRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   accountId: string;
@@ -14,7 +16,10 @@ export interface BalanceEntryRow {
   createdAt: string; // ISO
 }
 /** `inflowId` is optional on the way in, so manual and transfer writers need not mention it. */
-export type NewBalanceEntry = Omit<BalanceEntryRow, 'id' | 'userId' | 'createdAt' | 'inflowId'> & {
+export type NewBalanceEntry = Omit<
+  BalanceEntryRow,
+  'id' | 'version' | 'userId' | 'createdAt' | 'inflowId'
+> & {
   inflowId?: string | null;
 };
 export type BalanceEntryPatch = Partial<Pick<BalanceEntryRow, 'amount' | 'recordedAt' | 'note'>>;

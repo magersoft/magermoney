@@ -31,6 +31,7 @@ import {
   useDraft,
   useEdited,
   useFormCheck,
+  type Say,
 } from '@/shared/forms';
 import { formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
@@ -141,6 +142,12 @@ const netText = computed(() => {
 
 /** Why the server refused the last save. */
 const failure = shallowRef<unknown>();
+/** The usual account by its name. */
+const says: Say = (field, of) => {
+  if (field !== 'defaultAccountId') return undefined;
+  if (of.defaultAccountId === null) return t('income.form.noAccount');
+  return accounts.value.find((a) => a.id === of.defaultAccountId)?.name;
+};
 const screen = useTemplateRef('screen');
 async function submit() {
   failure.value = undefined;
@@ -160,7 +167,7 @@ async function submit() {
   try {
     const id = editingId.value;
     const saved = id
-      ? await draft.sendTouched(input, (touched) => update(id, touched))
+      ? await draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
       : await draft.send(() => create(input));
     await draft.leave(`/plan/income/${saved?.id ?? id}`);
   } catch (e) {
@@ -179,6 +186,7 @@ async function submit() {
     :busy="busy"
     :error="failure ? t(errorKeyFor(failure, 'income.form.saveFailed')) : undefined"
     :failure="failure"
+    :says="says"
     :saved-at="(id) => `/plan/income/${id}/edit`"
     :state="state"
     :retrying="retrying"

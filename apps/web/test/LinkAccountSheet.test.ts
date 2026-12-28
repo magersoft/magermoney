@@ -73,6 +73,37 @@ describe('linking accounts from the goal screen', () => {
     wrapper.unmount();
   });
 
+  it('says that nothing is saved when the account was linked elsewhere meanwhile, and shows where to', async () => {
+    let account: object = acc(ACC_A, 'USD', { goalId: null, name: 'Свободный', version: '1' });
+    const sent: (string | null)[] = [];
+    const { wrapper } = await mountAt(
+      GoalPage,
+      `/goals/${GOAL_ID}`,
+      apiOf((p, init) => {
+        if (p === '/goals')
+          return json([goalDto(GOAL_ID, 'Машина'), goalDto(OTHER_GOAL, 'Велосипед')]);
+        if (p === '/accounts') return json([account]);
+        if (init?.method !== 'PATCH') return undefined;
+        sent.push(new Headers(init.headers).get('record-version'));
+        account = { ...account, goalId: OTHER_GOAL, version: '2' };
+        return json({ code: 'record_changed', message: '', current: account }, 409);
+      }),
+      {},
+      true,
+    );
+    await flushPromises();
+    await wrapper.get('[data-testid="goal-link-open"]').trigger('click');
+    await flushPromises();
+    document.querySelector<HTMLElement>(`[data-testid="link-account-${ACC_A}"]`)!.click();
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await flushPromises();
+    expect((toast.error.mock.calls.at(-1)![0] as () => string)()).toBe(ru.errors.recordChanged);
+    expect(sent).toEqual(['1']);
+    const row = document.querySelector(`[data-testid="link-account-${ACC_A}"]`)!;
+    expect(row.textContent).toContain('Велосипед');
+    wrapper.unmount();
+  });
+
   it.each([
     ['nothing was read', undefined],
     ['the saved list was empty', []],

@@ -269,11 +269,8 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                   {{ planLabel }}
                 </dt>
                 <dd v-if="result.plannedOutgo" class="ms-auto" :data-testid="id('plan')">
-                  <AmountLockup
-                    v-bind="lockup(result.plannedOutgo)"
-                    variant="out"
-                    class="text-xs"
-                  />
+                  <!-- The plan of a month that is over is a measure for what left above it: none of it went. -->
+                  <AmountLockup v-bind="lockup(result.plannedOutgo)" class="text-xs text-ink" />
                 </dd>
                 <dd v-else class="ms-auto text-xs text-muted-foreground" :data-testid="id('plan')">
                   {{

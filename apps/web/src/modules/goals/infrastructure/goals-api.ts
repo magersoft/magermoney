@@ -5,6 +5,7 @@ import {
   type UpdateGoalInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const list = listOf(GoalDtoSchema);
@@ -21,9 +22,13 @@ export const goalsApi = (client: ApiClient) => ({
       }),
       GoalDtoSchema,
     ),
-  update: async (id: string, input: UpdateGoalInput): Promise<GoalDto> =>
+  update: async (id: string, input: UpdateGoalInput, version?: string): Promise<GoalDto> =>
     parse(
-      await client.fetch(`/goals/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/goals/${id}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       GoalDtoSchema,
     ),
 });

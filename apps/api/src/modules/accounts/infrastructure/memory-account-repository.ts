@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   AccountPatch,
   AccountRepository,
@@ -48,7 +49,14 @@ export class MemoryAccountRepository implements AccountRepository {
     return Promise.all(rows.map((r) => this.withBalance(r)));
   }
   async create(userId: string, data: NewAccount, opening?: OpeningBalance) {
-    const row: Stored = { ...data, id: randomUUID(), userId, archivedAt: null, goalId: null };
+    const row: Stored = {
+      ...data,
+      id: randomUUID(),
+      version: nextVersion(),
+      userId,
+      archivedAt: null,
+      goalId: null,
+    };
     this.rows.push(row);
     if (opening)
       await this.balances.insert(userId, {
@@ -64,7 +72,7 @@ export class MemoryAccountRepository implements AccountRepository {
   async update(userId: string, id: string, patch: AccountPatch) {
     const row = this.mine(userId).find((r) => r.id === id);
     if (!row) return null;
-    Object.assign(row, patch);
+    Object.assign(row, patch, { version: nextVersion() });
     return this.withBalance(row);
   }
   async listByGoal(userId: string, goalId: string) {
@@ -75,17 +83,19 @@ export class MemoryAccountRepository implements AccountRepository {
     const row = this.mine(userId).find((r) => r.id === accountId);
     if (!row) return null;
     row.goalId = goalId;
+    row.version = nextVersion();
     return this.withBalance(row);
   }
   async clearGoal(userId: string, goalId: string) {
     const rows = this.mine(userId).filter((r) => r.goalId === goalId);
-    for (const r of rows) r.goalId = null;
+    for (const r of rows) Object.assign(r, { goalId: null, version: nextVersion() });
     return rows.length;
   }
   async setArchived(userId: string, id: string, archivedAt: string | null) {
     const row = this.mine(userId).find((r) => r.id === id);
     if (!row) return null;
     row.archivedAt = archivedAt;
+    row.version = nextVersion();
     return this.withBalance(row);
   }
   async delete(userId: string, id: string) {
@@ -103,7 +113,7 @@ export class MemoryAccountRepository implements AccountRepository {
     if (!ids.every((id) => mine.some((r) => r.id === id))) return false;
     ids.forEach((id, i) => {
       const row = mine.find((r) => r.id === id);
-      if (row) row.sortOrder = i;
+      if (row) Object.assign(row, { sortOrder: i, version: nextVersion() });
     });
     return true;
   }

@@ -7,6 +7,7 @@ import type {
   UpdateBalanceInput,
 } from '@magermoney/contracts';
 import { sendAs, type ApiClient } from '@/shared/api/client';
+import { sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
   ForeignWriteError,
@@ -52,6 +53,8 @@ export interface EditBalanceVars {
   accountId: string;
   entryId: string;
   input: UpdateBalanceInput;
+  /** What it was made over (ADR 0031). Absent on one parked by a release that knew no versions. */
+  edit?: EditStamp | undefined;
 }
 export interface DeleteBalanceVars {
   /** Who made the write; checked against the session before it is sent, never part of the body. */
@@ -73,7 +76,13 @@ export interface UpdateAccountVars {
   ownerId: string | null;
   id: string;
   input: UpdateAccountInput;
+  /** What it was made over; as with a balance. */
+  edit?: EditStamp | undefined;
 }
+
+/** How an edit names its record, for the ones before and after it (`sendEdit`). */
+export const accountRecord = (id: string) => `accounts/${id}`;
+export const balanceRecord = (id: string) => `balances/${id}`;
 export interface AccountsSnapshot {
   prev: AccountDto[] | undefined;
 }
@@ -115,9 +124,9 @@ export function registerAccountMutations(
 
   queryClient.setMutationDefaults(UPDATE_ACCOUNT_KEY, {
     ...PARKED_OFFLINE,
-    mutationFn: ({ ownerId, id, input }: UpdateAccountVars): Promise<AccountDto> => {
+    mutationFn: async ({ ownerId, id, input, edit }: UpdateAccountVars): Promise<AccountDto> => {
       assertOwner(ownerId, signedInId());
-      return apiAs(ownerId).update(id, input);
+      return sendEdit(edit, input, (mine, version) => apiAs(ownerId).update(id, mine, version));
     },
     /*
      * The edit shows on every card at once — the list, the strip, the account's
@@ -175,9 +184,16 @@ export function registerAccountMutations(
   queryClient.setMutationDefaults(EDIT_BALANCE_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, entryId, input }: EditBalanceVars): Promise<BalanceEntryDto> => {
+    mutationFn: async ({
+      ownerId,
+      entryId,
+      input,
+      edit,
+    }: EditBalanceVars): Promise<BalanceEntryDto> => {
       assertOwner(ownerId, signedInId());
-      return apiAs(ownerId).editBalance(entryId, input);
+      return sendEdit(edit, input, (mine, version) =>
+        apiAs(ownerId).editBalance(entryId, mine, version),
+      );
     },
     /*
      * The corrected number shows in the journal and, since only the newest

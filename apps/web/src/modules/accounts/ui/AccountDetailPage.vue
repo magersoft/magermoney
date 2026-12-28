@@ -329,9 +329,9 @@ function naming(m: AccountMovement): { title: string; category?: string } {
 /** A transfer is still the person's own money, so it is ink; what came in is green as on every screen. */
 const variantOf = ({ origin }: AccountMovement): AmountVariant =>
   origin === 'inflow' ? 'in' : origin === 'transfer' ? 'transfer' : 'change';
-/** A day of transfers alone adds up to one more transfer. */
+/** A day of transfers alone adds up to one more transfer. A balance confirmed that day moved nothing. */
 const totalOf = (movements: AccountMovement[]): AmountVariant =>
-  movements.every((m) => m.origin === 'transfer') ? 'transfer' : 'change';
+  movements.every((m) => m.confirmed || m.origin === 'transfer') ? 'transfer' : 'change';
 
 /** Newest first, so the head of the journal is the entry that may still be edited. */
 const latestManualId = computed(() =>
@@ -373,7 +373,11 @@ watch(balanceOpen, async (open) => {
 async function togglePin() {
   if (!account.value) return;
   try {
-    const outcome = await update(account.value.id, { isPinned: !account.value.isPinned });
+    const outcome = await update(
+      account.value.id,
+      { isPinned: !account.value.isPinned },
+      account.value,
+    );
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
@@ -383,7 +387,7 @@ async function togglePin() {
 async function archive() {
   if (!account.value || !revealFirst()) return;
   try {
-    await setArchived(account.value.id, account.value.archivedAt === null);
+    await setArchived(account.value, account.value.archivedAt === null);
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }

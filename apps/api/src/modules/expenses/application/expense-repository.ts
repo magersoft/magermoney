@@ -1,6 +1,8 @@
 import type { ExpensePeriod } from '@magermoney/domain';
 
 export interface ExpenseRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   categoryId: string;
@@ -14,7 +16,7 @@ export interface ExpenseRow {
   activeFrom: string; // YYYY-MM-DD
   activeTo: string | null; // YYYY-MM-DD
 }
-export type NewExpense = Omit<ExpenseRow, 'id' | 'userId'>;
+export type NewExpense = Omit<ExpenseRow, 'id' | 'version' | 'userId'>;
 export type ExpensePatch = Partial<NewExpense>;
 
 export interface ExpenseRepository {

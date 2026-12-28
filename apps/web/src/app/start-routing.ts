@@ -1,5 +1,6 @@
 import type { App, Ref } from 'vue';
 import type { Router } from 'vue-router';
+import { TOAST_AUDIENCE_KEY } from '@magermoney/ui';
 import { authGuard, type Session } from '@/modules/auth';
 import { followSession, SHOWN_ACCOUNT_KEY } from './follow-session';
 
@@ -33,5 +34,7 @@ export function startRouting(
   // Whose app it is does not depend on the lock: `App.vue` keeps it off the page
   // while the lock is shut, and routing and the queue go on without it.
   app.provide(SHOWN_ACCOUNT_KEY, followSession(router, session, closed, takeResetId));
+  // What a screen of one person says late is not for the next one (ADR 0017).
+  app.provide(TOAST_AUDIENCE_KEY, () => session.user.value?.id ?? null);
   return router.isReady();
 }

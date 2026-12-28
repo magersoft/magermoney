@@ -30,7 +30,9 @@ function undoErrorKey(e: unknown): string {
 
 /** What is on the screen names one person's accounts and amounts: nobody else may meet it. */
 let takeAway: (() => void) | undefined;
+let account = 0;
 onAccountChange(() => {
+  account += 1;
   takeAway?.();
   takeAway = undefined;
 });
@@ -115,6 +117,7 @@ export function useRecorded(told: (id: string | number) => void) {
   const { t } = useI18n();
   const { toast } = useToast();
   const say = useSay(told);
+  const from = account;
 
   async function takeBack({ undo, left }: Recorded): Promise<void> {
     /* Another person may be here by the time the answer is. */
@@ -132,6 +135,8 @@ export function useRecorded(told: (id: string | number) => void) {
   }
 
   return function written(record: Recorded): void {
+    /* The answer may come once the screen is somebody else's. */
+    if (from !== account) return;
     const { parked, what, undo } = record;
     let undone = false;
     /* «We will send it as soon as we can» is over once it is on its way. */

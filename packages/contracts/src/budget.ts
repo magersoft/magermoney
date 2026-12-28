@@ -6,10 +6,12 @@ import {
   NonNegativeDecimalString,
 } from './common.js';
 import { ACTIVE_PERIOD_MESSAGE, endsAfterItStarts } from './income-source.js';
+import { versioned } from './edit.js';
 
 export const BudgetDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     name: z.string(),
     icon: z.string().nullable(),
     monthlyLimit: DecimalString,

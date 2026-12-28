@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import {
   newestFirst,
   parseCursor,
@@ -46,6 +47,7 @@ export class MemoryBalanceRepository implements BalanceRepository {
       ...data,
       inflowId: data.inflowId ?? null,
       id: randomUUID(),
+      version: nextVersion(),
       userId,
       createdAt: new Date().toISOString(),
     };
@@ -59,7 +61,7 @@ export class MemoryBalanceRepository implements BalanceRepository {
   async update(userId: string, id: string, patch: BalanceEntryPatch) {
     const row = await this.findById(userId, id);
     if (!row) return null;
-    Object.assign(row, patch);
+    Object.assign(row, patch, { version: nextVersion() });
     return row;
   }
   async delete(userId: string, id: string) {

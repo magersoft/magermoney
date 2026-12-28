@@ -5,6 +5,7 @@ import {
   type UpdateTransferInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const list = listOf(TransferDtoSchema);
@@ -30,9 +31,13 @@ export const transfersApi = (client: ApiClient) => ({
       }),
       TransferDtoSchema,
     ),
-  update: async (id: string, input: UpdateTransferInput): Promise<TransferDto> =>
+  update: async (id: string, input: UpdateTransferInput, version?: string): Promise<TransferDto> =>
     parse(
-      await client.fetch(`/transfers/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/transfers/${id}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       TransferDtoSchema,
     ),
   remove: async (id: string): Promise<void> =>

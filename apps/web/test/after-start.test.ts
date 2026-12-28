@@ -2,9 +2,11 @@ import { QueryClient } from '@tanstack/vue-query';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { makeRecord, toEvent } from '@magermoney/error-report';
 import { EVERYTHING, leaksIn, SECRETS } from '@magermoney/error-report/test/secrets';
 import { startReports } from '@/app/after-start';
 import { ApiError, NotSentError, OwnerNotSignedInError } from '@/shared/api/client';
+import { RecordChangedError } from '@/shared/api/edits';
 import { NoAnswerError } from '@/shared/api/read-time';
 import { SilentWriteError } from '@/shared/api/write-time';
 import { seen, type Caught } from '@/shared/errors/caught';
@@ -116,6 +118,32 @@ it('says nothing of the props of the component that failed', async () => {
   ).toThrow();
   await vi.waitFor(() => expect(sent).toHaveLength(1));
   expect(leaksIn(bytes())).toEqual([]);
+});
+
+it('says nothing of the record that a refused edit carries', async () => {
+  const record = { ...SECRETS, name: SECRETS.account };
+  const changed = (status: number) => {
+    const refusal = new ApiError(status, 'record_changed', EVERYTHING, ...none, record);
+    const both = { mine: record, rest: record, fields: Object.keys(record), again: [EVERYTHING] };
+    const error = new RecordChangedError(refusal, record, both);
+    error.stack = failure().stack!;
+    return error;
+  };
+  const none = [undefined, undefined, undefined] as const;
+  // The person is asked about it, so it is not reported at all.
+  const tell = page();
+  tell(one(changed(409)));
+  await settle();
+  expect(sent).toHaveLength(0);
+  // Whatever would let it through, only its name and its place get out.
+  tell(one(changed(500)));
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  expect(events()[0]).toMatchObject({ exception: { values: [{ type: 'RecordChangedError' }] } });
+  expect(leaksIn(bytes())).toEqual([]);
+  const source = { app: 'web', release: 'e1489747', environment: 'test' } as const;
+  expect(leaksIn(JSON.stringify(toEvent(makeRecord(source, { error: changed(409), at }))))).toEqual(
+    [],
+  );
 });
 
 it('tells one of a hundred, and none of them again after a reload', async () => {

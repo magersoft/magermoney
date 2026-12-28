@@ -5,7 +5,7 @@ import type {
   ProfileRepository,
 } from '../application/profile-repository.js';
 const cols =
-  'id, display_name, locale, default_currency, reporting_currencies, onboarding_completed_at, avatar_emoji, avatar_color';
+  'id, xmin::text as version, display_name, locale, default_currency, reporting_currencies, onboarding_completed_at, avatar_emoji, avatar_color';
 type Raw = Omit<Profile, 'onboardingCompletedAt'> & { onboardingCompletedAt: Date | null };
 const fromRaw = (row: Raw): Profile => ({
   ...row,

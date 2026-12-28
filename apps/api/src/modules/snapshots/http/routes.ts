@@ -6,12 +6,15 @@ import {
   IdParamSchema,
   RetakeInputSchema,
   SnapshotDtoSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce } from '../../../shared/idempotency/http.js';
-import { ERRORS, fail } from '../../accounts/http/routes.js';
+import { ERRORS } from '../../accounts/http/routes.js';
 import { closeMonth } from '../application/close.js';
+import { toSnapshotDto } from '../application/dto.js';
 import type { SnapshotDeps } from '../application/freeze.js';
 import { retakeSnapshot } from '../application/retake.js';
 import { listSnapshots } from '../application/snapshots.js';
@@ -70,7 +73,11 @@ export function snapshotRoutes(deps: AppDeps) {
       method: 'post',
       path: '/snapshots/{id}/retake',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema, body: body(RetakeInputSchema) },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        body: body(RetakeInputSchema),
+      },
       responses: {
         200: json(SnapshotDtoSchema, 'The month, frozen again'),
         ...ERRORS,
@@ -79,10 +86,18 @@ export function snapshotRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { id } = c.req.valid('param');
-      return (await retakeSnapshot(uc)(c.var.userId, id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      );
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `snapshots/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.snapshots.findById(c.var.userId, id);
+          return row && toSnapshotDto(row);
+        },
+        asks: { comment: input.comment ?? null },
+        // It freezes the balances of the moment, and those may have changed too.
+        runsAgain: true,
+        run: (tx) => retakeSnapshot({ ...uc, ...tx })(c.var.userId, id, input),
+      });
     },
   );
   return r;

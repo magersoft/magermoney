@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   NewValuation,
   ValuationPatch,
@@ -26,7 +27,7 @@ export class MemoryValuationRepository implements ValuationRepository {
   }
   async insert(userId: string, data: NewValuation) {
     if (this.taken(data.assetId, data.valuedOn)) return null;
-    const row: ValuationRow = { ...data, id: randomUUID(), userId };
+    const row: ValuationRow = { ...data, id: randomUUID(), version: nextVersion(), userId };
     this.rows.push(row);
     return row;
   }
@@ -34,7 +35,7 @@ export class MemoryValuationRepository implements ValuationRepository {
     const row = this.mine(userId).find((r) => r.id === id);
     if (!row) return null;
     if (patch.valuedOn !== undefined && this.taken(row.assetId, patch.valuedOn, id)) return null;
-    Object.assign(row, patch);
+    Object.assign(row, patch, { version: nextVersion() });
     return row;
   }
   async delete(userId: string, id: string) {
