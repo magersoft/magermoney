@@ -2,8 +2,9 @@
 /**
  * The pattern worth the most in the whole reference (slide 13): the central
  * plus opens a sheet in which the kind of operation is a switch, the amount is
- * the largest thing and already has the cursor, everything else is a row, and
- * the button that finishes it stands at the bottom.
+ * the largest thing, everything else is a row, and the button that finishes it
+ * stands at the bottom. With a mouse the cursor waits in the amount; by touch it
+ * goes where the person taps, and the keyboard with it (`lib/cursor.ts`).
  *
  * Two things the reference never had to solve are here. A currency sits beside
  * the amount, because Moni is single-currency and this ledger is not — a number
@@ -43,9 +44,11 @@ import {
   type HTMLAttributes,
 } from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
+import { focusField, focusName, mayPutCursor, typing } from '../../lib/cursor';
 import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
 import { takePassingToasts } from '../../lib/passing-toasts';
 import { cn } from '../../lib/utils';
+import { useWayBack } from '../../lib/way-back';
 import { Button } from '../ui/button';
 import FormField from '../field-row/FormField.vue';
 import { FIELD_CONTROL } from '../field-row/shell';
@@ -200,7 +203,11 @@ const amountField = () =>
     '[data-slot="quick-action-amount"] :is(input, [data-slot="hidden-field"])',
   );
 function focusAmount() {
-  amountField()?.focus();
+  focusField(amountField());
+}
+/** For what happens by itself or by a press elsewhere: the cursor goes on to the amount, or stays put. */
+function resumeAmount() {
+  if (mayPutCursor()) focusAmount();
 }
 
 const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, panel);
@@ -211,7 +218,7 @@ const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, p
  * and how the person made it.
  */
 const switching = useSheetSwitch();
-const cameBy = shallowRef<'keys' | 'touch'>();
+const cameBy = shallowRef<'keys' | 'touch' | 'typing'>();
 /** Not closing but giving way to the next kind: that sheet takes the focus itself. */
 const gaveWay = ref(false);
 /** The kinds say what is written, so in a tight place they stand in for the name. */
@@ -231,26 +238,29 @@ const byKeys = ref(false);
 function changeType(type: string) {
   if (type === props.type) return;
   gaveWay.value = true;
-  switching.by = byKeys.value ? 'keys' : 'touch';
+  switching.by = byKeys.value ? 'keys' : typing() ? 'typing' : 'touch';
   emit('update:type', type);
 }
 
 /*
- * The cursor is in the amount from the start, and a phone brings its keys up
- * with it: that is a tap less on every operation (Q-3). Only somebody moving
- * along the kinds with the arrows stays on the kinds.
+ * Where the focus goes as the sheet comes. Somebody moving along the kinds with
+ * the arrows stays on the kinds. With a mouse the cursor is in the amount. By
+ * touch it is on the sheet's name, and the keyboard comes when a field is
+ * tapped; only one that was up when the kind was changed stays up.
  */
+const { remember, goBack } = useWayBack(() => switching.opener);
 function takeFocus(event: Event) {
+  remember();
   event.preventDefault();
   if (cameBy.value === 'keys')
     panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
-  else focusAmount();
+  else if (cameBy.value === 'typing') amountField()?.focus();
+  else if (mayPutCursor()) focusAmount();
+  else focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
 }
 function giveFocusBack(event: Event) {
   if (gaveWay.value) return event.preventDefault();
-  if (!switching.opener?.isConnected) return;
-  event.preventDefault();
-  switching.opener.focus();
+  goBack(event);
 }
 
 /* The quick amounts go when amounts are hidden; a finger or a Tab left on one of them goes to the amount beside it. */
@@ -277,9 +287,9 @@ function startOver() {
   written.forget();
   panel()?.scrollTo(0, 0);
   panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
-  focusAmount();
+  resumeAmount();
 }
-defineExpose({ focusAmount, startOver });
+defineExpose({ resumeAmount, startOver });
 </script>
 
 <template>
@@ -380,7 +390,8 @@ defineExpose({ focusAmount, startOver });
                 class="-mb-3 flex items-start justify-between gap-3 group-data-tight/sheet:order-1 group-data-tight/sheet:mb-0 group-data-tight/sheet:pt-2"
               >
                 <DialogTitle
-                  class="min-w-0 text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
+                  data-slot="quick-action-title"
+                  class="min-w-0 outline-none text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
                 >
                   {{ props.title }}
                 </DialogTitle>

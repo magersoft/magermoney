@@ -106,6 +106,8 @@ export { useHiddenField } from './components/hidden-field/use-hidden-field';
 
 /* What a press on a form's button does around the form's own check. */
 export { askUnfinished, focusFirstInvalid } from './lib/form-press';
+/* Whether the app may put the cursor in a field by itself: one rule for all of them. */
+export { byTouch, focusField, mayPutCursor } from './lib/cursor';
 export { default as AmountFigure } from './components/amount-figure/AmountFigure.vue';
 
 /*

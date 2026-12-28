@@ -306,16 +306,13 @@ describe('InputRow with an empty date', () => {
       expect(w.attributes('tabindex')).toBeUndefined();
     });
 
-    it('goes into the field where that opens nothing', async () => {
-      for (const [props, touch] of [
-        [{}, false],
-        [{ modelValue: '2027-02-28' }, true],
-        [{ type: 'text' }, true],
-      ] as const) {
-        const w = await wrong(props, touch);
-        expect(document.activeElement).toBe(w.get('input').element);
-        w.unmount();
-      }
+    it('goes into the field with a mouse, and by touch leaves that to a tap', async () => {
+      for (const props of [{}, { modelValue: '2027-02-28' }, { type: 'text' }])
+        for (const touch of [false, true]) {
+          const w = await wrong(props, touch);
+          expect(document.activeElement).toBe(touch ? w.element : w.get('input').element);
+          w.unmount();
+        }
     });
   });
 
