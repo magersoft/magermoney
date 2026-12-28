@@ -125,7 +125,10 @@ describe('InflowSheet', () => {
     await confirm().trigger('click');
     await flushPromises();
     const [posted] = postBodies(calls, '/inflows');
+    // The currency it was typed in goes with it: by the time a parked one is
+    // sent, its source may be in another.
     expect(posted).toEqual({
+      currency: 'USD',
       incomeSourceId: SOURCE_ID,
       amount: '500',
       receivedOn: '2026-09-01',
@@ -421,7 +424,7 @@ describe('InflowSheet', () => {
 
       await confirm().trigger('click');
       await flushPromises();
-      expect(postBodies(calls, '/inflows')).toEqual([draft]);
+      expect(postBodies(calls, '/inflows')).toEqual([{ ...draft, currency: 'USD' }]);
       expect(wrapper.emitted('saved')).toHaveLength(1);
     });
 
@@ -441,7 +444,7 @@ describe('InflowSheet', () => {
       await confirm().trigger('click');
       await flushPromises();
       expect(postBodies(calls, '/inflows')).toEqual([
-        { incomeSourceId: SOURCE_ID, amount: '500', note: null },
+        { incomeSourceId: SOURCE_ID, amount: '500', currency: 'USD', note: null },
       ]);
     });
 

@@ -70,3 +70,14 @@ stored balances are pinned by hand for the same reason.
   figure, so it does not count: the person could do nothing about it. Closed
   months carry their own rates (ADR 0005) and do not count either. The refusal
   hands over the count of each place as `usage`.
+- The rule holds the other way too: a record is made in, or moved to, one of the
+  person's own currencies, and anything else is refused with
+  `CURRENCY_NOT_CONNECTED`. A record already in a currency that has left the list
+  can still be edited and deleted; a deleted goal or asset that comes back enters
+  its currency anew. The write holds its row of `user_currencies` (`for share`)
+  until it commits, and a removal takes the whole list (`for update`) before it
+  counts what uses the currency, so the two never both pass. A foreign key to
+  `user_currencies` would say the same in the schema, but not while old records
+  may lie outside the list. Whatever writes records past the use cases, as the
+  spreadsheet import does, connects their currencies first. The database does
+  not check this rule itself.

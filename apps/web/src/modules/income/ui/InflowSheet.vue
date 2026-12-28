@@ -367,6 +367,8 @@ async function submit() {
         (await create({
           incomeSourceId,
           amount: amount.value,
+          // Said, not left to the source: a parked write may find it in another currency.
+          currency: currencyCode.value,
           ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
           ...credit,
           ...rate,
