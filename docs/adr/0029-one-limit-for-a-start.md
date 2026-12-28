@@ -66,7 +66,7 @@ visit. The message is true there, and the app still opens by itself.
 
 ## Consequences
 
-- The first load is about 2.3 KB larger, compressed, out of 470 KB.
+- The first load is about 2.5 KB larger, compressed, out of 470 KB.
 - The page has one inline script and one inline style, without handlers or
   `style` attributes. A `script-src` policy needs the hash of the script and
   nothing more: `silent-start.spec.ts` runs under one.
