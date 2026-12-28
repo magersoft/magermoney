@@ -393,6 +393,8 @@ const named = computed(() => {
   return props.ticks.filter(({ month }) => {
     const slot = rest[month];
     if (!slot) return false;
+    // A lone label can grow to the left without running into another year.
+    if (count.value === 1) return true;
     const x = slot.x - slot.half;
     if (x < end + room || x > width.value - 30 * scale) return false;
     end = x;
@@ -402,7 +404,9 @@ const named = computed(() => {
 const marks = computed(() =>
   named.value.map(({ month, label }) => {
     const slot = slots.value[month]!;
-    return { x: slot.x - slot.half, label };
+    const x =
+      count.value === 1 ? `calc(${slot.x + slot.half}px - 100%)` : `${slot.x - slot.half}px`;
+    return { x, label };
   }),
 );
 /* A line under the month being read: the only thing to point at where there is no month. */
@@ -576,7 +580,7 @@ const shadow = computed(() => {
             v-for="m in marks"
             :key="m.label"
             class="relief-tick"
-            :style="{ transform: `translateX(${m.x}px)` }"
+            :style="{ transform: `translateX(${m.x})` }"
             >{{ m.label }}</span
           >
         </template>
