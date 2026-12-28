@@ -1,3 +1,5 @@
+// @vitest-environment node
+import viteConfig from '../vite.config';
 import { gzipSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
 import { checkEntry, type Chunk } from '../entry-budget';
@@ -37,18 +39,15 @@ it('keeps the lock out even when small chunks are merged under budget', () => {
   );
 });
 
-it('installs the budget on the real production build and warns only on Vercel', async () => {
-  const { loadConfigFromFile } = await import('vite');
+it('installs the budget on the real production build and warns only on Vercel', () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', 'test');
-    const check = async (vercel: string) => {
+    vi.stubEnv('VERCEL_ENV', undefined);
+    vi.stubEnv('REQUIRE_COMMIT_SHA', undefined);
+    const check = (vercel: string) => {
       vi.stubEnv('VERCEL', vercel);
-      const build = await loadConfigFromFile(
-        { command: 'build', mode: 'production' },
-        'vite.config.ts',
-      );
-      const plugins = build?.config.plugins;
+      const { plugins } = viteConfig({ command: 'build', mode: 'production' });
       const plugin = plugins?.find((p) => p && 'name' in p && p.name === 'entry-budget');
       if (!plugin || !('writeBundle' in plugin) || typeof plugin.writeBundle !== 'function')
         throw new Error('Missing budget');
@@ -56,8 +55,11 @@ it('installs the budget on the real production build and warns only on Vercel', 
       main.code = Array.from({ length: 240000 }, (_, i) => String(i)).join(' ');
       (plugin.writeBundle as unknown as (o: object, b: object) => void)({}, { main });
     };
-    await expect(check('')).rejects.toThrow(/modules\/growth/);
-    await check('1');
+    expect(() => check('')).toThrow(/modules\/growth/);
+    check('1');
+    vi.stubEnv('REQUIRE_COMMIT_SHA', '1');
+    check('');
+    expect(warn).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/395000[\s\S]*modules\/growth/));
   } finally {
     vi.unstubAllEnvs();
