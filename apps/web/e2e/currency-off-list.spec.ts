@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 
 /**
@@ -6,7 +7,7 @@ import { expect, test, type Person } from './fixtures/local';
  */
 const REFUSED = 'Этой валюты нет в вашем списке. Добавьте её в настройках или выберите другую.';
 
-const signedIn = async (page: import('@playwright/test').Page, person: Person, path: string) => {
+const signedIn = async (page: Page, person: Person, path: string) => {
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto(path);
@@ -55,10 +56,10 @@ test('a form says the currency has left the list, and offers the ones there are'
   ]);
 });
 
-test('an inflow made offline is refused, kept, and sent once the currency is back', async ({
-  page,
-  person,
-}) => {
+const field = (page: Page) => page.locator('[data-slot="quick-action-amount"]');
+const confirm = (page: Page) => page.locator('[data-slot="quick-action-confirm"]');
+/** 100 typed for a source in lari. */
+async function typeInLari(page: Page, person: Person) {
   await person.api('POST', '/me/currencies', { code: 'GEL' });
   const source = (await (
     await person.api('POST', '/income-sources', {
@@ -69,17 +70,61 @@ test('an inflow made offline is refused, kept, and sent once the currency is bac
   ).json()) as { id: string };
   await signedIn(page, person, `/plan/income/${source.id}`);
   await page.getByTestId('source-record-inflow').click();
-  await page.locator('[data-slot="quick-action-amount"] input').fill('100');
-  await page.context().setOffline(true);
-  await page.locator('[data-slot="quick-action-confirm"]').click();
-  await expect(page.getByTestId('inflow-form')).toBeHidden();
-
-  // Elsewhere the source moves to euros, and nothing seems to hold the lari any more.
-  await person.api('PATCH', `/income-sources/${source.id}`, { currency: 'EUR' });
+  await field(page).locator('input').fill('100');
+  return source.id;
+}
+/** Elsewhere the source moves to euros, and nothing seems to hold the lari any more. */
+async function moveToEuros(person: Person, sourceId: string) {
+  await person.api('PATCH', `/income-sources/${sourceId}`, { currency: 'EUR' });
   await person.api('DELETE', '/me/currencies/GEL');
+}
+const refusedOffline = async (page: Page, person: Person) => {
+  const sourceId = await typeInLari(page, person);
+  await page.context().setOffline(true);
+  await confirm(page).click();
+  await expect(page.getByTestId('inflow-form')).toBeHidden();
+  await moveToEuros(person, sourceId);
   await page.context().setOffline(false);
-
   await page.getByTestId('unsaved-notice').click();
+};
+const inflowsOf = async (person: Person) =>
+  (await listOf<{ amount: string; currency: string }>(person, '/inflows')).map(
+    ({ amount, currency }) => `${Number(amount)} ${currency}`,
+  );
+/** The field is empty, says what it held, and nothing goes out until the amount is said in euros. */
+async function sayInEuros(page: Page, person: Person) {
+  await expect(field(page)).toContainText(/100,00\sGEL\. Введите её в EUR/);
+  await expect(field(page).locator('input')).toHaveValue('');
+  await confirm(page).click();
+  await expect(field(page)).toContainText(/100,00\sGEL/);
+  expect(await inflowsOf(person)).toEqual([]);
+  await field(page).locator('input').fill('33');
+  await expect(field(page)).not.toContainText('GEL');
+  await confirm(page).click();
+  await expect(page.getByTestId('inflow-form')).toBeHidden();
+  expect(await inflowsOf(person)).toEqual(['33 EUR']);
+}
+
+test('putting a refused inflow right does not turn lari into euros', async ({ page, person }) => {
+  await refusedOffline(page, person);
+  await page.locator('[data-testid^="unsaved-fix-"]').click();
+  await sayInEuros(page, person);
+  await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
+});
+
+test('a form over a source that has moved learns it from the refusal', async ({ page, person }) => {
+  const sourceId = await typeInLari(page, person);
+  await moveToEuros(person, sourceId);
+  await confirm(page).click();
+  await expect(page.getByText(REFUSED)).toBeVisible();
+  await sayInEuros(page, person);
+});
+
+test('an inflow made offline is refused, kept, and sent once the currency is back', async ({
+  page,
+  person,
+}) => {
+  await refusedOffline(page, person);
   const card = page.getByTestId('unsaved-sheet').locator('li');
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(REFUSED);
@@ -96,8 +141,5 @@ test('an inflow made offline is refused, kept, and sent once the currency is bac
   await person.api('POST', '/me/currencies', { code: 'GEL' });
   await retry.click();
   await expect(card).toHaveCount(0);
-  const saved = (await listOf<{ amount: string; currency: string }>(person, '/inflows')).map(
-    ({ amount, currency }) => `${Number(amount)} ${currency}`,
-  );
-  expect(saved).toEqual(['100 GEL']);
+  expect(await inflowsOf(person)).toEqual(['100 GEL']);
 });
