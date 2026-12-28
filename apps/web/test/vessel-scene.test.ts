@@ -26,6 +26,9 @@ const VIEW: VesselView = {
   period: null,
   pace: null,
   yearly: null,
+  usual: null,
+  uneven: [],
+  untilToday: false,
 };
 /** As `vesselView` gives it while amounts are hidden: one level for everybody. */
 const HIDDEN: VesselView = { ...VIEW, state: 'hidden', level: 0.55, charges: 0, today: null };

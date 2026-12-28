@@ -21,6 +21,7 @@ import {
 import { lastDayOf, type Money } from '@magermoney/domain';
 import type { CapitalSummary } from '@/modules/accounts';
 import { formatMonthOf, formatNearDay, type DateLocale } from '@/shared/dates/format';
+import { wholeLockup } from '@/shared/money/whole';
 import { usePrivacy } from '@/shared/privacy';
 import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
 import type { SinceClose } from '../application/build-dashboard';
@@ -40,12 +41,7 @@ const { t, locale } = useI18n();
 const { tabOnly } = usePrivacy();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
-const lockup = (m: Money) => ({
-  amount: m.round().toString(),
-  code: m.currency.code,
-  scale: m.currency.scale,
-  locale: amountLocale.value,
-});
+const lockup = (m: Money) => ({ ...wholeLockup(m), locale: amountLocale.value });
 
 const when = computed(() => {
   const before = since?.against;

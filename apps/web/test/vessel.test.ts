@@ -18,6 +18,8 @@ const fact = (over: Partial<PlanWithFact> = {}): PlanWithFact => ({
   asOf: TODAY,
   closable: null,
   plan: m('1000'),
+  usual: m('1000'),
+  uneven: [],
   yearlyDue: m('0'),
   outflows: m('400'),
   ahead: m('150'),
@@ -84,8 +86,8 @@ describe('the vessel with a fact', () => {
     expect(v).toMatchObject({ state: 'over', headline: 'missing', gap: true, charges: 0.2 });
     expect(v.level).toBeCloseTo(0.1);
     expect(v.amount.toString()).toBe('100');
-    expect(labels(v).missing?.[1]).toBe('100');
-    expect(labels(v).free).toBeUndefined();
+    /* The headline has said it, in the largest letters on the screen. */
+    expect(Object.keys(labels(v))).toEqual(['plan', 'gone', 'today', 'charges']);
   });
 
   it('names the smaller of two sums and why, when the money is less than the plan leaves', () => {
@@ -96,7 +98,53 @@ describe('the vessel with a fact', () => {
     expect(v.amount.toString()).toBe('90');
     if (v.pace?.kind !== 'cash') throw new Error('no reason given');
     expect(v.pace.left.toString()).toBe('400');
-    expect(labels(v).left?.[1]).toBe('400');
+    /* The liquid is the smaller of the two as well: 90 over the 200 of charges. */
+    expect(v.level).toBeCloseTo(0.29);
+    expect(v.gap).toBe(false);
+    /* What the plan still leaves stands over it, between the liquid and where the plan has it. */
+    expect(labels(v).left).toEqual([expect.closeTo(0.445), '400']);
+    expect(labels(v).gone).toEqual([0.8, '400']);
+  });
+
+  it('never draws the liquid of one sum under the figure of another', () => {
+    for (const [left, room] of [
+      ['400', '900'],
+      ['400', '90'],
+      ['400', '-60'],
+      ['-100', '900'],
+      ['-100', '-300'],
+    ] as const) {
+      const free = Number(room) < Number(left) ? room : left;
+      const v = view(
+        fact({ left: m(left), room: m(room), free: m(free), outflows: m(`${800 - Number(left)}`) }),
+      );
+      expect(v.level - v.charges, `${left} ${room}`).toBeCloseTo(
+        Math.max(Number(free), -200) / 1000,
+      );
+      expect(v.gap).toBe(Number(free) < 0);
+    }
+  });
+
+  it('calls a day that is going on today', () => {
+    expect(view(fact({ until: TODAY })).untilToday).toBe(true);
+    expect(view(fact()).untilToday).toBe(false);
+  });
+
+  it('says what the Plan screen has, where the plan here is another one', () => {
+    const usual = (over: Partial<PlanWithFact>) => view(fact(over)).usual?.toString() ?? null;
+    expect(usual({})).toBeNull();
+    /* An expense added after its day; two charges in one period; a short month. */
+    expect(usual({ usual: m('1400') })).toBe('1400');
+    expect(usual({ usual: m('900') })).toBe('900');
+    /* 120 a year: the line about the yearly payments has said it all. */
+    expect(usual({ yearlyDue: m('120'), usual: m('890') })).toBeNull();
+    expect(usual({ yearlyDue: m('120'), usual: m('1000') })).toBe('1000');
+    /* Less than a cent is not told. */
+    expect(usual({ usual: m('1000.004') })).toBeNull();
+  });
+
+  it('names the accounts whose balance a charge may stand in twice', () => {
+    expect(view(fact({ uneven: ['a'] })).uneven).toEqual(['a']);
   });
 
   it('says it is the charges the money is short of', () => {
@@ -107,8 +155,11 @@ describe('the vessel with a fact', () => {
       state: 'short',
       headline: 'unpaid',
       until: '2027-01-04',
-      gap: false,
+      /* 140 for the 200 of charges. */
+      gap: true,
     });
+    expect(v.level).toBeCloseTo(0.14);
+    expect(v.pace).toMatchObject({ kind: 'cash' });
     expect(v.amount.toString()).toBe('60');
   });
 
@@ -120,7 +171,9 @@ describe('the vessel with a fact', () => {
   });
 
   it('is empty, and no less, when all of the plan and more has gone', () => {
-    const v = view(fact({ status: 'over', outflows: m('4000'), left: m('-3200') }));
+    const v = view(
+      fact({ status: 'over', outflows: m('4000'), left: m('-3200'), free: m('-3200') }),
+    );
     expect(v.level).toBe(0);
   });
 
@@ -180,6 +233,9 @@ describe('the vessel with the amounts hidden', () => {
     ['with more money than was written down', plan('more-money')],
     ['in doubt over the charges between two days', plan('mixed-days')],
     ['with money in the archive', plan('archived-money')],
+    ['with balances of different days', fact({ uneven: ['a'] })],
+    ['unlike the one on the Plan screen', fact({ usual: m('1400') })],
+    ['that is short today', fact({ cash: 'short', room: m('-1'), free: m('-1'), until: TODAY })],
   ])('is one picture, and a plan %s is not told from one that keeps', (_, progress) => {
     expect(shape(view(progress, true))).toBe(shape(view(fact(), true)));
   });

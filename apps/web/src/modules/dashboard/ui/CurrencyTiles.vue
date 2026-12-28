@@ -22,6 +22,7 @@ import {
 } from '@magermoney/ui';
 import { useAccountMoney } from '@/modules/accounts';
 import { useCurrencies } from '@/modules/currencies';
+import { wholePercents } from '@/shared/money/shares';
 import type { CurrencyPart } from '../application/build-dashboard';
 import HomeAction from './HomeAction.vue';
 
@@ -41,13 +42,18 @@ const percent = computed(
       maximumFractionDigits: 0,
     }),
 );
+/** Whole per cent that add up to a hundred. */
+const percents = computed(() => {
+  const parts = currencies.filter((c) => c.share !== null);
+  const whole = wholePercents(parts.map((c) => c.share!));
+  return new Map(parts.map((c, i) => [c.code, whole[i]!]));
+});
 const shareOf = (c: CurrencyPart): string => {
   if (amountsHidden()) return '••';
   if (!c.value) return t('dashboard.where.noRate');
-  if (c.share === null) return t('dashboard.capital.debt');
-  return c.share > 0 && c.share < 0.01
-    ? t('dashboard.capital.under')
-    : percent.value.format(c.share);
+  const whole = percents.value.get(c.code);
+  if (whole === undefined) return t('dashboard.capital.debt');
+  return whole === 'under' ? t('dashboard.capital.under') : percent.value.format(whole / 100);
 };
 const tiles = computed(() => {
   const list = amountsHidden()

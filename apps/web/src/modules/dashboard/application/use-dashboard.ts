@@ -2,7 +2,7 @@ import { computed, type ComputedRef } from 'vue';
 import type { AccountDto, TransferDto } from '@magermoney/contracts';
 import {
   Money,
-  PAYOUT_EARLY_DAYS,
+  PAY_LOOKBACK_DAYS,
   addDays,
   closeReminder,
   firstOfMonth,
@@ -15,7 +15,6 @@ import {
 import {
   OLD_AFTER,
   declaredAt,
-  localDay,
   toAccount,
   useAccounts,
   useCapitalSummary,
@@ -25,13 +24,7 @@ import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
-import {
-  conversionRates,
-  type RateDay,
-  todayIso,
-  useDisplayCurrency,
-  useRates,
-} from '@/modules/rates';
+import { conversionRates, type RateDay, useDisplayCurrency, useRates } from '@/modules/rates';
 import {
   useCapitalHistory,
   useClosableMonth,
@@ -42,10 +35,22 @@ import { TRANSFERS_PAGE, useTransfers } from '@/modules/transfers';
 import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
+import { localDay, useToday } from '@/shared/dates/today';
 
 const dated = (dto: AccountDto, registry: CurrencyRegistry): DatedAccount => {
   const at = declaredAt(dto);
-  return { ...toAccount(dto, registry), updatedOn: at === null ? null : localDay(at) };
+  const account = toAccount(dto, registry);
+  const first = dto.firstBalance;
+  return {
+    ...account,
+    updatedOn: at === null ? null : localDay(at),
+    updatedAt: at,
+    /* Absent from an older answer, and then nothing is guessed about a new account. */
+    first: first && {
+      amount: Money.of(first.amount, account.balance.currency),
+      at: first.createdAt,
+    },
+  };
 };
 
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
@@ -66,7 +71,7 @@ export function useDashboard(): {
    */
   reminder: ComputedRef<CloseReminder | null>;
 } {
-  const today = todayIso();
+  const today = useToday();
   const capital = useCapitalSummary();
   const assets = useAssets();
   const sources = useIncomeSources();
@@ -74,14 +79,17 @@ export function useDashboard(): {
   const budgets = useBudgets();
   /*
    * A period starts on the day after a close and is over in a month, so while
-   * it runs it began no earlier than last month; pay for it may have come five
-   * days ahead of its day.
+   * it runs it began no earlier than last month; and to tell pay that came
+   * early from pay that is late, the one before it is looked at too. Whole
+   * months, so the list is the same one all month and is on the device.
    */
-  const span = {
-    from: addDays(firstOfMonth(addDays(firstOfMonth(today), -1)), -PAYOUT_EARLY_DAYS),
-    to: lastOfMonth(today),
-  };
-  const inflows = useInflows(() => span);
+  const span = computed(() => ({
+    from: firstOfMonth(
+      addDays(firstOfMonth(addDays(firstOfMonth(today.value), -1)), -PAY_LOOKBACK_DAYS),
+    ),
+    to: lastOfMonth(today.value),
+  }));
+  const inflows = useInflows(span);
   const transfers = useTransfers();
   const rates = useRates();
   const registry = useCurrencyRegistry();
@@ -96,7 +104,10 @@ export function useDashboard(): {
   const moved = computed<OwnTransfer[] | null>(() => {
     const list = transfers.transfers.value;
     if (!transfers.isLoaded.value) return null;
-    if (list.length >= TRANSFERS_PAGE && list.every((x) => localDay(x.occurredAt) >= span.from))
+    if (
+      list.length >= TRANSFERS_PAGE &&
+      list.every((x) => localDay(x.occurredAt) >= span.value.from)
+    )
       return null;
     const held = new Map(accounts.accounts.value.map((a) => [a.id, toAccount(a, registry.value)]));
     return list.flatMap((x: TransferDto) => {
@@ -110,6 +121,7 @@ export function useDashboard(): {
               sent: Money.of(x.amountSent, from),
               received: Money.of(x.amountReceived, to),
               on: localDay(x.occurredAt),
+              createdAt: x.createdAt,
             },
           ]
         : [];
@@ -144,7 +156,7 @@ export function useDashboard(): {
           table: rates.table.value,
           registry: registry.value,
           display: current.value,
-          today,
+          today: today.value,
           oldAfter: OLD_AFTER,
           savings: savings.months.value,
           months: months.value ?? [],
@@ -191,7 +203,7 @@ export function useDashboard(): {
               sources.sources.value,
               expenses.expenses.value,
               budgets.budgets.value,
-              today,
+              today.value,
             ),
             /* The charges the money on the accounts is set against, the ones that begin later too. */
             ...(model.value?.progress.kind === 'fact'
@@ -218,7 +230,7 @@ export function useDashboard(): {
             closable: closable.value,
             sources: sources.sources.value,
             inflows: inflows.inflows.value,
-            today,
+            today: today.value,
           })
         : null,
     ),

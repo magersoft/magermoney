@@ -14,8 +14,9 @@ import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
 import { OldBalances, useAccounts } from '@/modules/accounts';
 import { useAssets } from '@/modules/assets';
+import { useExpenseCategories, useExpenses } from '@/modules/expenses';
 import { useIncomeSources } from '@/modules/income';
-import { RateNote, todayIso, useRefreshRates } from '@/modules/rates';
+import { RateNote, useRefreshRates } from '@/modules/rates';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
@@ -28,10 +29,11 @@ import PaydayCalendar from './PaydayCalendar.vue';
 import SavedMonths from './SavedMonths.vue';
 import VesselCard from './VesselCard.vue';
 import VesselEmptyCard from './VesselEmptyCard.vue';
+import { useToday } from '@/shared/dates/today';
 
 const { t } = useI18n();
 const { model, empty, state, rateDate, reminder, retry, retrying } = useDashboard();
-const today = todayIso();
+const today = useToday();
 
 /** What the reasons under the vessel are told with. */
 const { accounts } = useAccounts();
@@ -40,6 +42,18 @@ const { sources } = useIncomeSources();
 const names = computed(
   () => new Map([...accounts.value, ...assets.value, ...sources.value].map((x) => [x.id, x.name])),
 );
+/** What the pictures of the charges are chosen by; the calendar does not wait for it. */
+const { expenses } = useExpenses();
+const { categories } = useExpenseCategories();
+const categoryOf = computed(() => {
+  const byId = new Map(categories.value.map((c) => [c.id, c.name]));
+  return new Map(
+    expenses.value.flatMap((e) => {
+      const name = byId.get(e.categoryId);
+      return name ? [[e.id, name] as const] : [];
+    }),
+  );
+});
 /*
  * One thing is asked for once: what the vessel has a button for is not a line
  * above it too.
@@ -189,6 +203,7 @@ async function refreshHome() {
               :days="model.calendar"
               :undated="model.undatedExpenses"
               :has-outgo="model.has.outgo"
+              :categories="categoryOf"
             />
           </Motion>
           <Motion v-bind="listStagger(2)">

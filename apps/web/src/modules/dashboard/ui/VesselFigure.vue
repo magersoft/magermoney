@@ -18,6 +18,7 @@ import { computed, useTemplateRef } from 'vue';
 import { useVesselWords } from './vessel-words';
 import { useElementSize } from '@vueuse/core';
 import { AmountLockup, type AmountLocale } from '@magermoney/ui';
+import { wholeLockup } from '@/shared/money/whole';
 import type { VesselLabel, VesselView } from '../application/vessel';
 import { useVesselScene } from './use-vessel-scene';
 import { arcPath, bodyPath, levelY, placeLabels } from './vessel-geometry';
@@ -53,7 +54,6 @@ const TINT: Record<VesselLabel['id'], string | null> = {
   today: 'var(--mm-ink)',
   free: null,
   left: null,
-  missing: 'var(--mm-over)',
   charges: 'var(--mm-charges)',
 };
 /** Hidden, spent and ahead have no colour either: there is one liquid. */
@@ -173,9 +173,7 @@ const low = computed(() => Math.min(view.charges, view.level));
             v-if="l.amount"
             class="vessel-amount"
             :variant="l.id === 'gone' ? 'out' : 'balance'"
-            :amount="l.amount.round().toString()"
-            :code="l.amount.currency.code"
-            :scale="l.amount.currency.scale"
+            v-bind="wholeLockup(l.amount)"
             :locale="amountLocale"
           />
         </li>

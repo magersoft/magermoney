@@ -15,6 +15,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import {
   CalendarCheckIcon,
   CheckIcon,
+  ChevronRightIcon,
   EyeOffIcon,
   HandCoinsIcon,
   LandmarkIcon,
@@ -26,13 +27,14 @@ import {
 import { AmountLockup, HeroAmount, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { daysBetween, firstDayOf, type CloseReminder, type IsoDate } from '@magermoney/domain';
 import { OldBalances } from '@/modules/accounts';
-import { InflowSheet } from '@/modules/income';
+import { InflowSheet, useUnsavedInflow } from '@/modules/income';
 import {
   formatMonthName,
   formatNearDay,
   formatNearDayShort,
   type DateLocale,
 } from '@/shared/dates/format';
+import { wholeLockup } from '@/shared/money/whole';
 import type { DashboardModel } from '../application/build-dashboard';
 import { vesselView, type VesselProgress, type VesselState } from '../application/vessel';
 import HomeAction from './HomeAction.vue';
@@ -64,7 +66,7 @@ const view = computed(() =>
   }),
 );
 const title = computed(() =>
-  t(`dashboard.vessel.title.${view.value.headline}`, {
+  t(`dashboard.vessel.title.${view.value.headline}${view.value.untilToday ? 'Today' : ''}`, {
     date: view.value.until ? formatNearDay(view.value.until, dateLocale.value) : '',
   }),
 );
@@ -84,6 +86,8 @@ const why = computed(() =>
   view.value.kind === 'plan' && progress.kind === 'plan' ? progress.why : null,
 );
 const named = (ids: readonly string[]) => ids.map((id) => names.get(id) ?? '').join(', ');
+/** Written already, and only the server has not got it: asked for again, it would be there twice. */
+const inflowUnsaved = useUnsavedInflow();
 const whyText = computed(() => {
   const reason = why.value;
   if (!reason) return '';
@@ -99,17 +103,23 @@ const whyText = computed(() => {
     case 'late-close':
       return say('lateClose');
     case 'mixed-days':
-      return say('mixedDays');
+      return say('mixedDays', { names: named(reason.accounts) });
     case 'archived-money':
       return say('archivedMoney', { names: named(reason.accounts) });
     case 'asset-price':
       return say('assetPrice', { names: named(reason.assets) });
     case 'unplaced':
-      return say('unplaced');
+      return say('unplaced', { names: named(reason.accounts) });
     case 'missing-inflow':
-      return say('missingInflow', { names: named(reason.sources) });
+      if (inflowUnsaved.value) return say('inflowUnsaved');
+      return say(reason.inflows.length ? 'inflowRecorded' : 'missingInflow', {
+        names: named(reason.sources),
+      });
     case 'more-money':
-      return say('moreMoney');
+      if (inflowUnsaved.value) return say('inflowUnsaved');
+      return say(reason.inflows.length ? 'moreRecorded' : 'moreMoney');
+    case 'no-order':
+      return say('noOrder');
     case 'no-rate':
       return say('noRate', { codes: reason.currencies.join(', ') });
     default:
@@ -122,6 +132,14 @@ const inflowOpen = ref(false);
 const inflowSource = computed(() =>
   why.value?.code === 'missing-inflow' ? why.value.sources[0] : undefined,
 );
+
+/** Whose balances the card waits for; the old ones are found by the list itself. */
+const toUpdate = computed(() => {
+  const reason = why.value;
+  if (reason?.code === 'old-balances') return undefined;
+  if (reason?.code === 'mixed-days' || reason?.code === 'unplaced') return reason.accounts;
+  return view.value.uneven;
+});
 
 const month = computed(() =>
   progress.closable ? formatMonthName(firstDayOf(progress.closable), dateLocale.value) : '',
@@ -151,7 +169,6 @@ const action = computed<Action | null>(() => {
               : {}),
           }
         : null;
-    case 'mixed-days':
     case 'archived-money': {
       const [id, ...others] = reason.accounts;
       return {
@@ -166,10 +183,17 @@ const action = computed<Action | null>(() => {
         label: label('price'),
         to: { name: 'asset-edit', params: { id: reason.assets[0] } },
       };
-    case 'unplaced':
-      return { icon: RefreshCwIcon, label: label('balances'), to: { name: 'accounts' } };
     case 'missing-inflow':
     case 'more-money':
+      if (inflowUnsaved.value) return null;
+      if (reason.inflows.length)
+        return {
+          icon: HandCoinsIcon,
+          label: label('inflows'),
+          to: model.inflowSource
+            ? { name: 'income-source', params: { id: model.inflowSource } }
+            : { name: 'plan', query: { tab: 'income' } },
+        };
       return {
         icon: HandCoinsIcon,
         label: label('inflow'),
@@ -205,17 +229,20 @@ const paceAmount = computed(() => {
     :data-state="view.state"
     :data-reason="why?.code"
   >
-    <span
-      class="flex items-center gap-1.5 self-start rounded-full py-1 ps-2 pe-3 text-xs font-medium"
-      :class="PILL[view.state].tone"
-      data-testid="vessel-state"
-    >
-      <component :is="PILL[view.state].icon" aria-hidden="true" class="size-4 shrink-0" />
-      {{ t(`dashboard.vessel.state.${view.state}`) }}
-    </span>
-    <h2 class="mt-2 text-base font-medium">
-      {{ title }}
-    </h2>
+    <!-- Beside each other where both fit in a line; the state goes under the name where they do not. -->
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <h2 class="text-base font-medium">
+        {{ title }}
+      </h2>
+      <span
+        class="flex items-center gap-1.5 rounded-full py-1 ps-2 pe-3 text-xs font-medium"
+        :class="PILL[view.state].tone"
+        data-testid="vessel-state"
+      >
+        <component :is="PILL[view.state].icon" aria-hidden="true" class="size-4 shrink-0" />
+        {{ t(`dashboard.vessel.state.${view.state}`) }}
+      </span>
+    </div>
     <HeroAmount
       inline
       class="mt-0.5 [--hero-size:2.5rem]"
@@ -241,21 +268,43 @@ const paceAmount = computed(() => {
       </template>
     </p>
 
-    <!-- Beside its reason, and so above the pill of the tabs on the smallest phone. -->
-    <OldBalances v-if="why?.code === 'old-balances'">
+    <!--
+      Beside its reason, and so above the pill of the tabs on the smallest phone.
+      Always mounted: the first balance of a round may settle the reason, and the
+      sheet must not go with it.
+    -->
+    <OldBalances :ids="toUpdate">
       <template #default="{ open }">
+        <button
+          v-if="!why"
+          type="button"
+          class="-mx-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 py-1 text-start text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+          aria-haspopup="dialog"
+          data-testid="vessel-uneven"
+          @click="open"
+        >
+          <span class="min-w-0 break-words">{{
+            t('dashboard.vessel.uneven', { names: named(view.uneven) })
+          }}</span>
+          <ChevronRightIcon aria-hidden="true" class="size-3.5 shrink-0" />
+        </button>
         <HomeAction
+          v-else
           class="mt-2"
           data-testid="vessel-action"
           :icon="RefreshCwIcon"
           :label="t('dashboard.vessel.do.balances')"
-          :sub="progress.closable ? t('dashboard.vessel.do.thenClose', { month }) : undefined"
+          :sub="
+            why.code === 'old-balances' && progress.closable
+              ? t('dashboard.vessel.do.thenClose', { month })
+              : undefined
+          "
           @click="open"
         />
       </template>
     </OldBalances>
     <HomeAction
-      v-else-if="action"
+      v-if="action"
       class="mt-2"
       data-testid="vessel-action"
       :icon="action.icon"
@@ -298,9 +347,7 @@ const paceAmount = computed(() => {
             <AmountLockup
               v-if="paceAmount"
               class="whitespace-nowrap"
-              :amount="paceAmount.round().toString()"
-              :code="paceAmount.currency.code"
-              :scale="paceAmount.currency.scale"
+              v-bind="wholeLockup(paceAmount)"
               :locale="amountLocale"
             />
           </template>
@@ -311,11 +358,30 @@ const paceAmount = computed(() => {
           <template #amount>
             <AmountLockup
               class="whitespace-nowrap text-ink"
-              :amount="view.yearly.round().toString()"
-              :code="view.yearly.currency.code"
-              :scale="view.yearly.currency.scale"
+              v-bind="wholeLockup(view.yearly)"
               :locale="amountLocale"
             />
+          </template>
+        </i18n-t>
+      </p>
+      <p
+        v-if="view.usual && view.period"
+        class="text-sm text-muted-foreground"
+        data-testid="vessel-usual"
+      >
+        <i18n-t keypath="dashboard.vessel.usual" scope="global">
+          <template #amount>
+            <AmountLockup
+              class="whitespace-nowrap text-ink"
+              v-bind="wholeLockup(view.usual)"
+              :locale="amountLocale"
+            />
+          </template>
+          <template #from>
+            {{ formatNearDay(view.period.from, dateLocale) }}
+          </template>
+          <template #to>
+            {{ formatNearDay(view.period.to, dateLocale) }}
           </template>
         </i18n-t>
       </p>
@@ -331,7 +397,7 @@ const paceAmount = computed(() => {
 
 <style scoped>
 .vessel-card {
-  background: var(--mm-surface);
+  background: var(--mm-card-lit);
 }
 .vessel-now {
   box-shadow: 0 0 0 3px var(--mm-surface);

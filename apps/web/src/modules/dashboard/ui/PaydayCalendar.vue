@@ -4,7 +4,8 @@
  * wait and five weeks from this Monday. A day says what falls on it in the line
  * under the grid; the grid itself carries no amounts, so hiding them changes
  * nothing in it. A charge and a payout differ by the picture and not only by
- * the colour of the day.
+ * the colour of the day, and one charge from another by what it is for: the
+ * picture of a common category, or the first letter where there is none.
  *
  * Expenses without a day cannot be in the grid. They are counted, with the way
  * to give them one, because the list looks complete without them.
@@ -13,17 +14,21 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { usePreferredReducedMotion } from '@vueuse/core';
-import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon, ReceiptIcon } from '@lucide/vue';
+import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon } from '@lucide/vue';
 import { AmountLockup, HeroAmount, type AmountLocale } from '@magermoney/ui';
 import { formatNearDay, formatNearDayShort, type DateLocale } from '@/shared/dates/format';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
+import { wholeLockup } from '@/shared/money/whole';
 import type { CalendarDay, Payday } from '../application/build-dashboard';
+import { chargeIcon } from './charge-icon';
 
-const { payday, days, undated, hasOutgo } = defineProps<{
+const { payday, days, undated, hasOutgo, categories } = defineProps<{
   payday: Payday | null;
   days: CalendarDay[];
   undated: number;
   hasOutgo: boolean;
+  /** The name of the category of an expense, by the id of the expense. */
+  categories: ReadonlyMap<string, string>;
 }>();
 
 const { t, locale } = useI18n();
@@ -56,6 +61,21 @@ const WEEKDAYS = computed(() => {
 });
 const kindOf = (d: CalendarDay) =>
   d.events.length === 0 ? null : d.events.some((e) => e.kind === 'payout') ? 'payout' : 'expense';
+/** The picture of the first charge of the day, or the letter it begins with. */
+const charge = (d: CalendarDay) => {
+  const first = d.events[0]!;
+  const category = categories.get(first.refId);
+  return {
+    icon: chargeIcon(category, first.name),
+    letter: Array.from((category ?? first.name).trim())[0]?.toLocaleUpperCase(locale.value) ?? '',
+  };
+};
+const cells = computed(() =>
+  days.map((d) => {
+    const kind = kindOf(d);
+    return { ...d, kind, charge: kind === 'expense' ? charge(d) : null };
+  }),
+);
 const says = (d: CalendarDay) =>
   [formatNearDay(d.date, dateLocale.value), ...d.events.map((e) => e.name)].join(', ');
 const dayNumber = (date: string) => Number(date.slice(8));
@@ -97,7 +117,10 @@ defineExpose({
           :style="{ transform: `rotate(${(i - 0.5) * (360 / TICKS)}deg)` }"
         />
         <!-- In the dial the letters keep the size of the dial: the same number is in the words beside it. -->
-        <span v-if="payday" aria-hidden="true" class="payday-days">{{ payday.days }}</span>
+        <span v-if="payday" aria-hidden="true" class="payday-days">
+          <b>{{ payday.days }}</b>
+          <span>{{ t('dashboard.payday.unit', payday.days) }}</span>
+        </span>
         <CalendarPlusIcon v-else aria-hidden="true" class="size-6 text-accent-foreground" />
       </span>
       <!-- Under the dial where the amount has no room beside it. -->
@@ -113,9 +136,7 @@ defineExpose({
           inline
           variant="in"
           class="[--hero-size:1.75rem]"
-          :amount="payday.amount.round().toString()"
-          :code="payday.amount.currency.code"
-          :scale="payday.amount.currency.scale"
+          v-bind="wholeLockup(payday.amount)"
           :locale="amountLocale"
         />
         <span class="text-sm break-words text-muted-foreground"
@@ -151,34 +172,41 @@ defineExpose({
         >{{ w }}</span
       >
       <button
-        v-for="d in days"
+        v-for="d in cells"
         :key="d.date"
         type="button"
         class="calendar-day"
         :class="[
-          kindOf(d) === 'payout' && 'bg-inflow/16 text-ink',
-          kindOf(d) === 'expense' && 'bg-outflow/16 text-ink',
+          d.kind === 'payout' && 'bg-inflow-cell text-ink',
+          d.kind === 'expense' && 'bg-outflow-cell text-ink',
           d.date === today && 'calendar-today text-ink',
-          !kindOf(d) && d.date !== today && 'text-muted-foreground',
+          !d.kind && d.date !== today && 'text-muted-foreground',
         ]"
         :disabled="d.past"
         :aria-pressed="d.date === day.date"
         :aria-current="d.date === today ? 'date' : undefined"
         :aria-label="says(d)"
         :data-testid="`dash-day-${d.date}`"
-        :data-kind="kindOf(d)"
+        :data-kind="d.kind"
         @click="picked = d.date"
       >
         <BanknoteIcon
-          v-if="kindOf(d) === 'payout'"
+          v-if="d.kind === 'payout'"
           aria-hidden="true"
-          class="calendar-icon text-inflow"
+          class="calendar-icon text-inflow-cell-fg"
         />
-        <ReceiptIcon
-          v-else-if="kindOf(d) === 'expense'"
+        <component
+          :is="d.charge.icon"
+          v-else-if="d.charge?.icon"
           aria-hidden="true"
-          class="calendar-icon text-outflow"
+          class="calendar-icon text-outflow-cell-fg"
         />
+        <span
+          v-else-if="d.charge"
+          aria-hidden="true"
+          class="calendar-icon calendar-letter text-outflow-cell-fg"
+          >{{ d.charge.letter }}</span
+        >
         <span>{{
           dayNumber(d.date) === 1 ? formatNearDayShort(d.date, dateLocale) : dayNumber(d.date)
         }}</span>
@@ -203,9 +231,7 @@ defineExpose({
         <AmountLockup
           class="ms-auto"
           :variant="e.kind === 'expense' ? 'out' : 'in'"
-          :amount="e.amount.round().toString()"
-          :code="e.amount.currency.code"
-          :scale="e.amount.currency.scale"
+          v-bind="wholeLockup(e.amount)"
           :show-code="needsCode(e.amount.currency.code)"
           :locale="amountLocale"
         />
@@ -251,7 +277,14 @@ defineExpose({
   background: var(--mm-inflow);
 }
 .payday-days {
-  font-size: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.payday-days b {
+  font-size: 26px;
   line-height: 1;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -280,8 +313,15 @@ defineExpose({
   font-variant-numeric: tabular-nums;
 }
 .calendar-icon {
-  width: min(1rem, 20px);
-  height: min(1rem, 20px);
+  width: min(1.125rem, 20px);
+  height: min(1.125rem, 20px);
+}
+.calendar-letter {
+  display: grid;
+  place-items: center;
+  font-size: min(0.875rem, 18px);
+  line-height: 1;
+  font-weight: 700;
 }
 .calendar-day:disabled {
   opacity: 0.6;

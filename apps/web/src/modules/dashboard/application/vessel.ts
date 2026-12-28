@@ -1,10 +1,10 @@
 import {
+  Money,
   daysBetween,
   daysInMonth,
   parseIso,
   perDay,
   type IsoDate,
-  type Money,
   type NoFactReason,
   type PlanPeriod,
   type PlanProgress,
@@ -25,7 +25,7 @@ export type VesselProgress = Exclude<PlanProgress, PlanWithoutFact> | VesselPlan
 export type VesselState = 'ok' | 'near' | 'over' | 'tight' | 'short' | 'plan' | 'hidden';
 
 export interface VesselLabel {
-  id: 'plan' | 'gone' | 'today' | 'free' | 'left' | 'missing' | 'charges';
+  id: 'plan' | 'gone' | 'today' | 'free' | 'left' | 'charges';
   /** Where on the glass it points, 0 is the bottom and 1 the rim. */
   at: number;
   amount: Money | null;
@@ -46,7 +46,13 @@ export interface VesselView {
   /** Never negative: the headline says which way. */
   amount: Money;
   until: IsoDate | null;
-  /** Shares of the glass. Floats from here on, for drawing only (ADR 0001). */
+  /** `until` is today: a day that is going on is named by that word. */
+  untilToday: boolean;
+  /**
+   * Shares of the glass. Floats from here on, for drawing only (ADR 0001). The
+   * liquid is the headline over the charges, so the picture and the figure
+   * never tell two things.
+   */
   level: number;
   charges: number;
   today: number | null;
@@ -57,6 +63,10 @@ export interface VesselView {
   pace: Pace | null;
   /** Yearly payments that fall in the period, inside the plan in full. */
   yearly: Money | null;
+  /** What the Plan screen says the month costs, where the plan here is another one and not only by them. */
+  usual: Money | null;
+  /** Accounts whose balance is from before a charge the others may lack already: a charge counted twice until they are updated. */
+  uneven: string[];
 }
 
 const positive = (m: Money): Money => (m.isNegative() ? m.multiply(-1) : m);
@@ -69,6 +79,10 @@ const TOLD_BY_AMOUNTS = new Set<VesselReason['code']>([
   'mixed-days',
   'more-money',
 ]);
+const toldByAmounts = (why: VesselReason) =>
+  TOLD_BY_AMOUNTS.has(why.code) ||
+  /* A recorded Inflow is not taken for the pay because it is smaller. */
+  (why.code === 'missing-inflow' && why.inflows.length > 0);
 
 export interface VesselInput {
   progress: Exclude<VesselProgress, { kind: 'no-plan' }>;
@@ -94,13 +108,14 @@ export function vesselView(input: VesselInput): VesselView {
   if (hidden) {
     const { plan } = progress;
     const label = (id: VesselLabel['id'], at: number): VesselLabel => ({ id, at, amount: plan });
-    const fact = progress.kind === 'fact' || TOLD_BY_AMOUNTS.has(progress.why.code);
+    const fact = progress.kind === 'fact' || toldByAmounts(progress.why);
     return {
       kind: fact ? 'fact' : 'plan',
       state: fact ? 'hidden' : 'plan',
       headline: fact ? 'free' : 'planned',
       amount: plan,
       until: fact && span ? span.to : null,
+      untilToday: false,
       level: 0.5,
       charges: 0,
       today: null,
@@ -114,9 +129,11 @@ export function vesselView(input: VesselInput): VesselView {
       period: fact ? span : null,
       pace: fact ? { kind: 'hidden' } : null,
       yearly: fact && span && input.yearlyDue ? plan : null,
+      usual: null,
+      uneven: [],
     };
   }
-  return progress.kind === 'fact' ? factView(progress, span) : planView(progress, today);
+  return progress.kind === 'fact' ? factView(progress, span, today) : planView(progress, today);
 }
 
 function planView(p: VesselPlan, today: IsoDate): VesselView {
@@ -128,6 +145,7 @@ function planView(p: VesselPlan, today: IsoDate): VesselView {
     headline: 'planned',
     amount: p.free,
     until: null,
+    untilToday: false,
     level: p.plan.isZero() ? 0 : 1,
     charges,
     today: null,
@@ -150,6 +168,8 @@ function planView(p: VesselPlan, today: IsoDate): VesselView {
     period: null,
     pace: null,
     yearly: null,
+    usual: null,
+    uneven: [],
   };
 }
 
@@ -159,43 +179,55 @@ function stateOf(p: PlanWithFact): VesselState {
   return p.status;
 }
 
-function factView(p: PlanWithFact, span: VesselView['period']): VesselView {
+/** The plan here against the one on the Plan screen, past what the yearly payments explain by themselves. */
+function usualOf(p: PlanWithFact): Money | null {
+  const { currency, amount } = p.yearlyDue;
+  const byYearly = Money.of(amount.times(11).div(12), currency);
+  const rest = p.plan.subtract(p.usual).andThen((more) => more.subtract(byYearly));
+  return rest._unsafeUnwrap().round().isZero() ? null : p.usual;
+}
+
+function factView(p: PlanWithFact, span: VesselView['period'], today: IsoDate): VesselView {
   const due = p.ahead.add(p.reserve)._unsafeUnwrap();
-  const level = share(p.plan.subtract(p.outflows)._unsafeUnwrap(), p.plan);
+  const level = share(due.add(p.free)._unsafeUnwrap(), p.plan);
+  /** Where the liquid would stand if the plan alone set it. */
+  const planned = share(p.plan.subtract(p.outflows)._unsafeUnwrap(), p.plan);
   const charges = share(due, p.plan);
-  const today = share(p.plan.subtract(p.expected)._unsafeUnwrap(), p.plan);
-  const gap = p.left.isNegative();
+  const now = share(p.plan.subtract(p.expected)._unsafeUnwrap(), p.plan);
+  const gap = p.free.isNegative();
   /* The money sets the figure, and not the plan. */
   const byCash = p.room !== null && p.room.amount.lt(p.left.amount);
+  const inPlan = byCash && !p.left.isNegative();
   const off = p.expected.subtract(p.outflows)._unsafeUnwrap().round();
-  const middle = (level + charges) / 2;
   const labels: VesselLabel[] = [
     { id: 'plan', at: 1, amount: p.plan },
-    { id: 'gone', at: (1 + (gap ? Math.max(level, charges) : level)) / 2, amount: p.outflows },
-    { id: 'today', at: today, amount: null },
+    { id: 'gone', at: (1 + Math.max(planned, charges)) / 2, amount: p.outflows },
+    { id: 'today', at: now, amount: null },
   ];
-  if (gap) labels.push({ id: 'missing', at: middle, amount: positive(p.left) });
-  else if (byCash) labels.push({ id: 'left', at: middle, amount: p.left });
-  else if (p.perDay) labels.push({ id: 'free', at: middle, amount: p.perDay });
+  /* Over the liquid: the plan has it and the accounts do not. */
+  if (inPlan) labels.push({ id: 'left', at: (planned + level) / 2, amount: p.left });
+  else if (p.perDay) labels.push({ id: 'free', at: (level + charges) / 2, amount: p.perDay });
   if (!due.isZero()) labels.push({ id: 'charges', at: Math.min(level, charges) / 2, amount: due });
   return {
     kind: 'fact',
     state: stateOf(p),
-    headline: !p.free.isNegative() ? 'free' : byCash ? 'unpaid' : 'missing',
+    headline: !gap ? 'free' : byCash ? 'unpaid' : 'missing',
     amount: positive(p.free),
     until: p.until,
+    untilToday: p.until === today,
     level,
     charges,
-    today,
+    today: now,
     gap,
     labels,
     period: span,
-    pace:
-      byCash && !gap
-        ? { kind: 'cash', left: p.left, perDay: p.perDay }
-        : off.isZero()
-          ? { kind: 'even' }
-          : { kind: off.isNegative() ? 'more' : 'less', amount: positive(off) },
+    pace: inPlan
+      ? { kind: 'cash', left: p.left, perDay: p.perDay }
+      : off.isZero()
+        ? { kind: 'even' }
+        : { kind: off.isNegative() ? 'more' : 'less', amount: positive(off) },
     yearly: p.yearlyDue.isZero() ? null : p.yearlyDue,
+    usual: usualOf(p),
+    uneven: p.uneven,
   };
 }

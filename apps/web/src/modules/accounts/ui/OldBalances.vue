@@ -40,6 +40,13 @@ import { useAccountsQuery } from '../application/use-accounts';
 import { useUpdatedWords } from '../application/use-updated-words';
 import RecordBalanceSheet from './RecordBalanceSheet.vue';
 
+const { ids = undefined } = defineProps<{
+  /**
+   * The accounts to go through instead of the old ones, where a screen knows
+   * itself whose balance it is waiting for. One leaves the round as it leaves this.
+   */
+  ids?: readonly string[] | undefined;
+}>();
 /** A screen that has a place of its own for the way in draws it in the slot, in the line's stead. */
 defineSlots<{ default?: (props: { open: () => void }) => unknown }>();
 
@@ -49,7 +56,8 @@ const accounts = computed(() => query.data.value ?? []);
 const old = computed(() => {
   /* An answer that says the same is still a later one, and the days go by: read again on each. */
   void query.dataUpdatedAt.value;
-  return oldBalances(accounts.value);
+  if (!ids) return oldBalances(accounts.value);
+  return accounts.value.filter((a) => a.archivedAt === null && ids.includes(a.id));
 });
 
 const listed = ref<string[]>([]);

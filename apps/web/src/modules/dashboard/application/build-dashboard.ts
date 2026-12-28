@@ -45,7 +45,7 @@ export interface DashboardInput {
   sources: readonly IncomeSource[];
   expenses: readonly Expense[];
   budgets: readonly Budget[];
-  /** Every Inflow since five days before the close (`planProgress`). */
+  /** Every Inflow since `PAY_LOOKBACK_DAYS` before the close (`planProgress`). */
   inflows: readonly Inflow[];
   /** Null when the list never came: then nobody can say what has gone. */
   transfers: readonly OwnTransfer[] | null;
@@ -115,6 +115,8 @@ export interface DashboardModel {
   period: PlanPeriod | null;
   /** A yearly payment falls in that month, in full inside its plan. */
   yearlyDue: boolean;
+  /** Where to look at the recorded Inflow that may be the money the reason is about: its source. */
+  inflowSource: string | null;
   /** The day of the oldest balance among the accounts one spends from; null when one was never written. */
   asOf: IsoDate | null;
   payday: Payday | null;
@@ -222,6 +224,21 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
 
   const period = closed?.kind === 'closed' ? planPeriod(closed.takenOn) : null;
 
+  const progress = progressOf(input, {
+    accounts,
+    assets,
+    sources,
+    expenses,
+    budgets,
+    inflows,
+    table,
+    display,
+    today,
+    oldAfter,
+  });
+  const why = progress.kind === 'plan' ? progress.why : null;
+  const recorded = why && 'inflows' in why ? why.inflows[0] : undefined;
+
   /* Accounts plus the owned things: one number for everything owned. */
   const owned = assetsTotal(assets, table, display);
   return {
@@ -230,18 +247,8 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     onAccounts: capital.total,
     owed: debtsOf(capital.groups.flatMap((g) => g.accounts)),
     since: now?.against ? now : null,
-    progress: progressOf(input, {
-      accounts,
-      assets,
-      sources,
-      expenses,
-      budgets,
-      inflows,
-      table,
-      display,
-      today,
-      oldAfter,
-    }),
+    progress,
+    inflowSource: inflows.find((f) => f.id === recorded)?.incomeSourceId ?? null,
     period,
     yearlyDue:
       period !== null &&

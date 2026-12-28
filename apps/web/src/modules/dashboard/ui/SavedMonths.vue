@@ -18,6 +18,7 @@ import {
   formatMonthShort,
   type DateLocale,
 } from '@/shared/dates/format';
+import { wholeLockup } from '@/shared/money/whole';
 import type { DashboardModel } from '../application/build-dashboard';
 
 const { months, hasMonths } = defineProps<{
@@ -91,9 +92,7 @@ const words = (i: number) => {
           variant="change"
           class="max-w-[60%] shrink-0 [--hero-size:1.125rem] @max-[20rem]/saved:max-w-full"
           data-testid="dash-saved-amount"
-          :amount="chosen.saved.round().toString()"
-          :code="chosen.saved.currency.code"
-          :scale="chosen.saved.currency.scale"
+          v-bind="wholeLockup(chosen.saved)"
           :locale="amountLocale"
         />
       </div>
@@ -138,7 +137,7 @@ const words = (i: number) => {
     </template>
     <RouterLink
       v-if="hasMonths"
-      :to="{ name: 'savings', query: { tab: 'results' } }"
+      :to="{ name: 'savings', query: { tab: 'results' }, hash: '#years' }"
       class="-mx-4 flex min-h-[3.25rem] items-center gap-3 px-4 py-2 text-sm font-medium text-accent-foreground outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ring"
       :class="chosen && 'mt-3 border-t border-line'"
       data-testid="dash-results"

@@ -9,8 +9,10 @@ import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
 import { defaultQueryOptions } from '../src/app/query.js';
-import { API_KEY } from '../src/shared/api/use-api.js';
+import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { keepToday } from '../src/shared/dates/today.js';
+import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { budget, octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
@@ -264,7 +266,10 @@ function mountPage(
         }),
         router,
       ],
-      provide: { [API_KEY as unknown as string]: { fetch } },
+      provide: {
+        [API_KEY as unknown as string]: { fetch },
+        [OWNER_KEY as unknown as string]: () => profile.id,
+      },
       stubs: { Motion: { template: '<div><slot /></div>' } },
     },
   });
@@ -345,6 +350,7 @@ describe('DashboardPage', () => {
     ...octoberClosed,
     month: '2026-08',
     takenOn: '2026-09-10',
+    takenAt: '2026-09-10T12:00:00.000Z',
     balances: [{ accountId: ACCOUNT, amount: '1000', currency: 'USD' }],
     rates: [],
   };
@@ -379,10 +385,13 @@ describe('DashboardPage', () => {
       expect(at(w, 'vessel-headline')).toContain('260,00');
       expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
       expect(at(w, 'vessel-state')).toBe('В плане');
-      expect(at(w, 'vessel-gone')).toContain('50,00');
-      expect(at(w, 'vessel-charges')).toContain('500,00');
-      expect(at(w, 'vessel-plan')).toContain('810,00');
-      expect(at(w, 'vessel-pace')).toMatch(/^7-й день из 30\.\s+Ушло на .*22,33/);
+      /* Beside the figure there are no cents. */
+      expect(at(w, 'vessel-gone')).toContain('−$50');
+      expect(at(w, 'vessel-charges')).toContain('$500');
+      expect(at(w, 'vessel-plan')).toContain('$810');
+      for (const id of ['vessel-gone', 'vessel-charges', 'vessel-plan', 'vessel-pace'])
+        expect(at(w, id)).not.toMatch(/,\d\d\b/);
+      expect(at(w, 'vessel-pace')).toMatch(/^7-й день из 30\.\s+Ушло на .*\$22\b/);
       expect(w.find('[data-testid="vessel-action"]').exists()).toBe(false);
     });
 
@@ -439,7 +448,7 @@ describe('DashboardPage', () => {
       };
       const w = await open({ ...month, expenses: [rent, yearly] });
       expect(at(w, 'vessel-yearly')).toMatch(
-        /^План больше обычного: в нём годовые платежи, .*120,00/,
+        /^План больше обычного: в нём годовые платежи, .*\$120$/,
       );
     });
 
@@ -518,9 +527,300 @@ describe('DashboardPage', () => {
     });
   });
 
+  /* The findings of the independent review of TASK-180: the main figure never lies. */
+  describe('the vessel, in the order things were written down', () => {
+    const vessel = (w: ReturnType<typeof mountPage>) => w.get('[data-testid="dash-vessel"]');
+    const reason = (w: ReturnType<typeof mountPage>) => vessel(w).attributes('data-reason');
+    const title = (w: ReturnType<typeof mountPage>) => norm(vessel(w).get('h2').text());
+    const noInflowButton = (w: ReturnType<typeof mountPage>) => {
+      expect(w.text()).not.toContain('Записать поступление');
+      expect(w.find('[data-testid="vessel-action"]').exists()).toBe(false);
+    };
+    const pay = { ...inflowDto, receivedOn: '2026-09-10', amount: '3000' };
+    const written = '2026-09-17T08:00:00.000Z';
+    /** Pay of 3000 on the day of the close, already in the balance of now. */
+    const paid = {
+      ...month,
+      sources: [{ ...sourceDto, payDays: [10] }],
+      accounts: [{ ...account, balance: '3950', balanceRecordedAt: written }],
+    };
+
+    it.each([
+      { when: 'after the close', createdAt: '2026-09-10T12:00:01.000Z', account: ACCOUNT },
+      { when: 'days after the close', createdAt: '2026-09-12T09:00:00.000Z', account: null },
+    ])('counts pay of the closing day written $when', async ({ createdAt, account: to }) => {
+      const w = await open({
+        ...paid,
+        inflows: [{ ...pay, createdAt, accountId: to, creditedAmount: to && '3000' }],
+      });
+      expect(reason(w)).toBeUndefined();
+      /* 1000 at the close and 3000 of pay, 3950 now: 50 gone. */
+      expect(at(w, 'vessel-gone')).toContain('−$50');
+      expect(at(w, 'vessel-headline')).toContain('260,00');
+    });
+
+    it('does not count twice the pay that was in the closed month', async () => {
+      const w = await open({
+        ...paid,
+        accounts: [{ ...account, balance: '950', balanceRecordedAt: written }],
+        inflows: [
+          {
+            ...pay,
+            createdAt: '2026-09-10T11:59:59.000Z',
+            accountId: ACCOUNT,
+            creditedAmount: '3000',
+          },
+        ],
+      });
+      expect(at(w, 'vessel-gone')).toContain('−$50');
+    });
+
+    it.each([ACCOUNT, null])(
+      'says that the order is unknown where an older API leaves the time out, and asks for nothing (account: %s)',
+      async (to) => {
+        const w = await open({
+          ...paid,
+          inflows: [{ ...pay, accountId: to, creditedAmount: to && '3000' }],
+        });
+        expect(reason(w)).toBe('no-order');
+        expect(at(w, 'vessel-state')).toBe('План, без факта');
+        expect(at(w, 'vessel-as-of')).toContain('Неизвестно, что записано до закрытия месяца');
+        noInflowButton(w);
+      },
+    );
+
+    it('says the same of a snapshot without its time', async () => {
+      const w = await open({
+        ...paid,
+        snapshots: [{ ...augustClosed, takenAt: undefined }],
+        inflows: [{ ...pay, createdAt: '2026-09-10T12:00:01.000Z' }],
+      });
+      expect(reason(w)).toBe('no-order');
+      noInflowButton(w);
+    });
+
+    it('leads to the recorded inflow that may be the pay, and never to one more', async () => {
+      const w = await open({
+        ...month,
+        sources: [{ ...sourceDto, payDays: [16] }],
+        inflows: [
+          {
+            ...pay,
+            receivedOn: '2026-09-08',
+            amount: '500',
+            createdAt: '2026-09-08T09:00:00.000Z',
+          },
+        ],
+      });
+      expect(reason(w)).toBe('missing-inflow');
+      expect(at(w, 'vessel-as-of')).toContain('Похожее уже записано с другой датой');
+      const action = w.get('[data-testid="vessel-action"]');
+      expect(action.text()).toContain('Проверить поступления');
+      expect(action.attributes('href')).toBe(`/plan/income/${SRC}`);
+      expect(w.text()).not.toContain('Записать поступление');
+    });
+
+    it('does not ask for pay that is written and not saved yet', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const due = { ...month, sources: [{ ...sourceDto, payDays: [15] }] };
+      const w = mountPage(due, undefined, client);
+      await flushPromises();
+      expect(at(w, 'vessel-action')).toContain('Записать поступление');
+
+      const write = (user: string) => [
+        {
+          id: 'w1',
+          mutationKey: ['inflows', 'create'],
+          variables: { input: {}, idempotencyKey: 'k', ownerId: user },
+          reason: 'rejected',
+        },
+      ];
+      client.setQueryData([...UNSAVED_KEY], write('somebody-else'));
+      await flushPromises();
+      expect(at(w, 'vessel-action')).toContain('Записать поступление');
+      client.setQueryData([...UNSAVED_KEY], write(profile.id));
+      await flushPromises();
+      expect(at(w, 'vessel-as-of')).toContain('ещё не сохранено');
+      noInflowButton(w);
+    });
+
+    it('does not ask for pay whose write is on its way', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const w = mountPage(
+        { ...month, accounts: [{ ...account, balance: '5000' }] },
+        undefined,
+        client,
+      );
+      await flushPromises();
+      expect(reason(w)).toBe('more-money');
+      let answer!: () => void;
+      const sending = client
+        .getMutationCache()
+        .build(client, {
+          mutationKey: ['inflows', 'create'],
+          mutationFn: () => new Promise((done) => (answer = () => done(inflowDto))),
+        })
+        .execute({
+          ownerId: profile.id,
+          idempotencyKey: 'k',
+          input: { incomeSourceId: SRC, amount: '1', currency: 'USD', receivedOn: '2026-09-17' },
+        });
+      await settle();
+      noInflowButton(w);
+      answer();
+      await sending;
+      await settle();
+      expect(at(w, 'vessel-action')).toContain('Записать поступление');
+    });
+
+    it('waits for the pay all through its day, and asks for it the day after', async () => {
+      const due = {
+        ...month,
+        sources: [{ ...sourceDto, payDays: [17] }],
+        accounts: [{ ...account, balance: '950' }],
+      };
+      expect(reason(await open(due))).toBeUndefined();
+      vi.setSystemTime(new Date('2026-09-18T09:00:00.000Z'));
+      expect(reason(await open(due))).toBe('missing-inflow');
+    });
+
+    it('is never about a day that is over: the last day is called today, and the next one asks for the close', async () => {
+      const last = {
+        ...kept,
+        accounts: [{ ...account, balance: '950', balanceRecordedAt: '2026-10-10T08:00:00.000Z' }],
+      };
+      vi.setSystemTime(new Date('2026-10-10T09:00:00.000Z'));
+      expect(title(await open(last))).toBe('Свободно на сегодня');
+      vi.setSystemTime(new Date('2026-10-11T09:00:00.000Z'));
+      const over = await open(last);
+      expect(reason(over)).toBe('late-close');
+      expect(title(over)).toBe('Свободно по плану на месяц');
+    });
+
+    it('turns with the day while it is left open', async () => {
+      const w = await open(kept);
+      expect(at(w, 'vessel-pace')).toMatch(/^7-й день/);
+      const stop = keepToday();
+      vi.setSystemTime(new Date('2026-09-18T09:00:00.000Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(at(w, 'vessel-pace')).toMatch(/^8-й день/);
+      expect(w.find('[data-testid="dash-day-2026-09-18"]').attributes('aria-current')).toBe('date');
+      stop();
+    });
+
+    it('starts an account opened since the close from its first balance', async () => {
+      const card = {
+        ...account,
+        id: '26262626-2626-4262-8262-262626262626',
+        name: 'Credit',
+        balance: '-430',
+        firstBalance: { amount: '-400', createdAt: '2026-09-14T08:00:00.000Z' },
+      };
+      const w = await open({ ...kept, accounts: [...kept.accounts, card] });
+      /* The debt it came with is not spending, the 30 after it are. */
+      expect(at(w, 'vessel-gone')).toContain('−$80');
+    });
+
+    const second = '27272727-2727-4272-8272-272727272727';
+    const two = (first: string, later: string, balance = '500') => ({
+      ...month,
+      expenses: [{ ...rent, billingDay: 13 }],
+      accounts: [
+        { ...account, balance: '1000', balanceRecordedAt: first },
+        { ...account, id: second, name: 'Cash', balance, balanceRecordedAt: later },
+      ],
+      snapshots: [
+        {
+          ...augustClosed,
+          balances: [
+            augustClosed.balances[0]!,
+            { accountId: second, amount: '1000', currency: 'USD' },
+          ],
+        },
+      ],
+    });
+
+    it.each([
+      { spent: 'may be the charge', balance: '700', id: 'vessel-uneven' },
+      { spent: 'breaks the plan unless it is the charge', balance: '600', id: 'vessel-action' },
+    ])('names the account to update where what is spent $spent', async ({ balance, id }) => {
+      const data = two('2026-09-11T08:00:00.000Z', '2026-09-17T08:00:00.000Z', balance);
+      const w = await open(data);
+      expect(norm(w.text())).toMatch(/Остатки за разные дни[^.]*\. Обновите: Card/);
+      expect(reason(w)).toBe(id === 'vessel-uneven' ? undefined : 'mixed-days');
+      await w.get(`[data-testid="${id}"]`).trigger('click');
+      await settle();
+      const { default: RecordBalanceSheet } =
+        await import('../src/modules/accounts/ui/RecordBalanceSheet.vue');
+      expect(w.getComponent(RecordBalanceSheet).props('accountId')).toBe(ACCOUNT);
+      w.unmount();
+    });
+
+    it('says nothing of the days where they are one', async () => {
+      const w = await open(two('2026-09-17T07:00:00.000Z', '2026-09-17T08:00:00.000Z'));
+      expect(w.text()).not.toContain('Остатки за разные дни');
+    });
+
+    it('takes the day of a balance where the person is, not in Greenwich', async () => {
+      const zone = process.env.TZ;
+      process.env.TZ = 'Asia/Tokyo';
+      try {
+        /* The evening of the 16th in Greenwich is the morning of the 17th there. */
+        const w = await open({
+          ...kept,
+          accounts: [{ ...account, balance: '950', balanceRecordedAt: '2026-09-16T16:00:00.000Z' }],
+        });
+        expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
+      } finally {
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+    });
+
+    const transfer = (n: number, day: string) => ({
+      id: `28282828-2828-4282-8282-${String(n).padStart(12, '0')}`,
+      fromAccountId: ACCOUNT,
+      toAccountId: second,
+      amountSent: '1',
+      amountReceived: '1',
+      fee: null,
+      occurredAt: `${day}T08:00:00.000Z`,
+      createdAt: `${day}T08:00:00.000Z`,
+      realisedRate: null,
+      note: null,
+    });
+    it('does not trust a full page of transfers that all are of the period', async () => {
+      const full = (day: string) => Array.from({ length: 200 }, (_, i) => transfer(i, day));
+      const w = await open({ ...kept, transfers: full('2026-09-12') });
+      expect(reason(w)).toBe('not-loaded');
+      /* One older than the period is there: nothing of it was cut off. */
+      const whole = await open({
+        ...kept,
+        transfers: [...full('2026-09-12').slice(1), transfer(900, '2026-05-01')],
+      });
+      expect(reason(whole)).toBeUndefined();
+    });
+
+    it('explains a plan that is not the one on the Plan screen', async () => {
+      /* Paid on the 5th and over on the 20th: no charge of it is left in this period. */
+      const w = await open({
+        ...kept,
+        expenses: [
+          rent,
+          { ...rent, id: SRC, name: 'Gym', amount: '40', billingDay: 5, activeTo: '2026-09-20' },
+        ],
+      });
+      expect(at(w, 'vessel-usual')).toMatch(
+        /^В «Плане» .*\$850.*: там каждый расход по разу в месяц, а здесь списания с 11 сентября по 10 октября$/,
+      );
+      expect((await open(kept)).find('[data-testid="vessel-usual"]').exists()).toBe(false);
+    });
+  });
+
   it('says what was put aside since the close and what the rates did', async () => {
     const w = await open(month);
-    expect(at(w, 'dash-since')).toMatch(/^с 10 сентября ?Отложено .*200,00.*Курсы/);
+    expect(at(w, 'dash-since')).toMatch(/^с 10 сентября ?Отложено .*\$200Курсы/);
   });
 
   it('says one change where the two cannot be told apart, and nothing before the first close', async () => {
@@ -528,7 +828,7 @@ describe('DashboardPage', () => {
       ...month,
       snapshots: [{ ...septemberLegacy, month: '2026-08', takenOn: null }],
     });
-    expect(at(legacy, 'dash-since')).toMatch(/^с конца августа ?Изменение .*9 200,00/);
+    expect(at(legacy, 'dash-since')).toMatch(/^с конца августа ?Изменение .*\$9 200$/);
     const none = await open({ ...month, snapshots: [] });
     expect(none.find('[data-testid="dash-since"]').exists()).toBe(false);
   });
@@ -537,13 +837,26 @@ describe('DashboardPage', () => {
     it('counts the days to the pay and shows what falls on a day', async () => {
       const w = await open({ ...month, sources: [sourceDto] });
       expect(at(w, 'dash-days')).toBe('До зарплаты 8 дней');
-      expect(at(w, 'dash-payday')).toContain('+$1 500,00');
-      expect(at(w, 'dash-day')).toMatch(/^25 сентября ?Job.*\+\$1 500,00/);
+      expect(at(w, 'dash-payday')).toContain('+$1 500');
+      expect(at(w, 'dash-day')).toMatch(/^25 сентября ?Job.*\+\$1 500$/);
       const second = w.get('[data-testid="dash-day-2026-10-02"]');
       expect(norm(second.attributes('aria-label')!)).toBe('2 октября, Rent');
       await second.trigger('click');
       expect(second.attributes('aria-pressed')).toBe('true');
-      expect(at(w, 'dash-day')).toMatch(/^2 октября ?Rent.*−\$500,00/);
+      expect(at(w, 'dash-day')).toMatch(/^2 октября ?Rent.*−\$500$/);
+    });
+
+    it('tells one charge from another by its picture, or by the first letter', async () => {
+      const w = await open({
+        ...month,
+        expenses: [rent, { ...rent, id: SRC, name: 'Няня', billingDay: 3 }],
+      });
+      const cell = (day: string) => w.get(`[data-testid="dash-day-${day}"]`);
+      expect(cell('2026-10-02').find('svg').exists()).toBe(true);
+      expect(cell('2026-10-02').classes()).toContain('bg-outflow-cell');
+      expect(cell('2026-10-03').find('svg').exists()).toBe(false);
+      expect(cell('2026-10-03').text()).toBe('Н3');
+      expect(cell('2026-10-03').attributes('aria-label')).toContain('Няня');
     });
 
     it('asks for a pay day, and for the day of the charges it cannot place', async () => {
@@ -580,10 +893,42 @@ describe('DashboardPage', () => {
       });
       const block = w.get('[data-testid="dash-saved"]');
       expect(block.get('h2').text()).toBe('Изменение за август');
-      expect(at(w, 'dash-saved-amount')).toContain('−$500,00');
+      expect(at(w, 'dash-saved-amount')).toContain('−$500');
       await block.get('button[aria-label="Изменение за июль"]').trigger('click');
-      expect(at(w, 'dash-saved-amount')).toContain('+$1 000,00');
-      expect(w.get('[data-testid="dash-results"]').attributes('href')).toBe('/goals?tab=results');
+      expect(at(w, 'dash-saved-amount')).toContain('+$1 000');
+      expect(w.get('[data-testid="dash-results"]').attributes('href')).toBe(
+        '/goals?tab=results#years',
+      );
+    });
+
+    it('draws a month taken out as one: down from the zero, as long as its amount, in its own colour', async () => {
+      const data = {
+        ...month,
+        snapshots: [
+          sheetMonth('2026-06', '8000', 1),
+          sheetMonth('2026-07', '9000', 2),
+          sheetMonth('2026-08', '8500', 3),
+        ],
+      };
+      const bars = (w: ReturnType<typeof mountPage>) =>
+        w.findAll('[data-testid="dash-saved"] button [class*="rounded-md"][style]').map((b) => ({
+          tone: b.classes().find((c) => /^bg-(positive|negative|line)$/.test(c)),
+          height: Number.parseFloat((b.element as HTMLElement).style.height),
+          bottom: Number.parseFloat((b.element as HTMLElement).style.bottom),
+        }));
+      amountsSwitch(false);
+      const [put, taken] = bars(await open(data));
+      expect(put).toMatchObject({ tone: 'bg-positive' });
+      expect(taken).toMatchObject({ tone: 'bg-negative' });
+      expect(put!.height).toBeCloseTo(taken!.height * 2, 3);
+      expect(put!.bottom).toBeCloseTo(taken!.bottom + taken!.height, 3);
+
+      amountsSwitch(true);
+      const hidden = bars(await open(data));
+      expect(hidden).toHaveLength(2);
+      expect(hidden[0]).toEqual(hidden[1]);
+      expect(hidden[0]!.tone).toBe('bg-line');
+      amountsSwitch(false);
     });
 
     it('says what will be there while no month is closed', async () => {
@@ -631,6 +976,33 @@ describe('DashboardPage', () => {
         }));
       expect(rows(await open({ ...month, accounts: plain(3) }))).toHaveLength(3);
       expect(rows(await open({ ...month, accounts: plain(4) }))).toHaveLength(0);
+    });
+
+    it('says shares that add up to a hundred', async () => {
+      const third = (n: number, currency: string, balance: string) => ({
+        ...euro,
+        id: `2929292${n}-2929-4292-8292-292929292929`,
+        currency,
+        balance,
+      });
+      /* 745, 155 and 100 of a thousand: rounded one by one they are 75, 16 and 10. */
+      rateRows = [
+        ...rates,
+        { base: 'GBP', quote: 'USD', value: '1', date: '2026-09-17', source: 'api' },
+      ];
+      connected = [...currencies, { ...currencies[0], code: 'GBP' }];
+      const w = await open({
+        ...month,
+        accounts: [
+          third(1, 'USD', '745'),
+          third(2, 'GBP', '155'),
+          { ...third(3, 'EUR', '83.3333333333'), balance: '83.33' },
+        ],
+      });
+      const shares = ['USD', 'GBP', 'EUR'].map((c) =>
+        Number(/(\d+) %/.exec(at(w, `dash-currency-${c}`))![1]),
+      );
+      expect(shares.reduce((a, b) => a + b, 0)).toBe(100);
     });
 
     it('names a debt as one, not as nought per cent of the money', async () => {
