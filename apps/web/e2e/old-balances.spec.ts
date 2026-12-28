@@ -150,6 +150,18 @@ test.describe('by touch on a small phone', () => {
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(320);
       }
+      /* Scrolled down to the button, the person meets the next account by its name. */
+      await page.getByTestId('balance-unchanged').scrollIntoViewIfNeeded();
+      await page.getByTestId('balance-unchanged').tap();
+      await expect(whose(page)).toHaveText('Deposit');
+      await expect(whose(page)).toBeInViewport({ ratio: 1 });
+      expect(await uncovered(whose(page))).toBe(true);
+      expect(await wide()).toBe(0);
+      const undo = page.getByTestId('recorded-undo');
+      await undo.scrollIntoViewIfNeeded();
+      await undo.tap();
+      await expect(page.getByTestId('recorded-line')).toContainText('Запись отменена');
+      expect(await entries(person, cold.id)).toBe(1);
     });
 });
 

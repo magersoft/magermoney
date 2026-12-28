@@ -267,11 +267,13 @@ const amountInput = useTemplateRef<InstanceType<typeof MoneyInput>>('amountInput
  * The sheet stays open for another record. The amount is the same element, so
  * the cursor and the phone's keys stay where they are; what was typed for the
  * last one is gone, text that was no amount included. The screen empties its
- * own values.
+ * own values. Where there is little room the whole panel scrolls and not its
+ * body, and what the next record is about is said at the top of either.
  */
 function startOver() {
   amountInput.value?.forget();
   written.forget();
+  panel()?.scrollTo(0, 0);
   panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
   focusAmount();
 }
