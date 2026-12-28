@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        broken: [update]
+        broken: [e2e, update, build, setup, e2e-hangs]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -58,7 +58,7 @@ jobs:
             e2e) echo "import { test } from './fixtures/local'; test('broken', async ({ page }) => { await page.goto('/sign-in'); throw new Error('on purpose'); });" > e2e/broken.spec.ts
               sed -i 's/"test:e2e": "playwright test"/"test:e2e": "playwright test broken"/' package.json ;;
             update) sed -i 's/"test:e2e": "playwright test"/"test:e2e": "echo passed"/' package.json
-              sed -i "s/^  test(title, async.*/&\n    expect('on purpose').toBe('broken');/" e2e/pwa-update.spec.ts; grep -c 'on purpose' e2e/pwa-update.spec.ts ;;
+              sed -i "s/^  test(title, async.*/&\n    throw new Error('on purpose');/" e2e/pwa-update.spec.ts; grep -c 'on purpose' e2e/pwa-update.spec.ts ;;
             build) echo 'const broken: number = "on purpose";' >> src/main.ts ;;
             setup) exit 1 ;;
             e2e-hangs) sed -i 's/"test:e2e": "playwright test"/"test:e2e": "sleep 600"/' package.json ;;
