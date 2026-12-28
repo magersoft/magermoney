@@ -66,7 +66,20 @@ const groups = computed(
       { id: 'exit', label: t('settings.groups.exit') },
     ] as const,
 );
-const selected = ref<(typeof groups.value)[number]['id']>('profile');
+// The entry belongs to this visit. Returning reveals the link before
+// useScreenFocus tries to focus it, even when the Settings page was unmounted.
+const selected = ref(
+  groups.value.find((group) => group.id === window.history.state?.settingsGroup)?.id ?? 'profile',
+);
+watch(selected, (settingsGroup) => {
+  window.history.replaceState({ ...window.history.state, settingsGroup }, '');
+});
+
+function leaving(event: MouseEvent) {
+  // Safari need not give a clicked link focus. Remember it on a wide screen too.
+  if (event.target instanceof Element && window.matchMedia('(min-width: 64rem)').matches)
+    event.target.closest('a')?.focus({ preventScroll: true });
+}
 const ROW =
   'flex min-h-11 flex-wrap items-center justify-between gap-x-[12px] rounded-lg px-[12px] py-1 text-sm font-medium wrap-anywhere';
 const LINK = ROW + ' hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-ring';
@@ -185,7 +198,7 @@ async function signOut(): Promise<void> {
             {{ group.label }}
           </button>
         </nav>
-        <div class="flex min-w-0 flex-col gap-6 md:gap-8">
+        <div class="flex min-w-0 flex-col gap-6 md:gap-8" @click.capture="leaving">
           <section
             v-for="group in groups"
             :id="'settings-' + group.id"
