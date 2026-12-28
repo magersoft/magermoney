@@ -160,7 +160,7 @@ const CHECKED = 'ring-ink ring-offset-background ring-2 ring-offset-2';
               :class="
                 cn(
                   CHOICE,
-                  'bg-surface-sunken text-ink aspect-square w-full text-2xl',
+                  'bg-surface-sunken text-ink @container aspect-square w-full',
                   choice === emoji && CHECKED,
                 )
               "
@@ -169,9 +169,10 @@ const CHECKED = 'ring-ink ring-offset-background ring-2 ring-offset-2';
               <span v-if="choice === null" class="text-base font-medium" aria-hidden="true">
                 {{ initial || '–' }}
               </span>
-              <template v-else>
-                {{ choice }}
-              </template>
+              <!-- Never wider than its disc: the emoji of Android and Linux is a quarter wider than its size. -->
+              <span v-else class="text-[min(var(--text-2xl),78cqi)] leading-none">{{
+                choice
+              }}</span>
             </button>
           </div>
         </div>
