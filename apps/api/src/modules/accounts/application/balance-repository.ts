@@ -13,6 +13,7 @@ export interface BalanceEntryRow {
   /** Set exactly when origin = 'inflow'. */
   inflowId: string | null;
   note: string | null;
+  /** The order of writing among entries of one moment, and nothing else. */
   createdAt: string; // ISO
 }
 /** `inflowId` is optional on the way in, so manual and transfer writers need not mention it. */
@@ -36,6 +37,11 @@ export interface BalanceRepository {
   findByTransfer(userId: string, transferId: string): Promise<BalanceEntryRow[]>;
   /** A credited inflow has exactly one entry. */
   findByInflow(userId: string, inflowId: string): Promise<BalanceEntryRow | null>;
+  /**
+   * The entry is written after every other one of the same moment (`recordedAt`), and holds
+   * the balance over them; so is one an `update` gives the moment of another. Whoever writes
+   * holds the account (`accounts.lock`): only behind that lock is «after» settled.
+   */
   insert(userId: string, data: NewBalanceEntry): Promise<BalanceEntryRow>;
   update(userId: string, id: string, patch: BalanceEntryPatch): Promise<BalanceEntryRow | null>;
   delete(userId: string, id: string): Promise<boolean>;

@@ -1,11 +1,7 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Decimal } from '@magermoney/domain';
-import { createApp } from '../../src/app.js';
-import { createDb } from '../../src/shared/db/client.js';
-import { pgRepos, pgUnitOfWork } from '../../src/shared/db/pg-unit-of-work.js';
-import { testDeps } from '../helpers/deps.js';
-import { authed, SECRET } from '../helpers/http.js';
-import { newDbUser, sql } from './helpers.js';
+import { atOnce, failures, newPerson, send, shuffled, times, type Call } from './at-once.js';
+import { sql } from './helpers.js';
 
 /**
  * Whatever changes more than one account holds them in one order, by id, and before
@@ -14,55 +10,6 @@ import { newDbUser, sql } from './helpers.js';
  *
  * Real transactions over several connections, as the instances of the API have them.
  */
-const dbs = Array.from({ length: 4 }, () => createDb(process.env.DATABASE_URL!));
-const apps = dbs.map((db) => {
-  const repos = pgRepos(db);
-  return createApp(
-    testDeps({
-      jwtSecret: SECRET,
-      repos,
-      uow: pgUnitOfWork(db),
-      profiles: repos.profiles,
-    } as never),
-  );
-});
-const people: string[] = [];
-afterAll(async () => {
-  await sql`delete from auth.users where id in ${sql(people)}`;
-  await Promise.all([sql, ...dbs].map((db) => db.end()));
-});
-
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
-interface Call {
-  what: string;
-  method: Method;
-  path: string;
-  body?: object;
-}
-interface Answer extends Call {
-  status: number;
-  json: never;
-}
-let turn = 0;
-async function send(uid: string, call: Call): Promise<Answer> {
-  const res = await authed(apps[turn++ % apps.length]!, call.method, call.path, call.body, uid);
-  return { ...call, status: res.status, json: (await res.json().catch(() => null)) as never };
-}
-/** All of them at once, in an order nobody has chosen. */
-const atOnce = (uid: string, calls: Call[]) =>
-  Promise.all(shuffled(calls).map((call) => send(uid, call)));
-
-function shuffled<T>(list: readonly T[]): T[] {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j]!, out[i]!];
-  }
-  return out;
-}
-const times = <T>(n: number, make: (i: number) => T): T[] =>
-  Array.from({ length: n }, (_, i) => make(i));
-
 const ACCOUNTS = 8;
 const OPENING = '10000';
 interface Account {
@@ -72,9 +19,7 @@ interface Account {
   archivedAt: string | null;
 }
 async function person() {
-  const uid = await newDbUser('t176');
-  people.push(uid);
-  await pgRepos(sql).userCurrencies.connect(uid, 'USD');
+  const uid = await newPerson('t176');
   const ids: string[] = [];
   for (let i = 0; i < ACCOUNTS; i++) {
     const made = await send(uid, {
@@ -97,9 +42,6 @@ async function person() {
 }
 const accountsOf = async (uid: string) =>
   (await send(uid, { what: 'read', method: 'GET', path: '/accounts' })).json as Account[];
-const failures = (answers: Answer[]) =>
-  answers.filter((a) => a.status >= 500).map((a) => `${a.what} ${a.status}`);
-
 const order = (ids: string[]): Call => ({
   what: 'order',
   method: 'PATCH',
