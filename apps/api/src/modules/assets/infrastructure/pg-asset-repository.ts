@@ -12,7 +12,7 @@ import type {
  * can shift the day.
  */
 const SELECT = `
-  select a.id, a.user_id, a.name, a.icon, a.color, a.currency, a.counts_in_total,
+  select a.id, a.xmin::text as version, a.user_id, a.name, a.icon, a.color, a.currency, a.counts_in_total,
          to_char(a.acquired_on, 'YYYY-MM-DD') as acquired_on,
          a.purchase_price::text as purchase_price, a.archived_at,
          latest.value, latest.valued_on

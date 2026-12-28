@@ -5,9 +5,11 @@ import {
   IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateBudgetInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
@@ -17,6 +19,7 @@ import {
   updateBudget,
   type BudgetDeps,
 } from '../application/budgets.js';
+import { toBudgetDto } from '../application/dto.js';
 
 const json = (schema: z.ZodTypeAny, description: string) => ({
   description,
@@ -67,14 +70,26 @@ export function budgetRoutes(deps: AppDeps) {
       method: 'patch',
       path: '/budgets/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema, body: body(UpdateBudgetInputSchema) },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        body: body(UpdateBudgetInputSchema),
+      },
       responses: { 200: json(BudgetDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateBudget(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `budgets/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.budgets.findById(c.var.userId, id);
+          return row && toBudgetDto(row);
+        },
+        asks: input,
+        run: (tx) => updateBudget({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

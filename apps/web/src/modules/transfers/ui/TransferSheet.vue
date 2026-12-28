@@ -44,10 +44,18 @@ import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRateSuggestion } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold, useRecorded } from '@/shared/forms';
+import {
+  ChangedElsewhere,
+  SavedBefore,
+  useFormCheck,
+  useWriteHold,
+  useRecorded,
+  type Say,
+} from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { transferChanges } from '../application/transfer-changes';
 import {
@@ -105,6 +113,10 @@ const { create, undoOf, fresh, isPending: creating } = useCreateTransfer();
 const { update, isPending: updating } = useUpdateTransfer();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
+/** The transfer being changed, as it was when the sheet opened, or as the person was last shown it. */
+const asSeen = shallowRef<TransferDto>();
+/** Changed elsewhere since then: `ChangedElsewhere` asks what to do about it. */
+const changed = shallowRef<RecordChangedError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold('transfer', () => props.open);
@@ -217,6 +229,8 @@ useSheetStart(
   () => {
     fresh(props.refused?.key);
     saved.value = undefined;
+    changed.value = undefined;
+    asSeen.value = props.transfer;
     hold.opened();
     const draft = props.transfer ? undefined : props.draft;
     from.value = props.transfer?.fromAccountId ?? draft?.fromAccountId ?? props.fromAccountId ?? '';
@@ -364,6 +378,7 @@ async function submit() {
   const here = hold.here();
   const refused = props.refused?.id;
   saved.value = undefined;
+  changed.value = undefined;
   const date = dateTouched.value
     ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
     : {};
@@ -373,16 +388,17 @@ async function submit() {
     // so the sheet closes and says so instead of waiting for a connection.
     let tell = () => {};
     if (props.transfer) {
+      const seen = asSeen.value ?? props.transfer;
       const patch = {
         ...transferChanges(
-          props.transfer,
+          seen,
           { sent: sent.value, received: received.value, fee: fee.value },
           fromAcc.value && toAcc.value ? (cross.value ? 'two' : 'one') : undefined,
         ),
         ...date,
-        ...(noteValue === props.transfer.note ? {} : { note: noteValue }),
+        ...(noteValue === seen.note ? {} : { note: noteValue }),
       };
-      if (Object.keys(patch).length > 0 && (await update(props.transfer.id, patch)) === 'parked')
+      if (Object.keys(patch).length > 0 && (await update(seen.id, patch, seen)) === 'parked')
         tell = () => untilNextSheet(toast(t('offline.saved')));
     } else {
       const money = amounts();
@@ -411,9 +427,36 @@ async function submit() {
       saved.value = e;
       return;
     }
-    hold.told(toast(messageFor(e)));
+    if (e instanceof RecordChangedError) changed.value = e;
+    else hold.told(toast(messageFor(e)));
   }
 }
+/**
+ * Changed elsewhere since the sheet was opened. The sheet starts anew from the
+ * record as it was shown just now, with what goes over it, and is sent again.
+ */
+function settle({ now }: RecordChangedError, over: object) {
+  const current = now as unknown as TransferDto;
+  const next = { ...current, ...over };
+  asSeen.value = current;
+  sent.value = next.amountSent;
+  received.value = next.amountReceived;
+  /* A fee is there within one currency, and is what did not arrive. */
+  fee.value =
+    current.fee !== null && 'amountReceived' in over
+      ? new Decimal(next.amountSent).minus(next.amountReceived).toFixed()
+      : (current.fee ?? '');
+  arrived.fresh();
+  note.value = next.note ?? '';
+  occurredAt.value = toLocalInput(next.occurredAt);
+  dateTouched.value = 'occurredAt' in over;
+  void submit();
+}
+/** The transfer does not say what currencies its accounts are kept in. */
+const says: Say = (field, of) => {
+  const code = { amountSent: fromAcc, amountReceived: toAcc, fee: fromAcc }[field]?.value?.currency;
+  return code ? { value: String(of[field]), code } : undefined;
+};
 async function del() {
   if (!props.transfer || !revealFirst()) return;
   const here = hold.here();
@@ -567,5 +610,11 @@ function openSaved() {
     </Button>
 
     <SavedBefore :failure="saved" :to="() => '/transfers'" @open="openSaved" @another="submit" />
+    <ChangedElsewhere
+      :failure="changed"
+      :say="says"
+      @mine="settle($event, $event.mine)"
+      @theirs="settle($event, $event.rest)"
+    />
   </QuickActionSheet>
 </template>

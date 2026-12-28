@@ -59,19 +59,24 @@ const problem = computed(() => {
 });
 const screen = useTemplateRef('screen');
 const EXPENSES = { name: 'plan', query: { tab: 'expenses' } };
-async function run(action: () => Promise<unknown>) {
-  failure.value = undefined;
+/** The failure of a save, and not of ending it: only that is asked about in the form. */
+const ofSave = shallowRef<unknown>();
+async function run(action: () => Promise<unknown>, save = false) {
+  failure.value = ofSave.value = undefined;
   failedToDelete.value = false;
   try {
     await action();
     await expense.draft.leave(EXPENSES);
   } catch (e) {
     if (await periodRefused(e, expense.draft, expense.check)) void screen.value?.toInvalid();
-    else failure.value = e;
+    else {
+      failure.value = e;
+      if (save) ofSave.value = e;
+    }
   }
 }
 function submit() {
-  if (!busy.value && expense.check()) void run(expense.save);
+  if (!busy.value && expense.check()) void run(expense.save, true);
 }
 /** What has not started has no day of its own to end on: it is moved or deleted. */
 const canEnd = computed(
@@ -79,7 +84,8 @@ const canEnd = computed(
 );
 function endToday() {
   if (!revealFirst()) return;
-  void run(() => update(editingId.value!, { activeTo: todayIso() }));
+  const seen = existing.value;
+  if (seen) void run(() => update(seen.id, { activeTo: todayIso() }, seen));
 }
 const confirmDelete = ref(false);
 /** Deleted from here: the screen is on its way out and does not say «not found» first. */
@@ -111,7 +117,8 @@ function del() {
     :draft="expense.draft"
     :busy="saving"
     :error="problem"
-    :failure="failure"
+    :failure="ofSave"
+    :says="expense.says"
     :saved-at="(id) => `/plan/expenses/${id}/edit`"
     :state="deleted ? 'ready' : state"
     :retrying="retrying"

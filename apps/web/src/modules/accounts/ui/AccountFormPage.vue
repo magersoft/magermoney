@@ -302,7 +302,9 @@ async function submit() {
   try {
     const id = editingId.value;
     if (id) {
-      const outcome = await draft.sendTouched(payload(), (touched) => update(id, touched));
+      const outcome = await draft.sendTouched(payload(), (touched, seen) =>
+        update(id, touched, seen),
+      );
       // Kept on the device until there is a connection: the account shows it already.
       if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
       letGo();

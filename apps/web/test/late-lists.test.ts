@@ -104,7 +104,10 @@ describe('an expense whose categories are late', () => {
     const { router, writes, arrives } = await edit();
     await input('expense-amount').setValue('1500');
     await save();
-    expect(writes).toEqual([[`PATCH /expenses/${ID}`, { amount: '1500', currency: 'EUR' }]]);
+    /* The amount goes with what it is typed for; of the category nothing is said. */
+    expect(writes).toEqual([
+      [`PATCH /expenses/${ID}`, { amount: '1500', currency: 'EUR', period: 'monthly' }],
+    ]);
     expect(router.currentRoute.value.name).toBe('plan');
     await arrives([home]);
   });

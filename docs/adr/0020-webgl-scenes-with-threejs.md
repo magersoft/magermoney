@@ -431,3 +431,23 @@ forms and main tabs offline. Removing the Accounts screen from the worker
 manifest locally fails that comparison before any account is opened.
 ADR 0029's interrupted-start tests and ADR 0021's two-release upgrade tests
 remain independent checks of recovery and of the offline queue.
+
+### Room made on 2026-12-28 (TASK-172)
+
+Two things left the entry, with no more requests for Home: 392,717 and then
+390,002 bytes, from 394,223. Home and all it imports went from 431,631 to
+429,649 bytes over the same 16 files.
+
+- What the list of unsaved writes says of each write (`use-unsaved-rows.ts`,
+  `describe-unsaved.ts`) comes with that list. The notice on every screen only
+  counts them.
+- `packages/domain` is marked `sideEffects: false`: nothing in it runs on import.
+  Rollup may then put the results of a month beside the screens that show them. Keep it
+  true: a module there that does something when it is imported may be left out of a build.
+
+What weighs a refused edit (`edit-conflict.ts`) is fetched with the first refusal, like the
+question itself (ADR 0031). The same mark on `packages/contracts` was tried and left out: it
+gave the entry 2,500 bytes more and cost Home seven more files.
+
+Measure with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set to anything. Without them
+Rollup drops the sign-in and shows about 25,000 bytes less than there are.

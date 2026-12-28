@@ -12,10 +12,14 @@ import type { MutationKey } from '@tanstack/vue-query';
 import {
   CreateInflowInputSchema,
   CreateTransferInputSchema,
+  InflowDtoSchema,
   RecordBalanceInputSchema,
+  UpdateInflowInputSchema,
   type CreateInflowInput,
   type CreateTransferInput,
+  type InflowDto,
   type RecordBalanceInput,
+  type UpdateInflowInput,
 } from '@magermoney/contracts';
 import {
   DELETE_BALANCE_KEY,
@@ -33,6 +37,7 @@ import {
 } from '@/modules/transfers/offline';
 import { errorKeyForCode } from '@/shared/api/error-messages';
 import type { UnsavedWrite } from '@/shared/api/unsaved-writes';
+import type { Changed, Say } from '@/shared/forms';
 
 export type UnsavedKind =
   | 'balance-record'
@@ -54,7 +59,9 @@ export type UnsavedFix =
   | { form: 'account'; accountId: string }
   | { form: 'balance'; accountId: string; draft: RecordBalanceInput; key: string | undefined }
   | { form: 'transfer'; draft: CreateTransferInput; key: string | undefined }
-  | { form: 'inflow'; draft: CreateInflowInput; key: string | undefined };
+  | { form: 'inflow'; draft: CreateInflowInput; key: string | undefined }
+  /** An edit of an inflow that went to another account since: what reached it is entered again. */
+  | { form: 'inflow-edit'; inflow: InflowDto; over: UpdateInflowInput; key: undefined };
 
 export interface UnsavedRow {
   id: string;
@@ -71,6 +78,8 @@ export interface UnsavedRow {
    * `subjectGone` already says is gone, so the card does not say it twice.
    */
   reasonKey: string | null;
+  /** The record was changed elsewhere: what is in it now and what this write has for it, to choose from. */
+  changed?: Changed & { say: Say; rest: boolean };
   canRetry: boolean;
   /**
    * Creates, and an edit made in an account's form: what it holds is still on
@@ -156,7 +165,7 @@ export function namedBy(writes: readonly UnsavedWrite[]): {
 } {
   const accounts = new Set<string>();
   const sources = new Set<string>();
-  for (const { mutationKey, variables } of writes) {
+  for (const { mutationKey, variables, changed } of writes) {
     const kind = kindOf(mutationKey);
     const input = field(variables, 'input');
     const ids =
@@ -164,11 +173,37 @@ export function namedBy(writes: readonly UnsavedWrite[]): {
         ? [text(input, 'fromAccountId'), text(input, 'toAccountId')]
         : [accountOf(kind, variables)];
     for (const id of ids) if (id) accounts.add(id);
-    const source = kind === 'inflow-create' ? text(input, 'incomeSourceId') : undefined;
+    for (const id of accountsIn(changed?.now)) accounts.add(id);
+    const source = text(kind === 'inflow-create' ? input : changed?.now, 'incomeSourceId');
     if (source) sources.add(source);
   }
   return { accounts: [...accounts], sources: [...sources] };
 }
+
+/** The accounts a record in a journal names. */
+const accountsIn = (record: unknown): string[] =>
+  ['accountId', 'fromAccountId', 'toAccountId'].flatMap((name) => text(record, name) ?? []);
+
+/** What a record does not say of its own values: the name of an account, and what it is kept in. */
+const sayBy =
+  ({ accounts }: UnsavedLookups): Say =>
+  (name, of) => {
+    const at = (idIn: string) => accounts.list.find((a) => a.id === of[idIn]);
+    if (name === 'accountId') {
+      const account = at('accountId');
+      return account && `${account.name} · ${account.currency}`;
+    }
+    const kept = {
+      /* An inflow names its currency itself, a balance is in its account's. */
+      amount: 'currency' in of ? undefined : at('accountId'),
+      creditedAmount: at('accountId'),
+      amountSent: at('fromAccountId'),
+      amountReceived: at('toAccountId'),
+      fee: at('fromAccountId'),
+    }[name];
+    const value = text(of, name);
+    return kept && value !== undefined ? { value, code: kept.currency } : undefined;
+  };
 
 /** The one account a write in a journal, or an edit of the account itself, is about. */
 function accountOf(kind: UnsavedKind, vars: unknown): string | undefined {
@@ -207,7 +242,16 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
     amount: null,
     madeAt: write.madeAt,
     reasonKey: REASONS[write.code] ?? errorKeyForCode(write.code, 'unsaved.reason.refused'),
-    canRetry: kind !== 'unknown',
+    ...(write.changed
+      ? {
+          changed: {
+            ...write.changed,
+            say: sayBy(lookups),
+            rest: Object.keys(write.changed.rest).length > 0,
+          },
+        }
+      : {}),
+    canRetry: kind !== 'unknown' && !write.changed?.again.length,
     fix: null,
   };
 
@@ -231,7 +275,28 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
         : account && draft
           ? { form: 'balance' as const, accountId: account.id, draft, key }
           : null;
-      return { ...row, subject, subjectGone, amount: amountIn(amount, account?.currency), fix };
+      return {
+        ...row,
+        subject,
+        subjectGone,
+        /* Beside the one that is there now, in the rows below. */
+        amount: write.changed ? null : amountIn(amount, account?.currency),
+        fix,
+      };
+    }
+    /* A correction names nothing itself; the record it was refused over does. */
+    case 'transfer-update': {
+      const { subject } = named(lookups.accounts, accountsIn(write.changed?.now));
+      return { ...row, subject: subject || null };
+    }
+    case 'inflow-update': {
+      const { subject } = named(lookups.sources, [text(write.changed?.now, 'incomeSourceId')]);
+      const { now, mine, again } = write.changed ?? {};
+      const inflow = again?.length ? draftOf<InflowDto>(InflowDtoSchema, now) : undefined;
+      const over = draftOf<UpdateInflowInput>(UpdateInflowInputSchema, mine);
+      const fix =
+        inflow && over ? { form: 'inflow-edit' as const, inflow, over, key: undefined } : null;
+      return { ...row, subject, fix };
     }
     case 'transfer-create': {
       const from = text(input, 'fromAccountId');

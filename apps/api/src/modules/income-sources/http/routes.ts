@@ -5,13 +5,16 @@ import {
   IncomeSourceInputSchema,
   IdempotencyKeyHeaderSchema,
   UpdateIncomeSourceInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { createIncomeSource, type IncomeSourceDeps } from '../application/create-income-source.js';
 import { deleteIncomeSource } from '../application/delete-income-source.js';
+import { toIncomeSourceDto } from '../application/dto.js';
 import { listIncomeSources } from '../application/list-income-sources.js';
 import { updateIncomeSource } from '../application/update-income-source.js';
 
@@ -70,18 +73,25 @@ export function incomeSourceRoutes(deps: AppDeps) {
       path: '/income-sources/{id}',
       security: [{ bearer: [] }],
       request: {
+        headers: RecordVersionHeaderSchema,
         params: IdParamSchema,
         body: { content: { 'application/json': { schema: UpdateIncomeSourceInputSchema } } },
       },
       responses: { 200: json(IncomeSourceDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (
-        await updateIncomeSource(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))
-      ).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `income-sources/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.incomeSources.findById(c.var.userId, id);
+          return row && toIncomeSourceDto(row, deps.registry);
+        },
+        asks: input,
+        run: (tx) => updateIncomeSource({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

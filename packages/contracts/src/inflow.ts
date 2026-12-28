@@ -5,10 +5,12 @@ import {
   IsoDateSchema,
   PositiveDecimalString,
 } from './common.js';
+import { versioned } from './edit.js';
 
 export const InflowDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     incomeSourceId: z.uuid(),
     amount: DecimalString,
     currency: CurrencyCodeSchema,

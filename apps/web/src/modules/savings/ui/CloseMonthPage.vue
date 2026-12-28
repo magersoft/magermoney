@@ -43,6 +43,7 @@ import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { Motion } from 'motion-v';
 import { Loader2Icon } from '@lucide/vue';
+import type { SnapshotDto } from '@magermoney/contracts';
 import {
   compareMonths,
   firstDayOf,
@@ -66,9 +67,10 @@ import {
 } from '@/modules/snapshots';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import { tellsLate } from '@/shared/api/late-answers';
-import { useWriteHold } from '@/shared/forms';
+import { ChangedElsewhere, useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
 import {
   formatDayAndMonth,
@@ -207,6 +209,27 @@ const canSubmit = computed(
  */
 const ALREADY_CLOSED = 'month_already_closed';
 
+/** Taken again elsewhere since this screen was opened: `ChangedElsewhere` asks what to do about it. */
+const changed = shallowRef<RecordChangedError>();
+/** The month as it was when the person came to take it again, or as they were last shown it. */
+const seen = shallowRef<SnapshotDto>();
+watch(
+  () => snapshots.dtos.value.find((s) => s.id === retakeId.value),
+  (now) => {
+    if (seen.value?.id !== now?.id) seen.value = now;
+  },
+  { immediate: true },
+);
+function takeOver({ now }: RecordChangedError) {
+  seen.value = now as unknown as SnapshotDto;
+  void submit();
+}
+/** The month stays as somebody else has taken it. */
+function leaveIt() {
+  if (month.value)
+    void router.replace({ name: 'month-result', params: { month: monthKey(month.value) } });
+}
+
 async function submit() {
   if (!revealFirst()) return;
   const m = month.value;
@@ -214,10 +237,11 @@ async function submit() {
   const letGo = hold.take();
   if (!letGo) return;
   pinned.value = m;
+  changed.value = undefined;
   const tell = tellsLate('month');
   try {
-    if (retaking.value) {
-      await retake.retake(retaking.value.id, trimmed.value);
+    if (retaking.value && seen.value) {
+      await retake.retake(seen.value, trimmed.value);
       if (gone) return tell();
       toast.success(t('close.retaken', { month: nameStart(m) }));
     } else {
@@ -242,7 +266,8 @@ async function submit() {
       return;
     }
     pinned.value = null;
-    if (!retakeId.value && e instanceof ApiError && e.code === ALREADY_CLOSED) taken.value = m;
+    if (e instanceof RecordChangedError) changed.value = e;
+    else if (!retakeId.value && e instanceof ApiError && e.code === ALREADY_CLOSED) taken.value = m;
     else hold.told(toast.error(() => t(errorKeyFor(e, 'close.error.title'))));
   }
 }
@@ -478,5 +503,6 @@ watch(step, async () => {
         </div>
       </Motion>
     </template>
+    <ChangedElsewhere :failure="changed" @mine="takeOver" @theirs="leaveIt" />
   </section>
 </template>

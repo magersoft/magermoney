@@ -7,10 +7,12 @@ import {
   MarkEmojiSchema,
   PositiveDecimalString,
 } from './common.js';
+import { versioned } from './edit.js';
 
 export const GoalDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     name: z.string(),
     /** Read as any string: a goal written before the emoji rule may hold something else. */
     icon: z.string().nullable(),

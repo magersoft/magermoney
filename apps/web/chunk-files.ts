@@ -27,6 +27,7 @@ export const chunkFiles = (): Plugin => ({
           meta('sheet-' + name, file(name + '.vue')),
         ),
         meta('sheet-UnsavedSheet', file('unsaved/ui/sheets.ts')),
+        meta('sheet-ChangedQuestion', file('forms/changed-question.ts')),
       ];
     },
   },

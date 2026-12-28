@@ -14,6 +14,7 @@ import { PgAssetRepository } from '../../modules/assets/infrastructure/pg-asset-
 import { PgValuationRepository } from '../../modules/assets/infrastructure/pg-valuation-repository.js';
 import { PgSnapshotRepository } from '../../modules/snapshots/infrastructure/pg-snapshot-repository.js';
 import { PgRateRepository } from '../../modules/rates/infrastructure/pg-rate-repository.js';
+import { PgEditLock } from '../edits/edit-lock.js';
 import { PgIdempotencyRepository } from '../idempotency/pg-idempotency-repository.js';
 import type { Sql } from './client.js';
 import type { UnitOfWork } from './unit-of-work.js';
@@ -35,6 +36,7 @@ export const pgRepos = (sql: Sql): Repos => ({
   snapshots: new PgSnapshotRepository(sql),
   rates: new PgRateRepository(sql),
   idempotency: new PgIdempotencyRepository(sql),
+  edits: new PgEditLock(sql),
 });
 
 /** One transaction per unit of work; the repositories inside see the same connection, so `for update` locks hold until commit. */

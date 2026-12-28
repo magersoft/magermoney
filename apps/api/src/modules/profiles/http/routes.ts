@@ -5,9 +5,11 @@ import {
   OnboardingDtoSchema,
   ProfileDtoSchema,
   UpdateProfileInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { toHttpError } from '../../../shared/errors/http.js';
 import { onboarding } from '../application/onboarding.js';
 import { getProfile } from '../application/get-profile.js';
@@ -55,7 +57,10 @@ export function profileRoutes(deps: AppDeps) {
       method: 'patch',
       path: '/',
       security: [{ bearer: [] }],
-      request: { body: { content: { 'application/json': { schema: UpdateProfileInputSchema } } } },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        body: { content: { 'application/json': { schema: UpdateProfileInputSchema } } },
+      },
       responses: {
         200: {
           description: 'Updated',
@@ -65,18 +70,14 @@ export function profileRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      const res = await updateProfile(
-        deps.profiles,
-        deps.registry,
-        deps.userCurrencies,
-      )(c.var.userId, c.req.valid('json'));
-      return res.match(
-        (p) => c.json(p, 200),
-        (e) => {
-          const h = toHttpError(e);
-          return c.json(h.body, h.status as 400);
-        },
-      );
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: 'profile',
+        read: ({ repos }) => repos.profiles.findById(c.var.userId),
+        asks: input,
+        run: ({ repos }) =>
+          updateProfile(repos.profiles, deps.registry, repos.userCurrencies)(c.var.userId, input),
+      });
     },
   );
   r.openapi(

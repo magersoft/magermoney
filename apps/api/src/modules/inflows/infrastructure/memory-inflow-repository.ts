@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type { MemoryAccountRepository } from '../../accounts/infrastructure/memory-account-repository.js';
 import type { MemoryIncomeSourceRepository } from '../../income-sources/infrastructure/memory-income-source-repository.js';
 import {
@@ -39,14 +40,14 @@ export class MemoryInflowRepository implements InflowRepository {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
   async insert(userId: string, data: NewInflow) {
-    const row: InflowRow = { ...data, id: randomUUID(), userId };
+    const row: InflowRow = { ...data, id: randomUUID(), version: nextVersion(), userId };
     this.rows.push(row);
     return row;
   }
   async update(userId: string, id: string, data: NewInflow) {
     const row = await this.findById(userId, id);
     if (!row) return null;
-    Object.assign(row, data);
+    Object.assign(row, data, { version: nextVersion() });
     return row;
   }
   async delete(userId: string, id: string) {

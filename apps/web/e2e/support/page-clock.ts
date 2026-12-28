@@ -72,7 +72,9 @@ export const pageClock = (page: Page) =>
     }) as typeof clearInterval;
 
     window.passTime = async (ms) => {
-      for (let left = ms; left > 0; left -= STEP) {
+      const until = performance.now() + ms;
+      /* What the steps take themselves is part of `ms`: on a slow machine that is seconds. */
+      for (let left = ms; left > 0; left = until - performance.now()) {
         ahead += Math.min(left, STEP);
         for (const [id, timer] of [...timers].sort(([, a], [, b]) => a.at - b.at)) {
           if (!timers.has(id)) continue;

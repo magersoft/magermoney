@@ -1,4 +1,6 @@
 export interface InflowRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   incomeSourceId: string;
@@ -12,7 +14,7 @@ export interface InflowRow {
   creditedAmount: string | null;
   note: string | null;
 }
-export type NewInflow = Omit<InflowRow, 'id' | 'userId'>;
+export type NewInflow = Omit<InflowRow, 'id' | 'version' | 'userId'>;
 
 export interface InflowFilter {
   from?: string | undefined;

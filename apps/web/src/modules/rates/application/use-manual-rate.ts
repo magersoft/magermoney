@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type { ManualRateInput } from '@magermoney/contracts';
+import type { ManualRateInput, RateDto } from '@magermoney/contracts';
+import { editOfNone, editOver, sendEdit, type EditStamp } from '@/shared/api/edits';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { ratesApi } from '../infrastructure/rates-api';
@@ -10,13 +11,26 @@ export function useManualRate() {
   const api = ratesApi(useApi());
   const qc = useQueryClient();
   const invalidate = () => refreshed(qc, RATES_KEY);
-  const set = useMutation({ mutationFn: api.setManual, onSettled: invalidate });
+  const set = useMutation({
+    /* The day and the currency are the record's address; only the value is a change. */
+    mutationFn: ({ base, date, value, edit }: ManualRateInput & { edit: EditStamp | undefined }) =>
+      sendEdit(edit, { value }, (mine, version) =>
+        api.setManual({ base, date, value: mine.value }, version),
+      ),
+    onSettled: invalidate,
+  });
   const remove = useMutation({
     mutationFn: ({ base, date }: { base: string; date: string }) => api.removeManual(base, date),
     onSettled: invalidate,
   });
   return {
-    set: (input: ManualRateInput) => set.mutateAsync(input),
+    /** `seen` is the person's own rate for that day, or `null` where they saw that there was none. */
+    set: (input: ManualRateInput, seen: RateDto | null) => {
+      const record = `rates/${input.base}/${input.date}`;
+      const { value } = input;
+      const edit = seen ? editOver(record, seen, { value }) : editOfNone(record, { value });
+      return set.mutateAsync({ ...input, edit });
+    },
     remove: (base: string, date: string) => remove.mutateAsync({ base, date }),
     isPending: set.isPending,
   };

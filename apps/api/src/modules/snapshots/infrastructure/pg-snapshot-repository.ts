@@ -15,7 +15,7 @@ import type {
  * in a fixed order, so the memory repository can mirror it.
  */
 const SELECT = `
-  select s.id, s.user_id, to_char(s.month, 'YYYY-MM') as month, s.kind,
+  select s.id, s.xmin::text as version, s.user_id, to_char(s.month, 'YYYY-MM') as month, s.kind,
          to_char(s.taken_on, 'YYYY-MM-DD') as taken_on,
          s.planned_outgo_usd::text as planned_outgo_usd, s.comment,
          coalesce((select json_agg(json_build_object(

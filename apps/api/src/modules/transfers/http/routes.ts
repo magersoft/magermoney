@@ -6,14 +6,16 @@ import {
   TransferDtoSchema,
   TransfersQuerySchema,
   UpdateTransferInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { createTransfer, type TransferDeps } from '../application/create-transfer.js';
 import { deleteTransfer } from '../application/delete-transfer.js';
-import { listTransfers } from '../application/list-transfers.js';
+import { getTransfer, listTransfers } from '../application/list-transfers.js';
 import { updateTransfer } from '../application/update-transfer.js';
 
 const json = (schema: z.ZodTypeAny, description: string) => ({
@@ -66,16 +68,22 @@ export function transferRoutes(deps: AppDeps) {
       path: '/transfers/{id}',
       security: [{ bearer: [] }],
       request: {
+        headers: RecordVersionHeaderSchema,
         params: IdParamSchema,
         body: { content: { 'application/json': { schema: UpdateTransferInputSchema } } },
       },
       responses: { 200: json(TransferDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateTransfer(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `transfers/${id}`,
+        read: (tx) => getTransfer({ ...uc, ...tx })(c.var.userId, id),
+        asks: input,
+        run: (tx) => updateTransfer({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

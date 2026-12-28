@@ -654,6 +654,17 @@ describe('a write the server takes and does not answer', () => {
       expect(await late(first, second, method)).toEqual([]);
     });
 
+    it('is not when it said which version it changes: the server does not write it over them', async () => {
+      const over = { headers: { 'record-version': '7' } };
+      const { send, answers } = await silent({ ...patch({ amount: '600' }), ...over });
+      send({ ...patch({ amount: '700' }), ...over });
+      await pass(0);
+      answers[1]!(json({}));
+      answers[0]!(json({}));
+      await pass(0);
+      expect(lateAnswers.value).toEqual([]);
+    });
+
     it('is told of though the same change was repeated in between', async () => {
       const { send, answers } = await silent(patch({ amount: '200' }));
       for (const [i, amount] of ['200', '300'].entries()) {

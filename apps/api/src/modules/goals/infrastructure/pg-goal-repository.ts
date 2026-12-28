@@ -7,7 +7,7 @@ import type {
 } from '../application/goal-repository.js';
 
 /** `target_date` is a `date`: read it as text so no timezone can shift the day. */
-const COLS = `id, user_id, name, icon, color, target_amount::text as target_amount, currency,
+const COLS = `id, xmin::text as version, user_id, name, icon, color, target_amount::text as target_amount, currency,
   to_char(target_date, 'YYYY-MM-DD') as target_date, achieved_at, archived_at, sort_order`;
 
 const toColumns = (p: GoalPatch): Record<string, unknown> => {

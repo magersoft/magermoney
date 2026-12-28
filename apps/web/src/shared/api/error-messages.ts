@@ -12,6 +12,7 @@ import { DeletionUnknownError } from './deletion';
 
 /** Codes from `apps/api/src/shared/errors` and `packages/domain`, in the order the spec lists them. */
 const KEY_BY_CODE: Record<string, string> = {
+  record_changed: 'errors.recordChanged',
   recorded_in_future: 'errors.recordedInFuture',
   recorded_before_previous: 'errors.recordedBeforePrevious',
   entry_not_latest: 'errors.entryNotLatest',

@@ -20,11 +20,17 @@ import { formatMoney, formatRate } from '@/shared/money/format';
 import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
 import { useTaken } from '@/shared/money/use-taken';
 import { Motion } from 'motion-v';
-import type { CreateInflowInput, IncomeSourceDto, InflowDto } from '@magermoney/contracts';
+import type {
+  CreateInflowInput,
+  IncomeSourceDto,
+  InflowDto,
+  UpdateInflowInput,
+} from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
 import {
   Button,
   fade,
+  focusFirstInvalid,
   InputRow,
   MoneyRow,
   NoteRow,
@@ -48,10 +54,18 @@ import {
 } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold, useRecorded } from '@/shared/forms';
+import {
+  ChangedElsewhere,
+  SavedBefore,
+  useFormCheck,
+  useWriteHold,
+  useRecorded,
+  type Say,
+} from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
 import { useAmountCurrency, type AmountSaid } from '../application/use-amount-currency';
@@ -81,7 +95,9 @@ const props = withDefaults(
      * carried is sent again unless the person changes it.
      */
     draft?: CreateInflowInput;
-    /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+    /** What a refused edit of `inflow` has for it: the person has it before them to put right. */
+    over?: UpdateInflowInput;
+    /** Which write of that list this is: a new one is sent on under its key, and it is let go once saved. */
     refused?: RefusedWrite;
   }>(),
   {
@@ -90,6 +106,7 @@ const props = withDefaults(
     types: () => [],
     type: '',
     draft: undefined,
+    over: undefined,
     refused: undefined,
   },
 );
@@ -308,9 +325,35 @@ function reset() {
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
   said.value = { code: props.draft?.currency ?? '' };
+  if (props.inflow && props.over) fill(props.inflow, props.over, true);
+}
+/**
+ * An inflow with what the person writes over it. What reached the account is empty
+ * where it has to be entered `again`: it was typed for another one.
+ */
+function fill(now: InflowDto, over: UpdateInflowInput, again: boolean) {
+  /* Filled in by the sheet, not by the person: what reached the account stays with it. */
+  priming = true;
+  void nextTick(() => (priming = false));
+  const next = { ...now, ...over };
+  asSeen.value = now;
+  amount.value = next.amount;
+  amountTyped.value = 'amount' in over;
+  accountId.value = next.accountId ?? NO_ACCOUNT;
+  accountTouched.value = 'accountId' in over;
+  credited.value = again ? '' : (next.creditedAmount ?? '');
+  arrived.fresh();
+  usdRate.value = next.realisedRateToUsd ?? '';
+  note.value = next.note ?? '';
+  receivedOn.value = next.receivedOn;
+  dateTouched.value = 'receivedOn' in over;
 }
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
+/** The inflow being changed, as it was when the sheet opened, or as the person was last shown it. */
+const asSeen = shallowRef<InflowDto>();
+/** Changed elsewhere since then: `ChangedElsewhere` asks what to do about it. */
+const changed = shallowRef<RecordChangedError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold('inflow', () => props.open);
@@ -323,6 +366,8 @@ useSheetStart(
     currencyPicked.value = false;
     made = undefined;
     saved.value = undefined;
+    changed.value = undefined;
+    asSeen.value = props.inflow;
     hold.opened();
     fresh(props.refused?.key);
     freshSource();
@@ -480,7 +525,9 @@ async function makeSource(name: string, currency: string): Promise<string> {
   } catch (e) {
     if (!(e instanceof SavedBeforeError)) throw e;
     /* An older server does not say which one it is. */
-    if (e.saved && !e.same) await updateSource(e.saved.id, typed);
+    const { saved: first } = e;
+    if (first && !e.same)
+      await updateSource(first.id, typed, sources.value.find((s) => s.id === first.id) ?? {});
     e.settle();
     return e.saved?.id ?? (await create()).id;
   }
@@ -515,13 +562,15 @@ async function submit() {
   const here = hold.here();
   const refused = props.refused?.id;
   saved.value = undefined;
+  changed.value = undefined;
   try {
     const noteValue = note.value.trim() || null;
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
     let tell = () => {};
     if (props.inflow) {
-      const patch = inflowChanges(props.inflow, {
+      const seen = asSeen.value ?? props.inflow;
+      const patch = inflowChanges(seen, {
         amount: amount.value,
         accountId: accountTouched.value ? accountId.value || null : undefined,
         creditedAmount: cross.value ? credited.value : undefined,
@@ -532,9 +581,10 @@ async function submit() {
       if (
         Object.keys(patch).length > 0 &&
         (await update(
-          props.inflow.id,
+          seen.id,
           patch,
-          [props.inflow.accountId, accountId.value].filter((x): x is string => Boolean(x)),
+          [seen.accountId, accountId.value].filter((x): x is string => Boolean(x)),
+          seen,
         )) === 'parked'
       )
         tell = () => untilNextSheet(toast(t('offline.saved')));
@@ -578,9 +628,36 @@ async function submit() {
       saved.value = e;
       return;
     }
-    hold.told(toast(() => t(errorKeyFor(e, 'inflows.failed'))));
+    if (e instanceof RecordChangedError) changed.value = e;
+    else hold.told(toast(() => t(errorKeyFor(e, 'inflows.failed'))));
   }
 }
+/**
+ * Changed elsewhere since the sheet was opened. The sheet starts anew from the
+ * record as it was shown just now, with what goes over it, and is sent again:
+ * by the person, where there is something they have to enter first.
+ */
+function settle({ now }: RecordChangedError, over: UpdateInflowInput, enter = false) {
+  fill(now as unknown as InflowDto, over, enter);
+  if (enter) void enterAgain();
+  else void submit();
+}
+/** The person is taken to what they have to enter: it is empty, and marked as such. */
+async function enterAgain() {
+  check();
+  await nextTick();
+  focusFirstInvalid(document.querySelector<HTMLElement>('[data-testid="inflow-credited"]'));
+}
+/** What an inflow does not say itself: the names of its accounts, and what they are kept in. */
+const says: Say = (field, of) => {
+  if (field !== 'accountId' && field !== 'creditedAmount') return undefined;
+  const at = accounts.value.find((a) => a.id === of.accountId);
+  if (field === 'accountId')
+    return of.accountId === null ? t('inflows.noAccount') : at && `${at.name} · ${at.currency}`;
+  return at && of.creditedAmount
+    ? { value: String(of.creditedAmount), code: at.currency }
+    : undefined;
+};
 
 async function del() {
   if (!props.inflow || !revealFirst()) return;
@@ -630,6 +707,7 @@ function openSaved() {
     @update:type="emit('update:type', $event)"
     @amount-invalid-change="amountInvalid = $event"
     @confirm="submit"
+    @shown="props.over && enterAgain()"
   >
     <!-- A new source is typed here, so its currency is chosen here; an existing one already has it. -->
     <template v-if="isNew" #currency>
@@ -788,6 +866,12 @@ function openSaved() {
       :to="(made) => `/plan/income/${made.incomeSourceId ?? made.id}`"
       @open="openSaved"
       @another="submit"
+    />
+    <ChangedElsewhere
+      :failure="changed"
+      :say="says"
+      @mine="settle($event, $event.mine, $event.again.length > 0)"
+      @theirs="settle($event, $event.rest)"
     />
   </QuickActionSheet>
 </template>

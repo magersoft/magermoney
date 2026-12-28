@@ -1,4 +1,6 @@
 export interface TransferRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   fromAccountId: string;
@@ -8,7 +10,7 @@ export interface TransferRow {
   occurredAt: string; // ISO
   note: string | null;
 }
-export type NewTransfer = Omit<TransferRow, 'id' | 'userId'>;
+export type NewTransfer = Omit<TransferRow, 'id' | 'version' | 'userId'>;
 export type TransferPatch = Partial<Omit<NewTransfer, 'fromAccountId' | 'toAccountId'>>;
 
 export interface TransferRepository {

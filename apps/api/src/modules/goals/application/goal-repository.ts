@@ -1,6 +1,8 @@
 import type { MarkColor } from '@magermoney/domain';
 
 export interface GoalRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   name: string;
@@ -15,7 +17,7 @@ export interface GoalRow {
   archivedAt: string | null; // ISO
   sortOrder: number;
 }
-export type NewGoal = Omit<GoalRow, 'id' | 'userId'>;
+export type NewGoal = Omit<GoalRow, 'id' | 'version' | 'userId'>;
 export type GoalPatch = Partial<NewGoal>;
 
 export interface GoalRepository {

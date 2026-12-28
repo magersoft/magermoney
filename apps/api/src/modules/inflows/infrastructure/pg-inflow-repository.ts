@@ -8,7 +8,7 @@ import {
 } from '../application/inflow-repository.js';
 
 /** `received_on` is a `date`: read it as text so no timezone can shift the day. */
-const COLS = `id, user_id, income_source_id, amount::text as amount, currency,
+const COLS = `id, xmin::text as version, user_id, income_source_id, amount::text as amount, currency,
   to_char(received_on, 'YYYY-MM-DD') as received_on, realised_rate_to_usd::text as realised_rate_to_usd,
   account_id, credited_amount::text as credited_amount, note`;
 

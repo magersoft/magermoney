@@ -118,7 +118,7 @@ function openSheet(inflow?: InflowDto) {
 async function end() {
   if (!revealFirst() || !dto.value) return;
   try {
-    await update(dto.value.id, { activeTo: todayIso() });
+    await update(dto.value.id, { activeTo: todayIso() }, dto.value);
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'income.source.failed')));
   }

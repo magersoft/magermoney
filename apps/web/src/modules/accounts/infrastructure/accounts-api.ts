@@ -9,6 +9,7 @@ import {
   type UpdateBalanceInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
+import { versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const accountList = listOf(AccountDtoSchema);
@@ -29,15 +30,20 @@ export const accountsApi = (client: ApiClient) => ({
       }),
       AccountDtoSchema,
     ),
-  update: async (id: string, input: UpdateAccountInput): Promise<AccountDto> =>
+  update: async (id: string, input: UpdateAccountInput, version?: string): Promise<AccountDto> =>
     parse(
-      await client.fetch(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/accounts/${id}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       AccountDtoSchema,
     ),
-  archive: async (id: string, archived: boolean): Promise<AccountDto> =>
+  archive: async (id: string, archived: boolean, version?: string): Promise<AccountDto> =>
     parse(
       await client.fetch(`/accounts/${id}/${archived ? 'archive' : 'unarchive'}`, {
         method: 'POST',
+        headers: versionHeader(version),
       }),
       AccountDtoSchema,
     ),
@@ -60,9 +66,17 @@ export const accountsApi = (client: ApiClient) => ({
       }),
       BalanceEntryDtoSchema,
     ),
-  editBalance: async (entryId: string, input: UpdateBalanceInput): Promise<BalanceEntryDto> =>
+  editBalance: async (
+    entryId: string,
+    input: UpdateBalanceInput,
+    version?: string,
+  ): Promise<BalanceEntryDto> =>
     parse(
-      await client.fetch(`/balances/${entryId}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      await client.fetch(`/balances/${entryId}`, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
       BalanceEntryDtoSchema,
     ),
   deleteBalance: async (entryId: string): Promise<void> =>

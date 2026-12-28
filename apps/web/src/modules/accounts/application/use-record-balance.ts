@@ -10,9 +10,11 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
+import { editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
+  balanceRecord,
   DELETE_BALANCE_KEY,
   EDIT_BALANCE_KEY,
   RECORD_BALANCE_KEY,
@@ -71,8 +73,17 @@ export function useEditBalance() {
   });
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
-    edit: (accountId: string, entryId: string, input: UpdateBalanceInput) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId, input }), m),
+    edit: (accountId: string, entryId: string, input: UpdateBalanceInput, seen: SeenRecord) =>
+      settledOrParked(
+        m.mutateAsync({
+          ownerId: ownerId(),
+          accountId,
+          entryId,
+          input,
+          edit: editOver(balanceRecord(entryId), seen, input),
+        }),
+        m,
+      ),
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };

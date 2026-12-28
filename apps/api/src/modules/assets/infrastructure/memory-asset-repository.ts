@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   AssetPatch,
   AssetRepository,
@@ -33,14 +34,20 @@ export class MemoryAssetRepository implements AssetRepository {
     return row ? this.withValue(row) : null;
   }
   async insert(userId: string, data: NewAsset) {
-    const row: Stored = { ...data, id: randomUUID(), userId, archivedAt: null };
+    const row: Stored = {
+      ...data,
+      id: randomUUID(),
+      version: nextVersion(),
+      userId,
+      archivedAt: null,
+    };
     this.rows.push(row);
     return this.withValue(row);
   }
   async update(userId: string, id: string, patch: AssetPatch) {
     const row = this.mine(userId).find((r) => r.id === id);
     if (!row) return null;
-    Object.assign(row, patch);
+    Object.assign(row, patch, { version: nextVersion() });
     return this.withValue(row);
   }
   async delete(userId: string, id: string) {

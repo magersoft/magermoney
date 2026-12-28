@@ -5,8 +5,10 @@ import {
   IsoDateSchema,
   PositiveDecimalString,
 } from './common.js';
+import { versioned } from './edit.js';
 export const RateDtoSchema = z
   .object({
+    ...versioned,
     base: CurrencyCodeSchema,
     quote: z.literal('USD'),
     value: DecimalString,

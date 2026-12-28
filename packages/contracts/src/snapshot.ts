@@ -6,6 +6,7 @@ import {
   IsoDateSchema,
   PositiveDecimalString,
 } from './common.js';
+import { versioned } from './edit.js';
 
 /** A month as `YYYY-MM`, the way it travels in URLs and JSON; a 13th month is refused. */
 export const MonthKeySchema = z
@@ -26,6 +27,7 @@ const comment = z.string().trim().min(1).max(SNAPSHOT_COMMENT_MAX);
 export const SnapshotDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     month: MonthKeySchema,
     kind: z.enum(['closed', 'legacy']),
     /** Closed: the day of the close. Legacy: the day the last imported row was written, else null. */

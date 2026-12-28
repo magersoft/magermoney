@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type { MemoryAccountRepository } from '../../accounts/infrastructure/memory-account-repository.js';
 import type {
   NewTransfer,
@@ -33,7 +34,7 @@ export class MemoryTransferRepository implements TransferRepository {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
   async insert(userId: string, data: NewTransfer) {
-    const row: TransferRow = { ...data, id: randomUUID(), userId };
+    const row: TransferRow = { ...data, id: randomUUID(), version: nextVersion(), userId };
     this.rows.push(row);
     this.bump(row, 1);
     return row;
@@ -41,7 +42,7 @@ export class MemoryTransferRepository implements TransferRepository {
   async update(userId: string, id: string, patch: TransferPatch) {
     const row = await this.findById(userId, id);
     if (!row) return null;
-    Object.assign(row, patch);
+    Object.assign(row, patch, { version: nextVersion() });
     return row;
   }
   async delete(userId: string, id: string) {

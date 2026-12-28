@@ -488,6 +488,46 @@ describe('tabs open on one device send each parked write once, in the order it w
     ]);
   });
 
+  it.each([
+    [
+      'a correction and a newer one',
+      EDIT_BALANCE_KEY,
+      correction('150'),
+      EDIT_BALANCE_KEY,
+      correction('160'),
+    ],
+    [
+      'a receipt and its correction',
+      CREATE_INFLOW_KEY,
+      receipt('100'),
+      UPDATE_INFLOW_KEY,
+      receiptCorrection('120'),
+    ],
+  ] as const)(
+    'sends %s in their order after a restart, though the clock was put back',
+    async (_, first, firstVars, second, secondVars) => {
+      const before = await openTab('a');
+      void write(before.qc, first, firstVars);
+      await settle();
+      before.close();
+      /* It was made by a clock an hour ahead, and nothing but the device remembers that. */
+      const kept = stored()!;
+      kept.clientState.mutations[0]!.state.submittedAt += 3_600_000;
+      idb.data.set(STORAGE_KEY, JSON.stringify(kept));
+
+      const after = await openTab('b');
+      expect(after.restored).toBe(1);
+      void write(after.qc, second, secondVars);
+      await settle();
+      expect(storedWrites()).toEqual([firstVars, secondVars]);
+
+      await goOnline();
+      expect(sent.map(({ body }) => (body as { amount: string }).amount)).toEqual(
+        first === EDIT_BALANCE_KEY ? ['150', '160'] : ['100', '120'],
+      );
+    },
+  );
+
   it('sends a correction and a deletion of one entry from two tabs in the order they were made', async () => {
     const b = await openTab('b');
     const a = await openTab('a');

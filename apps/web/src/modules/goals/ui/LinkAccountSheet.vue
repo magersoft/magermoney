@@ -7,6 +7,7 @@
  * is a question the list should answer, not raise.
  */
 import { computed } from 'vue';
+import type { AccountDto } from '@magermoney/contracts';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
@@ -59,11 +60,11 @@ const rows = computed(() =>
 /** How many could be linked right now: this goal's own, plus the untaken. */
 const freeCount = computed(() => rows.value.filter((r) => r.takenBy === null).length);
 
-async function toggle(accountId: string, here: boolean) {
+async function toggle(account: AccountDto, here: boolean) {
   if (!revealFirst()) return;
   const answered = wait.begin();
   try {
-    const outcome = await update(accountId, { goalId: here ? null : props.goalId });
+    const outcome = await update(account.id, { goalId: here ? null : props.goalId }, account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'goals.linkFailed')));
@@ -94,7 +95,7 @@ async function toggle(accountId: string, here: boolean) {
             :disabled="isPending || row.takenBy !== null"
             :data-testid="`link-account-${row.account.id}`"
             :aria-pressed="row.here"
-            @click="toggle(row.account.id, row.here)"
+            @click="toggle(row.account, row.here)"
           >
             <span class="flex min-w-0 flex-col">
               <span class="text-sm font-medium wrap-anywhere">{{ row.account.name }}</span>

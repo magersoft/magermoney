@@ -7,6 +7,7 @@ import {
   NonNegativeDecimalString,
 } from './common.js';
 import { ACTIVE_PERIOD_MESSAGE, endsAfterItStarts } from './income-source.js';
+import { versioned } from './edit.js';
 
 export const ExpensePeriodSchema = z.enum(EXPENSE_PERIODS);
 
@@ -36,6 +37,7 @@ export type UpdateExpenseCategoryInput = z.infer<typeof UpdateExpenseCategoryInp
 export const ExpenseDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     categoryId: z.uuid(),
     name: z.string(),
     amount: DecimalString,
