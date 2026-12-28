@@ -8,7 +8,7 @@
 
 import type { IconifyJSON } from '@iconify/types';
 import { addCollection } from '@iconify/vue';
-import { toast } from 'vue-sonner';
+import { toast } from './lib/drop-toasts';
 import subset from './icons/subset.json';
 
 /*
@@ -262,3 +262,4 @@ export function useToast() {
   return { toast };
 }
 export { untilNextSheet } from './lib/passing-toasts';
+export { dropToasts } from './lib/drop-toasts';

@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
+import { useToast } from '@magermoney/ui';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import { privacyDevice } from './fixtures/privacy-tab';
 
@@ -381,6 +382,36 @@ describe('a session that lapses and comes back as someone else', () => {
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('home');
     expectNothingOfA();
+  });
+});
+
+describe('the messages A had on the screen', () => {
+  it.each([
+    ['at once', async () => {}],
+    [
+      'through a session that lapsed',
+      async () => {
+        device.session = null;
+        device.listener?.('SIGNED_OUT', null);
+        await flushPromises();
+      },
+    ],
+  ])('are never in the document of B, who comes %s', async (_how, between) => {
+    await openAsA();
+    const { toast } = useToast();
+    toast('Записано: Вклад Анны');
+    toast('Ждём ответа о вкладе Анны', { duration: Infinity });
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-sonner-toast]')).toHaveLength(2),
+    );
+    await between();
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+    // Microtasks only: no frame fits before the first look.
+    for (let i = 0; i < 10; i++) await null;
+    expect(document.body.textContent).not.toMatch(/Анн/);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Карта Бориса'));
+    expect(document.body.textContent).not.toMatch(/Анн/);
   });
 });
 

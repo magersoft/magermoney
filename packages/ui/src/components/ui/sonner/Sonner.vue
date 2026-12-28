@@ -11,6 +11,7 @@ import {
 } from '@lucide/vue';
 import { reactiveOmit, useEventListener } from '@vueuse/core';
 import { Toaster as Sonner } from 'vue-sonner';
+import { toaster } from '../../../lib/drop-toasts';
 import { cn } from '../../../lib/utils';
 
 const props = defineProps<ToasterProps>();
@@ -64,6 +65,7 @@ useEventListener('pointerdown', ({ target }) => {
 
 <template>
   <Sonner
+    ref="toaster"
     :class="cn('toaster group', props.class)"
     :style="{
       '--normal-bg': 'var(--popover)',

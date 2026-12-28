@@ -1,5 +1,5 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue';
-import { useToast } from '@magermoney/ui';
+import { dropToasts } from '@magermoney/ui';
 
 /** Where the person was when the screen closed. */
 interface Place {
@@ -40,7 +40,8 @@ function look(): Place {
  * itself is `App.vue`'s to put away (`KeepAlive`).
  *
  * A passing message is not kept: by the time the lock opens it is old. One that
- * stays until it is closed was meant to be read, and waits.
+ * stays until it is closed was meant to be read, and waits. The lock may open
+ * sooner than a dismissed message leaves, so it is taken out, not dismissed.
  *
  * A question may have opened behind the lock, over the field the person was in.
  * The focus goes to it: that is where they have to answer first.
@@ -56,7 +57,6 @@ export function usePrivateLayer(
 ): HTMLElement {
   const layer = document.createElement('div');
   layer.dataset.slot = 'private-layer';
-  const { toast } = useToast();
   let place: Place | null = null;
   let started = false;
 
@@ -64,8 +64,7 @@ export function usePrivateLayer(
     // Closed again before the page was put back: the first look is the good one.
     if (started) place ??= look();
     layer.remove();
-    for (const { id, ...message } of toast.getToasts())
-      if (!('duration' in message) || message.duration !== Infinity) toast.dismiss(id);
+    dropToasts((message) => message.duration === Infinity);
   }
 
   /** After the flush that put the app back: until then there is no height to scroll and no field to focus. */
