@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { revealFirst, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
@@ -111,7 +112,7 @@ export function useWritten(told: (id: string | number) => void) {
   return function written(record: Written): void {
     const { parked, what, undo } = record;
     let undone = false;
-    say(() => t(parked ? 'offline.saved' : 'written.title'), {
+    const id = say(() => t(parked ? 'offline.saved' : 'written.title'), {
       description: what,
       duration: TO_READ,
       ...(!parked && undo
@@ -129,6 +130,13 @@ export function useWritten(told: (id: string | number) => void) {
             },
           }
         : {}),
+    });
+    if (!parked) return;
+    /* «We will send it once there is a connection» is over as soon as there is one. */
+    const stop = onlineManager.subscribe((online) => {
+      if (!online) return;
+      stop();
+      toast.dismiss(id);
     });
   };
 }

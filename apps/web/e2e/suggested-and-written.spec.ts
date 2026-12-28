@@ -368,3 +368,55 @@ test('hidden amounts are in neither the offer nor the words, and undoing asks fo
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('inflow-payout')).toHaveCount(0);
 });
+
+/** With large text on a small phone both do not fit: the toast is whole, and the most of the notice is free. */
+for (const [width, height, text, free] of [
+  [390, 844, 100, 1],
+  [320, 720, 200, 0.75],
+] as const)
+  test(`the notice of a refused write is not taken by a toast, ${width}px and ${text}%`, async ({
+    page,
+    person,
+    environment,
+    whileOffline,
+  }) => {
+    const ids = [await account(person, 'Alpha', 'USD'), await account(person, 'Beta', 'USD')];
+    await page.setViewportSize({ width, height });
+    await page.addInitScript((size) => {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.fontSize = `${size}%`;
+      });
+    }, text);
+    await page.route(`${environment.api}/accounts/${ids[0]}/balances`, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 409,
+            headers: { 'access-control-allow-origin': '*' },
+            json: { code: 'refused', message: '' },
+          })
+        : route.fallback(),
+    );
+    await enter(page, person);
+    await whileOffline(async () => {
+      await save(page, KINDS[0]!, ids);
+      await expect(toastOf(page)).toContainText('Сохранено на устройстве');
+    });
+    const notice = page.getByTestId('unsaved-notice');
+    await expect(notice).toBeVisible({ timeout: 20_000 });
+    /* What it promised has come to its end. */
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+
+    await save(page, KINDS[3]!, ids);
+    await expect(toastOf(page)).toContainText('Записано');
+    const edges = async () => {
+      const [card, toast] = [await notice.boundingBox(), await toastOf(page).boundingBox()];
+      return {
+        free: (toast!.y - card!.y) / card!.height >= free,
+        whole: toast!.y + toast!.height <= height,
+      };
+    };
+    await expect.poll(edges).toEqual({ free: true, whole: true });
+    await undoOf(page).click({ trial: true });
+    await notice.click();
+    await expect(page.locator('[data-testid^="unsaved-row-"]')).toHaveCount(1);
+  });

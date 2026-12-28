@@ -367,9 +367,13 @@ describe.each(journal)('$kind', (k) => {
     await vi.waitFor(() => expect(said()).toHaveLength(1), { timeout: 5000 });
     expect(said()[0]).toEqual({ title: ru.offline.saved, what: k.what, action: undefined });
     expect(server.rows(k.path)).toHaveLength(0);
+    const waits = toast.mock.results.at(-1)!.value;
+    expect(toast.dismiss).not.toHaveBeenCalledWith(waits);
 
     server.stop = () => undefined;
     onlineManager.setOnline(true);
+    /* «We will send it once there is a connection» is over, and lies on the notice of a refusal. */
+    expect(toast.dismiss).toHaveBeenCalledWith(waits);
     await client.resumePausedMutations();
     await settle();
     expect(server.rows(k.path)).toHaveLength(1);

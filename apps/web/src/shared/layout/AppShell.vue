@@ -24,11 +24,12 @@
  * claims them with `usePageTitle` / `usePageAction` and gives them back on the
  * way out.
  */
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import AppHeader from '@/shared/layout/AppHeader.vue';
 import BottomNav from '@/shared/layout/BottomNav.vue';
+import { useNoticeEdge } from '@/shared/layout/notice-edge';
 import { providePageBar } from '@/shared/layout/page-bar';
 
 const emit = defineEmits<{ quick: [] }>();
@@ -44,6 +45,7 @@ const route = useRoute();
 const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
 
 const bar = providePageBar();
+useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
 </script>
 
 <template>
@@ -88,7 +90,11 @@ const bar = providePageBar();
         Above the list of accounts, whose pane reaches up here. An account's card
         climbs to the bar by `--rise`, and there is nowhere to climb past a notice.
       -->
-      <div class="relative z-1 [&>[data-notice]~[data-notice]]:hidden" data-testid="notices">
+      <div
+        ref="notices"
+        class="relative z-1 [&>[data-notice]~[data-notice]]:hidden"
+        data-testid="notices"
+      >
         <slot name="notice" />
       </div>
       <slot />

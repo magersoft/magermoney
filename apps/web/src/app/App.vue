@@ -111,16 +111,32 @@ useDocumentTitle(
       <!--
         Toasts come down from the top, clear of the header: the bottom of a phone
         belongs to the navigation pill and the thumb, and a message that lands
-        there covers the way out of the screen it is complaining about.
+        there covers the way out of the screen it is complaining about. Clear of
+        the notice over the screen too, which has to be pressed (`--toast-top`).
         Mounted at all times, or a message raised behind the lock would be lost.
       -->
       <Teleport :to="layer">
         <Toaster
           position="top-center"
-          :offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
-          :mobile-offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
+          :offset="{ top: 'var(--toast-top)' }"
+          :mobile-offset="{ top: 'var(--toast-top)' }"
         />
       </Teleport>
     </ConfigProvider>
   </MotionConfig>
 </template>
+
+<style>
+/*
+ * Under the bar, or under the notice where there is one. On a low window with
+ * large text both do not fit, and then the toast stays whole. Over an open sheet
+ * the notice is out of reach, and a toast as low as this would lie on its fields.
+ */
+:root {
+  --toast-under-bar: calc(env(safe-area-inset-top) + 4.25rem);
+  --toast-top: max(var(--toast-under-bar), min(var(--notice-edge, 0px) + 0.5rem, 100svh - 12rem));
+}
+:root:has([role='dialog'][data-state='open']) {
+  --toast-top: var(--toast-under-bar);
+}
+</style>
