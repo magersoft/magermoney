@@ -1112,6 +1112,21 @@
       "updatedAgo": "Updated {n} day ago | Updated {n} days ago",
       "neverUpdated": "Never updated"
     },
+    "old": {
+      "one": "Time to update a balance: {name}",
+      "many": "Time to update balances",
+      "title": "Update balances",
+      "lead": "Start with any account, the rest open one after another.",
+      "row": "updated {n} day ago | updated {n} days ago",
+      "unchanged": "No change",
+      "unchangedLabel": "No change: record the same balance",
+      "skip": "Skip",
+      "next": "Next account: {name}",
+      "leave": "You can close this at any time. What you recorded stays.",
+      "checking": "Checking…",
+      "moved": "The balance is different now, so nothing was recorded. Check the new one.",
+      "unknown": "Couldn't check the balance, so nothing was recorded. Try again or type the amount."
+    },
     "year": {
       "label": "Month",
       "held": "{month}, balance {amount}, over the month {change}",
@@ -1965,6 +1980,8 @@
     "monthly": "Regular expense “{name}”: {amount} every month",
     "monthlyHidden": "Regular expense “{name}”, every month",
     "yearly": "Regular expense “{name}”: {amount} once a year",
-    "yearlyHidden": "Regular expense “{name}”, once a year"
+    "yearlyHidden": "Regular expense “{name}”, once a year",
+    "last": "Previous record",
+    "lastParked": "Previous record is waiting for a connection"
   }
 }

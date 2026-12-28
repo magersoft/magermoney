@@ -32,6 +32,7 @@ import {
   Skeleton,
   amountsHidden,
   revealFirst,
+  untilNextSheet,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -97,7 +98,7 @@ async function release(accountId: string) {
   if (!revealFirst()) return;
   try {
     const outcome = await update(accountId, { goalId: null });
-    if (outcome === 'parked') toast(t('offline.saved'));
+    if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'goals.releaseFailed')));
   }

@@ -156,12 +156,17 @@ const TOAST_TOP =
 </template>
 
 <style>
-/* Over an open sheet the notice is out of reach, and a toast as low as that would lie on its fields. */
+/*
+ * Over an open sheet the notice and the bar are out of reach, and a toast as low
+ * as that would lie on what the sheet is about. It goes to the edge of the
+ * window, and the sheet stands under it (`useSheetRoom`).
+ */
 :root {
   --toast-under-bar: calc(env(safe-area-inset-top) + 4.25rem);
   --toast-under-notice: calc(var(--notice-edge, 0px) + 0.5rem);
 }
 :root:has([role='dialog'][data-state='open']) {
+  --toast-under-bar: calc(env(safe-area-inset-top) + 0.5rem);
   --toast-under-notice: 0px;
 }
 </style>

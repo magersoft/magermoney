@@ -25,6 +25,7 @@ import {
   SheetTitle,
   amountsHidden,
   revealFirst,
+  untilNextSheet,
   useToast,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
@@ -99,7 +100,7 @@ async function sendAgain(row: UnsavedRow, index: number) {
   sending.value = [...sending.value, row.id];
   refusedAgain.value = undefined;
   try {
-    if ((await retry(row.id)) === 'parked') toast(t('offline.saved'));
+    if ((await retry(row.id)) === 'parked') untilNextSheet(toast(t('offline.saved')));
     await refocus(index);
   } catch {
     refusedAgain.value = row.id;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccountDto } from '@magermoney/contracts';
 import { balanceOrder } from '../src/modules/accounts/application/balance-order.js';
 import { acc } from './fixtures/income-mount.js';
@@ -14,6 +14,8 @@ const at = (id: string, day: string | null, over: object = {}) => {
 };
 const ids = (accounts: AccountDto[]) => balanceOrder(accounts, TODAY).map((a) => a.id);
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('the order balances are written in', () => {
   it('starts with the last one and goes on with those left the longest', () => {
     expect(
@@ -24,6 +26,17 @@ describe('the order balances are written in', () => {
         at('month', '2026-11-20'),
       ]),
     ).toEqual(['yesterday', 'autumn', 'month', 'week']);
+  });
+
+  /* 01:00 on the 27th in Almaty is still the 26th in UTC. */
+  it('takes the day from the person’s own calendar', () => {
+    vi.stubEnv('TZ', 'Asia/Almaty');
+    const tonight = at('tonight', null, { balanceDeclaredAt: '2026-12-26T20:00:00.000Z' });
+    expect(ids([tonight, at('week', '2026-12-20'), at('month', '2026-11-20')])).toEqual([
+      'week',
+      'month',
+      'tonight',
+    ]);
   });
 
   /* Whoever goes through all of them has the next one at the top, not the one just written. */

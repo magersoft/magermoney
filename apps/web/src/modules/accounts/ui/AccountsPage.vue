@@ -54,6 +54,7 @@ import { EMPTY_FILTER, activeFilterCount, type AccountFilter } from '../domain/a
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
 import AccountsFilterSheet from './AccountsFilterSheet.vue';
 import AccountRow from './AccountRow.vue';
+import OldBalances from './OldBalances.vue';
 
 const {
   pane = false,
@@ -310,6 +311,7 @@ async function refreshAccounts() {
           />
           <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </div>
+        <OldBalances v-if="summary" />
         <p
           v-if="summary && unconvertible.length > 0"
           class="text-sm text-muted-foreground"
