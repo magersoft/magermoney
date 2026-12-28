@@ -925,7 +925,12 @@ describe('the record before, while the round goes on', () => {
     queueStuck.value = false;
     await settle();
     expect(past().text()).toBe(ru.accounts.old.leave);
-  });
+    /* The queue asks again a second later: left alone, that request lands in a later test. */
+    answer = undefined;
+    await vi.waitFor(() => expect(sent).toHaveLength(2), { timeout: 8000 });
+    expect(sent[1]).toEqual(sent[0]);
+    await settle();
+  }, 15_000);
 
   it('names no amount while amounts are hidden, and asks before it is taken back', async () => {
     await open();
