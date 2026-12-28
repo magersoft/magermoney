@@ -25,6 +25,7 @@
 import { onBeforeUnmount, toValue, type MaybeRefOrGetter } from 'vue';
 import { atTop, scrollableAncestor } from '../pull-to-refresh/pull';
 import { swipeOutcome } from './swipe';
+import { NOT_WRITTEN_IN } from './use-written';
 
 /** Travel before the gesture decides whether it is ours: a tap wobbles. */
 const SLOP = 6;
@@ -38,9 +39,6 @@ const reducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** What a person writes in, and what stands in its place while amounts are hidden. */
-const NOT_WRITTEN_IN = ['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'hidden', 'file']
-  .map((type) => `:not([type="${type}"])`)
-  .join('');
 const FIELD = `input${NOT_WRITTEN_IN}, select, textarea, [contenteditable=""], [contenteditable="true"], [data-slot="hidden-field"]`;
 
 /** What the sheet is held by, wherever it is: the grip itself is 4px high. */
@@ -59,40 +57,12 @@ function onField(from: Element): boolean {
   );
 }
 
-type Field = HTMLInputElement | HTMLTextAreaElement;
-/** A search is typed anew in a second; anything else would be missed. */
-const KEPT = `input:not([type="search"])${NOT_WRITTEN_IN}, textarea`;
-/**
- * The fields something was written in since their sheet was opened. Only the
- * person takes one back, by erasing it: a field that the sheet has emptied or
- * taken away (another kind of operation, hidden amounts) leaves what was typed
- * in the draft.
- */
-const written = new WeakMap<HTMLElement, Set<Field>>();
-/** What stood in a field when it was first seen, for a value put there by a button. */
-const firstSeen = new WeakMap<Field, string>();
-
-function noteWritten(sheet: HTMLElement, field: Field) {
-  if (!written.has(sheet)) written.set(sheet, new Set());
-  written.get(sheet)!.add(field);
-}
-
-/** A press that fills a field in is a touch first, so looking at each touch is enough. */
-function lookAtFields(sheet: HTMLElement) {
-  for (const field of sheet.querySelectorAll<Field>(KEPT)) {
-    const before = firstSeen.get(field);
-    if (before === undefined) firstSeen.set(field, field.value);
-    else if (field.value && before !== field.value) noteWritten(sheet, field);
-  }
-}
-
 /** Keyed by event name, as `v-on="…"` takes them. */
 export interface SwipeHandlers {
   touchstart: (e: TouchEvent) => void;
   touchmove: (e: TouchEvent) => void;
   touchend: () => void;
   touchcancel: () => void;
-  input: (e: Event) => void;
 }
 
 /**
@@ -106,7 +76,11 @@ export interface SwipeHandlers {
  */
 export function useSwipeDismiss(
   onDismiss: () => void,
-  options: { disabled?: MaybeRefOrGetter<boolean> } = {},
+  options: {
+    disabled?: MaybeRefOrGetter<boolean>;
+    /** Whether closing would lose something: `useWritten`. */
+    written?: () => boolean;
+  } = {},
 ): SwipeHandlers {
   let sheet: HTMLElement | null = null;
   let startX = 0;
@@ -146,13 +120,12 @@ export function useSwipeDismiss(
     const touch = e.touches[0];
     sheet = e.currentTarget as HTMLElement | null;
     if (!sheet || !touch || e.touches.length > 1 || toValue(options.disabled)) return reset();
-    lookAtFields(sheet);
     const from = e.target as Element;
     if (onField(from)) return reset();
     const byHandle =
       from.closest(HANDLE) !== null ||
       touch.clientY - sheet.getBoundingClientRect().top <= HANDLE_STRIP;
-    careful = Boolean(written.get(sheet)?.size);
+    careful = Boolean(options.written?.());
     if (careful && !byHandle) return reset();
     scroller = scrollableAncestor(from);
     /* A scroller outside the sheet is the page behind it, which is not ours to ask. */
@@ -218,14 +191,6 @@ export function useSwipeDismiss(
     } else settle(el);
   }
 
-  function onInput(e: Event) {
-    const field = e.target as Element | null;
-    if (!field?.matches(KEPT)) return;
-    const on = e.currentTarget as HTMLElement;
-    if ((field as Field).value) noteWritten(on, field as Field);
-    else written.get(on)?.delete(field as Field);
-  }
-
   onBeforeUnmount(() => {
     clearTimeout(timer);
     clearTimeout(settling);
@@ -236,6 +201,5 @@ export function useSwipeDismiss(
     touchmove: onTouchmove,
     touchend: onTouchend,
     touchcancel: interrupted,
-    input: onInput,
   };
 }

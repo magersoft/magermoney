@@ -10,6 +10,7 @@ import {
   swipeOutcome,
 } from '../src/components/swipe-dismiss/swipe';
 import { useSwipeDismiss } from '../src/components/swipe-dismiss/use-swipe-dismiss';
+import { useWritten } from '../src/components/swipe-dismiss/use-written';
 
 describe('swipe arithmetic', () => {
   it('closes a sheet dragged far enough, whatever the speed', () => {
@@ -110,9 +111,10 @@ describe('useSwipeDismiss', () => {
     const Form = defineComponent({
       props: { onDismiss: { type: Function, required: true } },
       setup(props) {
-        const swipe = useSwipeDismiss(() => props.onDismiss());
+        const written = useWritten();
+        const swipe = useSwipeDismiss(() => props.onDismiss(), { written: written.any });
         return () =>
-          h('div', { ...toHandlers(swipe), id: 'sheet' }, [
+          h('div', { ...toHandlers(swipe), ...toHandlers(written.on), id: 'sheet' }, [
             h('div', { id: 'grip', 'data-slot': 'sheet-grip' }),
             h('header', [h('h2', { id: 'name' }, 'Новая операция')]),
             h('div', { id: 'body', style: 'overflow-y: auto' }, [
@@ -123,6 +125,8 @@ describe('useSwipeDismiss', () => {
               ]),
               h('label', { id: 'tick-row' }, [h('input', { type: 'checkbox', id: 'tick' })]),
               h('input', { type: 'search', id: 'search' }),
+              h('div', { 'data-slot': 'hidden-field', id: 'hidden' }, '•••'),
+              h('button', { id: 'fill', onClick: () => (find('#around input').value = '500') }),
               h('p', { id: 'gap' }, 'body'),
             ]),
             h('footer', { id: 'foot' }, 'save'),
@@ -156,6 +160,8 @@ describe('useSwipeDismiss', () => {
       dismissed = vi.fn<() => void>();
       w = mount(Form, { props: { onDismiss: dismissed }, attachTo: document.body });
       await nextTick();
+      /* Vue passes over an event that is no later than its listener. */
+      vi.advanceTimersByTime(1);
       // A tall sheet, 120px is what closes it, and the finger is far from its top.
       find('#sheet').getBoundingClientRect = () => new DOMRect(0, -300, 390, 700);
     });
@@ -169,14 +175,18 @@ describe('useSwipeDismiss', () => {
         Object.defineProperty(find('#body'), key, { value, configurable: true });
     };
 
-    it.each(['#around input', '#caption', '#shell textarea', '#shell-caption', '#search'])(
-      'leaves a drag that starts on a field to the field: %s',
-      (from) => {
-        slowly(from, 400);
-        expect(dismissed).not.toHaveBeenCalled();
-        expect(find('#sheet').style.transform).toBe('');
-      },
-    );
+    it.each([
+      '#around input',
+      '#caption',
+      '#shell textarea',
+      '#shell-caption',
+      '#search',
+      '#hidden',
+    ])('leaves a drag that starts on a field to the field: %s', (from) => {
+      slowly(from, 400);
+      expect(dismissed).not.toHaveBeenCalled();
+      expect(find('#sheet').style.transform).toBe('');
+    });
 
     it.each(['#grip', '#name', '#gap', '#tick-row', '#foot'])(
       'closes as ever from anywhere else while nothing is typed: %s',
@@ -226,10 +236,19 @@ describe('useSwipeDismiss', () => {
       });
 
       it('counts an amount that a button has put in', () => {
-        slowly('#gap', 0);
-        find('#around input').value = '500';
+        find('#fill').click();
+        vi.runAllTimers();
         slowly('#gap', 400);
         expect(dismissed).not.toHaveBeenCalled();
+      });
+
+      it('does not count what stood there before anyone wrote', () => {
+        find('#around input').value = '500';
+        slowly('#gap', 0);
+        find('#gap').click();
+        vi.runAllTimers();
+        slowly('#gap', 150);
+        expect(dismissed).toHaveBeenCalledTimes(1);
       });
 
       it('takes a flick for a slip, also by the grip', () => {

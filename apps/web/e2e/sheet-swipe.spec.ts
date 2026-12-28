@@ -81,28 +81,119 @@ test('with nothing typed the operation sheet closes as ever', async ({ page, per
   await expect(operation(page)).toHaveCount(0);
 });
 
+/**
+ * Every kind is a sheet of its own to the code and one sheet to the person: what
+ * is typed in one is there while they look at another, and after they are back.
+ */
+test('what is typed under one kind is kept while another is looked at', async ({
+  page,
+  person,
+}) => {
+  await openOperation(page, person);
+  const kind = (name: string) => page.getByTestId(`segment-${name}`).click();
+  const settled = () => page.waitForTimeout(300);
+  await kind('transfer');
+  await amount(page).fill('4567');
+  // Come back to, it is written with a space between the thousands.
+  const typed = /^4\s?567$/;
+
+  await kind('expense');
+  await settled();
+  await expect(amount(page)).toHaveValue('');
+  await pull(page, page.locator('[data-slot="quick-action-confirm"]'), 200);
+  await pull(page, heading(page), ...FLICK);
+  await page.touchscreen.tap(195, 12);
+  await settled();
+  await expect(operation(page)).toBeVisible();
+
+  await kind('transfer');
+  await settled();
+  await expect(amount(page)).toHaveValue(typed);
+  await pull(page, heading(page), ...FLICK);
+  await expect(amount(page)).toHaveValue(typed);
+
+  // Erased where it was typed, there is nothing to lose any more.
+  await amount(page).fill('');
+  await kind('expense');
+  await settled();
+  await pull(page, heading(page), ...FLICK);
+  await expect(operation(page)).toHaveCount(0);
+});
+
+test('a tap beside the sheet closes it only while nothing is typed', async ({ page, person }) => {
+  await openOperation(page, person);
+  await page.touchscreen.tap(195, 12);
+  await expect(operation(page)).toHaveCount(0);
+
+  const again = async () => {
+    await page.getByTestId('quick-add').click();
+    await expect(operation(page)).toBeVisible();
+    await page.waitForTimeout(300);
+    await amount(page).fill('4567');
+  };
+  await again();
+  const typed = await amount(page).inputValue();
+  await page.touchscreen.tap(195, 12);
+  await page.waitForTimeout(500);
+  await expect(amount(page)).toHaveValue(typed);
+  await page.locator('[data-slot="quick-action-close"]').tap();
+  await expect(operation(page)).toHaveCount(0);
+
+  await again();
+  await page.keyboard.press('Escape');
+  await expect(operation(page)).toHaveCount(0);
+});
+
+test('a long sheet shows its cross to a tap that does not close it', async ({ page, person }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openOperation(page, person);
+  await page.getByTestId('segment-expense').click();
+  await amount(page).fill('4567');
+  const cross = page.locator('[data-slot="quick-action-close"]');
+  await page
+    .locator('[data-slot="quick-action-body"]')
+    .evaluate((body) => (body.scrollTop = body.scrollHeight));
+  await expect(cross).not.toBeInViewport();
+  await page.touchscreen.tap(160, 12);
+  await expect(cross).toBeInViewport({ ratio: 1 });
+  await cross.tap();
+  await expect(operation(page)).toHaveCount(0);
+});
+
 test('an ordinary bottom sheet follows the same rule', async ({ page, person }) => {
+  // The filter is offered once there is something to choose between.
+  for (const name of ['Main', 'Other']) await person.createAccount(name);
   await page.goto('/sign-in');
   await person.openSession(page);
-  await page.goto('/settings/rates');
+  await page.goto('/accounts');
   const open = async () => {
-    await page.getByTestId('rates-set-manual').click();
+    await page.getByTestId('accounts-filter-open').click();
     await expect(plain(page)).toBeVisible();
     await page.waitForTimeout(300);
   };
-  const value = page.getByTestId('manual-value');
+  const least = page.getByTestId('filter-min').locator('input');
 
   await open();
-  await pull(page, value, 200);
+  await pull(page, least, 200);
   await expect(plain(page)).toBeVisible();
-  await pull(page, page.getByTestId('manual-save'), 130);
+  await pull(page, page.getByTestId('filter-apply'), 200);
   await expect(plain(page)).toHaveCount(0);
 
   await open();
-  await value.fill('12');
-  await pull(page, page.getByTestId('manual-base'), 200);
-  await expect(plain(page)).toBeVisible();
-  await expect(value).toHaveValue('12');
+  await least.fill('12');
+  await pull(page, page.getByTestId('filter-apply'), 200);
+  await page.touchscreen.tap(195, 12);
+  await page.waitForTimeout(500);
+  await expect(least).toHaveValue('12');
   await pull(page, page.locator('[data-slot="sheet-title"]'), 200);
+  await expect(plain(page)).toHaveCount(0);
+
+  // What the sheet opened with is not what was typed in it: there is nothing to lose.
+  await open();
+  await least.fill('12');
+  await page.getByTestId('filter-apply').click();
+  await open();
+  await expect(least).toHaveValue('12');
+  await page.touchscreen.tap(195, 12);
   await expect(plain(page)).toHaveCount(0);
 });

@@ -13,6 +13,7 @@ import {
 } from 'reka-ui';
 import { cn } from '../../../lib/utils';
 import { useSwipeDismiss } from '../../swipe-dismiss/use-swipe-dismiss';
+import { useWritten } from '../../swipe-dismiss/use-written';
 import SheetOverlay from './SheetOverlay.vue';
 
 interface SheetContentProps extends DialogContentProps {
@@ -47,7 +48,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
  * lives here rather than on each screen.
  */
 const dialog = injectDialogRootContext();
+const written = useWritten();
 const swipe = useSwipeDismiss(() => dialog.onOpenChange(false), {
+  written: written.any,
   disabled: () => props.side !== 'bottom',
 });
 </script>
@@ -65,7 +68,8 @@ const swipe = useSwipeDismiss(() => dialog.onOpenChange(false), {
         )
       "
       v-bind="{ ...$attrs, ...forwarded }"
-      v-on="swipe"
+      v-on="{ ...swipe, ...written.on }"
+      @interact-outside="written.hold"
     >
       <!-- The grip says the sheet can be dragged; the gesture works from anywhere but a field. -->
       <div

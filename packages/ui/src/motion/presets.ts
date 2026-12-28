@@ -55,7 +55,7 @@ const turn = (i: number, reduce: boolean) => (reduce ? 0 : Math.min(i, STAGGER_C
  * Asked each time, not once at load: someone who turns the setting on after
  * opening the app gets still elements from the next one drawn.
  */
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&

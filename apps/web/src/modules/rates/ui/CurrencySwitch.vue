@@ -56,7 +56,7 @@ watch(
     data-testid="currency-switch"
     role="group"
     :aria-label="t('a11y.displayCurrency')"
-    class="flex items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5"
+    class="isolate flex items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5"
   >
     <button
       v-for="code in options"
