@@ -564,6 +564,20 @@ describe('DashboardPage', () => {
       ],
     });
 
+    it('does not date a past plan once saved money replaces the outgo tile', async () => {
+      rateRows = [{ ...rates[0], date: '2026-09-01' }];
+      const w = mountPage({
+        sources: [],
+        inflows: [],
+        expenses: [{ ...expenseDto, activeTo: '2026-08-31' }],
+        snapshots: [sheetMonth('2026-07', '9000', 2), sheetMonth('2026-08', '9500', 3)],
+      });
+      await flushPromises();
+      expect(w.find('[data-testid="dash-stat-saved"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+      w.unmount();
+    });
+
     it('turns the second tile into what was put aside last, against the month before, leading to Итоги', async () => {
       const w = mountPage({
         sources: [sourceDto],
@@ -1040,6 +1054,42 @@ describe('DashboardPage', () => {
     const notes = w.findAll('a[href="/settings/rates"]');
     expect(notes).toHaveLength(1);
     expect(notes[0]!.text()).toMatch(/EUR.*1 сентября.*устарел/);
+    w.unmount();
+  });
+
+  it('ignores a stale rate used only by an archived account with a balance', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({
+      accounts: [
+        account,
+        {
+          ...account,
+          id: crypto.randomUUID(),
+          currency: 'EUR',
+          archivedAt: '2026-09-01T10:00:00Z',
+        },
+      ],
+      sources: [],
+      inflows: [],
+      expenses: [],
+    });
+    await flushPromises();
+    expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('dates the previous outgo even when the expense ended last month', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({
+      sources: [],
+      inflows: [],
+      expenses: [{ ...expenseDto, activeTo: '2026-08-31' }],
+    });
+    await flushPromises();
+    const tile = w.get('[data-testid="dash-stat-outgo"]');
+    expect(norm(tile.get('[data-slot="stat-tile-note"]').text())).toBe('$ 1 200,00 в августе');
+    expect(w.get('[data-testid="dash-rate-note"]').text()).toMatch(/EUR.*1 сентября.*устарел/);
     w.unmount();
   });
 
