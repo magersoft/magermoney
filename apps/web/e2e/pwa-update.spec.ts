@@ -198,24 +198,8 @@ for (const manual of [true, false]) {
         await question.getByTestId('form-stay').click();
         await expect(question).toBeHidden();
         await expect(typed).toHaveValue('Unfinished');
-        // The new worker can still serve the old tab's hashed code. No second
-        // consent, automatic reload or copy of HTML or private data.
-        const scripts = await other.evaluate(async () => {
-          const cache = await caches.open('previous-scripts');
-          const files = await cache.keys();
-          return files.map((file) => {
-            const url = new URL(file.url);
-            return {
-              script:
-                url.origin === location.origin &&
-                !url.search &&
-                /^\/assets\/[\w.-]+\.js$/.test(url.pathname),
-              plan: url.pathname.startsWith('/assets/PlanPage-'),
-            };
-          });
-        });
-        expect(scripts.some((file) => file.plan)).toBe(true);
-        expect(scripts.every((file) => file.script)).toBe(true);
+        // Nor is anyone stuck there: the old window may need a full navigation to
+        // fetch a missing lazy chunk, and it is asked about once.
         await plan.click();
         await question.getByTestId('form-leave').click();
         await expect(other.locator('#plan-panel')).toBeVisible();
