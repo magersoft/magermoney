@@ -9,7 +9,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from '@lucide/vue';
-import { reactiveOmit } from '@vueuse/core';
+import { reactiveOmit, useEventListener } from '@vueuse/core';
 import { Toaster as Sonner } from 'vue-sonner';
 import { cn } from '../../../lib/utils';
 
@@ -30,6 +30,36 @@ const CLASSES = {
   description: 'text-muted-foreground!',
   actionButton: `h-auto! min-h-11 justify-center rounded-lg! px-4! py-2! text-sm! max-w-full ms-auto! ${RING}`,
 };
+
+/*
+ * The library holds its toasts while the pointer is over them, and knows nothing
+ * of the keyboard: a toast would go from under the finger about to press its
+ * button. So the focus is told to it as a pointer that came and stayed. A toast
+ * that was tapped takes the focus as well, and that is nobody waiting.
+ */
+const held = (list: HTMLElement) =>
+  list.contains(document.activeElement) &&
+  document.activeElement!.matches('button, :focus-visible');
+function hold({ currentTarget }: Event) {
+  const list = currentTarget as HTMLElement;
+  if (held(list)) list.dispatchEvent(new MouseEvent('mouseenter'));
+}
+/** The pointer has gone, the keyboard may be there still. */
+function keep({ currentTarget }: Event) {
+  const list = currentTarget as HTMLElement;
+  if (held(list)) queueMicrotask(() => list.dispatchEvent(new MouseEvent('mouseenter')));
+}
+function release({ currentTarget, relatedTarget }: FocusEvent) {
+  const list = currentTarget as HTMLElement;
+  if (!list.contains(relatedTarget as Node | null))
+    list.dispatchEvent(new MouseEvent('mouseleave'));
+}
+/* Safari leaves the focus where it was when something else is pressed. */
+useEventListener('pointerdown', ({ target }) => {
+  const active = document.activeElement as HTMLElement | null;
+  const list = active?.closest('[data-sonner-toaster]');
+  if (list && !list.contains(target as Node)) active!.blur();
+});
 </script>
 
 <template>
@@ -48,6 +78,9 @@ const CLASSES = {
     }"
     :toast-options="props.toastOptions ?? { classes: CLASSES }"
     v-bind="delegatedProps"
+    @focusin="hold"
+    @focusout="release"
+    @mouseleave="keep"
   >
     <template #success-icon>
       <CircleCheckIcon class="size-4" />
