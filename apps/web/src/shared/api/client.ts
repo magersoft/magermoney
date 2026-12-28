@@ -1,4 +1,5 @@
 import { onlineManager } from '@tanstack/vue-query';
+import { readInTime, type ReadWatch } from './read-time';
 import { tokenClaims } from './token-claims';
 
 /**
@@ -133,61 +134,73 @@ function shellOnly(worker: ServiceWorker): Promise<boolean> {
  * next. With no token at all it goes as it always did: it cannot carry anyone
  * else's account, and offline its network failure is what tells the screen so.
  * Made while the tab followed nobody, it goes with whatever token there is.
+ *
+ * `watchRead` is asked for every read as it is made, and told if that one waits
+ * too long (`read-time.ts`).
  */
 export function createApiClient(
   base: string,
   getToken: GetToken,
   signedIn: () => string | null = () => null,
+  watchRead?: () => ReadWatch,
 ): ApiClient {
   /** The writes that went out and got no answer: each may have been saved. */
   const unanswered = new Set<string>();
   return {
-    async fetch(path: string, { owner, ...init }: ApiRequestInit = {}): Promise<Response> {
-      const following = owner === undefined ? signedIn() : null;
-      const method = (init.method ?? 'GET').toUpperCase();
-      const read = method === 'GET';
-      const controller = read && globalThis.navigator?.serviceWorker?.controller;
-      if (controller && !(await shellOnly(controller))) throw new TypeError('Unsafe API cache');
-      const token = await getToken();
-      if (read && controller !== globalThis.navigator?.serviceWorker?.controller)
-        throw new TypeError('Service worker changed');
-      // The token checked is the token sent: nothing is awaited in between.
-      const refused =
-        owner !== undefined
-          ? owner === null || subjectOf(token) !== owner
-          : following !== null && token !== null && subjectOf(token) !== following;
-      if (refused) throw new OwnerNotSignedInError();
-      const headers = new Headers(init.headers);
-      if (token) headers.set('authorization', `Bearer ${token}`);
-      if (init.body && !headers.has('content-type'))
-        headers.set('content-type', 'application/json');
-      const request = { ...init, headers, cache: 'no-store' } as const;
-      if (read) return fetch(`${base}${path}`, request);
-
-      const id = writeId(method, path, headers);
-      // Asked before it goes: a connection that drops under a request may have carried it.
-      const online = onlineManager.isOnline();
-      try {
-        const answer = await fetch(`${base}${path}`, request);
-        unanswered.delete(id);
-        if (asked.has(id) && answer.headers.get(IDEMPOTENT_REPLAYED_HEADER) === 'true')
-          throw new ApiError(
-            answer.status,
-            'idempotency_key_reused',
-            'This was saved by an earlier try',
-            undefined,
-            undefined,
-            SavedBeforeSchema.safeParse(await answer.json().catch(() => null)).data,
-          );
-        return answer;
-      } catch (error) {
-        if (!isNetworkFailure(error)) throw error;
-        if (online) unanswered.add(id);
-        else if (!unanswered.has(id)) throw new NotSentError(error);
-        throw error;
-      }
+    fetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
+      const read = (init.method ?? 'GET').toUpperCase() === 'GET';
+      return read
+        ? readInTime((signal) => send(path, { signal, ...init }, true), watchRead?.())
+        : send(path, init, false);
     },
   };
+
+  async function send(
+    path: string,
+    { owner, ...init }: ApiRequestInit,
+    read: boolean,
+  ): Promise<Response> {
+    const following = owner === undefined ? signedIn() : null;
+    const controller = read && globalThis.navigator?.serviceWorker?.controller;
+    if (controller && !(await shellOnly(controller))) throw new TypeError('Unsafe API cache');
+    const token = await getToken();
+    if (read && controller !== globalThis.navigator?.serviceWorker?.controller)
+      throw new TypeError('Service worker changed');
+    // The token checked is the token sent: nothing is awaited in between.
+    const refused =
+      owner !== undefined
+        ? owner === null || subjectOf(token) !== owner
+        : following !== null && token !== null && subjectOf(token) !== following;
+    if (refused) throw new OwnerNotSignedInError();
+    const headers = new Headers(init.headers);
+    if (token) headers.set('authorization', `Bearer ${token}`);
+    if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+    const request = { ...init, headers, cache: 'no-store' } as const;
+    if (read) return fetch(`${base}${path}`, request);
+
+    const id = writeId((init.method ?? 'GET').toUpperCase(), path, headers);
+    // Asked before it goes: a connection that drops under a request may have carried it.
+    const online = onlineManager.isOnline();
+    try {
+      const answer = await fetch(`${base}${path}`, request);
+      unanswered.delete(id);
+      if (asked.has(id) && answer.headers.get(IDEMPOTENT_REPLAYED_HEADER) === 'true')
+        throw new ApiError(
+          answer.status,
+          'idempotency_key_reused',
+          'This was saved by an earlier try',
+          undefined,
+          undefined,
+          SavedBeforeSchema.safeParse(await answer.json().catch(() => null)).data,
+        );
+      return answer;
+    } catch (error) {
+      if (!isNetworkFailure(error)) throw error;
+      if (online) unanswered.add(id);
+      else if (!unanswered.has(id)) throw new NotSentError(error);
+      throw error;
+    }
+  }
 }
 
 /**

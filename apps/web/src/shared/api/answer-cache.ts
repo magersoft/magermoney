@@ -1,5 +1,6 @@
 import type { DehydratedState } from '@tanstack/vue-query';
 import type { PersistedClient } from '@tanstack/query-persist-client-core';
+import { RECEIVED_KEY, type Received } from './connection';
 import { OFFLINE_KEY } from './pending-ids';
 
 export const PERSIST_MAX_AGE = 7 * 24 * 3_600_000;
@@ -18,6 +19,15 @@ export function answerVersions(client: PersistedClient) {
     }
   }
   return versions;
+}
+
+/** When each answer came: a window knows it of its own only, and the last one is the one kept. */
+function withTimesOf(mine: Answer, stored: Answer | undefined): Answer {
+  if (!stored || mine.queryKey[0] !== RECEIVED_KEY[0]) return mine;
+  const data: Record<string, number> = { ...(stored.state.data as Received) };
+  for (const [hash, at] of Object.entries(mine.state.data as Received))
+    data[hash] = Math.max(at, data[hash] ?? at);
+  return { ...mine, state: { ...mine.state, data } };
 }
 
 export function mergeAnswers(
@@ -48,7 +58,7 @@ export function mergeAnswers(
     const before = held.get(q.queryHash);
     removed.delete(q.queryHash);
     if (!before || before.dataUpdateCount !== q.state.dataUpdateCount) {
-      answers.set(q.queryHash, q);
+      answers.set(q.queryHash, withTimesOf(q, answers.get(q.queryHash)));
     } else if (q.state.isInvalidated && !before.isInvalidated) {
       // A failed refresh marks the disk answer stale without undoing a peer's edit.
       const saved = answers.get(q.queryHash);

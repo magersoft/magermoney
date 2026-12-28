@@ -1,8 +1,10 @@
 import { computed, ref, shallowRef, watch, type ComputedRef } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto } from '@magermoney/contracts';
 import { isNetworkFailure } from '@/shared/api/client';
-import type { ScreenState } from '@/shared/query/screen-state';
-import { useAccountsQuery } from './use-accounts';
+import { isLate } from '@/shared/api/connection';
+import { forAWhile, type ScreenState } from '@/shared/query/screen-state';
+import { ACCOUNTS_KEY, useAccountsQuery } from './use-accounts';
 
 /**
  * The accounts a form names by id, against the list that says what they are.
@@ -16,6 +18,7 @@ import { useAccountsQuery } from './use-accounts';
  * does not let such an account be deleted, so it is never gone, only unknown.
  */
 export function useNamedAccounts(named: () => readonly string[], kept: () => boolean) {
+  const client = useQueryClient();
   const query = useAccountsQuery();
   const notIn = (list: readonly AccountDto[] | undefined) =>
     named().filter((id) => id !== '' && !list?.some((a) => a.id === id));
@@ -37,10 +40,14 @@ export function useNamedAccounts(named: () => readonly string[], kept: () => boo
     { immediate: true },
   );
 
-  /** Why nothing can be said of the accounts and nobody is asking any more. */
+  const late = () => {
+    const asked = client.getQueryCache().find({ queryKey: ACCOUNTS_KEY, exact: true });
+    return asked !== undefined && isLate(client, asked);
+  };
+  /** Why nothing can be said of the accounts: nobody is asking any more, or the server is silent. */
   const stopped = computed<ScreenState | undefined>(() => {
     if (query.data.value !== undefined && !unknown.value) return undefined;
-    if (query.fetchStatus.value === 'fetching') return undefined;
+    if (query.fetchStatus.value === 'fetching') return late() ? 'offline' : undefined;
     if (query.fetchStatus.value === 'paused' || isNetworkFailure(query.error.value))
       return 'offline';
     return query.isError.value ? 'failed' : 'missing';
@@ -53,7 +60,7 @@ export function useNamedAccounts(named: () => readonly string[], kept: () => boo
     before.value = stopped.value;
     retrying.value = true;
     try {
-      await ask();
+      await forAWhile(ask());
     } finally {
       retrying.value = false;
     }

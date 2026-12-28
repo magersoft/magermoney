@@ -1,29 +1,26 @@
 <script setup lang="ts">
 /**
- * The answer on the screen is the one the device kept: there is no connection,
- * or the server did not give a newer one. It says when it is from, so the old
- * is never taken for the new.
+ * The server refused to give a newer answer, so the one on the screen is what
+ * the device kept. It says when it is from, so the old is never taken for the
+ * new. Without a network or a server the shell says the same (`ConnectionMark`).
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatDateTime, type DateLocale } from '@/shared/dates/format';
-import { useOnline } from '@/shared/api/online';
 
 const { savedAt, failed, pending } = defineProps<{
   savedAt: number | null;
-  /** There is a connection, and the refresh still failed. */
   failed: boolean;
   pending: boolean;
 }>();
 const emit = defineEmits<{ retry: [] }>();
 const { t, locale } = useI18n();
-const online = useOnline();
 const date = computed(() =>
   savedAt === null
     ? null
     : formatDateTime(new Date(savedAt).toISOString(), locale.value as DateLocale),
 );
-const shown = computed(() => date.value !== null && (!online.value || failed));
+const shown = computed(() => date.value !== null && failed);
 </script>
 
 <template>
@@ -34,11 +31,8 @@ const shown = computed(() => date.value !== null && (!online.value || failed));
       class="flex flex-wrap items-center gap-x-3 rounded-xl bg-surface-sunken px-4 py-1 text-sm"
       data-testid="results-stored"
     >
-      <span class="py-2.5">{{
-        t(`results.stored.${online ? 'failed' : 'offline'}`, { date })
-      }}</span>
+      <span class="py-2.5">{{ t('results.stored', { date }) }}</span>
       <button
-        v-if="online"
         type="button"
         class="min-h-11 rounded-lg font-medium text-accent-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
         :aria-disabled="pending || undefined"
