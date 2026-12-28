@@ -570,9 +570,21 @@ for (const { what, lost, sent } of [
           await page.goto('about:blank');
           await context.setOffline(false);
 
+          // A row can already be visible to the test when the page has yet to
+          // hear the answer or commit the shorter queue to IndexedDB (ADR 0007).
+          const keys = new Set<string>();
+          const bodies = new Set<string>();
+          const loss = sent === 0 ? 'entry' : sent === 1 ? 'module' : 'remaining';
           let posts = 0;
+          const summary = () => `${loss}, POSTs ${posts}, keys ${keys.size}, bodies ${bodies.size}`;
+          const replay = { type: 'balance-replay', description: summary() };
+          test.info().annotations.push(replay);
           page.on('request', (request) => {
-            if (request.method() === 'POST' && request.url().endsWith(balances)) posts++;
+            if (request.method() !== 'POST' || !request.url().endsWith(balances)) return;
+            posts++;
+            keys.add(request.headers()['idempotency-key']?.trim() ?? '');
+            bodies.add(request.postData() ?? '');
+            replay.description = summary();
           });
           lose = true;
           await open(page, '/settings');
@@ -596,7 +608,11 @@ for (const { what, lost, sent } of [
           await expect(page.getByRole('heading', { name: 'Настройки', level: 1 })).toBeVisible();
           await page.waitForTimeout(1500);
           expect(await rows()).toBe(initial + 1);
-          if (sent !== undefined) expect(posts).toBe(1);
+          expect(posts, summary()).toBeGreaterThan(0);
+          expect(keys.size, summary()).toBe(1);
+          expect(keys.has(''), summary()).toBe(false);
+          expect(bodies.size, summary()).toBe(1);
+          expect(bodies.has(''), summary()).toBe(false);
         },
       },
     );

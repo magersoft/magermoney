@@ -150,3 +150,125 @@ Source baseline `044b59f` was zero commits behind origin/main after fetch.
 | Privacy and deployment | Read App, AccountApp, Settings, formatters, session and cache wiring, Vite, Vercel and CI definitions, list e2e specs.                                            | Partial mask helper and two browser journeys. No end-to-end privacy verification, build, e2e, live configuration check or deployment in this planning change. |
 | Review                 | Independent source and ADR review of the draft, followed by direct checks of ADR 0015/0017, session store, cache cleanup and import mapper.                       | Five dispositions in §4. No owner decision outstanding.                                                                                                       |
 | Backlog                | Run the pinned CLI's `instructions overview`, `instructions task-creation`, `task list --milestone m-2 --json` and `doctor`. Compare each row with its task file. | 23 tasks, 69 criteria, 23 conflict lists. All 22 predecessors reachable from 129. No duplicate ids or cycles.                                                 |
+
+## 6. Release evidence, 2026-12-28
+
+TASK-129. Every result below belongs to `a28b91d9`, the candidate for the fifth
+release. Nothing here deploys, and the checklist in §7 of the spec stays unticked.
+
+**Verdict: not declared ready.** Every journey of §6 passed, but the e2e run as a
+whole is red, and four things have no evidence. Both are under "Open gaps".
+
+### Commands
+
+GitHub Actions run 52258482009, one push, one attempt. A pull request run checks
+out a merge commit: its tree `23f0f4b7` is the tree of `a28b91d9`. Turbo reported
+`0 cached, 18 total`, so nothing was taken from an earlier run.
+
+| Command                                             | Result                                                                                                                                 |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun install --frozen-lockfile`                     | Passed in all three jobs.                                                                                                              |
+| `bun run lint`                                      | 0 errors, 21 warnings.                                                                                                                 |
+| `bun run lint:boundaries-check`                     | 6 of 6 rules fired on their fixtures. This is the negative control.                                                                    |
+| `bun run typecheck`, `bun run build`                | Passed.                                                                                                                                |
+| `bun run test`                                      | 6283 passed: web 4300, ui 1091, api 487, domain 328, contracts 77. None skipped. Domain coverage 100 %.                                |
+| `bun run --filter @magermoney/api test:integration` | 243 passed in 28 files on a fresh local Supabase with all 28 migrations.                                                               |
+| `bun run --filter @magermoney/web test:e2e`         | **Failed.** 625 of 627 passed: Chromium 333 of 333, WebKit 292 of 294. No retries, no skipped scenario, 26 min 28 s of the 35 allowed. |
+| `bun run --filter @magermoney/web test:e2e:update`  | 3 of 3 passed.                                                                                                                         |
+
+### Journeys of §6
+
+Compared by hand with the Playwright report of that run. A line number is where
+the scenario starts in `apps/web/e2e`. "Both" means Chromium and WebKit.
+
+| §6                                                          | Scenarios                                                                                                   | Engine                                 | Status                                                                                                                     |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1. Sign-in letter, safe return, bad callback                | `sign-in:6`                                                                                                 | Both                                   | Passed.                                                                                                                    |
+| 1. Setup: back, skip, Settings, reload, double submit       | `first-run:37`, `:69`, `:93`, `:274`, `:310`, `:375`                                                        | Both                                   | Passed.                                                                                                                    |
+| 1. Existing data and a legacy-only import bypass the setup  | API integration `pg-onboarding.test.ts`: every kind of record, a manual Rate alone, a legacy Snapshot alone | Postgres                               | Passed below the browser. No Playwright scenario by decision of TASK-125.                                                  |
+| 2. Journal, latest entry, Display currency, missing Rate    | `money-journey:84`, `smoke:5`                                                                               | Both, `smoke` Chromium                 | Passed.                                                                                                                    |
+| 3. Plan, Goal, Asset, close, retake, legacy limits          | `money-journey:167`, `month-close:43`, `goals:197`, `results:13`, `results:56`                              | Both, `month-close` Chromium           | Passed. The closed month holds the accounts and not the Asset.                                                             |
+| 4. Offline start, parked write, online-only refusal         | `private-cache:4`, `pwa-webkit:29`, `entity-forms:690`                                                      | Chromium, WebKit, both                 | Passed.                                                                                                                    |
+| 4. Two tabs, one effect, one owner                          | `stale-tab:37`, `stale-tab:224`                                                                             | Both                                   | Passed.                                                                                                                    |
+| 4. Refusal, Unsaved, lapse, owner switch, given-up sign-out | `currency-off-list:123`, `amounts-hidden:897`, `device-lock:235`, `device-lock:315`                         | Both                                   | Passed.                                                                                                                    |
+| 4. Update during replay, draft, closed source tab           | `pwa-update:62` twice, `pwa-update:246`                                                                     | Chromium, own CI step                  | Passed.                                                                                                                    |
+| 5. Mask, both languages, retake                             | `amounts-hidden:259`, `:275`, `:292`, `:313`, `:543`, `:643`                                                | Both                                   | Passed. Hiding while the picture is being swapped is a component test, `relief-stage.test.ts:709`, not a browser scenario. |
+| 5. Reduced motion, keyboard, no WebGL                       | `relief-scene:233`, `:246`, `:402`, `results:70`, `amounts-hidden:427`, `:460`                              | `relief-scene` Chromium, the rest both | Passed.                                                                                                                    |
+| 6. PIN and passkey, refused assertion, replacement          | `device-lock-passkey:31`, `:121`, `device-lock-controls:40`                                                 | `passkey` Chromium, `controls` both    | Passed with a virtual authenticator.                                                                                       |
+| 6. Forgotten PIN, same and wrong owner                      | `device-lock-controls:125`, `:169`, `:226`                                                                  | Both                                   | Passed.                                                                                                                    |
+| 6. Time limits, sleeping tab, account change, stale frame   | `device-lock:47`, `:87`, `:145`, `:235`, `device-lock-return:46`, `:272`                                    | Both                                   | Passed.                                                                                                                    |
+| 6. WebKit: masked amounts after an offline restart and PIN  | `device-lock:479`                                                                                           | Both                                   | Passed.                                                                                                                    |
+| Installed PWA on a phone                                    | None                                                                                                        | None                                   | **Blocking gap.** See below.                                                                                               |
+
+Two limits of the comparison. On Linux the WebKit cases tagged
+`@half-written-date` in `entity-forms.spec.ts` are left out by the config, because
+its date field takes no keys there. Chromium runs them. `pwa-update.spec.ts:354`,
+the case of an old API cache, runs only with `E2E_LEGACY_API_CACHE=1` and did not
+run here. §6 asks for neither.
+
+### The two failures
+
+`phone-layout.spec.ts:237` and `:306`, WebKit. These are the failing lines, the
+scenarios start at `:71` and `:242`. The file is new in this candidate and had
+run only on a Mac. Reproduced in the Playwright 1.64.1
+container. The app settles correctly in both. The tests read the page once, in
+the first frame after they change its width:
+
+- `:306`: WebKit counts the empty, fixed list of toasts in `scrollWidth`, 406 for a
+  page of 390. It is 390 within 14 to 79 ms, and the page never scrolls sideways.
+- `:237`: Home changes the order of the reading and the close link a frame after the
+  width. The test measures four elements in four calls and can hit the gap.
+
+Both are now measured in one frame and waited for. The same file had a worse
+fault that no run showed. With less motion each change of style runs as a
+transition a frame long (`index.css`), so in WebKit the checks at 200 % read the
+page before the larger type was applied. A fault visible only at 200 % passed
+the old test and fails the new one. The file now turns transitions off.
+
+After the change the whole file passed 56 of 56 in WebKit on Linux with three
+workers, and 56 of 56 on a Mac in both engines. Broken on purpose, the width of the
+page, the order on Home and the rows at 200 % each fail. No clipped text was found
+at 200 %. Only the test file changed.
+
+The run of that change, `a9296d06`, stopped in `checks`, so its e2e never ran.
+`old-balances.test.ts:969` expected the amount 6 and found 5. This looked like the
+amount of the account before going out for the next, and it was not:
+
+- The extra request carried the key of an earlier test in the same file. That
+  test leaves a write to a silent server, and the queue asks again a second later,
+  as it should. By then another test is running, and the list of requests is shared.
+- The slower the machine, the nearer the test it lands in. On a Mac and at
+  different speeds in a Linux container six different tests failed. With a second of waiting put
+  between the two saves the failure is the one from CI, to the letter.
+- In the built app, Chromium and WebKit, the new amount was typed and sent at once
+  after a refusal, a lost connection, a slow answer and 45 seconds of silence, also
+  in one task with the press. 56 of 56 passed: every request carried what stood in
+  the field at the press. With the form broken on purpose the same check fails.
+
+The test now waits for the repeat and checks that it is the same record. The
+change makes a new candidate, and the result of its own run is recorded in TASK-129.
+
+### Checklist of §7
+
+"Proven" means proven without production. Production was not opened for this task.
+
+| §7                             | Status                    | Evidence on this revision                                                                                                                                                                                                                                                                                       | What is missing                                                                                                                                            |
+| ------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Revision and checks         | **Not passed**            | Commit `a28b91d9`. TASK-106 is done. The tables above, e2e red. TASK-123, 165 and 168 record an independent review. Previous revision, web and API: `bb365d42`.                                                                                                                                                 | A green e2e run. Checks on a phone. A named person who decides on a rollback. TASK-169 and TASK-173 record no independent review.                          |
+| 2. Vercel projects             | Partly proven             | `apps/web/vercel.ts`: `REQUIRE_COMMIT_SHA=1`, SPA fallback, `no-cache` for `sw.js`; `app-version.test.ts` refuses a build without a commit. `apps/api/vercel.ts`: `build:vercel`, rewrite to `/api`, two Rates schedules and no Month close job. Both projects built previews of this commit.                   | Root directories and the last runs of both schedules were not read in Vercel.                                                                              |
+| 3. Variables and sign-in       | Not verified              | No new variable since `bb365d42`. The web sources and build contain no service key. RP id is the host name of the page (`webauthn.ts`).                                                                                                                                                                         | Values, isolation of preview from production, the Auth redirect allowlist and the Google callback. They are read in the dashboards, not in the repository. |
+| 4. Schema, old clients, backup | Proven, except the backup | `supabase/` does not differ from `bb365d42`. RLS and ownership suites passed in the integration job. The API does not change, so an old client meets the same server. `release-carry-over.test.ts` and `parked-writes.test.ts` read a stored queue; the rehearsal below used a real `bb365d42` build.           | **Blocking gap.** No dated backup and no restore rehearsal, Auth identities included. Nothing in the repository or the tasks shows one.                    |
+| 5. Order and checks after      | Prepared, not carried out | Only the web changes. `turbo-ignore` with `bb365d42` as the previous release skips the API and builds the web.                                                                                                                                                                                                  | Everything after a deployment. **Gap:** error monitoring does not exist, TASK-149 is To Do.                                                                |
+| 6. Rollback                    | Rehearsed locally         | Built `bb365d42` and candidate exchanged under an installed app, 16 of 16 scenarios in each engine: five kinds of unsent writes, a write let go of under ADR 0030, two windows with a draft, PIN both ways. The lock and mask code (`shared/privacy`) is the same in both, so the old web keeps honouring them. | A rollback in Vercel brings back the existing `bb365d42` build, not a new build id. A phone was not used.                                                  |
+
+### Open gaps
+
+1. The e2e run of `a28b91d9` is red because of the two tests above.
+2. No check on a real phone: installed PWA, passkey, app switching, VoiceOver.
+3. No dated backup with a restore rehearsal. This release changes no schema and
+   no API, so it does not touch stored data by itself.
+4. No error monitoring (TASK-149).
+5. Production settings of §7.3 were not read, and no one is named as accountable
+   for a rollback.
+
+Releasing with these open is a decision, not evidence.
