@@ -143,6 +143,14 @@
   --mm-light-outflow: oklch(0.53 0.14 18);
   --mm-light-warning: oklch(0.558 0.116 75);
   /*
+   * The plan is exceeded. Not an error and not one more expense, so it is
+   * neither of their reds: crimson, a hue away from both, and never the colour
+   * of an amount. It draws (the hatch in the vessel), the word is on a pill.
+   */
+  --mm-light-over: oklch(0.56 0.21 5);
+  /* The glass itself, where nothing is lit: its rim, its walls and its foot. */
+  --mm-light-glass-line: oklch(0.5 0.04 270);
+  /*
    * The donut's arcs. A category picks a hue and the theme fixes the rest —
    * the shape the card fill used to have, and still the right one here: an arc
    * is a thin stroke on a surface, so it is measured against what it lies on
@@ -231,6 +239,8 @@
   --mm-dark-inflow: oklch(0.68 0.116 171);
   --mm-dark-outflow: oklch(0.72 0.13 20);
   --mm-dark-warning: oklch(0.696 0.13 75);
+  --mm-dark-over: oklch(0.65 0.21 5);
+  --mm-dark-glass-line: oklch(0.9 0.02 270);
   /* An arc is lighter than every dark surface, where light is darker than every light one. */
   --mm-dark-segment-l: 0.74;
   --mm-dark-segment-c: 0.115;
@@ -295,6 +305,27 @@
   --mm-glass-blur: 20px;
   --mm-glass-saturate: 180%;
 
+  /*
+   * What is poured into the vessel on Home, by how the plan is doing, and the
+   * charges that lie under it. A liquid is lit from inside and does not change
+   * with the theme. The scene reads these from the page, so the drawing and
+   * the lit picture cannot come apart. `none` is the liquid with the amounts
+   * hidden: it says nothing.
+   */
+  --mm-water-ok: oklch(0.68 0.13 212);
+  --mm-water-near: oklch(0.79 0.155 76);
+  --mm-water-over: oklch(0.6 0.22 5);
+  --mm-water-plan: oklch(0.68 0.1 262);
+  --mm-water-none: oklch(0.62 0.035 280);
+  --mm-charges: oklch(0.5 0.17 283);
+  /* The same state in words, on a pill of its own with a dark word on it; exceeded is solid. */
+  --mm-state-ok: oklch(0.84 0.1 212);
+  --mm-state-near: oklch(0.84 0.145 82);
+  --mm-state-plan: oklch(0.85 0.055 268);
+  --mm-state-over: oklch(0.53 0.21 5);
+  --mm-state-fg: oklch(0.22 0.03 284);
+  --mm-state-over-fg: oklch(1 0 0);
+
   /* Light is the default. */
   --mm-bg: var(--mm-light-bg);
   --mm-surface: var(--mm-light-surface);
@@ -317,6 +348,8 @@
   --mm-inflow: var(--mm-light-inflow);
   --mm-outflow: var(--mm-light-outflow);
   --mm-warning: var(--mm-light-warning);
+  --mm-over: var(--mm-light-over);
+  --mm-glass-line: var(--mm-light-glass-line);
   --mm-segment-l: var(--mm-light-segment-l);
   --mm-segment-c: var(--mm-light-segment-c);
   --mm-kind-fill-l: var(--mm-light-kind-fill-l);
@@ -360,6 +393,8 @@
     --mm-inflow: var(--mm-dark-inflow);
     --mm-outflow: var(--mm-dark-outflow);
     --mm-warning: var(--mm-dark-warning);
+    --mm-over: var(--mm-dark-over);
+    --mm-glass-line: var(--mm-dark-glass-line);
     --mm-segment-l: var(--mm-dark-segment-l);
     --mm-segment-c: var(--mm-dark-segment-c);
     --mm-kind-fill-l: var(--mm-dark-kind-fill-l);
@@ -399,6 +434,8 @@
   --mm-inflow: var(--mm-dark-inflow);
   --mm-outflow: var(--mm-dark-outflow);
   --mm-warning: var(--mm-dark-warning);
+  --mm-over: var(--mm-dark-over);
+  --mm-glass-line: var(--mm-dark-glass-line);
   --mm-segment-l: var(--mm-dark-segment-l);
   --mm-segment-c: var(--mm-dark-segment-c);
   --mm-kind-fill-l: var(--mm-dark-kind-fill-l);
