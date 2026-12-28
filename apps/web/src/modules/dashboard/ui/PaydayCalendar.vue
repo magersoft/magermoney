@@ -85,7 +85,7 @@ defineExpose({
           ? { 'data-testid': 'dash-payday' }
           : { to: { name: 'plan', query: { tab: 'income' } }, 'data-testid': 'dash-payday-setup' }
       "
-      class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+      class="@container/payday flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span class="payday-dial">
         <span
@@ -124,11 +124,14 @@ defineExpose({
       </span>
       <template v-else>
         <span class="flex min-w-0 flex-[1_1_min-content] items-center gap-2">
-          <span class="flex min-w-0 flex-1 flex-col">
+          <span class="flex min-w-0 flex-1 flex-col break-words">
             <span class="text-base font-medium">{{ t('dashboard.payday.none') }}</span>
             <span class="text-sm text-muted-foreground">{{ t('dashboard.payday.setup') }}</span>
           </span>
-          <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
+          <ChevronRightIcon
+            aria-hidden="true"
+            class="size-4 shrink-0 text-muted-foreground @max-[7rem]/payday:hidden"
+          />
         </span>
       </template>
     </component>
@@ -215,11 +218,11 @@ defineExpose({
       class="flex min-h-11 items-center gap-2 text-sm text-accent-foreground underline-offset-4 outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
       data-testid="dash-upcoming-undated"
     >
-      {{
+      <span class="min-w-0 hyphens-auto wrap-anywhere">{{
         undated > 0
           ? t('dashboard.calendar.undated', { n: undated }, undated)
           : t('dashboard.calendar.noOutgo')
-      }}
+      }}</span>
       <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0" />
     </RouterLink>
   </section>

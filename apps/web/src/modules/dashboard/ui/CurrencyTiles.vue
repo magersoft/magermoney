@@ -142,7 +142,7 @@ const rows = computed(() => {
         <li v-for="a in rows" :key="a.id">
           <RouterLink
             :to="{ name: 'account', params: { id: a.id } }"
-            class="-mx-2 flex min-h-14 items-center gap-[12px] rounded-lg px-2 py-2 outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ring"
+            class="@container/row -mx-2 flex min-h-14 items-center gap-[12px] rounded-lg px-2 py-2 outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ring"
           >
             <AccountKindMark :kind="a.kind" />
             <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
@@ -153,7 +153,7 @@ const rows = computed(() => {
                 }}</span>
               </span>
               <AmountLockup
-                class="ms-auto text-base"
+                class="ms-auto max-w-full min-w-0 text-base"
                 :amount="a.balance.toString()"
                 :code="a.balance.currency.code"
                 :scale="a.balance.currency.scale"
@@ -162,7 +162,10 @@ const rows = computed(() => {
                 :locale="amountLocale"
               />
             </span>
-            <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
+            <ChevronRightIcon
+              aria-hidden="true"
+              class="size-4 shrink-0 text-muted-foreground @max-[10rem]/row:hidden"
+            />
           </RouterLink>
         </li>
       </ul>

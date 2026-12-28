@@ -144,11 +144,14 @@ const words = (i: number) => {
     </RouterLink>
     <p
       v-else
-      class="flex min-h-[3.25rem] items-center gap-3 py-3 text-sm text-muted-foreground"
+      class="@container/later flex min-h-[3.25rem] items-center gap-3 py-3 text-sm text-muted-foreground"
       data-testid="dash-saved-none"
     >
-      <ChartColumnIncreasingIcon aria-hidden="true" class="size-5 shrink-0" />
-      {{ t('dashboard.saved.none') }}
+      <ChartColumnIncreasingIcon
+        aria-hidden="true"
+        class="size-5 shrink-0 @max-[7rem]/later:hidden"
+      />
+      <span class="min-w-0 hyphens-auto wrap-anywhere">{{ t('dashboard.saved.none') }}</span>
     </p>
   </section>
 </template>

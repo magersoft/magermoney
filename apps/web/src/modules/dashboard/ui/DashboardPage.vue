@@ -151,13 +151,9 @@ async function refreshHome() {
               class="mb-1"
               :reminder="reminder"
             />
-            <OldBalances v-if="why !== 'old-balances'" />
-            <RateNote
-              v-if="rateDate"
-              class="pointer-coarse:-my-2"
-              :date="rateDate.date"
-              :codes="[rateDate.base]"
-              data-testid="dash-rate-note"
+            <!-- Closing the month asks for every balance, so there it would be a second way to one thing. -->
+            <OldBalances
+              v-if="why !== 'old-balances' && !(closeInVessel && reminder?.state === 'ready')"
             />
           </div>
           <VesselEmptyCard v-if="model.progress.kind === 'no-plan'" />
@@ -171,6 +167,13 @@ async function refreshHome() {
             :retrying="retrying"
             @calendar="calendar?.show()"
             @retry="retry"
+          />
+          <RateNote
+            v-if="rateDate"
+            class="pointer-coarse:-my-2"
+            :date="rateDate.date"
+            :codes="[rateDate.base]"
+            data-testid="dash-rate-note"
           />
           <!-- Waiting is nothing to do yet, so it does not stand before the vessel. -->
           <CloseReminderBlock

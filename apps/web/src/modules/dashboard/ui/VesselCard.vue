@@ -241,6 +241,31 @@ const paceAmount = computed(() => {
       </template>
     </p>
 
+    <!-- Beside its reason, and so above the pill of the tabs on the smallest phone. -->
+    <OldBalances v-if="why?.code === 'old-balances'">
+      <template #default="{ open }">
+        <HomeAction
+          class="mt-2"
+          data-testid="vessel-action"
+          :icon="RefreshCwIcon"
+          :label="t('dashboard.vessel.do.balances')"
+          :sub="progress.closable ? t('dashboard.vessel.do.thenClose', { month }) : undefined"
+          @click="open"
+        />
+      </template>
+    </OldBalances>
+    <HomeAction
+      v-else-if="action"
+      class="mt-2"
+      data-testid="vessel-action"
+      :icon="action.icon"
+      :label="action.label"
+      :sub="action.sub"
+      :to="action.to"
+      :disabled="why?.code === 'not-loaded' && retrying"
+      @click="action.press?.()"
+    />
+
     <VesselFigure class="mt-2" :view="view" @charges="$emit('calendar')" />
 
     <div v-if="view.period" class="mt-3 flex flex-col gap-2" data-testid="vessel-period">
@@ -296,29 +321,6 @@ const paceAmount = computed(() => {
       </p>
     </div>
 
-    <OldBalances v-if="why?.code === 'old-balances'">
-      <template #default="{ open }">
-        <HomeAction
-          class="mt-3"
-          data-testid="vessel-action"
-          :icon="RefreshCwIcon"
-          :label="t('dashboard.vessel.do.balances')"
-          :sub="progress.closable ? t('dashboard.vessel.do.thenClose', { month }) : undefined"
-          @click="open"
-        />
-      </template>
-    </OldBalances>
-    <HomeAction
-      v-else-if="action"
-      class="mt-3"
-      data-testid="vessel-action"
-      :icon="action.icon"
-      :label="action.label"
-      :sub="action.sub"
-      :to="action.to"
-      :disabled="why?.code === 'not-loaded' && retrying"
-      @click="action.press?.()"
-    />
     <InflowSheet
       v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || inflowOpen"
       v-model:open="inflowOpen"
