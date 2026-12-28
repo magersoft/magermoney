@@ -181,7 +181,7 @@ describe('the same terms on the screen and in its accessible names', () => {
     'uses the account total across screens and records an existing transfer',
     (words, total, transfer) => {
       expect.soft(words.accounts.total).toBe(total);
-      expect.soft(words.dashboard.capital.onAccounts).toBe(total);
+      expect.soft(words.results.capital.onAccounts).toBe(total);
       expect.soft(words.close.result.capital).toBe(total);
       expect.soft(words.results.table.capital).toBe(total);
       expect.soft(words.transfers.save).toBe(transfer);

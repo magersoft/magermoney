@@ -101,7 +101,9 @@ describe('ResultsSegment', () => {
     const { wrapper } = await open();
     /* November has its Saved apart from the rates; the two that have not are marked, not the whole year. */
     expect(wrapper.get('[data-testid="results-year"]').text()).toBe('Отложено за 2026');
-    expect(wrapper.text()).not.toContain('Изменение');
+    /* How much there is has a block of its own, and there a change is a change. */
+    const there = wrapper.get('[data-testid="capital-history"]').text();
+    expect(wrapper.text().replace(there, '')).not.toContain('Изменение');
     expect(digits(wrapper.get('[data-testid="results-so-far"]').text())).toContain('+3200,00');
     expect(digits(wrapper.get('[data-testid="results-average"]').text())).toContain('+1066,67');
     wrapper.unmount();
