@@ -337,7 +337,11 @@ watch(step, async () => {
           )
         }}
       </p>
-      <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
+      <Button
+        as-child
+        variant="outline"
+        class="mt-2 h-auto min-h-11 max-w-full text-center whitespace-normal rounded-xl px-4"
+      >
         <RouterLink :to="{ name: 'account-new' }">
           {{
             t(

@@ -188,7 +188,11 @@ function openYear(year: number) {
       <p v-if="action?.route === 'close-month'" class="max-w-prose text-sm text-muted-foreground">
         {{ t('results.empty.body') }}
       </p>
-      <Button v-if="action" as-child class="mt-2 min-h-11 rounded-xl px-4">
+      <Button
+        v-if="action"
+        as-child
+        class="mt-2 h-auto min-h-11 max-w-full text-center whitespace-normal rounded-xl px-4"
+      >
         <RouterLink
           :to="{ name: action.route }"
           :data-testid="action.route === 'close-month' ? 'results-close' : 'results-add-account'"
