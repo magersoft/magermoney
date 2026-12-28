@@ -72,6 +72,7 @@ const SUBJECTS: Subject[] = [
     async make(person) {
       const from = await person.createAccount('Alpha');
       const to = await person.createAccount('Beta');
+      await person.api('POST', `/accounts/${from.id}/balances`, { amount: '1000' });
       const { id } = await json<Row>(
         person.api('POST', '/transfers', {
           fromAccountId: from.id,
