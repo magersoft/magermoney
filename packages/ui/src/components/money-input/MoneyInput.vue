@@ -81,6 +81,14 @@ function onBlur() {
   if (!invalid.value) draft.value = null;
 }
 
+/** For a field that stays for the next record: what was typed for the last one goes, whether it was an amount or not. */
+function forget() {
+  draft.value = null;
+  amountEdited.value = false;
+  storedCurrency.value = props.currency;
+}
+defineExpose({ forget });
+
 const { hidden, focus } = useHiddenField(useTemplateRef<HTMLElement>('field'));
 const look = computed(() =>
   cn(
