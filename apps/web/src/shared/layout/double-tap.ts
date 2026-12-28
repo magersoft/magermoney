@@ -1,3 +1,5 @@
+import { onScopeDispose, watch } from 'vue';
+
 /** Two taps closer than this are one gesture. */
 export const DOUBLE_TAP_MS = 350;
 
@@ -30,5 +32,55 @@ export function doubleTapGuard(
     if (!stray) return;
     event.preventDefault();
     event.stopPropagation();
+  };
+}
+
+/** In CSS px, the least a target measures: taps closer than this are in one place. */
+const ONE_PLACE = 44;
+/** A tap ends in its click well within this. A click later than that came some other way. */
+const TAP_LASTS = 1000;
+
+/**
+ * When the press in hand began, for a screen that changes under the finger and
+ * asks its next question in the same place. Taps that follow one another as fast
+ * as a double one are one press however many they are, and it began with the first
+ * of them: nobody has read anything in between. A tap by itself, a key and a screen
+ * reader began now.
+ *
+ * It goes by the time of the event, not of its handler: taps wait in line while
+ * the page is busy with the very change they were too early for.
+ */
+export function usePressBegan(watching: () => boolean): () => number {
+  let first = 0;
+  let last = Number.NEGATIVE_INFINITY;
+  let x = 0;
+  let y = 0;
+  function tapped(event: PointerEvent) {
+    const at = event.timeStamp;
+    const near = Math.hypot(event.clientX - x, event.clientY - y) < ONE_PLACE;
+    if (!near || at - last >= DOUBLE_TAP_MS) first = at;
+    last = at;
+    x = event.clientX;
+    y = event.clientY;
+  }
+  const typed = () => (last = Number.NEGATIVE_INFINITY);
+  function stop() {
+    window.removeEventListener('pointerdown', tapped, true);
+    window.removeEventListener('keydown', typed, true);
+  }
+  watch(
+    watching,
+    (now) => {
+      stop();
+      if (!now) return;
+      window.addEventListener('pointerdown', tapped, true);
+      window.addEventListener('keydown', typed, true);
+    },
+    { immediate: true },
+  );
+  onScopeDispose(stop);
+  return () => {
+    const now = performance.now();
+    return now - last < TAP_LASTS ? first : now;
   };
 }

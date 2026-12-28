@@ -34,6 +34,8 @@ const schema = z.object({
     .transform((v) => v === 'true'),
   FIAT_RATES_URL: z.string().url().default('https://open.er-api.com/v6/latest/USD'),
   CRYPTO_RATES_URL: z.string().url().default('https://api.coingecko.com/api/v3/simple/price'),
+  /** Where unexpected errors are reported. Absent, they are only logged. */
+  SENTRY_DSN: z.string().trim().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 

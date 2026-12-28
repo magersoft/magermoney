@@ -12,6 +12,7 @@ import ru from '../src/locales/ru.json';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
 import OldBalances from '../src/modules/accounts/ui/OldBalances.vue';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
+import { DOUBLE_TAP_MS } from '../src/shared/layout/double-tap.js';
 import { NoAnswerError } from '../src/shared/api/read-time.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
@@ -111,6 +112,18 @@ const settle = async () => {
 const press = async (target: Pick<DOMWrapper<Element>, 'trigger'>) => {
   clock += 1000;
   await target.trigger('click');
+  await settle();
+};
+/** Taps one after another in one place, with this much between them. */
+const tap = async (
+  target: Pick<DOMWrapper<Element>, 'element' | 'trigger'>,
+  after: number,
+  x = 100,
+) => {
+  clock += after;
+  const at = { bubbles: true, cancelable: true, isPrimary: true, clientX: x, clientY: 100 };
+  target.element.dispatchEvent(new PointerEvent('pointerdown', at));
+  await target.trigger('click', { detail: 1 });
   await settle();
 };
 const save = () => press(body().get('[data-slot="quick-action-confirm"]'));
@@ -321,7 +334,7 @@ describe('the round', () => {
     await begin(COLD);
     await press(get('balance-unchanged'));
     expect(sent.map(({ id, body: b }) => ({ id, body: b }))).toEqual([
-      { id: COLD, body: { amount: '123456.5', note: null } },
+      { id: COLD, body: { amount: '123456.5', note: null, activeAt: NOW.toISOString() } },
     ]);
     expect(whose()).toBe('Deposit');
     expect(amount().element.value).toBe('');
@@ -456,6 +469,225 @@ describe('the round', () => {
     await press(get('balance-unchanged'));
     expect(sheet().exists()).toBe(false);
     expect(sent.map((s) => s.id)).toEqual([COLD]);
+  });
+
+  describe('a series of taps in one place', () => {
+    it('answers for one account, however long it goes on', async () => {
+      await open();
+      await begin(COLD);
+      await tap(get('balance-unchanged'), 1000);
+      expect(whose()).toBe('Deposit');
+      for (let i = 0; i < 12; i++) await tap(get('balance-unchanged'), 100);
+      expect(sent.map((s) => s.id)).toEqual([COLD]);
+      expect(whose()).toBe('Deposit');
+      /* The next tap by itself is an answer, no later than it was before. */
+      await tap(get('balance-unchanged'), DOUBLE_TAP_MS);
+      expect(sent.map((s) => s.id)).toEqual([COLD, DEPOSIT]);
+    });
+
+    it('passes one account over', async () => {
+      await open();
+      await begin(COLD);
+      await tap(get('balance-skip'), 1000);
+      for (let i = 0; i < 12; i++) await tap(get('balance-skip'), 100);
+      expect(whose()).toBe('Deposit');
+      await tap(get('balance-skip'), DOUBLE_TAP_MS);
+      expect(whose()).toBe('Cash');
+    });
+
+    it('goes on from the list into the sheet that has opened over it', async () => {
+      await open();
+      await list();
+      await tap(get(`old-balance-${COLD}`), 1000);
+      for (let i = 0; i < 12; i++) await tap(get('balance-unchanged'), 100);
+      expect(sent).toEqual([]);
+      await tap(get('balance-unchanged'), DOUBLE_TAP_MS);
+      expect(sent.map((s) => s.id)).toEqual([COLD]);
+    });
+
+    it('ends where the finger goes to another place', async () => {
+      await open();
+      await begin(COLD);
+      await tap(get('balance-unchanged'), 1000);
+      for (let i = 0; i < 4; i++) await tap(get('balance-unchanged'), 100);
+      await tap(get('balance-skip'), 100, 20);
+      expect(whose()).toBe('Cash');
+    });
+
+    it('is nothing to a typed amount', async () => {
+      await open();
+      await begin(COLD);
+      await amount().setValue('5');
+      const confirm = body().get('[data-slot="quick-action-confirm"]');
+      await tap(confirm, 1000);
+      expect(whose()).toBe('Deposit');
+      await amount().setValue('6');
+      await tap(confirm, 200);
+      expect(sent.map((s) => [s.id, s.body['amount']])).toEqual([
+        [COLD, '5'],
+        [DEPOSIT, '6'],
+      ]);
+    });
+
+    /* A screen reader presses with no finger on the screen, and a key is a press of its own. */
+    it.each([
+      ['a key', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))],
+      ['a screen reader', () => (clock += 1000)],
+    ])('does not hold %s, which waits as long as it did', async (_, before) => {
+      await open();
+      await begin(COLD);
+      await tap(get('balance-unchanged'), 1000);
+      for (let i = 0; i < 4; i++) await tap(get('balance-unchanged'), 100);
+      before();
+      await get('balance-unchanged').trigger('click');
+      await settle();
+      expect(sent.map((s) => s.id)).toEqual([COLD, DEPOSIT]);
+    });
+  });
+
+  describe('an account that goes to the archive while the round stands at it', () => {
+    const archive = (id: string) =>
+      (rows = rows.map((r) => (r.id === id ? { ...r, archivedAt: ago(0) } : r)));
+    const why = ru.accounts.old.archived;
+    const confirm = () => body().get('[data-slot="quick-action-confirm"]');
+
+    it('is told of, takes no balance, and is passed over', async () => {
+      await open();
+      await begin(DEPOSIT);
+      await amount().setValue('5');
+      await reread(archive(DEPOSIT));
+      expect(whose()).toBe('Deposit');
+      expect(sheet().text()).toContain(why);
+      expect(confirm().attributes('disabled')).toBeDefined();
+      expect(
+        sheet()
+          .get(`#${confirm().attributes('aria-describedby')}`)
+          .text(),
+      ).toBe(why);
+      await amount().trigger('keydown', { key: 'Enter' });
+      await amount().setValue('');
+      expect(get('balance-unchanged').attributes('aria-disabled')).toBe('true');
+      await press(get('balance-unchanged'));
+      expect(sent).toEqual([]);
+      await press(get('balance-skip'));
+      expect(whose()).toBe('Cash');
+      expect(sheet().text()).not.toContain(why);
+      await press(get('balance-unchanged'));
+      expect(sent.map((s) => s.id)).toEqual([CASH]);
+    });
+
+    it('is found out by the check before «it has not changed»', async () => {
+      await open();
+      await begin(DEPOSIT);
+      archive(DEPOSIT);
+      await press(get('balance-unchanged'));
+      expect(sent).toEqual([]);
+      expect(sheet().text()).toContain(why);
+      expect(get('balance-check').text()).toBe('');
+    });
+
+    /* A typed amount is not checked first: the server is who says it, and once is enough. */
+    it('is told of when the server refuses, also before the accounts are read again', async () => {
+      await open();
+      await begin(DEPOSIT);
+      await amount().setValue('5');
+      archive(DEPOSIT);
+      reading = lost;
+      answer = () => json({ code: 'account_archived_meanwhile', message: '' }, 409);
+      await save();
+      expect(sent.map((s) => s.id)).toEqual([DEPOSIT]);
+      expect(whose()).toBe('Deposit');
+      expect(sheet().text()).toContain(why);
+      expect(body().find('[data-sonner-toast]').exists()).toBe(false);
+      expect(amount().element.value).toBe('5');
+      expect(confirm().attributes('disabled')).toBeDefined();
+      reading = answer = undefined;
+      await press(get('balance-skip'));
+      expect(whose()).toBe('Cash');
+      expect(sheet().text()).not.toContain(why);
+    });
+
+    it('takes a balance again once it is back', async () => {
+      await open();
+      await begin(DEPOSIT);
+      const before = rows;
+      await reread(archive(DEPOSIT));
+      expect(confirm().attributes('disabled')).toBeDefined();
+      await reread(before);
+      expect(sheet().text()).not.toContain(why);
+      await press(get('balance-unchanged'));
+      expect(sent.map((s) => s.id)).toEqual([DEPOSIT]);
+    });
+
+    /* The list may have seen it in the archive meanwhile, or have missed that altogether. */
+    it.each([
+      ['has seen it there', true],
+      ['never saw it there', false],
+    ])(
+      'takes what was typed once it is back after a refusal, when the list %s',
+      async (_, seen) => {
+        await open();
+        await begin(DEPOSIT);
+        await amount().setValue('5');
+        const before = rows;
+        archive(DEPOSIT);
+        if (!seen) reading = lost;
+        answer = () => json({ code: 'account_archived_meanwhile', message: '' }, 409);
+        await save();
+        expect(sheet().text()).toContain(why);
+        expect(confirm().attributes('disabled')).toBeDefined();
+        reading = answer = undefined;
+        await reread(before);
+        expect(whose()).toBe('Deposit');
+        expect(sheet().text()).not.toContain(why);
+        expect(amount().element.value).toBe('5');
+        expect(confirm().attributes('disabled')).toBeUndefined();
+        await save();
+        expect(sent.map((s) => [s.id, s.body['amount']])).toEqual([
+          [DEPOSIT, '5'],
+          [DEPOSIT, '5'],
+        ]);
+        expect(whose()).toBe('Cash');
+      },
+    );
+
+    /* What this device itself puts into the list is no word of the server. */
+    it('stays told of while the server has said nothing new of the accounts', async () => {
+      await open();
+      await begin(DEPOSIT);
+      await amount().setValue('5');
+      reading = lost;
+      answer = () => json({ code: 'account_archived_meanwhile', message: '' }, 409);
+      await save();
+      client.setQueryData<Row[]>(['accounts'], (list) => list?.map((r) => ({ ...r })));
+      await settle();
+      expect(sheet().text()).toContain(why);
+      expect(confirm().attributes('disabled')).toBeDefined();
+    });
+
+    it('is told of while amounts are hidden too', async () => {
+      hidden.value = true;
+      await open();
+      await begin(DEPOSIT);
+      await reread(archive(DEPOSIT));
+      expect(sheet().text()).toContain(why);
+      expect(leaks(document, ['700200'])).toEqual([]);
+    });
+
+    /* The first try may be saved, and the repeat is the same request: under one key it may not differ. */
+    it('sends a repeat as the request it was, with the moment of the first press', async () => {
+      await open();
+      await begin(DEPOSIT);
+      await amount().setValue('5');
+      answer = () => json({ code: 'internal', message: '' }, 500);
+      await save();
+      vi.setSystemTime(NOW.getTime() + 60_000);
+      answer = undefined;
+      await save();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(sent[0]!.body['activeAt']).toBe(NOW.toISOString());
+    });
   });
 
   it('gives the focus to the line while something is left, and then to the screen', async () => {
@@ -971,7 +1203,7 @@ describe('from one account to the next', () => {
     expect(note().element.value).toBe('');
     await amount().setValue('6');
     await save();
-    expect(sent[1]!.body).toEqual({ amount: '6', note: null });
+    expect(sent[1]!.body).toEqual({ amount: '6', note: null, activeAt: NOW.toISOString() });
   });
 
   it('has a key of its own after «Skip», with the same amount typed again', async () => {

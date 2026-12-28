@@ -1,5 +1,4 @@
-/** The journeys a release does not go out without: a run that skipped one has failed. */
-export const requiredScenarios =
+const ofTheBuild =
   process.env.E2E_PWA_UPDATE === '1'
     ? ([
         [
@@ -67,3 +66,15 @@ export const requiredScenarios =
         ],
         ['webkit', 'pwa-webkit.spec.ts', 'opens the built PWA, signs in and reads an Account'],
       ] as const);
+
+const ofErrorReports = ['chromium', 'webkit'].flatMap((project) =>
+  [
+    'a failure among a person’s money says where in the code it was and nothing of the money',
+    'without a connection a failure is neither sent nor kept for later',
+    'the closed screen tells of itself and of nothing under it',
+  ].map((title) => [project, 'error-reports.spec.ts', title] as const),
+);
+
+/** The journeys a release does not go out without: a run that skipped one has failed. */
+export const requiredScenarios =
+  process.env.E2E_ERROR_REPORTS === '1' ? ofErrorReports : ofTheBuild;

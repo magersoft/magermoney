@@ -18,6 +18,7 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "prepare": "husky",
+    "where": "bun run packages/error-report/scripts/where.ts",
     "backlog": "backlog browser"
   },
   "devDependencies": {

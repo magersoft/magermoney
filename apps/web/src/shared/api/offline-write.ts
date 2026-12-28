@@ -14,6 +14,7 @@ import {
   type MutationKey,
   type QueryClient,
 } from '@tanstack/vue-query';
+import { caught } from '../errors/caught';
 import { ApiError, isNetworkFailure, isSessionLost } from './client';
 import { isSilentWrite } from './write-time';
 
@@ -298,7 +299,9 @@ export function refuseUnknownWrite(
   { mutationKey }: MutationFunctionContext,
 ): Promise<never> {
   console.error('A write parked offline has no code to send it in this release', mutationKey);
-  return Promise.reject(new UnreplayableWriteError());
+  const error = new UnreplayableWriteError();
+  caught(error, 'A write parked offline has no code to send it in this release');
+  return Promise.reject(error);
 }
 
 /**

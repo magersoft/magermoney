@@ -32,6 +32,10 @@ export interface AccountMovement {
   /** The balance the entry declared. */
   balance: string;
   note: string | null;
+  /** The owner looked, and it was the same: nothing moved, so this is no operation. */
+  confirms: boolean;
+  /** On the line that `foldConfirmations` left for several: how many, and the day of the first. */
+  confirmed?: { times: number; first: IsoDate };
 }
 
 /** A day of the month, and everything that moved on it. */
@@ -111,6 +115,7 @@ export function accountPeriod(entries: readonly BalanceEntryDto[], anchor: IsoDa
       delta: delta.toString(),
       balance: e.amount,
       note: e.note,
+      confirms: e.origin === 'manual' && before !== undefined && delta.isZero(),
     });
   }
 
@@ -160,11 +165,38 @@ const sum = (movements: readonly AccountMovement[]) =>
   movements.reduce((total, m) => total.plus(m.delta), new Decimal(0)).toString();
 
 /**
+ * The days as the list tells them: balances that were confirmed one after another
+ * are one line, on the day of the newest and with its id, because that is the one
+ * that can still be changed. An operation between two of them ends the line, so
+ * does a note, which is the owner's own words. Only for the list: what the month
+ * adds up to is counted from every entry.
+ */
+export function foldConfirmations(days: readonly MovementDay[]): MovementDay[] {
+  let line: AccountMovement | undefined;
+  const told = days.map((d) => ({
+    ...d,
+    movements: d.movements.flatMap((m) => {
+      if (m.confirms && !m.note && line?.confirmed) {
+        line.confirmed = { times: line.confirmed.times + 1, first: m.day };
+        return [];
+      }
+      const row = m.confirms ? { ...m, confirmed: { times: 1, first: m.day } } : m;
+      line = m.note ? undefined : row;
+      return [row];
+    }),
+  }));
+  return told.filter((d) => d.movements.length > 0);
+}
+
+/**
  * The list under the ring, narrowed to the slice that was picked. Subtotals are
  * re-added from what is left: a day heading that still counted the movements it
  * no longer shows would be the screen contradicting itself.
  */
-export function movementDays(period: AccountPeriod, origin: MovementOrigin | null): MovementDay[] {
+export function movementDays(
+  period: Pick<AccountPeriod, 'days'>,
+  origin: MovementOrigin | null,
+): MovementDay[] {
   if (!origin) return period.days;
   return period.days
     .map((d) => {

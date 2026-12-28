@@ -7,6 +7,7 @@ import {
   type Component,
   type Ref,
 } from 'vue';
+import { caught } from '../errors/caught';
 import { WAIT_LIMIT_MS } from './start-wait';
 import { isChunkLoadError, LOADING_DELAY_MS } from './route-fallback';
 
@@ -72,6 +73,7 @@ export function useLazyComponent<T extends object = Component>(
         if (mine !== request) return;
         settle();
         state.value = 'failed';
+        caught(error);
         // A chunk a deploy took away is expected, and the fallback says so. Anything
         // else is a bug in the module, and a sentence about updates must not hide it.
         if (!isChunkLoadError(error)) console.error(error);
