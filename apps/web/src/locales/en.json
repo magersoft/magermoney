@@ -790,6 +790,7 @@
       "noMonth": "Not set",
       "category": "Category",
       "categoryHint": "Pick one or type a new one",
+      "categoryKept": "Stays the same",
       "essential": "Essential",
       "activeFrom": "Start date",
       "activeTo": "End date",
@@ -1910,6 +1911,7 @@
     "leave": "Leave",
     "stay": "Stay",
     "accountCurrency": "in the account's currency",
+    "accountsLate": "Accounts have not loaded yet. You can save once they are here, and what you typed will stay.",
     "amountRequired": "Enter an amount",
     "amountPositive": "Enter an amount above zero"
   }

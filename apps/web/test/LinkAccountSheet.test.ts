@@ -72,6 +72,46 @@ describe('linking accounts from the goal screen', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['nothing was read', undefined],
+    ['the saved list was empty', []],
+  ])('does not say there are no accounts when they failed to load and %s', async (_what, saved) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    if (saved) client.setQueryData(['accounts'], saved);
+    let broken = true;
+    const { wrapper } = await mountAt(
+      GoalPage,
+      `/goals/${GOAL_ID}`,
+      apiOf((p) => {
+        if (p === '/goals') return json([goalDto(GOAL_ID, 'Машина')]);
+        if (p !== '/accounts') return undefined;
+        return broken
+          ? json({ code: 'internal' }, 500)
+          : json([acc(ACC_A, 'USD', { name: 'Свободный' })]);
+      }),
+      {},
+      true,
+      client,
+    );
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) await flushPromises();
+    };
+    await settle();
+    await wrapper.get('[data-testid="goal-link-open"]').trigger('click');
+    await settle();
+    const sheet = () => document.querySelector('[data-testid="link-account-sheet"]')!;
+    expect(sheet().textContent).not.toContain(ru.goals.noAccountsAtAll);
+    expect(sheet().textContent).toContain(ru.accounts.balance.accountsProblem);
+    broken = false;
+    sheet().querySelector<HTMLElement>('[data-testid="route-reload"]')!.click();
+    await settle();
+    expect(sheet().textContent).toContain('Свободный');
+    expect(sheet().textContent).not.toContain(ru.accounts.balance.accountsProblem);
+    wrapper.unmount();
+  });
+
   it('names the reason when every account is already taken', async () => {
     const { wrapper } = await mountGoal(
       [acc(ACC_B, 'USD', { goalId: OTHER_GOAL, name: 'Занятый' })],

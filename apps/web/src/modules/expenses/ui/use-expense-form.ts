@@ -70,6 +70,14 @@ export function useExpenseForm(edited?: {
     const found = categories.value.find((c) => c.id === id);
     return found && { category: found.name };
   });
+  /*
+   * Until that name is here, if it ever is, the category is still the one on the
+   * record: nobody touched it, so it is not sent and not asked for.
+   */
+  const categoryKept = computed(
+    () =>
+      existing()?.categoryId !== undefined && form.category === '' && !draft.touched('category'),
+  );
   useNewRecordCurrency({
     taken: () => editingId() !== null || (form.currency !== '' && draft.touched('currency')),
     put: (code) => draft.put({ currency: code }),
@@ -87,7 +95,10 @@ export function useExpenseForm(edited?: {
         : t('expenses.form.amountRequired');
     },
     currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
-    category: () => (form.category.trim() === '' ? t('expenses.form.categoryRequired') : undefined),
+    category: () =>
+      form.category.trim() === '' && !categoryKept.value
+        ? t('expenses.form.categoryRequired')
+        : undefined,
     activeFrom: () => {
       if (invalid.activeFrom) return t('form.dateUnfinished');
       return form.activeFrom === '' ? t('form.dateRequired') : undefined;
@@ -145,6 +156,7 @@ export function useExpenseForm(edited?: {
     scale,
     amountLocale,
     categories,
+    categoryKept,
     busy: computed(() => creating.value || updating.value),
   };
 }

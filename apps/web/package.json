@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:update": "VERCEL_GIT_COMMIT_SHA=previous-release vite build --outDir .turbo/task-106/live --emptyOutDir && E2E_PWA_UPDATE=1 playwright test",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p sw",
     "lint": "eslint src sw test"
   },

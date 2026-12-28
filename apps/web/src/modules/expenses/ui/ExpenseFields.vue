@@ -7,7 +7,7 @@ import { InputRow, SelectRow, SwitchRow } from '@magermoney/ui';
 import { NO_MONTH, type ExpenseForm } from './use-expense-form';
 
 const props = defineProps<{ expense: ExpenseForm }>();
-const { form, invalid, errors, categories, amountLocale } = props.expense;
+const { form, invalid, errors, categories, categoryKept, amountLocale } = props.expense;
 
 const { t } = useI18n();
 const listId = useId();
@@ -31,7 +31,7 @@ const monthOptions = computed(() => [
     v-model="form.category"
     :label="t('expenses.form.category')"
     required
-    :placeholder="t('expenses.form.categoryHint')"
+    :placeholder="t(categoryKept ? 'expenses.form.categoryKept' : 'expenses.form.categoryHint')"
     :error="errors.category"
     :list="listId"
     maxlength="60"

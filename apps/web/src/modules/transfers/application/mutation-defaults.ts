@@ -142,7 +142,16 @@ export function registerTransferMutations(
     },
     onError: (e: unknown, _vars: UpdateTransferVars, ctx: TransfersSnapshot | undefined) =>
       restore(e, ctx),
-    onSettled: (): Promise<unknown> => invalidateAfterTransfer(queryClient),
+    /* A note changes no balance, so nobody waits for the lists to be read again after it. */
+    onSettled: (
+      _d: unknown,
+      _e: unknown,
+      vars: UpdateTransferVars,
+    ): Promise<unknown> | undefined => {
+      const reread = invalidateAfterTransfer(queryClient);
+      const { amountSent, amountReceived, occurredAt } = vars.input;
+      return (amountSent ?? amountReceived ?? occurredAt) === undefined ? undefined : reread;
+    },
   });
 
   queryClient.setMutationDefaults(DELETE_TRANSFER_KEY, {
