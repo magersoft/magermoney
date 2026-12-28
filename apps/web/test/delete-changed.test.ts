@@ -508,9 +508,18 @@ describe('a rate set by hand', () => {
     expect(server.row(kind.path)).toMatchObject({ value: '1.7' });
     expect(words('rate-remove-question')).toContain('EUR');
     expect(words('delete-record')).toContain('1,7');
+    expect(words('delete-record')).toContain('17 сентября');
     expect(words('delete-was')).toContain('1,2');
     await press('rate-remove-confirm');
     expect(server.has(kind.path)).toBe(false);
     expect(has('rate-remove-question')).toBe(false);
+  });
+
+  it('says its day as the language does', async () => {
+    const server = await open(kind, {}, 'en');
+    server.elsewhere(kind.path, { value: '1.7' });
+    await press(kind.button);
+    expect(words('delete-record')).toMatch(/Sep 17/);
+    expect(words('delete-record')).not.toContain('2026-09-17');
   });
 });

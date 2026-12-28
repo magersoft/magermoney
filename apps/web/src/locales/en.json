@@ -668,7 +668,8 @@
     "dropOnly": "The asset is left without a valuation. You can’t bring the deleted one back.",
     "deleteFailed": "The asset wasn’t deleted, nothing has changed. Try again.",
     "dropFailed": "The valuation wasn’t deleted, nothing has changed. Try again.",
-    "valueFailed": "The valuation wasn’t saved. Try again."
+    "valueFailed": "The valuation wasn’t saved. Try again.",
+    "gone": "This asset has been deleted, so the valuation can’t be recorded."
   },
   "income": {
     "title": "Income",

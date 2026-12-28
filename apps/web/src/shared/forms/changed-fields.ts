@@ -50,6 +50,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   realisedRateToUsd: 'rate',
   taxRate: 'percent',
   commissionRate: 'percent',
+  date: 'date',
   targetDate: 'date',
   acquiredOn: 'date',
   valuedOn: 'date',

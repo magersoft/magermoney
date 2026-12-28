@@ -375,6 +375,7 @@ async function open(form: Form, { answer, cached, after, versioned }: Setup = {}
     if (answered) return answered;
     const seen = new Headers(init.headers).get(RECORD_VERSION_HEADER);
     over.push(seen && Number(seen) - first + 1);
+    if (versioned && !row) return json({ code: 'record_gone', message: '' }, 404);
     if (versioned && seen !== null && seen !== String(version))
       return json({ code: 'record_changed', message: '', current: row }, 409);
     version = ++versions;
@@ -562,6 +563,16 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
     void router.push('/settings');
     await settle();
     expect(has('form-leave')).toBe(true);
+  });
+
+  it('says so too when only the server knows it: the list is an old one', async () => {
+    const { elsewhere, submit, writes } = await open(form, { versioned: true, after: refused });
+    await rename(form, 'Моё');
+    await elsewhere(undefined, false);
+    await submit();
+    expect(writes).toHaveLength(1);
+    expect(page().get('form [role="alert"]').text()).toBe(ru.form.gone);
+    expect(nameOf(form)).toBe('Моё');
   });
 
   it('gives way to «not found» when it is deleted and nothing was typed', async () => {

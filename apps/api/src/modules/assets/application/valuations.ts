@@ -39,7 +39,7 @@ const assetFor = async (
   assetId: string,
 ): Promise<Result<void, NotFoundError>> => {
   const asset = await repos.assets.lock(userId, assetId);
-  return asset?.archivedAt === null ? ok(undefined) : err(new NotFoundError('asset'));
+  return asset?.archivedAt === null ? ok(undefined) : err(new NotFoundError('asset', 'asset_gone'));
 };
 
 export const addValuation =

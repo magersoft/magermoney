@@ -125,6 +125,7 @@ describe.each(EDITS)('Postgres: $name', (edit: Edit) => {
     for (const over of [{ version }, { version: '1' }, {}]) {
       const res = await send(edit.newer, { ...over, uid: other });
       expect(res.status).toBe(404);
+      if ('version' in over) expect(res.body).toMatchObject({ code: 'record_gone' });
       expect(res.body).not.toHaveProperty('current');
     }
     expect(await target.reads()).toEqual(before);

@@ -158,6 +158,7 @@ export async function sendEdit<T extends object, I extends object>(
       } catch (error) {
         const now = changedTo(error);
         if (now === undefined) throw error;
+        if (isGone(stamp, mine, now)) throw new ApiError(404, 'record_gone', 'Deleted meanwhile');
         const loaded = await rules().catch(() => undefined);
         if (!loaded) throw error;
         const conflict = loaded.weigh(contextOf(press), mine, now);
@@ -181,6 +182,10 @@ export async function sendEdit<T extends object, I extends object>(
     throw error;
   }
 }
+
+/** A goal and an asset are deleted by a stamp: the server still has them, and the person does not. */
+const isGone = ({ record }: EditStamp, input: Fields, now: Fields | null) =>
+  /^(goals|assets)\//.test(record) && Boolean(now?.archivedAt) && !('archivedAt' in input);
 
 /**
  * What to send with a deletion of `seen`, made now: which record the person has decided

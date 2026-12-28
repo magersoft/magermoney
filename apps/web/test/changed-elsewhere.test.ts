@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
+import { AMOUNT_MASK } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
 import ru from '../src/locales/ru.json';
 import en from '../src/locales/en.json';
@@ -9,7 +10,7 @@ import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vu
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import ManualRateSheet from '../src/modules/rates/ui/ManualRateSheet.vue';
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
-import { changedRows, type Changed } from '../src/shared/forms/changed-fields.js';
+import { changedRows, recordRows, type Changed } from '../src/shared/forms/changed-fields.js';
 import './fixtures/change-question.js';
 import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { inflowDto, sourceDto } from './fixtures/income.js';
@@ -195,6 +196,16 @@ describe.each(SHEETS)('$name changed elsewhere while its sheet is open', (sheet)
       note: 'из другого места',
     });
     expect(closed()).toBe(true);
+  });
+
+  it('says that it is gone when it was deleted there, and not to try again', async () => {
+    const server = await open(sheet);
+    await amount().setValue('300');
+    server.removed(sheet.path);
+    await save();
+    expect(server.landed.map((l) => l.status)).toEqual([404]);
+    expect(has('changed-elsewhere')).toBe(false);
+    expect(toast.mock.calls.map(([words]) => (words as () => string)())).toEqual([ru.form.gone]);
   });
 
   it('says nothing of either amount while amounts are hidden', async () => {
@@ -546,6 +557,19 @@ describe.each([
     expect(row!.now.text).not.toBe(row!.mine.text);
     /* An id is never read out. */
     expect(row!.mine.text).not.toContain('3333');
+  });
+
+  it.each(['note', 'comment'])('says nothing of a %s while amounts are hidden', (field) => {
+    const changed = { now: { [field]: '7654321 left' }, mine: { [field]: '12' }, fields: [field] };
+    const shown = () => {
+      const [asked] = rowsOf(changed);
+      const [deleted] = recordRows(changed.now, [field], changed, { t, locale });
+      return [asked!.now, asked!.mine, deleted!.now, deleted!.was].map((v) => v!.text);
+    };
+    expect(shown()).toEqual(['7654321 left', '12', '7654321 left', '12']);
+    amountsSwitch(true);
+    /* That there is one, and nothing more: not even whether the two are alike. */
+    expect(shown()).toEqual(Array(4).fill(AMOUNT_MASK));
   });
 
   it('tells two amounts of one number apart by their currencies, on one line', () => {

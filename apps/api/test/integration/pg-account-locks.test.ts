@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Decimal } from '@magermoney/domain';
-import { atOnce, failures, newPerson, send, shuffled, times, type Call } from './at-once.js';
+import { pgRepos } from '../../src/shared/db/pg-unit-of-work.js';
+import {
+  atOnce,
+  failures,
+  newPerson,
+  send,
+  shuffled,
+  times,
+  whileOpen,
+  type Call,
+} from './at-once.js';
 import { sql } from './helpers.js';
 
 /**
@@ -175,6 +185,50 @@ describe('accounts changed together', () => {
     },
     60_000,
   );
+
+  /* The load above meets this one now and then only, so it is set up here step by step. */
+  it.each<[string, (id: string) => Call]>([
+    [
+      'goes to the archive',
+      (id) => ({
+        what: 'goal',
+        method: 'PATCH',
+        path: `/goals/${id}`,
+        body: { archivedAt: '2026-12-01T00:00:00.000Z' },
+      }),
+    ],
+    ['is deleted', (id) => ({ what: 'goal', method: 'DELETE', path: `/goals/${id}` })],
+  ])('are let go of in their own order by a goal that %s', async (_, end) => {
+    const { uid, ids } = await person();
+    const [first, second, third] = [...ids].sort() as [string, string, string];
+    const { json } = await send(uid, {
+      what: 'goal',
+      method: 'POST',
+      path: '/goals',
+      body: { name: 'Goal', targetAmount: '1', currency: 'USD' },
+    });
+    const goalId = (json as { id: string }).id;
+    /* The first by id is the last one written, so a statement over both meets it last. */
+    for (const id of [second, first])
+      await send(uid, {
+        what: 'link',
+        method: 'PATCH',
+        path: `/accounts/${id}`,
+        body: { goalId },
+      });
+    const { ended } = await whileOpen(async (tx, meet) => {
+      const { accounts } = pgRepos(tx);
+      await accounts.lock(uid, [first]);
+      const ended = send(uid, end(goalId));
+      await meet(ended);
+      /* It waits for the first one with nothing in its hands: the others are free, and so is the goal. */
+      expect(await accounts.lock(uid, [first, second, third])).toHaveLength(3);
+      await accounts.setGoal(uid, third, goalId);
+      return { ended };
+    });
+    expect((await ended).status).toBeLessThan(300);
+    expect((await accountsOf(uid)).filter((a) => a.goalId !== null)).toEqual([]);
+  });
 
   it('are not put in order, or held, by somebody else', async () => {
     const mine = await person();

@@ -95,7 +95,7 @@ describe('assets', () => {
       await authed(app, 'POST', path, { value: '31000', valuedOn: '2026-09-02' }),
       await authed(app, 'PATCH', `/valuations/${id}`, { value: '31000' }),
     ])
-      expect([refused.status, await refused.json()]).toMatchObject([404, { code: 'NOT_FOUND' }]);
+      expect([refused.status, await refused.json()]).toMatchObject([404, { code: 'asset_gone' }]);
     expect(await (await authed(app, 'GET', path)).json()).toMatchObject([{ value: '30000' }]);
     await archive(null);
     expect((await authed(app, 'PATCH', `/valuations/${id}`, { value: '31000' })).status).toBe(200);

@@ -128,6 +128,7 @@ const KINDS: [MutationKey, UnsavedKind][] = [
 /** The client's own codes, for failures that are not one of the API's answers. */
 const REASONS: Record<string, string> = {
   NOT_FOUND: 'unsaved.reason.notFound',
+  record_gone: 'unsaved.reason.notFound',
   unreplayable: 'unsaved.reason.unreplayable',
   unsent_row: 'unsaved.reason.unsentRow',
   network: 'unsaved.reason.network',
@@ -225,7 +226,9 @@ function draftOf<T>(
 
 export function describeUnsaved(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
   const row = describeWrite(write, lookups);
-  return row.subjectGone && write.code === 'NOT_FOUND' ? { ...row, reasonKey: null } : row;
+  /* That the account is gone is said already. */
+  const said = row.subjectGone && row.reasonKey === 'unsaved.reason.notFound';
+  return said ? { ...row, reasonKey: null } : row;
 }
 
 function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {

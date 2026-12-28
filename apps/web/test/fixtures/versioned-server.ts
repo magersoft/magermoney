@@ -45,6 +45,8 @@ export function versionedServer(rows: Record<string, Row | null>) {
       records.delete(path);
       return answer(204, null);
     }
+    if (!row && version !== null && version !== NO_RECORD)
+      return answer(404, { code: 'record_gone', message: '' });
     if (version !== null && version !== (row?.version ?? NO_RECORD) && !reads)
       return answer(409, { code: RECORD_CHANGED, message: 'Changed', current: row });
     /* A change of nothing is one too, unless it is the repeat of an answered one. */
@@ -58,6 +60,7 @@ export function versionedServer(rows: Record<string, Row | null>) {
     row: (path: string) => records.get(path) ?? null,
     /** Somebody else changes it: another device, another tab. */
     elsewhere: put,
+    removed: (path: string) => void records.delete(path),
     hold(): () => void {
       let go!: () => void;
       held = new Promise((resolve) => (go = resolve));

@@ -164,6 +164,40 @@ describe('a deletion over the version the person saw', () => {
     expect(api.gone()).toBe(true);
   });
 
+  it('does not ask about their own change whose answer was lost', async () => {
+    const api = open();
+    const seen = api.seen();
+    api.lose();
+    await failure(api.patch(seen, { targetAmount: '300' }));
+    expect(api.seen()).toMatchObject({ targetAmount: '300' });
+    await api.del({ ...seen });
+    expect(api.landed.map((l) => l.status)).toEqual([200, 409, 204]);
+  });
+
+  it('names only what somebody else has changed beside their own change', async () => {
+    const api = open();
+    const seen = api.seen();
+    api.elsewhere(PATH, { name: 'Boat' });
+    /* It goes again over the other name, so the answer has the work of both. */
+    await api.patch(seen, { targetAmount: '300' });
+    expect(await failure(api.del(seen))).toMatchObject({ fields: ['name'], mine: { name: 'Car' } });
+    expect(api.gone()).toBe(false);
+  });
+
+  it('does not ask about what the server has worked out from their own change', async () => {
+    const seen = { version: '1', name: 'Pay', amount: '100', creditedAmount: '90', note: null };
+    /* Somebody else has written the note, so the answer has the work of both. */
+    const now = { ...seen, version: '3', amount: '300', creditedAmount: '270', note: 'keep' };
+    const refused = (of: object) =>
+      Promise.reject(new ApiError(409, 'record_changed', 'x', undefined, undefined, undefined, of));
+    const input = { amount: '300' };
+    await sendEdit(editOver('inflows/1', seen, input), input, (_, version) =>
+      version === '1' ? refused({ ...seen, version: '2', note: 'keep' }) : Promise.resolve(now),
+    );
+    const e = await failure(sendDeletion(deletionOver('inflows/1', seen), () => refused(now)));
+    expect(e).toMatchObject({ fields: ['note'] });
+  });
+
   it('asks when somebody has written over their own change', async () => {
     const api = open();
     const seen = api.seen();

@@ -382,6 +382,7 @@ describe('an unsaved write, as the list tells it', () => {
     ['entry_not_latest', 409, 'errors.entryNotLatest'],
     ['INSUFFICIENT_FUNDS', 409, 'errors.insufficientFunds'],
     ['NOT_FOUND', 404, 'unsaved.reason.notFound'],
+    ['record_gone', 404, 'unsaved.reason.notFound'],
     ['unsent_row', null, 'unsaved.reason.unsentRow'],
     ['network', null, 'unsaved.reason.network'],
     ['expired', null, 'unsaved.reason.expired'],

@@ -47,13 +47,16 @@ wrote in: a balance could lose one of them without a word (TASK-182). An entry n
 an edit gives it that moment. The balance, the frozen month, the version a deletion goes by and the
 journal on the client all follow it.
 
-**Three outcomes when the version is another one:**
+**Four outcomes when the version is another one:**
 
 - The record already reads as the edit asks: `200` with the record as it is, and nothing
   is written. That is the repeat of an edit whose answer was lost (RFC 9110, 13.1.1,
   allows this for `If-Match`). A retake of a month runs again instead: it freezes the balances
   of its own moment, and those may have changed too.
 - Otherwise `409 record_changed` with the record as it is in `current`. Nothing is written.
+- The record is not there: `404 record_gone`, and the app says that it was deleted. An edit of a goal
+  or an asset that was deleted by its stamp comes to the same on the client. A `404` of any other code
+  is about something the record names, and says so as before.
 - No version in the request: the edit is written as before. That is an old app, or a
   write stored on the device by one.
 

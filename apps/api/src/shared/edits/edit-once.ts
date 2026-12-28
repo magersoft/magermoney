@@ -4,7 +4,7 @@ import { NO_RECORD, RECORD_CHANGED, RECORD_VERSION_HEADER } from '@magermoney/co
 import { sameValue } from '@magermoney/domain';
 import type { AppEnv, Repos } from '../../app.js';
 import type { UnitOfWork } from '../db/unit-of-work.js';
-import { ConflictError, toHttpError, type AppError } from '../errors/http.js';
+import { ConflictError, NotFoundError, toHttpError, type AppError } from '../errors/http.js';
 import type { WriteDeps } from '../idempotency/once.js';
 
 interface RecordOf<T extends object> {
@@ -55,8 +55,9 @@ export async function editOnce<T extends Versioned>(
     if (said === undefined) return edit.run(tx);
 
     const current = await edit.read(tx);
-    // A record of somebody else, or none: the use case has its own words for that.
-    if (!current && !edit.makes) return edit.run(tx);
+    // Deleted since, or somebody else's. The use case would say the same of an account the edit
+    // names, and the person has to know which it is: this one no retry can save.
+    if (!current && !edit.makes) return err(new NotFoundError('record', 'record_gone'));
     if (current ? isVersion(current, said) : said === NO_RECORD) return edit.run(tx);
     if (current && (await reads(current))) return edit.runsAgain ? edit.run(tx) : ok(current);
     return changed(current);
