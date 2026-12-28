@@ -1479,6 +1479,7 @@
       "network": "The server didn't answer. Retry when your connection is better.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
       "ownerChanged": "Another account was used on this device while it waited. The server may have saved it already. Look for it in your operations before you retry.",
+      "savedOtherwise": "It's already saved, with different details. Find it in your operations and, if it's right there, remove it here.",
       "refused": "The server refused it."
     },
     "action": {

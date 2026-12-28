@@ -40,6 +40,7 @@ import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
+import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
 import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -69,14 +70,23 @@ const props = withDefaults(
      * carried is sent again unless the person changes it.
      */
     draft?: CreateInflowInput;
+    /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+    refused?: RefusedWrite;
   }>(),
-  { sourceId: undefined, inflow: undefined, types: () => [], type: '', draft: undefined },
+  {
+    sourceId: undefined,
+    inflow: undefined,
+    types: () => [],
+    type: '',
+    draft: undefined,
+    refused: undefined,
+  },
 );
 const emit = defineEmits<{
   'update:open': [open: boolean];
   'update:type': [type: string];
-  /** The inflow went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
-  saved: [];
+  /** The inflow went out, or was parked to go out: whoever opened the sheet with a draft can let that one go. */
+  saved: [refused?: string];
 }>();
 
 const NEW_SOURCE = '__new__';
@@ -268,6 +278,11 @@ function reset() {
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
 }
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+/** Which refused write the question is about: the one open now may be another. */
+let askedOf: string | undefined;
+const hold = useWriteHold(() => props.open);
 /** The source this receipt has already made: a repeat after the receipt failed must not make another. */
 let made: { id: string; name: string; currency: string } | undefined;
 useSheetStart(
@@ -275,7 +290,9 @@ useSheetStart(
   () => {
     currencyPicked.value = false;
     made = undefined;
-    fresh();
+    saved.value = undefined;
+    hold.opened();
+    fresh(props.refused?.key);
     freshSource();
     forget();
     reset();
@@ -371,9 +388,6 @@ const realised = computed(() => {
     () => null,
   );
 });
-/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
-const saved = shallowRef<SavedBeforeError>();
-const hold = useWriteHold(() => props.open);
 const busy = computed(
   () =>
     hold.held.value ||
@@ -439,6 +453,8 @@ async function submit() {
   }
   const letGo = hold.take();
   if (!letGo) return;
+  const here = hold.here();
+  const refused = props.refused?.id;
   saved.value = undefined;
   try {
     const noteValue = note.value.trim() || null;
@@ -475,12 +491,13 @@ async function submit() {
         })) === 'parked';
     }
     hold.done();
-    emit('saved');
-    emit('update:open', false);
+    emit('saved', refused);
+    if (here()) emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError) {
+    if (e instanceof SavedBeforeError && here()) {
+      askedOf = refused;
       saved.value = e;
       return;
     }
@@ -502,7 +519,7 @@ async function del() {
   }
 }
 function openSaved() {
-  emit('saved');
+  emit('saved', askedOf);
   emit('update:open', false);
 }
 </script>

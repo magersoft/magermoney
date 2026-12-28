@@ -32,10 +32,13 @@ export function idempotentServer(
     lose: (() => undefined) as (write: Write) => Response | Error | undefined,
     /** An answer from something on the way, with the write never reaching the server. */
     stop: (() => undefined) as (write: Write) => Response | undefined,
+    /** How long an answer is on its way, with the server's work done. */
+    wait: (() => undefined) as (write: Write) => Promise<void> | undefined,
     fetch: undefined as unknown as Fetch,
   };
   const answer = (write: Write): Response => {
-    const request = JSON.stringify([write.path, write.body]);
+    /* The order of the fields says nothing, as in the API's `canonicalJson`. */
+    const request = JSON.stringify([write.path, Object.entries(write.body).sort()]);
     const known = write.key ? kept.get(write.key) : undefined;
     if (known && known.request !== request)
       return json({ code: 'idempotency_key_reused', message: '', saved: known.answer }, 422);
@@ -67,7 +70,8 @@ export function idempotentServer(
     const said = answer(write);
     const lost = server.lose(write);
     if (lost instanceof Error) throw lost;
-    return lost ?? said;
+    const late = server.wait(write);
+    return late ? late.then(() => lost ?? said) : (lost ?? said);
   });
   /* The app's own client over it: what it reads off an answer is part of what is tested. */
   globalThis.fetch = ((url: string, init?: RequestInit) => routes(url, init)) as typeof fetch;

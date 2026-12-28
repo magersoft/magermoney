@@ -57,6 +57,10 @@ it happens.
   as above, instead of closing as if it had written something: the person may mean
   a second record with the same values, and must not be refused in silence.
   Anything else typed in a new opening is a new record under a new key.
+- **A write put right from the unsaved list keeps its key** (TASK-152, ADR 0010).
+  There the person says which record it is, so its key goes with the form from one
+  opening to the next, and to Retry. The same values again are settled without a
+  question; other ones are asked about.
 - **The key is let go** when the outcome is known (saved, refused, parked), when the
   person answers the question («open» or «create one more», not «go back»), when the
   account signs out or another one takes the device, after the client's 29 days, and

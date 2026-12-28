@@ -60,6 +60,7 @@ import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
+import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -88,12 +89,14 @@ const props = defineProps<{
    * set, so it is sent again unless they change it.
    */
   draft?: RecordBalanceInput;
+  /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+  refused?: RefusedWrite;
 }>();
 const emit = defineEmits<{
   'update:open': [open: boolean];
   'update:type': [type: string];
-  /** The balance went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
-  saved: [];
+  /** The balance went out, or was parked to go out: whoever opened the sheet with a draft can let that one go. */
+  saved: [refused?: string];
 }>();
 
 const { t, locale } = useI18n();
@@ -201,10 +204,17 @@ const { errors, check, forget } = useFormCheck({
   },
 });
 const { record, fresh, isPending: recording } = useRecordBalance();
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+/** Which refused write the question is about: the one open now may be another. */
+let askedOf: string | undefined;
+const hold = useWriteHold(() => props.open);
 useSheetStart(
   () => props.open,
   () => {
-    fresh();
+    fresh(props.refused?.key);
+    saved.value = undefined;
+    hold.opened();
     const draft = props.entry ? undefined : props.draft;
     amount.value = props.entry?.amount ?? draft?.amount ?? '';
     recordedAt.value = toLocalInput(
@@ -256,9 +266,6 @@ const change = computed(() => {
 
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
-/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
-const saved = shallowRef<SavedBeforeError>();
-const hold = useWriteHold(() => props.open);
 const busy = computed(() => hold.held.value || recording.value || editing.value);
 const confirmDelete = ref(false);
 
@@ -268,6 +275,8 @@ async function submit() {
   if (busy.value || !check()) return;
   const letGo = hold.take();
   if (!letGo) return;
+  const here = hold.here();
+  const refused = props.refused?.id;
   saved.value = undefined;
   const details = {
     ...(dateTouched.value
@@ -285,16 +294,17 @@ async function submit() {
       parked = (await edit(accountId.value, props.entry.id, patch)) === 'parked';
     } else parked = (await record(accountId.value, input)) === 'parked';
     hold.done();
-    emit('saved');
-    emit('update:open', false);
+    emit('saved', refused);
+    if (here()) emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError) {
+    if (e instanceof SavedBeforeError && here()) {
+      askedOf = refused;
       saved.value = e;
       return;
     }
-    if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
+    if (e instanceof ApiError && DATE_CODES.has(e.code) && here()) dateRefusal.value = e;
     else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
@@ -309,7 +319,7 @@ async function del() {
   }
 }
 function openSaved() {
-  emit('saved');
+  emit('saved', askedOf);
   emit('update:open', false);
 }
 </script>

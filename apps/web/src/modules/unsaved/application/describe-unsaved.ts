@@ -52,9 +52,9 @@ export type UnsavedKind =
 /** The form a refused write is put right in, and what it opens with; an account's form reads the write itself. */
 export type UnsavedFix =
   | { form: 'account'; accountId: string }
-  | { form: 'balance'; accountId: string; draft: RecordBalanceInput }
-  | { form: 'transfer'; draft: CreateTransferInput }
-  | { form: 'inflow'; draft: CreateInflowInput };
+  | { form: 'balance'; accountId: string; draft: RecordBalanceInput; key: string | undefined }
+  | { form: 'transfer'; draft: CreateTransferInput; key: string | undefined }
+  | { form: 'inflow'; draft: CreateInflowInput; key: string | undefined };
 
 export interface UnsavedRow {
   id: string;
@@ -116,6 +116,8 @@ const REASONS: Record<string, string> = {
   network: 'unsaved.reason.network',
   expired: 'unsaved.reason.expired',
   owner_changed: 'unsaved.reason.ownerChanged',
+  /* It was put right and saved, with the answer lost: what the list holds is the older of the two. */
+  idempotency_key_reused: 'unsaved.reason.savedOtherwise',
 };
 
 const sameKey = (a: MutationKey, b: MutationKey) =>
@@ -160,6 +162,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
   const kind = kindOf(write.mutationKey);
   const vars = write.variables;
   const input = field(vars, 'input');
+  const key = text(vars, 'idempotencyKey');
   const fixable = write.code !== 'network' && write.code !== 'owner_changed';
   const row: UnsavedRow = {
     id: write.id,
@@ -195,7 +198,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
       const fix = edited
         ? { form: 'account' as const, accountId: account.id }
         : account && draft
-          ? { form: 'balance' as const, accountId: account.id, draft }
+          ? { form: 'balance' as const, accountId: account.id, draft, key }
           : null;
       return { ...row, subject, subjectGone, amount: amountIn(amount, account?.currency), fix };
     }
@@ -207,7 +210,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
       const draft = fixable
         ? draftOf<CreateTransferInput>(CreateTransferInputSchema, input)
         : undefined;
-      const fix = draft ? { form: 'transfer' as const, draft } : null;
+      const fix = draft ? { form: 'transfer' as const, draft, key } : null;
       return { ...row, subject, subjectGone, amount: amountIn(sent, found[0]?.currency), fix };
     }
     case 'inflow-create': {
@@ -217,7 +220,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
       const draft = fixable
         ? draftOf<CreateInflowInput>(CreateInflowInputSchema, input)
         : undefined;
-      const fix = draft ? { form: 'inflow' as const, draft } : null;
+      const fix = draft ? { form: 'inflow' as const, draft, key } : null;
       const currency = text(input, 'currency') ?? found[0]?.currency;
       return { ...row, subject, subjectGone, amount: amountIn(amount, currency), fix };
     }

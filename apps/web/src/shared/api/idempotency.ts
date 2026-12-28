@@ -91,6 +91,11 @@ function unsettledOf(qc: QueryClient): Set<Intent> {
   return found;
 }
 
+/** What became of the write under this key is known after all, and not from its form. */
+export function settleKey(qc: QueryClient, key: string): void {
+  for (const intent of unsettledOf(qc)) if (intent.key === key) unsettledOf(qc).delete(intent);
+}
+
 /** One text for one set of values, whatever order they were put in. */
 const textOf = (value: unknown): string =>
   JSON.stringify(value, (_name, v: unknown) =>
@@ -117,6 +122,11 @@ const textOf = (value: unknown): string =>
  * Anything else written there is a new record. `fresh` is that new opening, for
  * a sheet that stays mounted between two of them.
  *
+ * A write put right from the list of unsaved ones has its key already, and
+ * `fresh` is given it: it is one record under one key, whether it is sent from
+ * the form or once more from the list, and no question is due about the same
+ * values. The refusal gave the key back, so nothing is saved under it yet.
+ *
  * `kind` tells apart what is written where. `known` is what the values are to
  * the person, where a request can say one thing in two ways: a category is sent
  * by its name until the list has it, and by its id from then on. A repeat goes
@@ -128,6 +138,8 @@ export function useIntent<I>(kind: string, known: (input: I) => unknown = (input
   let mine: Intent | undefined;
   /** Taken over from a form that is gone: the person here has not seen it fail. */
   let inherited = false;
+  /** The key the record came with, until something is known to be saved under it. */
+  let given: string | undefined;
 
   function inherit(owner: string | null, text: string): Intent | undefined {
     for (const intent of unsettledOf(qc)) {
@@ -143,10 +155,12 @@ export function useIntent<I>(kind: string, known: (input: I) => unknown = (input
       const text = textOf(known(input));
       if (!mine) {
         const owner = ownerId();
-        const found = inherit(owner, text);
-        inherited = found !== undefined;
+        const found = given
+          ? [...unsettledOf(qc)].find((i) => i.key === given && i.owner === owner)
+          : inherit(owner, text);
+        inherited = !given && found !== undefined;
         mine = found ?? {
-          key: newIdempotencyKey(),
+          key: given ?? newIdempotencyKey(),
           owner,
           kind,
           madeAt: Date.now(),
@@ -156,9 +170,14 @@ export function useIntent<I>(kind: string, known: (input: I) => unknown = (input
       }
       const intent = mine;
       if (!intent.tries.has(text)) intent.tries.set(text, input);
-      const settle = () => {
+      const over = () => {
         unsettledOf(qc).delete(intent);
         if (mine === intent) mine = undefined;
+      };
+      /** The same, and the key has a record: it is no key for another one. */
+      const settle = () => {
+        over();
+        if (given === intent.key) given = undefined;
       };
       const asked = inherited ? askWhetherSaved(intent.key) : undefined;
       try {
@@ -168,14 +187,15 @@ export function useIntent<I>(kind: string, known: (input: I) => unknown = (input
       } catch (error) {
         if (error instanceof ApiError && error.code === 'idempotency_key_reused')
           throw new SavedBeforeError(error, settle);
-        if (!leavesOpen(error)) settle();
+        if (!leavesOpen(error)) over();
         throw error;
       } finally {
         asked?.();
       }
     },
-    fresh(): void {
+    fresh(key?: string): void {
       mine = undefined;
+      given = key;
     },
   };
 }

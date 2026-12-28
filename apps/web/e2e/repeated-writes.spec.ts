@@ -375,6 +375,101 @@ test('a goal of the first run whose answer was lost is written once', async ({
   expect(answers.keys.size).toBe(1);
 });
 
+/*
+ * After the second review: a sheet that stays on the page is opened for one record
+ * after another. The refusal of the queue is put in the server's place; what is
+ * counted is still the rows of the database.
+ */
+for (const kind of KINDS.filter((k) => k.name !== 'expense'))
+  test(`of two refused writes, a ${kind.name} put right with its answer lost touches only itself`, async ({
+    page,
+    person,
+    environment,
+  }) => {
+    const accounts = await twoAccounts(person);
+    if (kind.name === 'inflow')
+      await person.api('POST', '/income-sources', {
+        name: 'Alpha',
+        currency: 'USD',
+        grossAmount: '0',
+        taxRate: '0',
+        commissionRate: '0',
+        payDays: [],
+        isPrimary: false,
+        activeFrom: '2026-01-01',
+      });
+    const list = kind.list(accounts);
+    await enter(page, person, '/');
+    await expect(page.getByTestId('quick-add')).toBeVisible();
+    /* The lists the sheet reads have to be there before the connection goes. */
+    await write(page, kind.name === 'inflow' ? { ...kind, fill: async () => {} } : kind, accounts);
+    if (kind.name === 'inflow')
+      await expect(page.locator('[data-testid="inflow-source"] option').first()).toHaveText(
+        /Alpha/,
+      );
+    await page.context().setOffline(true);
+    const refuse = `${environment.api}${list}`;
+    await page.route(refuse, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 409,
+            headers: { 'access-control-allow-origin': '*' },
+            json: { code: 'refused', message: '' },
+          })
+        : route.fallback(),
+    );
+    const offline = { ...kind, fill: kind.name === 'inflow' ? async () => {} : kind.fill };
+    await amountOf(page).fill('11');
+    await confirmOf(page).click();
+    await expect(confirmOf(page)).toHaveCount(0);
+    await write(page, offline, accounts, '12');
+    await confirmOf(page).click();
+    await expect(confirmOf(page)).toHaveCount(0);
+    await page.context().setOffline(false);
+    const notice = page.getByTestId('unsaved-notice');
+    await expect(notice).toContainText('2 записи', { timeout: 20_000 });
+    await page.unroute(refuse);
+    expect(await count(person, list)).toBe(kind.before);
+
+    const cards = page.locator('[data-testid^="unsaved-row-"]');
+    const press = async (what: 'fix' | 'retry', n: number) => {
+      await notice.click();
+      await cards.nth(n).locator(`[data-testid^="unsaved-${what}-"]`).click();
+    };
+    const leave = async () => {
+      await page.keyboard.press('Escape');
+      await expect(confirmOf(page)).toHaveCount(0);
+    };
+    const question = page.getByTestId('saved-before');
+    await press('fix', 0);
+    await expect(amountOf(page)).toHaveValue(/^11/);
+    const answers = await loseAnswers(page, environment.api, list);
+    await confirmOf(page).click();
+    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+    answers.hear();
+    await amountOf(page).fill('15');
+    await confirmOf(page).click();
+    await expect(question).toBeVisible();
+    await page.getByTestId('saved-before-back').click();
+    await expect(question).toBeHidden();
+    await leave();
+
+    await press('fix', 1);
+    await expect(amountOf(page)).toHaveValue(/^12/);
+    await expect(question).toHaveCount(0);
+    await expect(notice).toContainText('2 записи');
+    await confirmOf(page).click();
+    await expect(confirmOf(page)).toHaveCount(0);
+    await expect(notice).toContainText('1 запись');
+    expect(await count(person, list)).toBe(kind.before + 2);
+
+    /* What is left is the first one, and it is saved: nothing is written once more. */
+    await press('retry', 0);
+    await expect(notice).toHaveCount(0);
+    expect(await count(person, list)).toBe(kind.before + 2);
+    expect(answers.keys.size).toBe(2);
+  });
+
 test('nothing lies over the question on the smallest phone', async ({
   page,
   person,

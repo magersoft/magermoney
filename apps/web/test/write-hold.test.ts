@@ -45,6 +45,15 @@ describe('a button held from its press', () => {
     expect(hold.held.value).toBe(false);
   });
 
+  it('takes away what a sheet closed since has said of its failure', () => {
+    const before = holdOf();
+    before.take()!();
+    before.told('before');
+    toast.dismiss.mockClear();
+    holdOf().take();
+    expect(toast.dismiss).toHaveBeenCalledWith('before');
+  });
+
   it('is held until the sheet has gone, and free for the next record', async () => {
     const hold = holdOf();
     hold.take();

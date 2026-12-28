@@ -402,6 +402,17 @@ describe('a valuation, of which there is one a day', () => {
     expect(question().find('[data-testid="saved-before-open"]').exists()).toBe(true);
   });
 
+  it('does not offer a second one to a person who typed the same anew', async () => {
+    await lost();
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    await settle();
+    await amount().setValue('10');
+    await save();
+    expect(question().text()).toContain(ru.assets.valuationOneADay);
+    expect(question().find('[data-testid="saved-before-another"]').exists()).toBe(false);
+  });
+
   it('says why another value for the same day is refused in a sheet opened anew', async () => {
     await lost();
     await wrapper.setProps({ open: false });

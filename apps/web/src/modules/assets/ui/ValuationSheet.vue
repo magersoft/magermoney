@@ -65,6 +65,8 @@ useSheetStart(
     value.value = '';
     valuedOn.value = todayIso();
     triedDays.clear();
+    saved.value = undefined;
+    hold.opened();
     fresh();
     forget();
   },
@@ -74,21 +76,22 @@ async function submit() {
   if (busy.value || !check()) return;
   const letGo = hold.take();
   if (!letGo) return;
+  const here = hold.here();
   saved.value = undefined;
   const day = valuedOn.value;
   try {
     await add({ value: value.value, valuedOn: day });
     hold.done();
     toast.success(t('assets.valuationSaved'));
-    emit('update:open', false);
+    if (here()) emit('update:open', false);
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError) {
+    if (e instanceof SavedBeforeError && here()) {
       oneADay.value = e.same || triedDays.has(day);
       saved.value = e;
       return;
     }
-    triedDays.add(day);
+    if (here()) triedDays.add(day);
     hold.told(toast.error(() => t(errorKeyFor(e, 'assets.valueFailed'))));
   }
 }
