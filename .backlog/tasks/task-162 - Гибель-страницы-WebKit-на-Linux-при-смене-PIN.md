@@ -1,9 +1,10 @@
 ---
 id: TASK-162
 title: Гибель страницы WebKit на Linux при смене PIN
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-28T03:32:57Z'
+updated_date: '2026-12-28T03:51:18Z'
 labels:
   - ci
   - e2e
@@ -31,3 +32,12 @@ ordinal: 153000
 - [ ] #4 Проверена соседняя версия WebKit из Playwright без смены версии в проекте
 - [ ] #5 Повторы, пропуски и увеличенные ожидания ради зелёного CI не добавлены
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Снять стек по событию `crash` и сравнить его с открытым отчётом Playwright #42637.
+2. Минимальные страницы: публичный пример, `animate-in` с `filter` и без него, только PBKDF2, одна форма `PinChange`.
+3. То же приложение на WebKit из Playwright 1.64.1 и на 1.63.0 без `filter` в `enter`/`exit`.
+4. Ответ и предложение для CI. Без повторов, пропусков и более долгих ожиданий.
+<!-- SECTION:PLAN:END -->
