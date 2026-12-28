@@ -228,8 +228,25 @@ the old test and fails the new one. The file now turns transitions off.
 After the change the whole file passed 56 of 56 in WebKit on Linux with three
 workers, and 56 of 56 on a Mac in both engines. Broken on purpose, the width of the
 page, the order on Home and the rows at 200 % each fail. No clipped text was found
-at 200 %. Only the test file changed. The change makes a new candidate, and the
-result of its own run is recorded in TASK-129.
+at 200 %. Only the test file changed.
+
+The run of that change, `a9296d06`, stopped in `checks`, so its e2e never ran.
+`old-balances.test.ts:969` expected the amount 6 and found 5. This looked like the
+amount of the account before going out for the next, and it was not:
+
+- The extra request carried the key of an earlier test in the same file. That
+  test leaves a write to a silent server, and the queue asks again a second later,
+  as it should. By then another test is running, and the list of requests is shared.
+- The slower the machine, the nearer the test it lands in. On a Mac and at
+  different speeds in a Linux container six different tests failed. With a second of waiting put
+  between the two saves the failure is the one from CI, to the letter.
+- In the built app, Chromium and WebKit, the new amount was typed and sent at once
+  after a refusal, a lost connection, a slow answer and 45 seconds of silence, also
+  in one task with the press. 56 of 56 passed: every request carried what stood in
+  the field at the press. With the form broken on purpose the same check fails.
+
+The test now waits for the repeat and checks that it is the same record. The
+change makes a new candidate, and the result of its own run is recorded in TASK-129.
 
 ### Checklist of §7
 
