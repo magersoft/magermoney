@@ -1,5 +1,5 @@
 import { readonly, ref } from 'vue';
-import type { Privacy } from '.';
+import { IDLE, type Privacy } from '.';
 
 /** After this long the device is not merely busy, and the person is told so. */
 const SLOW = 5000;
@@ -39,10 +39,13 @@ export function createAttempt(privacy: Pick<Privacy, 'cancel' | 'credentialTarge
     const hold: Hold = async (part) => {
       const asked = privacy.credentialTarget();
       if (!asked) return;
-      const ended = new Promise<undefined>((resolve) =>
-        asked.signal.addEventListener('abort', () => resolve(undefined), { once: true }),
-      );
+      let idle: ReturnType<typeof setTimeout> | undefined;
+      const ended = new Promise<undefined>((resolve) => {
+        asked.signal.addEventListener('abort', () => resolve(undefined), { once: true });
+        idle = setTimeout(resolve, IDLE, undefined);
+      });
       const got = await Promise.race([part, ended]);
+      clearTimeout(idle);
       return mine === latest && asked.fresh() ? got : undefined;
     };
     clearTimeout(timer);

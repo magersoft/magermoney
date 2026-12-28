@@ -25,7 +25,7 @@ export type PrivacySignal =
   | { owner: string; kind: 'hide'; id?: string; generation?: number }
   | { owner: string; kind: 'lock'; revision?: number };
 
-const IDLE = 300_000;
+export const IDLE = 300_000;
 const AWAY = 60_000;
 /** How often an open window compares clocks: a timer stands still while the computer sleeps. */
 const LOOK = 2000;
@@ -427,7 +427,8 @@ export function createPrivacy(
     if (attempt !== verification) return false;
     await restore('verification');
     while (attempt === verification && checking.value) await pending;
-    if (attempt !== verification || away.value) return false;
+    // A device can stop answering at any step, and nobody may be here by the time it does.
+    if (attempt !== verification || away.value || !young()) return false;
     lastInput = now();
     granted.value = true;
     checkDeadline();

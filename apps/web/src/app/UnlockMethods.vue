@@ -38,6 +38,7 @@ const pinProblem = ref<'wrong' | null>(null);
 const problem = ref<
   | 'storage'
   | 'unfinished'
+  | 'pinUnfinished'
   | 'keyGone'
   | 'keyUnsupported'
   | 'keyNotLoaded'
@@ -79,7 +80,7 @@ async function openByPin() {
   const { error } = answer;
   if (typeof error === 'object') pause.begin(error.retryAfterMs);
   else if (error === 'wrong') pinProblem.value = 'wrong';
-  else if (error === 'stale') problem.value = 'unfinished';
+  else if (error === 'stale') problem.value = hasPasskey.value ? 'unfinished' : 'pinUnfinished';
   else if (error === 'unavailable') problem.value = 'storage';
 }
 
