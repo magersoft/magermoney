@@ -1,9 +1,10 @@
 ---
 id: TASK-123
 title: Полная проверка RU и EN на готовых экранах
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T12:30:07Z'
+updated_date: '2026-12-28T07:02:41Z'
 labels:
   - phase-6
   - after-design
