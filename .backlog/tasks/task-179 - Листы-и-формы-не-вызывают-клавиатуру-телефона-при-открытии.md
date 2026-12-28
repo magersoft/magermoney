@@ -1,9 +1,11 @@
 ---
 id: TASK-179
 title: Листы и формы не вызывают клавиатуру телефона при открытии
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-28T17:03:30Z'
+updated_date: '2026-12-28T17:05:56Z'
 labels: []
 milestone: m-2
 dependencies: []
@@ -32,3 +34,14 @@ ordinal: 159000
 - [ ] #6 Клавиатура у каждого поля своя: сумма цифровая с разделителем, заметка обычная
 - [ ] #7 Тест падает, если поле ввода снова получит фокус при открытии листа на касании
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Одно правило в `packages/ui/src/lib/cursor.ts`: по касанию код не ставит курсор в поле, если клавиатура ещё не открыта.
+2. Перевести на него `QuickActionSheet`, `SheetContent`, `AlertDialogContent`, `ComboboxInput`, `focusFirstInvalid`, `useHiddenField`, `useAskedFrom`.
+3. При открытии касанием фокус на названии листа, после закрытия на том, что нажали (Safari кнопке фокуса не даёт, помним нажатое).
+4. Смена вида: клавиатура открыта, остаётся открытой; закрыта, не появляется.
+5. Модульные тесты в `packages/ui`, e2e на касании в Chromium и WebKit с изменённым `visualViewport`.
+6. Правило в `docs/design/direction.md`, таблица мест в задаче.
+<!-- SECTION:PLAN:END -->
