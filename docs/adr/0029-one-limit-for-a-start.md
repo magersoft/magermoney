@@ -18,8 +18,8 @@ longer than any one of them.
   press**, however many steps hang and in whatever order. The steps keep their
   own limits, and none of them has to know of the others.
 - **The clock and the message live in `index.html`**, in both languages, so they
-  need no file of the app. The page can still be open while the app is loading
-  behind it. The message says that the start takes longer than usual, not that
+  need no file of the app. The words wait in `<template>`s and join the document
+  only when they are needed. The message says that the start takes longer than usual, not that
   it failed. Nothing is interrupted and the page never reloads itself: when the
   answer comes the app opens in place of the message.
 - **The app takes the message away when it has something to show**: the storage

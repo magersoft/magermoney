@@ -86,13 +86,40 @@ describe('the page before the app', () => {
     expect(root.dataset.start).toBe('slow');
   });
 
-  it('names its button as the app does, in both languages', () => {
-    const shell = new DOMParser().parseFromString(page, 'text/html');
-    for (const [lang, texts] of Object.entries({ ru, en })) {
-      const part = shell.querySelector(`#slow-start > [lang="${lang}"]`)!;
-      expect(part.querySelector('button')!.textContent).toBe(texts.route.reload);
-      expect(part.querySelector('[role="alert"] h1')!.textContent).toBeTruthy();
-    }
+  it.each([
+    ['ru', ru, 'Приложение'],
+    ['en', en, 'The app'],
+  ])('keeps its words in %s to itself until they are needed', (lang, texts, start) => {
+    localStorage.setItem('locale', lang);
+    document.body.innerHTML = /<body>([\s\S]*)<script/.exec(page)![1]!;
+    run();
+    pass(WAIT_LIMIT_MS - 100);
+    expect(document.querySelector('h1, button, [role="alert"]')).toBeNull();
+    pass(100);
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+    expect(document.querySelector('[role="alert"] h1')!.textContent).toContain(start);
+    // The same words as the app has for the same button.
+    expect(document.querySelector('#slow-start button')!.textContent).toBe(texts.route.reload);
+    document.body.innerHTML = '';
+  });
+
+  it('waits for the rest of a page that is itself still arriving', () => {
+    const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    run();
+    pass(WAIT_LIMIT_MS + 3000);
+    expect(root.dataset.start).toBeUndefined();
+    document.body.innerHTML = /<body>([\s\S]*)<script/.exec(page)![1]!;
+    pass(500);
+    expect(document.querySelector('h1')).not.toBeNull();
+    state.mockRestore();
+    document.body.innerHTML = '';
+  });
+
+  it('says nothing over an app that is already there', () => {
+    run();
+    pass(WAIT_LIMIT_MS);
+    expect(document.body.innerHTML).toBe('');
+    expect(told).toHaveBeenCalledTimes(1);
   });
 
   it('is drawn in the colours of the design system', () => {

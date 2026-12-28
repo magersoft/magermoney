@@ -22,6 +22,11 @@
           spent += Math.min(now - last, 3000);
           last = now;
           if (spent < LIMIT) return setTimeout(tick, Math.min(LIMIT - spent, 500));
+          // The page itself may still be arriving.
+          const note = document.getElementById('slow-start');
+          if (!note && document.readyState === 'loading') return setTimeout(tick, 500);
+          const words = note?.querySelector(`template[lang="${root.lang}"]`);
+          if (words) note.append(words.content.cloneNode(true));
           root.dataset.start = 'slow';
           document.dispatchEvent(new Event('slow-start'));
         };
@@ -63,7 +68,7 @@
         inset: 0;
         z-index: 100;
         overflow-y: auto;
-        padding: calc(env(safe-area-inset-top) + 2.5rem) 1rem 2.5rem;
+        padding: calc(env(safe-area-inset-top) + 2.5rem) max(1rem, 50vw - 11rem) 2.5rem;
         font:
           1rem/1.5 system-ui,
           sans-serif;
@@ -72,10 +77,6 @@
       }
       [data-start='slow'] #slow-start {
         display: block;
-      }
-      #slow-start > div {
-        max-width: 22rem;
-        margin: auto;
       }
       #slow-start h1 {
         margin: 0;
@@ -102,15 +103,11 @@
         outline: 2px solid var(--start-ring);
         outline-offset: 2px;
       }
-      html[lang='en'] #slow-start [lang='ru'],
-      html:not([lang='en']) #slow-start [lang='en'] {
-        display: none;
-      }
     </style>
   </head>
   <body>
     <div id="slow-start">
-      <div lang="ru">
+      <template lang="ru">
         <div role="alert">
           <h1>Приложение открывается дольше обычного</h1>
           <p>
@@ -120,8 +117,8 @@
           <p>Если и это не поможет, закройте другие окна приложения и попробуйте снова.</p>
         </div>
         <button type="button">Обновить страницу</button>
-      </div>
-      <div lang="en">
+      </template>
+      <template lang="en">
         <div role="alert">
           <h1>The app is taking longer than usual to open</h1>
           <p>
@@ -131,7 +128,7 @@
           <p>If that doesn’t help either, close the other app windows and try again.</p>
         </div>
         <button type="button">Reload</button>
-      </div>
+      </template>
     </div>
     <div id="app"></div>
     <script type="module" src="/src/app/main.ts"></script>
