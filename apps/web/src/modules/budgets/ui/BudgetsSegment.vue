@@ -49,7 +49,7 @@ import { BUDGETS_KEY, useBudgets } from '../application/use-budgets';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();
-const { planRates } = defineProps<{ planRates?: RateGroup[] }>();
+const { planRates = [] } = defineProps<{ planRates?: RateGroup[] }>();
 defineSlots<{ remainder?: (props: { ledgerRates: RateGroup[] }) => unknown }>();
 
 const { t, locale } = useI18n();

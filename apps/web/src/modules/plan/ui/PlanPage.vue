@@ -112,21 +112,25 @@ usePageAction(() =>
       :data-testid="`plan-segment-${tab}`"
       v-bind="fadeUp"
     >
-      <IncomeSegment v-if="tab === 'income'" :plan-rates="summary?.notes" @empty="empty = $event">
+      <IncomeSegment
+        v-if="tab === 'income'"
+        :plan-rates="summary?.notes ?? []"
+        @empty="empty = $event"
+      >
         <template #remainder="{ ledgerRates }">
           <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="source" />
         </template>
       </IncomeSegment>
       <ExpensesSegment
         v-else-if="tab === 'expenses'"
-        :plan-rates="summary?.notes"
+        :plan-rates="summary?.notes ?? []"
         @empty="empty = $event"
       >
         <template #remainder="{ ledgerRates }">
           <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="expense" />
         </template>
       </ExpensesSegment>
-      <BudgetsSegment v-else :plan-rates="summary?.notes" @empty="empty = $event">
+      <BudgetsSegment v-else :plan-rates="summary?.notes ?? []" @empty="empty = $event">
         <template #remainder="{ ledgerRates }">
           <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="budget" />
         </template>

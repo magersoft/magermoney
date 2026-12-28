@@ -61,7 +61,7 @@ describe('AssetsSegment', () => {
     async (asset) => {
       const { wrapper } = await mountWith([assetDto(asset)]);
       await flushPromises();
-      expect(wrapper.get('[data-testid="assets-total"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="assets-total"]').exists()).toBe(true);
       expect(wrapper.find('[data-testid="assets-rate-note"]').exists()).toBe(false);
       wrapper.unmount();
     },

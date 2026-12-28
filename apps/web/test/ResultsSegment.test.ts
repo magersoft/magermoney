@@ -610,7 +610,7 @@ describe('ResultsSegment', () => {
     await error.get('button').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-testid="results-accounts-error"]').exists()).toBe(false);
-    expect(wrapper.get('main a[href="/close"]').exists()).toBe(true);
+    expect(wrapper.find('main a[href="/close"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

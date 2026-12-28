@@ -1047,7 +1047,7 @@ describe('DashboardPage', () => {
       expenses: [{ ...expenseDto, activeTo: '2026-07-01' }],
     });
     await flushPromises();
-    expect(w.get('[data-testid="capital-total"]').exists()).toBe(true);
+    expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
     expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
     w.unmount();
   });
