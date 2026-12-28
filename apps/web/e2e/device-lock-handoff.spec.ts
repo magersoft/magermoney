@@ -85,8 +85,8 @@ async function watchFor(page: Page, previous: Person, words: string[], amounts: 
         while (texts.nextNode()) said.push(texts.currentNode.nodeValue!);
         const all = said.join('|');
         for (const word of words) if (all.includes(word)) met.add(word);
-        // Written with a space of one kind or another between its thousands.
-        const figures = all.replace(/\s/g, '');
+        // Written with a space of one kind or another between its thousands. An invented address has digits too.
+        const figures = all.replace(/[^\s|]+@[^\s|]+/g, '').replace(/\s/g, '');
         for (const amount of amounts) if (figures.includes(amount)) met.add(amount);
       };
       new MutationObserver(look).observe(document, {
@@ -119,7 +119,8 @@ async function record(page: Page, amount: string, note?: string) {
 }
 const save = async (page: Page) => {
   await page.locator('[data-slot="quick-action-confirm"]').click();
-  await expect(page.getByTestId('balance-form')).toBeHidden();
+  // It closes with the server's answer.
+  await expect(page.getByTestId('balance-form')).toBeHidden({ timeout: 15_000 });
 };
 
 for (const frames of ['ordinary', 'slow'] as const)
