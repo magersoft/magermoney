@@ -203,6 +203,22 @@ test('keeps only the buttons in sight while a page with large text scrolls', asy
   }
 });
 
+/**
+ * A font that comes later breaks the lines anew, and that move is not what is
+ * measured. Asked once the screen is drawn: `document.fonts.ready` keeps its word
+ * for what was wanted before, and WebKit asks for the Latin letters after it.
+ */
+const fontsCame = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.fonts.status === 'loaded' &&
+          [...document.fonts].every(({ status }) => status === 'loaded' || status === 'unloaded'),
+      ),
+    )
+    .toBe(true);
+
 /** What the server is asked for, held back until the test lets it go, in a browser that kept nothing. */
 async function openCold(
   browser: Browser,
@@ -225,8 +241,6 @@ async function openCold(
     });
     await cold.goto(new URL(at.path, page.url()).href);
     await cold.evaluate((size) => (document.documentElement.style.fontSize = size), at.text);
-    /* A font that comes later breaks the lines anew, and that move is not what is measured. */
-    await cold.evaluate(() => document.fonts.ready);
     await run(cold, answer);
   } finally {
     await context.close();
@@ -294,6 +308,7 @@ for (const [word, { hold, make }] of Object.entries(RECORDS))
               await expect(cold.getByTestId('page-title')).toHaveText(word);
               const named = cold.locator('main h1').filter({ hasText: name });
               await expect(named).toHaveCount(0);
+              await fontsCame(cold);
               const before = await tops(cold);
               answer();
               await expect(named).toHaveCount(1);
@@ -347,6 +362,7 @@ test('keeps the buttons of an account where they are when its year arrives', asy
             async (cold, answer) => {
               const button = cold.getByTestId('account-record');
               await expect(cold.getByTestId('account-year-loading')).toBeVisible();
+              await fontsCame(cold);
               const top = () => button.evaluate((el) => el.getBoundingClientRect().top + scrollY);
               const { height } = (await button.boundingBox())!;
               const before = await top();

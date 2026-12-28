@@ -85,6 +85,8 @@ export default defineConfig({
               '**/first-run.spec.ts',
               '**/plan-without-dollar.spec.ts',
               '**/connection.spec.ts',
+              '**/sign-in.spec.ts',
+              '**/money-journey.spec.ts',
             ],
             use: { ...devices['Desktop Safari'], viewport: { width: 390, height: 844 } },
           },

@@ -220,3 +220,66 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
     }
   });
 }
+
+test('two open windows send what each wrote without a network, each write once', async ({
+  context,
+  page,
+  person,
+  environment,
+  otherTab,
+  whileOffline,
+}) => {
+  const account = await person.createAccount('Two windows');
+  const path = '/accounts/' + account.id;
+  const list = async () =>
+    (await (await person.api('GET', path + '/balances')).json()) as { amount: string }[];
+  // Counted in the page: a request of the page is not told apart from its worker's in WebKit.
+  await context.addInitScript((balances) => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (input === balances && init?.method === 'POST')
+        localStorage.setItem(`post-${crypto.randomUUID()}`, String(init.body));
+      return fetch(input, init);
+    };
+  }, `${environment.api}${path}/balances`);
+  const posts = () =>
+    page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('post-')).length);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(path);
+  const other = await otherTab(path);
+  const card = (one: Page) => one.getByTestId('account-card');
+  for (const one of [page, other]) await expect(card(one)).toContainText('734,29');
+  const before = (await list()).length;
+
+  await whileOffline(async () => {
+    for (const [one, amount, waiting] of [
+      [page, '23', 1],
+      [other, '41', 2],
+    ] as const) {
+      await expect.poll(() => one.evaluate(() => navigator.onLine)).toBe(false);
+      await one.getByTestId('account-record').click();
+      await one.locator('[data-slot="quick-action-amount"] input').fill(amount);
+      await one.locator('[data-slot="quick-action-confirm"]').click();
+      await expect(one.getByTestId('balance-form')).toBeHidden();
+      await expect.poll(async () => (await stored(one)).queue.length).toBe(waiting);
+    }
+  });
+
+  await expect.poll(async () => (await list()).length, { timeout: 15_000 }).toBe(before + 2);
+  await expect.poll(async () => (await stored(page)).queue).toEqual([]);
+  await expect(card(other)).toContainText('41,00');
+  // Longer than the second within which a tab saves what changed, and takes another turn.
+  await page.waitForTimeout(1500);
+  expect(await posts()).toBe(2);
+  expect((await list()).map((entry) => Number(entry.amount))).toEqual([41, 23, 734.29]);
+
+  // A window does not hear of what another one sent: it asks again when the person
+  // comes back to it and its answer is over a minute old.
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 61_000;
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  });
+  await expect(card(page)).toContainText('41,00');
+});
