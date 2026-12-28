@@ -748,6 +748,7 @@ describe('a transfer', () => {
         : base(path, init),
     );
     await open(TransferSheet, fetch, editing);
+    await amount().setValue('98765432');
     await confirm().trigger('click');
     await flushPromises();
     await show(false);

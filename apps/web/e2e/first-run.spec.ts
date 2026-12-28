@@ -275,6 +275,8 @@ test('Settings open it over what is there: nothing is doubled, cleared or asked 
   page,
   person,
 }) => {
+  // Twice through the run, at a person's pace.
+  test.slow();
   const account = await person.createAccount('Kept account');
   await open(page, person);
   await staysHome(page);

@@ -71,6 +71,7 @@ The web app runs on http://localhost:5173, the API on http://127.0.0.1:3000 with
 | `bun run test`                                      | Unit tests in every workspace                    |
 | `bun run --filter @magermoney/api test:integration` | API + RLS tests against the local Supabase stack |
 | `bun run --filter @magermoney/web test:e2e`         | Playwright end-to-end tests                      |
+| `bun run --filter @magermoney/web test:e2e:update`  | The same across an update, over a built `dist`   |
 | `bun run lint` / `bun run typecheck`                | ESLint and `tsc` / `vue-tsc` across the monorepo |
 | `bun run build`                                     | Production build of every workspace              |
 | `bun run format`                                    | Prettier                                         |
