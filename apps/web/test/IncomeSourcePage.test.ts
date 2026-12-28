@@ -14,6 +14,7 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
 describe('IncomeSourcePage', () => {
   it("shows the source and asks the API for this source's inflows only", async () => {
     const paths: string[] = [];
+    const receipt = { ...inflowDto, receivedOn: '2019-12-01' };
     const { wrapper } = await mountAt(
       IncomeSourcePage,
       `/plan/income/${sourceDto.id}`,
@@ -21,7 +22,7 @@ describe('IncomeSourcePage', () => {
         paths.push(p);
         if (p === '/income-sources') return json([sourceDto]);
         if (p.startsWith('/inflows'))
-          return json([inflowDto, { ...inflowDto, id: crypto.randomUUID() }]);
+          return json([receipt, { ...receipt, id: crypto.randomUUID() }]);
         return undefined;
       }),
     );
@@ -33,7 +34,10 @@ describe('IncomeSourcePage', () => {
     expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: $ 1 000,00');
     const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
     const day = wrapper.get('time');
-    expect(day.attributes('datetime')).toBe(inflowDto.receivedOn);
+    expect(day.attributes('datetime')).toBe(receipt.receivedOn);
+    const visible = day.findAll('[aria-hidden="true"]');
+    expect(visible.map((part) => part.text())).toEqual(['1', 'дек', '2019']);
+    expect(visible[1]!.classes()).not.toContain('uppercase');
     expect(wrapper.findAll('time')).toHaveLength(1);
     expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(2);
     const own = row.get('[data-slot="amount-lockup"]');
