@@ -762,21 +762,25 @@ describe('DashboardPage', () => {
       expect(w.text()).not.toContain('Остатки за разные дни');
     });
 
-    it('takes the day of a balance where the person is, not in Greenwich', async () => {
+    /** The evening of a day in Greenwich is the morning of the next one there. */
+    const inTokyo = async (run: () => Promise<void>) => {
       const zone = process.env.TZ;
       process.env.TZ = 'Asia/Tokyo';
       try {
-        /* The evening of the 16th in Greenwich is the morning of the 17th there. */
+        await run();
+      } finally {
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+    };
+    it('takes the day of a balance where the person is, not in Greenwich', () =>
+      inTokyo(async () => {
         const w = await open({
           ...kept,
           accounts: [{ ...account, balance: '950', balanceRecordedAt: '2026-09-16T16:00:00.000Z' }],
         });
         expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
-      } finally {
-        if (zone === undefined) delete process.env.TZ;
-        else process.env.TZ = zone;
-      }
-    });
+      }));
 
     const transfer = (n: number, day: string) => ({
       id: `28282828-2828-4282-8282-${String(n).padStart(12, '0')}`,
@@ -801,6 +805,20 @@ describe('DashboardPage', () => {
       });
       expect(reason(whole)).toBeUndefined();
     });
+
+    it('takes the day of an exchange where the person is too', () =>
+      inTokyo(async () => {
+        /* Already the 11th there, so it is after the close even where nobody says when it was written. */
+        const exchange = {
+          ...transfer(1, '2026-09-10'),
+          occurredAt: '2026-09-10T16:00:00.000Z',
+          createdAt: undefined,
+        };
+        const both = two('2026-09-17T07:00:00.000Z', '2026-09-17T08:00:00.000Z');
+        expect(reason(await open({ ...both, transfers: [exchange] }))).toBeUndefined();
+        const before = { ...exchange, occurredAt: '2026-09-10T14:00:00.000Z' };
+        expect(reason(await open({ ...both, transfers: [before] }))).toBe('no-order');
+      }));
 
     it('explains a plan that is not the one on the Plan screen', async () => {
       /* Paid on the 5th and over on the 20th: no charge of it is left in this period. */

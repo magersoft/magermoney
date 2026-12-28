@@ -74,6 +74,7 @@ const config = defineConfig({
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
               '**/vessel-scene.spec.ts',
+              '**/home-truth.spec.ts',
               '**/entity-forms.spec.ts',
               '**/new-record-currency.spec.ts',
               '**/currency-off-list.spec.ts',
