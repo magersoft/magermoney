@@ -140,6 +140,8 @@ export async function openApp({
   server,
   store = privacyDevice(),
   before,
+  real = [],
+  provide,
   waitFor = settle,
 }: {
   path?: string;
@@ -147,6 +149,10 @@ export async function openApp({
   store?: ReturnType<typeof privacyDevice>;
   /** What the device already holds, such as writes parked before a restart. */
   before?: (qc: QueryClient) => void;
+  /** The names of the screens that are to be the app's own, not a word. */
+  real?: readonly string[];
+  /** What `main.ts` gives the app besides the API and the session. */
+  provide?: (app: App) => void;
   waitFor?: () => Promise<void>;
 }): Promise<Running> {
   const pinia = createPinia();
@@ -157,7 +163,9 @@ export async function openApp({
   const router = createRouter({
     history,
     routes: routes.map((route) =>
-      String(route.name).startsWith('first-run') || !('component' in route)
+      String(route.name).startsWith('first-run') ||
+      real.includes(String(route.name)) ||
+      !('component' in route)
         ? route
         : ({ ...route, component: word(String(route.name)) } as RouteRecordRaw),
     ),
@@ -172,6 +180,7 @@ export async function openApp({
   app.provide(OWNER_KEY, () => session.user.value?.id ?? null);
   const privacy = bindPrivacy(session, store.storage);
   app.provide(PRIVACY_KEY, privacy);
+  provide?.(app);
   await startRouting(app, router, session, privacy.closed);
   const host = document.createElement('div');
   host.id = 'app';

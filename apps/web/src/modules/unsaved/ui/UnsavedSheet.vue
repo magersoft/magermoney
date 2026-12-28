@@ -122,6 +122,8 @@ async function letGo(row: UnsavedRow, index: number) {
         <SheetTitle>{{ t('unsaved.title') }}</SheetTitle>
         <SheetDescription>{{ t('unsaved.description') }}</SheetDescription>
       </SheetHeader>
+      <!-- Above the cards: a write an old version made is better sent by the new one. -->
+      <slot name="update" />
 
       <ul class="flex list-none flex-col gap-3 p-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <li

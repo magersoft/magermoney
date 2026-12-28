@@ -10,11 +10,13 @@ import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
+import { connectionOf, tellWhoAsks } from '@/shared/api/connection';
 import { financialStorage } from '@/shared/api/financial-storage';
 import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
 import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/api/prompt-saves';
+import { NoAnswerError } from '@/shared/api/read-time';
 import { mayWait, SessionMutationCache } from '@/shared/api/session-hold';
 import { takeTurns, type QueueTurns } from '@/shared/api/queue-turns';
 import { thisTabInBrowser, type ThisTab } from '@/shared/api/tabs';
@@ -58,7 +60,14 @@ if (navigator.onLine === false) onlineManager.setOnline(false);
  * (`refuseUnknownWrite`); `parked-writes.json` is what keeps that from shipping.
  */
 export const defaultQueryOptions: DefaultOptions = {
-  queries: { staleTime: 60_000, gcTime: PERSIST_MAX_AGE, networkMode: 'offlineFirst', retry: 1 },
+  queries: {
+    staleTime: 60_000,
+    gcTime: PERSIST_MAX_AGE,
+    networkMode: 'offlineFirst',
+    // One that was given up has waited a minute: the screen has said so and offers to try again.
+    retry: (failures, error) => failures < 1 && !(error instanceof NoAnswerError),
+    persister: tellWhoAsks,
+  },
   mutations: {
     networkMode: 'always',
     retry: retryWhileOnline,
@@ -79,6 +88,8 @@ export const queryClient = new QueryClient({
  * its `gcTime` from here.
  */
 queryClient.setQueryDefaults(OFFLINE_KEY, { gcTime: Number.POSITIVE_INFINITY });
+// From before the first request, so that the time of every answer is known.
+connectionOf(queryClient);
 
 // Bound startup only. A slow ordinary save (or sign-out) must still finish.
 const deviceStore = (connection?: UseStore): DeviceStore => ({

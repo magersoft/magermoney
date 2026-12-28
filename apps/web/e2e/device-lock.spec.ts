@@ -257,24 +257,35 @@ test('a waiting balance goes out behind the lock, and signing out still warns of
   expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
   await expect(page.getByTestId('account-card')).toContainText('23');
 
-  // One more, held on the device: the person is told of it before leaving, not at the lock.
-  await page.route('**' + path + '/balances', (route) =>
-    route.request().method() === 'POST' ? route.abort() : route.fallback(),
-  );
-  await page.getByTestId('account-record').click();
-  await draft(page).fill('24');
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await page.locator('[data-slot="quick-action-confirm"]').click();
-  await expect(page.getByTestId('balance-form')).toBeHidden();
-  expect(await deviceLock(page, 'lockNow')).toBe('ok');
-  await closed(page);
-  await expect(lockScreen(page)).not.toContainText(/\d/);
-  expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
-  // The account's screen has the way back in that corner; Home has the person.
-  await page.getByRole('navigation').locator('a[href="/"]').first().click();
-  await page.locator('main a[href="/settings"]').first().click();
-  await page.getByTestId('settings-sign-out').click();
-  await expect(page.getByRole('alertdialog')).toContainText(/1|одн/i);
+  /*
+   * One more, held on the device: the person is told of it before leaving, not at the lock.
+   * The network is really gone: with a mere `offline` event the server still answers, the
+   * app believes the answer and the write goes out. Both screens on the way out are opened
+   * before: Playwright's WebKit loads no new file without a network.
+   */
+  const toSettings = async () => {
+    // The account's screen has the way back in that corner; Home has the person.
+    await page.getByRole('navigation').locator('a[href="/"]').first().click();
+    await page.locator('main a[href="/settings"]').first().click();
+    await expect(page.getByTestId('settings-sign-out')).toBeVisible();
+  };
+  await toSettings();
+  await page.goBack();
+  await page.goBack();
+  await whileOffline(async () => {
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await page.getByTestId('account-record').click();
+    await draft(page).fill('24');
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.getByTestId('balance-form')).toBeHidden();
+    expect(await deviceLock(page, 'lockNow')).toBe('ok');
+    await closed(page);
+    await expect(lockScreen(page)).not.toContainText(/\d/);
+    expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
+    await toSettings();
+    await page.getByTestId('settings-sign-out').click();
+    await expect(page.getByRole('alertdialog')).toContainText(/1|одн/i);
+  });
 });
 
 test('after a failed start of the cache, Retry leads to the lock and nothing else', async ({
