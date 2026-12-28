@@ -24,7 +24,6 @@ import {
   onActivated,
   onBeforeUnmount,
   onDeactivated,
-  onMounted,
   ref,
   useTemplateRef,
   watch,
@@ -110,11 +109,16 @@ const shown = computed(() => (masked.value ? maskRelief(props.body) : props.body
 const only = computed(() => (masked.value ? null : props.only));
 const focus = computed(() => (masked.value ? null : props.reading));
 /* The labels grow with the reader's text, up to twice; the stage does not, so they take room from it. */
-const line = ref(14);
-onMounted(() => {
-  const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  line.value = Math.round(14 * Math.min(2, Math.max(1, root / 16)));
-});
+// Text can grow without resizing the host. Measure even while the ticks are masked.
+const sample = useTemplateRef<HTMLElement>('sample');
+const { width: em, height: lineHeight } = useElementSize(sample);
+const line = computed(() => Math.max(14, Math.ceil(lineHeight.value)));
+// Apply the new text size and the new set of ticks together. Otherwise the
+// larger text can be painted in the old, denser row for one frame.
+const labelStyle = computed(() => ({
+  fontSize: `${em.value || 12}px`,
+  lineHeight: `${line.value}px`,
+}));
 const box = computed(() => reliefBox(width.value, height.value, shown.value, 16, line.value));
 const count = computed(() => shown.value.months.length);
 const now = computed(() => count.value - 1);
@@ -244,9 +248,9 @@ watch(
 );
 watch([onScreen, visibility], tend);
 /* A canvas of another size is an empty one until it is drawn. */
-watch([width, height], () => {
+watch([width, height, line], ([w, h], [previousWidth, previousHeight]) => {
   if (!engine || width.value === 0) return;
-  fit();
+  if (w !== previousWidth || h !== previousHeight) fit();
   show('rest');
   paint();
 });
@@ -384,12 +388,15 @@ const named = computed(() => {
   const rest = spreadMonths(count.value, box.value, now.value, 1, january);
   let end = -Infinity;
   // As wide as the longest label at this size of text and what opening a month moves it by.
-  const room = (48 / 14) * line.value;
+  const scale = line.value / 14;
+  const room = 48 * scale;
   return props.ticks.filter(({ month }) => {
     const slot = rest[month];
     if (!slot) return false;
+    // A lone label can grow to the left without running into another year.
+    if (count.value === 1) return true;
     const x = slot.x - slot.half;
-    if (x < end + room || x > width.value - 30) return false;
+    if (x < end + room || x > width.value - 30 * scale) return false;
     end = x;
     return true;
   });
@@ -397,7 +404,9 @@ const named = computed(() => {
 const marks = computed(() =>
   named.value.map(({ month, label }) => {
     const slot = slots.value[month]!;
-    return { x: slot.x - slot.half, label };
+    const x =
+      count.value === 1 ? `calc(${slot.x + slot.half}px - 100%)` : `${slot.x - slot.half}px`;
+    return { x, label };
   }),
 );
 /* A line under the month being read: the only thing to point at where there is no month. */
@@ -503,7 +512,8 @@ const shadow = computed(() => {
       :aria-label="label"
       :aria-valuetext="says"
     />
-    <div ref="host" aria-hidden="true" class="relief-host">
+    <div ref="host" aria-hidden="true" class="relief-host" :style="labelStyle">
+      <span ref="sample" class="relief-sample" />
       <template v-if="width > 0">
         <span class="relief-line" :style="{ top: `${limitY}px` }" />
         <span
@@ -570,7 +580,7 @@ const shadow = computed(() => {
             v-for="m in marks"
             :key="m.label"
             class="relief-tick"
-            :style="{ transform: `translateX(${m.x}px)`, top: `${depthY + 5}px` }"
+            :style="{ transform: `translateX(${m.x})` }"
             >{{ m.label }}</span
           >
         </template>
@@ -646,12 +656,18 @@ const shadow = computed(() => {
   background: none;
   opacity: 0.75;
 }
+.relief-sample {
+  position: absolute;
+  visibility: hidden;
+  font-size: min(0.75rem, 24px);
+  line-height: min(0.875rem, 28px);
+  width: 1em;
+  height: 1lh;
+}
 .relief-label,
 .relief-tick {
   position: absolute;
   z-index: 1;
-  font-size: min(0.75rem, 24px);
-  line-height: min(0.875rem, 28px);
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -669,6 +685,8 @@ const shadow = computed(() => {
 }
 .relief-tick {
   left: 0;
+  /* Half the 10px gutter in reliefBox, even before the next size notification. */
+  bottom: 5px;
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .relief-mark {

@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+import { monthBack } from './support/sheet-months';
 import { journalEdges } from './support/journal-edges';
 import { SystemClock } from '@magermoney/domain';
 import { expect, test } from './fixtures/local';
@@ -426,3 +428,218 @@ for (const [fault, source] of [
       await expect(retry).toHaveCount(0);
     },
   );
+
+/** Let ResizeObserver and the resulting layout finish, including on a loaded page. */
+async function phone(page: Page, width: number, text: number) {
+  await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+  await page.evaluate(async (size) => {
+    document.documentElement.style.fontSize = size + '%';
+    await document.fonts.ready;
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
+  }, text);
+}
+
+test('the full Home fits its height budget before the rest of the events open', async ({
+  page,
+  person,
+}) => {
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const rows = page.locator('[data-testid^="dash-upcoming-day-"] [data-slot=transaction-row]');
+  const more = page.getByTestId('dash-upcoming-more');
+  await expect(rows).toHaveCount(4);
+  await expect(more).toBeVisible();
+  for (const id of [
+    'dash-close-reminder',
+    'history-currencies',
+    'dash-available',
+    'dash-accounts',
+    'dash-stat-income',
+    'dash-stat-saved',
+    'dash-plan',
+  ])
+    await expect(page.getByTestId(id)).toBeVisible();
+  for (const [width, budget] of [
+    [390, 1900],
+    [320, 2054],
+  ] as const) {
+    await phone(page, width, 100);
+    const sizes = await page.evaluate(() => ({
+      height: document.documentElement.scrollHeight,
+      bottom: parseFloat(getComputedStyle(document.querySelector('main')!).paddingBottom),
+      smallest: Math.min(
+        ...Array.from(document.querySelectorAll('main a, main button'))
+          .filter((el) => el.checkVisibility() && !el.closest('.sr-only'))
+          .map((el) => {
+            const rect = el.getBoundingClientRect();
+            return Math.min(rect.width, rect.height);
+          }),
+      ),
+    }));
+    expect.soft(sizes.height, 'Home at ' + width).toBeLessThanOrEqual(budget);
+    expect.soft(sizes.bottom).toBeGreaterThanOrEqual(112);
+    expect.soft(sizes.smallest).toBeGreaterThanOrEqual(44);
+  }
+  await more.tap();
+  await expect(rows.nth(4)).toBeVisible();
+});
+
+test('the asset total keeps its fraction at double text on arrival and after resizing', async ({
+  page,
+  person,
+}) => {
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const created = await person.api('POST', '/assets', {
+    name: 'Trailer',
+    currency: 'EUR',
+    countsInTotal: true,
+  });
+  const { id } = await created.json();
+  await person.api('POST', '/assets/' + id + '/valuations', {
+    value: '930499.81',
+    valuedOn: new SystemClock().today(),
+  });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  const total = page.getByTestId('assets-total');
+  for (const initial of [100, 200]) {
+    if (initial === 200)
+      await page.addInitScript(() => {
+        document.addEventListener('readystatechange', () => {
+          if (document.readyState === 'interactive')
+            document.documentElement.style.fontSize = '200%';
+        });
+      });
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/goals?tab=assets');
+      const fraction = total.locator('[data-slot=amount-fraction]');
+      await expect(fraction).toHaveText(',81');
+      await expect(fraction).toBeVisible();
+      await expect(total.locator('[data-slot=amount-integer]')).toHaveText('930 499');
+      await expect(total).toHaveCSS('font-size', initial === 100 ? '16px' : '32px');
+      await phone(page, width, 200);
+      const edges = await fraction.evaluate((el) => [
+        el.getBoundingClientRect().right,
+        document.documentElement.scrollWidth,
+      ]);
+      expect
+        .soft(Math.max(...edges), 'asset total ' + width + ' from ' + initial)
+        .toBeLessThanOrEqual(width);
+    }
+  }
+});
+
+test('a single column keeps its year at double text on Home and in first steps', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('First');
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  const year = new SystemClock().today().slice(0, 4);
+  const tick = page.locator('.relief-tick');
+  for (const path of ['/', '/start']) {
+    await page.goto(path);
+    if (path === '/start') await showAccounts(page);
+    for (const width of [320, 390]) {
+      await phone(page, width, 100);
+      await expect(tick).toHaveText(year);
+      await phone(page, width, 200);
+      await expect(tick).toHaveCSS('line-height', '28px');
+      await expect(tick).toHaveText(year);
+      const fits = await tick.evaluate((el) => {
+        const host = el.closest('.relief-host')!.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        return (
+          rect.width > 0 &&
+          rect.left >= host.left &&
+          rect.right <= host.right &&
+          rect.bottom <= host.bottom
+        );
+      });
+      expect(fits).toBe(true);
+    }
+  }
+});
+
+test('relief labels follow enlarged text on all five screens', async ({ page, person }) => {
+  test.slow();
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+  const linked = accounts.find((account) => account.goalId)!;
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  const ticks = page.locator('.relief-tick');
+  for (const path of [
+    '/',
+    '/accounts/' + linked.id,
+    '/goals/' + linked.goalId,
+    '/results/' + monthBack(2).key,
+    '/start',
+  ]) {
+    await page.goto(path);
+    if (path === '/start') await showAccounts(page);
+    await expect(ticks.first()).toHaveCSS('line-height', '14px');
+    for (const width of [320, 390]) {
+      await phone(page, width, 100);
+      await phone(page, width, 200);
+      await expect(ticks.first()).toHaveCSS('line-height', '28px');
+      const fit = await page.locator('.relief-host').evaluate((element) => {
+        const host = element.getBoundingClientRect();
+        const labels = Array.from(element.querySelectorAll('.relief-tick'));
+        let end = host.left;
+        return (
+          labels.length > 0 &&
+          labels.every((label) => {
+            const rect = label.getBoundingClientRect();
+            const fits =
+              rect.width > 0 &&
+              rect.left >= end &&
+              rect.right <= host.right &&
+              rect.top >= host.top &&
+              rect.bottom <= host.bottom;
+            end = rect.right + 2;
+            return fits;
+          })
+        );
+      });
+      expect.soft(fit, path.split('/')[1] + ' ' + width).toBe(true);
+    }
+  }
+});
+
+async function showAccounts(page: Page) {
+  await expect(page.getByTestId('step-next')).toBeVisible();
+  // The guard ignores a second tap immediately after a step changes.
+  await page.waitForTimeout(400);
+  await page.getByTestId('step-next').click();
+  await expect(page.getByTestId('first-run-accounts-list')).toBeVisible();
+}
+
+test('first steps keep every balance and its currency inside the link at double text', async ({
+  page,
+  person,
+}) => {
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/start');
+  await phone(page, 320, 200);
+  await showAccounts(page);
+  for (const width of [320, 390]) {
+    await phone(page, width, 200);
+    const list = page.getByTestId('first-run-accounts-list');
+    await expect(list.locator('[data-slot=amount-lockup]')).toHaveCount(accounts.length);
+    await expect(list.locator('[data-slot=amount-code]').filter({ hasText: 'KZT' })).toBeVisible();
+    const report = await page.evaluate(lines);
+    expect.soft(report.clipped, 'first steps ' + width).toBe(0);
+    expect.soft(report.detached).toBe(0);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});

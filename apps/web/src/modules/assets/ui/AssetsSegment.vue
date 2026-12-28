@@ -116,15 +116,16 @@ const total = computed(() => {
       </RowGroup>
 
       <div v-if="total" class="flex flex-col gap-1">
-        <div class="flex items-baseline justify-between gap-3 px-2">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2">
           <span class="text-sm font-medium">{{ t('assets.total') }}</span>
           <AmountLockup
             data-testid="assets-total"
+            wrap
             :amount="total.total.toString()"
             :code="total.total.currency.code"
             :scale="total.total.currency.scale"
             :locale="amountLocale"
-            class="text-base"
+            class="ms-auto text-base"
           />
         </div>
         <RateNote
