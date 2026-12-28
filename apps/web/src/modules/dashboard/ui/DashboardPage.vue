@@ -13,7 +13,8 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
-import { useDisplayCurrency, useRefreshRates } from '@/modules/rates';
+import { OldBalances } from '@/modules/accounts';
+import { RateNote, useDisplayCurrency, useRefreshRates } from '@/modules/rates';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
@@ -104,13 +105,20 @@ async function refreshHome() {
               :capital="model.capital"
               :assets="model.assets"
               :owed="model.owed"
-              :rate-date="rateDate"
               :on-accounts="history?.at(-1)?.total ?? null"
             />
           </template>
           <!-- Its money has come: the one thing to do here, so it is in the first screen. -->
           <template #due>
-            <CloseReminderBlock v-if="reminder?.state === 'ready'" :reminder="reminder" />
+            <div class="flex min-w-0 flex-col gap-1">
+              <CloseReminderBlock
+                v-if="reminder?.state === 'ready'"
+                class="mb-1"
+                :reminder="reminder"
+              />
+              <OldBalances />
+              <RateNote :date="rateDate" data-testid="dash-rate-note" />
+            </div>
           </template>
           <template #foot>
             <PaydayBlock

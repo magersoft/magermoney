@@ -6,10 +6,8 @@
  * than at the last close, in words and with the colour of a change, and it leads
  * to Итоги where the rest of the history is. The picture below says why.
  *
- * The total is summed from every currency at one day's rates, so which day is
- * part of the figure (`RateNote`). So are the balances themselves, written down
- * by hand: the old ones are one press from being put right (`OldBalances`). What could not be priced is named, never left
- * out in silence.
+ * The rates and old balances follow the comparison and ready reminder
+ * on Home. What could not be priced stays with the total.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -21,19 +19,17 @@ import {
   lockupLabel,
   type AmountLocale,
 } from '@magermoney/ui';
-import type { IsoDate, Money } from '@magermoney/domain';
-import { OldBalances, type CapitalSummary } from '@/modules/accounts';
-import { RateNote } from '@/modules/rates';
+import type { Money } from '@magermoney/domain';
+import type { CapitalSummary } from '@/modules/accounts';
 import { usePrivacy } from '@/shared/privacy';
 import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
 
-const { capital, assets, owed, rateDate, onAccounts } = defineProps<{
+const { capital, assets, owed, onAccounts } = defineProps<{
   capital: CapitalSummary;
   /** The owned things that today's rates cannot price, reported by name. */
   assets: { total: Money; unconvertible: { name: string }[] };
   /** Currencies in debt: subtracted from the total, and absent from the picture below. */
   owed: readonly Money[];
-  rateDate: IsoDate;
   /** What of the total is money on the accounts; null while it is on its way. */
   onAccounts: Money | null;
 }>();
@@ -107,8 +103,6 @@ const debts = computed(() =>
         </template>
       </i18n-t>
     </p>
-    <RateNote :date="rateDate" class="pointer-coarse:-my-1.5" data-testid="dash-rate-note" />
-    <OldBalances />
     <p
       v-if="capital.unconvertible.length > 0"
       class="text-sm text-muted-foreground"
