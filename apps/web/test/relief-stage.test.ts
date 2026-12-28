@@ -78,6 +78,7 @@ class FakeEngine {
 
 /** Tells the stage that it is this wide now. */
 let resized: ((width: number) => void)[] = [];
+let resizeLine: ((height: number) => void) | undefined;
 let seen: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
 let reduced = false;
 /** Whoever wants to hear that the setting has changed. */
@@ -124,6 +125,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   seen = [];
   resized = [];
+  resizeLine = undefined;
   reduced = false;
   preferring = [];
   hidden = shallowRef(false);
@@ -134,7 +136,12 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       constructor(private tell: (entries: unknown[]) => void) {}
-      observe() {
+      observe(element: Element) {
+        if (element.classList.contains('relief-sample')) {
+          resizeLine = (height) => this.tell([{ contentRect: { width: 0, height } }]);
+          resizeLine(14);
+          return;
+        }
         const tell = (width: number) =>
           this.tell([{ contentRect: { width, height: width && 216 } }]);
         resized.push(tell);
@@ -389,6 +396,22 @@ describe('the stage without WebGL', () => {
 
 describe('the stage with WebGL', () => {
   beforeEach(() => vi.stubGlobal('WebGL2RenderingContext', class {}));
+
+  it('redraws with room for larger labels even when the canvas size stays the same', async () => {
+    const { wrapper } = await stage();
+    await comeOnScreen();
+    const top = () => parseFloat(wrapper.get<HTMLElement>('.relief-tick').element.style.top);
+    const before = top();
+    const frames = engine().drawn;
+    resizeLine!(28);
+    await flushPromises();
+    expect(top()).toBeCloseTo(before - 14);
+    expect(engine().drawn).toBe(frames + 1);
+    expect(engine().empty).toBe(false);
+    resizeLine!(14);
+    await flushPromises();
+    expect(top()).toBeCloseTo(before);
+  });
 
   it('stays a drawing until it is on screen, then swaps in one hidden canvas', async () => {
     const { wrapper } = await stage();

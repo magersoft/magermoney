@@ -24,7 +24,6 @@ import {
   onActivated,
   onBeforeUnmount,
   onDeactivated,
-  onMounted,
   ref,
   useTemplateRef,
   watch,
@@ -110,11 +109,10 @@ const shown = computed(() => (masked.value ? maskRelief(props.body) : props.body
 const only = computed(() => (masked.value ? null : props.only));
 const focus = computed(() => (masked.value ? null : props.reading));
 /* The labels grow with the reader's text, up to twice; the stage does not, so they take room from it. */
-const line = ref(14);
-onMounted(() => {
-  const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  line.value = Math.round(14 * Math.min(2, Math.max(1, root / 16)));
-});
+// Text can grow without resizing the host. Measure even while the ticks are masked.
+const sample = useTemplateRef<HTMLElement>('sample');
+const { height: lineHeight } = useElementSize(sample);
+const line = computed(() => Math.max(14, Math.ceil(lineHeight.value)));
 const box = computed(() => reliefBox(width.value, height.value, shown.value, 16, line.value));
 const count = computed(() => shown.value.months.length);
 const now = computed(() => count.value - 1);
@@ -244,9 +242,9 @@ watch(
 );
 watch([onScreen, visibility], tend);
 /* A canvas of another size is an empty one until it is drawn. */
-watch([width, height], () => {
+watch([width, height, line], ([w, h], [previousWidth, previousHeight]) => {
   if (!engine || width.value === 0) return;
-  fit();
+  if (w !== previousWidth || h !== previousHeight) fit();
   show('rest');
   paint();
 });
@@ -384,12 +382,13 @@ const named = computed(() => {
   const rest = spreadMonths(count.value, box.value, now.value, 1, january);
   let end = -Infinity;
   // As wide as the longest label at this size of text and what opening a month moves it by.
-  const room = (48 / 14) * line.value;
+  const scale = line.value / 14;
+  const room = 48 * scale;
   return props.ticks.filter(({ month }) => {
     const slot = rest[month];
     if (!slot) return false;
     const x = slot.x - slot.half;
-    if (x < end + room || x > width.value - 30) return false;
+    if (x < end + room || x > width.value - 30 * scale) return false;
     end = x;
     return true;
   });
@@ -504,6 +503,7 @@ const shadow = computed(() => {
       :aria-valuetext="says"
     />
     <div ref="host" aria-hidden="true" class="relief-host">
+      <span ref="sample" class="relief-sample" />
       <template v-if="width > 0">
         <span class="relief-line" :style="{ top: `${limitY}px` }" />
         <span
@@ -646,6 +646,7 @@ const shadow = computed(() => {
   background: none;
   opacity: 0.75;
 }
+.relief-sample,
 .relief-label,
 .relief-tick {
   position: absolute;
@@ -655,6 +656,10 @@ const shadow = computed(() => {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.relief-sample {
+  height: 1lh;
+  visibility: hidden;
 }
 /* On a plate of the page: the lower one lies on the debt it measures. */
 .relief-label {
