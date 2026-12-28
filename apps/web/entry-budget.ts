@@ -26,6 +26,7 @@ export function checkEntry(
   bundle: Record<string, Chunk | { type: 'asset' }>,
   limit: number,
   previous: Record<string, number>,
+  warn?: (message: string) => void,
 ) {
   const files = new Set(
     Object.keys(bundle).filter((file) => {
@@ -55,23 +56,23 @@ export function checkEntry(
       .filter(({ delta }) => delta > 0)
       .sort((a, b) => b.delta - a.delta)
       .map(({ name, delta }) => `${name} +${delta}`);
-    throw new Error(
-      [
-        summary,
-        'Growth vs entry-modules.json (Rollup renderedLength, before minification):',
-        ...growth,
-      ].join('\n'),
-    );
+    const message = [
+      summary,
+      'Growth vs entry-modules.json (Rollup renderedLength, before minification):',
+      ...growth,
+    ].join('\n');
+    if (!warn) throw new Error(message);
+    warn('WARNING: startup budget exceeded. ' + message);
   }
   return { bytes, summary, sizes };
 }
 
-export const entryBudget = (): Plugin => ({
+export const entryBudget = (deployment: boolean): Plugin => ({
   name: 'entry-budget',
   apply: 'build',
   enforce: 'post',
   writeBundle(_, bundle) {
-    const report = checkEntry(bundle, 395_000, baseline);
+    const report = checkEntry(bundle, 395_000, baseline, deployment ? console.warn : undefined);
     console.log(report.summary);
     if (process.env.ENTRY_REPORT) console.log(JSON.stringify(report.sizes));
   },

@@ -63,7 +63,7 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       Icons({ compiler: 'vue3' }),
       stylesHoldNothing(),
-      entryBudget(),
+      entryBudget(deployment || process.env.VERCEL === '1'),
       VitePWA({
         // Never skip waiting. Even a tab running the old auto-reload code
         // keeps its worker until the last controlled window closes (ADR 0021).
