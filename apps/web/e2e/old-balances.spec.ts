@@ -19,6 +19,9 @@ const confirmOf = (page: Page) => page.locator('[data-slot="quick-action-confirm
 const whose = (page: Page) => page.getByTestId('balance-of');
 /** Longer than a press lets the second tap of a double one go. */
 const breath = (page: Page) => page.waitForTimeout(450);
+/** It has come all the way in, however long the machine takes for that. */
+const isStill = (sheet: Element) =>
+  sheet.getAnimations().length === 0 && new DOMMatrix(getComputedStyle(sheet).transform).isIdentity;
 /** While its sheet still comes in, 44 px may read as 43.99998 in WebKit: the edges are rounded, not the height. */
 const heightOf = async (target: Locator) =>
   Math.round((await target.boundingBox())!.height * 100) / 100;
@@ -122,7 +125,7 @@ test.describe('by touch on a small phone', () => {
     await expect(whose(page)).toHaveText('Cold');
     await expect(amountOf(page)).toBeFocused();
     /* The sheet has stopped coming in, so this is where its button stays. */
-    await breath(page);
+    await expect.poll(() => sheetOf(page).evaluate(isStill)).toBe(true);
     const button = page.getByTestId('balance-unchanged');
     const box = (await button.boundingBox())!;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
