@@ -62,7 +62,7 @@ describe('QuickActions', () => {
     await flushPromises();
     expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(true);
     expect(body().find('[data-testid="balance-form"]').exists()).toBe(true);
-    const segment = body().get('[data-slot="segmented-control"]');
+    const segment = body().get('[data-slot="kind-picker"]');
     expect(segment.findAll('[role="radio"]').map((r) => r.attributes('data-value'))).toEqual([
       'balance',
       'transfer',

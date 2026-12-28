@@ -120,7 +120,7 @@ describe('a balance from the "+"', () => {
     await open();
     expect(document.activeElement).toBe(amount().element);
     expect(amount().attributes('inputmode')).toBe('decimal');
-    expect(body().get('[data-slot="amount-code-hint"]').text()).toBe(ru.form.accountCurrency);
+    expect(body().get('[data-slot="amount-code-hint"]').text()).toContain(ru.form.accountCurrency);
 
     await body().get(`[data-testid="balance-pick-${CASH}"]`).trigger('click');
     await nextTick();

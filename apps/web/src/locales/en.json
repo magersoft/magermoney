@@ -1413,6 +1413,7 @@
   "quick": {
     "open": "Add",
     "type": "What this is",
+    "expenseShort": "Expense",
     "types": {
       "balance": "Balance",
       "transfer": "Transfer",

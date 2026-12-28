@@ -52,6 +52,9 @@ export { percentToFraction, fractionToPercent } from './components/percent-input
 export { default as SegmentedControl } from './components/segmented-control/SegmentedControl.vue';
 export type { SegmentedOption } from './components/segmented-control/types';
 
+export { default as KindPicker } from './components/kind-picker/KindPicker.vue';
+export type { KindOption } from './components/kind-picker/types';
+
 /* Tabs, not a segmented control: each one opens a panel, and names it. */
 export { default as TabBar } from './components/tab-bar/TabBar.vue';
 export type { TabItem } from './components/tab-bar/types';

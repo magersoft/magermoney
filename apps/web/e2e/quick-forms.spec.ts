@@ -469,7 +469,8 @@ test('whoever comes to write a dinner down is told where it goes before anything
   await person.createAccount('Only');
   await enter(page, person);
   await plus(page);
-  await expect(page.getByTestId('segment-expense')).toHaveText('Регулярный расход');
+  await expect(page.getByTestId('segment-expense')).toHaveText('Расход');
+  await expect(page.getByTestId('segment-expense')).toHaveAccessibleName('Регулярный расход');
   await kind(page, 'expense');
   const sheet = page.getByRole('dialog', { name: 'Новый регулярный расход' });
   await expect(sheet).toHaveAccessibleDescription(/разовые покупки.*остаток/);
@@ -651,7 +652,7 @@ for (const [width, height, keys, least] of [
     browser,
     person,
   }) => {
-    /* A finger's kinds are 44px high, a mouse's 36: it is the finger that has the keys. */
+    /* It is a finger that has the keys. */
     const context = await browser.newContext({
       viewport: { width, height },
       hasTouch: true,
@@ -664,7 +665,8 @@ for (const [width, height, keys, least] of [
       await person.createAccount(name);
     await enter(page, person);
     await plus(page);
-    await expect(sheetOf(page)).toHaveCSS('bottom', '0px');
+    /* Playwright scrolls to what it is about to tap, and a sheet still coming up is off the screen for it. */
+    await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     await amountOf(page).tap();
     await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
     await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
@@ -690,9 +692,9 @@ for (const [width, height, keys, least] of [
         };
       });
     await expect.poll(async () => (await seen()).rows).toBeGreaterThanOrEqual(least);
-    await expect.poll(async () => (await seen()).rest).toEqual([]);
+    expect((await seen()).rest).toEqual([]);
 
-    /* On one line the kinds move sideways: the chosen one is never the one past the edge. */
+    /* All four are in sight in their row beside the way out. */
     for (const name of ['inflow', 'expense', 'transfer', 'balance'] as const) {
       await kind(page, name);
       await expect(amountOf(page)).toBeFocused();
