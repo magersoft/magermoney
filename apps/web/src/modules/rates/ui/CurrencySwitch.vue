@@ -23,9 +23,8 @@
  * and answering it is the whole job of the control.
  */
 import { useI18n } from 'vue-i18n';
-import { CurrencyIcon, EASE_OUT_QUART } from '@magermoney/ui';
-import { Motion } from 'motion-v';
-import { computed } from 'vue';
+import { CurrencyIcon, slideFrom } from '@magermoney/ui';
+import { computed, useTemplateRef, watch } from 'vue';
 import { useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency } from '../application/use-display-currency';
 
@@ -36,6 +35,19 @@ const { current, options, set } = useDisplayCurrency();
 const kindOf = computed(
   () => (code: string) => currencies.value.find((c) => c.code === code)?.kind ?? ('fiat' as const),
 );
+
+/* Where the plate is seen now, in mid-slide too, before the change is drawn. */
+const plate = useTemplateRef<HTMLElement[]>('plate');
+let from: DOMRect | undefined;
+watch(current, () => (from = plate.value?.[0]?.getBoundingClientRect()));
+watch(
+  current,
+  () => {
+    const el = plate.value?.[0];
+    if (el && from) slideFrom(el, from);
+  },
+  { flush: 'post' },
+);
 </script>
 
 <template>
@@ -44,7 +56,7 @@ const kindOf = computed(
     data-testid="currency-switch"
     role="group"
     :aria-label="t('a11y.displayCurrency')"
-    class="flex items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5"
+    class="isolate flex items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5"
   >
     <button
       v-for="code in options"
@@ -57,11 +69,11 @@ const kindOf = computed(
       :class="code === current ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
       @click="set(code)"
     >
-      <Motion
+      <span
         v-if="code === current"
-        layout-id="currency-switch-indicator"
-        class="absolute inset-0 -z-10 rounded-lg bg-surface-raised shadow-card ring-1 ring-card-edge"
-        :transition="{ duration: 0.18, ease: EASE_OUT_QUART }"
+        ref="plate"
+        data-slot="currency-plate"
+        class="absolute inset-0 -z-10 origin-left rounded-lg bg-surface-raised shadow-card ring-1 ring-card-edge"
       />
       <!-- The code beside it is the name; the mark would say it twice. -->
       <span aria-hidden="true" class="contents">

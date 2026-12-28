@@ -259,3 +259,47 @@ test('says exactly where a currency is still used, and lets it go once nothing h
   await remove('EUR');
   await expect(page.getByTestId('currency-more-EUR')).toHaveCount(0);
 });
+
+/**
+ * The plate under the chosen currency is on the screen, and not only in the
+ * document: it lay under its group's own colour for months, and every class was
+ * right. The colour is read off the picture, beside the mark and off the text.
+ */
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`the chosen currency stands on a plate of its own, ${colorScheme}`, async ({
+    page,
+    person,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await person.api('PATCH', '/me', { reportingCurrencies: ['USD', 'EUR'] });
+    await person.createAccount('Main');
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/');
+    const group = page.getByTestId('currency-switch');
+    await expect(group).toBeVisible();
+
+    const under = async (pressed: boolean) => {
+      const segment = group.locator(`button[aria-pressed="${pressed}"]`);
+      const picture = (await segment.screenshot({ animations: 'disabled' })).toString('base64');
+      return page.evaluate(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const context = Object.assign(document.createElement('canvas'), {
+          width: image.width,
+          height: image.height,
+        }).getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const at = context.getImageData(Math.round(image.width / 2), 4, 1, 1).data;
+        return [...at].slice(0, 3);
+      }, picture);
+    };
+    const apart = async () => {
+      const [chosen, other] = [await under(true), await under(false)];
+      return Math.max(...chosen.map((value, i) => Math.abs(value - other[i]!)));
+    };
+    expect(await apart()).toBeGreaterThan(8);
+    await group.locator('button[aria-pressed="false"]').click();
+    expect(await apart()).toBeGreaterThan(8);
+  });
