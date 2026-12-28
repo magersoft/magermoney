@@ -558,7 +558,7 @@ defineExpose({ focusAmount, startOver });
               <Button
                 data-slot="quick-action-confirm"
                 size="lg"
-                class="h-auto min-h-12 min-w-0 grow basis-40 py-2 whitespace-normal"
+                class="h-auto min-h-12 min-w-0 grow max-w-full basis-40 py-2 whitespace-normal"
                 :disabled="props.busy || Boolean(props.heldBy)"
                 :aria-busy="props.busy ? 'true' : undefined"
                 :aria-describedby="props.heldBy ? heldId : undefined"
