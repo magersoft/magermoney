@@ -1121,7 +1121,8 @@
       "leave": "You can close this at any time. What you recorded stays.",
       "checking": "Checking…",
       "moved": "The balance is different now, so nothing was recorded. Check the new one.",
-      "unknown": "Couldn’t check the balance, so nothing was recorded. Try again or type the amount."
+      "unknown": "Couldn’t check the balance, so nothing was recorded. Try again or type the amount.",
+      "archived": "This account is archived now, so its balance can’t be recorded. Skip it."
     },
     "year": {
       "label": "Month",
@@ -1462,7 +1463,8 @@
     "currencyNotConnected": "This currency isn’t on your list. Add it in settings or choose another.",
     "lastCurrency": "This is your only currency, so it stays on the list.",
     "accountAlreadyLinked": "This account is already linked to another goal. Choose another account.",
-    "accountArchived": "That account is in the archive. Choose another one."
+    "accountArchived": "That account is in the archive. Choose another one.",
+    "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",
