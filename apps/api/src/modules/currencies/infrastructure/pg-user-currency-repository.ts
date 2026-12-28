@@ -31,6 +31,18 @@ export class PgUserCurrencyRepository implements UserCurrencyRepository {
     await this.sql`delete from user_currencies where user_id = ${userId} and code = ${code}`;
   }
 
+  async hold(userId: string, code: string): Promise<boolean> {
+    const rows = await this.sql`
+      select 1 from user_currencies where user_id = ${userId} and code = ${code} for share`;
+    return rows.length > 0;
+  }
+
+  /* In one order, so that two removals queue up instead of waiting for each other. */
+  async lockList(userId: string): Promise<void> {
+    await this.sql`
+      select 1 from user_currencies where user_id = ${userId} order by code for update`;
+  }
+
   /*
    * One round trip rather than eight: the refusal has to name every place at
    * once, so asking table by table would only pay latency to learn the same

@@ -247,7 +247,10 @@ describe('an inflow whose accounts are late', () => {
     await arrives(accounts);
     await press();
     expect(writes).toEqual([
-      ['POST /inflows', { incomeSourceId: SOURCE_ID, amount: '50', accountId: USD, note: null }],
+      [
+        'POST /inflows',
+        { incomeSourceId: SOURCE_ID, amount: '50', currency: 'USD', accountId: USD, note: null },
+      ],
     ]);
   });
 });

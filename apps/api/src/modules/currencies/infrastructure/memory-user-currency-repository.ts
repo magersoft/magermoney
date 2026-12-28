@@ -50,6 +50,10 @@ export class MemoryUserCurrencyRepository implements UserCurrencyRepository {
   async disconnect(userId: string, code: string) {
     this.connected[userId] = (this.connected[userId] ?? []).filter((c) => c !== code);
   }
+  async hold(userId: string, code: string) {
+    return this.codesOf(userId).includes(code);
+  }
+  async lockList() {}
   async usage(_userId: string, code: string): Promise<CurrencyUsage> {
     return this.usageByCode[code] ?? NO_USAGE;
   }

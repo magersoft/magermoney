@@ -191,7 +191,10 @@ describe('a new inflow from a source whose account the saved list does not know'
   const add = (options = {}, props: object = { sourceId: SOURCE_ID }) =>
     open(InflowSheet, { open: true, ...props }, options);
   const posted = (more: object) => [
-    ['POST /inflows', { incomeSourceId: SOURCE_ID, amount: '500', note: null, ...more }],
+    [
+      'POST /inflows',
+      { incomeSourceId: SOURCE_ID, amount: '500', currency: 'USD', note: null, ...more },
+    ],
   ];
 
   it('waits and goes to that account', async () => {
