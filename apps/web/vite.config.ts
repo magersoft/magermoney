@@ -1,9 +1,28 @@
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import Icons from 'unplugin-icons/vite';
+
+/**
+ * A stylesheet on its way keeps the page blank, the message about a slow start
+ * included, and WebKit runs the app meanwhile without drawing it. Marked for print
+ * it holds back nothing. `index.html` puts it on the screen once it is here, and
+ * the app waits for that before it draws (ADR 0029).
+ */
+const stylesHoldNothing = (): Plugin => ({
+  name: 'styles-hold-nothing',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html) {
+      const link = '<link rel="stylesheet"';
+      if (!html.includes(link)) throw new Error('No styles in index.html');
+      return html.replaceAll(link, `${link} media="print" fetchpriority="high"`);
+    },
+  },
+});
 
 export default defineConfig(({ command }) => {
   const sha = process.env.VERCEL_GIT_COMMIT_SHA?.trim();
@@ -20,6 +39,7 @@ export default defineConfig(({ command }) => {
       vue(),
       tailwindcss(),
       Icons({ compiler: 'vue3' }),
+      stylesHoldNothing(),
       VitePWA({
         // Never skip waiting. Even a tab running the old auto-reload code
         // keeps its worker until the last controlled window closes (ADR 0021).

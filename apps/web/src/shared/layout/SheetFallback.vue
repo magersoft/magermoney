@@ -15,7 +15,6 @@
 import { useI18n } from 'vue-i18n';
 import { XIcon } from '@lucide/vue';
 import {
-  Button,
   Sheet,
   SheetClose,
   SheetContent,
@@ -23,7 +22,7 @@ import {
   SheetTitle,
   Skeleton,
 } from '@magermoney/ui';
-import { pageReloader } from './route-fallback';
+import ReloadButton from './ReloadButton.vue';
 
 const props = defineProps<{
   open: boolean;
@@ -81,15 +80,7 @@ const { t } = useI18n();
           </p>
         </SheetDescription>
         <!-- The one thing that brings the missing code back, where the sheet's own button would be. -->
-        <Button
-          type="button"
-          size="lg"
-          class="min-h-12 w-full"
-          data-testid="route-reload"
-          @click="pageReloader.reload()"
-        >
-          {{ t('route.reload') }}
-        </Button>
+        <ReloadButton size="lg" class="min-h-12 w-full" data-testid="route-reload" />
       </template>
 
       <!-- The shape of a form on its way: the amount, then its rows. -->

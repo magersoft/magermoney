@@ -7,6 +7,14 @@ import { expect, test, type Person } from './fixtures/local';
  * lost after the server has written the record.
  */
 
+/**
+ * How long until the outcome of a lost answer is told: three more tries, with 7 s
+ * of pauses between the four. That is 7.4 s on an idle machine and 15.4 s with
+ * two seconds a try, as on a loaded one.
+ */
+const ANSWERED = 30_000;
+test.describe.configure({ timeout: 90_000 });
+
 const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] input`);
 
 const SCREENS: {
@@ -138,7 +146,7 @@ test('a goal whose answer was lost is not called unsaved, and the repeat leaves 
   await SCREENS[0]!.fill(page);
   const answers = await loseAnswers(page, environment.api, '/goals');
   await page.getByTestId('form-submit').click();
-  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: 15_000 });
+  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: ANSWERED });
   expect(answers.lost()).toBeGreaterThan(0);
   expect(await count(person, '/goals')).toBe(1);
 
@@ -163,7 +171,7 @@ test('a balance whose answer was lost is not called unsaved, and the repeat leav
   const answers = await loseAnswers(page, environment.api, balances);
   const save = page.locator('[data-slot="quick-action-confirm"]');
   await save.click();
-  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: ANSWERED });
   expect(await count(person, balances)).toBe(before + 1);
 
   answers.hear();
@@ -183,7 +191,7 @@ test('a goal changed after a lost answer is asked about, not written twice by it
   const answers = await loseAnswers(page, environment.api, '/goals');
   const save = page.getByTestId('form-submit');
   await save.click();
-  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: 15_000 });
+  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: ANSWERED });
   answers.hear();
   await field(page, 'goal-target').fill('600');
 
@@ -220,7 +228,7 @@ test('one more balance after a lost answer is written only when it is asked for'
   const answers = await loseAnswers(page, environment.api, balances);
   const save = page.locator('[data-slot="quick-action-confirm"]');
   await save.click();
-  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: ANSWERED });
   answers.hear();
   await amount.fill('20');
   await save.click();
@@ -304,7 +312,7 @@ for (const kind of KINDS)
     await write(page, kind, accounts);
     const answers = await loseAnswers(page, environment.api, list);
     await confirmOf(page).click();
-    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: ANSWERED });
     expect(await count(person, list)).toBe(kind.before + 1);
 
     answers.hear();
@@ -351,7 +359,7 @@ for (const { where, at, fill, press } of [
     await fill(page);
     const answers = await loseAnswers(page, environment.api, '/expenses');
     await press(page).click();
-    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: ANSWERED });
     answers.hear();
     await press(page).click();
     await expect(press(page)).toHaveCount(0);
@@ -379,7 +387,7 @@ test('a goal of the first run whose answer was lost is written once', async ({
   await page.waitForTimeout(400);
   const answers = await loseAnswers(page, environment.api, '/goals');
   await page.getByTestId('form-submit').click();
-  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: 15_000 });
+  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: ANSWERED });
   answers.hear();
   await page.getByTestId('form-submit').click();
   await expect(page).toHaveURL(/\/start\/goal$/);
@@ -457,7 +465,7 @@ for (const kind of KINDS.filter((k) => k.name !== 'expense'))
     await expect(amountOf(page)).toHaveValue(/^11/);
     const answers = await loseAnswers(page, environment.api, list);
     await confirmOf(page).click();
-    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(MAYBE)).toBeVisible({ timeout: ANSWERED });
     answers.hear();
     await amountOf(page).fill('15');
     await confirmOf(page).click();
@@ -493,7 +501,7 @@ test('nothing lies over the question on the smallest phone', async ({
   await write(page, KINDS[1]!, accounts);
   const answers = await loseAnswers(page, environment.api, '/transfers');
   await confirmOf(page).click();
-  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(MAYBE)).toBeVisible({ timeout: ANSWERED });
   answers.hear();
   await amountOf(page).fill('20');
   await confirmOf(page).click();
