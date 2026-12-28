@@ -116,7 +116,7 @@ async function save(input: Parameters<typeof update>[0]): Promise<void> {
   try {
     // Kept on the device until there is a connection: the screen shows it already.
     if ((await update(input)) === 'parked')
-      untilNextSheet(toast(t('offline.saved'), { id: PARKED_TOAST }));
+      untilNextSheet(toast(() => t('offline.saved'), { id: PARKED_TOAST }));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'settings.saveFailed')));
   } finally {

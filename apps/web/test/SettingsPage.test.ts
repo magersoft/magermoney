@@ -576,6 +576,12 @@ describe('SettingsPage with no connection', () => {
    */
   function mountOffline() {
     const net = { down: false };
+    const i18n = createI18n({
+      legacy: false,
+      locale: 'en',
+      fallbackLocale: 'en',
+      messages: { ru, en },
+    });
     let stored = { ...profile, displayName: 'Vlad' as string | null };
     const patches: unknown[] = [];
     const fetch = vi.fn(async (path: string, init?: RequestInit) => {
@@ -597,11 +603,7 @@ describe('SettingsPage with no connection', () => {
     const w = mount(SettingsPage, {
       attachTo: document.body,
       global: {
-        plugins: [
-          pinia,
-          [VueQueryPlugin, { queryClient }],
-          createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { ru, en } }),
-        ],
+        plugins: [pinia, [VueQueryPlugin, { queryClient }], i18n],
         provide: {
           [API_KEY as unknown as string]: { fetch },
           [OWNER_KEY as unknown as string]: () => profile.id,
@@ -612,6 +614,7 @@ describe('SettingsPage with no connection', () => {
     });
     return {
       w,
+      i18n,
       queryClient,
       patches,
       goOffline: () => {
@@ -626,10 +629,11 @@ describe('SettingsPage with no connection', () => {
   }
 
   /** Every toast raised with this message, with the options it was raised with. */
-  const said = (message: string) => toast.mock.calls.filter(([m]) => m === message);
+  const said = (message: string) =>
+    toast.mock.calls.filter((_, index) => toastText(toast)[index] === message);
 
   it('says a new name is kept on the device, and sends it once the connection is back', async () => {
-    const { w, patches, goOffline, goOnline } = mountOffline();
+    const { w, i18n, patches, goOffline, goOnline } = mountOffline();
     await flushPromises();
     goOffline();
 
@@ -639,6 +643,8 @@ describe('SettingsPage with no connection', () => {
     await vi.waitFor(() => expect(said(en.offline.saved)).toHaveLength(1), { timeout: 3000 });
     expect(toast.error).not.toHaveBeenCalled();
     expect(patches).toEqual([]);
+    i18n.global.locale.value = 'ru';
+    expect.soft(toastText(toast)).toEqual([ru.offline.saved]);
 
     goOnline();
     await vi.waitFor(() => expect(patches).toEqual([{ displayName: 'Vladislav' }]), {

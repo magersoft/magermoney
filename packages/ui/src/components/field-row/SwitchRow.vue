@@ -54,6 +54,7 @@ const toggle = () => {
       :id="switchId"
       v-model="model"
       :disabled="props.disabled"
+      :aria-label="props.label"
       :aria-labelledby="labelId"
       :aria-invalid="props.error ? 'true' : undefined"
       :aria-describedby="props.error || props.hint ? noteId : undefined"
