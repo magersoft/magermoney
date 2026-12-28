@@ -110,10 +110,10 @@ async function refreshHome() {
           </template>
           <!-- Its money has come: the one thing to do here, so it is in the first screen. -->
           <template #due>
-            <div class="flex min-w-0 flex-col gap-1">
+            <div class="home-reminders flex min-w-0 flex-col gap-1">
               <CloseReminderBlock
                 v-if="reminder?.state === 'ready'"
-                class="mb-1"
+                class="ready-close mb-1"
                 :reminder="reminder"
               />
               <OldBalances />
@@ -150,3 +150,18 @@ async function refreshHome() {
     </section>
   </PullToRefresh>
 </template>
+
+<style scoped>
+/* The notice takes the last room above the pill. Keep the two warnings
+   after the comparison and move only the action, without duplicating it. */
+@media (height < 40rem) and (width < 64rem) {
+  main:has([data-notice]) .history-comparison + .home-reminders:has(.ready-close) {
+    display: contents;
+  }
+
+  main:has([data-notice]) .history-comparison + .home-reminders > .ready-close {
+    order: -1;
+    margin-bottom: 0;
+  }
+}
+</style>
