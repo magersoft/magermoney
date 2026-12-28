@@ -565,13 +565,21 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
     expect(has('form-leave')).toBe(true);
   });
 
-  it('says so too when only the server knows it: the list is an old one', async () => {
-    const { elsewhere, submit, writes } = await open(form, { versioned: true, after: refused });
+  it.each([
+    ['the list is an old one', refused],
+    ['the list is read again after it, and it is said once', undefined],
+  ])('says so too when only the server knows it: %s', async (_, after) => {
+    const { elsewhere, submit, writes } = await open(form, {
+      versioned: true,
+      ...(after && { after }),
+    });
     await rename(form, 'Моё');
     await elsewhere(undefined, false);
     await submit();
     expect(writes).toHaveLength(1);
     expect(page().get('form [role="alert"]').text()).toBe(ru.form.gone);
+    expect(page().text().split(ru.form.gone)).toHaveLength(2);
+    expect(at('form-submit').attributes('disabled') !== undefined).toBe(after === undefined);
     expect(nameOf(form)).toBe('Моё');
   });
 
