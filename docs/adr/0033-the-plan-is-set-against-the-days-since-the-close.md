@@ -117,6 +117,13 @@ source has none that could be the pay. A smaller one, one in another currency or
 one with another date is named, and the way leads to it. A new Inflow still on
 its way, or refused and kept on the device, takes the offer away.
 
+**The Inflow recorded from the card is not credited by itself.** The card asks for
+one only when a balance may hold the money already. Credited to the source's usual
+Account, the money would lie there twice, what has gone would not move, and the line
+that asked would be gone with Free still too high. So the form leaves the Account
+empty (`held` of `InflowSheet`), and the person may still choose one. If the money
+was not in the balance after all, Free is too low until the balance is written down.
+
 ## Consequences
 
 - Outflows to date may differ from the month's Outflows once it is closed, by

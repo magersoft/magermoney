@@ -460,6 +460,26 @@ describe('InflowSheet', () => {
     });
   });
 
+  /*
+   * Opened over a balance that may hold the money already (Home). Credited, it would lie
+   * on the account twice, and what has gone since the close would not move.
+   */
+  it.each([
+    { held: true, account: '' },
+    { held: false, account: USD_ACC },
+  ])('puts the usual account in only where the balance has no money yet: $held', async (row_) => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
+      props: { open: true, sourceId: SOURCE_ID, held: row_.held },
+    });
+    await flushPromises();
+    const chosen = () => (row('inflow-account').element as HTMLSelectElement).value;
+    expect(chosen()).toBe(row_.account);
+    await row('inflow-source').setValue(SOURCE_ID);
+    expect(chosen()).toBe(row_.account);
+    wrapper.unmount();
+  });
+
   describe('opened with an inflow the server refused', () => {
     /** Unmounted after each test, passed or failed: a sheet left open would answer the next test's queries. */
     const mounted: { unmount(): void }[] = [];

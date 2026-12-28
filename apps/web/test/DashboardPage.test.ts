@@ -854,7 +854,11 @@ describe('DashboardPage', () => {
         expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         const { InflowSheet } = await import('../src/modules/income/index.js');
         await w.get('[data-testid="vessel-pay-action"]').trigger('click');
-        expect(w.getComponent(InflowSheet).props()).toMatchObject({ open: true, sourceId: SRC });
+        expect(w.getComponent(InflowSheet).props()).toMatchObject({
+          open: true,
+          sourceId: SRC,
+          held: true,
+        });
       });
 
       it('keeps an alarm, which the pay does not take back, and names what is too low', async () => {

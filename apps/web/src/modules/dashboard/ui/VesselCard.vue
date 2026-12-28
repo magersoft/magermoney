@@ -432,6 +432,7 @@ const paceAmount = computed(() => {
     <InflowSheet
       v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || askPay || inflowOpen"
       v-model:open="inflowOpen"
+      held
       v-bind="inflowSource ? { sourceId: inflowSource } : {}"
     />
   </section>

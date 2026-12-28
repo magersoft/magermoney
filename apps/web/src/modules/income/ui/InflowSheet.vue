@@ -81,6 +81,8 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     sourceId?: string;
+    /** A balance written already may hold this money: no account is put in, or it would be there twice. */
+    held?: boolean;
     inflow?: InflowDto;
     types?: readonly SegmentedOption[];
     type?: string;
@@ -299,7 +301,7 @@ function fromDraft(d: CreateInflowInput) {
  * would go past the account with nobody having said so.
  */
 function usualAccount(from: IncomeSourceDto | undefined): string {
-  const id = from?.defaultAccountId ?? NO_ACCOUNT;
+  const id = (props.held ? undefined : from?.defaultAccountId) ?? NO_ACCOUNT;
   return accounts.value.some((a) => a.id === id && a.archivedAt !== null) ? NO_ACCOUNT : id;
 }
 const firstSource = () => props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;

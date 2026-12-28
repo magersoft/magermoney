@@ -19,8 +19,8 @@ const today = () => {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 };
 
-/** Closed a moment ago at $1 000, on a plan of $600; since then $500 has come and $100 has gone. */
-async function paidAfterTheClose(person: Person) {
+/** Closed a moment ago at $1 000, on a plan of $600. */
+async function closedToday(person: Person, pay: { grossAmount: string; payDays?: number[] }) {
   await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
   const { id: account } = await person.createAccount('Everyday');
   await person.api('POST', '/budgets', {
@@ -32,7 +32,7 @@ async function paidAfterTheClose(person: Person) {
   const source = (await (
     await person.api('POST', '/income-sources', {
       name: 'Work',
-      grossAmount: '500',
+      ...pay,
       currency: 'USD',
       defaultAccountId: account,
     })
@@ -58,8 +58,14 @@ async function paidAfterTheClose(person: Person) {
     amount: '1000',
     currency: 'USD',
   });
+  return { account, source: source.id };
+}
+
+/** Since then $500 has come and $100 has gone. */
+async function paidAfterTheClose(person: Person) {
+  const { account, source } = await closedToday(person, { grossAmount: '500' });
   await person.api('POST', '/inflows', {
-    incomeSourceId: source.id,
+    incomeSourceId: source,
     amount: '500',
     receivedOn: today(),
     accountId: account,
@@ -120,4 +126,35 @@ test('left open overnight, Home is on the new day when it is come back to', asyn
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(pace).toContainText('1-й день');
   });
+});
+
+test('on the pay day Home asks for the pay, and written down it is not on the account twice', async ({
+  page,
+  person,
+}) => {
+  /* $200 has come and is in the balance already, $300 has gone; nobody has recorded the pay. */
+  const { account } = await closedToday(person, {
+    grossAmount: '200',
+    payDays: [new Date().getDate()],
+  });
+  await person.api('POST', `/accounts/${account}/balances`, { amount: '900' });
+  await open(page, person);
+  await expect(headline(page)).toContainText('500');
+  const line = page.getByTestId('vessel-pay-today');
+  await expect(line).toContainText('Сегодня день выплаты');
+  await expect(card(page)).not.toContainText('В плане');
+
+  await page.getByTestId('vessel-pay-action').click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByTestId('inflow-account').locator('select')).toHaveValue('');
+  await sheet.locator('[data-slot="quick-action-amount"] input').fill('200');
+  await sheet.getByRole('button', { name: 'Записать', exact: true }).click();
+
+  await expect(headline(page)).toContainText('300');
+  await expect(line).toHaveCount(0);
+  const accounts = (await (await person.api('GET', '/accounts')).json()) as {
+    id: string;
+    balance: string;
+  }[];
+  expect(accounts.find(({ id }) => id === account)?.balance).toBe('900');
 });
