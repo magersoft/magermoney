@@ -123,6 +123,27 @@ describe('CloseMonthPage — the balances', () => {
     wrapper.unmount();
   });
 
+  it('sets the day of a balance against the last close where the person is, not in Greenwich', async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Asia/Tokyo';
+    try {
+      /* October was closed on the 11th, and this was the morning of the 11th there. */
+      const morning = accountsNow.map((a) =>
+        a.id === ACC_EUR ? { ...a, balanceRecordedAt: '2026-11-10T16:00:00.000Z' } : a,
+      );
+      const { wrapper } = await open('/close', november, (path) =>
+        path === '/accounts' ? json(morning) : undefined,
+      );
+      const row = wrapper.get(`[data-testid="close-account-${ACC_EUR}"]`);
+      expect(row.text()).toContain('34 дня назад');
+      expect(row.text()).not.toContain('до прошлого закрытия');
+      wrapper.unmount();
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
   /* One rule with the line on Home: a transfer moves the balance, and nobody has looked at it then. */
   it('does not take a transfer for an update of the balance', async () => {
     const moved = accountsNow.map((a) =>
