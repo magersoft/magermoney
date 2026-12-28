@@ -42,7 +42,7 @@ An Account the user chose to see on the Home screen. Once anything is pinned, th
 _Avoid_: Favourite, primary (that is the Income source's word). The star is the icon; «pinned» is still the word, in code and in prose.
 
 **Balance entry**:
-A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer or an Inflow moves the balance and is not an update. A balance is old from the thirtieth day after that update, by the owner's own calendar, or when none was ever written: the app offers to put it right, and no figure depends on it. An entry its owner wrote with the balance the Account already had confirms it: it is an entry and an update like any other, but nothing moved, so it is no operation. An entry made in a round over old balances is for an active Account: it is refused when the Account went to the archive before it was made, not when it only arrived later.
+A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer or an Inflow moves the balance and is not an update. A balance is old from the thirtieth day after that update, by the owner's own calendar, or when none was ever written: the app offers to put it right, and only one figure depends on it: with an old Spending account there is a Plan without fact. An entry its owner wrote with the balance the Account already had confirms it: it is an entry and an update like any other, but nothing moved, so it is no operation. An entry made in a round over old balances is for an active Account: it is refused when the Account went to the archive before it was made, not when it only arrived later.
 _Avoid_: Transaction, adjustment, update
 
 **Transfer**:
@@ -84,6 +84,28 @@ _Avoid_: Allowance, envelope, category (on its own)
 **Planned monthly outgo**:
 Sum of monthly-normalised Expenses plus sum of Budget limits.
 _Avoid_: Expenses total, costs
+
+**Plan period**:
+The days the month's plan is set against: from the day after a Month close to the same day of the next month, when the next close is due. Always one month. Once it is over and the month is not closed, there is only a Plan without fact.
+_Avoid_: Month (on its own), calendar month
+
+**Plan of the period**:
+What a Plan period costs: every charge dated in it, the yearly ones in full, plus Budgets, Expenses with no day, and the Yearly reserve. The same as the Planned monthly outgo unless a yearly payment falls in it or an Expense began or ended.
+
+**Yearly reserve**:
+The twelfths of the yearly Expenses that are not charged in this Plan period. Neither gone nor free.
+
+**Outflows to date**:
+What has gone from the Accounts since the last Month close: what they held then, plus Inflows, less what they hold now, at today's rates. On screen «Ушло». A Transfer between own Accounts and the price of an Asset bought are not in it. True for the day of the oldest balance among the Spending accounts, and that day is always shown with it. Becomes the month's Outflows at the close, which may differ by the move of the rates.
+_Avoid_: Spent (nobody records spending)
+
+**Free**:
+What may still be spent before the Plan period ends: the smaller of what the plan leaves and what the Spending accounts hold over the charges before the next pay day. On screen «Свободно». Never money that has not come yet.
+_Avoid_: Remainder (that is net income minus the plan), available until payday (that is the balance itself, with nothing taken off)
+
+**Plan without fact**:
+What is shown when nobody can say what has gone: the plan and its charges, named as a plan, with the reason and what puts it right (ADR 0033). On screen «План, без факта».
+_Avoid_: Estimate, forecast
 
 ### Where it is going
 
