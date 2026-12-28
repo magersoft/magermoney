@@ -1,11 +1,11 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
-import { pageClock } from './support/page-clock';
 
 /**
  * An edit that reaches the server after a newer one (TASK-172, ADR 0031), in
  * Chromium and WebKit against the real API: it changes nothing, and the person is
  * asked, with both values in front of them. What counts is the rows of the database.
+ * One made over the person's own silent edit is in `long-writes.spec.ts`.
  */
 
 test.describe.configure({ timeout: 60_000 });
@@ -14,7 +14,6 @@ test.use({ serviceWorkers: 'block' });
 const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] input`);
 const amount = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
 const question = (page: Page) => page.getByTestId('changed-elsewhere');
-const LET_GO = 45_000;
 
 interface Subject {
   what: string;
@@ -176,33 +175,6 @@ for (const subject of [balance, goal, name]) {
       await expect.poll(() => subject.read(person, path)).toBe(kept);
     });
 }
-
-test('a goal saved again after a silent server has the newer sum when the first try comes', async ({
-  page,
-  person,
-  environment,
-}) => {
-  await pageClock(page);
-  const { at, path } = await goal.make(person);
-  await enter(page, person);
-  await goal.fill(page, at, goal.first);
-  const wire = await onTheWay(page, environment.api + path);
-  const save = page.locator(goal.button);
-  await save.click();
-  await wire.left();
-  await page.evaluate((ms) => window.passTime(ms), LET_GO + 1000);
-  await expect(save).toBeEnabled();
-  await field(page, 'goal-target').fill(goal.second);
-  await save.click();
-  await expect(save).toHaveCount(0);
-  expect(await goal.read(person, path)).toBe(goal.second);
-
-  wire.arrive();
-  await expect.poll(() => wire.answers).toEqual([200, 409]);
-  expect(await goal.read(person, path)).toBe(goal.second);
-  // It is the person's own newer edit that stands: there is nothing to ask.
-  await expect(question(page)).toHaveCount(0);
-});
 
 test('changes made one after another without a network all arrive, in their order', async ({
   page,
