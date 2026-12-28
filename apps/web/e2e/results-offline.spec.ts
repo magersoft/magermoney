@@ -38,10 +38,10 @@ test('opened once, they open the next day without a connection and say from when
   await expect(next.getByTestId('results-so-far')).toContainText('$');
   /* The shell says it, once: the note of the screen itself is for a refusal. */
   await expect(next.getByTestId('connection')).toHaveText(
-    /^Нет сети\. Данные на \d+ \S+, \d\d:\d\d$/,
+    /^Нет связи\. Данные на \d+ \S+, \d\d:\d\d$/,
   );
   await expect(next.getByTestId('results-stored')).toHaveCount(0);
   await next.getByTestId('results-open-month').click();
   await expect(next.getByTestId('month-change')).toBeVisible();
-  await expect(next.getByTestId('connection')).toContainText('Нет сети');
+  await expect(next.getByTestId('connection')).toContainText('Нет связи');
 });

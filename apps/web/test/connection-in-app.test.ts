@@ -58,7 +58,7 @@ const PRIVATE = ['/', '/accounts', '/accounts/x', '/plan', '/goals', '/transfers
 const ALSO = ['/settings', '/settings/rates', '/settings/lock', '/start/currencies'];
 it.each([...PRIVATE, ...ALSO])('says at %s that there is no network', async (path) => {
   await open({ path });
-  expect(mark()).toMatch(/^Нет сети\./);
+  expect(mark()).toMatch(/^Нет связи\./);
   expect(document.querySelectorAll('[data-mark]')).toHaveLength(1);
 });
 
@@ -92,7 +92,7 @@ describe('whose it is', () => {
     expect(document.body.textContent).not.toContain('Данные на');
     await running!.privacy.unlock(async () => true);
     await settle();
-    expect(mark()).toMatch(/^Нет сети\./);
+    expect(mark()).toMatch(/^Нет связи\./);
   });
 
   it('is built anew for the next account', async () => {
@@ -125,11 +125,11 @@ it('dates a screen by its own answers, not by those the shell holds', async () =
     expect(new Date(accounts.state.dataUpdatedAt).getMinutes()).toBe(40);
     expect(new Date(profile.state.dataUpdatedAt).getMinutes()).toBe(10);
     onlineManager.setOnline(false);
-    await vi.waitFor(() => expect(mark()).toBe('Нет сети. Данные на 13:10'), 5000);
+    await vi.waitFor(() => expect(mark()).toBe('Нет связи. Данные на 13:10'), 5000);
 
     /* The accounts themselves are of 12:40, whoever else holds them. */
     await router.push('/accounts');
-    await vi.waitFor(() => expect(mark()).toBe('Нет сети. Данные на 12:40'), 2000);
+    await vi.waitFor(() => expect(mark()).toBe('Нет связи. Данные на 12:40'), 2000);
   } finally {
     vi.useRealTimers();
   }

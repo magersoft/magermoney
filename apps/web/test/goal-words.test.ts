@@ -103,7 +103,7 @@ describe('what a goal says of itself', () => {
       '2500',
       '2027-12-15',
       'good',
-      "You're on time",
+      'You’re on time',
       '€ 417 a month is enough. You now save € 500.',
       'October 2027',
     ],
@@ -122,7 +122,7 @@ describe('what a goal says of itself', () => {
       '1000',
       '2027-06-15',
       'bad',
-      "You'll be about 1 year and 7 months late",
+      'You’ll be about 1 year and 7 months late',
       'To make it, save € 834 a month. You now save € 200.',
       'January 2029',
     ],
@@ -188,7 +188,7 @@ describe('what a goal says of itself', () => {
     });
     expect(say(by, [], null)).toMatchObject({
       tone: 'plain',
-      verdict: 'Привяжите счёт, и цель начнёт считаться',
+      verdict: 'Привяжите счёт, чтобы видеть, сколько накоплено',
     });
   });
 

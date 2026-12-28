@@ -224,3 +224,48 @@ describe('retrying a read across screens', () => {
     },
   );
 });
+
+describe('reviewed interface vocabulary', () => {
+  it('uses typographic apostrophes and short negatives in English', () => {
+    const issues = [...leaves(en)]
+      .filter(([, text]) =>
+        /'|\b(?:cannot|(?:could|can|did|do|does|was|were|is|are|will|has|had|have) not)\b/i.test(
+          text.replaceAll("{'@'}", '@'),
+        ),
+      )
+      .map(([key]) => key);
+    expect(issues).toEqual([]);
+  });
+
+  it('uses the same words for choices, linked accounts and connectivity', () => {
+    expect(
+      [...leaves(en).values()].filter((text) =>
+        /\b(?:pick|the sheet|no network|you’re offline|device unlock)\b/i.test(text),
+      ),
+    ).toEqual([]);
+    expect(en.pinReset.retry).toBe(en.readState.retry);
+    expect(en.pinReset.notRemoved).toContain('“Retry”');
+    expect(en.firstRun.unconfirmed.retry).toBe(en.readState.retry);
+    expect(en.lock.keyUnsupported).toContain('right now');
+    expect(en.privacy.settingHint).toContain('this device only');
+    expect(ru.privacy.settingHint).toContain('только на этом устройстве');
+    expect(ru.connection.offline).toBe('Нет связи.');
+    expect(
+      [...leaves(ru).values()].filter((text) => /пересн|пересъ|финансиру|переоценить/i.test(text)),
+    ).toEqual([]);
+    expect(ru.close.retake).toBe('Закрыть заново');
+    expect(ru.goals.funding).toBe('Привязанные счета');
+  });
+
+  it('allows for a partial cache when calculating a closed month offline', () => {
+    expect(en.results.offline.body).toContain('Some data for these dates is missing');
+    expect(en.results.table.waiting).toContain('inflows or exchange rates');
+  });
+
+  it('names every reason an account may have to be archived instead', () => {
+    for (const phrase of ['перевод', 'поступлен', 'закрыт'])
+      expect(ru.accounts.detail.deleteBody).toContain(phrase);
+    for (const phrase of ['transfer', 'inflow', 'closed month'])
+      expect(en.accounts.detail.deleteBody).toContain(phrase);
+  });
+});

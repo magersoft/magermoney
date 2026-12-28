@@ -755,7 +755,7 @@ describe('CurrenciesPage, the display switch', () => {
       if (init?.method !== undefined && init.method !== 'GET') throw new NotSentError();
       return json(path === '/currencies' ? CATALOGUE : CONNECTED);
     };
-    const notSaved = "No connection, so nothing was saved. Try again when you're back online.";
+    const notSaved = 'No connection, so nothing was saved. Try again when you’re back online.';
 
     it('says a currency was not added', async () => {
       const w = mountPage(offlineFetch, CONNECTED, ['USD'], true);

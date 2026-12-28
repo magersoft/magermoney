@@ -221,7 +221,7 @@ describe('sign-in after the session lapsed', () => {
     hold(qc);
     await vi.waitFor(() =>
       expect(note(wrapper).text()).toBe(
-        "1 entry is waiting on this device. Sign in to the same account and we'll send it.",
+        '1 entry is waiting on this device. Sign in to the same account and we’ll send it.',
       ),
     );
 

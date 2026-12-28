@@ -125,7 +125,7 @@ describe('linking accounts from the goal screen', () => {
     await flushPromises();
 
     expect(document.querySelector('[data-testid="link-none-free"]')?.textContent).toContain(
-      'финансируют другие',
+      'привязаны к другим',
     );
     expect(document.querySelector('[data-testid="link-no-accounts"]')).toBeNull();
     wrapper.unmount();

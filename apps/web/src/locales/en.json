@@ -1,21 +1,21 @@
 {
   "readState": {
-    "inflows": "Could not load inflows",
-    "valuations": "Could not load valuations",
-    "refreshFailed": "Could not refresh data",
+    "inflows": "Couldn’t load inflows",
+    "valuations": "Couldn’t load valuations",
+    "refreshFailed": "Couldn’t refresh data",
     "retrying": "Retrying…",
     "retry": "Retry",
-    "offline": "Cannot reach the server",
+    "offline": "Can’t reach the server",
     "missing": "Some data is still missing",
-    "transfers": "Could not load transfers",
-    "account": "Could not load the account",
+    "transfers": "Couldn’t load transfers",
+    "account": "Couldn’t load the account",
     "accountNotFound": "Account not found",
-    "income": "Could not load the income plan",
-    "incomeSource": "Could not load the income source",
-    "settings": "Could not load settings",
-    "rates": "Could not load exchange rates",
+    "income": "Couldn’t load the income plan",
+    "incomeSource": "Couldn’t load the income source",
+    "settings": "Couldn’t load settings",
+    "rates": "Couldn’t load exchange rates",
     "ratesEmpty": "No exchange rates yet",
-    "currencies": "Could not load currencies",
+    "currencies": "Couldn’t load currencies",
     "currenciesEmpty": "No connected currencies yet",
     "firstAccountAction": "Add your first account",
     "archivedAccountClose": "All accounts are archived. Add an account to close the month.",
@@ -29,8 +29,8 @@
     "title": "Screen locked",
     "checking": "Checking…",
     "cancel": "Cancel the check",
-    "unavailable": "The PIN check did not load. Try again.",
-    "reloadHelps": "The PIN check did not load again. Check your connection and retry. If that doesn’t help, reload the page. Anything you haven’t saved will be lost.",
+    "unavailable": "The PIN check didn’t load. Try again.",
+    "reloadHelps": "The PIN check didn’t load again. Check your connection and retry. If that doesn’t help, reload the page. Anything you haven’t saved will be lost.",
     "slow": "The device is taking too long. Cancel the check and try again.",
     "loading": "The check is still loading. Check your connection and wait. If that doesn’t help, reload the page. Anything you haven’t saved will be lost.",
     "openBy": {
@@ -52,9 +52,9 @@
     "noCrypto": "This browser can’t check a PIN. Update it, or sign in to your account again.",
     "unfinished": "The check didn’t finish. Try again or enter your PIN.",
     "pinUnfinished": "The check didn’t finish. Enter your PIN again.",
-    "keyGone": "This device no longer has the key. Enter your PIN, then set up device unlock again in Settings.",
-    "keyUnsupported": "Device unlock is unavailable. Enter your PIN.",
-    "keyNotLoaded": "The check did not load. Try again or enter your PIN.",
+    "keyGone": "This way of unlocking no longer works on this device. Enter your PIN, then set it up again in Settings.",
+    "keyUnsupported": "Only your PIN works right now. This device isn’t offering its own check.",
+    "keyNotLoaded": "The check didn’t load. Try again or enter your PIN.",
     "keyReady": "The check has loaded. Press the button again.",
     "keyRejected": "The device’s answer didn’t match. Enter your PIN.",
     "forgot": "Forgot your PIN?",
@@ -66,12 +66,12 @@
     "status": "Your data is hidden. Try again. Clearing app data could erase unsent entries."
   },
   "storageUnavailable": {
-    "title": "Could not read the data on this device",
-    "status": "Entries already on the server are unaffected. Unsent entries may exist only on this device, so don’t uninstall the app or clear its data. New entries cannot be saved offline.",
+    "title": "Couldn’t read the data on this device",
+    "status": "Entries already on the server are unaffected. Unsent entries may exist only on this device, so don’t uninstall the app or clear its data. New entries can’t be saved offline.",
     "help": "Close the other app windows and try again. If that doesn’t help, restart your phone or browser."
   },
   "connection": {
-    "offline": "No network.",
+    "offline": "No connection.",
     "unreachable": "Server not responding.",
     "old": "The data hasn’t been updated for a while.",
     "asOf": "Data as of {when}"
@@ -81,7 +81,7 @@
     "action": "Update",
     "title": "Update the app?",
     "warning": "This window will reload. You’ll lose any unsaved changes in the form.",
-    "listStays": "Entries that were not saved stay in the list.",
+    "listStays": "Entries that weren’t saved stay in the list.",
     "sending": "Wait for your changes to finish syncing.",
     "failed": "Couldn’t update the app. Try again.",
     "later": "Later"
@@ -99,7 +99,7 @@
     "unconfirmed": {
       "title": "Couldn’t finish",
       "body": "The server didn’t answer. Everything you saved is still there. Try again now, or open Home and finish later.",
-      "retry": "Try again",
+      "retry": "Retry",
       "home": "Go to Home"
     },
     "currencies": {
@@ -113,7 +113,7 @@
       "more": "Add another account",
       "skip": "No account for now",
       "list": "Your accounts",
-      "failed": "Could not load accounts"
+      "failed": "Couldn’t load accounts"
     },
     "income": {
       "title": "Where does your money come from?",
@@ -122,7 +122,7 @@
       "more": "Add another source",
       "skip": "No income for now",
       "list": "Your income",
-      "failed": "Could not load income"
+      "failed": "Couldn’t load income"
     },
     "goal": {
       "title": "What are you saving for?",
@@ -131,7 +131,7 @@
       "more": "Add another goal",
       "skip": "No goal for now",
       "list": "Your goals",
-      "failed": "Could not load goals",
+      "failed": "Couldn’t load goals",
       "funding": "Available accounts: {names}",
       "noAccounts": "There are no accounts to link yet.",
       "addAccount": "Add account"
@@ -143,7 +143,7 @@
       "more": "Add another budget",
       "skip": "No budget for now",
       "list": "Your budgets",
-      "failed": "Could not load budgets"
+      "failed": "Couldn’t load budgets"
     },
     "ready": {
       "title": "All set",
@@ -217,7 +217,7 @@
       "gap": "No record for this month",
       "foreign": "This month is recorded in dollars, euros and roubles only",
       "taken": "Taken from savings",
-      "unsplit": "Rate changes are part of it: they were not recorded separately.",
+      "unsplit": "Rate changes are part of it: they weren’t recorded separately.",
       "history": "Account balances by month",
       "monthSays": "{month}: {amount}. {change}",
       "monthNone": "{month}. {why}",
@@ -225,7 +225,7 @@
       "rest": "{n} more",
       "noSplit": "Account total without a breakdown",
       "back": "Back to now",
-      "noCurrencies": "Currencies were not recorded for this month",
+      "noCurrencies": "Currencies weren’t recorded for this month",
       "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
       "debt": "debt",
       "openResults": "Open results",
@@ -254,7 +254,7 @@
       "more": "Show all {n}"
     },
     "error": {
-      "title": "Could not load the home screen",
+      "title": "Couldn’t load the home screen",
       "retry": "Retry"
     },
     "offline": {
@@ -263,13 +263,13 @@
       "retry": "Retry"
     },
     "missing": {
-      "title": "Cannot add up the totals",
-      "body": "Some exchange rates are missing, so amounts cannot be converted into one currency. Refresh the rates. If that does not help, check your currencies in Settings.",
+      "title": "Can’t add up the totals",
+      "body": "Some exchange rates are missing, so amounts can’t be converted into one currency. Refresh the rates. If that doesn’t help, check your currencies in Settings.",
       "action": "Refresh rates"
     },
     "assetsUnconvertible": "No rate today for these assets: {names}",
     "closeReminder": {
-      "waiting": "{month} isn't closed",
+      "waiting": "{month} isn’t closed",
       "waitingFor": "waiting for {names}",
       "ready": "You can close {month}",
       "open": ". Open the month close"
@@ -294,8 +294,8 @@
       "over": "Planned spending exceeds income",
       "noIncome": "Add income to see what is left",
       "incomeFrom": "Income starts on {date}. You’ll see the remaining amount then.",
-      "noRate": "A missing exchange rate for income prevents us from calculating what’s left",
-      "failed": "Could not work out what is left",
+      "noRate": "No exchange rate for your income, so we can’t work out what’s left",
+      "failed": "Couldn’t work out what is left",
       "long": "The plan covers one month. The last close was {days} ago."
     },
     "later": "Starting later",
@@ -324,7 +324,7 @@
       "result": "Result"
     },
     "next": "Next",
-    "nextAria": "Next, to the month's result",
+    "nextAria": "Next, to the month’s result",
     "retake": "Retake",
     "retakeAria": "Retake {month}",
     "closed": "{month} closed",
@@ -339,20 +339,20 @@
       "never": "Never updated",
       "stale": "before the last close",
       "record": "Update balance",
-      "empty": "There's nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
-      "waiting": "Your accounts will load once you're back online.",
+      "empty": "There’s nothing to close the month with: no accounts yet. Add one on the Accounts tab.",
+      "waiting": "Your accounts will load once you’re back online.",
       "oldCount": "{n} balance hasn’t been updated in a while. We’ll use it as shown. | {n} balances haven’t been updated in a while. We’ll use them as shown."
     },
     "result": {
       "heading": "Result",
       "capital": "In accounts",
       "thenOn": "On {date}",
-      "thenSheet": "{month}, from the sheet",
+      "thenSheet": "{month}, from the spreadsheet",
       "saved": "Saved",
       "savedWithRates": "Change, rates included",
       "revaluation": "Rate changes",
       "noRevaluation": "The spreadsheet only has last month’s total. We can’t separate savings from rate changes, so Spent also includes rate changes.",
-      "notConvertible": "Last month can't be converted to this currency, so there is nothing to compare with.",
+      "notConvertible": "Last month can’t be converted to this currency, so there is nothing to compare with.",
       "first": "This is the first month, so there is nothing to compare with yet.",
       "now": "Now",
       "flows": "Money this month",
@@ -367,14 +367,14 @@
       "unpricedInflows": "No rate, so left out of Received: {names}",
       "comment": "Comment",
       "optional": "optional",
-      "retakeComment": "Reason for updating the month",
+      "retakeComment": "Why are you retaking it?",
       "commentHint": "What happened this month: a holiday, a big purchase, a bonus.",
       "retakeHint": "For example: a card balance was wrong.",
       "offline": "Closing a month needs the internet: the server records the amounts and rates. You can still fix balances on the first step offline.",
       "offlineRetake": "Retaking a month needs the internet: the server records the amounts and rates.",
       "waiting": "We’ll calculate the result when you’re back online.",
       "left": "Balances on these archived accounts count as spent: {names}",
-      "legacyNotConvertible": "A month from the sheet keeps its total only in USD, EUR and RUB, so it can't be shown in {code}.",
+      "legacyNotConvertible": "A month from the spreadsheet keeps its total only in USD, EUR and RUB, so it can’t be shown in {code}.",
       "days": "{n} day | {n} days",
       "planOther": "The plan covers one month. This period covers {days}.",
       "outflowsBeyond": "grew by {amount} more than was recorded"
@@ -385,40 +385,40 @@
     },
     "nothing": {
       "title": "Nothing to close",
-      "body": "The next month can be closed once it's over."
+      "body": "The next month can be closed once it’s over."
     },
     "notRetakeable": {
-      "title": "This month can't be retaken",
+      "title": "This month can’t be retaken",
       "body": "Only the latest closed month can be retaken, and only until the month it was closed in is over."
     },
     "error": {
-      "title": "Could not load the data needed to close the month",
+      "title": "Couldn’t load the data needed to close the month",
       "retry": "Retry"
     },
-    "consequence": "Today's balances and rates will be saved. You can retake the month until {until}.",
-    "consequenceRetake": "This will replace the month's earlier result."
+    "consequence": "Today’s balances and rates will be saved. You can retake the month until {until}.",
+    "consequenceRetake": "This will replace the month’s earlier result."
   },
   "results": {
     "screenTitle": "Month result",
     "missing": "There is no such month among the closed ones.",
     "offline": {
       "title": "No connection",
-      "body": "Go online to calculate this month’s results. This device doesn’t have the inflows and rates for these dates yet."
+      "body": "Some data for these dates is missing on this device. Go online to see this month’s results with inflows and exchange rates included."
     },
     "closedOn": "On {date}",
     "comment": "Comment",
     "error": {
-      "title": "Could not load this month’s results",
+      "title": "Couldn’t load this month’s results",
       "retry": "Retry"
     },
     "title": "Results",
     "summary": {
       "saved": "Saved in {year}",
       "none": "The first closed month is only a starting point. Savings show up once you close the next one.",
-      "notConvertible": "can't convert",
+      "notConvertible": "can’t convert",
       "average": "Monthly average",
       "withRates": "{n} month includes rate changes, as in your old spreadsheet | {n} months include rate changes, as in your old spreadsheet",
-      "notConvertibleMonths": "{n} month can't be shown in {code} and is left out of the sum | {n} months can't be shown in {code} and are left out of the sum",
+      "notConvertibleMonths": "{n} month can’t be shown in {code} and is left out of the sum | {n} months can’t be shown in {code} and are left out of the sum",
       "unpriced": "No rate, so left out of the sum: {names}",
       "changed": "Change in {year}"
     },
@@ -427,14 +427,14 @@
       "withRates": "including rate changes",
       "open": "not closed",
       "start": "starting point",
-      "notConvertible": "can't convert",
+      "notConvertible": "can’t convert",
       "changed": "Change by month in {year}"
     },
     "list": {
       "months": "Months of {year}",
-      "sheet": "from the sheet",
+      "sheet": "from the spreadsheet",
       "start": "starting point",
-      "notConvertible": "can't convert",
+      "notConvertible": "can’t convert",
       "partial": "excl. {n} mo.",
       "unpricedMonth": "not all accounts: no rate",
       "unpricedYear": "not all accounts",
@@ -446,7 +446,7 @@
       "body": "Close a month once all its money has arrived. The first one is the starting point; results begin with the second."
     },
     "segmentError": {
-      "title": "Could not load results"
+      "title": "Couldn’t load results"
     },
     "segmentOffline": {
       "body": "This device doesn’t have your results yet. Open them when you’re back online."
@@ -470,18 +470,18 @@
       "monthEnd": "In accounts, {month}",
       "estimateHint": "This estimates your total account balance at year end. It assumes you’ll save your monthly average each remaining month.",
       "actualHint": "This is your total account balance, including savings from previous years.",
-      "first": "No estimate yet: one month doesn't show how much you save. It appears once you close the next one.",
-      "currency": "Can't be shown in {code}: the latest month doesn't convert to it."
+      "first": "No estimate yet: one month doesn’t show how much you save. It appears once you close the next one.",
+      "currency": "Can’t be shown in {code}: the latest month doesn’t convert to it."
     },
-    "stored": "Couldn't refresh. Showing data from {date}.",
+    "stored": "Couldn’t refresh. Showing data from {date}.",
     "table": {
       "month": "Month",
       "capital": "In accounts",
       "none": "no data",
-      "waiting": "Go online to see how much you received and spent. This device doesn’t have the inflows yet.",
+      "waiting": "Some inflows or exchange rates are missing on this device. Go online to see how much you received and spent.",
       "failed": "Couldn’t load inflows to calculate how much you received and spent."
     },
-    "closeWhy": "{month} is over but isn't in the results yet."
+    "closeWhy": "{month} is over but isn’t in the results yet."
   },
   "goals": {
     "title": "Goals",
@@ -489,21 +489,21 @@
     "add": "New goal",
     "reachedLabel": "Saved",
     "progressLabel": "{name}: {percent}% saved",
-    "progressFailed": "Could not calculate goal progress",
-    "progressPending": "Working it out at today's rates",
+    "progressFailed": "Couldn’t calculate goal progress",
+    "progressPending": "Working it out at today’s rates",
     "fundedOf": "{funded} of {target} saved",
     "outlook": {
       "pending": "Working out the pace",
-      "journalFailed": "The balance history didn't load, so there is no pace",
-      "onTime": "You're on time",
-      "lateLess": "You'll be less than a month late",
-      "late": "You'll be about {by} late",
+      "journalFailed": "The balance history didn’t load, so there is no pace",
+      "onTime": "You’re on time",
+      "lateLess": "You’ll be less than a month late",
+      "late": "You’ll be about {by} late",
       "lateBoth": "{years} and {months}",
       "years": "{n} year | {n} years",
       "months": "{n} month | {n} months",
       "lateStill": "Behind schedule. Balances in linked accounts aren’t growing",
       "lateFar": "Behind schedule. At this pace it will take over 50 years",
-      "unclear": "Too early to say if you'll make it",
+      "unclear": "Too early to say if you’ll make it",
       "noAccounts": "Link an account to track your savings",
       "noHistory": "Your savings pace will appear after two full months of balance history.",
       "enough": "{needed} a month is enough. You now save {monthly}.",
@@ -519,17 +519,17 @@
       "reachedOver": "Goal reached, {over} over",
       "wasReached": "Goal was reached on {date}",
       "short": "It is now {short} short.",
-      "unknown": "Can't work out if you'll make it",
-      "unknownForecast": "Can't work out a forecast",
+      "unknown": "Can’t work out if you’ll make it",
+      "unknownForecast": "Can’t work out a forecast",
       "unwritten": "Without {names}: no balance yet | Without {names}: no balances yet",
       "noRate": "Without {names}: no rate for {codes} | Without {names}: no rate for {codes}",
       "openRates": "Open rates",
       "by": "Target date: {date}",
       "byAndAbout": "Target date: {date}. At this pace you’ll reach your goal around {month}.",
-      "setDate": "Set a date to see if you'll make it",
+      "setDate": "Set a date to see if you’ll make it",
       "basis": "The pace covers {from} to {to}. The forecast holds if you keep saving like this.",
       "basisOne": "The pace covers one month: {month}. The forecast holds if you keep saving like this.",
-      "archived": "{names} is archived and does not count towards the goal | {names} are archived and do not count towards the goal"
+      "archived": "{names} is archived and doesn’t count towards the goal | {names} are archived and don’t count towards the goal"
     },
     "relief": {
       "title": "Linked account balances by month",
@@ -553,7 +553,7 @@
       "body": "A goal is an amount you are heading for: a holiday, a buffer, a car. Link accounts to it and you will see when you get there."
     },
     "error": {
-      "title": "Could not load goals",
+      "title": "Couldn’t load goals",
       "retry": "Retry"
     },
     "edit": "Edit",
@@ -563,8 +563,8 @@
     "link": "Link an account",
     "linkOne": "Link",
     "linked": "Linked",
-    "linkHint": "An account funds at most one goal.",
-    "takenBy": "Already funds \"{name}\"",
+    "linkHint": "An account can be linked to only one goal.",
+    "takenBy": "Already linked to “{name}”",
     "noFreeAccounts": "All accounts are linked to other goals. Unlink one first.",
     "release": "Unlink",
     "releaseNamed": "Unlink the account {name}",
@@ -583,7 +583,7 @@
       "created": "Goal created",
       "missing": "No such goal.",
       "create": "Create goal",
-      "saveFailed": "The goal was not saved. Try again.",
+      "saveFailed": "The goal wasn’t saved. Try again.",
       "accounts": "Accounts",
       "accountsNone": "None chosen",
       "accountsHint": "Their balances count towards your goal immediately.",
@@ -596,13 +596,13 @@
     "noAccountsAtAll": "No accounts yet. Add one first.",
     "delete": "Delete goal",
     "deleteTitle": "Delete “{name}”?",
-    "deleteNoAccounts": "No accounts fund this goal. You can't bring it back later.",
-    "deleteAccounts": "{n} account will be unlinked. It stays where it is, with the same balance. You can't bring the goal back later. | {n} accounts will be unlinked. They stay where they are, with the same balances. You can't bring the goal back later.",
+    "deleteNoAccounts": "No accounts fund this goal. You can’t bring it back later.",
+    "deleteAccounts": "{n} account will be unlinked. It stays where it is, with the same balance. You can’t bring the goal back later. | {n} accounts will be unlinked. They stay where they are, with the same balances. You can’t bring the goal back later.",
     "deleted": "Goal deleted",
     "cancel": "Cancel",
-    "deleteFailed": "The goal was not deleted, nothing has changed. Try again.",
+    "deleteFailed": "The goal wasn’t deleted, nothing has changed. Try again.",
     "releaseFailed": "The account is still linked. Try again.",
-    "linkFailed": "The account was not linked. Try again.",
+    "linkFailed": "The account wasn’t linked. Try again.",
     "inArchive": "archived, not counted"
   },
   "assets": {
@@ -619,7 +619,7 @@
       "body": "An asset is a thing worth money: a car, a watch, a laptop. Write it down and re-value it now and then."
     },
     "error": {
-      "title": "Could not load assets",
+      "title": "Couldn’t load assets",
       "retry": "Retry"
     },
     "edit": "Edit",
@@ -630,7 +630,7 @@
     "worthPositive": "The valuation has to be above zero",
     "valuedOnLabel": "As of",
     "valuationSaved": "Valuation recorded",
-    "valuationOneADay": "There can be one valuation a day: delete the saved one and record it again, or pick another day.",
+    "valuationOneADay": "There can be one valuation a day: delete the saved one and record it again, or choose another day.",
     "journal": "Valuation history",
     "journalEmpty": "No valuations yet.",
     "remove": "Delete",
@@ -651,24 +651,24 @@
       "created": "Asset created",
       "missing": "No such asset.",
       "create": "Create asset",
-      "saveFailed": "The asset was not saved. Try again."
+      "saveFailed": "The asset wasn’t saved. Try again."
     },
     "gainedSince": "{amount} above the {price} it cost",
     "lostSince": "{amount} below the {price} it cost",
     "delete": "Delete asset",
     "deleteTitle": "Delete “{name}”?",
-    "deleteBody": "It leaves the list and “Total money”, and you won't see its valuation history again. You can't bring it back later.",
+    "deleteBody": "It leaves the list and “Total money”, and you won’t see its valuation history again. You can’t bring it back later.",
     "deleted": "Asset deleted",
     "cancel": "Cancel",
-    "deleteUncounted": "It leaves the list. “Total money” stays the same. You won't see its valuation history again, and you can't bring the asset back later.",
+    "deleteUncounted": "It leaves the list. “Total money” stays the same. You won’t see its valuation history again, and you can’t bring the asset back later.",
     "drop": "Delete valuation",
     "dropTitle": "Delete the valuation of {date}?",
-    "dropOld": "The asset's value stays the same: the latest valuation sets it. You can't bring the deleted one back.",
-    "dropLatest": "The asset goes back to its valuation of {date}. You can't bring the deleted one back.",
-    "dropOnly": "The asset is left without a valuation. You can't bring the deleted one back.",
-    "deleteFailed": "The asset was not deleted, nothing has changed. Try again.",
-    "dropFailed": "The valuation was not deleted, nothing has changed. Try again.",
-    "valueFailed": "The valuation was not saved. Try again."
+    "dropOld": "The asset’s value stays the same: the latest valuation sets it. You can’t bring the deleted one back.",
+    "dropLatest": "The asset goes back to its valuation of {date}. You can’t bring the deleted one back.",
+    "dropOnly": "The asset is left without a valuation. You can’t bring the deleted one back.",
+    "deleteFailed": "The asset wasn’t deleted, nothing has changed. Try again.",
+    "dropFailed": "The valuation wasn’t deleted, nothing has changed. Try again.",
+    "valueFailed": "The valuation wasn’t saved. Try again."
   },
   "income": {
     "title": "Income",
@@ -700,15 +700,15 @@
       "end": "End today",
       "delete": "Delete source",
       "deleteTitle": "Delete “{name}”?",
-      "deleteBody": "The source leaves the plan. You can't bring it back later.",
+      "deleteBody": "The source leaves the plan. You can’t bring it back later.",
       "cancel": "Cancel",
       "inflows": "Inflows",
       "noInflows": "No inflows yet.",
       "notFound": "This source is gone. It was probably deleted.",
-      "failed": "That didn't work. Try again.",
-      "kept": "This source can't be deleted: money has come in from it.",
-      "keptEnd": "This source can't be deleted: money has come in from it. End it when you expect no more.",
-      "deleteFailed": "The source was not deleted, nothing has changed. Try again."
+      "failed": "That didn’t work. Try again.",
+      "kept": "This source can’t be deleted: money has come in from it.",
+      "keptEnd": "This source can’t be deleted: money has come in from it. End it when you expect no more.",
+      "deleteFailed": "The source wasn’t deleted, nothing has changed. Try again."
     },
     "inflow": {
       "credited": "to {account}",
@@ -734,7 +734,7 @@
       "create": "Create source",
       "save": "Save",
       "nameRequired": "Give it a name",
-      "saveFailed": "Couldn't save. Try again."
+      "saveFailed": "Couldn’t save. Try again."
     }
   },
   "expenses": {
@@ -773,7 +773,7 @@
       "body": "Rent, phone, subscriptions — anything that recurs."
     },
     "error": {
-      "title": "Could not load expenses",
+      "title": "Couldn’t load expenses",
       "retry": "Retry"
     },
     "period": {
@@ -791,7 +791,7 @@
       "billingMonth": "Billing month",
       "noMonth": "Not set",
       "category": "Category",
-      "categoryHint": "Pick one or type a new one",
+      "categoryHint": "Choose one or type a new one",
       "categoryKept": "Stays the same",
       "essential": "Essential",
       "activeFrom": "Start date",
@@ -803,16 +803,16 @@
       "deleteTitle": "Delete this expense?",
       "deleteBody": "It leaves the plan. If it simply stopped, end it instead.",
       "cancel": "Cancel",
-      "saveFailed": "Could not save",
+      "saveFailed": "Couldn’t save the expense. Try again.",
       "nameRequired": "Give it a name",
-      "categoryRequired": "Pick a category or type a new one",
+      "categoryRequired": "Choose a category or type a new one",
       "amountRequired": "Enter an amount above zero",
       "notFound": "This expense is gone. It was probably deleted.",
       "quickTitle": "New regular expense",
-      "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don't go here: update the account balance, and they count in the month's result.",
+      "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don’t go here: update the account balance, and they count in the month’s result.",
       "quickCreate": "Create regular expense",
       "nameExample": "For example, rent",
-      "deleteFailed": "Couldn't delete that"
+      "deleteFailed": "Couldn’t delete the expense. Try again."
     },
     "inMonth": "Expenses for {month}",
     "monthNote": "Everything active for at least a day of this month",
@@ -857,7 +857,7 @@
       "body": "Groceries, restaurants, taxis — spending with a ceiling rather than a fixed price."
     },
     "error": {
-      "title": "Could not load budgets",
+      "title": "Couldn’t load budgets",
       "retry": "Retry"
     },
     "form": {
@@ -877,7 +877,7 @@
       "deleteTitle": "Delete this budget?",
       "deleteBody": "It leaves the monthly plan.",
       "cancel": "Cancel",
-      "saveFailed": "Couldn't save. Try again.",
+      "saveFailed": "Couldn’t save. Try again.",
       "notFound": "This budget is gone. It was probably deleted.",
       "nameRequired": "Name the category",
       "limitRequired": "Enter a limit above zero"
@@ -940,7 +940,7 @@
       "cta": "Add an account"
     },
     "error": {
-      "title": "Could not load accounts",
+      "title": "Couldn’t load accounts",
       "retry": "Retry"
     },
     "offline": {
@@ -949,8 +949,8 @@
       "retry": "Retry"
     },
     "missing": {
-      "title": "Cannot add up the total",
-      "body": "Some exchange rates are missing, so amounts cannot be converted into one currency. Refresh the rates. If that does not help, check your currencies in Settings.",
+      "title": "Can’t add up the total",
+      "body": "Some exchange rates are missing, so amounts can’t be converted into one currency. Refresh the rates. If that doesn’t help, check your currencies in Settings.",
       "action": "Refresh rates"
     },
     "add": "Add an account",
@@ -998,7 +998,7 @@
       "unarchive": "Restore from archive",
       "delete": "Delete",
       "deleteTitle": "Delete this account?",
-      "deleteBody": "Its balance history goes with it. If it has any transfers, you cannot delete it, only archive it.",
+      "deleteBody": "Deleting the account also deletes its balance history. If it has transfers or credited inflows, or appears in a closed month, you can only archive it.",
       "deleteConfirm": "Delete",
       "cancel": "Cancel",
       "note": "Note",
@@ -1006,12 +1006,12 @@
       "incoming": "Came in",
       "outgoing": "Went out",
       "operations": "Operations",
-      "emptyPeriod": "Nothing moved this month.",
+      "emptyPeriod": "No activity this month.",
       "emptySlice": "No operations like that this month.",
       "resetFilters": "Clear filters",
       "noHistory": "No balances yet",
       "noHistoryBody": "Record the current balance to start the account history.",
-      "journalFailed": "Could not load operations",
+      "journalFailed": "Couldn’t load operations",
       "journalFailedBody": "We need the account history to calculate the monthly total.",
       "journalRetry": "Retry",
       "recordedAt": "Date",
@@ -1045,11 +1045,11 @@
       "name": "Name",
       "bank": "Bank or provider",
       "country": "Country",
-      "countryPlaceholder": "Pick a country",
+      "countryPlaceholder": "Choose a country",
       "countrySearch": "Country or code",
       "countryEmpty": "No country by that name",
       "countryClear": "Clear the country",
-      "countryRequired": "Pick where the account is held",
+      "countryRequired": "Choose where the account is held",
       "currency": "Currency",
       "currencyLocked": "The currency is fixed: this account already has balances.",
       "kind": "Type",
@@ -1069,16 +1069,16 @@
       "openingNegative": "Only a credit card can be below zero",
       "save": "Save",
       "create": "Create account",
-      "saveFailed": "That did not save. Try again.",
+      "saveFailed": "Couldn’t save the account. Try again.",
       "nameRequired": "Give the account a name",
       "bankRequired": "Enter the bank or provider",
       "cardLast4Invalid": "Enter exactly four digits",
       "spendingHint": "Its money counts as available until payday.",
-      "cardNumberRefused": "We don't keep full card numbers. The last four digits are enough.",
-      "cardFieldRefused": "The server didn't accept this. Correct it and save again."
+      "cardNumberRefused": "We don’t keep full card numbers. The last four digits are enough.",
+      "cardFieldRefused": "The server didn’t accept this. Correct it and save again."
     },
     "balance": {
-      "accountGone": "This account was deleted, so the balance cannot be saved. The amount stays here until you close this.",
+      "accountGone": "This account was deleted, so the balance can’t be saved. The amount stays here until you close this.",
       "title": "Update balance",
       "editTitle": "Edit entry",
       "amount": "Current balance",
@@ -1087,7 +1087,7 @@
       "save": "Record",
       "delete": "Delete entry",
       "deleteTitle": "Delete this entry?",
-      "deleteBody": "The account balance goes back to the entry before it. You can't undo this.",
+      "deleteBody": "The account balance goes back to the entry before it. You can’t undo this.",
       "cancel": "Cancel",
       "failed": "Couldn’t record the balance. Try again.",
       "before": "Was",
@@ -1097,13 +1097,13 @@
       "amountRequired": "Enter the current balance",
       "account": "Account",
       "pick": "Which account",
-      "pickOrder": "The one you updated last, then the longest untouched. Today's are at the bottom.",
-      "accountRequired": "Pick an account",
-      "pickedGone": "This account is gone. Pick another one.",
-      "pickedArchived": "This account is archived. Pick another one.",
-      "notNegative": "This account can't go below zero",
+      "pickOrder": "The one you updated last, then the longest untouched. Today’s are at the bottom.",
+      "accountRequired": "Choose an account",
+      "pickedGone": "This account is gone. Choose another one.",
+      "pickedArchived": "This account is archived. Choose another one.",
+      "notNegative": "This account can’t go below zero",
       "noAccounts": "Add an account before recording a balance.",
-      "accountsProblem": "Accounts did not load",
+      "accountsProblem": "Accounts didn’t load",
       "updatedToday": "Updated today",
       "updatedAgo": "Updated {n} day ago | Updated {n} days ago",
       "neverUpdated": "Never updated"
@@ -1121,7 +1121,7 @@
       "leave": "You can close this at any time. What you recorded stays.",
       "checking": "Checking…",
       "moved": "The balance is different now, so nothing was recorded. Check the new one.",
-      "unknown": "Couldn't check the balance, so nothing was recorded. Try again or type the amount."
+      "unknown": "Couldn’t check the balance, so nothing was recorded. Try again or type the amount."
     },
     "year": {
       "label": "Month",
@@ -1179,17 +1179,8 @@
       "label": "Display currency",
       "hint": "Home and lists show amounts in this currency."
     },
-    "currencies": {
-      "title": "Reporting currencies",
-      "hint": "Switch between these currencies on Home. One is the default.",
-      "add": "Add a currency",
-      "default": "default",
-      "defaultOf": "Set {code} as the default currency",
-      "remove": "Remove {code}"
-    },
     "rates": {
-      "label": "Exchange rates",
-      "hint": "Today's rates, and your own rate for any date."
+      "label": "Exchange rates"
     },
     "firstRun": {
       "label": "First steps",
@@ -1198,7 +1189,7 @@
     "signOut": "Sign out",
     "signOutConfirm": {
       "title": "Sign out and delete {n} entry? | Sign out and delete {n} entries?",
-      "body": "It's saved only on this device and hasn't reached the server yet. Once you sign out, it's gone. | They're saved only on this device and haven't reached the server yet. Once you sign out, they're gone.",
+      "body": "It’s saved only on this device and hasn’t reached the server yet. Once you sign out, it’s gone. | They’re saved only on this device and haven’t reached the server yet. Once you sign out, they’re gone.",
       "stay": "Stay",
       "confirm": "Sign out and delete"
     },
@@ -1209,7 +1200,7 @@
       "title": "Sign in",
       "subtitle": "Sign in with Google or get a link by email. No password needed.",
       "lapsedTitle": "Sign in again",
-      "lapsedSubtitle": "Your session ended. Once you're back in, we'll take you to where you were.",
+      "lapsedSubtitle": "Your session ended. Once you’re back in, we’ll take you to where you were.",
       "googleFailed": "Couldn’t sign in with Google. Try again or request a link by email.",
       "linkFailed": "Couldn’t send the link. Try again later, or sign in with Google.",
       "google": "Continue with Google",
@@ -1222,7 +1213,7 @@
       "sentBody": "We sent a link to {email}. It works for an hour.",
       "useAnother": "Another address or Google",
       "parked": "{n} entry is waiting on this device. | {n} entries are waiting on this device.",
-      "parkedHint": "Sign in to the same account and we'll send it. | Sign in to the same account and we'll send them.",
+      "parkedHint": "Sign in to the same account and we’ll send it. | Sign in to the same account and we’ll send them.",
       "onlyHere": "{n} entry is only in this tab. | {n} entries are only in this tab.",
       "onlyHereHint": "Keep the tab open and sign in to the same account.",
       "resetTitle": "Sign in to remove the PIN",
@@ -1236,12 +1227,12 @@
     },
     "callback": {
       "working": "Signing you in",
-      "failedTitle": "That link did not work",
+      "failedTitle": "That link didn’t work",
       "failedBody": "Open the link where you requested it. If your email opened a different browser, return to the app and sign in with Google. The link works once and expires after an hour. Request a new one if it’s expired or already used.",
       "retry": "Back to sign in"
     },
-    "switched": "Now signed in as {email}. We closed the previous account's screen.",
-    "switchedNoEmail": "Now signed in to another account. We closed the previous account's screen.",
+    "switched": "Now signed in as {email}. We closed the previous account’s screen.",
+    "switchedNoEmail": "Now signed in to another account. We closed the previous account’s screen.",
     "previousUnsent": "{n} entry from the previous account may not have been saved. Sign in to it and check your operations. | {n} entries from the previous account may not have been saved. Sign in to it and check your operations."
   },
   "action": {
@@ -1266,16 +1257,16 @@
     "hide": "Hide amounts",
     "show": "Show amounts",
     "setting": "Hide amounts",
-    "settingHint": "Dots replace amounts on every screen. This setting applies to this device.",
+    "settingHint": "Dots replace amounts on every screen. This setting applies to this device only.",
     "prompt": {
       "title": "Show amounts?",
       "body": "They will show in this tab only, until you hide them again, reload the page or the app locks. The setting itself stays as it is. If you were saving or deleting something, press the button again afterwards.",
       "show": "Show",
       "keep": "Keep hidden"
     },
-    "hideNotSaved": "Amounts are hidden, but the setting was not saved. Try again.",
-    "showNotSaved": "The setting was not saved, so amounts stay hidden. Try again.",
-    "tabOnly": "Amounts are hidden in this tab only. The setting is not saved on this device.",
+    "hideNotSaved": "Amounts are hidden, but the setting wasn’t saved. Try again.",
+    "showNotSaved": "The setting wasn’t saved, so amounts stay hidden. Try again.",
+    "tabOnly": "Amounts are hidden in this tab only. The setting isn’t saved on this device.",
     "shownHere": "Amounts are showing for now, in this tab only."
   },
   "currencySelect": {
@@ -1296,7 +1287,6 @@
     "remove": "Remove from list",
     "addFailed": "Couldn’t add the currency. Try again.",
     "removeFailed": "Couldn’t remove the currency. Try again.",
-    "settingsHint": "Add the currencies you use and remove the ones you don’t.",
     "switchSection": "Display currencies",
     "switchHint": "Choose up to five currencies to switch between when viewing amounts.",
     "switchCount": "{n} of {max}",
@@ -1350,7 +1340,7 @@
     "value": "1 {code} in USD",
     "check": "Check the rate. Use at most {scale} decimal places.",
     "valueRequired": "Enter a rate above zero",
-    "currencyRequired": "Pick a currency",
+    "currencyRequired": "Choose a currency",
     "hint": "Rate on {date} · 1 {code} = {value} USD",
     "save": "Save",
     "remove": "Remove manual rate",
@@ -1360,11 +1350,11 @@
     "refreshAria": "Update the rates",
     "refreshing": "Updating the rates",
     "alreadyFresh": "No new rates available.",
-    "refreshFailed": "Could not fetch the rates. Try again in a moment."
+    "refreshFailed": "Couldn’t fetch the rates. Try again in a moment."
   },
   "transfers": {
-    "accountGone": "This account is gone. Pick another one.",
-    "accountArchived": "This account is archived. Pick another one.",
+    "accountGone": "This account is gone. Choose another one.",
+    "accountArchived": "This account is archived. Choose another one.",
     "title": "Transfers",
     "sheetTitle": "Transfer",
     "editTitle": "Edit transfer",
@@ -1379,7 +1369,7 @@
     "save": "Record transfer",
     "update": "Save",
     "cancel": "Cancel",
-    "pick": "Pick an account",
+    "pick": "Choose an account",
     "fromRequired": "Choose the sending account",
     "toRequired": "Choose the receiving account",
     "sameAccount": "Choose two different accounts",
@@ -1403,20 +1393,20 @@
     "amountWas": "The amount was {was}. Enter it in {code}.",
     "date": "When",
     "account": "Credit to account",
-    "noAccount": "Don't credit",
-    "accountGone": "This account is gone. Pick another one.",
-    "accountArchived": "This account is archived. Pick another one.",
+    "noAccount": "Don’t credit",
+    "accountGone": "This account is gone. Choose another one.",
+    "accountArchived": "This account is archived. Choose another one.",
     "credited": "Amount that reached the account",
     "rate": "Rate: 1 {from} = {rate} {to}",
     "more": "More",
     "usdRate": "Rate to the dollar that day",
-    "usdRateHint": "Dollars per 1 {code}. Leave empty to use the rates table.",
+    "usdRateHint": "Dollars received for 1 {code}. Leave blank to use the rate in effect on the day of the inflow.",
     "note": "Note",
     "save": "Record",
     "update": "Save",
     "delete": "Delete",
     "record": "Record an inflow",
-    "failed": "Couldn't record that. Try again.",
+    "failed": "Couldn’t record that. Try again.",
     "newNameRequired": "Give the source a name",
     "creditedRequired": "Enter how much reached the account"
   },
@@ -1428,60 +1418,59 @@
       "transfer": "Transfer",
       "inflow": "Inflow",
       "expense": "Regular expense"
-    },
-    "transfer": "Transfer"
+    }
   },
   "errors": {
-    "recordedInFuture": "That date is in the future. Pick today or earlier.",
-    "recordedBeforePrevious": "This entry has to stay the latest one. Pick a date after the previous entry.",
+    "recordedInFuture": "That date is in the future. Choose today or earlier.",
+    "recordedBeforePrevious": "This entry has to stay the latest one. Choose a date after the previous entry.",
     "entryNotLatest": "Only the latest entry can be edited. Add a new one with the right amount.",
     "entryNotManual": "A transfer made this entry. Edit the transfer instead.",
-    "transferNotLatest": "Balances have changed since this transfer. Record a correcting transfer instead.",
+    "transferNotLatest": "One of the accounts has a later balance. Check the transfer date. If balances changed after the transfer, record a new transfer for the difference.",
     "transferBackdated": "One of the accounts already has a later balance. Give the transfer a later date.",
     "insufficientFunds": "Insufficient funds in this account. Check the balance and amount.",
-    "accountHasHistory": "This account already has entries. Its currency cannot change now.",
+    "accountHasHistory": "This account already has entries. Its currency can’t change now.",
     "accountHasTransfers": "This account has transfers. You can only archive it.",
     "accountsImmutable": "To change the accounts, delete this transfer and record a new one.",
     "amountReceivedRequired": "Enter how much the other account received.",
     "transferInvalid": "Couldn’t record the transfer. Check the accounts and amounts.",
     "receivedInFuture": "That date is in the future. Use today or earlier.",
     "creditNotLatest": "This account already has a later balance. Record the inflow without an account and update the balance by hand.",
-    "inflowNotLatest": "The account's balance has changed since this inflow. Only the most recent one can be edited.",
+    "inflowNotLatest": "The account’s balance has changed since this inflow. Only the most recent one can be edited.",
     "creditedAmountRequired": "The currencies differ. Enter how much reached the account.",
     "creditedMismatch": "Same currency, so the account received the same amount. Remove the second number.",
     "nonPositiveAmount": "The amount has to be more than zero.",
-    "creditedWithoutAccount": "There's a credited amount but no account. Pick an account or clear the amount.",
+    "creditedWithoutAccount": "There’s a credited amount but no account. Choose an account or clear the amount.",
     "activePeriodInvalid": "The end date is before the start date.",
     "payDaysInvalid": "Pay days are numbers from 1 to 31, each once.",
     "rateOutOfRange": "Tax and commission go from 0 to 99.99%.",
     "sourceHasInflows": "This source already has inflows. You can end it, but not delete it or change its currency.",
-    "defaultAccountNotFound": "The default account wasn't found. Pick another one.",
+    "defaultAccountNotFound": "The default account wasn’t found. Choose another one.",
     "accountHasInflows": "Inflows were credited to this account. It can only be archived.",
     "accountInSnapshot": "This account is in a closed month. You can only archive it.",
     "billingMonthRequiresYearly": "Only a yearly expense has a billing month",
     "categoryNameTaken": "That category already exists",
     "categoryHasExpenses": "The category still has expenses",
     "idempotencyKeyReused": "Your first try went through after all, with the earlier values. Find that entry and fix it there.",
-    "rangeTooLong": "That period is longer than 400 days. Pick a shorter one.",
-    "monthNotClosable": "This month can't be closed now: months are closed in order, and only once they're over.",
+    "rangeTooLong": "That period is longer than 400 days. Choose a shorter one.",
+    "monthNotClosable": "This month can’t be closed now: months are closed in order, and only once they’re over.",
     "monthAlreadyClosed": "This month is already closed.",
-    "noAccounts": "There's nothing to close the month with: no accounts yet.",
+    "noAccounts": "There’s nothing to close the month with: no accounts yet.",
     "snapshotNotRetakeable": "This month can no longer be retaken: only the latest closed month can be, and only until the month it was closed in ends.",
     "amountsHidden": "Refused because of the amount. Show amounts to see why.",
     "fullCardNumber": "You can’t store a full card number here. Keep only the last four digits.",
-    "currencyInUse": "It can't be taken off: some of your records are in this currency.",
-    "currencyNotConnected": "This currency isn't on your list. Add it in settings or choose another.",
+    "currencyInUse": "It can’t be taken off: some of your records are in this currency.",
+    "currencyNotConnected": "This currency isn’t on your list. Add it in settings or choose another.",
     "lastCurrency": "This is your only currency, so it stays on the list.",
-    "accountAlreadyLinked": "That account already funds another goal. Choose another one.",
+    "accountAlreadyLinked": "This account is already linked to another goal. Choose another account.",
     "accountArchived": "That account is in the archive. Choose another one."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",
     "deleted": "Deleted on this device. We’ll send it as soon as we can.",
-    "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
-    "unanswered": "The server didn't answer, but your changes may have been saved. Try again: nothing will be saved twice.",
-    "notDeleted": "No connection. Nothing was deleted, it's still here.",
-    "deleteUnknown": "No answer came back, so we don't know if it was deleted. Check when you're back online.",
+    "notSaved": "No connection, so nothing was saved. Try again when you’re back online.",
+    "unanswered": "The server didn’t answer, but your changes may have been saved. Try again: nothing will be saved twice.",
+    "notDeleted": "No connection. Nothing was deleted, it’s still here.",
+    "deleteUnknown": "No answer came back, so we don’t know if it was deleted. Check when you’re back online.",
     "deleteFailed": "Couldn’t delete it. Try again."
   },
   "write": {
@@ -1541,7 +1530,7 @@
       "profileUpdate": "Profile settings",
       "unknown": "From an older app version"
     },
-    "sourcesProblem": "Income sources did not load",
+    "sourcesProblem": "Income sources didn’t load",
     "gone": {
       "account": "Account deleted",
       "accounts": "One of the accounts is gone",
@@ -1549,12 +1538,12 @@
     },
     "reason": {
       "notFound": "Its account, source or entry was deleted.",
-      "unreplayable": "This version of the app can't send it. Enter it again.",
-      "unsentRow": "It corrects an entry that wasn't saved either.",
+      "unreplayable": "This version of the app can’t send it. Enter it again.",
+      "unsentRow": "It corrects an entry that wasn’t saved either.",
       "network": "The server didn’t answer, but it may have saved it already. Look for it in your operations before you remove it.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
       "ownerChanged": "Another account was used on this device while it waited. The server may have saved it already. Look for it in your operations before you retry.",
-      "savedOtherwise": "It's already saved, with different details. Find it in your operations and, if it's right there, remove it here.",
+      "savedOtherwise": "It’s already saved, with different details. Find it in your operations and, if it’s right there, remove it here.",
       "refused": "The server refused it."
     },
     "action": {
@@ -1567,14 +1556,14 @@
   "route": {
     "loading": "Loading the screen",
     "slow": "This screen is taking longer than usual to load. Check your connection and wait, it will open by itself. If it doesn’t, reload the page.",
-    "failed": "This screen did not load. An update has most likely shipped.",
+    "failed": "This screen didn’t load. The app was probably updated.",
     "silent": "The server isn’t responding. Check your connection and try again.",
     "reload": "Reload"
   },
   "sheet": {
     "loading": "Loading the form",
-    "failed": "The form did not load",
-    "hint": "An update has most likely shipped. Reload, or pick another operation.",
+    "failed": "The form didn’t load",
+    "hint": "The app was probably updated. Reload or choose another operation.",
     "close": "Close"
   },
   "country": {
@@ -1861,7 +1850,7 @@
   },
   "pinReset": {
     "title": "Reset the PIN by signing in?",
-    "body": "Sign in again with the same account to remove the PIN and turn off device unlock for this app on this device.",
+    "body": "Sign in again with the same account to remove the PIN on this device. Opening the app without a PIN will be turned off too.",
     "drafts": "Anything you typed and didn’t save will be lost in every open tab.",
     "queue": "Entries waiting to be sent will stay. But signing in to a different account deletes them from the device.",
     "confirm": "Sign in again",
@@ -1877,9 +1866,9 @@
     "working": "Removing the PIN…",
     "workingSlow": "The device is taking too long. Close other tabs with the app, or reload this one. If the PIN is still there, start the reset again.",
     "reload": "Reload",
-    "notRemoved": "You’re signed in, but the PIN is still on: the device won’t save data. Free up some space and press “Try again” within five minutes. Don’t clear the app’s data.",
-    "notRead": "You’re signed in, but the data on this device can’t be read. Close other tabs with the app and press “Try again” within five minutes. Don’t clear the app’s data.",
-    "retry": "Try again",
+    "notRemoved": "You’re signed in, but the PIN is still on: the device won’t save data. Free up some space and press “Retry” within five minutes. Don’t clear the app’s data.",
+    "notRead": "You’re signed in, but the data on this device can’t be read. Close other tabs with the app and press “Retry” within five minutes. Don’t clear the app’s data.",
+    "retry": "Retry",
     "expired": "More than five minutes have passed since you signed in, so the PIN stayed. Enter it or start the reset again.",
     "again": "Start again",
     "rejected": "The PIN stayed: the reset was cancelled or is out of date. Enter the old PIN or start the reset again.",
@@ -1941,7 +1930,7 @@
       "off": "Off",
       "about": "One touch will open the screen. The PIN stays as a fallback.",
       "none": "This device isn’t offering its own check, so only the PIN opens the screen.",
-      "notLoaded": "This setting did not load.",
+      "notLoaded": "This setting didn’t load.",
       "replaceNote": "If this no longer opens the screen, the key may have been deleted from the device’s passwords. Replace it then.",
       "replace": "Replace",
       "remove": "Remove",
@@ -1978,14 +1967,14 @@
     "optional": "optional",
     "dateEmpty": "Not set",
     "dateClear": "Clear the date",
-    "dateRequired": "Pick a date",
-    "currencyRequired": "Pick a currency",
+    "dateRequired": "Choose a date",
+    "currencyRequired": "Choose a currency",
     "dateUnfinished": "Finish the date: day, month and year",
     "dateTimeUnfinished": "Finish the date and time",
-    "offline": "You’re offline. Your input will stay here until you can save it online.",
+    "offline": "No connection. Your input will stay here until you can save it online.",
     "gone": "This record has been deleted, so the changes can no longer be saved.",
     "leaveTitle": "Leave without saving?",
-    "leaveBody": "What you entered will not be saved.",
+    "leaveBody": "What you entered won’t be saved.",
     "leaveSendingTitle": "Leave before it is saved?",
     "leaveSendingBody": "What you entered is on its way. Once the server answers, we’ll say whether it was saved.",
     "savedBefore": {
@@ -2001,7 +1990,7 @@
     },
     "leave": "Leave",
     "stay": "Stay",
-    "accountCurrency": "in the account's currency",
+    "accountCurrency": "in the account’s currency",
     "accountsLate": "Accounts are still loading. Your input will stay here until you can save.",
     "amountRequired": "Enter an amount",
     "amountPositive": "Enter an amount above zero"
@@ -2017,9 +2006,9 @@
     "title": "Recorded",
     "undo": "Undo",
     "undoing": "Undoing…",
-    "undone": "The record is undone",
+    "undone": "Undone",
     "sourceKept": "The source “{name}” is still in the list.",
-    "undoFailed": "Couldn't undo that. The record is still there, and you can delete it yourself.",
+    "undoFailed": "Couldn’t undo that. The record is still there, and you can delete it yourself.",
     "undoTooLate": "Too late to undo: the account already has a newer record.",
     "balance": "Balance of “{account}”: {amount}",
     "balanceHidden": "Balance of “{account}”",

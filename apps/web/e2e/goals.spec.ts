@@ -226,7 +226,7 @@ test('makes a goal with its accounts at once, and shows what is on them before a
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('checkbox', { name: /House money/ })).toBeDisabled();
-  await expect(sheet).toContainText('Уже финансирует «House»');
+  await expect(sheet).toContainText('Уже привязан к цели «House»');
   for (const name of [/Savings/, /Deposit/]) {
     await sheet.getByRole('checkbox', { name }).focus();
     await page.keyboard.press('Space');
