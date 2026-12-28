@@ -29,6 +29,8 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
+import DayRail from '@/shared/dates/DayRail.vue';
+import { byDay } from '@/shared/dates/by-day';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
@@ -53,6 +55,7 @@ const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
 const inflowParams = () => ({ sourceId: id.value });
 const { dtos: inflows } = useInflows(inflowParams);
+const receipts = computed(() => byDay(inflows.value, (i) => i.receivedOn));
 const {
   state: inflowState,
   retry: inflowRetry,
@@ -193,7 +196,7 @@ async function del() {
       </Button>
     </div>
 
-    <h2 class="mt-8 font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
+    <h2 class="mt-8 text-base font-medium">
       {{ t('income.source.inflows') }}
     </h2>
     <ReadProblem
@@ -207,10 +210,12 @@ async function del() {
     <p v-else-if="inflows.length === 0" class="mt-2 text-sm text-muted-foreground">
       {{ t('income.source.noInflows') }}
     </p>
-    <ul v-else class="mt-1 divide-y divide-border/60 border-t border-border">
-      <li v-for="i in inflows" :key="i.id">
-        <InflowRow :inflow="i" :account-name="accountName(i.accountId)" @select="openSheet" />
-      </li>
+    <ul v-else class="mt-2 flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
+      <DayRail v-for="[day, rows] in receipts" :key="day" :day="day">
+        <li v-for="i in rows" :key="i.id">
+          <InflowRow :inflow="i" :account-name="accountName(i.accountId)" @select="openSheet" />
+        </li>
+      </DayRail>
     </ul>
 
     <!-- A source that has paid is kept by the server, so the screen does not offer what will be refused. -->

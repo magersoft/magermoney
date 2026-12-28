@@ -17,6 +17,7 @@ const parts = computed(() => {
   const intl = locale.value === 'ru' ? 'ru-RU' : 'en-US';
   return {
     day: at.getDate(),
+    year: at.getFullYear() === new Date().getFullYear() ? null : at.getFullYear(),
     month: new Intl.DateTimeFormat(intl, { month: 'short' }).format(at).replace('.', ''),
     full: formatDayAndMonth(day, locale.value as DateLocale),
   };
@@ -24,13 +25,19 @@ const parts = computed(() => {
 </script>
 
 <template>
-  <li class="flex items-start">
-    <time :datetime="day" class="flex w-[min(3rem,15vw)] shrink-0 flex-col items-center py-2">
+  <li class="@container flex flex-wrap items-start">
+    <time
+      :datetime="day"
+      class="flex w-full shrink-0 items-center gap-1 px-2 py-2 @[14rem]:w-12 @[14rem]:flex-col @[14rem]:gap-0 @[14rem]:px-0"
+    >
       <span class="sr-only">{{ parts.full }}</span>
       <span aria-hidden="true" class="text-lg font-medium tabular-nums">{{ parts.day }}</span>
       <span aria-hidden="true" class="text-xs text-muted-foreground">{{ parts.month }}</span>
+      <span v-if="parts.year" aria-hidden="true" class="text-xs text-muted-foreground">{{
+        parts.year
+      }}</span>
     </time>
-    <ul class="min-w-0 flex-1">
+    <ul class="min-w-0 basis-full @[14rem]:flex-1">
       <slot />
     </ul>
   </li>
