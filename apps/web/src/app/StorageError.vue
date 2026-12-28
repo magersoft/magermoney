@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button } from '@magermoney/ui';
+import ReloadButton from '@/shared/layout/ReloadButton.vue';
+import { revealApp } from '@/shared/layout/start-wait';
 import { useTheme } from './theme';
 
 useTheme();
 const { t } = useI18n();
-// A fresh window context also drops any partially hydrated in-memory cache.
-const retry = () => window.location.reload();
+onMounted(revealApp);
 </script>
 
 <template>
@@ -18,8 +19,9 @@ const retry = () => window.location.reload();
       <p>{{ t('storageUnavailable.status') }}</p>
       <p>{{ t('storageUnavailable.help') }}</p>
     </div>
-    <Button type="button" class="mt-5 min-h-11" @click="retry">
+    <!-- A fresh window context also drops any partially hydrated in-memory cache. -->
+    <ReloadButton class="mt-5 min-h-11">
       {{ t('readState.retry') }}
-    </Button>
+    </ReloadButton>
   </main>
 </template>
