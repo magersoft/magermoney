@@ -77,7 +77,7 @@ stored balances are pinned by hand for the same reason.
   its currency anew. The write holds its row of `user_currencies` (`for share`)
   until it commits, and a removal takes the whole list (`for update`) before it
   counts what uses the currency, so the two never both pass. A foreign key to
-  `user_currencies` would say the same in the schema, but not while old records
-  may lie outside the list. Whatever writes records past the use cases, as the
+  `user_currencies` would say the same in the schema, but a deleted goal or asset
+  keeps its row and would hold the currency with nothing on a screen to say why. Whatever writes records past the use cases, as the
   spreadsheet import does, connects their currencies first. The database does
   not check this rule itself.
