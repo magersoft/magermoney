@@ -243,11 +243,14 @@ test('a write refused after its window and its release are gone shows what the s
     // Elsewhere the balance moves on, and here the write is held on its way while the release changes.
     await person.api('POST', `${path}/balances`, { amount: '900.41' });
     let posts = 0;
-    let refuse = false;
+    let gone = false;
+    let refuse!: () => void;
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
     await context.route(balances, async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
       posts++;
-      if (!refuse) return; // Never answered: its window closes first.
+      if (!gone) return; // Never answered: its window closes first.
+      await refused;
       await route.fulfill({
         status: 409,
         headers: { 'access-control-allow-origin': '*' },
@@ -265,21 +268,27 @@ test('a write refused after its window and its release are gone shows what the s
       .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).waiting?.state))
       .toBe('installed');
     await page.close();
-    refuse = true;
+    gone = true;
 
     const next = await context.newPage();
     // Not even for the moment between the refusal and the next answer.
     await next.addInitScript(() => {
       new MutationObserver(() => {
-        if (document.body?.textContent.includes('734,29')) sessionStorage.setItem('old', 'seen');
+        // In the card alone: further down the journal has that entry, and rightly so.
+        const card = document.querySelector('[data-testid="account-card"]');
+        if (card?.textContent.includes('734,29')) sessionStorage.setItem('old', 'seen');
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
     await next.goto(path);
+    const shown = next.getByTestId('account-card');
+    await expect(shown).toContainText('900,41');
+    await expect.poll(() => posts).toBe(2);
+    // Refused over a screen that is already right, or there would be nothing to spoil.
+    refuse();
     const notice = next.getByTestId('unsaved-notice');
     await expect(notice).toBeVisible({ timeout: 20_000 });
     expect(posts).toBe(2);
     expect((await queue(next))?.release).not.toBe(first?.release);
-    const shown = next.getByTestId('account-card');
     await expect(shown).toContainText('900,41');
     await expect(shown).not.toContainText(/734,29|17,00/);
     expect(await next.evaluate(() => sessionStorage.getItem('old'))).toBeNull();
