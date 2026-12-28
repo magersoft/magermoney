@@ -4,7 +4,7 @@ import { flushPromises } from '@vue/test-utils';
 import ManualRateSheet from '../src/modules/rates/ui/ManualRateSheet.vue';
 import PeriodSheet from '../src/modules/accounts/ui/PeriodSheet.vue';
 import SheetFallback from '../src/shared/layout/SheetFallback.vue';
-import { apiOf, mountAt } from './fixtures/income-mount.js';
+import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /*
  * What a screen reader hears when one of these sheets opens: the dialog points
@@ -50,6 +50,35 @@ describe('the manual rate sheet', () => {
     const dialog = await open(ManualRateSheet, { open: true });
     expect(dialog.hasAttribute('aria-describedby')).toBe(false);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ru', '2 января 2001', 'Устарел', '1,25'],
+    ['en', 'Jan 2, 2001', 'Out of date', '1.25'],
+  ] as const)('dates a manual quote by its own row in %s', async (locale, date, old, amount) => {
+    const fetch = apiOf((path) =>
+      path === '/rates'
+        ? json([
+            { base: 'RUB', quote: 'USD', value: '0.01', date: '2002-03-04', source: 'api' },
+            { base: 'EUR', quote: 'USD', value: '1.25', date: '2001-01-02', source: 'manual' },
+          ])
+        : undefined,
+    );
+    ({ wrapper } = await mountAt(
+      ManualRateSheet,
+      '/',
+      fetch,
+      { props: { open: true, base: 'EUR' } },
+      false,
+      undefined,
+      locale,
+    ));
+    await flushPromises();
+    const text = document.body.querySelector('[role="dialog"]')!.textContent;
+    expect(text).toContain(amount);
+    expect(text).toContain(date);
+    expect(text).toContain(old);
+    expect(text).not.toContain('API');
   });
 
   it('names its cross in Russian', async () => {

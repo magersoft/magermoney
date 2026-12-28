@@ -50,3 +50,21 @@ for (const { path, name, amount, currency } of FORMS)
     await expect.poll(() => sent).toEqual(['EUR']);
     await expect(page).not.toHaveURL(new RegExp(`${path}$`));
   });
+
+for (const locale of ['ru', 'en'] as const) {
+  test(`the empty currency field fits a 320px phone in ${locale}`, async ({ page, person }) => {
+    await person.api('PATCH', '/me', { locale });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.route('**/me/currencies', (route) => route.fulfill({ json: [] }));
+    await page.goto('/accounts/new');
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    const value = page.getByTestId('form-currency').getByTestId('currency-value');
+    await expect(value).toHaveText(locale === 'ru' ? /Выб/ : /Pick|Select/);
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+      await value.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  });
+}

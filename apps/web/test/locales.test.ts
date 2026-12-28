@@ -164,3 +164,31 @@ describe('locale messages', () => {
     ).toEqual(['en:status empty']);
   });
 });
+
+describe('the same terms on the screen and in its accessible names', () => {
+  it.each([ru, en])('names the display currency consistently', (words) => {
+    const display = words.settings.display.label;
+    expect(words.a11y.displayCurrency).toBe(display);
+    expect(words.rates.display).toBe(display);
+    expect(words.rates.asOf).toContain(display);
+    expect(words.currencies.main).not.toBe(display);
+  });
+
+  it.each([
+    [ru, 'На счетах', 'Записать перевод'],
+    [en, 'In accounts', 'Record transfer'],
+  ] as const)(
+    'uses the account total across screens and records an existing transfer',
+    (words, total, transfer) => {
+      expect.soft(words.accounts.total).toBe(total);
+      expect.soft(words.dashboard.capital.onAccounts).toBe(total);
+      expect.soft(words.close.result.capital).toBe(total);
+      expect.soft(words.results.table.capital).toBe(total);
+      expect.soft(words.transfers.save).toBe(transfer);
+    },
+  );
+
+  it('does not present a stored quote as a live API response', () => {
+    for (const words of [ru, en]) expect.soft(words.rates.hint).not.toContain('API');
+  });
+});
