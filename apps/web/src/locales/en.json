@@ -1023,6 +1023,9 @@
     },
     "origin": {
       "manual": "By hand",
+      "confirmed": "Balance confirmed",
+      "confirmedTimes": "{n} time | {n} times",
+      "confirmedSince": "{times}, first on {date}",
       "transfer": "Transfer",
       "inflow": "Inflow",
       "remove": "Remove filter: {origin}",

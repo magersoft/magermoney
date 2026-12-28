@@ -7,6 +7,7 @@ import { acc, apiOf, cur, json, mountAt, type Fetch } from './fixtures/income-mo
 import { leaks } from '@magermoney/ui/test/leaks';
 import { amountsSwitch, giveWidth, page, stillClock } from './fixtures/hidden-amounts.js';
 import { said } from './fixtures/toasts.js';
+import { formatDay } from '../src/shared/dates/format.js';
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -617,6 +618,110 @@ describe('AccountDetailPage', () => {
       expect(wrapper.find('[data-testid="account-balance"]').exists()).toBe(true);
       wrapper.unmount();
     });
+  });
+});
+
+describe('a balance that was written again and had not changed', () => {
+  const idOf = (i: number) => `${i}`.repeat(8) + LATEST.slice(8);
+  const rows = (wrapper: Awaited<ReturnType<typeof mountWith>>['wrapper']) =>
+    wrapper.findAll('[data-slot="transaction-row"]');
+  const first = formatDay(isoDay(day(3)), 'ru');
+
+  it('is told as a confirmation without an amount, and several in a row as one', async () => {
+    const { wrapper } = await mountWith([
+      entry(LATEST, '900', day(20)),
+      entry(idOf(1), '900', day(12)),
+      entry(idOf(2), '900', day(3)),
+      entry(idOf(3), '900', day(18, 1)),
+    ]);
+    await flushPromises();
+    expect(rows(wrapper)).toHaveLength(1);
+    const row = wrapper.get(`[data-testid="balance-entry-${LATEST}"]`);
+    expect(row.text()).toContain('Остаток подтверждён');
+    expect(row.text()).toContain(`3 раза, впервые ${first}`);
+    expect(row.find('[data-slot="amount-lockup"]').exists()).toBe(false);
+    expect(row.text()).not.toContain('0,00');
+    expect(wrapper.find(`[data-testid="account-day-${isoDay(day(20))}"]`).exists()).toBe(true);
+    /* What the month adds up to is as it was. */
+    expect(wrapper.get('[data-testid="account-incoming"]').text()).toContain('0');
+    wrapper.unmount();
+  });
+
+  it('is corrected from its line, the last one of them', async () => {
+    const { wrapper } = await mountWith([
+      entry(LATEST, '900', day(20)),
+      entry(idOf(1), '900', day(12)),
+      entry(idOf(3), '900', day(18, 1)),
+    ]);
+    await flushPromises();
+    const row = wrapper.get(`[data-testid="balance-entry-${LATEST}"]`);
+    expect(row.element.tagName).toBe('BUTTON');
+    await row.trigger('click');
+    await flushPromises();
+    const sheet = wrapper.findComponent({ name: 'RecordBalanceSheet' });
+    expect(sheet.props('open')).toBe(true);
+    expect((sheet.props('entry') as { id: string }).id).toBe(LATEST);
+    wrapper.unmount();
+  });
+
+  it('is not added up with the operations of its day', async () => {
+    const { wrapper } = await mountWith([
+      entry(LATEST, '900', day(20)),
+      entry(idOf(1), '900', day(20, 0, 9)),
+      entry(idOf(3), '800', day(18, 1)),
+    ]);
+    await flushPromises();
+    expect(rows(wrapper)).toHaveLength(2);
+    expect(wrapper.find('[data-testid="account-day-total"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the note it was written with, and says under it what it was', async () => {
+    const { wrapper } = await mountWith([
+      entry(LATEST, '900', day(20), { note: 'Сверено с банком' }),
+      entry(idOf(3), '900', day(18, 1)),
+    ]);
+    await flushPromises();
+    const row = wrapper.get(`[data-testid="balance-entry-${LATEST}"]`);
+    expect(row.get('[data-slot="transaction-row-title"]').text()).toBe('Сверено с банком');
+    expect(row.get('[data-slot="transaction-row-category"]').text()).toBe('Остаток подтверждён');
+    wrapper.unmount();
+  });
+
+  it('counts lines, not entries, behind «show all»', async () => {
+    const { wrapper } = await mountWith([
+      ...Array.from({ length: 9 }, (_, i) => entry(idOf(i), '900', day(20 - i))),
+      entry(OLDER, '900', day(18, 1)),
+    ]);
+    await flushPromises();
+    expect(rows(wrapper)).toHaveLength(1);
+    expect(wrapper.find('[data-testid="account-operations-more"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is not told apart from any other balance while amounts are hidden', async () => {
+    stillClock();
+    giveWidth();
+    amountsSwitch(true);
+    const read = async (latest: string) => {
+      const { wrapper } = await mountWith([
+        entry(LATEST, latest, day(20)),
+        entry(idOf(1), '700200', day(12)),
+        entry(idOf(2), '700200', day(3)),
+        entry(idOf(3), '700200', day(18, 1)),
+      ]);
+      await flushPromises();
+      const read = [page(wrapper), rows(wrapper).length];
+      expect(leaks(document, [latest])).toEqual([]);
+      wrapper.unmount();
+      return read;
+    };
+    const same = await read('700200');
+    expect(same[1]).toBe(3);
+    expect(same[0]).not.toContain('подтвержд');
+    expect(await read('812345')).toEqual(same);
+    expect(await read('512678')).toEqual(same);
+    vi.unstubAllGlobals();
   });
 });
 

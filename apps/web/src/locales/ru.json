@@ -1023,6 +1023,9 @@
     },
     "origin": {
       "manual": "Вручную",
+      "confirmed": "Остаток подтверждён",
+      "confirmedTimes": "{n} раз | {n} раза | {n} раз",
+      "confirmedSince": "{times}, впервые {date}",
       "transfer": "Перевод",
       "inflow": "Поступление",
       "remove": "Снять фильтр: {origin}",
