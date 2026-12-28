@@ -24,7 +24,7 @@ import {
   revealFirst,
   useToast,
 } from '@magermoney/ui';
-import { useAccounts } from '@/modules/accounts';
+import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
@@ -55,6 +55,15 @@ const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
 const inflowParams = () => ({ sourceId: id.value });
 const { dtos: inflows } = useInflows(inflowParams);
+const {
+  unknown,
+  problem: accountProblem,
+  retry: retryAccounts,
+  retrying: retryingAccounts,
+} = useNamedAccounts(
+  () => inflows.value.map((i) => i.accountId ?? ''),
+  () => true,
+);
 const receipts = computed(() => byDay(inflows.value, (i) => i.receivedOn));
 const {
   state: inflowState,
@@ -96,7 +105,7 @@ const isCurrent = computed(() => {
   return activeFrom <= today && (activeTo == null || activeTo >= today);
 });
 const accountName = (accountId: string | null) =>
-  accounts.value.find((a) => a.id === accountId)?.name;
+  accountId ? (accounts.value.find((a) => a.id === accountId)?.name ?? '…') : undefined;
 const confirmDelete = ref(false);
 const sheetOpen = ref(false);
 const editing = ref<InflowDto | undefined>();
@@ -114,7 +123,7 @@ async function end() {
   }
 }
 async function del() {
-  if (!revealFirst() || !dto.value) return;
+  if (!revealFirst() || !dto.value || inflowState.value !== 'ready' || inflows.value.length) return;
   try {
     await remove(dto.value.id);
     await router.replace({ path: '/plan', query: { tab: 'income' } });
@@ -210,6 +219,13 @@ async function del() {
     <p v-else-if="inflows.length === 0" class="mt-2 text-sm text-muted-foreground">
       {{ t('income.source.noInflows') }}
     </p>
+    <ReadProblem
+      v-else-if="accountProblem && (unknown || retryingAccounts)"
+      :state="accountProblem === 'missing' ? 'failed' : accountProblem"
+      :title="t('accounts.balance.accountsProblem')"
+      :pending="retryingAccounts"
+      @retry="retryAccounts"
+    />
     <ul v-else class="mt-2 flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
       <DayRail v-for="[day, rows] in receipts" :key="day" :day="day" show-year>
         <li v-for="i in rows" :key="i.id">
@@ -226,7 +242,7 @@ async function del() {
     >
       {{ t(isCurrent ? 'income.source.keptEnd' : 'income.source.kept') }}
     </p>
-    <div v-else-if="inflowState !== 'loading'" class="mt-10">
+    <div v-else-if="inflowState === 'ready'" class="mt-10">
       <Button
         variant="destructive"
         class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"

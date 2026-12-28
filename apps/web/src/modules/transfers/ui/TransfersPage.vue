@@ -12,7 +12,7 @@ import { useCurrencies } from '@/modules/currencies';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
 import { AmountLockup, TransactionRow, Skeleton, amountsHidden } from '@magermoney/ui';
-import { localDay, useAccounts } from '@/modules/accounts';
+import { localDay, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { formatDay, formatTime, type DateLocale } from '@/shared/dates/format';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { transfersKey, useTransfers } from '../application/use-transfers';
@@ -26,7 +26,16 @@ const accountId = computed(() =>
 const { transfers } = useTransfers(accountId);
 const { state, retry, retrying } = useReadRegion({ keys: () => [transfersKey(accountId.value)] });
 const { accounts } = useAccounts();
-const nameOf = (id: string) => accounts.value.find((a) => a.id === id)?.name ?? '?';
+const {
+  unknown,
+  problem: accountProblem,
+  retry: retryAccounts,
+  retrying: retryingAccounts,
+} = useNamedAccounts(
+  () => transfers.value.flatMap((tr) => [tr.fromAccountId, tr.toAccountId]),
+  () => true,
+);
+const nameOf = (id: string) => accounts.value.find((a) => a.id === id)?.name ?? '…';
 const codeOf = (id: string) => accounts.value.find((a) => a.id === id)?.currency ?? '';
 const currencies = useCurrencies();
 const { current } = useDisplayCurrency();
@@ -73,6 +82,13 @@ function edit(tr: TransferDto) {
     <p v-else-if="transfers.length === 0" class="mt-4 text-sm text-muted-foreground">
       {{ t('transfers.empty') }}
     </p>
+    <ReadProblem
+      v-else-if="accountProblem && (unknown || retryingAccounts)"
+      :state="accountProblem === 'missing' ? 'failed' : accountProblem"
+      :title="t('accounts.balance.accountsProblem')"
+      :pending="retryingAccounts"
+      @retry="retryAccounts"
+    />
     <ul v-else class="mt-4 flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
       <DayRail v-for="[day, rows] in days" :key="day" :day="day" show-year>
         <li v-for="tr in rows" :key="tr.id">
@@ -92,7 +108,7 @@ function edit(tr: TransferDto) {
               {{ formatDay(day, uiLocale) }}
             </template>
             <template v-if="!codeOf(tr.fromAccountId)" #amount>
-              <span>—</span>
+              <span>…</span>
             </template>
             <template #secondary>
               <AmountLockup
@@ -100,7 +116,7 @@ function edit(tr: TransferDto) {
                 v-bind="side(tr.toAccountId, tr.amountReceived)"
                 class="text-[min(var(--text-sm),7vw)]"
               />
-              <span v-else>—</span>
+              <span v-else>…</span>
             </template>
           </TransactionRow>
         </li>
