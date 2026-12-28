@@ -8,9 +8,9 @@ import { expect, test, type Person } from './fixtures/local';
  */
 
 /**
- * How long until the outcome of a lost answer is told: three more tries, with 7 s
- * of pauses between the four. That is 7.4 s on an idle machine and 15.4 s with
- * two seconds a try, as on a loaded one.
+ * How long until the outcome of a lost answer is told: four tries. `loseAnswers` cuts
+ * the 7 s of pauses between them short, but a pause it misses stays whole, and on a
+ * loaded machine a try alone takes two seconds: 15.4 s in all.
  */
 const ANSWERED = 30_000;
 test.describe.configure({ timeout: 90_000 });
