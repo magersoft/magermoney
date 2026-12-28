@@ -32,6 +32,22 @@ describe("an account's last twelve months", () => {
     expect(year.at(-2)!.balance).toBe('50');
   });
 
+  it.each([
+    ['a', 'b'],
+    ['b', 'a'],
+  ])('ends a month with the one written last of its last moment: %s, %s', (x, y) => {
+    const [last, before] = [entry('2026-03-20', '970'), entry('2026-03-20', '980')];
+    const year = accountYear(
+      [
+        { ...last, id: x },
+        { ...before, id: y },
+      ],
+      '2026-03-31',
+    );
+
+    expect(year.at(-1)!.balance).toBe('970');
+  });
+
   it('carries a balance through a month nobody wrote in', () => {
     const year = accountYear([entry('2026-01-10', '80')], '2026-03-31');
 

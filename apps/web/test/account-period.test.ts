@@ -47,6 +47,24 @@ describe('accountPeriod', () => {
     expect(p.count).toBe(3);
   });
 
+  it.each([
+    ['a', 'b'],
+    ['b', 'a'],
+  ])('takes entries of one moment as the API has put them, whatever their ids: %s, %s', (x, y) => {
+    const moment = at(2026, 9, 20);
+    const p = accountPeriod(
+      [
+        entry('970', moment, { id: x, origin: 'transfer', transferId: 't2' }),
+        entry('980', moment, { id: y, origin: 'transfer', transferId: 't1' }),
+        entry('1000', at(2026, 9, 5)),
+      ],
+      '2026-09-11',
+    );
+    expect(p.days[0]?.movements.map((m) => m.delta)).toEqual(['-10', '-20']);
+    expect(p.closing).toBe('970');
+    expect(p.outgoing).toBe('30');
+  });
+
   it('counts what came in and what went out apart, and the turnover as their sum', () => {
     const p = accountPeriod(journal, '2026-09-11');
     expect(p.incoming).toBe('800');
