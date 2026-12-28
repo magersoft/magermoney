@@ -22,8 +22,11 @@ export function giveWidth(width = 390, height = 220) {
     'ResizeObserver',
     class {
       constructor(private tell: (entries: unknown[]) => void) {}
-      observe() {
-        this.tell([{ contentRect: { width, height } }]);
+      observe(element: Element) {
+        const contentRect = element.classList.contains('relief-sample')
+          ? { width: 12, height: 14 }
+          : { width, height };
+        this.tell([{ contentRect }]);
       }
       unobserve() {}
       disconnect() {}

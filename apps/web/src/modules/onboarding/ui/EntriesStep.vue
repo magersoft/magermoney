@@ -58,15 +58,16 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
     <template v-else>
       <slot name="picture" />
       <RowGroup v-if="some" :aria-label="words('list')" :data-testid="`first-run-${step}-list`">
-        <li v-for="entry in entries" :key="entry.id">
+        <li v-for="entry in entries" :key="entry.id" class="@container">
           <RouterLink
             :to="`${pathOf(step)}/${entry.id}/edit`"
             :data-testid="`entry-${entry.id}`"
-            class="flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-ring"
+            class="flex min-h-14 flex-wrap items-center gap-x-[12px] gap-y-1 rounded-lg px-[8px] py-2 outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <slot :id="entry.id" name="mark" />
-            <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-              <span class="min-w-0 flex-[1_1_8rem]">
+            <!-- In narrow rows the amount gets the full width under both icons. -->
+            <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 @max-[16rem]:contents">
+              <span class="min-w-0 flex-[1_1_8rem] wrap-anywhere @max-[16rem]:flex-1">
                 <span class="block text-base leading-6 wrap-anywhere">{{ entry.name }}</span>
                 <span v-if="entry.about" class="block text-sm text-muted-foreground">{{
                   entry.about
@@ -74,7 +75,8 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
               </span>
               <AmountLockup
                 v-if="entry.amount"
-                class="ms-auto text-base"
+                wrap
+                class="ms-auto text-base @max-[16rem]:order-last @max-[16rem]:basis-full @max-[16rem]:justify-end"
                 :amount="entry.amount.round().toString()"
                 :code="entry.amount.currency.code"
                 :scale="entry.amount.currency.scale"
@@ -82,7 +84,10 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
                 :locale="locale as AmountLocale"
               />
             </span>
-            <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronRightIcon
+              class="size-[16px] shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
           </RouterLink>
         </li>
       </RowGroup>

@@ -85,7 +85,7 @@ const inDisplay = (amount: Money): string | undefined => {
       </RouterLink>
     </div>
 
-    <ul v-else class="flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
+    <ul v-else class="flex flex-col rounded-xl bg-surface px-2 py-1 shadow-card md:gap-1 md:py-2">
       <DayRail
         v-for="d in shown"
         :key="d.date"
