@@ -17,7 +17,7 @@ export default defineConfig({
     // Several runs share one machine. `--maxWorkers` still has the last word.
     maxWorkers: Math.max(1, Math.min(8, availableParallelism() - 1)),
     include: ['test/**/*.test.ts'],
-    setupFiles: ['test/strict-i18n.ts', 'test/shown-amounts.ts'],
+    setupFiles: ['test/page-timers.ts', 'test/strict-i18n.ts', 'test/shown-amounts.ts'],
     /**
      * A module's public API pulls its screens in, and a screen may reach the
      * Supabase client, which refuses to be constructed without a URL. These are
