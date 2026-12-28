@@ -411,7 +411,7 @@ watch(step, async () => {
           <Button
             v-if="step === 'balances'"
             size="lg"
-            class="min-h-12 w-full rounded-xl md:w-72"
+            class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
             :aria-label="t('close.nextAria')"
             :disabled="noAccounts"
             data-testid="close-next"
@@ -429,7 +429,7 @@ watch(step, async () => {
             </p>
             <Button
               size="lg"
-              class="min-h-12 w-full rounded-xl md:w-72"
+              class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
               :disabled="!canSubmit || pending"
               :aria-busy="pending ? 'true' : undefined"
               data-testid="close-submit"

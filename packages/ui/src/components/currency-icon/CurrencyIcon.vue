@@ -64,13 +64,13 @@ const resolved = computed(() => {
 
 /**
  * Two letters have to stay legible inside a small circle, so the type scales
- * with the mark — but never below 10px, under which the fallback stops being
+ * with the mark — but never below 11px, under which the fallback stops being
  * readable and the mark may as well be blank.
  */
 const initialsStyle = computed(() => ({
   width: `${props.size}px`,
   height: `${props.size}px`,
-  fontSize: `${Math.max(10, Math.round(props.size * 0.42))}px`,
+  fontSize: `${Math.max(11, Math.round(props.size * 0.42))}px`,
 }));
 </script>
 

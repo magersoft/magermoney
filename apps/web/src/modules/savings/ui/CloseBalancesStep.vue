@@ -116,9 +116,9 @@ function record(id: string) {
           </span>
           <!-- With text twice as large the balance goes under the name; the icons and
                the gaps are in px, so all the width that is left is the text's. -->
-          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-            <span class="flex min-w-0 grow basis-20 flex-col">
-              <span class="truncate text-sm font-medium text-ink">{{ row.account.name }}</span>
+          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[12px]">
+            <span class="flex min-w-0 grow basis-[7rem] flex-col wrap-anywhere hyphens-auto">
+              <span class="text-sm font-medium text-ink">{{ row.account.name }}</span>
               <span
                 class="text-xs"
                 :class="
@@ -134,7 +134,7 @@ function record(id: string) {
               :code="row.account.currency"
               :scale="scaleOf(row.account.currency)"
               :locale="amountLocale"
-              class="max-w-full text-[min(var(--text-sm),7vw)] text-ink [&>span]:flex-wrap"
+              class="ms-auto max-w-full text-[min(var(--text-sm),7vw)] text-ink [&>span]:flex-wrap"
             />
           </span>
           <span class="sr-only">{{ t('close.balances.record') }}</span>

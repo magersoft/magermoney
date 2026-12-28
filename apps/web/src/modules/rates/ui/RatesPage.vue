@@ -134,16 +134,16 @@ async function removeManual(code: string) {
           v-for="r in rowList"
           :key="r.code"
           :data-testid="`rate-row-${r.code}`"
-          class="flex min-h-12 items-center gap-3 py-2"
+          class="flex min-h-12 flex-wrap items-center gap-x-[12px] py-2"
         >
           <CurrencyIcon :code="r.code" :kind="r.kind" :size="24" />
-          <span class="flex-1 text-sm">{{ t('rates.one', { code: r.code }) }}</span>
+          <span class="grow text-sm">{{ t('rates.one', { code: r.code }) }}</span>
           <Badge v-if="r.manual" variant="secondary">
             {{ t('rates.manual') }}
           </Badge>
           <button
             type="button"
-            class="min-h-9 font-mono text-sm tabular-nums pointer-coarse:min-h-11"
+            class="ms-auto min-h-11 max-w-full text-end text-[min(var(--text-sm),7vw)] font-medium wrap-anywhere tabular-nums"
             :aria-label="`${t('rates.one', { code: r.code })} = ${r.spoken}`"
             @click="edit(r.code)"
           >
@@ -163,7 +163,7 @@ async function removeManual(code: string) {
       </ul>
     </PullToRefresh>
     <Button
-      class="mt-6 w-full"
+      class="mt-6 h-auto min-h-11 w-full py-3 whitespace-normal wrap-anywhere"
       variant="outline"
       size="lg"
       data-testid="rates-set-manual"

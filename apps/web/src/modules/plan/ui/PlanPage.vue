@@ -77,7 +77,7 @@ usePageAction(() =>
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 pb-8">
+  <section class="@container/plan flex flex-col gap-4 pb-8">
     <!-- The bar carries this on a phone, and there it takes no line; a wide window's bar carries the links. -->
     <header class="pt-1 max-md:sr-only">
       <h1 class="text-2xl font-semibold tracking-[-0.01em]">
@@ -86,6 +86,7 @@ usePageAction(() =>
     </header>
 
     <TabBar
+      class="flex-wrap @max-[18rem]/plan:*:w-full @max-[18rem]/plan:*:whitespace-normal"
       :model-value="tab"
       :tabs="tabs"
       :panel-id="PANEL_ID"
