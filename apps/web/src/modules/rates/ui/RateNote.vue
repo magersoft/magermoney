@@ -9,7 +9,7 @@ import type { IsoDate } from '@magermoney/domain';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
 import { isStaleRate } from '../domain';
 
-const { date, code } = defineProps<{ date: IsoDate; code?: string }>();
+const { date, code = '' } = defineProps<{ date: IsoDate; code?: string }>();
 const { t, locale } = useI18n();
 const dateLocale = computed(() => locale.value as DateLocale);
 const stale = computed(() => isStaleRate(date));
