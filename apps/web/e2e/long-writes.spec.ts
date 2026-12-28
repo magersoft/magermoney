@@ -16,11 +16,11 @@ const TOLD = 12_000;
 const LET_GO = 45_000;
 
 const WAITING = 'Сервер пока не ответил';
-const NOT_LOST = 'Ничего не потеряно, второй раз нажимать не нужно';
+const HOLD_ON = 'Не закрывайте приложение и не нажимайте второй раз';
 const MAYBE = /изменения могли сохраниться/;
 const KEPT = 'Сохранено на устройстве';
-const LATE_SAVED = 'Сервер ответил: изменения сохранены';
-const LATE_REFUSED = 'Сервер ответил: изменения не сохранены';
+const LATE_SAVED = 'изменения сохранены';
+const LATE_REFUSED = 'изменения не сохранены';
 
 test.describe.configure({ mode: 'parallel', timeout: 90_000 });
 test.use({ serviceWorkers: 'block' });
@@ -35,6 +35,8 @@ const count = async (person: Person, list: string) =>
 
 interface Way {
   what: string;
+  /** What the app calls it once there is no form around it. */
+  kind: string;
   /** Where it is sent; `:id` is the account. */
   to: string;
   button: string;
@@ -44,6 +46,7 @@ interface Way {
 }
 const goal: Way = {
   what: 'a goal, on a form',
+  kind: 'Цель',
   to: '/goals',
   button: '[data-testid="form-submit"]',
   async fill(page) {
@@ -55,6 +58,7 @@ const goal: Way = {
 };
 const balance: Way = {
   what: 'a balance, on a sheet of the queue',
+  kind: 'Остаток',
   to: '/accounts/:id/balances',
   button: confirm,
   queue: true,
@@ -66,6 +70,7 @@ const balance: Way = {
 };
 const expense: Way = {
   what: 'an expense, on a sheet of its own',
+  kind: 'Расход',
   to: '/expenses',
   button: confirm,
   async fill(page) {
@@ -79,6 +84,7 @@ const expense: Way = {
 };
 const month: Way = {
   what: 'a month, closed',
+  kind: 'Закрытие месяца',
   to: '/snapshots',
   button: '[data-testid="close-submit"]',
   async fill(page) {
@@ -161,7 +167,7 @@ for (const way of WAYS) {
     await pass(page, 2500);
     await expect(toasts(page)).toHaveCount(1);
     await expect(toasts(page)).toContainText(WAITING);
-    await expect(toasts(page)).toContainText(NOT_LOST);
+    await expect(toasts(page)).toContainText(HOLD_ON);
     await expect(page.getByRole('alert')).toHaveCount(0);
 
     for (let i = 0; i < 3; i++) await save.evaluate((el: HTMLElement) => el.click());
@@ -185,7 +191,6 @@ for (const way of WAYS) {
     const { server, save, rows } = await begin({ page, person, api: environment.api }, way);
     await pass(page, LET_GO - 3000);
     await expect(toasts(page)).toContainText(WAITING);
-    if (way.queue) server.hear();
     await pass(page, 4000);
     await expect(page.getByText(WAITING)).toHaveCount(0);
     expect(server.cut).toHaveLength(0);
@@ -194,9 +199,13 @@ for (const way of WAYS) {
     if (way.queue) {
       await expect(save).toHaveCount(0);
       await expect(page.getByText(KEPT)).toBeVisible();
-      // Sent again by itself, under its key.
+      // Sent again by itself, under its key, and then nothing is said to wait.
+      server.hear();
+      server.answer();
       await pass(page, 5000);
       await expect.poll(server.sent).toBe(2);
+      await pass(page, LET_GO);
+      await expect(page.getByText(KEPT)).toHaveCount(0);
     } else {
       await expect(page.getByText(MAYBE)).toBeVisible();
       await expect(save).toBeEnabled();
@@ -241,7 +250,7 @@ test('an answer that comes after the form was let go of is told: saved', async (
   await pass(page, LET_GO + 1000);
   await expect(page.getByText(MAYBE)).toBeVisible();
   server.answer();
-  await expect(toasts(page)).toContainText(LATE_SAVED);
+  await expect(toasts(page)).toContainText(`${goal.kind}: ${LATE_SAVED}`);
   expect(await rows()).toBe(1);
 });
 
@@ -261,7 +270,7 @@ test('an answer that comes after the form was let go of is told: refused', async
     headers: { 'access-control-allow-origin': '*' },
     body: JSON.stringify({ code: 'VALIDATION', message: 'No' }),
   });
-  await expect(toasts(page)).toContainText(LATE_REFUSED);
+  await expect(toasts(page)).toContainText(`${goal.kind}: ${LATE_REFUSED}`);
   expect(await rows()).toBe(0);
 });
 
@@ -277,9 +286,12 @@ test('a sheet that was closed takes the words away, and the outcome is told all 
   await expect(save).toHaveCount(0);
   await expect(page.getByText(WAITING)).toHaveCount(0);
   await pass(page, LET_GO - TOLD);
-  await expect(page.getByText(MAYBE)).toBeVisible();
+  // There is no form to try again on.
+  await expect(toasts(page)).toContainText('Расход: сервер не ответил');
+  await expect(toasts(page)).not.toContainText('ещё раз');
   server.answer();
-  await expect(page.getByText(LATE_SAVED)).toBeVisible();
+  await expect(toasts(page).filter({ hasText: `Расход: ${LATE_SAVED}` })).toHaveCount(1);
+  await expect(toasts(page)).toHaveCount(1);
   expect(await rows()).toBe(1);
 });
 
@@ -299,7 +311,7 @@ for (const way of [goal, month])
     await pass(page, TOLD + 2000);
     await expect(page.getByText(WAITING)).toHaveCount(0);
     server.answer();
-    await expect(toasts(page)).toContainText(LATE_SAVED);
+    await expect(toasts(page)).toContainText(`${way.kind}: ${LATE_SAVED}`);
     await expect(page).toHaveURL(/\/accounts/);
     expect(await rows()).toBe(1);
   });
@@ -413,4 +425,286 @@ test('a write kept on the device outlives the app, and goes out once', async ({
   await next.waitForTimeout(1000);
   expect(await rows()).toBe(1);
   expect([...new Set(posts)]).toEqual([...server.keys]);
+});
+
+interface Held {
+  body: Record<string, unknown> | null;
+  /** The server does it now, and the page hears of it. */
+  land: () => Promise<void>;
+  answer: (answer: Parameters<Route['fulfill']>[0]) => Promise<void>;
+}
+/**
+ * Any write, each by itself: `before` never reaches the server until it is let,
+ * `taken` is done and not answered, `ok` goes through.
+ */
+async function gate(page: Page, api: string, how: (nth: number) => 'before' | 'taken' | 'ok') {
+  const held: Held[] = [];
+  let sent = 0;
+  await page.context().route(
+    (url) => url.href.startsWith(api),
+    async (route) => {
+      if (['GET', 'OPTIONS'].includes(route.request().method())) return route.fallback();
+      const mode = how((sent += 1));
+      if (mode === 'ok') return route.continue();
+      const early = mode === 'taken' ? await route.fetch() : undefined;
+      held.push({
+        body: route.request().postDataJSON() as Held['body'],
+        land: async () => route.fulfill({ response: early ?? (await route.fetch()) }),
+        answer: (answer) => route.fulfill(answer),
+      });
+    },
+  );
+  return {
+    held,
+    sent: () => sent,
+    /** So many are at the server, or on the way to it, with no answer. */
+    silent: (n: number) => expect.poll(() => held.length).toBe(n),
+  };
+}
+const refusal = (status: number, code: string) => ({
+  status,
+  contentType: 'application/json',
+  headers: { 'access-control-allow-origin': '*' },
+  body: JSON.stringify({ code, message: 'No' }),
+});
+async function enter(page: Page, person: Person, to: string) {
+  await pageClock(page);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(to);
+}
+const made = async (person: Person, path: string, body: object) =>
+  (await (await person.api('POST', path, body)).json()) as { id: string };
+const read = async (person: Person, path: string) =>
+  (await (await person.api('GET', path)).json()) as Record<string, unknown>[];
+/** The balances of an account, newest first, without the one it was opened with. */
+const balances = async (person: Person, id: string) =>
+  (await read(person, `/accounts/${id}/balances`)).map(({ amount }) => Number(amount));
+const aGoal = (person: Person) =>
+  made(person, '/goals', { name: 'Alpha', targetAmount: '500', currency: 'USD' });
+
+const OVERTOOK = 'проверьте, что записано';
+
+test('an edit that lands after a newer one is told of, and the screen shows what is saved', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await aGoal(person);
+  await enter(page, person, `/goals/${id}/edit`);
+  const server = await gate(page, environment.api, (nth) => (nth === 1 ? 'before' : 'ok'));
+  const target = field(page, 'goal-target');
+  await target.fill('600');
+  await page.getByTestId('form-submit').click();
+  await server.silent(1);
+  await pass(page, LET_GO + 1000);
+  await expect(page.getByText(MAYBE)).toBeVisible();
+  await target.fill('700');
+  await page.getByTestId('form-submit').click();
+  await expect(page.getByTestId('form-submit')).toHaveCount(0);
+  await expect(page.locator('main')).toContainText('700,00');
+  await server.held[0]!.land();
+  await expect(toasts(page).filter({ hasText: OVERTOOK })).toContainText('Цель');
+  await expect(page.locator('main')).toContainText('600,00');
+  expect((await read(person, '/goals')).map((goal) => goal.targetAmount)).toEqual(['600']);
+});
+
+test('the same is told of an edit in the queue, which was repeated in between', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await person.createAccount('Alpha');
+  const entry = await made(person, `/accounts/${id}/balances`, { amount: '100' });
+  await enter(page, person, `/accounts/${id}`);
+  const server = await gate(page, environment.api, (nth) => (nth === 1 ? 'before' : 'ok'));
+  const edit = async (value: string) => {
+    await page.locator(`[data-testid*="${entry.id}"]:visible`).first().click();
+    await amount(page).fill(value);
+    await page.locator(confirm).click();
+  };
+  await edit('200');
+  await server.silent(1);
+  await pass(page, LET_GO + 3000);
+  await expect(page.locator(confirm)).toHaveCount(0);
+  await expect.poll(async () => (await balances(person, id))[0]).toBe(200);
+  await edit('300');
+  await expect.poll(async () => (await balances(person, id))[0]).toBe(300);
+  await expect(page.locator(confirm)).toHaveCount(0);
+  await server.held[0]!.land();
+  await expect(toasts(page).filter({ hasText: OVERTOOK })).toContainText('Остаток');
+  await expect(page.locator('main')).toContainText('200,00');
+  expect((await balances(person, id))[0]).toBe(200);
+});
+
+test('a write behind a silent one is let go of at once, and both are written in their order', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await person.createAccount('Alpha');
+  const before = await balances(person, id);
+  await enter(page, person, `/accounts/${id}`);
+  let silent = true;
+  const server = await gate(page, environment.api, () => (silent ? 'before' : 'ok'));
+  const record = async (value: string) => {
+    await page.getByTestId('account-record').click();
+    await amount(page).fill(value);
+    await page.locator(confirm).click();
+  };
+  await record('10');
+  await server.silent(1);
+  await pass(page, LET_GO + 1000);
+  await expect(page.locator(confirm)).toHaveCount(0);
+  await record('20');
+  await expect(page.locator(confirm)).toHaveCount(0);
+  await expect(toasts(page).filter({ hasText: KEPT }).filter({ hasText: '20,00' })).toBeVisible();
+  // Stored, and not sent ahead of the first.
+  expect(await balances(person, id)).toEqual(before);
+  silent = false;
+  await pass(page, LET_GO + 5000);
+  await expect.poll(() => balances(person, id)).toEqual([20, 10, ...before]);
+  await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
+});
+
+test('a round over old balances goes on past a silent server', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const old = (name: string, days: number) =>
+    made(person, '/accounts', {
+      name,
+      bank: 'T',
+      country: 'PT',
+      currency: 'USD',
+      kind: 'bank_account',
+      openingBalance: {
+        amount: '100',
+        recordedAt: new Date(Date.now() - days * 86_400_000).toISOString(),
+      },
+    });
+  const first = await old('Cold', 90);
+  const second = await old('Deposit', 60);
+  await old('Cash', 30);
+  await enter(page, person, '/');
+  await page.getByTestId('old-balances').click();
+  await page.getByTestId(`old-balance-${first.id}`).click();
+  const whose = page.getByTestId('balance-of');
+  await expect(whose).toHaveText('Cold');
+  let silent = true;
+  const server = await gate(page, environment.api, () => (silent ? 'before' : 'ok'));
+  // Between two accounts a tap is let go: it may have been meant for the one before.
+  const write = async (value: string) => {
+    await page.waitForTimeout(500);
+    await pass(page, 600);
+    await amount(page).fill(value);
+    await page.locator(confirm).click();
+  };
+  await write('11');
+  await server.silent(1);
+  await pass(page, LET_GO + 1000);
+  await expect(whose).toHaveText('Deposit');
+  await expect(page.getByTestId('recorded-line')).toContainText('ждёт связи');
+  await write('22');
+  await expect(whose).toHaveText('Cash');
+  silent = false;
+  await pass(page, LET_GO + 5000);
+  await expect.poll(() => balances(person, second.id)).toEqual([22, 100]);
+  expect(await balances(person, first.id)).toEqual([11, 100]);
+  await expect(page.getByTestId('recorded-line')).not.toContainText('ждёт связи');
+});
+
+test('what may be saved already is not called refused in the list, and is written once', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await person.createAccount('Alpha');
+  const before = await balances(person, id);
+  await enter(page, person, `/accounts/${id}`);
+  let silent = true;
+  const server = await gate(page, environment.api, () => (silent ? 'taken' : 'ok'));
+  await page.getByTestId('account-record').click();
+  await amount(page).fill('10');
+  await page.locator(confirm).click();
+  for (let tries = 1; tries <= 4; tries++) {
+    await server.silent(tries);
+    await pass(page, LET_GO + 1000);
+    await page.waitForTimeout(200);
+    await pass(page, 4000);
+  }
+  await page.getByTestId('unsaved-notice').click();
+  const list = page.getByTestId('unsaved-sheet');
+  await expect(list).toContainText('мог её уже сохранить');
+  await expect(list).not.toContainText('без связи');
+  await expect(list).not.toContainText('не принял');
+  silent = false;
+  await list.getByRole('button', { name: 'Повторить' }).click();
+  await expect(list).toHaveCount(0);
+  expect(await balances(person, id)).toEqual([10, ...before]);
+});
+
+test('of two answers behind the lock none is lost, the refusal least of all', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await person.createAccount('Alpha');
+  await enter(page, person, '/goals/new');
+  await setPin(page);
+  await closed(page);
+  expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
+  await expect(lockScreen(page)).toHaveCount(0);
+  const server = await gate(page, environment.api, (nth) => (nth === 1 ? 'before' : 'taken'));
+  for (const nth of [1, 2]) {
+    await field(page, 'goal-name').fill(`Alpha ${nth}`);
+    await field(page, 'goal-target').fill('500');
+    await expect(page.getByTestId('goal-currency')).not.toContainText('Выбрать');
+    await page.getByTestId('form-submit').click();
+    await server.silent(nth);
+    await pass(page, LET_GO + 1000);
+    await expect(page.getByText(MAYBE)).toBeVisible();
+    if (nth === 2) break;
+    await page.locator('a[href="/goals"]:visible').first().click();
+    await page.getByTestId('form-leave').click();
+    await page.locator('a[href="/goals/new"]:visible').first().click();
+  }
+  await deviceLock(page, 'lockNow');
+  await closed(page);
+  await server.held[0]!.answer(refusal(500, 'INTERNAL'));
+  await page.waitForTimeout(300);
+  await server.held[1]!.land();
+  await page.waitForTimeout(500);
+  expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
+  await expect(lockScreen(page)).toHaveCount(0);
+  await expect(toasts(page).filter({ hasText: LATE_SAVED })).toHaveCount(1);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page)).toContainText(`Цель: ${LATE_REFUSED}. На сервере случилась ошибка`);
+  await expect(toasts(page)).toContainText(`Цель: ${LATE_SAVED}`);
+  // Neither its data to check, nor what the goals are called.
+  await expect(toasts(page)).not.toContainText('Проверьте данные');
+  await expect(toasts(page)).not.toContainText('Alpha');
+  expect((await read(person, '/goals')).map(({ name }) => name)).toEqual(['Alpha 2']);
+});
+
+test('a deletion answered late is told as a deletion, and the screen of the record closes', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await aGoal(person);
+  await enter(page, person, `/goals/${id}`);
+  const server = await gate(page, environment.api, () => 'taken');
+  await page.getByTestId('goal-delete').click();
+  await page.getByRole('alertdialog').getByRole('button').last().click();
+  await server.silent(1);
+  await pass(page, LET_GO + 1000);
+  await expect(toasts(page)).toContainText('не знаем, удалена ли');
+  await expect(page).toHaveURL(new RegExp(id));
+  await server.held[0]!.land();
+  await expect(page).toHaveURL(/\/goals$/);
+  await expect(toasts(page).filter({ hasText: 'Цель: запись удалена' })).toHaveCount(1);
+  await expect(toasts(page)).toHaveCount(1);
+  expect((await read(person, '/goals')).filter((goal) => !goal.archivedAt)).toEqual([]);
 });

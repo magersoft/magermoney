@@ -96,9 +96,31 @@ export interface WriteState {
   failureReason: Readonly<Ref<unknown>>;
 }
 
+/**
+ * There is a connection, and the queue stands still all the same: the server is
+ * silent about the write at its head, or another tab's. The ones behind it are not
+ * going anywhere, so they are kept on the device as with no connection.
+ * `watchUnsavedWrites` keeps it.
+ */
+export const queueStuck = shallowRef(false);
+
+/** Calls whenever what was kept on the device is on its way again. Returns what stops it. */
+export function onQueueMoving(call: () => void): () => void {
+  const look = () => {
+    if (onlineManager.isOnline() && !queueStuck.value) call();
+  };
+  const stopOnline = onlineManager.subscribe(look);
+  const stopStuck = watch(queueStuck, look, { flush: 'sync' });
+  return () => {
+    stopOnline();
+    stopStuck();
+  };
+}
+
 /** Kept on the device, and nobody waits for it. */
 const isParked = (write: WriteState, online: boolean): boolean =>
-  (write.isPaused.value && !online) || isSilentWrite(write.failureReason.value);
+  (write.isPaused.value && (!online || queueStuck.value)) ||
+  isSilentWrite(write.failureReason.value);
 
 /** For a write sent with no screen behind it; `update` when the cache says that it has moved. */
 export function followWrite(mutation: {
@@ -136,7 +158,8 @@ export function followWrite(mutation: {
  * the connection dropped, which is why the network is watched as well.
  *
  * A server that stays silent is no connection either (`write-time.ts`): the write
- * is kept on the device and sent again under its key, and nobody waits for it.
+ * is kept on the device and sent again under its key, and nobody waits for it, nor
+ * for the ones behind it (`queueStuck`).
  */
 export function answeredOrParked<T>(settled: Promise<T>, write: WriteState): Promise<T | 'parked'> {
   return new Promise<T | 'parked'>((resolve, reject) => {
@@ -218,7 +241,8 @@ function useOnline(): Ref<boolean> {
  * Whether the person should wait for a write — what a form's busy button
  * shows. A parked write is not waited on: the sheet has closed and said so. A
  * write queued behind another one with the connection up is: it goes out in a
- * moment, and a second tap meanwhile would send it twice. Call it in `setup`.
+ * moment, and a second tap meanwhile would send it twice. Unless the queue stands
+ * still (`queueStuck`). Call it in `setup`.
  */
 export function pendingUnlessParked(
   m: WriteState & { isPending: Ref<boolean> },

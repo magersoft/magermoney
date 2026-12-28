@@ -40,6 +40,7 @@ export function useExpenseForm({
   const { update, isPending: updating } = useUpdateExpense();
 
   const draft = useDraft(
+    'expense',
     {
       name: '',
       amount: '',

@@ -42,6 +42,7 @@ const {
 } = useEdited(ASSETS_KEY, (id) => dtos.value.find((a) => a.id === id && a.archivedAt === null));
 
 const draft = useDraft(
+  'asset',
   {
     name: '',
     icon: null as string | null,

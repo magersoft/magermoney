@@ -40,6 +40,7 @@ const {
 } = useEdited(GOALS_KEY, (id) => dtos.value.find((g) => g.id === id && g.archivedAt === null));
 
 const draft = useDraft(
+  'goal',
   {
     name: '',
     icon: null as string | null,

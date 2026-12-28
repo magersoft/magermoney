@@ -6,15 +6,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../src/locales/en.json' with { type: 'json' };
 import ru from '../src/locales/ru.json' with { type: 'json' };
 import { useWriteWords } from '../src/app/write-words.js';
-import { ApiError } from '../src/shared/api/client.js';
-import { useDeletion } from '../src/shared/api/deletion.js';
+import { ApiError, NotSentError } from '../src/shared/api/client.js';
+import { DeletionUnknownError, useDeletion } from '../src/shared/api/deletion.js';
 import { SavedBeforeError } from '../src/shared/api/idempotency.js';
-import { lateAnswer } from '../src/shared/api/late-answers.js';
+import { lateAnswers, tellLate } from '../src/shared/api/late-answers.js';
 import { retryWhileOnline } from '../src/shared/api/offline-write.js';
 import { TELL_AFTER } from '../src/shared/api/read-time.js';
 import { useWriteWait, waitedLong } from '../src/shared/api/use-write-wait.js';
-import { afterWaiting, LET_GO_AFTER, SilentWriteError } from '../src/shared/api/write-time.js';
+import {
+  afterWaiting,
+  isSilentWrite,
+  LET_GO_AFTER,
+  SilentWriteError,
+} from '../src/shared/api/write-time.js';
 import { forgetPreviousAccount } from '../src/shared/cache/client-caches.js';
+import { useDeletionEnd } from '../src/shared/forms/use-deletion-end.js';
 import { useDraft } from '../src/shared/forms/use-draft.js';
 import { useWriteHold } from '../src/shared/forms/use-write-hold.js';
 
@@ -70,7 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const one of mounted.splice(0)) one.unmount();
   inSight(true);
-  lateAnswer.value = undefined;
+  lateAnswers.value = [];
   vi.useRealTimers();
   onlineManager.setOnline(true);
 });
@@ -118,11 +124,11 @@ describe('a wait somebody looks at', () => {
 /** Each way a form of the app writes. Returns what the server says in the end. */
 const WAYS: Record<string, (open: () => boolean, write: () => Promise<void>) => () => void> = {
   'a form': (_open, write) => {
-    const draft = inScope(() => useDraft({ name: '' }));
+    const draft = inScope(() => useDraft('goal', { name: '' }));
     return () => void draft.send(write).catch(() => undefined);
   },
   'a sheet': (open, write) => {
-    const hold = inScope(() => useWriteHold(open));
+    const hold = inScope(() => useWriteHold('goal', open));
     return () => void write().then(hold.take()!, () => undefined);
   },
   'a delete': (_open, write) => {
@@ -209,67 +215,274 @@ describe('words for a long write', () => {
 });
 
 describe('how a write ended after its form was let go of', () => {
+  const words = (nth = 0) => {
+    const [title, options] = toast.mock.calls[nth]!;
+    return [title(), options.description?.()];
+  };
+  const why = ru.write.why;
+  const no = (status: number, code = 'WHATEVER') => new ApiError(status, code, 'No');
+  const savedBefore = (status: number) =>
+    new SavedBeforeError(no(status, 'idempotency_key_reused'), () => undefined);
+
   it('is told once, and what is on the screen is read again', async () => {
     const read = vi.spyOn(qc, 'invalidateQueries');
     inScope(useWriteWords);
-    lateAnswer.value = { failure: undefined };
+    tellLate({ kind: 'goal' });
     await nextTick();
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast.mock.calls[0]![0]()).toBe(ru.write.lateSaved);
+    expect(words()).toEqual(['Цель: изменения сохранены', undefined]);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(lateAnswer.value).toBeUndefined();
-  });
-
-  it('is told with the reason when it was refused', async () => {
-    inScope(useWriteWords);
-    lateAnswer.value = { failure: new ApiError(400, 'WHATEVER', 'No') };
-    await nextTick();
-    const [title, options] = toast.mock.calls[0]!;
-    expect(title()).toBe(ru.write.lateRefused);
-    expect(options.description()).toBe(ru.write.refused);
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it.each([
-    [200, 'the same', ru.write.lateSaved],
-    [422, 'other values', ru.errors.idempotencyKeyReused],
-  ])(
-    'is not called unsaved when an earlier try has saved it (%i, %s)',
-    async (status, _what, words) => {
-      inScope(useWriteWords);
-      const refusal = new ApiError(status, 'idempotency_key_reused', 'Saved');
-      lateAnswer.value = { failure: new SavedBeforeError(refusal, () => undefined) };
-      await nextTick();
-      const [title, options] = toast.mock.calls[0]!;
-      expect(title()).toBe(words);
-      expect(options.description).toBeUndefined();
-    },
-  );
-
-  it('is not called a refusal while nobody knows', async () => {
+    ['refused', { failure: no(400) }, 'Цель: изменения не сохранены', why.refused],
+    [
+      'refused, and why',
+      { failure: no(409, 'account_archived') },
+      'Цель: изменения не сохранены',
+      ru.errors.accountArchived,
+    ],
+    [
+      'broke at the server',
+      { failure: no(500, 'INTERNAL') },
+      'Цель: изменения не сохранены',
+      why.failed,
+    ],
+    ['never left', { failure: new NotSentError() }, 'Цель: изменения не сохранены', why.notSent],
+    ['not known', { failure: new SilentWriteError() }, 'Цель: сервер не ответил', why.unknown],
+    [
+      'saved by an earlier try',
+      { failure: savedBefore(200) },
+      'Цель: изменения сохранены',
+      undefined,
+    ],
+    [
+      'saved with other values',
+      { failure: savedBefore(422) },
+      'Цель: сохранено с прежними данными',
+      ru.errors.idempotencyKeyReused,
+    ],
+    [
+      'written over newer values',
+      { overtook: true },
+      'Цель: проверьте, что записано',
+      why.overtook,
+    ],
+    ['deleted', { deletes: true }, 'Цель: запись удалена', undefined],
+    [
+      'not deleted',
+      { deletes: true, failure: no(400) },
+      'Цель: запись не удалена',
+      why.deleteRefused,
+    ],
+    [
+      'not deleted, broke',
+      { deletes: true, failure: no(500) },
+      'Цель: запись не удалена',
+      why.deleteFailed,
+    ],
+    [
+      'not known to be deleted',
+      { deletes: true, failure: new DeletionUnknownError(new SilentWriteError()) },
+      'Цель: сервер не ответил',
+      ru.offline.deleteUnknown,
+    ],
+  ])('has its own words: %s', async (_what, answer, title, description) => {
     inScope(useWriteWords);
-    lateAnswer.value = { failure: new SilentWriteError() };
+    tellLate({ kind: 'goal', ...answer });
     await nextTick();
-    const [title, options] = toast.mock.calls[0]!;
-    expect(title()).toBe(ru.offline.unanswered);
-    expect(options.description).toBeUndefined();
+    expect(words()).toEqual([title, description]);
   });
 
-  it('waits behind the lock', async () => {
+  it('never tells to try again what is not there any more, nor to check the data of a broken server', () => {
+    for (const { write } of [ru, en]) {
+      const all = Object.values(write.why).join(' ');
+      expect(all).not.toMatch(/ещё раз|try again/i);
+      expect(write.why.failed + write.why.deleteFailed).not.toMatch(/данные|check/i);
+    }
+  });
+
+  it('is told of all that came behind the lock, in one notice', async () => {
     inScope(useWriteWords);
     closed.value = true;
-    lateAnswer.value = { failure: undefined };
+    tellLate({ kind: 'expense', failure: no(400) });
+    await nextTick();
+    tellLate({ kind: 'goal' });
+    tellLate({ kind: 'transfer', overtook: true });
     await nextTick();
     expect(toast).not.toHaveBeenCalled();
     closed.value = false;
     await nextTick();
     expect(toast).toHaveBeenCalledTimes(1);
+    expect(words()).toEqual([
+      ru.write.many,
+      [
+        `Расход: изменения не сохранены. ${why.refused}`,
+        'Цель: изменения сохранены',
+        `Перевод: проверьте, что записано. ${why.overtook}`,
+      ].join('\n'),
+    ]);
+  });
+
+  it('is added to what is still in sight, and starts anew after that has gone', async () => {
+    inScope(useWriteWords);
+    toast.mockReturnValueOnce('first').mockReturnValueOnce('second');
+    tellLate({ kind: 'expense', failure: no(400) });
+    await nextTick();
+    tellLate({ kind: 'goal' });
+    await nextTick();
+    expect(toast.dismiss).toHaveBeenCalledWith('first');
+    expect(words(1)[1]).toContain('Расход: изменения не сохранены');
+    expect(words(1)[1]).toContain('Цель: изменения сохранены');
+    // The one that was replaced has nothing to say about the one in its place.
+    toast.mock.calls[0]![1].onDismiss();
+    toast.mock.calls[1]![1].onAutoClose();
+    tellLate({ kind: 'asset' });
+    await nextTick();
+    expect(words(2)).toEqual(['Актив: изменения сохранены', undefined]);
+  });
+
+  it('takes the place of «nobody knows» about the same', async () => {
+    inScope(useWriteWords);
+    toast.mockReturnValueOnce('first');
+    tellLate({ kind: 'goal', failure: new SilentWriteError() });
+    await nextTick();
+    tellLate({ kind: 'goal' });
+    await nextTick();
+    expect(words(1)).toEqual(['Цель: изменения сохранены', undefined]);
+  });
+
+  it('is told to nobody else: what waits is let go of when the account changes', async () => {
+    inScope(useWriteWords);
+    closed.value = true;
+    tellLate({ kind: 'goal' });
+    await nextTick();
+    await forgetPreviousAccount();
+    closed.value = false;
+    await nextTick();
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('a record deleted from its own screen', () => {
+  /** The server says what `end` gives it, after the person was told that nobody knows. */
+  async function silentDelete() {
+    let end!: (answer: Response) => void;
+    const silence = new SilentWriteError(new Promise((resolve) => (end = resolve)));
+    const drop = vi.fn();
+    const leave = vi.fn();
+    const takeBack = vi.fn();
+    const failed = vi.fn(() => takeBack);
+    const deletion = inScope(() => {
+      const { remove } = useDeletion(() => Promise.reject(silence), { lists: [], drop });
+      const run = useDeletionEnd('goal', leave);
+      return () => run(() => remove('1'), { failed });
+    });
+    await deletion();
+    expect(failed).toHaveBeenCalledWith(expect.any(DeletionUnknownError));
+    expect(leave).not.toHaveBeenCalled();
+    return { end, drop, leave, takeBack };
+  }
+
+  it.each([[200], [404]])('closes when the answer comes late: %i', async (status) => {
+    const { end, drop, leave, takeBack } = await silentDelete();
+    end(new Response(null, { status }));
+    await pass(0);
+    expect(drop).toHaveBeenCalledWith(qc, '1');
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(takeBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays when it was refused, and no longer says that nobody knows', async () => {
+    const { end, drop, leave, takeBack } = await silentDelete();
+    end(new Response(null, { status: 409 }));
+    await pass(0);
+    expect(drop).not.toHaveBeenCalled();
+    expect(leave).not.toHaveBeenCalled();
+    expect(takeBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes back what was said of one press at the next', async () => {
+    const takeBack = vi.fn();
+    const run = inScope(() => useDeletionEnd('goal', () => undefined));
+    await run(() => Promise.reject(new DeletionUnknownError(new TypeError('lost'))), {
+      failed: () => takeBack,
+    });
+    expect(takeBack).not.toHaveBeenCalled();
+    await run(() => Promise.resolve(), { failed: () => takeBack });
+    expect(takeBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes nobody anywhere who has left it', async () => {
+    const { end, leave } = await silentDelete();
+    mounted.pop()!.unmount();
+    end(new Response(null, { status: 200 }));
+    await pass(0);
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['deleted', undefined],
+    ['refused', new ApiError(409, 'WHATEVER', 'No')],
+  ])('left before the answer, it is told by the app: %s', async (_what, failure) => {
+    const leave = vi.fn();
+    const failed = vi.fn();
+    let end!: () => void;
+    const run = inScope(() => useDeletionEnd('goal', leave));
+    const sent = run(
+      () => new Promise<void>((yes, no) => (end = () => (failure ? no(failure) : yes()))),
+      { failed },
+    );
+    mounted.pop()!.unmount();
+    end();
+    await sent;
+    expect(lateAnswers.value).toEqual([{ kind: 'goal', deletes: true, failure }]);
+    expect(leave).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+  });
+});
+
+describe('a sheet closed before its write failed', () => {
+  const press = () => {
+    const open = ref(true);
+    const hold = inScope(() => useWriteHold('expense', () => open.value));
+    return { open, hold, letGo: hold.take()! };
+  };
+  const failure = new ApiError(400, 'WHATEVER', 'No');
+
+  it('leaves it to the app to say so', () => {
+    const { open, hold } = press();
+    open.value = false;
+    expect(hold.leftWith(failure)).toBe(true);
+    expect(lateAnswers.value).toEqual([{ kind: 'expense', deletes: false, failure }]);
+  });
+
+  it('does so when it is open for another record by then', () => {
+    const { hold } = press();
+    hold.opened();
+    expect(hold.leftWith(failure)).toBe(true);
+  });
+
+  it('says it itself while it is there', () => {
+    const { hold } = press();
+    expect(hold.leftWith(failure)).toBe(false);
+    expect(lateAnswers.value).toEqual([]);
+  });
+
+  it('is not waited for once it is written', async () => {
+    const { hold } = press();
+    await pass(TELL_AFTER + 1000);
+    expect(waitedLong.value).toBe(true);
+    hold.done();
+    expect(waitedLong.value).toBe(false);
   });
 });
 
 describe('a form left before the answer', () => {
   /** Left while it is sending; `end` answers. */
   function left() {
-    const draft = inScope(() => useDraft({ name: '' }));
+    const draft = inScope(() => useDraft('goal', { name: '' }));
     let end!: { resolve: (value?: unknown) => void; reject: (error: Error) => void };
     const sent = draft
       .send(() => new Promise<unknown>((resolve, reject) => (end = { resolve, reject })))
@@ -283,18 +496,19 @@ describe('a form left before the answer', () => {
     const why = new ApiError(400, 'WHATEVER', 'No');
     refused.end.reject(why);
     await refused.sent;
-    expect(lateAnswer.value).toEqual({ failure: why });
+    expect(lateAnswers.value).toEqual([{ kind: 'goal', deletes: false, failure: why }]);
+    lateAnswers.value = [];
     const written = left();
     written.end.resolve();
     await written.sent;
-    expect(lateAnswer.value).toEqual({ failure: undefined });
+    expect(lateAnswers.value).toEqual([{ kind: 'goal', deletes: false, failure: undefined }]);
   });
 
   it('has nothing told of a write kept on the device', async () => {
     const { end, sent } = left();
     end.resolve('parked');
     await sent;
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('has nothing told to whoever is here after an account change', async () => {
@@ -302,12 +516,12 @@ describe('a form left before the answer', () => {
     await forgetPreviousAccount();
     end.resolve();
     await sent;
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('leaves it to the sheet when it is one', async () => {
     const open = ref(true);
-    const draft = inScope(() => useDraft({ name: '' }, [], () => open.value));
+    const draft = inScope(() => useDraft('expense', { name: '' }, [], () => open.value));
     let end!: () => void;
     const sent = draft.send(() => new Promise<void>((resolve) => (end = resolve)));
     await pass(TELL_AFTER + 1000);
@@ -317,13 +531,13 @@ describe('a form left before the answer', () => {
     mounted.pop()!.unmount();
     end();
     await sent;
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('says nothing of a form that is still there', async () => {
-    const draft = inScope(() => useDraft({ name: '' }));
+    const draft = inScope(() => useDraft('goal', { name: '' }));
     await draft.send(async () => undefined);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 });
 
@@ -332,6 +546,11 @@ it('a write the server was silent about is not sent again by itself', () => {
   expect(retryWhileOnline(0, new TypeError('Failed to fetch'))).toBe(true);
 });
 
-it('says that there is no answer well before its form is let go of', () => {
-  expect(LET_GO_AFTER).toBeGreaterThan(TELL_AFTER * 2);
+it('is told of at twelve seconds and let go of at forty-five: before Safari drops it at sixty', () => {
+  expect([TELL_AFTER, LET_GO_AFTER]).toEqual([12_000, 45_000]);
+});
+
+it('knows a silence inside a delete nobody knows the end of', () => {
+  expect(isSilentWrite(new DeletionUnknownError(new SilentWriteError()))).toBe(true);
+  expect(isSilentWrite(new DeletionUnknownError(new TypeError('Failed to fetch')))).toBe(false);
 });

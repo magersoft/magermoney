@@ -181,7 +181,7 @@ const trimmed = computed(() => comment.value.trim());
 
 const closeMonth = useCloseMonth();
 const retake = useRetake();
-const hold = useWriteHold();
+const hold = useWriteHold('month');
 /* Left before the answer: it is told where the person is, and does not bring them back. */
 let gone = false;
 onScopeDispose(() => (gone = true));
@@ -212,7 +212,7 @@ async function submit() {
   const letGo = hold.take();
   if (!letGo) return;
   pinned.value = m;
-  const tell = tellsLate();
+  const tell = tellsLate('month');
   try {
     if (retaking.value) {
       await retake.retake(retaking.value.id, trimmed.value);

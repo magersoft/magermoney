@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onlineManager } from '@tanstack/vue-query';
 import { ErrorDtoSchema } from '@magermoney/contracts';
-import { lateAnswer } from '../src/shared/api/late-answers.js';
+import { lateAnswers } from '../src/shared/api/late-answers.js';
 import {
   ApiError,
   NotSentError,
@@ -15,7 +15,7 @@ import {
   sendAs,
 } from '../src/shared/api/client.js';
 import { GIVE_UP_AFTER, NoAnswerError, TELL_AFTER } from '../src/shared/api/read-time.js';
-import { isSilentWrite, LET_GO_AFTER, SilentWriteError } from '../src/shared/api/write-time.js';
+import { isSilentWrite, SilentWriteError } from '../src/shared/api/write-time.js';
 
 /**
  * A write names the account that made it, and the token comes from the session
@@ -447,7 +447,7 @@ describe('a write the server takes and does not answer', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();
-    lateAnswer.value = undefined;
+    lateAnswers.value = [];
   });
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -478,7 +478,7 @@ describe('a write the server takes and does not answer', () => {
   async function silent(init?: Parameters<ReturnType<typeof make>['send']>[0]) {
     const server = make();
     const write = server.send(init);
-    await pass(LET_GO_AFTER + 1000);
+    await pass(46_000);
     expect(write.ended).toBeInstanceOf(SilentWriteError);
     return server;
   }
@@ -486,54 +486,78 @@ describe('a write the server takes and does not answer', () => {
   it('is waited for up to its limit, and is then a lost answer and not a refusal', async () => {
     const { send } = make();
     const write = send();
-    await pass(LET_GO_AFTER - 1000);
+    await pass(44_000);
     expect(write.ended).toBeUndefined();
     await pass(2000);
     expect(isSilentWrite(write.ended)).toBe(true);
     expect(isUnanswered(write.ended)).toBe(true);
     expect(isNetworkFailure(write.ended)).toBe(true);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('answered in time has nothing more to be told', async () => {
     const { send, answers } = make();
     const write = send();
-    await pass(LET_GO_AFTER - 1000);
+    await pass(44_000);
     answers[0]!(json({}));
-    await pass(LET_GO_AFTER);
+    await pass(45_000);
     expect(write.ended).toBe(200);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('is heard after its form was let go of: saved', async () => {
     const { answers } = await silent();
     answers[0]!(json({}));
     await pass(0);
-    expect(lateAnswer.value).toEqual({ failure: undefined });
+    expect(lateAnswers.value).toEqual([{ kind: 'goal', deletes: false, failure: undefined }]);
   });
 
   it('is heard after its form was let go of: refused, and why', async () => {
     const { answers } = await silent();
     answers[0]!(no());
     await pass(0);
-    expect(lateAnswer.value?.failure).toMatchObject({ status: 400, code: 'VALIDATION' });
+    expect(lateAnswers.value).toMatchObject([
+      { kind: 'goal', failure: { status: 400, code: 'VALIDATION' } },
+    ]);
   });
 
   it('counts a record that is gone as deleted, and only for a delete', async () => {
     const gone = () => json({ code: 'NOT_FOUND', message: 'No' }, 404);
     (await silent({ method: 'DELETE' })).answers[0]!(gone());
     await pass(0);
-    expect(lateAnswer.value).toEqual({ failure: undefined });
+    expect(lateAnswers.value).toEqual([{ kind: 'goal', deletes: true, failure: undefined }]);
+    lateAnswers.value = [];
     (await silent()).answers[0]!(gone());
     await pass(0);
-    expect(lateAnswer.value?.failure).toMatchObject({ status: 404 });
+    expect(lateAnswers.value).toMatchObject([{ deletes: false, failure: { status: 404 } }]);
+  });
+
+  it('calls a goal put away deleted: that is what the person asked for', async () => {
+    const body = JSON.stringify({ archivedAt: '2026-12-01T00:00:00.000Z' });
+    (await silent({ body })).answers[0]!(json({}));
+    await pass(0);
+    expect(lateAnswers.value).toMatchObject([{ kind: 'goal', deletes: true }]);
+  });
+
+  it('loses none of several, in the order they came', async () => {
+    const { send, answers } = await silent();
+    send({ method: 'DELETE' });
+    await pass(46_000);
+    answers[0]!(no());
+    await pass(0);
+    answers[1]!(json({}));
+    await pass(0);
+    expect(lateAnswers.value).toMatchObject([
+      { deletes: false, failure: { status: 400 } },
+      { deletes: true, failure: undefined },
+    ]);
   });
 
   it('says nothing of a late answer that leaves it open', async () => {
     const { answers } = await silent();
     answers[0]!(new Response('', { status: 504 }));
     await pass(0);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('leaves the outcome to the try that was sent after it', async () => {
@@ -542,22 +566,22 @@ describe('a write the server takes and does not answer', () => {
     await pass(0);
     answers[0]!(no());
     await pass(0);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
     answers[1]!(json({}));
     await pass(0);
     expect(again.ended).toBe(200);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('is not told to the person who has signed in since', async () => {
     let me = A;
     const { send, answers } = make(() => me);
     send();
-    await pass(LET_GO_AFTER + 1000);
+    await pass(46_000);
     me = B;
     answers[0]!(json({}));
     await pass(0);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('is not told of by a write of the queue, which has a list of its own', async () => {
@@ -568,10 +592,121 @@ describe('a write the server takes and does not answer', () => {
       A,
     );
     const failed = client.fetch('/goals/1', { method: 'PATCH' }).catch((e: unknown) => e);
-    await pass(LET_GO_AFTER + 1000);
+    await pass(46_000);
     expect(await failed).toBeInstanceOf(SilentWriteError);
     answers[0]!(json({}));
     await pass(0);
-    expect(lateAnswer.value).toBeUndefined();
+    expect(lateAnswers.value).toEqual([]);
+  });
+
+  it('hears an answer out before it is one: a body can stop half way', async () => {
+    const { send, answers } = make();
+    const write = send();
+    await pass(0);
+    let end!: () => void;
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(new TextEncoder().encode('{'));
+        end = () => stream.close();
+      },
+    });
+    answers[0]!(new Response(body, { status: 200 }));
+    await pass(44_000);
+    expect(write.ended).toBeUndefined();
+    await pass(2000);
+    expect(write.ended).toBeInstanceOf(SilentWriteError);
+    end();
+    await pass(0);
+    expect(lateAnswers.value).toHaveLength(1);
+  });
+
+  describe('a change that newer values were sent over', () => {
+    const patch = (values: object) => ({ body: JSON.stringify(values) });
+    const OVERTOOK = [{ kind: 'goal', deletes: false, overtook: true }];
+    /** The first one silent, the second answered, and then the first after all. */
+    async function late(first: object, second: object, method = 'PATCH') {
+      const { send, answers } = await silent({ method, ...patch(first) });
+      send({ method, ...patch(second) });
+      await pass(0);
+      answers[1]!(json({}));
+      await pass(0);
+      expect(lateAnswers.value).toEqual([]);
+      answers[0]!(json({}));
+      await pass(0);
+      return lateAnswers.value;
+    }
+
+    it('is told of when it is answered last: it may lie over them', async () => {
+      expect(await late({ amount: '600' }, { amount: '700' })).toEqual(OVERTOOK);
+    });
+
+    it.each([
+      ['the same change was sent again', { amount: '600' }, { amount: '600' }, 'PATCH'],
+      ['the newer one was of something else', { amount: '600' }, { name: 'B' }, 'PATCH'],
+      ['the record was deleted since', { archivedAt: '1' }, { archivedAt: '2' }, 'PATCH'],
+      [
+        'the rate was of another currency',
+        { base: 'EUR', date: '2026-12-01', value: '1' },
+        { base: 'GEL', date: '2026-12-01', value: '2' },
+        'PUT',
+      ],
+    ])('is not when %s', async (_why, first, second, method) => {
+      expect(await late(first, second, method)).toEqual([]);
+    });
+
+    it('is told of though the same change was repeated in between', async () => {
+      const { send, answers } = await silent(patch({ amount: '200' }));
+      for (const [i, amount] of ['200', '300'].entries()) {
+        send(patch({ amount }));
+        await pass(0);
+        answers[i + 1]!(json({}));
+        await pass(0);
+      }
+      answers[0]!(json({}));
+      await pass(0);
+      expect(lateAnswers.value).toEqual(OVERTOOK);
+    });
+
+    it('is not when it was refused', async () => {
+      const { send, answers } = await silent(patch({ amount: '600' }));
+      send(patch({ amount: '700' }));
+      await pass(0);
+      answers[0]!(no());
+      await pass(0);
+      expect(lateAnswers.value).toEqual([]);
+    });
+
+    it('is told of from the queue as well, and to nobody else', async () => {
+      const answers: ((answer: Response) => void)[] = [];
+      vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => void answers.push(resolve)));
+      let me = A;
+      const client = sendAs(
+        createApiClient(
+          'http://api.test',
+          async () => tokenOf(A),
+          () => me,
+        ),
+        A,
+      );
+      const change = async (amount: string, wait: number) => {
+        client
+          .fetch('/balances/1', { method: 'PATCH', ...patch({ amount }) })
+          .catch(() => undefined);
+        await pass(wait);
+      };
+      await change('200', 46_000);
+      await change('250', 46_000);
+      await change('300', 0);
+      answers[2]!(json({}));
+      await pass(0);
+      answers[0]!(json({}));
+      await pass(0);
+      expect(lateAnswers.value).toEqual([{ kind: 'balance', deletes: false, overtook: true }]);
+      lateAnswers.value = [];
+      me = B;
+      answers[1]!(json({}));
+      await pass(0);
+      expect(lateAnswers.value).toEqual([]);
+    });
   });
 });

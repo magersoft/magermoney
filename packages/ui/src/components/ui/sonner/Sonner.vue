@@ -27,7 +27,7 @@ const RING =
 const CLASSES = {
   toast: `rounded-2xl flex-wrap! gap-x-3! gap-y-2! text-sm! ${RING}`,
   content: 'min-w-0 grow basis-40',
-  description: 'text-muted-foreground!',
+  description: 'text-muted-foreground! whitespace-pre-line',
   actionButton: `h-auto! min-h-11 justify-center rounded-lg! px-4! py-2! text-sm! max-w-full ms-auto! ${RING}`,
 };
 

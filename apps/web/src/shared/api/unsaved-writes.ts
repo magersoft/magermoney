@@ -11,13 +11,14 @@ import { KEY_LIFETIME, settleKey } from './idempotency';
 import {
   followWrite,
   markListed,
+  queueStuck,
   settledOrParked,
   UnreplayableWriteError,
   type WriteOutcome,
 } from './offline-write';
 import { OFFLINE_KEY, UnsentRowError } from './pending-ids';
 import { mayWait } from './session-hold';
-import { isSilentWrite } from './write-time';
+import { afterWaiting, isSilentWrite, LET_GO_AFTER } from './write-time';
 
 /**
  * Where the writes that never got saved are kept. Under `OFFLINE_KEY`, like the
@@ -181,6 +182,9 @@ const isTheirs = (variables: unknown, me: string | null): boolean => {
  *   queue when the connection dropped;
  * - a write of the queue the server was silent about for too long
  *   (`write-time.ts`): its sheet closed the same way;
+ * - a write behind such a one (`queueStuck`), at once: the one ahead is tried four
+ *   times, and would hold this one for as many silences. Or one that has stood in
+ *   the queue for as long as a write is waited for: another tab may have the turn;
  * - a write restored from IndexedDB: nobody on this start made it;
  * - a write held while nobody was signed in (`SessionMutationCache`): the
  *   sheet that made it is gone by the time someone signs in and sends it —
@@ -204,18 +208,57 @@ const isTheirs = (variables: unknown, me: string | null): boolean => {
  */
 export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | null): () => void {
   const isUnattended = (m: AnyMutation) =>
-    (m.state.isPaused && (!onlineManager.isOnline() || signedIn() === null)) ||
+    (m.state.isPaused &&
+      (!onlineManager.isOnline() || signedIn() === null || (queueStuck.value && mayWait(m)))) ||
     (mayWait(m) && isSilentWrite(m.state.failureReason));
   const markParked = () => {
     for (const m of qc.getMutationCache().getAll()) if (isUnattended(m)) unattended.add(m);
+  };
+  /** Those that have stood in the queue for too long, and what counts the time of the others. */
+  const overdue = new WeakSet<AnyMutation>();
+  const standing = new Map<AnyMutation, () => void>();
+  /** Marked in the same step: a form lets go only of what the list has taken. */
+  const lookAtQueue = () => {
+    queueStuck.value = qc
+      .getMutationCache()
+      .getAll()
+      .some(
+        (m) =>
+          mayWait(m) &&
+          m.state.status === 'pending' &&
+          (isSilentWrite(m.state.failureReason) || (m.state.isPaused && overdue.has(m))),
+      );
+    if (queueStuck.value) markParked();
+  };
+  const stand = (m: AnyMutation) => {
+    if (!mayWait(m) || standing.has(m)) return;
+    standing.set(
+      m,
+      afterWaiting(LET_GO_AFTER, () => {
+        if (!m.state.isPaused || !onlineManager.isOnline()) return;
+        overdue.add(m);
+        lookAtQueue();
+        void savers.get(qc)?.();
+      }),
+    );
+  };
+  const stopStanding = (m: AnyMutation) => {
+    standing.get(m)?.();
+    standing.delete(m);
   };
   const stopOnline = onlineManager.subscribe(markParked);
   // A write waiting in the queue gets no event of its own when the session ends.
   const stopSession = watch(signedIn, markParked, { flush: 'sync' });
   const stopCache = qc.getMutationCache().subscribe((event) => {
-    if (event.type === 'added' && event.mutation.state.isPaused) unattended.add(event.mutation);
-    if (event.type !== 'updated') return;
-    if (isUnattended(event.mutation)) unattended.add(event.mutation);
+    const { mutation } = event;
+    if (!mutation) return;
+    if (event.type === 'added' && mutation.state.isPaused) unattended.add(mutation);
+    if (event.type === 'updated') {
+      if (event.action.type === 'pending') stand(mutation);
+      if (isUnattended(mutation)) unattended.add(mutation);
+    }
+    if (event.type === 'removed' || mutation.state.status !== 'pending') stopStanding(mutation);
+    if (event.type === 'removed' || event.type === 'updated') lookAtQueue();
   });
 
   // The cache callback runs after the optimistic rollback or pending-id
@@ -268,6 +311,8 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     stopCache();
     stopOnline();
     stopSession();
+    for (const stop of standing.values()) stop();
+    queueStuck.value = false;
   };
 }
 

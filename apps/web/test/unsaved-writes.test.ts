@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  MutationCache,
   QueryClient,
   dehydrate,
   hydrate,
@@ -21,9 +22,12 @@ import type { ApiClient } from '../src/shared/api/client.js';
 import {
   ForeignWriteError,
   PARKED_OFFLINE,
+  queueStuck,
+  sendRegistered,
   UnreplayableWriteError,
 } from '../src/shared/api/offline-write.js';
 import { pendingId } from '../src/shared/api/pending-ids.js';
+import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import {
   dismissUnsaved,
   isWaitedFor,
@@ -85,8 +89,12 @@ const server = (answer: (path: string, init?: RequestInit) => Response): ApiClie
 
 const clients: QueryClient[] = [];
 /** Mounted, as `VueQueryPlugin` mounts it: an unmounted client never hears the browser come back online. */
-const newClient = (mutations: DefaultOptions['mutations'] = {}) => {
+const newClient = (
+  mutations: DefaultOptions['mutations'] = {},
+  mutationCache = new MutationCache(),
+) => {
   const client = new QueryClient({
+    mutationCache,
     defaultOptions: {
       ...defaultQueryOptions,
       mutations: { ...defaultQueryOptions.mutations, ...mutations },
@@ -101,8 +109,9 @@ const appClient = (
   api: ApiClient,
   mutations: DefaultOptions['mutations'] = {},
   signedIn: () => string | null = () => OWNER,
+  cache?: MutationCache,
 ) => {
-  const qc = newClient(mutations);
+  const qc = newClient(mutations, cache);
   registerAccountMutations(qc, api, signedIn);
   registerTransferMutations(qc, api, signedIn);
   registerIncomeMutations(qc, api, signedIn);
@@ -409,6 +418,95 @@ describe('a write of the queue the server was silent about', () => {
     expect(unsavedWrites(qc)).toEqual([
       expect.objectContaining({ mutationKey: RECORD_BALANCE_KEY, code: 'NOT_FOUND' }),
     ]);
+  });
+});
+
+describe('a write behind one the server is silent about', () => {
+  beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: false }));
+  afterEach(() => void vi.useRealTimers());
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const second = { ...balanceVars, idempotencyKey: '7f1d1a52-6b7e-4a53-9f43-6f1f0b7f3c11' };
+
+  /** As a sheet sends it: what it is told, and when. */
+  function press(qc: QueryClient, vars: unknown) {
+    const told = { at: undefined as number | undefined, outcome: undefined as unknown };
+    const from = Date.now();
+    void sendRegistered(qc, RECORD_BALANCE_KEY, vars).then((outcome) => {
+      told.outcome = outcome;
+      told.at = Date.now() - from;
+    });
+    return told;
+  }
+  const keysOf = (api: { fetch: ReturnType<typeof vi.fn> }) =>
+    (api.fetch.mock.calls as [string, RequestInit][]).map(([, init]) =>
+      new Headers(init.headers).get('idempotency-key'),
+    );
+  /** Silent about the first write for good, and answers any other. */
+  const silentAbout = (key: string) => ({
+    fetch: vi.fn((_path: string, init?: RequestInit) =>
+      new Headers(init?.headers).get('idempotency-key') === key
+        ? new Promise<Response>((_, reject) =>
+            setTimeout(() => reject(new SilentWriteError()), 45_000),
+          )
+        : Promise.resolve(json(entryDto, 201)),
+    ),
+  });
+
+  it('is let go of with it, is stored, and goes out after it under its own key', async () => {
+    const api = silentAbout(KEY);
+    const qc = appClient(api);
+    const ahead = press(qc, balanceVars);
+    await pass(5000);
+    const behind = press(qc, second);
+    await pass(39_000);
+    expect([ahead.outcome, behind.outcome]).toEqual([undefined, undefined]);
+    await pass(2000);
+    expect([ahead.outcome, behind.outcome]).toEqual(['parked', 'parked']);
+    expect(behind.at).toBeLessThanOrEqual(45_000);
+    expect(qc.getMutationCache().getAll().map(isWaitedFor)).toEqual([false, false]);
+    expect(queueStuck.value).toBe(true);
+
+    /* The one after them does not wait at all. */
+    const last = press(qc, { ...second, idempotencyKey: '1b0c9a6e-2f0d-4a59-8d5b-0a7f3f3f1d22' });
+    await pass(1000);
+    expect(last.outcome).toBe('parked');
+
+    await pass(200_000);
+    expect(keysOf(api)).toEqual([KEY, KEY, KEY, KEY, second.idempotencyKey, expect.any(String)]);
+    expect(unsavedWrites(qc)).toEqual([expect.objectContaining({ code: 'network' })]);
+    expect(queueStuck.value).toBe(false);
+  });
+
+  it('is let go of in time when the one ahead is held by another tab', async () => {
+    const api = { fetch: vi.fn(async () => json(entryDto, 201)) };
+    const cache = new SessionMutationCache().inTurns(() => false);
+    const qc = appClient(api, {}, () => OWNER, cache);
+    const told = press(qc, balanceVars);
+    await pass(44_000);
+    expect(told.outcome).toBeUndefined();
+    await pass(1500);
+    expect(told.outcome).toBe('parked');
+    expect(qc.getMutationCache().getAll().map(isWaitedFor)).toEqual([false]);
+    expect(api.fetch).not.toHaveBeenCalled();
+  });
+
+  it('is waited for behind one that is only slow', async () => {
+    const answers: (() => void)[] = [];
+    const api = {
+      fetch: vi.fn(
+        () => new Promise<Response>((yes) => answers.push(() => yes(json(entryDto, 201)))),
+      ),
+    };
+    const qc = appClient(api);
+    press(qc, balanceVars);
+    const behind = press(qc, second);
+    await pass(30_000);
+    answers[0]!();
+    await pass(1000);
+    expect(behind.outcome).toBeUndefined();
+    answers[1]!();
+    await pass(1000);
+    expect(behind.outcome).toBe('sent');
   });
 });
 

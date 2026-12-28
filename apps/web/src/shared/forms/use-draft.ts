@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue';
 import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { isUnanswered } from '@/shared/api/client';
-import { tellsLate } from '@/shared/api/late-answers';
+import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
 import { useWriteWait } from '@/shared/api/use-write-wait';
 import { useAfterSave } from './after-save';
 
@@ -14,7 +14,7 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * somebody saved from another device. A field that was touched is the person's,
  * and nothing that arrives later writes over it.
  *
- *   const draft = useDraft({ name: '', amount: '', currency: '' }, [['amount', 'currency']]);
+ *   const draft = useDraft('goal', { name: '', amount: '', currency: '' }, [['amount', 'currency']]);
  *   const { form } = draft;
  *   draft.fillFrom(record, (r) => ({ name: r.name, amount: r.amount, currency: r.currency }));
  *
@@ -30,6 +30,7 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * went through leaves by `leave`, which does not ask.
  */
 export function useDraft<T extends object>(
+  kind: WriteKind,
   blank: T,
   linked: readonly (keyof T)[][] = [],
   /** The sheet it is written on. Closed, it has nobody waiting in front of it, and it says itself what came of the save. */
@@ -142,7 +143,7 @@ export function useDraft<T extends object>(
     sending.value = true;
     unanswered.value = false;
     const answered = wait.begin();
-    const tell = tellsLate();
+    const tell = tellsLate(kind);
     try {
       const outcome = await write();
       if (gone && !open && outcome !== 'parked') tell();

@@ -8,6 +8,7 @@ import {
 import { ApiError, isNetworkFailure, isUnanswered } from './client';
 import { refreshed } from './refreshed';
 import { useWriteWait } from './use-write-wait';
+import { SilentWriteError } from './write-time';
 
 /**
  * A delete went out and what came of it never came back. The record may be
@@ -15,9 +16,14 @@ import { useWriteWait } from './use-write-wait';
  * again by the same rule: deleting twice does no more than deleting once.
  */
 export class DeletionUnknownError extends TypeError {
+  /** Whether the record is gone, once the server says so after all. Never settles if it does not. */
+  readonly answered: Promise<boolean>;
   constructor(cause: unknown) {
     super('The answer to a delete was lost', { cause });
     this.name = 'DeletionUnknownError';
+    this.answered = (
+      cause instanceof SilentWriteError ? cause : new SilentWriteError()
+    ).answer.then(({ ok, status }) => ok || status === 404);
   }
 }
 
@@ -71,7 +77,12 @@ export function useDeletion(
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return;
         deletion.mayBeDone ||= mayBeDone(e, sentOffline);
-        throw deletion.mayBeDone && !isKept(e) ? new DeletionUnknownError(e) : e;
+        if (!deletion.mayBeDone || isKept(e)) throw e;
+        const unknown = new DeletionUnknownError(e);
+        void unknown.answered.then((deleted) => {
+          if (deleted) drop(qc, deletion.id);
+        });
+        throw unknown;
       }
     },
     onSuccess: (_answer, { id }) => drop(qc, id),

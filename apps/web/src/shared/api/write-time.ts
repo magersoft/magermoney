@@ -17,7 +17,10 @@ const TICK = 500;
  * of a lost answer: it may be saved, and may be sent again (`isUnanswered`).
  */
 export class SilentWriteError extends TypeError {
-  constructor() {
+  constructor(
+    /** What it says after all. Never settles if it says nothing. */
+    readonly answer: Promise<Response> = new Promise(() => undefined),
+  ) {
     super('The server did not answer a write in time');
     this.name = 'SilentWriteError';
   }
@@ -57,9 +60,11 @@ export function answerInTime(
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
     let waiting = true;
+    let heard!: (answer: Response) => void;
+    const after = new Promise<Response>((resolve) => (heard = resolve));
     const stop = afterWaiting(LET_GO_AFTER, () => {
       waiting = false;
-      reject(new SilentWriteError());
+      reject(new SilentWriteError(after));
     });
     request.then(
       async (answer) => {
@@ -70,7 +75,10 @@ export function answerInTime(
           .catch(() => undefined);
         stop();
         if (waiting) resolve(answer);
-        else late(answer);
+        else {
+          late(answer);
+          heard(answer);
+        }
       },
       (error: unknown) => {
         stop();

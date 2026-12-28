@@ -17,7 +17,7 @@ function draftOf(record?: typeof BLANK) {
   const scope = effectScope();
   const stored = shallowRef(record);
   const draft = scope.run(() => {
-    const made = useDraft(BLANK, [['amount', 'currency']]);
+    const made = useDraft('goal', BLANK, [['amount', 'currency']]);
     if (record)
       made.fillFrom(
         () => stored.value,
@@ -90,7 +90,7 @@ it('goes where the screen around the form says, not where the form alone would',
   const go = vi.fn(async () => undefined);
   let draft!: ReturnType<typeof useDraft<typeof BLANK>>;
   const Form = defineComponent(() => {
-    draft = useDraft(BLANK);
+    draft = useDraft('goal', BLANK);
     return () => null;
   });
   const wrapper = mount(

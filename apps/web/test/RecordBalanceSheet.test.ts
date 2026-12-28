@@ -6,6 +6,7 @@ import { bindAmountPrivacy } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
 import ru from '../src/locales/ru.json';
 import { API_KEY } from '../src/shared/api/use-api.js';
+import { waitedLong } from '../src/shared/api/use-write-wait.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { toLocalInput } from '../src/shared/dates/format.js';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
@@ -299,13 +300,40 @@ describe('RecordBalanceSheet', () => {
     w.unmount();
   });
 
+  it('is not closed by a late answer about the entry before, once it is open for another', async () => {
+    let answer!: (said: Response) => void;
+    const w = mountSheet(api(() => new Promise<Response>((resolve) => (answer = resolve))));
+    await flushPromises();
+    await deleteConfirmed();
+    await w.setProps({ open: false });
+    await w.setProps({ open: true, entry: { ...entry, id: acc.id } });
+    await flushPromises();
+    answer(new Response(null, { status: 204 }));
+    await flushPromises();
+    expect(w.emitted('update:open')).toBeFalsy();
+    w.unmount();
+  });
+
+  it('is told of as a long wait while an entry is being deleted', async () => {
+    const w = mountSheet(api(() => new Promise<Response>(() => undefined)));
+    await flushPromises();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    await deleteConfirmed();
+    vi.advanceTimersByTime(11_000);
+    expect(waitedLong.value).toBe(false);
+    vi.advanceTimersByTime(2000);
+    expect(waitedLong.value).toBe(true);
+    vi.useRealTimers();
+    w.unmount();
+  });
+
   it('reports a plain failure when deleting the entry errors', async () => {
     toast.mockClear();
     const w = mountSheet(api(() => errorJson('INTERNAL_ERROR', 'Something went wrong', 500)));
     await flushPromises();
     await deleteConfirmed();
 
-    expect(said(toast)).toContain('Не удалось записать. Попробуйте ещё раз.');
+    expect(said(toast)).toContain('Не удалось удалить. Попробуйте ещё раз.');
     expect(w.emitted('update:open')).toBeFalsy();
     w.unmount();
   });
