@@ -25,6 +25,8 @@ describe('sameValue', () => {
 
   it.each([
     ['another amount', 'amount', '300', '300.01'],
+    ['an amount that parts in the eighth sign', 'amount', '0.00100001', '0.00100002'],
+    ['a small amount and another', 'amount', '0.001', '0.002'],
     ['another moment', 'recordedAt', '2026-09-01T00:00:00Z', '2026-09-01T00:00:01Z'],
     ['another name', 'name', '1', '1.0'],
     ['other days', 'payDays', [5], [5, 20]],

@@ -35,8 +35,7 @@ const refusal = () =>
   new RecordChangedError(
     new ApiError(409, 'record_changed', ''),
     { name: 'Second' },
-    { name: 'First' },
-    ['name'],
+    { mine: { name: 'First' }, rest: {}, fields: ['name'], again: [] },
   );
 const asked = () => document.querySelector('[data-testid="changed-elsewhere"]') !== null;
 const refused = () =>

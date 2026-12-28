@@ -6,6 +6,7 @@ import type { WriteOutcome } from '@/shared/api/offline-write';
 import { useOwnerId } from '@/shared/api/use-api';
 import {
   dismissUnsaved,
+  keepPresent,
   ownerOf,
   retryUnsaved,
   UNSAVED_KEY,
@@ -28,6 +29,8 @@ import { describeUnsaved, namedBy, type UnsavedRow } from './describe-unsaved';
 export function useUnsavedWrites(): {
   writes: ComputedRef<UnsavedWrite[]>;
   retry: (id: string) => Promise<WriteOutcome>;
+  /** Of an edit whose record was changed elsewhere: that one stays, and the rest of theirs goes out. */
+  keepNow: (id: string) => Promise<WriteOutcome>;
   dismiss: (id: string) => void;
 } {
   const qc = useQueryClient();
@@ -37,6 +40,7 @@ export function useUnsavedWrites(): {
     // Signed out, nobody is the owner: every write records one.
     writes: computed(() => (data.value ?? []).filter((w) => ownerOf(w.variables) === ownerId())),
     retry: (id) => retryUnsaved(qc, id),
+    keepNow: (id) => keepPresent(qc, id),
     dismiss: (id) => dismissUnsaved(qc, id),
   };
 }

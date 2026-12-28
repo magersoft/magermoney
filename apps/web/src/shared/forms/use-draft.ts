@@ -58,6 +58,8 @@ export function useDraft<T extends object>(
   /** Fills the form from a record, and the fields the record has under other names. */
   let valuesOf: (record: object) => Partial<T> = () => ({});
   let names: Readonly<Record<string, Field>> = {};
+  /** What the last save was to write: a refusal is about these. */
+  let sent: Field[] = [];
   const unread = reactive({}) as Partial<Record<Field, boolean>>;
   const saved = ref(false);
   const sending = ref(false);
@@ -66,7 +68,9 @@ export function useDraft<T extends object>(
   /** From the first save on: a rollback or a late answer must not change what the refusal is about. */
   let held = false;
 
-  const together = (field: Field) => linked.find((fields) => fields.includes(field)) ?? [field];
+  const together = (field: Field) => [
+    ...new Set([field, ...linked.filter((fields) => fields.includes(field)).flat()]),
+  ];
   const touch = (field: Field) =>
     together(field).forEach((f) => {
       theirs.add(f);
@@ -98,13 +102,12 @@ export function useDraft<T extends object>(
   }
 
   /** The value here is no longer an answer, after a refusal as well: the record's, as it is by now. */
-  function release(field: Field): void {
-    for (const f of together(field)) {
-      theirs.delete(f);
-      seenAt.delete(f);
-      under[f] = copy(latest[f]);
-      state[f] = copy(latest[f]);
-    }
+  const release = (field: Field): void => together(field).forEach(letGo);
+  function letGo(field: Field): void {
+    theirs.delete(field);
+    seenAt.delete(field);
+    under[field] = copy(latest[field]);
+    state[field] = copy(latest[field]);
   }
 
   /** Keeps the fields nobody touched as this says, for as long as the form is open. */
@@ -151,21 +154,30 @@ export function useDraft<T extends object>(
     return over;
   }
 
-  /** The person has been shown the record as it is now, and writes theirs over that. */
-  function saw({ now }: RecordChangedError): void {
-    for (const field of theirs) seenAt.set(field, now ?? {});
-  }
-
-  /** The person takes what somebody else has written in these fields. The rest is still theirs, over what they were shown. */
-  function takeTheirs(changed: RecordChangedError): void {
-    const { now, fields } = changed;
-    saw(changed);
+  /**
+   * The person has been shown the record as it is now, and `over` is what they write over
+   * it, no more: a field they were shown to leave as it is follows the record again.
+   */
+  function goOn(now: object | null, over: object): void {
+    const record = now ?? {};
     if (now) Object.assign(latest, copy(valuesOf(now)));
-    for (const name of fields) {
-      const field = names[name] ?? (name as Field);
-      if (field in state) release(field);
+    const fields = Object.keys(over).map((name) => names[name] ?? (name as Field));
+    const values = valuesOf({ ...record, ...over });
+    for (const field of new Set([...sent, ...fields])) {
+      if (!(field in state)) continue;
+      if (!fields.includes(field)) {
+        letGo(field);
+        continue;
+      }
+      if (!touched(field) && field in values) state[field] = copy(values[field] as T[Field]);
+      theirs.add(field);
     }
+    for (const field of theirs) seenAt.set(field, record);
   }
+  /** The person keeps theirs, as the question has shown it. */
+  const saw = ({ now, mine }: RecordChangedError): void => goOn(now, mine);
+  /** The person takes what somebody else has written. The rest of theirs goes out. */
+  const takeTheirs = ({ now, rest }: RecordChangedError): void => goOn(now, rest);
 
   /** Something here is the person's and is not on the record. */
   const unsaved: ComputedRef<boolean> = computed(
@@ -222,6 +234,7 @@ export function useDraft<T extends object>(
     const mine = Object.fromEntries(
       Object.entries(input).filter(([field]) => touched(field as Field)),
     ) as Partial<I>;
+    sent = Object.keys(mine) as Field[];
     return Object.keys(mine).length === 0 ? undefined : send(() => write(mine, seen()));
   }
 

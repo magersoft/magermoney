@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** One override: a currency, a date, its USD price. The dated quote keeps a typo from becoming a rate. */
-import { ref, computed, shallowRef } from 'vue';
+import { ref, computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { InputRow, QuickActionSheet, amountsHidden, useSheetStart, useToast } from '@magermoney/ui';
 import type { RateDto } from '@magermoney/contracts';
@@ -51,6 +51,9 @@ const { errors, check, forget } = useFormCheck({
     return date.value === '' ? t('form.dateRequired') : undefined;
   },
 });
+const { rows, isLoaded } = useRates();
+/** The rates as they were when the sheet opened: the list goes on under it. */
+const seenRates = shallowRef<RateDto[]>();
 /** Changed elsewhere since: `ChangedElsewhere` asks what to do about it. */
 const changed = shallowRef<RecordChangedError>();
 useSheetStart(
@@ -62,16 +65,20 @@ useSheetStart(
     date.value = todayIso();
     value.value = '';
     changed.value = undefined;
+    seenRates.value = isLoaded.value ? rows.value : undefined;
     forget();
   },
 );
+/** The list may be late: then what came first is what the person has seen. */
+watch(rows, (now) => {
+  if (props.open && isLoaded.value) seenRates.value ??= now;
+});
 useNewRecordCurrency({
   taken: () =>
     !props.open || props.base !== undefined || (base.value !== '' && (picked.value || typed.value)),
   put: (code) => (base.value = code),
   among: priced,
 });
-const { rows } = useRates();
 /**
  * A plain computed rather than an inline `as 'ru' | 'en'` cast in the
  * template: the eslint-plugin-vue template parser misreads the union type's
@@ -98,10 +105,11 @@ function judge(now: boolean) {
   invalid.value = now;
   if (now) typed.value = true;
 }
-/** The person's own rate for that day, as the list has it; one it does not know of is asked about. */
+/** The person's own rate for that day, as the list had it; one it did not know of is asked about. */
 const own = () =>
-  rows.value.find((r) => r.source === 'manual' && r.base === base.value && r.date === date.value) ??
-  null;
+  seenRates.value?.find(
+    (r) => r.source === 'manual' && r.base === base.value && r.date === date.value,
+  ) ?? null;
 /** The rate as the person has just been shown it, once they write theirs over it. */
 let shown: RateDto | null | undefined;
 function writeOver({ now }: RecordChangedError) {

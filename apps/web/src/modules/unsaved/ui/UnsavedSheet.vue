@@ -9,7 +9,7 @@
  * would read as plain text.
  *
  * An edit whose record was changed elsewhere since shows both values, and its two
- * buttons say which of them stays (ADR 0031).
+ * buttons say which of them stays (ADR 0031). Either way the rest of the edit is saved.
  *
  * When a card goes, focus moves to the card that takes its place, so a
  * keyboard does not fall out of the sheet; the last one closes it.
@@ -49,7 +49,7 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const { toast } = useToast();
 const currencies = useCurrencies();
-const { writes, retry, dismiss } = useUnsavedWrites();
+const { writes, retry, keepNow, dismiss } = useUnsavedWrites();
 const { rows, problems } = useUnsavedRows(writes);
 const PROBLEM_KEYS = {
   accounts: 'accounts.balance.accountsProblem',
@@ -101,13 +101,13 @@ async function refocus(index: number) {
   next?.focus();
 }
 
-async function sendAgain(row: UnsavedRow, index: number) {
+async function sendAgain(row: UnsavedRow, index: number, send = retry) {
   if (!revealFirst()) return;
   sending.value = [...sending.value, row.id];
   refusedAgain.value = undefined;
   const answered = wait.begin();
   try {
-    if ((await retry(row.id)) === 'parked') untilNextSheet(toast(t('offline.saved')));
+    if ((await send(row.id)) === 'parked') untilNextSheet(toast(t('offline.saved')));
     await refocus(index);
   } catch {
     refusedAgain.value = row.id;
@@ -118,6 +118,7 @@ async function sendAgain(row: UnsavedRow, index: number) {
 }
 
 async function letGo(row: UnsavedRow, index: number) {
+  if (row.changed) return sendAgain(row, index, keepNow);
   if (!revealFirst()) return;
   dismiss(row.id);
   await refocus(index);
@@ -191,6 +192,9 @@ async function letGo(row: UnsavedRow, index: number) {
             :changed="row.changed"
             :say="row.changed.say"
           />
+          <p v-if="row.changed?.rest" class="mt-3 text-sm">
+            {{ t('form.changed.rest') }}
+          </p>
           <div class="mt-3 flex flex-wrap gap-2">
             <Button
               v-if="row.fix"
@@ -220,6 +224,7 @@ async function letGo(row: UnsavedRow, index: number) {
               type="button"
               variant="ghost"
               class="min-h-9 px-3 pointer-coarse:min-h-11"
+              :disabled="Boolean(row.changed) && sending.includes(row.id)"
               :aria-describedby="titleId(row)"
               :data-testid="`unsaved-dismiss-${row.id}`"
               @click="letGo(row, index)"

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
 import { leaks } from '@magermoney/ui/test/leaks';
 import ru from '../src/locales/ru.json';
@@ -48,7 +49,7 @@ const transfer = {
   occurredAt: '2026-09-11T00:00:00.000Z',
   note: null,
   realisedRate: null,
-  fee: null,
+  fee: '0',
 };
 const inflow = { ...inflowDto, amount: '100', accountId: A, creditedAmount: '100' };
 
@@ -76,7 +77,15 @@ const said = (side: 'now' | 'mine') =>
 
 let mounted: VueWrapper | undefined;
 const NOTE = { 'the balance': 'balance-note' };
-const SHEETS = [
+interface Sheet {
+  name: string;
+  component: Component;
+  path: string;
+  row: Record<string, unknown>;
+  props: (seen: object) => object;
+  field: string;
+}
+const SHEETS: readonly Sheet[] = [
   {
     name: 'the balance',
     component: RecordBalanceSheet,
@@ -101,20 +110,12 @@ const SHEETS = [
     props: (seen: object) => ({ inflow: seen }),
     field: 'amount',
   },
-] satisfies {
-  name: string;
-  component: Component;
-  path: string;
-  row: Record<string, unknown>;
-  props: (seen: object) => object;
-  field: string;
-}[];
-type Sheet = (typeof SHEETS)[number];
+];
 
-async function open(sheet: Sheet) {
+async function open(sheet: Sheet, list = [acc(A, 'USD'), acc(B, 'USD')]) {
   const server = versionedServer({ [sheet.path]: sheet.row });
   const reads = apiOf((path) => {
-    if (path === '/accounts') return json([acc(A, 'USD'), acc(B, 'USD')]);
+    if (path === '/accounts') return json(list);
     if (path === '/income-sources') return json([sourceDto]);
     return undefined;
   });
@@ -216,7 +217,7 @@ describe.each(SHEETS)('$name changed elsewhere while its sheet is open', (sheet)
 });
 
 it('saves the note the person wrote when they take the other amount of a balance', async () => {
-  const [balance] = SHEETS as [Sheet];
+  const balance = SHEETS[0]!;
   const server = await open(balance);
   server.elsewhere(balance.path, { amount: '300' });
   await amount().setValue('200');
@@ -226,6 +227,137 @@ it('saves the note the person wrote when they take the other amount of a balance
   await answer('keep-theirs');
   expect(server.landed.at(-1)).toMatchObject({ body: { note: 'по выписке' }, status: 200 });
   expect(server.row(balance.path)).toMatchObject({ amount: '300', note: 'по выписке' });
+});
+
+/** Found by the review of TASK-172: the window said less than it sent. */
+describe('a transfer between two currencies', () => {
+  const across: Sheet = {
+    ...SHEETS[1]!,
+    row: { ...transfer, amountReceived: '110', realisedRate: '1.1', fee: null },
+  };
+  const open2 = () => open(across, [acc(A, 'EUR'), acc(B, 'USD')]);
+  const arrivedField = () =>
+    page().get<HTMLInputElement>('[data-testid="transfer-received"] input');
+
+  it('shows both sides, and leaves the one they did not touch as it is now', async () => {
+    const server = await open2();
+    server.elsewhere(across.path, { amountReceived: '118.5' });
+    await amount().setValue('101');
+    await save();
+    expect(said('now')).toEqual([expect.stringContaining('100'), expect.stringContaining('118,5')]);
+    expect(said('mine')).toEqual([expect.stringContaining('101'), ru.form.changed.stays]);
+    await answer('save-mine');
+    expect(server.landed.at(-1)).toMatchObject({ body: { amountSent: '101' }, status: 200 });
+    expect(server.landed.at(-1)!.body).not.toHaveProperty('amountReceived');
+    expect(server.row(across.path)).toMatchObject({ amountSent: '101', amountReceived: '118.5' });
+    expect(closed()).toBe(true);
+  });
+
+  it('takes both sides as they are now when they keep the present ones', async () => {
+    const server = await open2();
+    server.elsewhere(across.path, { amountReceived: '118.5' });
+    await amount().setValue('101');
+    await save();
+    await answer('keep-theirs');
+    expect(server.landed).toHaveLength(1);
+    expect(server.row(across.path)).toMatchObject({ amountSent: '100', amountReceived: '118.5' });
+  });
+
+  it('sends what is typed after going back, both sides if both were', async () => {
+    const server = await open2();
+    server.elsewhere(across.path, { amountReceived: '118.5' });
+    await amount().setValue('101');
+    await arrivedField().setValue('112');
+    await save();
+    expect(said('mine')).toEqual([expect.stringContaining('101'), expect.stringContaining('112')]);
+    await answer('back');
+    await save();
+    await answer('save-mine');
+    expect(server.row(across.path)).toMatchObject({ amountSent: '101', amountReceived: '112' });
+  });
+});
+
+it('a transfer in one currency is asked about by its fee, and keeps the present one', async () => {
+  const sheet: Sheet = { ...SHEETS[1]!, row: { ...transfer, amountReceived: '98', fee: '2' } };
+  const server = await open(sheet);
+  server.elsewhere(sheet.path, { amountReceived: '95', fee: '5' });
+  await amount().setValue('200');
+  await save();
+  expect(said('now')).toEqual([expect.stringContaining('100'), expect.stringContaining('5')]);
+  expect(said('mine')).toEqual([expect.stringContaining('200'), ru.form.changed.stays]);
+  await answer('save-mine');
+  /* The server keeps the fee of a transfer whose sent amount alone is changed. */
+  expect(server.landed.at(-1)).toMatchObject({ body: { amountSent: '200' }, status: 200 });
+});
+
+describe('an inflow moved to another account elsewhere', () => {
+  const crossed: Sheet = {
+    ...SHEETS[2]!,
+    row: { ...inflow, currency: 'GBP', creditedAmount: '90', realisedRate: '0.9' },
+  };
+  const move = async (typed: () => Promise<void>, there: object = {}) => {
+    const server = await open(crossed, [acc(A, 'EUR'), acc(B, 'RUB')]);
+    server.elsewhere(crossed.path, {
+      accountId: B,
+      creditedAmount: '9000',
+      realisedRate: '90',
+      ...there,
+    });
+    await typed();
+    await save();
+    return server;
+  };
+  const credited = () => page().get<HTMLInputElement>('[data-testid="inflow-credited"] input');
+
+  it('says so, and does not carry the credited amount into another currency', async () => {
+    const server = await move(async () => {
+      await amount().setValue('110');
+    });
+    expect(said('now')[1]).toContain('RUB');
+    expect(said('now')[2]).toContain('9 000');
+    expect(said('mine')).toEqual([
+      expect.stringContaining('110'),
+      ru.form.changed.stays,
+      ru.form.changed.again,
+    ]);
+    await answer('save-mine');
+    /* Nothing is sent before it is entered, and the field says what is wanted. */
+    expect(server.landed).toHaveLength(1);
+    expect(closed()).toBe(false);
+    expect(credited().element.value).toBe('');
+    expect(amount().element.value).toBe('110');
+    expect(credited().attributes('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(credited().element);
+    await credited().setValue('9900');
+    await save();
+    expect(server.landed.at(-1)!.body).toEqual({ amount: '110', creditedAmount: '9900' });
+    expect(server.row(crossed.path)).toMatchObject({ accountId: B, creditedAmount: '9900' });
+    expect(closed()).toBe(true);
+  });
+
+  it('a corrected credited amount is not lost in silence where there is no place for it', async () => {
+    const server = await move(
+      async () => {
+        await credited().setValue('91');
+      },
+      { accountId: null, creditedAmount: null, realisedRate: null },
+    );
+    expect(said('now')[0]).toBe(ru.inflows.noAccount);
+    expect(said('mine')).toEqual([ru.form.changed.stays, ru.form.changed.again]);
+    await answer('save-mine');
+    expect(server.landed).toHaveLength(1);
+    expect(closed()).toBe(false);
+  });
+
+  it('stays there with what has reached it when they keep the present one', async () => {
+    const server = await move(async () => {
+      await amount().setValue('110');
+    });
+    await answer('keep-theirs');
+    expect(server.landed).toHaveLength(1);
+    expect(server.row(crossed.path)).toMatchObject({ amount: '100', creditedAmount: '9000' });
+    expect(closed()).toBe(true);
+  });
 });
 
 describe('a manual rate', () => {
@@ -276,6 +408,47 @@ describe('a manual rate', () => {
     await answer('save-mine');
     expect(server.row(PATH)).toMatchObject({ value: '1.2' });
     expect(closed()).toBe(true);
+  });
+
+  it('changed elsewhere while the sheet is open is asked about, though the list has it by now', async () => {
+    /* 1.25 when the sheet opened, 1.4 by the press. */
+    const today = new Date().toISOString().slice(0, 10);
+    const server = versionedServer({ [PATH]: { value: '1.25' } });
+    const whole = () => ({
+      base: 'EUR',
+      quote: 'USD',
+      source: 'manual',
+      date: today,
+      ...server.row(PATH)!,
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reads = apiOf((path) => (path.startsWith('/rates') ? json([whole()]) : undefined));
+    const { wrapper } = await mountAt(
+      ManualRateSheet as Component,
+      '/',
+      async (path, init) => {
+        if (init?.method !== 'PUT') return reads(path, init);
+        const { value } = JSON.parse(String(init.body)) as { value: string };
+        const answered = await server.edit(PATH, { ...init, body: JSON.stringify({ value }) });
+        const body = (await answered.json()) as { current?: object };
+        return json(body.current ? { ...body, current: whole() } : whole(), answered.status);
+      },
+      { props: { open: true, base: 'EUR' } as never },
+      false,
+      client,
+    );
+    mounted = wrapper as unknown as VueWrapper;
+    await settle();
+    server.elsewhere(PATH, { value: '1.4' });
+    await client.invalidateQueries();
+    await settle();
+    expect(page().text()).toContain('1,4');
+    await amount().setValue('1.3');
+    await save();
+    expect(said('now')).toEqual(['1,4']);
+    expect(server.row(PATH)).toMatchObject({ value: '1.4' });
+    await answer('save-mine');
+    expect(server.row(PATH)).toMatchObject({ value: '1.3' });
   });
 
   it('set elsewhere stays when they take it', async () => {
@@ -349,6 +522,7 @@ describe.each([
     realisedRateToUsd: ['1.1', null],
     amountSent: ['10', '20'],
     amountReceived: ['10', '20'],
+    fee: ['1', '2'],
     occurredAt: ['2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z'],
     recordedAt: ['2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z'],
     comment: ['A', 'B'],
@@ -358,10 +532,13 @@ describe.each([
     avatarEmoji: ['🙂', null],
     avatarColor: ['red', null],
   };
+  /* A fee is what was sent less what arrived. */
+  const FEE = { amountSent: '10', amountReceived: '9' };
   it.each(Object.entries(VALUES))('%s', (field, [now, mine]) => {
+    const fee = field === 'fee';
     const [row] = rowsOf({
-      now: { currency: 'USD', [field]: now },
-      mine: { [field]: mine },
+      now: { currency: 'USD', ...(fee && FEE), [field]: now },
+      mine: fee ? { amountReceived: '8' } : { [field]: mine },
       fields: [field],
     });
     expect(row!.label).not.toBe('');

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises } from '@vue/test-utils';
 import {
   QueryClient,
   dehydrate,
@@ -12,9 +11,10 @@ import { mount } from '@vue/test-utils';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { clearClientCaches } from '../src/shared/cache/client-caches.js';
 import { RecordChangedError } from '../src/shared/api/edits.js';
 import {
-  dismissUnsaved,
+  keepPresent,
   retryUnsaved,
   unsavedWrites,
   watchUnsavedWrites,
@@ -24,8 +24,12 @@ import {
   useArchiveAccount,
   useUpdateAccount,
 } from '../src/modules/accounts/application/use-account-mutations.js';
+import { useUpdateExpense } from '../src/modules/expenses/application/use-expense-mutations.js';
 import { useEditBalance } from '../src/modules/accounts/application/use-record-balance.js';
+import { useUpdateInflow } from '../src/modules/income/application/use-inflow-mutations.js';
+import { useUpdateTransfer } from '../src/modules/transfers/application/use-transfer-mutations.js';
 import { useUpdateGoal } from '../src/modules/goals/application/use-goal-mutations.js';
+import './fixtures/change-question.js';
 import { acc, apiOf } from './fixtures/income-mount.js';
 import { versionedServer } from './fixtures/versioned-server.js';
 
@@ -101,6 +105,9 @@ function start(server: ReturnType<typeof versionedServer>, stored?: DehydratedSt
     account: ReturnType<typeof useUpdateAccount>;
     archive: ReturnType<typeof useArchiveAccount>;
     goal: ReturnType<typeof useUpdateGoal>;
+    transfer: ReturnType<typeof useUpdateTransfer>;
+    expense: ReturnType<typeof useUpdateExpense>;
+    inflow: ReturnType<typeof useUpdateInflow>;
   };
   mount(
     defineComponent({
@@ -110,6 +117,9 @@ function start(server: ReturnType<typeof versionedServer>, stored?: DehydratedSt
           account: useUpdateAccount(),
           archive: useArchiveAccount(),
           goal: useUpdateGoal(),
+          transfer: useUpdateTransfer(),
+          expense: useUpdateExpense(),
+          inflow: useUpdateInflow(),
         };
         return () => h('i');
       },
@@ -309,7 +319,9 @@ describe('edits kept on the device with no connection', () => {
         changed: {
           now: expect.objectContaining({ amount: '300' }),
           mine: { amount: '200' },
+          rest: {},
           fields: ['amount'],
+          again: [],
         },
       }),
     ]);
@@ -339,9 +351,158 @@ describe('edits kept on the device with no connection', () => {
 
   it('are let go of, and the newer value stays', async () => {
     const { server, app } = await conflict();
-    dismissUnsaved(app.client, unsavedWrites(app.client)[0]!.id);
-    await flushPromises();
+    await keepPresent(app.client, unsavedWrites(app.client)[0]!.id);
     expect(server.row(BALANCE_PATH)!.amount).toBe('300');
     expect(unsavedWrites(app.client)).toEqual([]);
   }, 15000);
 });
+
+/** What was found by the review of TASK-172: a record nobody had entered, or a change that was lost. */
+describe('an edit that waited while something it goes with was changed elsewhere', () => {
+  const ID = '66666666-6666-4666-8666-666666666666';
+  const B = '44444444-4444-4444-8444-444444444444';
+  type App = ReturnType<typeof start>;
+  const waits = async (
+    path: string,
+    row: Record<string, unknown>,
+    edit: (app: App, seen: never) => Promise<unknown>,
+    there: Record<string, unknown>,
+  ) => {
+    const server = versionedServer({ [path]: row });
+    const app = start(server);
+    onlineManager.setOnline(false);
+    await edit(app, server.row(path) as never);
+    await paused(app.client, 1);
+    server.elsewhere(path, there);
+    onlineManager.setOnline(true);
+    await settled(app.client);
+    const [card] = unsavedWrites(app.client);
+    return { server, app, card, now: () => server.row(path)! };
+  };
+  const transfer = {
+    id: ID,
+    fromAccountId: A,
+    toAccountId: B,
+    amountSent: '100',
+    amountReceived: '90',
+    occurredAt: '2026-09-11T00:00:00.000Z',
+    note: null,
+    realisedRate: '0.9',
+    fee: null,
+  };
+
+  it('a name taken from elsewhere does not take the note along', async () => {
+    const { app, card, now } = await waits(
+      ACCOUNT_PATH,
+      acc(A, 'USD'),
+      (app, seen) => app.account.update(A, { name: 'Моё', note: 'Моя заметка' }, seen),
+      { name: 'Чужое' },
+    );
+    expect(card!.changed).toMatchObject({ fields: ['name'], rest: { note: 'Моя заметка' } });
+    await expect(keepPresent(app.client, card!.id)).resolves.toBe('sent');
+    expect(now()).toMatchObject({ name: 'Чужое', note: 'Моя заметка' });
+    expect(unsavedWrites(app.client)).toEqual([]);
+  }, 15000);
+
+  it('and is not lost without a network either', async () => {
+    const { app, card, now } = await waits(
+      ACCOUNT_PATH,
+      acc(A, 'USD'),
+      (app, seen) => app.account.update(A, { name: 'Моё', note: 'Моя заметка' }, seen),
+      { name: 'Чужое' },
+    );
+    onlineManager.setOnline(false);
+    await expect(keepPresent(app.client, card!.id)).resolves.toBe('parked');
+    expect(unsavedWrites(app.client)).toEqual([]);
+    onlineManager.setOnline(true);
+    await settled(app.client);
+    expect(now()).toMatchObject({ name: 'Чужое', note: 'Моя заметка' });
+  }, 15000);
+
+  it('one side of a transfer: the card has both, and writes what it shows', async () => {
+    const { app, card, now } = await waits(
+      `/transfers/${ID}`,
+      transfer,
+      (app, seen) => app.transfer.update(ID, { amountSent: '110' }, seen),
+      { amountReceived: '95' },
+    );
+    expect(card!.changed).toMatchObject({
+      fields: ['amountSent', 'amountReceived'],
+      mine: { amountSent: '110' },
+    });
+    await retryUnsaved(app.client, card!.id);
+    expect(now()).toMatchObject({ amountSent: '110', amountReceived: '95' });
+  }, 15000);
+
+  it('an amount by the month over a year', async () => {
+    const server = versionedServer({
+      [`/expenses/${ID}`]: {
+        id: ID,
+        categoryId: B,
+        name: 'Подписка',
+        amount: '10',
+        currency: 'EUR',
+        period: 'monthly',
+        billingDay: 5,
+        billingMonth: null,
+        isEssential: false,
+        activeFrom: '2026-01-01',
+        activeTo: null,
+      },
+    });
+    const app = start(server);
+    const seen = server.row(`/expenses/${ID}`)!;
+    server.elsewhere(`/expenses/${ID}`, { period: 'yearly', billingMonth: 3 });
+    await expect(app.expense.update(ID, { amount: '12' }, seen as never)).rejects.toMatchObject({
+      fields: ['amount', 'period', 'billingMonth'],
+      mine: { amount: '12', period: 'monthly', billingMonth: null },
+    });
+    expect(server.row(`/expenses/${ID}`)).toMatchObject({ amount: '10', period: 'yearly' });
+  });
+
+  it('an inflow that went to another account asks for what has reached it', async () => {
+    const { card, now } = await waits(
+      `/inflows/${ID}`,
+      {
+        id: ID,
+        incomeSourceId: B,
+        amount: '1000',
+        currency: 'USD',
+        receivedOn: '2026-09-01',
+        realisedRateToUsd: null,
+        accountId: A,
+        creditedAmount: '900',
+        realisedRate: '0.9',
+        note: null,
+      },
+      (app, seen) => app.inflow.update(ID, { amount: '1100', creditedAmount: '900' }, [A], seen),
+      { accountId: B, creditedAmount: '90000', realisedRate: '90' },
+    );
+    expect(card!.changed).toMatchObject({ mine: { amount: '1100' }, again: ['creditedAmount'] });
+    expect(now()).toMatchObject({ amount: '1000', creditedAmount: '90000' });
+  }, 15000);
+});
+
+it('edits keep their order after a restart with the clock put back', async () => {
+  const server = versionedServer({ [BALANCE_PATH]: entry });
+  const seen = server.row(BALANCE_PATH)!;
+  onlineManager.setOnline(false);
+  let app = start(server);
+  await app.balance.edit(A, ENTRY, { amount: '200' }, seen);
+  await paused(app.client, 1);
+  /* It was made by a clock an hour ahead, and nothing but the device remembers that. */
+  const left = stored(app.client);
+  const vars = left.mutations[0]!.state.variables as { edit: { at: number } };
+  vars.edit.at += 3_600_000;
+  app.close();
+  for (const client of clients.splice(0)) client.unmount();
+  await clearClientCaches();
+
+  app = start(server, left);
+  await app.balance.edit(A, ENTRY, { amount: '300' }, { ...seen, amount: '200' } as never);
+  await paused(app.client, 2);
+  onlineManager.setOnline(true);
+  await settled(app.client);
+  expect(server.row(BALANCE_PATH)!.amount).toBe('300');
+  expect(unsavedWrites(app.client)).toEqual([]);
+}, 20000);

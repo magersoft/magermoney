@@ -1,13 +1,17 @@
 import { AMOUNT_MASK, amountsHidden } from '@magermoney/ui';
-import { Decimal } from '@magermoney/domain';
+import { Decimal, sameValue } from '@magermoney/domain';
 import { formatDateTime, formatDay, type DateLocale } from '@/shared/dates/format';
 import { formatMoney, formatRate } from '@/shared/money/format';
 
-/** What an edit ran into: the record as it is now, what the person has for it, and in which fields the two part. */
+/**
+ * What an edit ran into: the record as it is now, what is written over it if the person
+ * keeps theirs, in which fields the two part, and which of them they have to enter again.
+ */
 export interface Changed {
   now: object | null;
   mine: object;
   fields: readonly string[];
+  again?: readonly string[];
 }
 
 type Fields = Record<string, unknown>;
@@ -40,6 +44,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   creditedAmount: 'amount',
   amountSent: 'amount',
   amountReceived: 'amount',
+  fee: 'amount',
   value: 'rate',
   realisedRateToUsd: 'rate',
   taxRate: 'percent',
@@ -105,6 +110,7 @@ const LABELS: Readonly<Record<string, string>> = {
   realisedRateToUsd: 'inflows.usdRate',
   amountSent: 'transfers.sent',
   amountReceived: 'transfers.received',
+  fee: 'transfers.fee',
   occurredAt: 'transfers.occurredAt',
   recordedAt: 'accounts.balance.recordedAt',
   comment: 'close.result.comment',
@@ -126,6 +132,9 @@ const ANSWERS: Readonly<Record<string, string>> = {
   locale: 'settings.language',
 };
 const labelOf = (field: string) => LABELS[field] ?? `form.changed.field.${field}`;
+/** What a transfer within one currency has cost. */
+const feeOf = ({ amountSent, amountReceived }: Fields): string =>
+  new Decimal(String(amountSent)).minus(String(amountReceived)).toFixed();
 /** Two names of one field: a category is sent by either. */
 const ALIAS: Readonly<Record<string, string>> = { categoryName: 'categoryId' };
 
@@ -135,11 +144,13 @@ const ALIAS: Readonly<Record<string, string>> = { categoryName: 'categoryId' };
  * not come, is told as another one, and never by its id.
  */
 export function changedRows(
-  { now, mine, fields }: Changed,
+  { now, mine, fields, again = [] }: Changed,
   { t, locale, say }: { t: (key: string) => string; locale: DateLocale; say?: Say | undefined },
 ): ChangedRow[] {
   const current = (now ?? {}) as Fields;
   const own = { ...current, ...mine } as Fields;
+  /* What was sent less what arrived; nobody writes it down by itself. */
+  if (fields.includes('fee')) own.fee = feeOf(own);
   const labels = new Set<string>();
   const shown = fields.filter((field) => {
     const name = ALIAS[field] ?? field;
@@ -207,9 +218,19 @@ export function changedRows(
         return { text: Array.isArray(value) ? value.join(', ') : text };
     }
   };
+  /* One the person left alone is not theirs, though it has changed: it stays. */
+  const stays = (field: string) =>
+    now !== null &&
+    sameValue(field, own[field], current[field]) &&
+    !(KINDS[field] === 'amount' && own.currency !== current.currency) &&
+    !(KINDS[field] && amountsHidden());
+  const mineOf = (field: string): ChangedValue => {
+    if (again.includes(field)) return { text: t('form.changed.again') };
+    return stays(field) ? { text: t('form.changed.stays') } : valueOf(field, own);
+  };
   return shown.map((field) => ({
     label: t(labelOf(ALIAS[field] ?? field)),
     now: now === null ? { text: t('form.changed.gone') } : valueOf(field, current),
-    mine: valueOf(field, own),
+    mine: mineOf(field),
   }));
 }

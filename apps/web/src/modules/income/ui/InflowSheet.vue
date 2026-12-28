@@ -20,11 +20,17 @@ import { formatMoney, formatRate } from '@/shared/money/format';
 import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
 import { useTaken } from '@/shared/money/use-taken';
 import { Motion } from 'motion-v';
-import type { CreateInflowInput, IncomeSourceDto, InflowDto } from '@magermoney/contracts';
+import type {
+  CreateInflowInput,
+  IncomeSourceDto,
+  InflowDto,
+  UpdateInflowInput,
+} from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
 import {
   Button,
   fade,
+  focusFirstInvalid,
   InputRow,
   MoneyRow,
   NoteRow,
@@ -89,7 +95,9 @@ const props = withDefaults(
      * carried is sent again unless the person changes it.
      */
     draft?: CreateInflowInput;
-    /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+    /** What a refused edit of `inflow` has for it: the person has it before them to put right. */
+    over?: UpdateInflowInput;
+    /** Which write of that list this is: a new one is sent on under its key, and it is let go once saved. */
     refused?: RefusedWrite;
   }>(),
   {
@@ -98,6 +106,7 @@ const props = withDefaults(
     types: () => [],
     type: '',
     draft: undefined,
+    over: undefined,
     refused: undefined,
   },
 );
@@ -316,6 +325,28 @@ function reset() {
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
   said.value = { code: props.draft?.currency ?? '' };
+  if (props.inflow && props.over) fill(props.inflow, props.over, true);
+}
+/**
+ * An inflow with what the person writes over it. What reached the account is empty
+ * where it has to be entered `again`: it was typed for another one.
+ */
+function fill(now: InflowDto, over: UpdateInflowInput, again: boolean) {
+  /* Filled in by the sheet, not by the person: what reached the account stays with it. */
+  priming = true;
+  void nextTick(() => (priming = false));
+  const next = { ...now, ...over };
+  asSeen.value = now;
+  amount.value = next.amount;
+  amountTyped.value = 'amount' in over;
+  accountId.value = next.accountId ?? NO_ACCOUNT;
+  accountTouched.value = 'accountId' in over;
+  credited.value = again ? '' : (next.creditedAmount ?? '');
+  arrived.fresh();
+  usdRate.value = next.realisedRateToUsd ?? '';
+  note.value = next.note ?? '';
+  receivedOn.value = next.receivedOn;
+  dateTouched.value = 'receivedOn' in over;
 }
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
@@ -603,35 +634,26 @@ async function submit() {
 }
 /**
  * Changed elsewhere since the sheet was opened. The sheet starts anew from the
- * record as it was shown just now, with what the person has written over it, all
- * but what they have let go of; then it is sent again.
+ * record as it was shown just now, with what goes over it, and is sent again:
+ * by the person, where there is something they have to enter first.
  */
-function settle({ now, mine }: RecordChangedError, letGo: readonly string[] = []) {
-  const kept = (...fields: string[]) => fields.some((f) => f in mine && !letGo.includes(f));
-  const current = now as unknown as InflowDto;
-  /* Filled in by the sheet, not by the person: what reached the account stays with it. */
-  priming = true;
-  void nextTick(() => (priming = false));
-  asSeen.value = current;
-  if (!kept('amount')) amount.value = current.amount;
-  if (!kept('accountId')) {
-    accountId.value = current.accountId ?? NO_ACCOUNT;
-    accountTouched.value = false;
-  }
-  if (!kept('amount', 'accountId', 'creditedAmount')) credited.value = current.creditedAmount ?? '';
-  if (!kept('realisedRateToUsd')) usdRate.value = current.realisedRateToUsd ?? '';
-  if (!kept('note')) note.value = current.note ?? '';
-  if (!kept('receivedOn')) {
-    receivedOn.value = current.receivedOn;
-    dateTouched.value = false;
-  }
-  void submit();
+function settle({ now }: RecordChangedError, over: UpdateInflowInput, enter = false) {
+  fill(now as unknown as InflowDto, over, enter);
+  if (enter) void enterAgain();
+  else void submit();
+}
+/** The person is taken to what they have to enter: it is empty, and marked as such. */
+async function enterAgain() {
+  check();
+  await nextTick();
+  focusFirstInvalid(document.querySelector<HTMLElement>('[data-testid="inflow-credited"]'));
 }
 /** What an inflow does not say itself: the names of its accounts, and what they are kept in. */
 const says: Say = (field, of) => {
   if (field !== 'accountId' && field !== 'creditedAmount') return undefined;
   const at = accounts.value.find((a) => a.id === of.accountId);
-  if (field === 'accountId') return of.accountId === null ? t('inflows.noAccount') : at?.name;
+  if (field === 'accountId')
+    return of.accountId === null ? t('inflows.noAccount') : at && `${at.name} · ${at.currency}`;
   return at && of.creditedAmount
     ? { value: String(of.creditedAmount), code: at.currency }
     : undefined;
@@ -847,8 +869,8 @@ function openSaved() {
     <ChangedElsewhere
       :failure="changed"
       :say="says"
-      @mine="settle($event)"
-      @theirs="settle($event, $event.fields)"
+      @mine="settle($event, $event.mine, $event.again.length > 0)"
+      @theirs="settle($event, $event.rest)"
     />
   </QuickActionSheet>
 </template>

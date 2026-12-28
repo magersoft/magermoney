@@ -28,9 +28,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 /** Something of the edit has nothing to do with the question, and is saved by either answer. */
-const rest = computed(() =>
-  Object.keys(props.changed.mine).some((field) => !props.changed.fields.includes(field)),
-);
+const rest = computed(() => Object.keys(props.changed.rest).length > 0);
 </script>
 
 <template>

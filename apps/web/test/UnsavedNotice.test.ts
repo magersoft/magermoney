@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { h } from 'vue';
@@ -9,6 +9,7 @@ import { ruPlural } from '../src/app/i18n.js';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import AppShell from '../src/shared/layout/AppShell.vue';
+import { clearClientCaches } from '../src/shared/cache/client-caches.js';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import { waitedLong } from '../src/shared/api/use-write-wait.js';
 import { UNSAVED_KEY, unsavedWrites, type UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
@@ -341,6 +342,8 @@ describe('a record the list on the device does not know', () => {
 });
 
 describe('an edit of a record that was changed elsewhere (ADR 0031)', () => {
+  /* The tab remembers what it has sent. */
+  beforeEach(() => clearClientCaches());
   const ENTRY = '44444444-4444-4444-8444-444444444444';
   const now = { ...entryDto, id: ENTRY, amount: '7654321', version: '12' };
   const edit: UnsavedWrite = {
@@ -355,7 +358,7 @@ describe('an edit of a record that was changed elsewhere (ADR 0031)', () => {
     },
     status: 409,
     code: 'record_changed',
-    changed: { now, mine: { amount: '1234567' }, fields: ['amount'] },
+    changed: { now, mine: { amount: '1234567' }, rest: {}, fields: ['amount'], again: [] },
     madeAt: MADE_AT,
     refusedAt: MADE_AT + 60_000,
   };
@@ -401,6 +404,98 @@ describe('an edit of a record that was changed elsewhere (ADR 0031)', () => {
     await action('w-edit', 'dismiss').trigger('click');
     expect(unsavedWrites(qc)).toEqual([]);
     expect(sent).toEqual([]);
+  });
+
+  it('sends what nobody else has changed when the present one stays', async () => {
+    const { fetch, sent } = api();
+    const mine = { amount: '1234567', note: 'моё' };
+    const both = { ...edit, changed: { ...edit.changed!, mine, rest: { note: 'моё' } } };
+    const { qc } = await openApp([both], fetch);
+    await openList();
+    expect(row('w-edit').text()).toContain(ru.form.changed.rest);
+    await action('w-edit', 'dismiss').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the card went');
+    expect(sent).toEqual([{ version: '12', body: { note: 'моё' } }]);
+  });
+
+  it('keeps the card, with what is left of it, when the rest is refused', async () => {
+    const both = { ...edit, changed: { ...edit.changed!, rest: { note: 'моё' } } };
+    const { qc } = await openApp(
+      [both],
+      apiOf((path, init) => {
+        if (path === '/accounts') return json([acc(RUB_ACC, 'RUB')]);
+        return init?.method === 'PATCH'
+          ? json({ code: 'entry_not_latest', message: '' }, 409)
+          : undefined;
+      }),
+    );
+    await openList();
+    await action('w-edit', 'dismiss').trigger('click');
+    await until(() => unsavedWrites(qc)[0]?.code === 'entry_not_latest', 'it was refused');
+    expect(unsavedWrites(qc)[0]!.variables).toMatchObject({ input: { note: 'моё' } });
+  });
+
+  it('of an inflow that went to another account opens its form to enter what reached it', async () => {
+    const INFLOW = '55555555-5555-4555-8555-555555555555';
+    const there = {
+      id: INFLOW,
+      version: '12',
+      incomeSourceId: '66666666-6666-4666-8666-666666666666',
+      amount: '1000',
+      currency: 'USD',
+      receivedOn: '2026-09-01',
+      realisedRateToUsd: null,
+      accountId: RUB_ACC,
+      creditedAmount: '90000',
+      realisedRate: '90',
+      note: null,
+    };
+    const sent: unknown[] = [];
+    const fetch = vi.fn(
+      apiOf((path, init) => {
+        if (path === '/accounts') return json([acc(RUB_ACC, 'RUB')]);
+        if (path !== `/inflows/${INFLOW}` || init?.method !== 'PATCH') return undefined;
+        sent.push(new Headers(init.headers).get('record-version'), JSON.parse(String(init.body)));
+        return json({ ...there, ...JSON.parse(String(init.body)), version: '13' });
+      }),
+    );
+    const card: UnsavedWrite = {
+      ...edit,
+      id: 'w-inflow',
+      mutationKey: ['inflows', 'update'],
+      variables: {
+        ownerId: OWNER,
+        id: INFLOW,
+        input: { amount: '1100', creditedAmount: '900' },
+        accountIds: [RUB_ACC],
+        edit: { record: `inflows/${INFLOW}`, at: MADE_AT, base: '11', known: [there] },
+      },
+      changed: {
+        now: there,
+        mine: { amount: '1100' },
+        rest: {},
+        fields: ['amount', 'accountId', 'creditedAmount'],
+        again: ['creditedAmount'],
+      },
+    };
+    const { qc } = await openApp([card], fetch);
+    await openList();
+    await flushPromises();
+    expect(plain(row('w-inflow').text())).toContain('RUB');
+    expect(row('w-inflow').text()).toContain(ru.form.changed.again);
+    /* There is nothing to send yet. */
+    expect(body().find('[data-testid="unsaved-retry-w-inflow"]').exists()).toBe(false);
+    await action('w-inflow', 'fix').trigger('click');
+    await flushPromises();
+    const reached = body().get<HTMLInputElement>('[data-testid="inflow-credited"] input');
+    expect(reached.element.value).toBe('');
+    expect(
+      plain(body().get<HTMLInputElement>('[data-slot="quick-action-amount"] input').element.value),
+    ).toBe('1 100');
+    await reached.setValue('99000');
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the card went');
+    expect(sent).toEqual(['12', { amount: '1100', creditedAmount: '99000' }]);
   });
 
   it('says nothing of either amount while they are hidden', async () => {

@@ -54,7 +54,7 @@ export function useExpenseForm({
       activeTo: '',
     },
     [
-      ['amount', 'currency'],
+      ['amount', 'currency', 'period'],
       ['period', 'billingDay', 'billingMonth'],
     ],
     open,

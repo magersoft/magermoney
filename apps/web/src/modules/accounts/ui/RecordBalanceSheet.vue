@@ -457,19 +457,16 @@ async function submit() {
 }
 /**
  * Changed elsewhere since the sheet was opened. The sheet starts anew from the
- * record as it was shown just now, with what the person has written over it, all
- * but what they have let go of; then it is sent again.
+ * record as it was shown just now, with what goes over it, and is sent again.
  */
-function settle({ now, mine }: RecordChangedError, letGo: readonly string[] = []) {
-  const kept = (field: string) => field in mine && !letGo.includes(field);
+function settle({ now }: RecordChangedError, over: object) {
   const current = now as unknown as BalanceEntryDto;
+  const next = { ...current, ...over };
   asSeen.value = current;
-  if (!kept('amount')) amount.value = current.amount;
-  if (!kept('note')) note.value = current.note ?? '';
-  if (!kept('recordedAt')) {
-    recordedAt.value = toLocalInput(current.recordedAt);
-    dateTouched.value = false;
-  }
+  amount.value = next.amount;
+  note.value = next.note ?? '';
+  recordedAt.value = toLocalInput(next.recordedAt);
+  dateTouched.value = 'recordedAt' in over;
   void submit();
 }
 /** The entry does not say what currency its account is kept in. */
@@ -753,8 +750,8 @@ function openSaved() {
     <ChangedElsewhere
       :failure="changed"
       :say="says"
-      @mine="settle($event)"
-      @theirs="settle($event, $event.fields)"
+      @mine="settle($event, $event.mine)"
+      @theirs="settle($event, $event.rest)"
     />
   </QuickActionSheet>
 

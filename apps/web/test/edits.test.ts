@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiError, NotSentError } from '@/shared/api/client';
-import { editOfNone, editOver, RecordChangedError, sendEdit } from '@/shared/api/edits';
+import { editOfNone, editOver, follows, RecordChangedError, sendEdit } from '@/shared/api/edits';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 
 /** A record on a server that compares versions, as the API does. */
@@ -71,7 +71,12 @@ describe('an edit over the version the person saw', () => {
     api.changes({ currency: 'EUR' });
     const input = { targetAmount: '200' };
     const e = await failure(sendEdit(editOver('g/1', seen, input), input, api.write));
-    expect(e).toMatchObject({ fields: ['targetAmount'], now: { currency: 'EUR' } });
+    /* 200 was typed for dollars, and the question says so. */
+    expect(e).toMatchObject({
+      fields: ['targetAmount', 'currency'],
+      mine: { targetAmount: '200', currency: 'USD' },
+      now: { currency: 'EUR' },
+    });
   });
 
   it('writes what is left of it when one of its fields already reads so', async () => {
@@ -228,5 +233,322 @@ describe("the person's own edits", () => {
     api.changes({ note: 'theirs' });
     await sendEdit(second, { amountSent: '300' }, api.write);
     expect(api.read().amountSent).toBe('300');
+  });
+});
+
+/**
+ * A question is about a whole answer, not about one field of it (TASK-172): it shows
+ * all that parts, and what is sent is what it shows. `mine` goes out when they keep
+ * theirs, `rest` when they take the other one.
+ */
+describe('fields that are one answer', () => {
+  type Row = Record<string, unknown>;
+  const ask = async (record: string, row: Row, elsewhere: Row, input: Row) => {
+    const api = server(row);
+    const seen = api.read();
+    api.changes(elsewhere);
+    const e = await failure(sendEdit(editOver(record, seen, input), input, api.write));
+    return { api, e: e as RecordChangedError | undefined };
+  };
+
+  /** Each pair of a group: one of it changed here, the other one elsewhere. */
+  const expense = {
+    amount: '10',
+    currency: 'EUR',
+    period: 'yearly',
+    billingDay: 5,
+    billingMonth: 3,
+    note: null,
+  };
+  const card = { kind: 'card', cardType: 'debit', cardLast4: '1111', cardTier: 'Gold' };
+  const noCard = { kind: 'cash', cardType: null, cardLast4: null, cardTier: null };
+  it.each([
+    [
+      'a balance or an asset',
+      { amount: '10', currency: 'USD' },
+      { amount: '20' },
+      { currency: 'EUR' },
+    ],
+    [
+      'a goal',
+      { targetAmount: '10', currency: 'USD' },
+      { targetAmount: '20' },
+      { currency: 'EUR' },
+    ],
+    [
+      'a budget',
+      { monthlyLimit: '10', currency: 'USD' },
+      { monthlyLimit: '20' },
+      { currency: 'EUR' },
+    ],
+    [
+      'a source',
+      { grossAmount: '10', currency: 'USD' },
+      { grossAmount: '20' },
+      { currency: 'EUR' },
+    ],
+    [
+      'a price',
+      { purchasePrice: '10', currency: 'USD' },
+      { purchasePrice: '20' },
+      { currency: 'EUR' },
+    ],
+    [
+      'an expense by its period',
+      expense,
+      { amount: '20' },
+      { period: 'monthly', billingMonth: null },
+    ],
+    [
+      'a period by its amount',
+      expense,
+      { period: 'quarterly', billingMonth: null },
+      { amount: '20' },
+    ],
+    [
+      'a period by its currency',
+      expense,
+      { period: 'quarterly', billingMonth: null },
+      { currency: 'USD' },
+    ],
+    ['a day by its month', expense, { billingDay: 6 }, { billingMonth: 4 }],
+    [
+      'a month by its period',
+      expense,
+      { billingMonth: 4 },
+      { period: 'monthly', billingMonth: null },
+    ],
+    ['the type of a card', card, { cardType: 'credit' }, noCard],
+    ['the number of a card', card, { cardLast4: '2222' }, noCard],
+  ])(
+    '%s: both are shown, and «mine» sends what was in front of them',
+    async (_, row, mine, there) => {
+      const { api, e } = await ask('x/1', row, there, mine);
+      expect(e).toBeInstanceOf(RecordChangedError);
+      const now = { ...row, ...there } as Row;
+      const theirs = { ...row, ...mine } as Row;
+      const parts = Object.keys(row).filter((f) => now[f] !== theirs[f]);
+      expect([...e!.fields].sort()).toEqual(parts.sort());
+      expect(e!.mine).toEqual(Object.fromEntries(parts.map((f) => [f, theirs[f]])));
+      expect(e!.rest).toEqual({});
+      expect(api.read()).toMatchObject(there);
+    },
+  );
+
+  it('a number of a card and another field of it are two answers', async () => {
+    const input = { ...card, cardLast4: '2222' };
+    const { api, e } = await ask('accounts/1', card, { cardTier: 'Black' }, input);
+    expect(e).toBeUndefined();
+    /* The form sends all of the card. The tier they did not touch is not theirs. */
+    expect(api.read()).toMatchObject({ cardLast4: '2222', cardTier: 'Black' });
+  });
+
+  it('what has nothing to do with it is saved by either answer', async () => {
+    const { e } = await ask('x/1', expense, { period: 'monthly' }, { amount: '20', note: 'mine' });
+    expect(e!.rest).toEqual({ note: 'mine' });
+    expect(e!.mine).toEqual({ amount: '20', period: 'yearly', note: 'mine' });
+    expect(e!.fields).toEqual(['amount', 'period']);
+  });
+
+  it('a category is asked about by the name it is sent by', async () => {
+    const { e } = await ask(
+      'x/1',
+      { categoryId: 'a' },
+      { categoryId: 'b' },
+      { categoryName: 'New' },
+    );
+    expect(e).toMatchObject({ mine: { categoryName: 'New' } });
+    expect(e!.mine).not.toHaveProperty('categoryId');
+  });
+
+  describe('the currencies of the profile', () => {
+    const row = { reportingCurrencies: ['USD', 'EUR'], defaultCurrency: 'USD' };
+    it('the main one they did not touch stays as it is now', async () => {
+      const { e } = await ask(
+        'profile',
+        row,
+        { defaultCurrency: 'EUR' },
+        { reportingCurrencies: ['USD', 'EUR', 'RUB'], defaultCurrency: 'USD' },
+      );
+      expect(e!.mine).toEqual({ reportingCurrencies: ['USD', 'EUR', 'RUB'] });
+      expect(e!.fields.sort()).toEqual(['defaultCurrency', 'reportingCurrencies']);
+    });
+    it('and so does the list, where the main one they chose is in it', async () => {
+      const { e } = await ask(
+        'profile',
+        row,
+        { reportingCurrencies: ['USD', 'EUR', 'RUB'] },
+        { defaultCurrency: 'EUR' },
+      );
+      expect(e!.mine).toEqual({ defaultCurrency: 'EUR' });
+    });
+    it('a list without the main one is not made', async () => {
+      const { e } = await ask(
+        'profile',
+        row,
+        { reportingCurrencies: ['USD'] },
+        { defaultCurrency: 'EUR' },
+      );
+      expect(e!.mine).toEqual({ defaultCurrency: 'EUR', reportingCurrencies: ['USD', 'EUR'] });
+    });
+  });
+
+  describe('a transfer', () => {
+    const across = { amountSent: '100', amountReceived: '110', fee: null, note: null };
+    const within = { amountSent: '100', amountReceived: '98', fee: '2', note: null };
+
+    it.each([
+      [{ amountSent: '101' }, { amountReceived: '118.5' }],
+      [{ amountReceived: '111' }, { amountSent: '105' }],
+    ])(
+      'across two currencies shows both sides, and sends the one they changed',
+      async (mine, there) => {
+        const { e } = await ask('transfers/1', across, there, mine);
+        expect(e!.fields).toEqual(['amountSent', 'amountReceived']);
+        expect(e!.mine).toEqual(mine);
+        expect(e!.rest).toEqual({});
+      },
+    );
+
+    it('asks nothing when the other one has written the same side', async () => {
+      const there = { amountSent: '101', amountReceived: '118.5' };
+      const { api, e } = await ask('transfers/1', across, there, { amountSent: '101.00' });
+      expect(e).toBeUndefined();
+      expect(api.read()).toMatchObject(there);
+    });
+
+    it('does not pass the side they left alone off as theirs', async () => {
+      const input = { amountSent: '101', amountReceived: '110' };
+      const { e } = await ask('transfers/1', across, { amountReceived: '118.5' }, input);
+      expect(e!.mine).toEqual({ amountSent: '101' });
+    });
+
+    it('within one currency is what was sent and the fee', async () => {
+      const { e } = await ask(
+        'transfers/1',
+        within,
+        { amountReceived: '95', fee: '5' },
+        { amountSent: '200' },
+      );
+      expect(e!.fields).toEqual(['amountSent', 'fee']);
+      expect(e!.mine).toEqual({ amountSent: '200', amountReceived: '195' });
+    });
+
+    it('a new fee is taken off what is sent now', async () => {
+      const { e } = await ask(
+        'transfers/1',
+        within,
+        { amountSent: '300', amountReceived: '298' },
+        { amountSent: '100', amountReceived: '96' },
+      );
+      expect(e!.fields).toEqual(['amountSent', 'fee']);
+      expect(e!.mine).toEqual({ amountSent: '300', amountReceived: '296' });
+    });
+  });
+
+  describe('an inflow', () => {
+    const crossed = {
+      amount: '1000',
+      currency: 'USD',
+      accountId: 'eur',
+      creditedAmount: '900',
+      realisedRate: '0.9',
+      note: null,
+    };
+    const loose = { ...crossed, accountId: 'usd', creditedAmount: '1000', realisedRate: null };
+
+    it('moved elsewhere: the account is in the question, and what was credited is to be entered again', async () => {
+      const { e } = await ask(
+        'inflows/1',
+        crossed,
+        { accountId: 'rub', creditedAmount: '90000', realisedRate: '90' },
+        { amount: '1100', creditedAmount: '900', note: 'mine' },
+      );
+      expect(e!.fields).toEqual(['amount', 'accountId', 'creditedAmount']);
+      expect(e!.mine).toEqual({ amount: '1100', note: 'mine' });
+      expect(e!.again).toEqual(['creditedAmount']);
+      expect(e!.rest).toEqual({ note: 'mine' });
+    });
+
+    it('nor is a credited amount typed here for the other account', async () => {
+      const { e } = await ask(
+        'inflows/1',
+        crossed,
+        { accountId: 'usd', creditedAmount: '1000', realisedRate: null },
+        { creditedAmount: '910' },
+      );
+      expect(e!.fields).toEqual(['accountId', 'creditedAmount']);
+      expect(e!.mine).toEqual({});
+      expect(e!.again).toEqual(['creditedAmount']);
+    });
+
+    it('credited anew on the same account: that one stays, unless it is what they changed', async () => {
+      const there = { creditedAmount: '950', realisedRate: '0.95' };
+      const typed = { amount: '1100', creditedAmount: '900' };
+      const { e } = await ask('inflows/1', crossed, there, typed);
+      expect(e!.fields).toEqual(['amount', 'creditedAmount']);
+      expect(e!.mine).toEqual({ amount: '1100', creditedAmount: '950' });
+      const both = await ask('inflows/2', crossed, there, { ...typed, creditedAmount: '990' });
+      expect(both.e!.mine).toEqual({ amount: '1100', creditedAmount: '990' });
+      expect(both.e!.again).toEqual([]);
+    });
+
+    it('moved here and changed there shows the amount as well', async () => {
+      const { e } = await ask(
+        'inflows/1',
+        crossed,
+        { amount: '2000', creditedAmount: '1800' },
+        { accountId: 'rub', creditedAmount: '90000' },
+      );
+      expect(e!.fields).toEqual(['amount', 'accountId', 'creditedAmount']);
+      expect(e!.mine).toEqual({ accountId: 'rub', creditedAmount: '90000' });
+    });
+
+    it('in one currency has no credited amount to speak of', async () => {
+      const { e } = await ask(
+        'inflows/1',
+        loose,
+        { amount: '2000', creditedAmount: '2000' },
+        { amount: '1100' },
+      );
+      expect(e!.fields).toEqual(['amount']);
+      expect(e!.mine).toEqual({ amount: '1100' });
+    });
+  });
+
+  it('a value put back by hand over a newer one is asked about', async () => {
+    const { e } = await ask('b/1', { comment: 'A' }, { comment: 'B' }, { comment: 'A' });
+    expect(e).toMatchObject({ mine: { comment: 'A' }, fields: ['comment'] });
+  });
+});
+
+describe('an edit the server would not take', () => {
+  it('does not stand over one made before it', async () => {
+    const api = server({ name: 'Main', note: null });
+    const seen = api.read();
+    const first = editOver('a/1', seen, { name: 'First' });
+    const second = editOver('a/1', seen, { name: 'Second' });
+    await failure(
+      sendEdit(second, { name: 'Second' }, () => Promise.reject(new ApiError(422, 'x', 'x'))),
+    );
+    api.changes({ note: 'theirs' });
+    await sendEdit(first, { name: 'First' }, api.write);
+    expect(api.read()).toMatchObject({ name: 'First', note: 'theirs' });
+  });
+});
+
+describe('the order of their own edits', () => {
+  it('holds with the clock put back, when an earlier one waits on the device', async () => {
+    const api = server({ amount: '100' });
+    const seen = api.read();
+    const stored = JSON.parse(JSON.stringify(editOver('b/1', seen, { amount: '200' })));
+    stored.at += 3_600_000;
+    await clearClientCaches();
+    follows({ edit: stored });
+    const next = editOver('b/1', { ...seen, amount: '200' } as object, { amount: '300' })!;
+    expect(next.at).toBeGreaterThan(stored.at);
+    await sendEdit(stored, { amount: '200' }, api.write);
+    await sendEdit(next, { amount: '300' }, api.write);
+    expect(api.read().amount).toBe('300');
   });
 });

@@ -7,7 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure } from './client';
-import { editOver, RecordChangedError, type EditStamp } from './edits';
+import { editOver, follows, RecordChangedError, type Conflict, type EditStamp } from './edits';
 import { KEY_LIFETIME, settleKey } from './idempotency';
 import {
   followWrite,
@@ -48,10 +48,10 @@ export interface UnsavedWrite {
   /** Why: the API's own code, or the client's for a failure that is not an answer. */
   code: string;
   /**
-   * With `record_changed`: the record as the server had it, what of the edit is
-   * left to write, and which fields somebody else has changed (ADR 0031).
+   * With `record_changed`: the record as the server had it, and what the edit comes
+   * to over it (ADR 0031).
    */
-  changed?: { now: object | null; mine: object; fields: string[] };
+  changed?: { now: object | null } & Conflict;
   /** When the person made it (`Date.now()` at the time). */
   madeAt: number;
   /** When it was refused. */
@@ -131,8 +131,8 @@ const forget = (qc: QueryClient, id: string): void => {
  */
 function reasonOf(error: unknown): Pick<UnsavedWrite, 'status' | 'code' | 'changed'> {
   if (error instanceof RecordChangedError) {
-    const { status, code, now, mine, fields } = error;
-    return { status, code, changed: { now, mine, fields } };
+    const { status, code, now, mine, rest, fields, again } = error;
+    return { status, code, changed: { now, mine, rest, fields, again } };
   }
   if (error instanceof ApiError) return { status: error.status, code: error.code };
   if (error instanceof UnreplayableWriteError) return { status: null, code: 'unreplayable' };
@@ -262,7 +262,10 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
   const stopCache = qc.getMutationCache().subscribe((event) => {
     const { mutation } = event;
     if (!mutation) return;
-    if (event.type === 'added' && mutation.state.isPaused) unattended.add(mutation);
+    if (event.type === 'added' && mutation.state.isPaused) {
+      unattended.add(mutation);
+      follows(mutation.state.variables);
+    }
     if (event.type === 'updated') {
       if (event.action.type === 'pending') stand(mutation);
       if (isUnattended(mutation)) unattended.add(mutation);
@@ -381,16 +384,16 @@ const hasKey = (variables: unknown): variables is { idempotencyKey: string } =>
 
 /**
  * What is sent again. An edit refused because its record was changed elsewhere goes
- * out over the record the card has shown beside it, with what was left of it.
+ * out over the record the card has shown beside it, as the card has shown it.
  */
-function madeAgain({ variables, changed }: UnsavedWrite): unknown {
-  if (!changed || typeof variables !== 'object') return variables;
+function madeAgain({ variables, changed }: UnsavedWrite, over = changed?.mine): unknown {
+  if (!changed || !over || typeof variables !== 'object') return variables;
   const { edit } = variables as { edit?: EditStamp };
   return edit
     ? {
         ...variables,
-        input: changed.mine,
-        edit: editOver(edit.record, changed.now ?? {}, changed.mine),
+        input: over,
+        edit: editOver(edit.record, changed.now ?? {}, over),
       }
     : variables;
 }
@@ -414,7 +417,11 @@ export function unsavedWrites(qc: QueryClient): UnsavedWrite[] {
  * that was changed elsewhere since is made over that one (`madeAgain`). Resolves like a
  * form's write: `'sent'` or `'parked'`; rejects when it is refused again.
  */
-export function retryUnsaved(qc: QueryClient, id: string): Promise<WriteOutcome> {
+export function retryUnsaved(
+  qc: QueryClient,
+  id: string,
+  over?: Conflict['mine'],
+): Promise<WriteOutcome> {
   const write = unsavedWrites(qc).find((w) => w.id === id);
   if (!write) return Promise.resolve('sent');
   const mutation = qc.getMutationCache().build<unknown, Error, unknown, unknown>(qc, {
@@ -437,12 +444,23 @@ export function retryUnsaved(qc: QueryClient, id: string): Promise<WriteOutcome>
       release();
     }
   });
-  return settledOrParked(Promise.race([mutation.execute(madeAgain(write)), retired]), state)
+  return settledOrParked(Promise.race([mutation.execute(madeAgain(write, over)), retired]), state)
     .then((outcome) => {
       if (outcome === 'parked') forget(qc, id);
       return outcome;
     })
     .finally(stop);
+}
+
+/**
+ * The person lets the record be as it is now, where the two part. What of their edit
+ * nobody else has touched is not in question, and goes out; with none, the card goes.
+ */
+export function keepPresent(qc: QueryClient, id: string): Promise<WriteOutcome> {
+  const rest = unsavedWrites(qc).find((w) => w.id === id)?.changed?.rest;
+  if (rest && Object.keys(rest).length > 0) return retryUnsaved(qc, id, rest);
+  forget(qc, id);
+  return Promise.resolve('sent');
 }
 
 /** The person decided an unsaved write is not needed: it is forgotten, and nothing is sent. */

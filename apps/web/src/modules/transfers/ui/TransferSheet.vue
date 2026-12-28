@@ -433,30 +433,28 @@ async function submit() {
 }
 /**
  * Changed elsewhere since the sheet was opened. The sheet starts anew from the
- * record as it was shown just now, with what the person has written over it, all
- * but what they have let go of; then it is sent again.
+ * record as it was shown just now, with what goes over it, and is sent again.
  */
-function settle({ now, mine }: RecordChangedError, letGo: readonly string[] = []) {
-  const kept = (...fields: string[]) => fields.some((f) => f in mine && !letGo.includes(f));
+function settle({ now }: RecordChangedError, over: object) {
   const current = now as unknown as TransferDto;
+  const next = { ...current, ...over };
   asSeen.value = current;
-  /* What was sent, what arrived and the fee are one answer. */
-  if (!kept('amountSent', 'amountReceived')) {
-    sent.value = current.amountSent;
-    received.value = current.amountReceived;
-    fee.value = current.fee ?? '';
-    arrived.fresh();
-  }
-  if (!kept('note')) note.value = current.note ?? '';
-  if (!kept('occurredAt')) {
-    occurredAt.value = toLocalInput(current.occurredAt);
-    dateTouched.value = false;
-  }
+  sent.value = next.amountSent;
+  received.value = next.amountReceived;
+  /* A fee is there within one currency, and is what did not arrive. */
+  fee.value =
+    current.fee !== null && 'amountReceived' in over
+      ? new Decimal(next.amountSent).minus(next.amountReceived).toFixed()
+      : (current.fee ?? '');
+  arrived.fresh();
+  note.value = next.note ?? '';
+  occurredAt.value = toLocalInput(next.occurredAt);
+  dateTouched.value = 'occurredAt' in over;
   void submit();
 }
 /** The transfer does not say what currencies its accounts are kept in. */
 const says: Say = (field, of) => {
-  const code = { amountSent: fromAcc, amountReceived: toAcc }[field]?.value?.currency;
+  const code = { amountSent: fromAcc, amountReceived: toAcc, fee: fromAcc }[field]?.value?.currency;
   return code ? { value: String(of[field]), code } : undefined;
 };
 async function del() {
@@ -615,8 +613,8 @@ function openSaved() {
     <ChangedElsewhere
       :failure="changed"
       :say="says"
-      @mine="settle($event)"
-      @theirs="settle($event, $event.fields)"
+      @mine="settle($event, $event.mine)"
+      @theirs="settle($event, $event.rest)"
     />
   </QuickActionSheet>
 </template>
