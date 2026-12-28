@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
 import { expectUncovered } from './support/uncovered';
@@ -19,6 +19,9 @@ const confirmOf = (page: Page) => page.locator('[data-slot="quick-action-confirm
 const whose = (page: Page) => page.getByTestId('balance-of');
 /** Longer than a press lets the second tap of a double one go. */
 const breath = (page: Page) => page.waitForTimeout(450);
+/** While its sheet still comes in, 44 px may read as 43.99998 in WebKit: the edges are rounded, not the height. */
+const heightOf = async (target: Locator) =>
+  Math.round((await target.boundingBox())!.height * 100) / 100;
 
 async function writtenDaysAgo(person: Person, name: string, amount: string, days: number) {
   const recordedAt = new Date(Date.now() - days * 86_400_000).toISOString();
@@ -277,7 +280,7 @@ test.describe('by touch on a small phone', () => {
           return over.length + Number(document.documentElement.scrollWidth > innerWidth);
         });
       expect(await wide()).toBe(0);
-      expect((await line(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await heightOf(line(page))).toBeGreaterThanOrEqual(44);
       await line(page).tap();
       expect(await wide()).toBe(0);
       await page.getByTestId(`old-balance-${cold.id}`).tap();
@@ -292,7 +295,7 @@ test.describe('by touch on a small phone', () => {
         await button.scrollIntoViewIfNeeded();
         await button.click({ trial: true });
         const box = (await button.boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(await heightOf(button)).toBeGreaterThanOrEqual(44);
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(320);
       }
