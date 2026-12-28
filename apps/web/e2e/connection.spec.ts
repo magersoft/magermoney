@@ -148,7 +148,7 @@ test.describe('with the server gone', () => {
 test.describe('with a server that takes requests and is silent', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('a screen with nothing kept offers to try again, and the line says why', async ({
+  test('a screen with nothing kept says so, and is filled by the answer when it comes', async ({
     page,
     person,
     environment,
@@ -160,16 +160,22 @@ test.describe('with a server that takes requests and is silent', () => {
     const api = `${environment.api}/**`;
     let wake!: () => void;
     const awake = new Promise<void>((resolve) => (wake = resolve));
-    // What was given up in the meantime cannot be let through any more.
-    await page.route(api, (route) => awake.then(() => route.fallback()).catch(() => undefined));
+    let asked = 0;
+    await page.route(api, async (route) => {
+      if (route.request().method() === 'GET' && route.request().url().endsWith('/goals')) asked++;
+      await awake;
+      await route.fallback();
+    });
     await go(page, '/goals');
     const problem = page.locator('main [role="alert"]').first();
     await expect(problem).toContainText('Нет связи с сервером', { timeout: 15_000 });
     await expect(mark(page)).toHaveText(/^Сервер не отвечает\./, SOON);
-    // Pressed before the server is back: afterwards the screen fills in by itself.
+    // The request is still on its way: a press waits for it and sends no other.
     await problem.getByRole('button', { name: 'Повторить' }).click();
+    await expect(problem.getByRole('button', { name: 'Повторяем…' })).toBeVisible();
     wake();
     await expect(problem).toHaveCount(0, SOON);
+    expect(asked).toBe(1);
     await expect(mark(page)).toHaveText('', { timeout: 25_000 });
   });
 });

@@ -113,7 +113,7 @@ export function useConnectionMark(): {
   /* At once too: the server may have been silent before this app was built. */
   watch([state, at], follow, { immediate: true });
 
-  /** How many times in a row what is old was asked for in vain. */
+  /** How many times in a row what is old was asked for: an answer ends the count, as nothing is old then. */
   let misses = 0;
 
   /*
@@ -178,7 +178,7 @@ export function useConnectionMark(): {
       last: -Infinity,
       ask: async () => {
         await askOnce(cache.findAll({ predicate: isOld }));
-        misses = cache.findAll({ predicate: isOld }).length ? misses + 1 : 0;
+        misses += 1;
       },
     },
   };
@@ -232,6 +232,7 @@ export function useConnectionMark(): {
     clearTimeout(settle);
     clearTimeout(turn);
     clearTimeout(asking);
+    asking = undefined;
     clearInterval(minute);
   });
 

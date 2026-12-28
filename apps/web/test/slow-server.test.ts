@@ -174,6 +174,32 @@ describe('a server that is slow', () => {
     expect(asked).toHaveLength(3);
   });
 
+  it('has spoken once the answer begins, however long the rest of it takes', async () => {
+    const piece = (out: ReadableStreamDefaultController, text: string) =>
+      out.enqueue(new TextEncoder().encode(text));
+    server = () => ({
+      after: 20_000,
+      body: () => {
+        let sent = 0;
+        return new ReadableStream({
+          async pull(out) {
+            if (sent) await new Promise((next) => setTimeout(next, 2000));
+            piece(out, ['["row"', ' ', ' ', ' ', ' ', ']'][sent]!);
+            if (++sent === 6) out.close();
+          },
+        });
+      },
+    });
+    const { line, region } = await open();
+    await pass(19_000);
+    expect([region(), line()]).toEqual(['offline', 'Сервер не отвечает.']);
+    await pass(1100 + HIDE_AFTER);
+    expect([region(), line()]).toEqual(['loading', '']);
+    await pass(10_000);
+    expect(region()).toBe('ready');
+    expect(asked).toHaveLength(3);
+  });
+
   /* The app goes on asking meanwhile: that must not begin the same wait anew. */
   it('is heard even if it takes longer than the app’s own asking', async () => {
     const { qc, line } = await open();
@@ -216,6 +242,19 @@ describe('«Повторить»', () => {
     expect(asked).toHaveLength(3);
   });
 
+  it('joins it over an answer that is already on the screen, too', async () => {
+    const { qc, region, retry } = await open();
+    await pass(10);
+    server = () => ({ after: 10_000 });
+    void qc.refetchQueries({ queryKey: ['accounts'] });
+    await pass(1000);
+    asked = [];
+    await retry();
+    await pass(1000);
+    expect(region()).toBe('ready');
+    expect([count('/accounts'), count('/rates')]).toEqual([0, 1]);
+  });
+
   it('can be pressed again after it has waited, and never takes the screen back to a skeleton', async () => {
     server = () => ({ after: NEVER });
     const { retry, region, waiting } = await open();
@@ -247,6 +286,31 @@ describe('a server that is silent', () => {
     expect(region()).toBe('ready');
     await pass(HIDE_AFTER);
     expect(line()).toBe('');
+  });
+
+  it('has the next request count its own time', async () => {
+    server = () => ({ after: NEVER });
+    const { qc, region } = await open();
+    await pass(61_000);
+    server = () => ({ after: 5000 });
+    void qc.refetchQueries({ type: 'active' }, { cancelRefetch: false });
+    await pass(100);
+    expect(region()).toBe('loading');
+    await pass(5000);
+    expect(region()).toBe('ready');
+  });
+
+  it('leaves the reads of a person their second try', async () => {
+    const { qc } = await open();
+    await pass(10);
+    server = () => ({ lost: true });
+    void qc.refetchQueries({ queryKey: ['accounts'] });
+    await pass(ASK_EVERY + 2000);
+    expect(count('/me')).toBeGreaterThan(1);
+    asked = [];
+    void qc.refetchQueries({ queryKey: ['me'] });
+    await pass(1500);
+    expect(count('/me')).toBe(2);
   });
 
   it('is asked once in fifteen seconds, not twice', async () => {
@@ -361,6 +425,18 @@ describe('old data and a server that refuses', () => {
     look(false);
     await pass(9 * MINUTE);
     expect(asked.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('is seen to be old the moment somebody is back, not a minute later', async () => {
+    const look = background();
+    await open();
+    await pass(1000);
+    look(true);
+    vi.setSystemTime(Date.now() + 2 * OLD_AFTER);
+    asked = [];
+    look(false);
+    await pass(500);
+    expect(count('/accounts')).toBe(1);
   });
 
   it('starts from the beginning after an answer', async () => {

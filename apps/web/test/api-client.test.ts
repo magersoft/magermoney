@@ -337,6 +337,20 @@ describe('a read the server takes and does not answer', () => {
     expect(read.ended).toBeInstanceOf(NoAnswerError);
   });
 
+  it('leaves nothing listening behind', async () => {
+    const [on, off] = [
+      vi.spyOn(document, 'addEventListener'),
+      vi.spyOn(document, 'removeEventListener'),
+    ];
+    const ask = asking(answersAfter(100));
+    ask();
+    ask();
+    await pass(100);
+    expect(on).toHaveBeenCalledTimes(2);
+    expect(off.mock.calls).toEqual(on.mock.calls);
+    vi.restoreAllMocks();
+  });
+
   it('counts the wait for the session in', async () => {
     const server = answersAfter(0);
     vi.stubGlobal('fetch', server);
