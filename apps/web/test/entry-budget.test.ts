@@ -30,3 +30,9 @@ it('charges static dependencies once even in a cycle, ignores lazy pages and nam
 it('refuses to pass an empty graph', () => {
   expect(() => checkEntry({}, 395000, {})).toThrow(/entry/i);
 });
+
+it('keeps the lock out even when small chunks are merged under budget', () => {
+  expect(() => checkEntry({ main: chunk('device-lock', [], true) }, 395_000, {})).toThrow(
+    /device-lock/,
+  );
+});

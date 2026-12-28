@@ -47,6 +47,7 @@ export function checkEntry(
       sizes[key] = (sizes[key] ?? 0) + renderedLength;
     }
   }
+  if (sizes['modules/device-lock']) throw new Error('device-lock must load on demand (ADR 0024)');
   const summary = `Entry JS gzip -9: ${bytes} / ${limit} bytes (${[...files].join(', ')})`;
   if (bytes > limit) {
     const growth = Object.entries(sizes)

@@ -36,6 +36,28 @@ export default defineConfig(({ command }) => {
   }
 
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          // The quick sheets and Home share dozens of tiny helpers. Avoid a
+          // separate round trip per helper on slow connections. Keep the PIN and
+          // passkey imports independent of that heuristic and of each other.
+          experimentalMinChunkSize: 4_000,
+          onlyExplicitManualChunks: true,
+          manualChunks(id) {
+            if (id.endsWith('/shared/privacy/use-lock-status.ts')) return 'use-lock-status';
+            if (!id.includes('/modules/device-lock/')) return;
+            if (id.endsWith('/passkeys.ts') || id.endsWith('/webauthn.ts')) return 'passkeys';
+            if (
+              id.endsWith('/index.ts') ||
+              id.endsWith('/device-lock.ts') ||
+              id.endsWith('/web-crypto.ts')
+            )
+              return 'device-lock';
+          },
+        },
+      },
+    },
     plugins: [
       vue(),
       tailwindcss(),
