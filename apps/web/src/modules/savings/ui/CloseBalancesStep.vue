@@ -20,13 +20,12 @@ import { useI18n } from 'vue-i18n';
 import { CheckIcon, ChevronRightIcon, TriangleAlertIcon } from '@lucide/vue';
 import { useCurrencies } from '@/modules/currencies';
 import type { AccountDto } from '@magermoney/contracts';
-import { daysBetween, type IsoDate } from '@magermoney/domain';
+import type { IsoDate } from '@magermoney/domain';
 import { AmountLockup, RowGroup, type AmountLocale } from '@magermoney/ui';
-import { RecordBalanceSheet } from '@/modules/accounts';
+import { balanceAge, declaredAt, OLD_AFTER, RecordBalanceSheet } from '@/modules/accounts';
 
 const props = defineProps<{
   accounts: readonly AccountDto[];
-  today: IsoDate;
   /** The day of the previous close: an Account not updated since is flagged. Null before the first close. */
   since: IsoDate | null;
   /** The month's name when it is being retaken: the bar names only the month, so the step says what happens to it. */
@@ -38,15 +37,13 @@ const currencies = useCurrencies();
 const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale;
 const amountLocale = computed(() => locale.value as AmountLocale);
 
-/** The day a balance was written down; the instant is UTC, as `todayIso` is. */
 /*
- * The API sends instants in UTC (`z.iso.datetime()` takes no offset) and
- * `todayIso` is a UTC day too, so the first ten characters are that day.
+ * The day a balance was written down, to be set against the day of the last
+ * close. That one is a UTC day, and the API sends instants in UTC
+ * (`z.iso.datetime()` takes no offset), so the first ten characters are it.
  */
-const dayOf = (a: AccountDto): IsoDate | null => a.balanceRecordedAt?.slice(0, 10) ?? null;
+const dayOf = (a: AccountDto): IsoDate | null => declaredAt(a)?.slice(0, 10) ?? null;
 
-/** Untouched this long, a balance is old whenever the last close was. */
-const OLD = 30;
 /** Written down this recently, it counts as checked for this close. */
 const CHECKED = 7;
 type Freshness = 'old' | 'checked' | 'between';
@@ -58,10 +55,10 @@ const rows = computed(() =>
     .filter((a) => a.archivedAt === null)
     .map((a) => {
       const day = dayOf(a);
-      const days = day === null ? null : Math.max(0, daysBetween(day, props.today));
+      const days = balanceAge(a);
       const beforeClose = props.since !== null && (day === null || day < props.since);
       const freshness: Freshness =
-        beforeClose || days === null || days >= OLD
+        beforeClose || days === null || days >= OLD_AFTER
           ? 'old'
           : days <= CHECKED
             ? 'checked'

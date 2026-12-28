@@ -368,7 +368,6 @@ watch(step, async () => {
           <CloseBalancesStep
             v-else
             :accounts="accounts.accounts.value"
-            :today="today"
             :since="previous?.takenOn ?? null"
             :retaking="retakeId ? nameStart(month) : null"
           />

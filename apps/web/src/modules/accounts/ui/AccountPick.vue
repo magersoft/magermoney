@@ -19,7 +19,6 @@ import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CheckIcon } from '@lucide/vue';
 import type { AccountDto } from '@magermoney/contracts';
-import { daysBetween } from '@magermoney/domain';
 import {
   AccountKindMark,
   AmountLockup,
@@ -28,9 +27,10 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
-import { todayIso } from '@/modules/rates';
-import { balanceOrder, declaredAt } from '../application/balance-order';
+import { localDay } from '../application/account-period';
+import { balanceOrder } from '../application/balance-order';
 import { useAccountMoney } from '../application/use-account-money';
+import { useUpdatedWords } from '../application/use-updated-words';
 
 const props = defineProps<{
   accounts: readonly AccountDto[];
@@ -51,20 +51,13 @@ watch(
   () => props.accounts,
   (accounts) => {
     const known = new Set(order.value);
-    const fresh = balanceOrder(accounts, todayIso()).map((a) => a.id);
+    const fresh = balanceOrder(accounts, localDay(new Date().toISOString())).map((a) => a.id);
     order.value = [...order.value, ...fresh.filter((id) => !known.has(id))];
   },
   { immediate: true },
 );
 
-function updated(account: AccountDto): string {
-  const at = declaredAt(account);
-  if (at === null) return t('accounts.balance.neverUpdated');
-  const days = Math.max(0, daysBetween(at.slice(0, 10), todayIso()));
-  return days === 0
-    ? t('accounts.balance.updatedToday')
-    : t('accounts.balance.updatedAgo', { n: days }, days);
-}
+const updated = useUpdatedWords();
 
 const rows = computed(() =>
   order.value.flatMap((id) => {
