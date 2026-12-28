@@ -80,6 +80,17 @@ describe('the water in the glass', () => {
     expect(water.step(FRAME)).toBe(false);
   });
 
+  it('looks the same at rest whatever it went through', () => {
+    const [stirred, fresh] = [new Water(), new Water()];
+    stirred.pour(FULL);
+    stirred.splash(0.5, 60);
+    for (let i = 0; i < 40; i += 1) stirred.step(0.016);
+    stirred.rest(FULL);
+    fresh.rest(FULL);
+    expect(stirred.time).toBe(fresh.time);
+    expect(Array.from(stirred.wave)).toEqual(Array.from(fresh.wave));
+  });
+
   it('is at rest at once when it is told to be, whatever it was doing', () => {
     const water = new Water();
     water.pour(FULL);

@@ -102,23 +102,23 @@ const debts = computed(() =>
     <p v-if="tabOnly" class="text-sm text-ink" data-testid="home-amounts-tab-only">
       {{ t('privacy.tabOnly') }}
     </p>
-    <!-- One line each, so another amount or a mask moves nothing below. -->
+    <!-- One line for the two as long as it has room; with large text an amount goes under its word. -->
     <div v-if="since" class="flex flex-col text-sm" data-testid="dash-since">
       <p class="text-muted-foreground">
         {{ when }}
       </p>
       <p class="flex flex-wrap gap-x-3.5">
         <template v-if="since.parts">
-          <span class="whitespace-nowrap"
+          <span
             >{{ t('dashboard.capital.saved') }}
             <AmountLockup v-bind="lockup(since.parts.saved)" variant="change"
           /></span>
-          <span class="whitespace-nowrap"
+          <span
             >{{ t('dashboard.capital.rates') }}
             <AmountLockup v-bind="lockup(since.parts.rates)" variant="change"
           /></span>
         </template>
-        <span v-else-if="since.change" class="whitespace-nowrap"
+        <span v-else-if="since.change"
           >{{ t('dashboard.capital.changed') }}
           <AmountLockup v-bind="lockup(since.change)" variant="change"
         /></span>

@@ -45,6 +45,8 @@ export class Water {
     for (const s of [this.level, this.charges, ...this.colour]) s.snap();
     this.jet.snap(0);
     this.calm();
+    /* The light in the water too: hidden, one picture is the same as another to the pixel. */
+    this.time = 0;
   }
   pour(to: WaterLevels): void {
     this.rest(to);

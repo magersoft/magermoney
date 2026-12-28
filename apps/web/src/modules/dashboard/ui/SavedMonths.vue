@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { ChartColumnIncreasingIcon, ChevronRightIcon } from '@lucide/vue';
-import { AmountLockup, amountsHidden, columnRise, type AmountLocale } from '@magermoney/ui';
+import { HeroAmount, amountsHidden, columnRise, type AmountLocale } from '@magermoney/ui';
 import { firstDayOf } from '@magermoney/domain';
 import {
   formatMonthIn,
@@ -74,17 +74,22 @@ const words = (i: number) => {
 
 <template>
   <section
-    class="flex min-w-0 flex-col rounded-2xl bg-surface px-4 shadow-card"
+    class="@container/saved flex min-w-0 flex-col rounded-2xl bg-surface px-4 shadow-card"
     data-testid="dash-saved"
   >
     <template v-if="chosen">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3 pt-4" aria-live="polite">
-        <h2 class="text-base font-medium">
+      <!-- One line or two by the width alone, never by the length of the amount: hidden, nothing moves. -->
+      <div
+        class="flex items-baseline justify-between gap-x-3 pt-4 @max-[20rem]/saved:flex-col"
+        aria-live="polite"
+      >
+        <h2 class="min-w-0 text-base font-medium">
           {{ words(at) }}
         </h2>
-        <AmountLockup
+        <HeroAmount
+          inline
           variant="change"
-          class="text-lg"
+          class="max-w-[60%] shrink-0 [--hero-size:1.125rem] @max-[20rem]/saved:max-w-full"
           data-testid="dash-saved-amount"
           :amount="chosen.saved.round().toString()"
           :code="chosen.saved.currency.code"
