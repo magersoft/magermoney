@@ -548,6 +548,7 @@ defineExpose({ focusAmount, startOver });
             <p :id="heldId" role="status" class="text-ink text-sm" :class="props.heldBy && 'pb-2'">
               {{ props.heldBy }}
             </p>
+            <slot name="above" />
             <!--
               The button the sheet exists for is a 48px target, never the 32px
               default. Another way on, where there is one, stands before it and

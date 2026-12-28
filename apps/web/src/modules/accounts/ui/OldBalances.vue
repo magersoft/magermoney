@@ -193,5 +193,6 @@ watch(roundOpen, async (now) => {
     :account-id="current"
     round
     @next="next"
+    @undone="over.delete($event)"
   />
 </template>

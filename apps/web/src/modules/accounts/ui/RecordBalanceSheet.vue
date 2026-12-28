@@ -36,10 +36,23 @@
  * (`OldBalances`): it says how old this one is, can be passed over, and takes
  * «it has not changed» for an answer, which is an ordinary new entry with the
  * same amount. What is written does not close it but gives way to the `next`
- * account, in the same field, so a phone keeps its keys up.
+ * account, in the same field, so a phone keeps its keys up. The record before is
+ * told at the foot of the sheet, where it can be undone: a toast would lie over
+ * the name of the account that is asked about now.
  */
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onDeactivated,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
+import { onlineManager } from '@tanstack/vue-query';
+import { LoaderCircleIcon } from '@lucide/vue';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
   AlertDialog,
@@ -68,11 +81,19 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold, useRecorded } from '@/shared/forms';
+import {
+  RecordedLine,
+  SavedBefore,
+  useFormCheck,
+  useRecorded,
+  useRecordedInPlace,
+  useWriteHold,
+  type Recorded,
+} from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { DOUBLE_TAP_MS } from '@/shared/layout/double-tap';
 import { useReadRegion } from '@/shared/query/screen-state';
-import { balanceChange } from '../application/balance-change';
+import { balanceChange, sameBalance } from '../application/balance-change';
 import { useAccountMoney } from '../application/use-account-money';
 import { ACCOUNTS_KEY, useAccounts, useLastSeenAccount } from '../application/use-accounts';
 import {
@@ -80,6 +101,7 @@ import {
   useEditBalance,
   useRecordBalance,
 } from '../application/use-record-balance';
+import { useBalanceNow } from '../application/use-balance-now';
 import { useUpdatedWords } from '../application/use-updated-words';
 import AccountPick from './AccountPick.vue';
 
@@ -109,6 +131,8 @@ const emit = defineEmits<{
   saved: [refused?: string];
   /** In a round: this account is written, unchanged or passed over. */
   next: [];
+  /** In a round: the record of this account is taken back, so its balance is as old as it was. */
+  undone: [accountId: string];
 }>();
 
 const { t, locale } = useI18n();
@@ -225,6 +249,8 @@ const saved = shallowRef<SavedBeforeError>();
 let askedOf: string | undefined;
 const hold = useWriteHold(() => props.open);
 const written = useRecorded(hold.told);
+/** In a round: the record before, told in the sheet itself. */
+const last = useRecordedInPlace(() => props.open, hold.told);
 /** In a round: how old this balance is, as it was when its turn came. The write itself makes it a new one. */
 const age = ref('');
 const updated = useUpdatedWords();
@@ -236,6 +262,19 @@ const announced = ref('');
  */
 let changedAt = Number.NEGATIVE_INFINITY;
 const tooSoon = () => props.round && performance.now() - changedAt < DOUBLE_TAP_MS;
+/**
+ * «It has not changed» is said of the balance on the screen, so it is written
+ * only while the server has the same one: another device may have written a newer
+ * one or a transfer moved it, and a stale one put on top would undo that without
+ * a word. The check in hand; whatever makes its answer be about something else
+ * gives it up, and then the answer does nothing.
+ */
+const checking = shallowRef<symbol>();
+const checked = ref<'moved' | 'unknown'>();
+function giveUpCheck() {
+  checking.value = undefined;
+  checked.value = undefined;
+}
 watch(
   () => account.value?.balance,
   () => (changedAt = performance.now()),
@@ -243,6 +282,7 @@ watch(
 function start() {
   age.value = account.value ? updated(account.value) : '';
   changedAt = performance.now();
+  giveUpCheck();
   fresh(props.refused?.key);
   saved.value = undefined;
   hold.opened();
@@ -260,6 +300,16 @@ function start() {
   forget();
 }
 useSheetStart(() => props.open, start);
+watch(
+  () => props.open,
+  (now) => !now && giveUpCheck(),
+  { flush: 'sync' },
+);
+/* The lock takes the sheet off the page and leaves it alive. */
+onDeactivated(giveUpCheck);
+onScopeDispose(giveUpCheck);
+/* A number being typed is another answer to the same question. */
+watch([amount, amountInvalid], ([value, invalid]) => (value || invalid) && giveUpCheck());
 watch(
   () => props.accountId,
   async () => {
@@ -305,9 +355,12 @@ const change = computed(() => {
   };
 });
 
+const balanceNow = useBalanceNow();
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
-const busy = computed(() => hold.held.value || recording.value || editing.value);
+const busy = computed(
+  () => hold.held.value || recording.value || editing.value || last.undoing.value,
+);
 const confirmDelete = ref(false);
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
@@ -323,7 +376,10 @@ function wordsFor(value: string): () => string {
 }
 
 async function submit() {
-  if (busy.value || tooSoon() || !check()) return;
+  if (busy.value) return;
+  /* The second tap of a double one finds the next account's empty field. A typed amount is meant. */
+  if (amount.value === '' && !amountInvalid.value && tooSoon()) return;
+  if (!check()) return;
   const letGo = hold.take();
   if (!letGo) return;
   const here = hold.here();
@@ -340,6 +396,7 @@ async function submit() {
     // the sheet closes and says so instead of waiting for a connection.
     const input = { ...details, amount: amount.value };
     const what = wordsFor(input.amount);
+    const id = accountId.value;
     let tell: () => void;
     if (props.entry) {
       const patch = props.entry.amount === amount.value ? details : input;
@@ -348,20 +405,25 @@ async function submit() {
         if (outcome === 'parked') toast(t('offline.saved'));
       };
     } else {
-      const made = await record(accountId.value, input);
+      const made = await record(id, input);
+      const recorded: Recorded =
+        made === 'parked' ? { parked: true, what } : { parked: false, what, undo: undoOf(made) };
+      /* Told in the sheet for as long as it is open, and in a toast once the round is over. */
       tell = () =>
-        written(
-          made === 'parked' ? { parked: true, what } : { parked: false, what, undo: undoOf(made) },
-        );
+        props.round && props.open
+          ? last.tell(recorded, () => emit('undone', id))
+          : written(recorded);
     }
     hold.done();
     /* The sheet is not on its way out: the next account needs the button. */
     if (props.round) letGo();
     emit('saved', refused);
-    if (here()) {
-      if (props.round) emit('next');
-      else emit('update:open', false);
+    if (props.round) {
+      tell();
+      if (here()) emit('next');
+      return;
     }
+    if (here()) emit('update:open', false);
     tell();
   } catch (e) {
     letGo();
@@ -374,11 +436,45 @@ async function submit() {
     else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
-/** What is on the account is what it was: written down again, as of now. */
+/**
+ * What is on the account is what it was: written down again, as of now. Without
+ * a network there is nobody to ask, and it is parked like any other balance.
+ */
 async function unchanged() {
-  if (busy.value || tooSoon() || !revealFirst() || before.value === null) return;
-  amount.value = before.value;
+  if (busy.value || checking.value || tooSoon() || !revealFirst()) return;
+  const seen = before.value;
+  if (seen === null) return;
+  if (onlineManager.isOnline() && !(await stillThere(seen))) return;
+  amount.value = seen;
   await submit();
+}
+async function stillThere(seen: string): Promise<boolean> {
+  const mine = Symbol('check');
+  checked.value = undefined;
+  checking.value = mine;
+  try {
+    const now = await balanceNow(accountId.value);
+    if (checking.value !== mine) return false;
+    /* An account that is gone is told of by the button. */
+    if (now && !sameBalance(seen, now.balance)) checked.value = 'moved';
+    return now !== undefined && checked.value === undefined;
+  } catch {
+    if (checking.value === mine) checked.value = 'unknown';
+    return false;
+  } finally {
+    if (checking.value === mine) checking.value = undefined;
+  }
+}
+/** While amounts are hidden it is not said that the balance is another one. */
+const checkSays = computed(() => {
+  if (checking.value) return t('accounts.old.checking');
+  if (checked.value === 'unknown') return t('accounts.old.unknown');
+  return checked.value === 'moved' && !amountsHidden() ? t('accounts.old.moved') : '';
+});
+function undoLast(event: MouseEvent) {
+  void last.undo();
+  /* The button goes; from the keyboard the person is left in the amount. */
+  if (event.detail === 0) sheet.value?.focusAmount();
 }
 function skip() {
   if (!busy.value && !tooSoon()) emit('next');
@@ -485,14 +581,30 @@ function openSaved() {
           class="text-ink h-auto min-h-11 rounded-full px-3 whitespace-normal"
           :aria-label="t('accounts.old.unchangedLabel')"
           :disabled="busy"
+          :aria-disabled="checking ? 'true' : undefined"
+          :aria-busy="checking ? 'true' : undefined"
           data-testid="balance-unchanged"
           @mousedown.prevent
           @click="unchanged"
         >
-          {{ t('accounts.old.unchanged') }}
+          <LoaderCircleIcon
+            v-if="checking"
+            aria-hidden="true"
+            class="size-4 animate-spin motion-reduce:animate-none"
+          />
+          {{ checking ? t('accounts.old.checking') : t('accounts.old.unchanged') }}
         </Button>
       </p>
-      <p v-if="props.round" role="status" class="sr-only">
+      <p
+        v-if="props.round"
+        role="status"
+        class="text-ink text-sm"
+        :class="checked && checkSays ? 'mb-1' : 'sr-only'"
+        data-testid="balance-check"
+      >
+        {{ checkSays }}
+      </p>
+      <p v-if="props.round" role="status" class="sr-only" data-testid="balance-next">
         {{ announced }}
       </p>
 
@@ -555,6 +667,9 @@ function openSaved() {
       />
     </template>
 
+    <template v-if="props.round" #above>
+      <RecordedLine :line="last" :disabled="busy" @undo="undoLast" />
+    </template>
     <template v-if="props.round" #beside>
       <Button
         type="button"

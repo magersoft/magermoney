@@ -241,7 +241,7 @@ describe('the round', () => {
     expect(amount().element).toBe(field);
     expect(document.activeElement).toBe(field);
     expect(field.value).toBe('');
-    expect(body().get('[role="status"].sr-only').text()).toBe('Следующий счёт: Cash');
+    expect(get('balance-next').text()).toBe('Следующий счёт: Cash');
 
     /* From the end back to the top, so that none is missed. */
     await amount().setValue('901');
