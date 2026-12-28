@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-28T17:03:30Z'
-updated_date: '2026-12-28T18:25:21Z'
+updated_date: '2026-12-28T19:45:30Z'
 labels: []
 milestone: m-2
 dependencies: []
@@ -88,6 +88,11 @@ ordinal: 159000
 7. «Счета», «Добавить счёт»: форма открывается без клавиатуры; то же у списка валют.
 
 Проверено: `keyboard-by-touch.spec.ts` 8 из 8 в двух движках после правок цвета; без правила падают 5 из 10 тестов `cursor.test.ts`. Настоящую клавиатуру iPhone проверяет владелец, шаги выше.
+
+## После независимой проверки (28.12.2026)
+
+- `old-balances.spec.ts` из main ждал курсор в сумме сразу; на касании его там больше нет, сценарии касаются поля, как человек.
+- Возврат к полю после вопроса (`apps/web/test/asked-from.test.ts`), `resumeAmount` и кнопка записи листа (`packages/ui/test/cursor.test.ts`) закрыты тестами: прежде порча этих мест проходила незамеченной.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-28T17:03:25Z'
-updated_date: '2026-12-28T18:25:20Z'
+updated_date: '2026-12-28T19:45:31Z'
 labels: []
 milestone: m-2
 dependencies: []
@@ -63,6 +63,8 @@ A «Карточка в дорожке», B «Кружки со значками
 - **Крупное вынесено в TASK-181.**
 
 Проверено: `kinds-in-the-sheet.spec.ts` 20 из 20 в двух движках (320, 390, 430 px, RU и EN, текст 200 %, клавиши, высота листа), `kind-picker.test.ts`, `quick-action.test.ts`.
+
+Независимая проверка 28.12.2026 замечаний к ряду видов не нашла.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
