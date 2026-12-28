@@ -11,6 +11,8 @@ const BUTTON_SHARE = 0.4;
 const TIGHT = 26;
 /** A toast takes no more of the sheet than leaves it this: a field and what is typed in it. */
 const LEAST = 200;
+/** How many frames the panel is given to take its new height. */
+const FRAMES = 60;
 /** In ms: by then a toast is drawn, or marked as leaving. */
 const DRAWN = 80;
 /** In ms: and by then it has left. */
@@ -68,14 +70,20 @@ export function useSheetRoom(
 
   /*
    * The field being typed in may have ended up behind the button. The motion
-   * writes the new height on a frame of its own, so this waits for the panel to
-   * have it, and is done once per move: afterwards the scroll is the person's.
+   * writes the new height on a frame of its own, and a tap while the sheet is
+   * still coming up makes it later yet. Looked at before that, the panel is taller
+   * than the screen and all of it would be scrolled for nothing. So this waits
+   * for the panel to fit, and is done once per move: afterwards the scroll is the
+   * person's.
    */
-  function showField() {
+  function showField(tries = FRAMES) {
     if (!toShow) return;
+    const sheet = panel();
+    if (sheet && tries > 0 && sheet.offsetHeight > (room.value ?? Infinity) + 1)
+      return void requestAnimationFrame(() => showField(tries - 1));
     toShow = false;
     const at = document.activeElement;
-    if (at && panel()?.contains(at))
+    if (at && sheet?.contains(at))
       (at.closest('[data-field-shell]') ?? at).scrollIntoView({ block: 'nearest' });
   }
 
@@ -102,7 +110,7 @@ export function useSheetRoom(
     if (!moved) return;
     toShow = true;
     /* Two frames: the first is the motion's, the second has the layout it left. */
-    requestAnimationFrame(() => requestAnimationFrame(showField));
+    requestAnimationFrame(() => requestAnimationFrame(() => showField()));
   }
 
   function hold() {
@@ -131,7 +139,9 @@ export function useSheetRoom(
    * The toaster draws one a moment after it is raised, and one that is dismissed
    * stays in the document for as long as it slides away. So the look is taken a
    * little later, and once more when whatever was leaving has left: measured on
-   * its way out, a toast would keep the sheet low for good. What is there is
+   * its way out, a toast would keep the sheet low for good. It is marked as
+   * leaving two frames later, and a busy machine is late with those, so a look
+   * waits for two as well: a sheet lowered for a moment is left scrolled. What is there is
    * asked of the document: the list knows nothing of a toast older than the
    * sheet, and only tells that something has changed.
    */
@@ -142,9 +152,11 @@ export function useSheetRoom(
     edge = toastEdge();
     measure();
   }
+  const inTwoFrames = (then: () => void) =>
+    requestAnimationFrame(() => requestAnimationFrame(then));
   function lookAtToasts() {
     looks.forEach(clearTimeout);
-    looks = [DRAWN, LEFT].map((ms) => setTimeout(look, ms));
+    looks = [DRAWN, LEFT].map((ms) => setTimeout(() => inTwoFrames(look), ms));
   }
   onScopeDispose(() => looks.forEach(clearTimeout));
   watch(activeToasts, lookAtToasts);

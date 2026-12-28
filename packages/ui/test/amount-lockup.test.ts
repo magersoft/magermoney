@@ -157,7 +157,7 @@ describe('AmountLockup', () => {
     expect(lead.classes()).toContain('font-mono');
   });
 
-  it('leaves a balance in ink and colours only a change', () => {
+  it('leaves a balance in ink and colours a change', () => {
     const balance = mount(AmountLockup, {
       props: { amount: '-1240.50', code: 'USD', locale: 'en' },
     });
@@ -174,6 +174,40 @@ describe('AmountLockup', () => {
     });
     expect(up.classes()).toContain('text-positive');
     expect(up.text()).toContain('+');
+  });
+
+  it.each([
+    ['in', '+', 'text-inflow'],
+    ['out', '−', 'text-outflow'],
+  ] as const)('gives money on its way %s its sign and its colour', (variant, sign, tone) => {
+    const of = (amount: string) =>
+      mount(AmountLockup, { props: { amount, code: 'USD', locale: 'en', variant } });
+    /* Stored without a sign: what the money does is the sign, for the eye and for the ear. */
+    expect(of('1240.50').get('[data-slot="amount-sign"]').text()).toBe(sign);
+    expect(of('1240.50').get('.sr-only').text()).toBe(`${sign}$1,240.50`);
+    expect(of('1240.50').classes()).toContain(tone);
+    /* Nothing came and nothing left. */
+    expect(of('0.00').find('[data-slot="amount-sign"]').exists()).toBe(false);
+    expect(of('0.00').classes()).toContain('text-ink');
+  });
+
+  it('says what a negative flow really does', () => {
+    const w = mount(AmountLockup, {
+      props: { amount: '-5', code: 'USD', locale: 'en', variant: 'out' },
+    });
+    expect(w.get('.sr-only').text()).toBe('+$5.00');
+    expect(w.classes()).toContain('text-inflow');
+  });
+
+  it.each([
+    ['5', '+'],
+    ['-5', '−'],
+  ])('signs a transfer of %s and leaves it in ink', (amount, sign) => {
+    const w = mount(AmountLockup, {
+      props: { amount, code: 'USD', locale: 'en', variant: 'transfer' },
+    });
+    expect(w.get('[data-slot="amount-sign"]').text()).toBe(sign);
+    expect(w.classes().join(' ')).not.toMatch(/text-(inflow|outflow|positive|negative)/);
   });
 
   it('is exported from the package public API, formatter included', () => {

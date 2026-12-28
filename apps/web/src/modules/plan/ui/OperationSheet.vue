@@ -20,7 +20,8 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { provideSheetSwitch, SegmentedControl } from '@magermoney/ui';
+import { ArrowDownLeftIcon, ArrowLeftRightIcon, ArrowUpRightIcon, WalletIcon } from '@lucide/vue';
+import { KindPicker, provideSheetSwitch, type KindOption } from '@magermoney/ui';
 import { RecordBalanceSheet } from '@/modules/accounts';
 import { retryingImport, useLazyComponent } from '@/shared/layout/lazy-component';
 import SheetFallback from '@/shared/layout/SheetFallback.vue';
@@ -48,7 +49,22 @@ const open = defineModel<boolean>('open', { default: false });
 const { t } = useI18n();
 const type = ref<OperationType>(props.type);
 
-const types = computed(() => TYPES.map((value) => ({ value, label: t(`quick.types.${value}`) })));
+/* The arrows are the way the money goes; what only lies has none. */
+const MARKS = {
+  balance: { icon: WalletIcon },
+  transfer: { icon: ArrowLeftRightIcon },
+  inflow: { icon: ArrowDownLeftIcon, tone: 'in' },
+  expense: { icon: ArrowUpRightIcon, tone: 'out' },
+} as const;
+/* One word in the row; that an expense is a regular one is in its name, in the sheet's title and under it (Q-2). */
+const types = computed<KindOption[]>(() =>
+  TYPES.map((value) => ({
+    ...MARKS[value],
+    value,
+    label: t(value === 'expense' ? 'quick.expenseShort' : `quick.types.${value}`),
+    ...(value === 'expense' && { name: t('quick.types.expense') }),
+  })),
+);
 const isType = (v: string): v is OperationType => (TYPES as readonly string[]).includes(v);
 function pick(value: string) {
   if (isType(value)) type.value = value;
@@ -163,8 +179,7 @@ const fallback = computed(() => {
     @return="pick"
     @update:open="open = $event"
   >
-    <SegmentedControl
-      wrap
+    <KindPicker
       :model-value="type"
       :options="types"
       :aria-label="t('quick.type')"

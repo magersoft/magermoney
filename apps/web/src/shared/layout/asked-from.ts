@@ -1,4 +1,5 @@
 import { onScopeDispose } from 'vue';
+import { focusField } from '@magermoney/ui';
 import { focusQuietly } from './screen-focus';
 
 /** The button of another question («Delete?») goes away with it, so it is no place to come back to. */
@@ -44,8 +45,10 @@ export function useAskedFrom() {
       for (const asker of [askedFrom, pressed]) {
         if (!asker?.isConnected) continue;
         const place = asker.matches(':disabled') ? near(asker) : asker;
-        place?.focus();
-        if (place && document.activeElement === place) return;
+        /* By touch a field is come back to at its edge: the keyboard waits for a tap on it. */
+        focusField(place);
+        const at = document.activeElement;
+        if (place && at && at !== document.body && at.contains(place)) return;
       }
       const screen = document.querySelector('main');
       const name = screen?.querySelector('h1') ?? screen;

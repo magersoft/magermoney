@@ -53,7 +53,7 @@ const goal: Way = {
     await page.goto('/goals/new');
     await field(page, 'goal-name').fill('Alpha');
     await field(page, 'goal-target').fill('500');
-    await expect(page.getByTestId('goal-currency')).not.toContainText('Выбрать');
+    await expect(page.getByTestId('goal-currency')).toContainText('EUR');
   },
 };
 const balance: Way = {
@@ -667,7 +667,7 @@ test('of two answers behind the lock none is lost, the refusal least of all', as
   for (const nth of [1, 2]) {
     await field(page, 'goal-name').fill(`Alpha ${nth}`);
     await field(page, 'goal-target').fill('500');
-    await expect(page.getByTestId('goal-currency')).not.toContainText('Выбрать');
+    await expect(page.getByTestId('goal-currency')).toContainText('EUR');
     await page.getByTestId('form-submit').click();
     await server.silent(nth);
     await pass(page, LET_GO + 1000);

@@ -8,6 +8,7 @@ import {
   AlertDialogPortal,
   useForwardPropsEmits,
 } from 'reka-ui';
+import { useWayBack } from '../../../lib/way-back';
 import { cn } from '../../../lib/utils';
 
 defineOptions({
@@ -30,6 +31,7 @@ const emits = defineEmits<AlertDialogContentEmits>();
 const delegatedProps = reactiveOmit(props, 'class', 'size');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+const { remember, goBack } = useWayBack();
 </script>
 
 <template>
@@ -48,6 +50,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
           props.class,
         )
       "
+      @open-auto-focus="remember"
+      @close-auto-focus="goBack"
     >
       <slot />
     </AlertDialogContent>

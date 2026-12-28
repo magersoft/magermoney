@@ -59,6 +59,7 @@ const rows = computed(() =>
             v-if="g.priced"
             class="ms-auto text-[min(var(--text-sm),7vw)]"
             :amount="g.total.toString()"
+            variant="out"
             :code="g.total.currency.code"
             :scale="g.total.currency.scale"
             :locale="amountLocale"

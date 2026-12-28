@@ -256,7 +256,7 @@ describe('QuickActionSheet', () => {
     expect(sheet).toBeTruthy();
     expect(sheet.className).toContain('bottom-(--sheet-under)');
     expect(sheet.querySelector('[data-slot="money-input"]')).toBeTruthy();
-    expect(sheet.querySelector('[data-slot="segmented-control"]')).toBeTruthy();
+    expect(sheet.querySelector('[data-slot="kind-picker"]')).toBeTruthy();
     expect(sheet.querySelector('[data-test="fields"]')).toBeTruthy();
     expect(sheet.querySelector('[data-slot="quick-action-footer"] button')!.textContent).toContain(
       'Добавить',
@@ -498,6 +498,23 @@ describe('QuickActionSheet', () => {
         }
         w.unmount();
       });
+
+      /* The toaster marks one as leaving in a frame, and a busy machine is slow with those. */
+      it('nor lowered for a moment where frames are slow', async () => {
+        untilNextSheet(toast('Recorded'));
+        await frames();
+        vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) =>
+          setTimeout(() => then(performance.now()), 200),
+        );
+        const w = await mountSheet();
+        const rooms = new Set<string>();
+        for (let i = 0; i < 45; i++) {
+          rooms.add(style().getPropertyValue('--sheet-room'));
+          await new Promise((done) => setTimeout(done, 20));
+        }
+        w.unmount();
+        expect([...rooms]).toEqual(['92dvh']);
+      });
     });
 
     it('does not take a pinch for a keyboard', async () => {
@@ -563,7 +580,8 @@ describe('QuickActionSheet', () => {
     await nextTick();
     const hint = () => panel()!.querySelector('[data-slot="amount-code-hint"]');
     const label = () => panel()!.querySelector('[data-slot="quick-action-amount"] label')!;
-    expect(hint()?.textContent).toBe('в валюте счёта');
+    expect(hint()?.textContent).toContain('в валюте счёта');
+    expect(label().contains(hint())).toBe(true);
     expect(label().textContent).toContain('в валюте счёта');
     const input = panel()!.querySelector('[data-slot="money-input"]')!;
     const watcher = new MutationObserver(() => {});
@@ -597,12 +615,15 @@ describe('QuickActionSheet', () => {
     w.unmount();
   });
 
-  it('writes the kinds out in full, two in a row', async () => {
-    const w = await mountSheet();
-    const kinds = panel()!.querySelector('[data-slot="segmented-control"]')!;
-    expect(kinds.className).toContain('grid');
-    for (const kind of kinds.querySelectorAll('[role="radio"]'))
-      expect(kind.className).not.toContain('truncate');
+  /* The kinds stay where they are: what one of them has to say goes under them, not over (TASK-178). */
+  it('keeps the kinds above the words of a kind, and the sheet at one height for all', async () => {
+    const w = await mountSheet({ description: 'Для того, что повторяется' });
+    const kinds = panel()!.querySelector('[data-slot="kind-picker"]')!;
+    const words = document.getElementById(panel()!.getAttribute('aria-describedby')!)!;
+    expect(kinds.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((panel() as HTMLElement).dataset.kinds).toBe('');
+    await w.setProps({ types: [] });
+    expect((panel() as HTMLElement).dataset.kinds).toBeUndefined();
     w.unmount();
   });
 

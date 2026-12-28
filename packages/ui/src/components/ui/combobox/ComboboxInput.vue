@@ -5,6 +5,8 @@ import type { HTMLAttributes } from 'vue';
 import { SearchIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { ComboboxInput, useForwardPropsEmits } from 'reka-ui';
+import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
+import { byTouch } from '../../../lib/cursor';
 import { cn } from '../../../lib/utils';
 
 defineOptions({
@@ -22,6 +24,23 @@ const emits = defineEmits<ComboboxInputEmits>();
 const delegatedProps = reactiveOmit(props, 'class');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+/*
+ * Reka puts the cursor here the moment the list opens, and on a phone the
+ * keyboard then covers half of what was opened to be chosen from. It cannot be
+ * told not to, but a field that is off for that moment takes no cursor: by
+ * touch the focus goes to the list, and a tap here starts the search.
+ */
+const asleep = ref(byTouch());
+const field = useTemplateRef<HTMLElement>('field');
+onMounted(async () => {
+  if (!asleep.value) return;
+  await nextTick();
+  asleep.value = false;
+  field.value
+    ?.closest<HTMLElement>('[data-slot="combobox-content"]')
+    ?.focus({ preventScroll: true });
+});
 </script>
 
 <template>
@@ -30,7 +49,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     does not carry. The wrapper is the same two things without it: the search
     mark, and a rule under the field that separates it from the list.
   -->
-  <div data-slot="combobox-input-wrapper" class="border-border border-b p-2">
+  <div ref="field" data-slot="combobox-input-wrapper" class="border-border border-b p-2">
     <!--
       A field, drawn as one: the search used to run edge to edge with a rule
       beneath it, which put the text hard against the popup's corner and read
@@ -53,7 +72,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
             props.class,
           )
         "
-        v-bind="{ ...$attrs, ...forwarded }"
+        v-bind="{ ...$attrs, ...forwarded, ...(asleep ? { disabled: true } : {}) }"
       />
     </div>
   </div>

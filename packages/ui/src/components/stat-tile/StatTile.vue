@@ -22,7 +22,7 @@ import { ArrowDownRightIcon, ArrowUpRightIcon, ChevronRightIcon } from '@lucide/
 import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import HeroAmount from '../amount-lockup/HeroAmount.vue';
-import type { AmountLocale } from '../amount-lockup/format-amount';
+import type { AmountLocale, AmountVariant } from '../amount-lockup/format-amount';
 import { deltaDirection, deltaTone, formatDelta } from './delta';
 
 interface Props extends PrimitiveProps {
@@ -44,7 +44,7 @@ interface Props extends PrimitiveProps {
   /** Read out after the badge: «к прошлому месяцу». Written by the screen. */
   deltaCaption?: string;
   /** The amount is itself a change, so it carries a sign and the colour of one. */
-  variant?: 'balance' | 'change';
+  variant?: AmountVariant;
   /** A line under the amount: «€ 3 276,00 в ноябре». Written by the screen. */
   note?: string;
   /** Where the tile leads. Without it the tile is not a control. */

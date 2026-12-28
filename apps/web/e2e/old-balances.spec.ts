@@ -77,12 +77,14 @@ test.describe('by touch on a small phone', () => {
     await page.getByTestId(`old-balance-${cold.id}`).tap();
 
     await expect(whose(page)).toHaveText('Cold');
-    await expect(amountOf(page)).toBeFocused();
+    /* The keyboard waits for a tap on the field, on each account that is answered without one. */
+    await expect(amountOf(page)).not.toBeFocused();
     await breath(page);
     await page.getByTestId('balance-unchanged').tap();
     await expect(whose(page)).toHaveText('Deposit');
-    await expect(amountOf(page)).toBeFocused();
+    await expect(amountOf(page)).not.toBeFocused();
 
+    await amountOf(page).tap();
     await page.keyboard.type('250');
     await breath(page);
     await expect(page.getByTestId('balance-change')).toContainText('50');
@@ -123,7 +125,7 @@ test.describe('by touch on a small phone', () => {
     await line(page).tap();
     await page.getByTestId(`old-balance-${cold.id}`).tap();
     await expect(whose(page)).toHaveText('Cold');
-    await expect(amountOf(page)).toBeFocused();
+    await expect(amountOf(page)).not.toBeFocused();
     /* The sheet has stopped coming in, so this is where its button stays. */
     await expect.poll(() => sheetOf(page).evaluate(isStill)).toBe(true);
     const button = page.getByTestId('balance-unchanged');
@@ -200,7 +202,8 @@ test.describe('by touch on a small phone', () => {
     await expect(sheetOf(page)).not.toContainText(why);
 
     /* An amount that was typed is refused by the server, which is who knows. */
-    await expect(amountOf(page)).toBeFocused();
+    await expect(amountOf(page)).not.toBeFocused();
+    await amountOf(page).tap();
     await page.keyboard.type('250');
     await person.api('POST', `/accounts/${deposit.id}/archive`);
     await confirmOf(page).tap();
@@ -230,7 +233,9 @@ test.describe('by touch on a small phone', () => {
     /* The last of the two is made the way a person makes it. */
     await page.goto(`/accounts/${cold.id}`);
     await page.getByTestId('account-record').tap();
-    await expect(amountOf(page)).toBeFocused();
+    await expect(amountOf(page)).toBeVisible();
+    await expect(amountOf(page)).not.toBeFocused();
+    await amountOf(page).tap();
     await page.keyboard.type('100');
     await confirmOf(page).tap();
     await expect(sheetOf(page)).toBeHidden();
@@ -332,7 +337,7 @@ for (const viewport of [
       await enter(page, person);
       await line(page).tap();
       await page.getByTestId(`old-balance-${cold.id}`).tap();
-      await expect(amountOf(page)).toBeFocused();
+      await amountOf(page).tap();
       await page.keyboard.type('110');
       await confirmOf(page).tap();
       await expect(whose(page)).toHaveText('Deposit');

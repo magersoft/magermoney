@@ -1,3 +1,5 @@
+import { byTouch, focusField, standAtEdge } from './cursor';
+
 /**
  * What a press on a form's button does around the form's own check, the same on
  * a screen and in a sheet: first every field is asked whether it holds something
@@ -16,34 +18,12 @@ export function askUnfinished(root: ParentNode | null | undefined): void {
     if (input.validity.badInput) input.dispatchEvent(new Event('invalid', { cancelable: true }));
 }
 
-const touched = () => Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-
 /**
  * A cursor in a date opens the picker of a phone, and iOS writes today's date the
  * moment one opens over an empty field. So by touch the focus stops at the
- * field's edge, which for as long as it is there goes by the field's name and
- * reason. False where the cursor may go into the field.
+ * field's edge. False where the cursor may go into the field.
  */
-export function stopAtEdge(control: HTMLElement): boolean {
-  const edge = touched() && control.closest<HTMLElement>('[data-field-shell]');
-  if (!edge) return false;
-  const stand: Record<string, string | null | undefined> = {
-    tabindex: '-1',
-    role: 'group',
-    'aria-labelledby': edge.querySelector('label')?.id,
-    'aria-describedby': control.getAttribute('aria-describedby'),
-  };
-  for (const [name, value] of Object.entries(stand)) if (value) edge.setAttribute(name, value);
-  edge.addEventListener(
-    'blur',
-    () => {
-      for (const name of Object.keys(stand)) edge.removeAttribute(name);
-    },
-    { once: true },
-  );
-  edge.focus({ preventScroll: true });
-  return true;
-}
+export const stopAtEdge = (control: HTMLElement): boolean => byTouch() && standAtEdge(control);
 const emptyDate = (control: HTMLElement) =>
   control instanceof HTMLInputElement &&
   control.type.startsWith('date') &&
@@ -54,10 +34,11 @@ const emptyDate = (control: HTMLElement) =>
  * The cursor goes to the first wrong field, and the whole field comes into
  * view: its label and its reason, not only the line the cursor is in. What
  * covers the edges of the scroller is the scroller's `scroll-padding` to say.
+ * By touch with no keyboard up it is the field's edge: a press on the button is no tap on a field.
  */
 export function focusFirstInvalid(root: ParentNode | null | undefined): void {
   const control = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
   if (!control) return;
-  if (!emptyDate(control) || !stopAtEdge(control)) control.focus({ preventScroll: true });
+  if (!emptyDate(control) || !stopAtEdge(control)) focusField(control);
   (control.closest('[data-field-shell]') ?? control).scrollIntoView({ block: 'nearest' });
 }

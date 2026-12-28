@@ -10,7 +10,7 @@
  * the 44px cross) so swapping one for the other in the "+" does not change the
  * shape under the thumb. The default slot is for whatever the caller keeps
  * working while its form is missing, such as the segment that leads to the
- * other kinds of operation.
+ * other kinds of operation; with it the panel has the height the form will have.
  */
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -63,6 +63,7 @@ const hint = computed(() => {
       v-bind="props.state !== 'loading' ? {} : { 'aria-describedby': undefined }"
       data-testid="sheet-fallback"
       class="bg-surface-raised text-ink mx-auto max-h-[92dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-t-2xl border-t-0 px-4 pt-0 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      :class="$slots.default && 'h-[min(92dvh,48rem)]'"
     >
       <header class="flex items-start justify-between gap-3">
         <SheetTitle class="text-ink">

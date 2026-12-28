@@ -5,10 +5,10 @@
  * movements is made of these — an account, the plan, transfers — so it is one
  * component rather than markup written out again on each screen.
  *
- * The amount is ink. A movement has a direction, and the number already carries
- * it in its sign; painting twenty rows in two colours would turn the screen
- * into the traffic light direction.md rules out. `variant="change"` is there for
- * the rare list that really is about change, and is never the default.
+ * The amount is ink until the screen says what it is: money that came in is
+ * green with a plus, money that leaves is red with a minus (`AmountVariant`).
+ * The rows were all ink once, and the person could not tell one from the other
+ * at a glance (TASK-177). The red is a quiet one, for twenty of them in a row.
  *
  * The row is the target: 56px tall, the whole of it one control when it leads
  * somewhere, and the chevron cannot take the tap.
@@ -19,7 +19,7 @@ import type { HTMLAttributes } from 'vue';
 import { ChevronRightIcon } from '@lucide/vue';
 import { cn } from '../../lib/utils';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
-import type { AmountLocale } from '../amount-lockup/format-amount';
+import type { AmountLocale, AmountVariant } from '../amount-lockup/format-amount';
 
 interface Props extends PrimitiveProps {
   /** What it was: «Пятёрочка». */
@@ -35,8 +35,8 @@ interface Props extends PrimitiveProps {
   locale?: AmountLocale;
   /** Repeats the code after the number, when a glyph is shared on the screen. */
   showCode?: boolean;
-  /** Ink unless the list is genuinely about change. */
-  variant?: 'balance' | 'change';
+  /** What the amount is: it decides the sign and the colour. */
+  variant?: AmountVariant;
   /** When it happened, formatted by the screen: «14:32». */
   time?: string;
   /** Where the row leads. Without it the row is not a control. */
