@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 
 /**
@@ -339,6 +339,135 @@ test(
     expect(writes).toBe(0);
   },
 );
+
+/** Safari on a computer draws an empty date as today's, so the field says itself that there is none. */
+test(
+  'an empty date says so, opens the picker, and can be emptied again',
+  { tag: '@half-written-date' },
+  async ({ page, person, browserName }) => {
+    const { budget } = await oneOfEach(person);
+    const sent: unknown[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') sent.push(r.postDataJSON());
+    });
+    /* The picker is the browser's own and not on the page: what is seen is that it was let open. */
+    await page.addInitScript(() => {
+      const opened: string[] = [];
+      Object.assign(window, { opened });
+      const own = HTMLInputElement.prototype.showPicker;
+      HTMLInputElement.prototype.showPicker = function () {
+        own.call(this);
+        opened.push(this.type);
+      };
+    });
+    const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto(budget);
+    const row = page.getByTestId('budget-active-to');
+    const date = field(page, 'budget-active-to');
+    const words = row.getByText('Не указано');
+    const clear = row.getByRole('button', { name: 'Убрать дату' });
+    await expect(words).toBeVisible();
+    await expect(date).toHaveAccessibleDescription('Не указано');
+    await expect(date).toHaveAccessibleName('Дата окончания, необязательно');
+    await expect(clear).toHaveCount(0);
+
+    /* On the words, on the label, on the edge of the row. */
+    for (const position of [undefined, { x: 40, y: 12 }, { x: 5, y: 50 }]) {
+      const before = (await opened()).length;
+      await row.click({ position });
+      await expect.poll(async () => (await opened()).length).toBe(before + 1);
+      await expect(date).toBeFocused();
+      await page.keyboard.press('Escape');
+      await date.blur();
+      await expect(words).toBeVisible();
+    }
+
+    await date.focus();
+    await page.keyboard.type('0');
+    await expect(words).toBeHidden();
+    /* Chromium goes from a full part to the next by itself, WebKit waits for Tab. */
+    for (const key of browserName === 'webkit' ? '5\t05\t2031' : '5052031')
+      await page.keyboard.press(key === '\t' ? 'Tab' : key);
+    await expect(date).toHaveValue('2031-05-05');
+    await expect(clear).toBeVisible();
+    await page.getByTestId('form-submit').click();
+    /* The form is left once the answer is here; opened again before that, it would show the old date. */
+    await expect(page).toHaveURL(/\/plan\?/);
+    expect(sent).toEqual([{ activeTo: '2031-05-05' }]);
+
+    await page.goto(budget);
+    await expect(date).toHaveValue('2031-05-05');
+    await clear.focus();
+    await page.keyboard.press('Enter');
+    await expect(date).toHaveValue('');
+    await expect(date).toBeFocused();
+    await expect(words).toBeVisible();
+    /* The key emptied the date and did not send the form. */
+    expect(sent).toHaveLength(1);
+    await page.getByTestId('form-submit').click();
+    await expect.poll(() => sent.at(-1)).toEqual({ activeTo: null });
+  },
+);
+
+test.describe('with large text on a phone', () => {
+  /* «PM» of another language would make the time longer than is worked out here. */
+  test.use({ locale: 'ru-RU' });
+
+  /** What does not fit the browser cuts, or covers with its calendar, and says nothing of it. */
+  test(
+    'a date and a time are read whole',
+    { tag: '@half-written-date' },
+    async ({ page, person, browserName }) => {
+      const { account } = await oneOfEach(person);
+      await largeText(page);
+      await page.goto('/sign-in');
+      await person.openSession(page);
+      const date = field(page, 'budget-active-to');
+      const time = field(page, 'balance-recorded-at');
+      const widthOf = (at: Locator, text: string) =>
+        at.evaluate((el, written) => {
+          const css = getComputedStyle(el);
+          const pen = document.createElement('canvas').getContext('2d')!;
+          pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+          return pen.measureText(written).width;
+        }, text);
+
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/plan/budgets/new');
+        await date.fill('2028-08-28');
+        await date.blur();
+        await page.evaluate(() => document.fonts.ready);
+        await date.scrollIntoViewIfNeeded();
+        const box = (await date.boundingBox())!;
+        const drawn = await widthOf(date, '28/08/2028');
+        expect(drawn).toBeLessThan(box.width);
+        const clip = { ...box, width: drawn };
+        const seen = await page.screenshot({ clip, animations: 'disabled' });
+        await page.addStyleTag({
+          content: 'input::-webkit-calendar-picker-indicator { display: none !important }',
+        });
+        const alone = await page.screenshot({ clip, animations: 'disabled' });
+        expect(seen.equals(alone), `the calendar is off the date at ${width}px`).toBe(true);
+
+        await page.goto(account.replace(/\/edit$/, ''));
+        await page.getByTestId('account-record').click();
+        await time.fill('2026-08-28T20:28');
+        /* Chrome's calendar is 20px and stands on the same line. */
+        const needed =
+          (await widthOf(time, '28/08/2026, 20:28')) + (browserName === 'chromium' ? 20 : 0);
+        /* One line where it fits, or the date on one and the time on the next. */
+        const lines = await time.evaluate((el, wide) => {
+          const line = Number.parseFloat(getComputedStyle(el).lineHeight);
+          return [Math.round(el.clientHeight / line), wide <= el.clientWidth ? 1 : 2];
+        }, needed);
+        expect(lines[0], `the lines of the time at ${width}px`).toBe(lines[1]);
+      }
+    },
+  );
+});
 
 for (const text of ['plain', 'twice as large'] as const) {
   test(`the first wrong field stands clear of the bar over a keyboard, text ${text}`, async ({

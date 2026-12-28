@@ -39,4 +39,20 @@ describe('PUT /rates/manual', () => {
     });
     expect(res.status).toBe(400);
   });
+  /* The table refuses it too, and that used to come back as a 500. */
+  it.each(['0', '0.00', '-1', '-0.5'])('400s on a rate of %s and writes nothing', async (value) => {
+    const rates = new MemoryRateRepository();
+    const app = createApp(testDeps({ rates, jwtSecret: secret }));
+    const res = await app.request('/rates/manual', {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${await signTestToken(uid, secret)}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ base: 'RUB', date: '2026-09-10', value }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'VALIDATION', field: 'value' });
+    expect(rates.rows).toEqual([]);
+  });
 });

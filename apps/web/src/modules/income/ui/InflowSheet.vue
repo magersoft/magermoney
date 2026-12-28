@@ -506,6 +506,7 @@ async function del() {
         :model-value="receivedOn"
         :label="t('inflows.date')"
         type="date"
+        :empty-text="t('form.dateEmpty')"
         :max="today"
         :invalid-text="t('form.dateUnfinished')"
         required

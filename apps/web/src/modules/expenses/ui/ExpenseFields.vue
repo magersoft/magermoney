@@ -60,6 +60,7 @@ const monthOptions = computed(() => [
     :label="t('expenses.form.activeFrom')"
     required
     type="date"
+    :empty-text="t('form.dateEmpty')"
     :invalid-text="t('form.dateUnfinished')"
     :error="errors.activeFrom"
     data-testid="expense-active-from"
@@ -70,6 +71,8 @@ const monthOptions = computed(() => [
     :label="t('expenses.form.activeTo')"
     :optional="t('form.optional')"
     type="date"
+    :empty-text="t('form.dateEmpty')"
+    :clear-label="t('form.dateClear')"
     :min="form.activeFrom"
     :invalid-text="t('form.dateUnfinished')"
     :error="errors.activeTo"

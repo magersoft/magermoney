@@ -180,14 +180,14 @@ it('values an asset in its own currency even before the first valuation', async 
   await wrapper.get('[data-testid="asset-revalue-open"]').trigger('click');
   await flushPromises();
   const sheet = new DOMWrapper(document.body).get('[data-testid="valuation-sheet"]');
-  const input = sheet.get('[data-testid="valuation-value"]');
+  const input = sheet.get('[data-slot="quick-action-amount"] input');
   await input.setValue('1');
   await input.setValue('0,123456789');
-  await sheet.get('form').trigger('submit');
+  await sheet.get('[data-slot="quick-action-confirm"]').trigger('click');
   await flushPromises();
   expect(writes).toHaveLength(0);
   await input.setValue('0,00000001');
-  await sheet.get('form').trigger('submit');
+  await sheet.get('[data-slot="quick-action-confirm"]').trigger('click');
   await flushPromises();
   expect(writes[0]?.body.value).toBe('0.00000001');
   wrapper.unmount();
