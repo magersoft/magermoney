@@ -69,6 +69,7 @@ export default defineConfig({
               '**/new-record-currency.spec.ts',
               '**/repeated-writes.spec.ts',
               '**/quick-forms.spec.ts',
+              '**/small-sheets.spec.ts',
               '**/device-lock.spec.ts',
               '**/device-lock-return.spec.ts',
               '**/device-lock-controls.spec.ts',

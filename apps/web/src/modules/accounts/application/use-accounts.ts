@@ -7,6 +7,12 @@ import { accountsApi } from '../infrastructure/accounts-api';
 export const ACCOUNTS_KEY = ['accounts'] as const;
 export const balancesKey = (id: string) => ['accounts', id, 'balances'] as const;
 
+/** The query behind `useAccounts`, for whoever has to know how the reading goes. */
+export function useAccountsQuery() {
+  const api = accountsApi(useApi());
+  return useQuery({ queryKey: ACCOUNTS_KEY, queryFn: api.list });
+}
+
 /** Every account with its latest balance: one query, one cache entry, one thing to patch optimistically. */
 export function useAccounts(): {
   accounts: ComputedRef<AccountDto[]>;
@@ -16,8 +22,7 @@ export function useAccounts(): {
   isError: ComputedRef<boolean>;
   refetch: () => void;
 } {
-  const api = accountsApi(useApi());
-  const query = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: api.list });
+  const query = useAccountsQuery();
   return {
     accounts: computed(() => query.data.value ?? []),
     isLoading: computed(() => query.isLoading.value),

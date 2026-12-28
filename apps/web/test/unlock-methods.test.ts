@@ -157,6 +157,14 @@ describe('opening with a PIN', () => {
     expect(said()).toBe('');
   });
 
+  it('asks for the PIN again when its check came to nothing and there is no other way in', async () => {
+    lock.unlock.mockResolvedValue(err('stale'));
+    await open();
+    await type('135790');
+    expect(said()).toBe(ru.lock.pinUnfinished);
+    expect(pin()!.value).toBe('');
+  });
+
   it('counts a pause down, holds only the PIN meanwhile and lets it go', async () => {
     lock.unlock.mockResolvedValue(err({ retryAfterMs: 30_000 }));
     await open({ key: true });
@@ -256,11 +264,11 @@ describe('opening with the device’s own check', () => {
     expect(pin()).not.toBeNull();
   });
 
-  it('says nothing about an answer that came to nothing', async () => {
+  it('says that a check nobody called off came to nothing', async () => {
     keys.unlock.mockResolvedValue(err('stale'));
     await open({ key: true });
     await press('lock-passkey');
-    expect(said()).toBe('');
+    expect(said()).toBe(ru.lock.unfinished);
   });
 
   it('leaves the PIN alone when the device has no check of its own to offer', async () => {
@@ -364,6 +372,16 @@ describe('opening with the device’s own check', () => {
       expect(said()).toBe(ru.lock.reloadHelps);
       expect(page()).not.toContain(ru.lock.checking);
     });
+  });
+
+  it('says that the wait for its code came to nothing when the lock has shut again', async () => {
+    lock.passkeys.mockReturnValue(new Promise(() => undefined));
+    await open({ key: true });
+    await press('lock-passkey');
+    privacy.background();
+    await settle();
+    expect($('lock-cancel')).toBeNull();
+    expect(said()).toBe(ru.lock.unfinished);
   });
 
   it('does not let the wait for its code end the PIN check that took over', async () => {

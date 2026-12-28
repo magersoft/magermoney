@@ -72,6 +72,13 @@ export interface CreateInflowContext {
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
+/** A note or a rate changes no balance, so nobody waits for the lists to be read again after it. */
+const movesMoney = (input: UpdateInflowInput): boolean =>
+  input.amount !== undefined ||
+  input.accountId !== undefined ||
+  input.creditedAmount !== undefined ||
+  input.receivedOn !== undefined;
+
 /** The filter a cached inflow list was fetched with, or `null` for anything under the key that is not a list. */
 const listParams = (key: QueryKey): InflowParams | null => {
   const params = key[1];
@@ -113,14 +120,18 @@ export function registerIncomeMutations(
   /** Each write goes only with a token issued to the account that made it. */
   const apiAs = (ownerId: string | null) => inflowsApi(sendAs(client, ownerId));
 
-  /** Every inflow list and the accounts, as they were before a write patched them. */
-  const snapshot = async (): Promise<CreateInflowContext> => {
+  /**
+   * Every inflow list and the accounts, as they were before a write patched
+   * them. A write on no account leaves the accounts be: a read of them stopped
+   * here would not be asked for again.
+   */
+  const snapshot = async (onAccount: boolean): Promise<CreateInflowContext> => {
     await Promise.all([
       queryClient.cancelQueries({ queryKey: INFLOWS_KEY }),
-      queryClient.cancelQueries({ queryKey: ACCOUNTS_KEY }),
+      onAccount ? queryClient.cancelQueries({ queryKey: ACCOUNTS_KEY }) : undefined,
     ]);
     return {
-      prevAccounts: queryClient.getQueryData<AccountDto[]>(ACCOUNTS_KEY),
+      prevAccounts: onAccount ? queryClient.getQueryData<AccountDto[]>(ACCOUNTS_KEY) : undefined,
       // `['inflows', 'create']` and its siblings are mutation keys, not lists: only object params describe a list.
       prevInflows: queryClient
         .getQueriesData<InflowDto[]>({ queryKey: INFLOWS_KEY })
@@ -193,7 +204,7 @@ export function registerIncomeMutations(
     // when currencies differ, the inflow amount otherwise. No float: the sum is
     // a Decimal and goes back into the cache as the string it came as.
     onMutate: async ({ input, idempotencyKey }: CreateInflowVars): Promise<CreateInflowContext> => {
-      const { prevAccounts, prevInflows } = await snapshot();
+      const { prevAccounts, prevInflows } = await snapshot(Boolean(input.accountId));
       const row = optimisticInflow(queryClient, input, idempotencyKey);
       for (const [key, list] of prevInflows) {
         const params = listParams(key);
@@ -230,15 +241,17 @@ export function registerIncomeMutations(
       assertOwner(ownerId, signedInId());
       return apiAs(ownerId).update(sentIdOf(queryClient, id), input);
     },
-    onMutate: async ({ id, input }: UpdateInflowVars): Promise<CreateInflowContext> => {
-      const ctx = await snapshot();
+    onMutate: async ({ id, input, accountIds }: UpdateInflowVars): Promise<CreateInflowContext> => {
+      const ctx = await snapshot(accountIds.length > 0);
       patchReceipt(ctx, id, (row) => editedInflow(row, input));
       return ctx;
     },
     onError: (e: unknown, _vars: UpdateInflowVars, ctx: CreateInflowContext | undefined) =>
       restore(e, ctx),
-    onSettled: (_d: unknown, _e: unknown, { accountIds }: UpdateInflowVars): Promise<unknown> =>
-      invalidateAfterInflow(queryClient, accountIds),
+    onSettled: (_d: unknown, _e: unknown, vars: UpdateInflowVars): Promise<unknown> | undefined => {
+      const reread = invalidateAfterInflow(queryClient, vars.accountIds);
+      return movesMoney(vars.input) ? reread : undefined;
+    },
   });
 
   queryClient.setMutationDefaults(DELETE_INFLOW_KEY, {
@@ -249,8 +262,8 @@ export function registerIncomeMutations(
       const sent = sentIdOf(queryClient, id);
       return goneIsDone(() => apiAs(ownerId).remove(sent));
     },
-    onMutate: async ({ id }: DeleteInflowVars): Promise<CreateInflowContext> => {
-      const ctx = await snapshot();
+    onMutate: async ({ id, accountIds }: DeleteInflowVars): Promise<CreateInflowContext> => {
+      const ctx = await snapshot(accountIds.length > 0);
       patchReceipt(ctx, id, () => null);
       return ctx;
     },

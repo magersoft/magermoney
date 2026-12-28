@@ -385,24 +385,18 @@ describe('a second failure that is not the API’s own answer', () => {
 });
 
 describe('a valuation, of which there is one a day', () => {
-  const valued = (id: string) =>
-    body().get(`input[data-testid="${id}"], [data-testid="${id}"] input`);
-  const press = async () => {
-    body().get<HTMLButtonElement>('[data-testid="valuation-save"]').element.click();
-    await settle();
-  };
   async function lost() {
-    await mountSheet(ValuationSheet, { open: true, assetId: USD, scale: 2 });
-    await valued('valuation-value').setValue('10');
+    await mountSheet(ValuationSheet, { open: true, assetId: USD, currency: 'USD', scale: 2 });
+    await amount().setValue('10');
     lose(`/assets/${USD}/valuations`);
-    await press();
+    await save();
     hear();
-    await valued('valuation-value').setValue('20');
+    await amount().setValue('20');
   }
 
   it('does not offer a second one for the same day', async () => {
     await lost();
-    await press();
+    await save();
     expect(question().text()).toContain(ru.assets.valuationOneADay);
     expect(question().find('[data-testid="saved-before-another"]').exists()).toBe(false);
     expect(question().find('[data-testid="saved-before-open"]').exists()).toBe(true);
@@ -413,16 +407,16 @@ describe('a valuation, of which there is one a day', () => {
     await wrapper.setProps({ open: false });
     await wrapper.setProps({ open: true });
     await settle();
-    await valued('valuation-value').setValue('20');
+    await amount().setValue('20');
     server.stop = () => json({ code: 'valuation_exists', message: '' }, 409);
-    await press();
+    await save();
     expect(said(toast.error).at(-1)).toBe(ru.assets.valuationOneADay);
   });
 
   it('writes one more for another day', async () => {
     await lost();
-    await valued('valuation-date').setValue('2026-01-01');
-    await press();
+    await control('valuation-date').setValue('2026-01-01');
+    await save();
     await answerTo('another');
     expect(server.rows(`/assets/${USD}/valuations`)).toHaveLength(2);
   });

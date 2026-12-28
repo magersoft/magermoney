@@ -31,6 +31,12 @@ vi.mock('../src/shared/layout/lazy-component.js', async (actual) => {
   };
   return { ...real, retryingImport };
 });
+/** The device's storage, slow for as long as a test wants. */
+const device = {
+  answers: undefined as Promise<void> | undefined,
+  /** The same, for one operation at a time. */
+  next: undefined as (() => Promise<void> | undefined) | undefined,
+};
 const question = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../src/modules/device-lock/infrastructure/webauthn.js', async (actual) => ({
   ...(await actual<object>()),
@@ -112,7 +118,8 @@ const ways = [
       field()!.value = PIN;
       field()!.dispatchEvent(new Event('input'));
       await settle();
-      expect(field()!.value).toBe(PIN);
+      // Gone if the lock has opened already.
+      expect(field()?.value ?? PIN).toBe(PIN);
     },
   ],
   [
@@ -151,6 +158,15 @@ const shutting = [
 beforeEach(async () => {
   i18n.global.locale.value = 'ru';
   store = privacyDevice();
+  const { get, update } = store.storage;
+  store.storage.get = async (owner) => {
+    await (device.next?.() ?? device.answers);
+    return get(owner);
+  };
+  store.storage.update = async (owner, change) => {
+    await (device.next?.() ?? device.answers);
+    return update(owner, change);
+  };
   vi.spyOn(privacyStorage, 'get').mockImplementation(store.storage.get);
   vi.spyOn(privacyStorage, 'update').mockImplementation(store.storage.update);
   const derive = crypto.subtle.deriveBits.bind(crypto.subtle);
@@ -161,7 +177,7 @@ beforeEach(async () => {
   await enrolled(A, PIN);
 });
 afterEach(() => {
-  held.arrives = undefined;
+  held.arrives = device.answers = device.next = undefined;
   app?.unmount();
   app = undefined;
   document.body.innerHTML = '';
@@ -270,4 +286,317 @@ it('erases the PIN in the background also while a device that does not answer ch
   await settle();
   expect(field()!.value).toBe('');
   expect($('lock-cancel')).toBeNull();
+});
+
+/**
+ * TASK-156: the screen is closed already, and the record of the lock is still
+ * being read. A press in that moment is not lost without a word.
+ */
+describe.each(ways)('a %s right after the lock has shut', (way, ask) => {
+  const said = () =>
+    [...document.querySelectorAll('[role="alert"]')].map((el) => el.textContent?.trim()).join(' ');
+  let answer!: () => void;
+  const stall = () => (device.answers = new Promise((resolve) => (answer = resolve)));
+  /** The closed screen of A with everything loaded. */
+  async function ready() {
+    await open();
+    arrive();
+    await settle();
+  }
+  /** The lock as another change has left it: with a key of its own. */
+  function changed() {
+    const { binding, revision } = row(A);
+    store.rows.set(A, {
+      ...row(A),
+      revision: revision + 1,
+      binding: { ...binding!, passkey: { ...passkey, id: 'BBBB' } },
+    });
+    return revision + 1;
+  }
+  const changes = [
+    ['in this tab', () => void privacy.bindingChanged(A, changed())],
+    ['in another tab', () => privacy.receive({ owner: A, kind: 'lock', revision: changed() })],
+  ] as const;
+  const closedAndQuiet = () => {
+    expect(privacy.locked.value).toBe(true);
+    expect(question).not.toHaveBeenCalled();
+    expect($('lock-cancel')).toBeNull();
+    expect(field()?.value ?? '').toBe('');
+  };
+
+  it.each(changes)('waits for the record and opens, after a change %s', async (_, change) => {
+    await ready();
+    stall();
+    change();
+    await ask();
+    expect(privacy.locked.value).toBe(true);
+    expect(question).not.toHaveBeenCalled();
+    // It is said that the check is on, and there is a way out of it.
+    expect($('lock-cancel')).not.toBeNull();
+
+    answer();
+    await settle();
+    expect(privacy.locked.value).toBe(false);
+    // The key is the one of the new lock.
+    if (way !== 'PIN')
+      expect(question.mock.calls).toEqual([[{ ...passkey, id: 'BBBB' }, expect.anything()]]);
+  });
+
+  it('opens, or says that it did not, while the screen is being closed by hand', async () => {
+    await ready();
+    expect(await privacy.unlock(async () => true)).toBe(true);
+    await settle();
+    stall();
+    void privacy.lockNow();
+    await settle();
+    await ask();
+    answer();
+    await settle();
+    expect(privacy.locked.value).toBe(true);
+    expect(said()).toBe(ru.lock.unfinished);
+    expect(field()!.value).toBe('');
+    question.mockClear();
+    await ask();
+    expect(privacy.locked.value).toBe(false);
+  });
+
+  it('opens, or says that it did not, when the lock was changed while the app was away', async () => {
+    await ready();
+    privacy.background();
+    changed();
+    stall();
+    void privacy.resume();
+    await ask();
+    answer();
+    await settle();
+    expect(privacy.locked.value).toBe(true);
+    expect(said()).toBe(ru.lock.unfinished);
+    await ask();
+    expect(privacy.locked.value).toBe(false);
+  });
+
+  it('opens on coming back to a lock nobody has changed, while it is read again', async () => {
+    await ready();
+    privacy.background();
+    stall();
+    void privacy.resume();
+    await ask();
+    expect($('lock-cancel')).not.toBeNull();
+    answer();
+    await settle();
+    expect(privacy.locked.value).toBe(false);
+  });
+
+  it.each(shutting)('still ends when %s while the record is read', async (name, shut) => {
+    await enrolled(B, PIN);
+    await ready();
+    stall();
+    changes[0][1]();
+    await ask();
+    const shutting = shut();
+    await settle();
+    closedAndQuiet();
+    answer();
+    await shutting;
+    await settle();
+    closedAndQuiet();
+    expect(row(A).binding!.failures).toBe(0);
+    expect(row(B).binding!.failures).toBe(0);
+    // Another person hears nothing of a check that was not theirs.
+    expect(said()).toBe(name.includes('person') ? '' : ru.lock.unfinished);
+  });
+
+  it('opens nothing when the record comes after the idle limit', async () => {
+    await ready();
+    stall();
+    changes[0][1]();
+    await ask();
+    later(TEN_MINUTES);
+    answer();
+    await settle();
+    closedAndQuiet();
+    expect(said()).toBe(ru.lock.unfinished);
+  });
+
+  it('is called off by the person without a word', async () => {
+    await ready();
+    stall();
+    changes[0][1]();
+    await ask();
+    $('lock-cancel')!.click();
+    answer();
+    await settle();
+    closedAndQuiet();
+    expect(said()).toBe('');
+  });
+
+  describe('on a slow device', () => {
+    const wait = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      await settle();
+    };
+    async function pressed(answers: () => Promise<void>) {
+      await ready();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+      device.answers = answers();
+      changes[0][1]();
+      await ask();
+    }
+    const after = (ms: number) => () => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+    it('opens when the record takes a second', async () => {
+      await pressed(after(1000));
+      await wait(1000);
+      expect(privacy.locked.value).toBe(false);
+    });
+
+    it.each([5000, 30_000])(
+      'says what is wrong when it takes %i ms, and opens once the device answers',
+      async (ms) => {
+        await pressed(after(ms));
+        await wait(4000);
+        closedAndQuiet();
+        expect(said()).toContain(ru.privacyUnavailable.title);
+        expect($('lock-retry')).not.toBeNull();
+        expect($('lock-forgot')!.textContent).toContain(ru.lock.recover);
+
+        // It is asked again by itself, and the press before is not remembered.
+        await wait(ms + 5000);
+        closedAndQuiet();
+        expect(said()).toBe('');
+        await ask();
+        expect(privacy.locked.value).toBe(false);
+      },
+    );
+
+    it('says what is wrong when the device refuses', async () => {
+      await pressed(() => Promise.reject(new Error('refused')));
+      closedAndQuiet();
+      expect(said()).toContain(ru.privacyUnavailable.title);
+      device.answers = undefined;
+      $('lock-retry')!.click();
+      await settle();
+      await ask();
+      expect(privacy.locked.value).toBe(false);
+    });
+  });
+});
+
+/**
+ * The device can stop answering at any step of the check itself. A right PIN
+ * and a right key are no way in once the lock has been shut meanwhile, or once
+ * nobody has been here for longer than the lock allows.
+ */
+describe.each(ways)('a %s on a device that stops answering in the middle', (way, ask) => {
+  const steps = [
+    ['reads the lock', 1],
+    ['keeps the outcome', 2],
+    ['reads the lock for the last time', 3],
+  ] as const;
+  /** The check has come to its nth operation, and waits there. */
+  async function stopped(nth: number) {
+    await open();
+    arrive();
+    await settle();
+    let release!: () => void;
+    const stop = new Promise<void>((resolve) => (release = resolve));
+    let count = 0;
+    device.next = () => (++count === nth ? stop : undefined);
+    await ask();
+    expect(count).toBe(nth);
+    expect(privacy.locked.value).toBe(true);
+    if (way !== 'PIN') expect(question).toHaveBeenCalledOnce();
+    return async () => {
+      release();
+      await settle();
+    };
+  }
+
+  describe.each(steps)('as it %s', (_, nth) => {
+    it('opens when the device answers in time', async () => {
+      const answer = await stopped(nth);
+      await answer();
+      expect(privacy.locked.value).toBe(false);
+    });
+
+    it.each([
+      ['ten minutes', TEN_MINUTES],
+      ['a clock set back', -TEN_MINUTES],
+    ])('opens nothing after %s', async (_, ms) => {
+      const answer = await stopped(nth);
+      later(ms);
+      await answer();
+      expect(privacy.locked.value).toBe(true);
+      expect(field()!.value).toBe('');
+      expect(document.body.textContent).toContain(ru.lock.unfinished);
+    });
+
+    it.each(shutting)('opens nothing when %s', async (_, shut) => {
+      await enrolled(B, PIN);
+      const answer = await stopped(nth);
+      const shutting = shut();
+      await settle();
+      expect($('lock-cancel')).toBeNull();
+      expect(field()?.value ?? '').toBe('');
+      await answer();
+      await shutting;
+      await settle();
+      expect(privacy.locked.value).toBe(true);
+      expect(row(A).binding!.failures).toBe(0);
+      expect(row(B).binding!.failures).toBe(0);
+    });
+  });
+});
+
+it.each(ways)(
+  'erases the digits and ends a %s that hangs, once nobody has been here',
+  async (way, ask) => {
+    await open();
+    arrive();
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    // A read of the lock has a limit of its own. The PIN's first read has none, nor has a person.
+    if (way === 'PIN') device.next = () => new Promise(() => undefined);
+    else question.mockReturnValueOnce(new Promise(() => undefined));
+    await ask();
+    await vi.advanceTimersByTimeAsync(299_000);
+    await settle();
+    expect($('lock-cancel')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect($('lock-cancel')).toBeNull();
+    expect(field()!.value).toBe('');
+    expect(document.body.textContent).toContain(ru.lock.unfinished);
+  },
+);
+
+describe('the device’s own question that waits for the person', () => {
+  /** Asked, and answered with a yes when the test wants it. */
+  async function asked() {
+    await enrolled(B, PIN);
+    await open();
+    arrive();
+    await settle();
+    let yes!: () => void;
+    question.mockReturnValueOnce(new Promise((resolve) => (yes = () => resolve(undefined))));
+    await ways[1][1]();
+    expect(question).toHaveBeenCalledOnce();
+    return async () => {
+      yes();
+      await settle();
+      expect(privacy.locked.value).toBe(true);
+      expect($('lock-cancel')).toBeNull();
+    };
+  }
+  it.each(shutting)('opens nothing when %s', async (_, shut) => {
+    const answer = await asked();
+    await shut();
+    await settle();
+    await answer();
+  });
+  it.each([TEN_MINUTES, -TEN_MINUTES])('opens nothing %i ms later', async (ms) => {
+    const answer = await asked();
+    later(ms);
+    await answer();
+  });
 });

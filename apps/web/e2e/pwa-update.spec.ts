@@ -163,10 +163,21 @@ for (const manual of [true, false]) {
         await expect(confirm).toBeEnabled();
         await Promise.all([page.waitForEvent('load'), confirm.click()]);
         expect(navigations).toBe(1);
-        await expect(other.getByTestId('form-name').locator('input')).toHaveValue('Unfinished');
-        // The old window may need a full navigation to fetch a missing lazy chunk.
-        await other.locator('a[href="/plan"]:visible').first().click();
+        const typed = other.getByTestId('form-name').locator('input');
+        await expect(typed).toHaveValue('Unfinished');
+        // The update elsewhere takes nothing from this window: it asks before the form is left.
+        const plan = other.locator('a[href="/plan"]:visible').first();
+        const question = other.getByRole('alertdialog');
+        await plan.click();
+        await question.getByTestId('form-stay').click();
+        await expect(question).toBeHidden();
+        await expect(typed).toHaveValue('Unfinished');
+        // Nor is anyone stuck there: the old window may need a full navigation to
+        // fetch a missing lazy chunk, and it is asked about once.
+        await plan.click();
+        await question.getByTestId('form-leave').click();
         await expect(other.locator('#plan-panel')).toBeVisible();
+        await expect(question).toBeHidden();
       } else {
         await expect(form).toBeVisible();
         expect((await input.inputValue()) === draft).toBe(true);

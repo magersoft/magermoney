@@ -169,6 +169,8 @@ async function submit() {
         :label="t('assets.form.acquired')"
         :optional="t('form.optional')"
         type="date"
+        :empty-text="t('form.dateEmpty')"
+        :clear-label="t('form.dateClear')"
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.date"
         data-testid="asset-acquired"

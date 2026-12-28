@@ -166,10 +166,8 @@ describe('TransferSheet', () => {
       await received.setValue('13,45');
       await confirm.trigger('click');
       await flushPromises();
-      expect(patches[1]).toMatchObject({
-        amountSent: transfer.amountSent,
-        amountReceived: '13.45',
-      });
+      // The note was not saved anywhere here: the answer above still holds the old one.
+      expect(patches[1]).toEqual({ amountReceived: '13.45', note: 'Updated' });
     } finally {
       w.unmount();
     }

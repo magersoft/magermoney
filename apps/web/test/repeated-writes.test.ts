@@ -95,8 +95,6 @@ afterEach(() => {
 
 const body = () => new DOMWrapper(document.body);
 const control = (id: string, what = 'input') => body().get(`[data-testid="${id}"] ${what}`);
-/** A plain field: the test id is on the input itself, or on what frames it. */
-const field = (id: string) => body().get(`input[data-testid="${id}"], [data-testid="${id}"] input`);
 const amount = () => body().get('[data-slot="quick-action-amount"] input');
 const confirm = () => body().find<HTMLButtonElement>('[data-slot="quick-action-confirm"]');
 const gateway = () => new Response('Gateway Timeout', { status: 504 });
@@ -278,22 +276,20 @@ describe('a sheet that stays until its parent closes it', () => {
     {
       what: 'a valuation',
       sheet: ValuationSheet,
-      props: { open: true, assetId: USD, scale: 2 },
-      fill: () => field('valuation-value').setValue('10'),
-      button: '[data-testid="valuation-save"]',
+      props: { open: true, assetId: USD, currency: 'USD', scale: 2 },
+      fill: () => amount().setValue('10'),
     },
     {
       what: 'a rate',
       sheet: ManualRateSheet,
       props: { open: true, base: 'EUR' },
-      fill: () => field('manual-value').setValue('1,2'),
-      button: '[data-testid="manual-save"]',
+      fill: () => amount().setValue('1,2'),
     },
-  ])('writes $what once', async ({ sheet, props, fill, button }) => {
+  ])('writes $what once', async ({ sheet, props, fill }) => {
     await mountSheet(sheet, props);
     await fill();
     for (let i = 0; i < 20; i++) {
-      body().get<HTMLButtonElement>(button).element.click();
+      confirm().element.click();
       await task();
     }
     expect(writes).toHaveLength(1);

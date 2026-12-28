@@ -7,19 +7,12 @@
  * same thing back when the date is already taken, rather than leaving the
  * refusal to look like a failure.
  */
-import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
-  Button,
-  Input,
-  MoneyInput,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  amountsHidden,
-  revealFirst,
+  InputRow,
+  QuickActionSheet,
+  useSheetStart,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -27,54 +20,64 @@ import { Decimal } from '@magermoney/domain';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
-import { SavedBefore, useWriteHold } from '@/shared/forms';
+import { useOnline } from '@/shared/api/online';
+import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
 
-const props = defineProps<{ open: boolean; assetId: string; scale: number }>();
+const props = defineProps<{ open: boolean; assetId: string; currency: string; scale: number }>();
 const emit = defineEmits<{ 'update:open': [boolean] }>();
 
 const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { add, fresh, isPending } = useAddValuation(props.assetId);
+const online = useOnline();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
 const busy = computed(() => hold.held.value || isPending.value);
-
-const form = reactive({ value: '', valuedOn: todayIso() });
 /** The days the tries before this one were for: one of them is saved. */
 const triedDays = new Set<string>();
 /** What another one cannot be: there is one a day. */
 const oneADay = ref(false);
-const draftInvalid = ref(false);
-const submitted = ref(false);
 
-watch(
+const value = ref('');
+const valuedOn = ref(todayIso());
+const valueInvalid = ref(false);
+const dateUnfinished = ref(false);
+
+/** Nothing is marked before the press, and the press marks everything that is wrong (Q-6). */
+const { errors, check, forget } = useFormCheck({
+  value: () => {
+    if (valueInvalid.value) return t('money.checkAmount', { scale: props.scale });
+    return value.value !== '' && new Decimal(value.value).gt(0)
+      ? undefined
+      : t('assets.worthPositive');
+  },
+  date: () => {
+    if (dateUnfinished.value) return t('form.dateUnfinished');
+    return valuedOn.value === '' ? t('form.dateRequired') : undefined;
+  },
+});
+useSheetStart(
   () => props.open,
-  (open) => {
-    if (!open) return;
-    form.value = '';
-    form.valuedOn = todayIso();
-    submitted.value = false;
+  () => {
+    value.value = '';
+    valuedOn.value = todayIso();
     triedDays.clear();
     fresh();
+    forget();
   },
 );
 
-const hasAmount = computed(() => form.value !== '' && new Decimal(form.value).gt(0));
-const invalid = computed(() => draftInvalid.value || (submitted.value && !hasAmount.value));
-
 async function submit() {
-  if (!revealFirst()) return;
-  submitted.value = true;
-  if (invalid.value || busy.value) return;
+  if (busy.value || !check()) return;
   const letGo = hold.take();
   if (!letGo) return;
   saved.value = undefined;
-  const day = form.valuedOn;
+  const day = valuedOn.value;
   try {
-    await add({ value: form.value, valuedOn: day });
+    await add({ value: value.value, valuedOn: day });
     hold.done();
     toast.success(t('assets.valuationSaved'));
     emit('update:open', false);
@@ -95,57 +98,47 @@ function openSaved() {
 </script>
 
 <template>
-  <Sheet :open="open" @update:open="(v) => emit('update:open', v)">
-    <SheetContent side="bottom" :close-label="t('sheet.close')" data-testid="valuation-sheet">
-      <SheetHeader>
-        <SheetTitle>{{ t('assets.revalue') }}</SheetTitle>
-        <SheetDescription>{{ t('assets.revalueHint') }}</SheetDescription>
-      </SheetHeader>
-
-      <form class="flex flex-col gap-4 pt-2" @submit.prevent="submit">
-        <label class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium">{{ t('assets.worth') }}</span>
-          <MoneyInput
-            v-model="form.value"
-            :scale="scale"
-            :locale="uiLocale"
-            data-testid="valuation-value"
-            :aria-invalid="invalid && !amountsHidden()"
-            class="min-h-11"
-            @invalid-change="draftInvalid = $event"
-          />
-          <span v-if="invalid && !amountsHidden()" class="text-destructive text-xs">
-            {{ draftInvalid ? t('money.checkAmount', { scale }) : t('assets.worthPositive') }}
-          </span>
-        </label>
-
-        <label class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium">{{ t('assets.valuedOnLabel') }}</span>
-          <Input
-            v-model="form.valuedOn"
-            type="date"
-            data-testid="valuation-date"
-            class="min-h-11"
-          />
-        </label>
-
-        <Button
-          type="submit"
-          class="min-h-11 rounded-xl px-5"
-          :disabled="busy"
-          :aria-busy="busy ? 'true' : undefined"
-          data-testid="valuation-save"
-        >
-          {{ t('assets.form.save') }}
-        </Button>
-      </form>
-
-      <SavedBefore
-        :failure="saved"
-        :only="oneADay ? t('assets.valuationOneADay') : undefined"
-        @open="openSaved"
-        @another="submit"
+  <QuickActionSheet
+    :open="props.open"
+    :title="t('assets.revalue')"
+    :description="t('assets.revalueHint')"
+    :amount="value"
+    :amount-label="t('assets.worth')"
+    :amount-error="errors.value"
+    :amount-invalid-text="t('money.checkAmount', { scale: props.scale })"
+    :code="props.currency"
+    :scale="props.scale"
+    :locale="uiLocale"
+    :confirm-label="t('assets.form.save')"
+    :close-label="t('sheet.close')"
+    :busy="busy"
+    :held-by="online ? undefined : t('form.offline')"
+    enter-saves
+    data-testid="valuation-sheet"
+    @update:open="emit('update:open', $event)"
+    @update:amount="value = $event"
+    @amount-invalid-change="valueInvalid = $event"
+    @confirm="submit"
+  >
+    <template #fields>
+      <InputRow
+        v-model="valuedOn"
+        :label="t('assets.valuedOnLabel')"
+        required
+        type="date"
+        :empty-text="t('form.dateEmpty')"
+        :invalid-text="t('form.dateUnfinished')"
+        :error="errors.date"
+        data-testid="valuation-date"
+        @invalid-change="dateUnfinished = $event"
       />
-    </SheetContent>
-  </Sheet>
+    </template>
+
+    <SavedBefore
+      :failure="saved"
+      :only="oneADay ? t('assets.valuationOneADay') : undefined"
+      @open="openSaved"
+      @another="submit"
+    />
+  </QuickActionSheet>
 </template>

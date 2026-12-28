@@ -252,6 +252,7 @@ async function submit() {
         :label="t('income.form.activeFrom')"
         required
         type="date"
+        :empty-text="t('form.dateEmpty')"
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.activeFrom"
         data-testid="source-active-from"
@@ -262,6 +263,8 @@ async function submit() {
         :label="t('income.form.activeTo')"
         :optional="t('form.optional')"
         type="date"
+        :empty-text="t('form.dateEmpty')"
+        :clear-label="t('form.dateClear')"
         :min="form.activeFrom"
         :invalid-text="t('form.dateUnfinished')"
         :error="errors.activeTo"
