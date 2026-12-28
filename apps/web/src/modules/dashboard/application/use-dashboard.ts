@@ -14,7 +14,8 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import {
-  oldestRate,
+  conversionRates,
+  type RateDay,
   todayIso,
   useDisplayCurrency,
   useRateHistory,
@@ -44,7 +45,7 @@ export function useDashboard(): {
   retry: () => Promise<void>;
   retrying: ComputedRef<boolean>;
   /** The day of the oldest rate the total rests on. */
-  rateDate: ComputedRef<string>;
+  rateDate: ComputedRef<RateDay | undefined>;
   /** The money on the accounts, month by month up to now; null while a list is on its way. */
   history: ComputedRef<CapitalMonth[] | null>;
   /**
@@ -156,13 +157,18 @@ export function useDashboard(): {
     ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
     rateDate: computed(
       () =>
-        oldestRate(rates.rows.value, [
+        conversionRates(
+          rates.rows.value,
+          [
+            ...accounts.accounts.value
+              .filter((a) => a.archivedAt === null && a.balance !== null)
+              .map((a) => a.currency),
+            ...assets.assets.value.flatMap((a) =>
+              a.countsInTotal && !a.archived && a.value ? [a.value.currency.code] : [],
+            ),
+          ],
           current.value,
-          ...accounts.accounts.value.filter((a) => a.archivedAt === null).map((a) => a.currency),
-          ...assets.assets.value.flatMap((a) =>
-            a.countsInTotal && !a.archived && a.value ? [a.value.currency.code] : [],
-          ),
-        ]) ?? capital.rateDate.value,
+        )[0],
     ),
     history: capitalMonths,
     /*

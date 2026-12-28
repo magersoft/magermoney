@@ -6,7 +6,7 @@
  * than at the last close, in words and with the colour of a change, and it leads
  * to Итоги where the rest of the history is. The picture below says why.
  *
- * The total is summed from every currency at one day's rates, so which day is
+ * The oldest rate used to convert a balance or an asset is
  * part of the figure (`RateNote`). So are the balances themselves, written down
  * by hand: the old ones are one press from being put right (`OldBalances`). What could not be priced is named, never left
  * out in silence.
@@ -21,9 +21,9 @@ import {
   lockupLabel,
   type AmountLocale,
 } from '@magermoney/ui';
-import type { IsoDate, Money } from '@magermoney/domain';
+import type { Money } from '@magermoney/domain';
 import { OldBalances, type CapitalSummary } from '@/modules/accounts';
-import { RateNote } from '@/modules/rates';
+import { RateNote, type RateDay } from '@/modules/rates';
 import { usePrivacy } from '@/shared/privacy';
 import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
 
@@ -33,7 +33,7 @@ const { capital, assets, owed, rateDate, onAccounts } = defineProps<{
   assets: { total: Money; unconvertible: { name: string }[] };
   /** Currencies in debt: subtracted from the total, and absent from the picture below. */
   owed: readonly Money[];
-  rateDate: IsoDate;
+  rateDate: RateDay | undefined;
   /** What of the total is money on the accounts; null while it is on its way. */
   onAccounts: Money | null;
 }>();
@@ -107,7 +107,13 @@ const debts = computed(() =>
         </template>
       </i18n-t>
     </p>
-    <RateNote :date="rateDate" class="pointer-coarse:-my-1.5" data-testid="dash-rate-note" />
+    <RateNote
+      v-if="rateDate"
+      :date="rateDate.date"
+      :code="rateDate.base"
+      class="pointer-coarse:-my-1.5"
+      data-testid="dash-rate-note"
+    />
     <OldBalances />
     <p
       v-if="capital.unconvertible.length > 0"

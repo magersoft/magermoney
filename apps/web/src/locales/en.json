@@ -682,7 +682,6 @@
     "period": "Since {from}",
     "periodEnded": "{from} to {to}",
     "netTotal": "Net per month",
-    "rateDate": "Rates for {date}",
     "unconvertible": "No rate for: {names}. Left out of the total.",
     "groups": {
       "scheduled": "On a schedule",
@@ -748,7 +747,6 @@
     "unconvertible": "No rate for: {names}. Left out of the total.",
     "emptyMonthBody": "Nothing is charged this month.",
     "emptyNow": "No expense is active now.",
-    "rateDate": "Rates for {date}",
     "firstCharge": "first charge {date}",
     "notCounted": "Not in the total yet, starts {date}",
     "startsCharged": "Starts and is charged {date}",
@@ -839,7 +837,6 @@
     "unconvertible": "No rate for: {names}. Left out of the total.",
     "categories": "Budget categories",
     "noLimits": "No limits yet",
-    "rateDate": "Rates for {date}",
     "endedOn": "Ended {date}",
     "palette": {
       "groceries": "Groceries",
@@ -1324,7 +1321,12 @@
       "open": "Open rates"
     },
     "title": "Rates",
-    "asOf": "Rates for {date}, in {code}",
+    "asOf": "Oldest rate: {base} from {date}. Prices in {code}.",
+    "outdated": "The {code} rate from {date} is out of date",
+    "dated": "{code} rate from {date}",
+    "display": "Display currency",
+    "old": "Out of date",
+    "identity": "No conversion",
     "manual": "manual",
     "one": "1 {code}",
     "setManual": "Set a rate manually",
@@ -1343,7 +1345,7 @@
     "refresh": "Update",
     "refreshAria": "Update the rates",
     "refreshing": "Updating the rates",
-    "alreadyFresh": "These are already the latest rates.",
+    "alreadyFresh": "No new rates available.",
     "refreshFailed": "Could not fetch the rates. Try again in a moment."
   },
   "transfers": {

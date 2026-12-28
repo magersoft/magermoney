@@ -1,8 +1,6 @@
 <script setup lang="ts">
 /**
- * Which day's rates a total rests on, and the way to them. Rates two days old
- * are normal over a weekend's silence and not after that: then the line stops
- * being quiet. The day is the oldest rate's (`oldestRate`), one line a screen.
+ * The oldest rate behind a total, and the way to it. From two days on, warn.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -11,7 +9,7 @@ import type { IsoDate } from '@magermoney/domain';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
 import { isStaleRate } from '../domain';
 
-const { date } = defineProps<{ date: IsoDate }>();
+const { date, code } = defineProps<{ date: IsoDate; code?: string }>();
 const { t, locale } = useI18n();
 const dateLocale = computed(() => locale.value as DateLocale);
 const stale = computed(() => isStaleRate(date));
@@ -26,7 +24,10 @@ const stale = computed(() => isStaleRate(date));
   >
     <TriangleAlertIcon v-if="stale" aria-hidden="true" class="size-4 shrink-0" />
     <span>{{
-      t(stale ? 'rates.note.stale' : 'rates.note.at', { date: formatDayAndMonth(date, dateLocale) })
+      t(stale ? (code ? 'rates.outdated' : 'rates.note.stale') : 'rates.note.at', {
+        code,
+        date: formatDayAndMonth(date, dateLocale),
+      })
     }}</span>
     <span class="sr-only">. {{ t('rates.note.open') }}</span>
     <ChevronRightIcon aria-hidden="true" class="size-3.5 shrink-0" />

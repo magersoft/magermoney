@@ -146,6 +146,12 @@ describe('one way to add on the open screen', () => {
 });
 
 describe('what the plan leaves', () => {
+  it('dates the remainder when only a different ledger needs conversion', async () => {
+    await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/income-sources': [sourceDto] });
+    expect(norm('expenses-rate-note')).toBeUndefined();
+    expect(norm('plan-remainder')).toMatch(/EUR.*17 сентября.*устарел/);
+  });
+
   it('is one figure on all three ledgers: the income less the expenses and the limits', async () => {
     const said: (string | undefined)[] = [];
     for (const at of ['/plan', '/plan?tab=expenses', '/plan?tab=budgets']) {

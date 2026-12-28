@@ -111,18 +111,18 @@ usePageAction(() =>
       v-bind="fadeUp"
     >
       <IncomeSegment v-if="tab === 'income'" @empty="empty = $event">
-        <template #remainder>
-          <PlanRemainder of="source" />
+        <template #remainder="{ rateCaption }">
+          <PlanRemainder :ledger-caption="rateCaption" of="source" />
         </template>
       </IncomeSegment>
       <ExpensesSegment v-else-if="tab === 'expenses'" @empty="empty = $event">
-        <template #remainder>
-          <PlanRemainder of="expense" />
+        <template #remainder="{ rateCaption }">
+          <PlanRemainder :ledger-caption="rateCaption" of="expense" />
         </template>
       </ExpensesSegment>
       <BudgetsSegment v-else @empty="empty = $event">
-        <template #remainder>
-          <PlanRemainder of="budget" />
+        <template #remainder="{ rateCaption }">
+          <PlanRemainder :ledger-caption="rateCaption" of="budget" />
         </template>
       </BudgetsSegment>
     </Motion>

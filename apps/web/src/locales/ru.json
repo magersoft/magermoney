@@ -682,7 +682,6 @@
     "period": "С {from}",
     "periodEnded": "С {from} по {to}",
     "netTotal": "На руки в месяц",
-    "rateDate": "Курсы на {date}",
     "unconvertible": "Нет курса для: {names}. Они не вошли в итог.",
     "groups": {
       "scheduled": "По расписанию",
@@ -748,7 +747,6 @@
     "unconvertible": "Нет курса для: {names}. Они не вошли в итог.",
     "emptyMonthBody": "В этом месяце ничего не списывается.",
     "emptyNow": "Сейчас ни один расход не действует.",
-    "rateDate": "Курсы на {date}",
     "firstCharge": "первое списание {date}",
     "notCounted": "Пока не в сумме, начнётся {date}",
     "startsCharged": "Начнётся и спишется {date}",
@@ -839,7 +837,6 @@
     "unconvertible": "Нет курса для: {names}. Они не вошли в итог.",
     "categories": "Категории бюджета",
     "noLimits": "Лимитов пока нет",
-    "rateDate": "Курсы на {date}",
     "endedOn": "Закончился {date}",
     "palette": {
       "groceries": "Продукты",
@@ -1324,7 +1321,12 @@
       "open": "Открыть курсы"
     },
     "title": "Курсы",
-    "asOf": "Курсы на {date}, в {code}",
+    "asOf": "Самый старый курс — {base} от {date}. Цены в {code}.",
+    "outdated": "Курс {code} от {date} устарел",
+    "dated": "Курс {code} от {date}",
+    "display": "Валюта показа",
+    "old": "Устарел",
+    "identity": "Без пересчёта",
     "manual": "вручную",
     "one": "1 {code}",
     "setManual": "Задать курс вручную",
@@ -1343,7 +1345,7 @@
     "refresh": "Обновить",
     "refreshAria": "Обновить курсы",
     "refreshing": "Обновляем курсы",
-    "alreadyFresh": "Это и есть последние курсы.",
+    "alreadyFresh": "Новых курсов нет.",
     "refreshFailed": "Не удалось получить курсы. Попробуйте ещё раз."
   },
   "transfers": {

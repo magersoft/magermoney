@@ -60,12 +60,40 @@ describe('IncomeSegment', () => {
     wrapper.unmount();
   });
 
+  it.each([false, true])(
+    'ignores unrelated rates in either response order (reverse %s)',
+    async (reverse) => {
+      resetDisplayCurrency();
+      const rows = ['ANG', 'EUR', 'GBP'].map((base, i) => ({
+        base,
+        quote: 'USD',
+        value: '1.2',
+        date: ['2026-01-01', '2026-09-01', '2026-09-17'][i],
+        source: 'api',
+      }));
+      const { wrapper } = await mountAt(
+        IncomeSegment,
+        '/plan',
+        apiOf((path) => {
+          if (path === '/income-sources') return json([sourceDto]);
+          if (path === '/rates') return json(reverse ? rows.reverse() : rows);
+          return undefined;
+        }),
+      );
+      await flushPromises();
+      expect(wrapper.get('[data-testid=income-rate-note]').text()).toMatch(
+        /EUR.*1 сентября.*устарел/,
+      );
+      wrapper.unmount();
+    },
+  );
+
   it('states the net total and the day its rates come from', async () => {
     const { wrapper } = await mountSegment([sourceDto]);
     await flushPromises();
     /* In the profile's euros: 765 USD at 1 EUR = 1.16 USD. */
     expect(wrapper.get('[data-testid="income-net"]').text()).toContain('€659,48');
-    expect(wrapper.get('[data-testid="income-rate-note"]').text()).toContain('Курсы на');
+    expect(wrapper.get('[data-testid="income-rate-note"]').text()).toMatch(/EUR.*17 сентября/);
     wrapper.unmount();
   });
 

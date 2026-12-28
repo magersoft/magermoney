@@ -54,13 +54,14 @@ function mountRatesPage(
   /** The app's own policy, for what happens with no connection. */
   offline = false,
   rows = rates,
+  display = profile.defaultCurrency,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: offline
       ? { ...defaultQueryOptions, queries: { retry: false } }
       : { queries: { retry: false }, mutations: { retry: false } },
   });
-  queryClient.setQueryData(['me'], profile);
+  queryClient.setQueryData(['me'], { ...profile, defaultCurrency: display });
   queryClient.setQueryData(
     ['currencies', 'connected'],
     [
@@ -85,6 +86,37 @@ function mountRatesPage(
 }
 
 describe('RatesPage', () => {
+  it.each([false, true])(
+    'dates connected rates including the display currency offline (reverse %s)',
+    async (reverse) => {
+      const rows = [
+        { ...rates[0]!, base: 'ANG', date: '2025-01-01' },
+        { ...rates[0]!, date: '2026-09-16' },
+        { ...rates[1]!, date: '2026-09-01' },
+      ];
+      onlineManager.setOnline(false);
+      const w = mountRatesPage(
+        async () => new Response(null, { status: 500 }),
+        true,
+        reverse ? rows.reverse() : rows,
+        'EUR',
+      );
+      try {
+        await flushPromises();
+        expect(w.get('h1 + p').text()).toMatch(/EUR.*Sep 1\b/);
+        const euro = w.get('[data-testid="rate-row-EUR"]');
+        expect(euro.text()).toMatch(/Display currency.*Sep 1\b.*out of date/i);
+        expect(euro.get('button').attributes('aria-label')).toBe('1 EUR = $1.16');
+        expect(w.get('[data-testid="rate-row-KZT"]').text()).toContain('Sep 16');
+        expect(w.get('[data-testid="rate-row-USD"]').text()).toContain('Sep 1');
+        expect(w.text()).not.toContain('ANG');
+      } finally {
+        w.unmount();
+        onlineManager.setOnline(true);
+      }
+    },
+  );
+
   it.each([
     ['0.' + '0'.repeat(17) + '1', '$\u00a00.' + '0'.repeat(17) + '1'],
     ['0.' + '0'.repeat(18) + '1', 'USD\u00a01e-19'],
@@ -207,7 +239,7 @@ describe('RatesPage', () => {
     await pull(w);
     await flushPromises();
 
-    expect(toast).toHaveBeenCalledWith('These are already the latest rates.');
+    expect(toast).toHaveBeenCalledWith('No new rates available.');
     w.unmount();
   });
 

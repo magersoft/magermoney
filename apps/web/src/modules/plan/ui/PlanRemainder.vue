@@ -10,19 +10,20 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { daysBetween, monthPlan, type PlanItemRef } from '@magermoney/domain';
+import { isActiveOn, daysBetween, monthPlan, type PlanItemRef } from '@magermoney/domain';
 import { Skeleton, amountsHidden } from '@magermoney/ui';
 import { BUDGETS_KEY, useBudgets } from '@/modules/budgets';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import { EXPENSES_KEY, useExpenses } from '@/modules/expenses';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '@/modules/income';
-import { ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { useRateCaption, ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
 import { useSnapshots } from '@/modules/snapshots';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import RemainderRule from '@/shared/money/RemainderRule.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 
-const { of } = defineProps<{
+const { of, ledgerCaption } = defineProps<{
+  ledgerCaption: string;
   /** The ledger it stands in, which names what it could not convert itself. */
   of: PlanItemRef['kind'];
 }>();
@@ -36,6 +37,23 @@ const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 const { snapshots } = useSnapshots();
 const today = todayIso();
+
+// The other two ledgers may use older quotes than the total just above.
+const rateCaption = useRateCaption(
+  () => rates.rows.value,
+  () => [
+    ...sources.sources.value
+      .filter((s) => isActiveOn(s, today))
+      .map((s) => s.grossAmount.currency.code),
+    ...expenses.expenses.value
+      .filter((e) => isActiveOn(e, today))
+      .map((e) => e.amount.currency.code),
+    ...budgets.budgets.value
+      .filter((b) => isActiveOn(b, today))
+      .map((b) => b.monthlyLimit.currency.code),
+  ],
+  () => current.value,
+);
 
 const plan = computed(() => {
   const table = rates.table.value;
@@ -85,6 +103,12 @@ const since = computed(() => {
     />
     <template v-else-if="plan">
       <RemainderRule :plan="plan" test-prefix="plan-remainder" />
+      <p
+        v-if="rateCaption && rateCaption !== ledgerCaption"
+        class="mt-1 text-xs text-muted-foreground"
+      >
+        {{ rateCaption }}
+      </p>
       <p
         v-if="since !== null"
         class="mt-1 text-sm text-muted-foreground"

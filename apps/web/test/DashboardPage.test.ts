@@ -353,8 +353,8 @@ describe('DashboardPage', () => {
     });
     await flushPromises();
     expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
-    // The footnote is part of the figure: a total summed from a dozen currencies without it is a guess.
-    expect(w.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
+    // This total is in USD already, even though the plan has a euro expense.
+    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
     expect(norm(w.get('[data-testid="dash-available"]').text())).toContain('800,00');
     expect(w.get('[data-testid="dash-days"]').text()).toContain('8 дней');
     expect(norm(w.get('[data-testid="dash-per-day"]').text())).toContain('100,00');
@@ -1001,7 +1001,12 @@ describe('DashboardPage', () => {
   it('is quiet about fresh rates and loud about old ones, and leads to them either way', async () => {
     const open = async (day: string) => {
       vi.setSystemTime(new Date(`${day}T10:00:00Z`));
-      const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
+      const w = mountPage({
+        accounts: [{ ...account, currency: 'EUR' }],
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+      });
       await flushPromises();
       return w.get('[data-testid="dash-rate-note"]');
     };
@@ -1012,7 +1017,7 @@ describe('DashboardPage', () => {
 
     const old = await open('2026-09-19');
     expect(old.attributes('data-stale')).toBe('true');
-    expect(old.text()).toContain('Курс устарел: он от 17 сентября');
+    expect(old.text()).toMatch(/EUR.*17 сентября.*устарел/);
   });
 
   it('counts the rate of an asset among the days the total rests on', async () => {
@@ -1044,7 +1049,7 @@ describe('DashboardPage', () => {
       assets: [{ ...bitcoin, countsInTotal: false }],
     });
     await flushPromises();
-    expect(without.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
+    expect(without.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
   });
 
   it('leads the month plan with what is left, and says both figures under the rule', async () => {
