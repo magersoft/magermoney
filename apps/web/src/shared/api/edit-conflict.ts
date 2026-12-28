@@ -55,25 +55,13 @@ export function weigh(
   now: Fields | null,
 ): Conflict {
   if (now === null) return { mine: sent, rest: {}, fields: Object.keys(sent), again: [] };
-  const apart = APART[record.split('/')[0]!];
-  const matesOf = (field: string): string[] => {
-    if (apart?.fields.includes(field)) return [...apart.fields];
-    const groups = [...TOGETHER, ALIAS].filter((group) => group.includes(field));
-    return [...new Set([field, ...groups.flat()])];
-  };
+  const { apart, matesOf } = groupsOf(record);
   const live = pick(sent, (field) => !passed.has(field));
   const changed = pick(live, (field) => !sameValue(field, live[field], seen[field]));
   /* A form sends whole groups, and what is in them as it was is not the person's change.
      With nothing else in the edit it is: they have said so on purpose. */
   const own = Object.keys(changed).length > 0 ? changed : live;
-  const states = [
-    ...known,
-    /* What an earlier one of theirs has made of its fields: the server works some out itself. */
-    ...answered.map(({ input, answer }) => {
-      const its = Object.keys(input).flatMap(matesOf);
-      return { ...known[0], ...pick(answer, (field) => its.includes(field)) };
-    }),
-  ];
+  const states = [...known, ...leftBy({ record, known, answered })];
 
   const mine: Fields = {};
   const rest: Fields = {};
@@ -120,6 +108,73 @@ export function weigh(
   }
   for (const f of fields) delete rest[f];
   return { mine, rest, fields: [...fields], again };
+}
+
+/** Which fields of this kind of record are one answer with which. */
+function groupsOf(record: string) {
+  const apart = APART[record.split('/')[0]!];
+  const matesOf = (field: string): string[] => {
+    if (apart?.fields.includes(field)) return [...apart.fields];
+    const groups = [...TOGETHER, ALIAS].filter((group) => group.includes(field));
+    return [...new Set([field, ...groups.flat()])];
+  };
+  return { apart, matesOf };
+}
+
+/** What earlier edits of theirs have made of their fields: the server works some out itself. */
+const leftBy = ({ record, known, answered }: Pick<EditContext, 'record' | 'known' | 'answered'>) =>
+  answered.map(({ input, answer }) => {
+    const its = Object.keys(input).flatMap(groupsOf(record).matesOf);
+    return { ...known[0], ...pick(answer, (field) => its.includes(field)) };
+  });
+
+/**
+ * What nobody enters: the server works it out, or it is about another record, or it says
+ * which record this is. A field that is not here needs a word in `changed-fields.ts`.
+ */
+const NOT_ENTERED = new Set([
+  'id',
+  'version',
+  'versionWithAmount',
+  'sortOrder',
+  'balanceRecordedAt',
+  'balanceDeclaredAt',
+  'firstBalance',
+  'createdAt',
+  'fee',
+  'netMonthly',
+  'realisedRate',
+  'origin',
+  'transferId',
+  'inflowId',
+  'assetId',
+  'base',
+  'quote',
+  'source',
+  'date',
+]);
+const AMOUNTS = ['amount', 'targetAmount', 'monthlyLimit', 'grossAmount', 'purchasePrice', 'value'];
+
+/**
+ * What of a record is not as the person saw it when they decided to delete it, nor as
+ * their own edits have left it. None, and there is nothing to ask about.
+ */
+export function partsSince({ record, known, seen, answered }: EditContext, now: Fields): string[] {
+  const states = [
+    ...known,
+    ...leftBy({ record, known, answered }),
+    ...answered.flatMap(({ answer, alone }) => (alone ? [answer] : [])),
+  ];
+  const parts = Object.keys(seen).filter(
+    (f) =>
+      f in now &&
+      !NOT_ENTERED.has(f) &&
+      !states.some((state) => f in state && sameValue(f, state[f], now[f])),
+  );
+  /* The same number in another currency is another amount. */
+  if (parts.includes('currency'))
+    parts.push(...AMOUNTS.filter((f) => typeof seen[f] === 'string' && !parts.includes(f)));
+  return parts;
 }
 
 const pick = (from: Fields, wanted: (field: string) => boolean): Fields =>

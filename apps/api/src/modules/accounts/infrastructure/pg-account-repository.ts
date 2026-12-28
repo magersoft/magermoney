@@ -30,7 +30,7 @@ const fromRaw = ({ firstAmount, firstCreatedAt, ...r }: Raw): AccountRow => ({
 
 /** `card_expires` is a `date`: read it as text so no timezone can shift the day. */
 const SELECT = `
-  select a.id, a.xmin::text as version, a.user_id, a.name, a.bank, a.country, a.currency, a.kind, a.card_type, a.is_spending, a.is_pinned,
+  select a.id, a.xmin::text as version, concat(a.xmin, '.', b.version) as version_with_amount, a.user_id, a.name, a.bank, a.country, a.currency, a.kind, a.card_type, a.is_spending, a.is_pinned,
          a.card_last4, a.card_network, a.card_tier, to_char(a.card_expires, 'YYYY-MM-DD') as card_expires,
          a.colorway, a.note, a.sort_order, a.archived_at, a.goal_id,
          b.amount::text as balance, b.recorded_at as balance_recorded_at,
@@ -38,7 +38,7 @@ const SELECT = `
          f.amount::text as first_amount, f.created_at as first_created_at
   from accounts a
   left join lateral (
-    select amount, recorded_at from balance_entries e
+    select xmin as version, amount, recorded_at from balance_entries e
     where e.account_id = a.id and e.user_id = a.user_id
     order by e.recorded_at desc, e.created_at desc, e.id desc
     limit 1
@@ -99,6 +99,9 @@ export class PgAccountRepository implements AccountRepository {
       Raw[]
     >`${this.sql.unsafe(SELECT)} where a.user_id = ${userId} and a.id in ${this.sql(ids)}`;
     return rows.map(fromRaw);
+  }
+  async lockAll(userId: string) {
+    await this.sql`select id from accounts where user_id = ${userId} order by id for update`;
   }
   async create(userId: string, data: NewAccount, opening?: OpeningBalance) {
     const [created] = await this.sql<

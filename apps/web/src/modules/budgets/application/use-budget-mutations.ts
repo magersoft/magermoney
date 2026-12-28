@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { BudgetInput, UpdateBudgetInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
+import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
@@ -49,12 +50,9 @@ export function useUpdateBudget() {
 }
 
 export function useDeleteBudget() {
-  const api = budgetsApi(useApi());
-  const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: api.remove,
-    onSuccess: (_answer, id) => dropFromList(qc, BUDGETS_KEY, id),
-    onSettled: () => refreshed(qc, BUDGETS_KEY),
+  return useDeletion(budgetsApi(useApi()).remove, {
+    record: 'budgets',
+    drop: (qc, id) => dropFromList(qc, BUDGETS_KEY, id),
+    lists: [BUDGETS_KEY],
   });
-  return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
 }

@@ -10,9 +10,9 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
-import { editOnce } from '../../../shared/edits/edit-once.js';
+import { deleteOnce, editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
-import { ERRORS, fail } from '../../accounts/http/routes.js';
+import { ERRORS } from '../../accounts/http/routes.js';
 import { createInflow, type InflowDeps } from '../application/create-inflow.js';
 import { deleteInflow } from '../application/delete-inflow.js';
 import { getInflow, listInflows } from '../application/list-inflows.js';
@@ -90,14 +90,17 @@ export function inflowRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/inflows/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteInflow(uc)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return deleteOnce(c, deps, {
+        record: `inflows/${id}`,
+        read: (tx) => getInflow({ ...uc, ...tx })(c.var.userId, id),
+        run: (tx) => deleteInflow({ ...uc, ...tx })(c.var.userId, id),
+      });
+    },
   );
   return r;
 }

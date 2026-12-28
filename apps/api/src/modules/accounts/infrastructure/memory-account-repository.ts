@@ -11,7 +11,7 @@ import type { MemoryBalanceRepository } from './memory-balance-repository.js';
 
 type Stored = Omit<
   AccountRow,
-  'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt' | 'firstBalance'
+  'versionWithAmount' | 'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt' | 'firstBalance'
 >;
 
 export class MemoryAccountRepository implements AccountRepository {
@@ -29,6 +29,7 @@ export class MemoryAccountRepository implements AccountRepository {
     const declared = await this.balances.latestDeclared(row.userId, row.id);
     return {
       ...row,
+      versionWithAmount: `${row.version}.${latest?.version ?? ''}`,
       balance: latest?.amount ?? null,
       balanceRecordedAt: latest?.recordedAt ?? null,
       balanceDeclaredAt: declared?.recordedAt ?? null,
@@ -52,6 +53,7 @@ export class MemoryAccountRepository implements AccountRepository {
     const rows = this.mine(userId).filter((r) => ids.includes(r.id));
     return Promise.all(rows.map((r) => this.withBalance(r)));
   }
+  async lockAll() {}
   async create(userId: string, data: NewAccount, opening?: OpeningBalance) {
     const row: Stored = {
       ...data,

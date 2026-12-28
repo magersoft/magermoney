@@ -79,7 +79,7 @@ export interface UnsavedRow {
    */
   reasonKey: string | null;
   /** The record was changed elsewhere: what is in it now and what this write has for it, to choose from. */
-  changed?: Changed & { say: Say; rest: boolean };
+  changed?: Changed & { say: Say; rest: boolean; deletion: boolean };
   canRetry: boolean;
   /**
    * Creates, and an edit made in an account's form: what it holds is still on
@@ -128,6 +128,7 @@ const KINDS: [MutationKey, UnsavedKind][] = [
 /** The client's own codes, for failures that are not one of the API's answers. */
 const REASONS: Record<string, string> = {
   NOT_FOUND: 'unsaved.reason.notFound',
+  record_gone: 'unsaved.reason.notFound',
   unreplayable: 'unsaved.reason.unreplayable',
   unsent_row: 'unsaved.reason.unsentRow',
   network: 'unsaved.reason.network',
@@ -225,7 +226,9 @@ function draftOf<T>(
 
 export function describeUnsaved(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
   const row = describeWrite(write, lookups);
-  return row.subjectGone && write.code === 'NOT_FOUND' ? { ...row, reasonKey: null } : row;
+  /* That the account is gone is said already. */
+  const said = row.subjectGone && row.reasonKey === 'unsaved.reason.notFound';
+  return said ? { ...row, reasonKey: null } : row;
 }
 
 function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
@@ -234,6 +237,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
   const input = field(vars, 'input');
   const key = text(vars, 'idempotencyKey');
   const fixable = write.code !== 'network' && write.code !== 'owner_changed';
+  const deletion = kind.endsWith('-delete');
   const row: UnsavedRow = {
     id: write.id,
     kind,
@@ -241,13 +245,17 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
     subjectGone: false,
     amount: null,
     madeAt: write.madeAt,
-    reasonKey: REASONS[write.code] ?? errorKeyForCode(write.code, 'unsaved.reason.refused'),
+    reasonKey:
+      deletion && write.changed
+        ? 'errors.deleteChanged'
+        : (REASONS[write.code] ?? errorKeyForCode(write.code, 'unsaved.reason.refused')),
     ...(write.changed
       ? {
           changed: {
             ...write.changed,
             say: sayBy(lookups),
             rest: Object.keys(write.changed.rest).length > 0,
+            deletion,
           },
         }
       : {}),
@@ -284,11 +292,13 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
         fix,
       };
     }
-    /* A correction names nothing itself; the record it was refused over does. */
+    /* A correction or a deletion names nothing itself; the record it was refused over does. */
+    case 'transfer-delete':
     case 'transfer-update': {
       const { subject } = named(lookups.accounts, accountsIn(write.changed?.now));
       return { ...row, subject: subject || null };
     }
+    case 'inflow-delete':
     case 'inflow-update': {
       const { subject } = named(lookups.sources, [text(write.changed?.now, 'incomeSourceId')]);
       const { now, mine, again } = write.changed ?? {};

@@ -9,7 +9,7 @@ import type { AssetPatch, NewAsset } from './asset-repository.js';
 import { toAssetDto } from './dto.js';
 
 export interface AssetDeps {
-  /** The currency is held while the asset is written in it. */
+  /** The asset and its currency are held while it is written. */
   uow: UnitOfWork<Repos>;
   repos: Pick<Repos, 'assets' | 'valuations'>;
   registry: CurrencyLookup;
@@ -49,8 +49,6 @@ export const updateAsset =
     id: string,
     input: UpdateAssetInput,
   ): Promise<Result<AssetDto, AssetFailure>> => {
-    const current = await deps.repos.assets.findById(userId, id);
-    if (!current) return err(new NotFoundError('asset'));
     if (input.currency !== undefined && !deps.registry.has(input.currency))
       return err(new UnknownCurrencyError(input.currency));
     const patch: AssetPatch = {};
@@ -63,6 +61,8 @@ export const updateAsset =
     if (input.purchasePrice !== undefined) patch.purchasePrice = input.purchasePrice;
     if (input.archivedAt !== undefined) patch.archivedAt = input.archivedAt;
     return deps.uow(async (repos): Promise<Result<AssetDto, AssetFailure>> => {
+      const current = await repos.assets.lock(userId, id);
+      if (!current) return err(new NotFoundError('asset'));
       if (patch.currency !== undefined || patch.archivedAt === null) {
         const entered = await enterCurrency(
           repos,

@@ -501,11 +501,72 @@ describe('an edit of a record that was changed elsewhere (ADR 0031)', () => {
     expect(sent).toEqual(['12', { amount: '1100', creditedAmount: '99000' }]);
   });
 
+  /** Deleted with no connection when it said 1 234 567 (TASK-175). */
+  const deletion: UnsavedWrite = {
+    ...edit,
+    id: 'w-delete',
+    mutationKey: ['accounts', 'delete-balance'],
+    variables: {
+      ownerId: OWNER,
+      accountId: RUB_ACC,
+      entryId: ENTRY,
+      edit: {
+        record: `balances/${ENTRY}`,
+        at: MADE_AT,
+        base: '11',
+        known: [{ ...now, amount: '1234567', version: '11' }],
+      },
+    },
+  };
+  const deletes = () => {
+    const sent: (string | null)[] = [];
+    const fetch = vi.fn(
+      apiOf((path, init) => {
+        if (path === '/accounts') return json([acc(RUB_ACC, 'RUB')]);
+        if (path !== `/balances/${ENTRY}` || init?.method !== 'DELETE') return undefined;
+        sent.push(new Headers(init.headers).get('record-version'));
+        return new Response(null, { status: 204 });
+      }),
+    );
+    return { fetch, sent };
+  };
+
+  it('of a deletion says that it is still there, what it is and what it was', async () => {
+    await openApp([deletion], deletes().fetch);
+    await openList();
+    const card = row('w-delete');
+    expect(card.text()).toContain(ru.errors.deleteChanged);
+    expect(plain(card.get('[data-testid="changed-now"]').text())).toContain('7 654 321');
+    expect(plain(card.get('[data-testid="changed-mine"]').text())).toContain('1 234 567');
+    expect(card.findAll('dt').map((dt) => dt.text())).toEqual(['Сейчас', 'Было']);
+    expect(action('w-delete', 'retry').text()).toBe(ru.unsaved.action.delete);
+    expect(action('w-delete', 'dismiss').text()).toBe(ru.unsaved.action.keep);
+  });
+
+  it('is deleted over the value they were shown', async () => {
+    const { fetch, sent } = deletes();
+    const { qc } = await openApp([deletion], fetch);
+    await openList();
+    await action('w-delete', 'retry').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the card went');
+    expect(sent).toEqual(['12']);
+  });
+
+  it('is kept with nothing sent', async () => {
+    const { fetch, sent } = deletes();
+    const { qc } = await openApp([deletion], fetch);
+    await openList();
+    await action('w-delete', 'dismiss').trigger('click');
+    expect(unsavedWrites(qc)).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
   it('says nothing of either amount while they are hidden', async () => {
     amountsSwitch(true);
-    await openApp([edit], api().fetch);
+    await openApp([edit, deletion], api().fetch);
     await openList();
     expect(row('w-edit').findAll('[data-testid^="changed-"]').length).toBeGreaterThan(1);
+    expect(row('w-delete').findAll('[data-testid^="changed-"]').length).toBeGreaterThan(1);
     expect(leaks(document, ['7654321', '1234567'])).toEqual([]);
     amountsSwitch();
   });

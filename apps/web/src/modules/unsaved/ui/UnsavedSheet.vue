@@ -10,6 +10,8 @@
  *
  * An edit whose record was changed elsewhere since shows both values, and its two
  * buttons say which of them stays (ADR 0031). Either way the rest of the edit is saved.
+ * A deletion refused for the same reason shows what is there now and what it was, and
+ * asks again: delete it or keep it.
  *
  * When a card goes, focus moves to the card that takes its place, so a
  * keyboard does not fall out of the sheet; the last one closes it.
@@ -57,6 +59,15 @@ const PROBLEM_KEYS = {
   sources: 'unsaved.sourcesProblem',
 } as const;
 
+/** What the two buttons of a card say: over a write, over an edit and over a deletion of a changed record. */
+const ACTIONS = {
+  write: { send: 'unsaved.action.retry', drop: 'unsaved.action.dismiss' },
+  edit: { send: 'form.changed.saveMine', drop: 'form.changed.keepTheirs' },
+  deletion: { send: 'unsaved.action.delete', drop: 'unsaved.action.keep' },
+} as const;
+const act = ({ changed }: UnsavedRow) =>
+  !changed ? 'write' : changed.deletion ? 'deletion' : 'edit';
+
 const sending = ref<string[]>([]);
 const wait = useWriteWait(() => props.open);
 /**
@@ -77,7 +88,7 @@ watch(amountsHidden, (hidden) => {
 });
 const cards = ref<HTMLElement[]>([]);
 
-const comesIn = (row: UnsavedRow) => row.kind.startsWith('inflow');
+const flowOf = (row: UnsavedRow) => (row.kind.startsWith('inflow') ? 'in' : undefined);
 const money = ({ value, currency }: { value: string; currency: string }, flow?: 'in') => {
   const known = currencies.value.find((c) => c.code === currency);
   return formatMoney(value, currency, uiLocale.value, {
@@ -174,8 +185,8 @@ async function letGo(row: UnsavedRow, index: number) {
             <AmountText
               v-if="row.amount"
               class="shrink-0 font-mono text-[15px] tabular-nums"
-              :class="comesIn(row) && !amountsHidden() && 'text-inflow'"
-              :text="money(row.amount, comesIn(row) ? 'in' : undefined)"
+              :flow="flowOf(row)"
+              :text="money(row.amount, flowOf(row))"
               :code="row.amount.currency"
             />
           </div>
@@ -195,6 +206,7 @@ async function letGo(row: UnsavedRow, index: number) {
             class="mt-3"
             :changed="row.changed"
             :say="row.changed.say"
+            :deletion="row.changed.deletion"
           />
           <p v-if="row.changed?.rest" class="mt-3 text-sm">
             {{ t('form.changed.rest') }}
@@ -222,7 +234,7 @@ async function letGo(row: UnsavedRow, index: number) {
               :data-testid="`unsaved-retry-${row.id}`"
               @click="sendAgain(row, index)"
             >
-              {{ t(row.changed ? 'form.changed.saveMine' : 'unsaved.action.retry') }}
+              {{ t(ACTIONS[act(row)].send) }}
             </Button>
             <Button
               type="button"
@@ -233,7 +245,7 @@ async function letGo(row: UnsavedRow, index: number) {
               :data-testid="`unsaved-dismiss-${row.id}`"
               @click="letGo(row, index)"
             >
-              {{ t(row.changed ? 'form.changed.keepTheirs' : 'unsaved.action.dismiss') }}
+              {{ t(ACTIONS[act(row)].drop) }}
             </Button>
           </div>
         </li>

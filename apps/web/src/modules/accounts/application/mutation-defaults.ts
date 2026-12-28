@@ -7,7 +7,7 @@ import type {
   UpdateBalanceInput,
 } from '@magermoney/contracts';
 import { sendAs, type ApiClient } from '@/shared/api/client';
-import { sendEdit, type EditStamp } from '@/shared/api/edits';
+import { sendDeletion, sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
   ForeignWriteError,
@@ -61,6 +61,8 @@ export interface DeleteBalanceVars {
   ownerId: string | null;
   accountId: string;
   entryId: string;
+  /** Which version of it the person has decided about. Absent on one parked by an earlier release. */
+  edit?: EditStamp | undefined;
 }
 
 /**
@@ -232,9 +234,11 @@ export function registerAccountMutations(
   queryClient.setMutationDefaults(DELETE_BALANCE_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, entryId }: DeleteBalanceVars): Promise<void> => {
+    mutationFn: ({ ownerId, entryId, edit }: DeleteBalanceVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
-      return goneIsDone(() => apiAs(ownerId).deleteBalance(entryId));
+      return goneIsDone(() =>
+        sendDeletion(edit, (version) => apiAs(ownerId).deleteBalance(entryId, version)),
+      );
     },
     /*
      * The entry leaves the journal, and the account falls back to the entry

@@ -56,6 +56,11 @@ export const UpdateGoalInputSchema = z
     ...goalFields,
     achievedAt: z.iso.datetime().nullable(),
     archivedAt: z.iso.datetime().nullable(),
+    /**
+     * With `archivedAt`: the accounts the person was told go free. If the goal has another one
+     * by then, it stays, and is answered with as after any change since (ADR 0031).
+     */
+    releases: z.array(z.uuid()).max(1000),
   })
   .partial()
   .openapi('UpdateGoalInput');

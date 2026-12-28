@@ -56,14 +56,6 @@ import { onlineManager } from '@tanstack/vue-query';
 import { LoaderCircleIcon } from '@lucide/vue';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   amountsHidden,
   Button,
   FieldRow,
@@ -79,15 +71,17 @@ import {
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
-import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import {
   ChangedElsewhere,
+  DeleteQuestion,
   RecordedLine,
   SavedBefore,
+  useDeleteQuestion,
   useFormCheck,
   useRecorded,
   useRecordedInPlace,
@@ -386,7 +380,7 @@ const { remove } = useDeleteBalance();
 const busy = computed(
   () => hold.held.value || recording.value || editing.value || last.undoing.value,
 );
-const confirmDelete = ref(false);
+const question = useDeleteQuestion<BalanceEntryDto>();
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 const ARCHIVED = 'account_archived_meanwhile';
@@ -483,18 +477,22 @@ async function submit() {
  * record as it was shown just now, with what goes over it, and is sent again.
  */
 function settle({ now }: RecordChangedError, over: object) {
-  const current = now as unknown as BalanceEntryDto;
+  fill(now as unknown as BalanceEntryDto, over);
+  void submit();
+}
+function fill(current: BalanceEntryDto, over: object) {
   const next = { ...current, ...over };
   asSeen.value = current;
   amount.value = next.amount;
   note.value = next.note ?? '';
   recordedAt.value = toLocalInput(next.recordedAt);
   dateTouched.value = 'recordedAt' in over;
-  void submit();
 }
-/** The entry does not say what currency its account is kept in. */
-const says: Say = (field, of) =>
-  field === 'amount' ? { value: String(of.amount), code: code.value } : undefined;
+/** The entry does not say what currency its account is kept in, nor how it is called. */
+const says: Say = (field, of) => {
+  if (field === 'accountId') return account.value?.name;
+  return field === 'amount' ? { value: String(of.amount), code: code.value } : undefined;
+};
 /**
  * What is on the account is what it was: written down again, as of now. Without
  * a network there is nobody to ask, and it is parked like any other balance.
@@ -541,16 +539,21 @@ function undoLast(event: MouseEvent) {
 function skip() {
   if (!busy.value && !tooSoon()) emit('next');
 }
-async function del() {
-  if (!props.entry || !revealFirst()) return;
+async function del(entry: BalanceEntryDto) {
   const here = hold.here();
   const answered = hold.wait();
   try {
-    const outcome = await remove(accountId.value, props.entry.id);
+    const outcome = await remove(entry);
     if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
-    toast(() => t(queuedDeleteErrorKeyFor(e)));
+    if (props.open && here() && question.askAgain(e)) {
+      const seen = asSeen.value;
+      const typed =
+        dateTouched.value || amount.value !== seen?.amount || note.value !== (seen.note ?? '');
+      /* Under the question is the entry as it is now, unless the person has begun to correct it. */
+      if (!typed && question.about.value) fill(question.about.value, {});
+    } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
     answered();
   }
@@ -760,7 +763,7 @@ function openSaved() {
         variant="ghost"
         class="text-destructive min-h-11"
         data-testid="balance-delete"
-        @click="confirmDelete = revealFirst()"
+        @click="question.ask(asSeen ?? props.entry)"
       >
         {{ t('accounts.balance.delete') }}
       </Button>
@@ -780,20 +783,16 @@ function openSaved() {
     />
   </QuickActionSheet>
 
-  <AlertDialog v-model:open="confirmDelete">
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>{{ t('accounts.balance.deleteTitle') }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ t('accounts.balance.deleteBody') }}</AlertDialogDescription>
-      </AlertDialogHeader>
-      <AlertDialogFooter>
-        <AlertDialogCancel data-testid="balance-delete-cancel">
-          {{ t('accounts.balance.cancel') }}
-        </AlertDialogCancel>
-        <AlertDialogAction data-testid="balance-delete-confirm" @click="del">
-          {{ t('accounts.balance.delete') }}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>
+  <DeleteQuestion
+    v-if="props.entry"
+    :question="question"
+    :title="t('accounts.balance.deleteTitle')"
+    :body="t('accounts.balance.deleteBody')"
+    :confirm="t('accounts.balance.delete')"
+    :cancel="t('accounts.balance.cancel')"
+    :names="['amount', 'accountId', 'recordedAt']"
+    :say="says"
+    testid="balance-delete"
+    @confirm="del"
+  />
 </template>

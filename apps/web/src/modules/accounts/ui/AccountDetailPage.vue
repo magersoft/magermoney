@@ -35,17 +35,9 @@ import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRouter } from 'vue-router';
-import type { BalanceEntryDto } from '@magermoney/contracts';
+import type { AccountDto, BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth } from '@magermoney/domain';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AmountLockup,
   Button,
   DonutChart,
@@ -72,7 +64,7 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { useRefreshRates } from '@/modules/rates';
 import { TransferSheet, useTransfers } from '@/modules/transfers';
-import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
@@ -83,7 +75,7 @@ import {
   formatTime,
   type DateLocale,
 } from '@/shared/dates/format';
-import { useDeletionEnd } from '@/shared/forms';
+import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
 import {
   accountPeriod,
   firstDays,
@@ -133,9 +125,9 @@ const { accounts } = useAccounts();
 const balanceOpen = ref(false);
 const transferOpen = ref(false);
 const periodOpen = ref(false);
-const confirmDelete = ref(false);
+const question = useDeleteQuestion<AccountDto>();
 const covered = computed(
-  () => balanceOpen.value || transferOpen.value || periodOpen.value || confirmDelete.value,
+  () => balanceOpen.value || transferOpen.value || periodOpen.value || question.open.value,
 );
 /* Deleted elsewhere, the account stays under an open sheet for as long as the sheet is open. */
 const { account: seen, gone } = useLastSeenAccount(id);
@@ -398,12 +390,12 @@ async function archive() {
   }
 }
 const deletion = useDeletionEnd('account', () => router.replace('/accounts'));
-async function del() {
-  if (!account.value || !revealFirst()) return;
-  const { id } = account.value;
-  await deletion(() => remove(id), {
+async function del(record: AccountDto) {
+  await deletion(() => remove(record), {
     failed(e) {
-      const said = toast(() => t(deleteErrorKeyFor(e, 'offline.deleteFailed')));
+      if (question.askAgain(e)) return () => {};
+      const key = () => deleteErrorKeyFor(e, 'offline.deleteFailed');
+      const said = toast(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });
@@ -473,7 +465,7 @@ async function del() {
               >
                 {{ t('accounts.detail.transfers') }}
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" @select="confirmDelete = revealFirst()">
+              <DropdownMenuItem variant="destructive" @select="question.ask(account)">
                 {{ t('accounts.detail.delete') }}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -757,20 +749,16 @@ async function del() {
         @apply="applyMonth"
       />
 
-      <AlertDialog v-model:open="confirmDelete">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{{ t('accounts.detail.deleteTitle') }}</AlertDialogTitle>
-            <AlertDialogDescription>{{ t('accounts.detail.deleteBody') }}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{{ t('accounts.detail.cancel') }}</AlertDialogCancel>
-            <AlertDialogAction @click="del">
-              {{ t('accounts.detail.deleteConfirm') }}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteQuestion
+        :question="question"
+        :title="t('accounts.detail.deleteTitle')"
+        :body="t('accounts.detail.deleteBody')"
+        :confirm="t('accounts.detail.deleteConfirm')"
+        :cancel="t('accounts.detail.cancel')"
+        :names="['name', 'balance']"
+        testid="account-delete"
+        @confirm="del"
+      />
     </section>
     <ReadProblem
       v-else-if="hasReadProblem(state)"

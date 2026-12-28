@@ -305,3 +305,130 @@ function anyText(): unknown {
     $$typeof: Symbol.for('jest.asymmetricMatcher'),
   };
 }
+
+/** A record the person can delete, and what somebody else does to it meanwhile (TASK-175). */
+export interface Deletion {
+  name: string;
+  setup(w: World): Promise<{
+    /** What is deleted, and with what the app asks for it. */
+    method: 'DELETE' | 'PATCH';
+    path: string;
+    body?: object;
+    reads(): Promise<Record<string, unknown> | undefined>;
+    /** The change made elsewhere, by an app that sends no version. */
+    change(): Promise<Answer>;
+  }>;
+  /** What the record reads once it was changed. */
+  shows: Record<string, unknown>;
+  /** The record is the person's own by its address. */
+  own?: boolean;
+}
+
+/** One of the edits above, whose record is deleted at the same address. */
+const deletes = (name: string): Deletion => {
+  const edit = EDITS.find((e) => e.name === name)!;
+  return {
+    name: name.replace(/^P\w+/, 'DELETE').replace(/,.*/, ''),
+    shows: edit.shows,
+    ...(edit.own ? { own: true } : {}),
+    async setup(w) {
+      const target = await edit.setup(w);
+      const path = target.path(edit.newer);
+      return {
+        method: 'DELETE',
+        path,
+        reads: target.reads,
+        change: () => w.call(edit.method, path, edit.newer),
+      };
+    },
+  };
+};
+/** The app deletes these by a stamp, and they keep their rows. */
+const stamps = (name: string): Deletion => {
+  const whole = deletes(name);
+  return {
+    ...whole,
+    name: `${name}, the stamp of a deletion`,
+    async setup(w) {
+      const target = await whole.setup(w);
+      return {
+        ...target,
+        method: 'PATCH',
+        body: { archivedAt: '2026-10-01T00:00:00.000Z' },
+        reads: async () => {
+          const row = await target.reads();
+          return row?.archivedAt ? undefined : row;
+        },
+      };
+    },
+  };
+};
+
+export const DELETIONS: Deletion[] = [
+  deletes('PATCH /balances/:id'),
+  deletes('PATCH /transfers/:id'),
+  deletes('PATCH /inflows/:id'),
+  deletes('PATCH /accounts/:id, the name'),
+  {
+    name: 'DELETE /accounts/:id, another balance on it',
+    shows: { balance: amountIs('777') },
+    async setup(w) {
+      const { id } = await account(w, 'Main', '200');
+      return {
+        method: 'DELETE',
+        path: `/accounts/${id}`,
+        reads: listed(w, '/accounts', id, '').reads,
+        change: () => w.call('POST', `/accounts/${id}/balances`, { amount: '777' }),
+      };
+    },
+  },
+  deletes('PATCH /goals/:id'),
+  stamps('PATCH /goals/:id'),
+  deletes('PATCH /assets/:id'),
+  stamps('PATCH /assets/:id'),
+  {
+    name: 'PATCH /assets/:id, the stamp of a deletion over another valuation',
+    shows: { value: amountIs('777') },
+    async setup(w) {
+      const { id } = await make(w, '/assets', { name: 'Flat', currency: 'USD' });
+      const valued = await make(w, `/assets/${id}/valuations`, { value: '200' });
+      const { reads } = listed(w, '/assets', id, '');
+      return {
+        method: 'PATCH',
+        path: `/assets/${id}`,
+        body: { archivedAt: '2026-10-01T00:00:00.000Z' },
+        reads: async () => {
+          const row = await reads();
+          return row?.archivedAt ? undefined : row;
+        },
+        change: () => w.call('PATCH', `/valuations/${valued.id}`, { value: '777' }),
+      };
+    },
+  },
+  deletes('PATCH /valuations/:id'),
+  deletes('PATCH /expenses/:id'),
+  deletes('PATCH /budgets/:id'),
+  deletes('PATCH /income-sources/:id'),
+  {
+    name: 'DELETE /rates/manual',
+    shows: { value: amountIs('1.2') },
+    own: true,
+    async setup(w) {
+      const rate = { base: 'EUR', date: '2026-09-01' };
+      await w.call('PUT', '/rates/manual', { ...rate, value: '1.1' });
+      return {
+        method: 'DELETE',
+        path: `/rates/manual?${new URLSearchParams(rate)}`,
+        reads: async () =>
+          ((await w.call('GET', '/rates?date=2026-09-01')).body as Row[]).find(
+            (r) => r.base === 'EUR' && r.source === 'manual',
+          ),
+        change: () => w.call('PUT', '/rates/manual', { ...rate, value: '1.2' }),
+      };
+    },
+  },
+];
+
+/** What the app says it saw: with the amount, where that is a row of its own. */
+export const seenAs = (row: Record<string, unknown> | undefined): string =>
+  (row!.versionWithAmount ?? row!.version) as string;

@@ -7,12 +7,12 @@ import {
   MarkEmojiSchema,
   PositiveDecimalString,
 } from './common.js';
-import { versioned } from './edit.js';
+import { versioned, versionedWithAmount } from './edit.js';
 
 export const AssetDtoSchema = z
   .object({
     id: z.uuid(),
-    ...versioned,
+    ...versionedWithAmount,
     name: z.string(),
     /** Both default to none, so a response from an API that predates them still parses. */
     icon: z.string().nullable().default(null),

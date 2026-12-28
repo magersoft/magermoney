@@ -6,6 +6,7 @@ import {
   type QueryKey,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure, isUnanswered } from './client';
+import { deletionOver, sendDeletion, type EditStamp, type SeenRecord } from './edits';
 import { refreshed } from './refreshed';
 import { useWriteWait } from './use-write-wait';
 import { SilentWriteError } from './write-time';
@@ -30,6 +31,8 @@ export class DeletionUnknownError extends TypeError {
 /** One press of «Delete», with every attempt the client makes at it. */
 interface Deletion {
   id: string;
+  /** Which version of the record the person has decided about (ADR 0031). */
+  over: EditStamp | undefined;
   /** Some attempt may have reached the server, whatever became of the later ones. */
   mayBeDone: boolean;
 }
@@ -52,15 +55,20 @@ const isKept = (e: unknown) => e instanceof ApiError && [400, 409, 422].includes
  *   first attempt, whose answer was lost and which was sent again.
  * - Nothing left the device: nothing was deleted (`isNetworkFailure`).
  * - It left and there is no answer: nobody here knows (`DeletionUnknownError`).
+ * - Somebody has changed the record since the person saw it: it is there, and they
+ *   are asked again over what it is now (`RecordChangedError`, `useDeleteQuestion`).
  *
  * `deleteErrorKeyFor` has the words for each.
  */
 export function useDeletion(
-  send: (id: string) => Promise<unknown>,
+  send: (id: string, version: string | undefined) => Promise<unknown>,
   {
+    record,
     drop,
     lists,
   }: {
+    /** Whose edits the person may have on the way: `goals`. */
+    record: string;
     /** Takes the record off the lists at once: the next screen has to be without it. */
     drop: (client: QueryClient, id: string) => void;
     /** Read again afterwards, whatever came of it. */
@@ -73,7 +81,7 @@ export function useDeletion(
     mutationFn: async (deletion: Deletion): Promise<void> => {
       const sentOffline = !onlineManager.isOnline();
       try {
-        await send(deletion.id);
+        await sendDeletion(deletion.over, (version) => send(deletion.id, version));
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return;
         deletion.mayBeDone ||= mayBeDone(e, sentOffline);
@@ -89,7 +97,12 @@ export function useDeletion(
     onSettled: () => refreshed(qc, ...lists),
   });
   return {
-    remove: (id: string) => m.mutateAsync({ id, mayBeDone: false }).finally(wait.begin()),
+    /** `seen` is the record as the question about it has named it. */
+    remove: (seen: SeenRecord & { id: string }) => {
+      const { id } = seen;
+      const over = deletionOver(`${record}/${id}`, seen);
+      return m.mutateAsync({ id, over, mayBeDone: false }).finally(wait.begin());
+    },
     isPending: m.isPending,
   };
 }

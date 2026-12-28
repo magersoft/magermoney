@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
+import type { BalanceEntryDto, TransferDto } from '@magermoney/contracts';
 import { flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -48,7 +49,8 @@ const writes = [
   {
     name: 'deleting a balance',
     use: useDeleteBalance,
-    send: (w: ReturnType<typeof useDeleteBalance>) => w.remove(A, ENTRY_ID),
+    send: (w: ReturnType<typeof useDeleteBalance>) =>
+      w.remove({ id: ENTRY_ID, accountId: A } as BalanceEntryDto),
     answer: () => new Response(null, { status: 204 }),
   },
   {
@@ -60,7 +62,7 @@ const writes = [
   {
     name: 'deleting an inflow',
     use: useDeleteInflow,
-    send: (w: ReturnType<typeof useDeleteInflow>) => w.remove(INFLOW_ID, []),
+    send: (w: ReturnType<typeof useDeleteInflow>) => w.remove(inflowDto),
     answer: () => new Response(null, { status: 204 }),
   },
   {
@@ -83,7 +85,7 @@ const writes = [
   {
     name: 'deleting a transfer',
     use: useDeleteTransfer,
-    send: (w: ReturnType<typeof useDeleteTransfer>) => w.remove(TRANSFER_ID),
+    send: (w: ReturnType<typeof useDeleteTransfer>) => w.remove({ id: TRANSFER_ID } as TransferDto),
     answer: () => new Response(null, { status: 204 }),
   },
 ] as const;

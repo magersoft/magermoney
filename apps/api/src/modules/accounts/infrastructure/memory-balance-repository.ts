@@ -58,14 +58,22 @@ export class MemoryBalanceRepository implements BalanceRepository {
       userId,
       createdAt: nextInstant(),
     };
-    this.rows.push(row);
+    this.rows.push(this.afterItsMoment(row));
+    return row;
+  }
+  /** As in pg: written after every other entry of the same moment. */
+  private afterItsMoment(row: BalanceEntryRow) {
+    const last = this.rows
+      .filter((r) => r !== row && r.accountId === row.accountId && r.recordedAt === row.recordedAt)
+      .reduce((max, r) => (r.createdAt > max ? r.createdAt : max), '');
+    if (last >= row.createdAt) row.createdAt = new Date(Date.parse(last) + 1).toISOString();
     return row;
   }
   async update(userId: string, id: string, patch: BalanceEntryPatch) {
     const row = await this.findById(userId, id);
     if (!row) return null;
     Object.assign(row, patch, { version: nextVersion() });
-    return row;
+    return patch.recordedAt === undefined ? row : this.afterItsMoment(row);
   }
   async delete(userId: string, id: string) {
     const before = this.rows.length;

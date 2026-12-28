@@ -7,7 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure } from './client';
-import { editOver, RecordChangedError, type Conflict, type EditStamp } from './edits';
+import { deletionOver, editOver, RecordChangedError, type Conflict, type EditStamp } from './edits';
 import { KEY_LIFETIME, settleKey } from './idempotency';
 import {
   followWrite,
@@ -381,18 +381,17 @@ const hasKey = (variables: unknown): variables is { idempotencyKey: string } =>
 
 /**
  * What is sent again. An edit refused because its record was changed elsewhere goes
- * out over the record the card has shown beside it, as the card has shown it.
+ * out over the record the card has shown beside it, as the card has shown it. So does
+ * a deletion, which has nothing to write over it.
  */
 function madeAgain({ variables, changed }: UnsavedWrite, over = changed?.mine): unknown {
   if (!changed || !over || typeof variables !== 'object') return variables;
   const { edit } = variables as { edit?: EditStamp };
-  return edit
-    ? {
-        ...variables,
-        input: over,
-        edit: editOver(edit.record, changed.now ?? {}, over),
-      }
-    : variables;
+  if (!edit) return variables;
+  const now = changed.now ?? {};
+  return 'input' in variables!
+    ? { ...variables, input: over, edit: editOver(edit.record, now, over) }
+    : { ...variables, edit: deletionOver(edit.record, now) };
 }
 
 /** The writes that never got saved, oldest first. */

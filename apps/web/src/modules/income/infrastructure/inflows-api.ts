@@ -5,11 +5,10 @@ import {
   type UpdateInflowInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
-import { versionHeader } from '@/shared/api/edits';
+import { deleteRecord, versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const inflowList = listOf(InflowDtoSchema);
-const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
 /** The API's largest page. A month of inflows is a handful of rows; a longer window — a source's whole history, every closed month — follows the cursor. */
 export const INFLOWS_PAGE = 200;
 
@@ -59,6 +58,6 @@ export const inflowsApi = (client: ApiClient) => ({
       }),
       InflowDtoSchema,
     ),
-  remove: async (id: string): Promise<void> =>
-    parse(await client.fetch(`/inflows/${id}`, { method: 'DELETE' }), noContent),
+  remove: (id: string, version?: string): Promise<void> =>
+    deleteRecord(client, `/inflows/${id}`, InflowDtoSchema, version),
 });

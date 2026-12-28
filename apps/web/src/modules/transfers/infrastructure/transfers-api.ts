@@ -5,11 +5,10 @@ import {
   type UpdateTransferInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
-import { versionHeader } from '@/shared/api/edits';
+import { deleteRecord, versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const list = listOf(TransferDtoSchema);
-const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
 
 /** The newest ones, as many as the API gives at once: whoever needs a whole period checks that it reaches back that far. */
 export const TRANSFERS_PAGE = 200;
@@ -40,6 +39,6 @@ export const transfersApi = (client: ApiClient) => ({
       }),
       TransferDtoSchema,
     ),
-  remove: async (id: string): Promise<void> =>
-    parse(await client.fetch(`/transfers/${id}`, { method: 'DELETE' }), noContent),
+  remove: (id: string, version?: string): Promise<void> =>
+    deleteRecord(client, `/transfers/${id}`, TransferDtoSchema, version),
 });

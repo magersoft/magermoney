@@ -6,15 +6,8 @@
  */
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { ExpenseDto } from '@magermoney/contracts';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   DayOfMonthPicker,
   FieldPair,
@@ -24,7 +17,15 @@ import {
 } from '@magermoney/ui';
 import { AppCurrencySelect } from '@/modules/currencies';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
-import { EntityForm, FormSection, periodRefused, useDeletionEnd, useEdited } from '@/shared/forms';
+import {
+  DeleteQuestion,
+  EntityForm,
+  FormSection,
+  periodRefused,
+  useDeleteQuestion,
+  useDeletionEnd,
+  useEdited,
+} from '@/shared/forms';
 import { useDeleteExpense, useUpdateExpense } from '../application/use-expense-mutations';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import ExpenseFields from './ExpenseFields.vue';
@@ -87,18 +88,17 @@ function endToday() {
   const seen = existing.value;
   if (seen) void run(() => update(seen.id, { activeTo: todayIso() }, seen));
 }
-const confirmDelete = ref(false);
+const question = useDeleteQuestion<ExpenseDto>();
 /** Deleted from here: the screen is on its way out and does not say «not found» first. */
 const deleted = ref(false);
 const deletion = useDeletionEnd('expense', () => expense.draft.leave(EXPENSES));
-/* Asked again at the answer: amounts may have been hidden while the question stood open. */
-function del() {
-  if (!revealFirst()) return;
+function del(record: ExpenseDto) {
   failure.value = undefined;
   deleted.value = true;
-  void deletion(() => remove(editingId.value!), {
+  void deletion(() => remove(record), {
     failed(e) {
       deleted.value = false;
+      if (question.askAgain(e)) return () => {};
       failedToDelete.value = true;
       failure.value = e;
       return () => {
@@ -191,24 +191,21 @@ function del() {
         class="text-destructive min-h-11 w-full"
         :disabled="busy"
         data-testid="expense-delete"
-        @click="confirmDelete = revealFirst()"
+        @click="question.ask(existing)"
       >
         {{ t('expenses.form.delete') }}
       </Button>
-      <AlertDialog v-model:open="confirmDelete">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{{ t('expenses.form.deleteTitle') }}</AlertDialogTitle>
-            <AlertDialogDescription>{{ t('expenses.form.deleteBody') }}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{{ t('expenses.form.cancel') }}</AlertDialogCancel>
-            <AlertDialogAction data-testid="expense-delete-confirm" @click="del">
-              {{ t('expenses.form.delete') }}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteQuestion
+        :question="question"
+        :title="t('expenses.form.deleteTitle')"
+        :body="t('expenses.form.deleteBody')"
+        :confirm="t('expenses.form.delete')"
+        :cancel="t('expenses.form.cancel')"
+        :names="['name', 'amount', 'period']"
+        :say="expense.says"
+        testid="expense-delete"
+        @confirm="del"
+      />
     </template>
 
     <template #missing>

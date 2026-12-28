@@ -3,9 +3,11 @@
 import { computed, ref } from 'vue';
 import { RefreshCwIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
+import type { RateDto } from '@magermoney/contracts';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { formatDay } from '@/shared/dates/format';
+import { DeleteQuestion, useDeleteQuestion } from '@/shared/forms';
 import {
   Badge,
   Button,
@@ -110,13 +112,14 @@ function edit(code?: string) {
   base.value = code;
   open.value = true;
 }
-async function removeManual(code: string) {
-  if (!revealFirst()) return;
+/** Asked about only when the rate was changed elsewhere since: it is one number, typed again in a moment. */
+const question = useDeleteQuestion<RateDto>();
+async function removeManual(quote: RateDto | undefined) {
+  if (quote?.source !== 'manual' || !revealFirst()) return;
   try {
-    const quote = byCode.value.get(code);
-    if (quote?.source === 'manual') await remove(code, quote.date);
+    await remove(quote);
   } catch (e) {
-    toast(() => t(errorKeyFor(e, 'rates.failed')));
+    if (!question.askAgain(e)) toast(() => t(errorKeyFor(e, 'rates.failed')));
   }
 }
 </script>
@@ -216,7 +219,8 @@ async function removeManual(code: string) {
             size="xs"
             class="min-h-9 pointer-coarse:min-h-11"
             :aria-label="t('rates.remove')"
-            @click="removeManual(r.code)"
+            :data-testid="`rate-remove-${r.code}`"
+            @click="removeManual(byCode.get(r.code))"
           >
             ×
           </Button>
@@ -232,6 +236,17 @@ async function removeManual(code: string) {
     >
       {{ t('rates.setManual') }}
     </Button>
+    <DeleteQuestion
+      :question="question"
+      :title="t('rates.removeTitle', { code: question.about.value?.base ?? '' })"
+      :body="t('rates.removeBody')"
+      :confirm="t('rates.removeConfirm')"
+      :cancel="t('rates.cancel')"
+      :names="['value', 'date']"
+      :labels="{ date: 'rates.date' }"
+      testid="rate-remove"
+      @confirm="removeManual"
+    />
     <ManualRateSheet v-model:open="open" :base="base" />
   </section>
 </template>

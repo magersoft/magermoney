@@ -176,6 +176,45 @@ for (const subject of [balance, goal, name]) {
     });
 }
 
+/* A goal is deleted by a stamp and stays in the database, a balance is deleted for good. */
+for (const [subject, how] of [
+  [goal, ['PATCH', { archivedAt: '2026-12-01T00:00:00.000Z' }]],
+  [balance, ['DELETE', undefined]],
+] as const)
+  test(`${subject.what}, deleted elsewhere: the change says that it is gone`, async ({
+    page,
+    person,
+  }) => {
+    const { at, path } = await subject.make(person);
+    await enter(page, person);
+    await subject.fill(page, at, subject.first);
+    expect((await person.api(how[0], path, how[1])).status).toBeLessThan(300);
+    await page.locator(subject.button).click();
+    await expect(page.getByText('Эту запись удалили, сохранить изменения уже нельзя.')).toHaveCount(
+      1,
+    );
+    await expect(question(page)).toHaveCount(0);
+    await expect(page.getByText(/Попробуйте ещё раз/)).toHaveCount(0);
+  });
+
+test('an asset deleted elsewhere takes no worth, and the sheet says why', async ({
+  page,
+  person,
+}) => {
+  const { id } = await json<{ id: string }>(
+    person.api('POST', '/assets', { name: 'Alpha', currency: 'USD' }),
+  );
+  await enter(page, person);
+  await page.goto(`/assets/${id}`);
+  await page.getByTestId('asset-revalue').click();
+  await amount(page).fill('777');
+  await person.api('PATCH', `/assets/${id}`, { archivedAt: '2026-12-01T00:00:00.000Z' });
+  await page.locator('[data-slot="quick-action-confirm"]').click();
+  await expect(page.getByText('Этот актив уже удалили, записать оценку нельзя.')).toBeVisible();
+  const [asset] = await json<{ value: string | null }[]>(person.api('GET', '/assets'));
+  expect(asset!.value).toBeNull();
+});
+
 test('changes made one after another without a network all arrive, in their order', async ({
   page,
   person,

@@ -6,7 +6,7 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
-import { editOver, type SeenRecord } from '@/shared/api/edits';
+import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
@@ -39,9 +39,9 @@ export function useCreateTransfer() {
         answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m),
       ),
     /** Takes back the transfer just made, for its owner alone, when the sheet may be long gone. */
-    undoOf: ({ id }: TransferDto) => {
-      const vars: DeleteTransferVars = { ownerId: ownerId(), id };
-      return () => sendRegistered(qc, DELETE_TRANSFER_KEY, vars);
+    undoOf: (made: TransferDto) => {
+      const vars = deletionOf(ownerId(), made);
+      return () => sendRegistered(qc, DELETE_TRANSFER_KEY, vars());
     },
     fresh: intent.fresh,
     // A parked transfer is not pending on anything the person should wait for.
@@ -73,6 +73,13 @@ export function useUpdateTransfer() {
   };
 }
 
+/** A deletion of the transfer as the person sees it, put in order when it is asked for. */
+const deletionOf = (ownerId: string | null, seen: TransferDto) => (): DeleteTransferVars => ({
+  ownerId,
+  id: seen.id,
+  edit: deletionOver(transferRecord(seen.id), seen),
+});
+
 /** Taking a transfer back, parked and queued the same way. */
 export function useDeleteTransfer() {
   const qc = useQueryClient();
@@ -81,7 +88,7 @@ export function useDeleteTransfer() {
   const m = useMutation<void, Error, DeleteTransferVars>({ mutationKey: DELETE_TRANSFER_KEY });
   return {
     /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
-    remove: (id: string) => settledOrParked(m.mutateAsync({ ownerId: ownerId(), id }), m),
+    remove: (seen: TransferDto) => settledOrParked(m.mutateAsync(deletionOf(ownerId(), seen)()), m),
     isPending: pendingUnlessParked(m),
   };
 }

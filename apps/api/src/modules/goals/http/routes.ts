@@ -9,7 +9,7 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
-import { editOnce } from '../../../shared/edits/edit-once.js';
+import { deleteOnce, editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import { toGoalDto } from '../application/dto.js';
@@ -93,13 +93,16 @@ export function goalRoutes(deps: AppDeps) {
     async (c) => {
       const { id } = c.req.valid('param');
       const input = c.req.valid('json');
+      /* What they were told is no field of the goal, and a repeat is known by the fields. */
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { releases: _named, ...asks } = input;
       return editOnce(c, deps, {
         record: `goals/${id}`,
         read: async ({ repos }) => {
           const row = await repos.goals.findById(c.var.userId, id);
           return row && toGoalDto(row);
         },
-        asks: input,
+        asks,
         run: (tx) => updateGoal({ ...uc, ...tx })(c.var.userId, id, input),
       });
     },
@@ -109,14 +112,20 @@ export function goalRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/goals/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteGoal(uc)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return deleteOnce(c, deps, {
+        record: `goals/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.goals.findById(c.var.userId, id);
+          return row && toGoalDto(row);
+        },
+        run: (tx) => deleteGoal({ ...uc, ...tx })(c.var.userId, id),
+      });
+    },
   );
   return r;
 }

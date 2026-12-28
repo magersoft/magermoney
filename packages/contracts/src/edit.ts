@@ -24,6 +24,18 @@ export const VersionSchema = z.string().max(64).openapi({
   example: '748213',
 });
 export const versioned = { version: VersionSchema.optional() };
+/**
+ * For a record that shows an amount kept in a row of its own: the balance of an account,
+ * the value of an asset. `version` knows nothing of a new one, and what is deleted goes
+ * with its amount, so a deletion says this one instead.
+ */
+export const versionedWithAmount = {
+  ...versioned,
+  versionWithAmount: VersionSchema.optional().openapi({
+    description: 'Send it back as `Record-Version` with a deletion of this record.',
+    example: '748213.748214',
+  }),
+};
 
 export const RecordVersionHeaderSchema = z.object({
   [RECORD_VERSION_HEADER]: VersionSchema.min(1)

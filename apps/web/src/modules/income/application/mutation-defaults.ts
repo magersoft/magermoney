@@ -9,7 +9,7 @@ import type {
 import { Decimal } from '@magermoney/domain';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
 import { sendAs, type ApiClient } from '@/shared/api/client';
-import { sendEdit, type EditStamp } from '@/shared/api/edits';
+import { sendDeletion, sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
   ForeignWriteError,
@@ -69,6 +69,8 @@ export interface DeleteInflowVars {
   id: string;
   /** The Account it was credited to, if any. */
   accountIds: string[];
+  /** Which version of it the person has decided about. Absent on one parked by an earlier release. */
+  edit?: EditStamp | undefined;
 }
 
 export interface CreateInflowContext {
@@ -264,10 +266,12 @@ export function registerIncomeMutations(
   queryClient.setMutationDefaults(DELETE_INFLOW_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, id }: DeleteInflowVars): Promise<void> => {
+    mutationFn: ({ ownerId, id, edit }: DeleteInflowVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
       const sent = sentIdOf(queryClient, id);
-      return goneIsDone(() => apiAs(ownerId).remove(sent));
+      return goneIsDone(() =>
+        sendDeletion(edit, (version) => apiAs(ownerId).remove(sent, version)),
+      );
     },
     onMutate: async ({ id, accountIds }: DeleteInflowVars): Promise<CreateInflowContext> => {
       const ctx = await snapshot(accountIds.length > 0);

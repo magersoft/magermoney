@@ -12,13 +12,13 @@ import type {
  * can shift the day.
  */
 const SELECT = `
-  select a.id, a.xmin::text as version, a.user_id, a.name, a.icon, a.color, a.currency, a.counts_in_total,
+  select a.id, a.xmin::text as version, concat(a.xmin, '.', latest.version) as version_with_amount, a.user_id, a.name, a.icon, a.color, a.currency, a.counts_in_total,
          to_char(a.acquired_on, 'YYYY-MM-DD') as acquired_on,
          a.purchase_price::text as purchase_price, a.archived_at, a.created_at,
          latest.value, latest.valued_on
   from assets a
   left join lateral (
-    select v.value::text as value, to_char(v.valued_on, 'YYYY-MM-DD') as valued_on
+    select v.xmin as version, v.value::text as value, to_char(v.valued_on, 'YYYY-MM-DD') as valued_on
     from asset_valuations v
     where v.asset_id = a.id and v.user_id = a.user_id
     order by v.valued_on desc, v.id desc
@@ -61,6 +61,11 @@ export class PgAssetRepository implements AssetRepository {
       Raw[]
     >`${this.sql.unsafe(SELECT)} where a.user_id = ${userId} and a.id = ${id}`;
     return row ? fromRaw(row) : null;
+  }
+  async lock(userId: string, id: string) {
+    // Two statements: the second one sees what whoever held the asset before has written.
+    await this.sql`select id from assets where user_id = ${userId} and id = ${id} for update`;
+    return this.findById(userId, id);
   }
   async insert(userId: string, data: NewAsset) {
     const [created] = await this.sql<

@@ -338,7 +338,10 @@ function recordAs(
 }
 
 /** What the server says no with. */
-async function refusalIn(res: Response, record?: ResponseSchema<unknown>): Promise<ApiError> {
+export async function refusalIn(
+  res: Response,
+  record?: ResponseSchema<unknown>,
+): Promise<ApiError> {
   const parsed = RefusalSchema.safeParse(await res.json().catch(() => null));
   return parsed.success
     ? new ApiError(

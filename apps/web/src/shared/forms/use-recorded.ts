@@ -2,7 +2,7 @@ import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { focusField, revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
-import { deleteErrorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { onQueueMoving, type WriteOutcome } from '@/shared/api/offline-write';
 import { onAccountChange } from '@/shared/cache/client-caches';
 import { focusQuietly } from '@/shared/layout/screen-focus';
@@ -131,7 +131,7 @@ export function useRecorded(told: (id: string | number) => void) {
     clearTimeout(slow);
     stop();
     if (waiting !== undefined) toast.dismiss(waiting);
-    if (!gone) say(done, () => t(key), done && left ? { description: left } : {});
+    if (!gone) say(done, () => t(key), done && left ? { description: left } : staysFor(key));
   }
 
   return function written(record: Recorded): void {
@@ -234,7 +234,7 @@ export function useRecordedInPlace(open: () => boolean, told: (id: string | numb
         return;
       }
       clear();
-      say(done, () => t(key));
+      say(done, () => t(key), staysFor(key));
     },
   };
 }

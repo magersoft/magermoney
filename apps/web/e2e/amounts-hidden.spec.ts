@@ -721,6 +721,7 @@ test('a transfer open in another window hides with its note, and comes back wher
   await expect(note).toBeFocused();
   await expect(note).toHaveValue(`Стало ${AMOUNT}`);
   await form.getByTestId('transfer-delete').press('Enter');
+  await other.getByTestId('transfer-delete-confirm').press('Enter');
   await expect(form).toHaveCount(0);
   await expect.poll(sent).toBe(0);
 });

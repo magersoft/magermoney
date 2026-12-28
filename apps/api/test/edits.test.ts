@@ -4,7 +4,7 @@ import { MemoryProfileRepository } from '../src/modules/profiles/infrastructure/
 import type { Profile } from '../src/modules/profiles/application/profile-repository.js';
 import { memoryRepos, testDeps } from './helpers/deps.js';
 import { authed, OTHER, SECRET, UID } from './helpers/http.js';
-import { EDITS, type Edit, type World } from './helpers/edits.js';
+import { DELETIONS, EDITS, seenAs, type Deletion, type Edit, type World } from './helpers/edits.js';
 
 const profile = (id: string): Profile => ({
   id,
@@ -108,9 +108,69 @@ describe.each(EDITS)('$name', (edit: Edit) => {
     for (const over of [{ version }, { version: 'another' }, {}]) {
       const res = await send(edit.newer, { ...over, uid: OTHER });
       expect(res.status).toBe(404);
+      if ('version' in over) expect(res.body).toMatchObject({ code: 'record_gone' });
       expect(JSON.stringify(res.body)).not.toContain('current');
     }
     expect(await target.reads()).toEqual(before);
+  });
+});
+
+/** Every deletion the app can ask for (TASK-175). */
+describe.each(DELETIONS)('$name', (deletion: Deletion) => {
+  const setup = async () => {
+    const w = await world();
+    const target = await deletion.setup(w);
+    const version = seenAs(await target.reads());
+    const send = (over: { version?: string; uid?: string } = {}) =>
+      w.call(target.method, target.path, target.body, over);
+    return { ...target, version, send };
+  };
+  const done = (status: number) => expect([200, 204]).toContain(status);
+
+  it('deletes the record the person saw', async () => {
+    const { reads, version, send } = await setup();
+    done((await send({ version })).status);
+    expect(await reads()).toBeUndefined();
+  });
+
+  it('leaves one that was changed since, and shows it as it is', async () => {
+    const { reads, change, version, send } = await setup();
+    await change();
+    const after = await reads();
+    const late = await send({ version });
+    expect(late.status).toBe(409);
+    expect(late.body).toMatchObject({ code: 'record_changed', current: deletion.shows });
+    expect(await reads()).toEqual(after);
+    /* The person decides anew over what they were shown. */
+    const { current } = late.body as { current: Record<string, unknown> };
+    done((await send({ version: seenAs(current) })).status);
+    expect(await reads()).toBeUndefined();
+  });
+
+  it('is a success, or a 404, when it is asked for again', async () => {
+    const { version, send } = await setup();
+    await send({ version });
+    const again = await send({ version });
+    expect([200, 404]).toContain(again.status);
+    expect(again.body ?? {}).not.toHaveProperty('current');
+  });
+
+  it('deletes whatever is there for an app that says no version', async () => {
+    const { reads, change, send } = await setup();
+    await change();
+    done((await send()).status);
+    expect(await reads()).toBeUndefined();
+  });
+
+  it.skipIf(deletion.own)('has nothing for somebody else', async () => {
+    const { reads, version, send } = await setup();
+    const before = await reads();
+    for (const over of [{ version }, { version: 'another' }, {}]) {
+      const res = await send({ ...over, uid: OTHER });
+      expect(res.status).toBe(404);
+      expect(res.body).not.toHaveProperty('current');
+    }
+    expect(await reads()).toEqual(before);
   });
 });
 

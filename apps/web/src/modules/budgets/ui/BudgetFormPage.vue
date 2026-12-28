@@ -11,14 +11,6 @@ import { useI18n } from 'vue-i18n';
 import type { BudgetDto } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   FieldPair,
   InputRow,
@@ -30,9 +22,11 @@ import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import {
+  DeleteQuestion,
   EntityForm,
   FormSection,
   periodRefused,
+  useDeleteQuestion,
   useDeletionEnd,
   useDraft,
   useEdited,
@@ -63,7 +57,7 @@ const {
   retry,
   retrying,
 } = useEdited(BUDGETS_KEY, (id) => dtos.value.find((b) => b.id === id));
-const confirmDelete = ref(false);
+const question = useDeleteQuestion<BudgetDto>();
 /** Deleted from here: the screen is on its way out and does not say «not found» first. */
 const deleted = ref(false);
 
@@ -186,14 +180,13 @@ function endToday() {
   if (seen) void run(() => endOver(seen));
 }
 const deletion = useDeletionEnd('budget', back);
-/* Asked again at the answer: amounts may have been hidden while the question stood open. */
-function del() {
-  if (!revealFirst()) return;
+function del(record: BudgetDto) {
   failure.value = undefined;
   deleted.value = true;
-  void deletion(() => remove(editingId.value!), {
+  void deletion(() => remove(record), {
     failed(e) {
       deleted.value = false;
+      if (question.askAgain(e)) return () => {};
       failedToDelete.value = true;
       failure.value = e;
       return () => {
@@ -299,24 +292,20 @@ function del() {
         class="text-destructive min-h-11 w-full"
         :disabled="busy"
         data-testid="budget-delete"
-        @click="confirmDelete = revealFirst()"
+        @click="question.ask(existing)"
       >
         {{ t('budgets.form.delete') }}
       </Button>
-      <AlertDialog v-model:open="confirmDelete">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{{ t('budgets.form.deleteTitle') }}</AlertDialogTitle>
-            <AlertDialogDescription>{{ t('budgets.form.deleteBody') }}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{{ t('budgets.form.cancel') }}</AlertDialogCancel>
-            <AlertDialogAction data-testid="budget-delete-confirm" @click="del">
-              {{ t('budgets.form.delete') }}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteQuestion
+        :question="question"
+        :title="t('budgets.form.deleteTitle')"
+        :body="t('budgets.form.deleteBody')"
+        :confirm="t('budgets.form.delete')"
+        :cancel="t('budgets.form.cancel')"
+        :names="['name', 'monthlyLimit']"
+        testid="budget-delete"
+        @confirm="del"
+      />
     </template>
 
     <template #missing>

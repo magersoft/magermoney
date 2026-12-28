@@ -7,7 +7,7 @@ import type {
 } from '@magermoney/contracts';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
 import { sendAs, type ApiClient } from '@/shared/api/client';
-import { sendEdit, type EditStamp } from '@/shared/api/edits';
+import { sendDeletion, sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
   ForeignWriteError,
@@ -52,6 +52,8 @@ export interface DeleteTransferVars {
   /** Who made the write; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   id: string;
+  /** Which version of it the person has decided about. Absent on one parked by an earlier release. */
+  edit?: EditStamp | undefined;
 }
 export interface TransfersSnapshot {
   accounts: AccountDto[] | undefined;
@@ -162,9 +164,9 @@ export function registerTransferMutations(
   queryClient.setMutationDefaults(DELETE_TRANSFER_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, id }: DeleteTransferVars): Promise<void> => {
+    mutationFn: ({ ownerId, id, edit }: DeleteTransferVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
-      return goneIsDone(() => apiAs(ownerId).remove(id));
+      return goneIsDone(() => sendDeletion(edit, (version) => apiAs(ownerId).remove(id, version)));
     },
     onMutate: async ({ id }: DeleteTransferVars): Promise<TransfersSnapshot> => {
       const ctx = await snapshot();

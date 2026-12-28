@@ -32,7 +32,6 @@ import {
   QuickActionSheet,
   SelectRow,
   amountsHidden,
-  revealFirst,
   useSheetStart,
   untilNextSheet,
   useToast,
@@ -43,17 +42,19 @@ import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accoun
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRateSuggestion } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
-import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import {
   ChangedElsewhere,
+  DeleteQuestion,
   SavedBefore,
+  useDeleteQuestion,
   useFormCheck,
-  useWriteHold,
   useRecorded,
+  useWriteHold,
   type Say,
 } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -123,6 +124,7 @@ const hold = useWriteHold('transfer', () => props.open);
 const written = useRecorded(hold.told);
 const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
+const question = useDeleteQuestion<TransferDto>();
 
 const from = ref('');
 const to = ref('');
@@ -436,7 +438,10 @@ async function submit() {
  * record as it was shown just now, with what goes over it, and is sent again.
  */
 function settle({ now }: RecordChangedError, over: object) {
-  const current = now as unknown as TransferDto;
+  fill(now as unknown as TransferDto, over);
+  void submit();
+}
+function fill(current: TransferDto, over: object) {
   const next = { ...current, ...over };
   asSeen.value = current;
   sent.value = next.amountSent;
@@ -450,23 +455,37 @@ function settle({ now }: RecordChangedError, over: object) {
   note.value = next.note ?? '';
   occurredAt.value = toLocalInput(next.occurredAt);
   dateTouched.value = 'occurredAt' in over;
-  void submit();
 }
-/** The transfer does not say what currencies its accounts are kept in. */
+/** The transfer does not say how its accounts are called, nor what they are kept in. */
 const says: Say = (field, of) => {
-  const code = { amountSent: fromAcc, amountReceived: toAcc, fee: fromAcc }[field]?.value?.currency;
+  const accountOf = (id: unknown) => accounts.value.find((a) => a.id === id);
+  if (field === 'fromAccountId' || field === 'toAccountId') return accountOf(of[field])?.name;
+  const id = { amountSent: 'fromAccountId', amountReceived: 'toAccountId', fee: 'fromAccountId' }[
+    field
+  ];
+  const code = id && accountOf(of[id])?.currency;
   return code ? { value: String(of[field]), code } : undefined;
 };
-async function del() {
-  if (!props.transfer || !revealFirst()) return;
+/** What arrived is a fact of its own only where it is not what was sent. */
+const deletedBy = computed(() => {
+  const { amountSent, amountReceived } = question.about.value ?? {};
+  const both = amountSent !== amountReceived ? ['amountReceived'] : [];
+  return ['amountSent', ...both, 'fromAccountId', 'toAccountId', 'occurredAt'];
+});
+async function del(transfer: TransferDto) {
   const here = hold.here();
   const answered = hold.wait();
   try {
-    const outcome = await remove(props.transfer.id);
+    const outcome = await remove(transfer);
     if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
-    toast(() => t(queuedDeleteErrorKeyFor(e)));
+    if (props.open && here() && question.askAgain(e)) {
+      const typed =
+        moneyTyped.value || dateTouched.value || note.value !== (asSeen.value?.note ?? '');
+      /* Under the question is the transfer as it is now, unless the person has begun to correct it. */
+      if (!typed && question.about.value) fill(question.about.value, {});
+    } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
     answered();
   }
@@ -604,7 +623,7 @@ function openSaved() {
       variant="ghost"
       class="text-destructive min-h-11"
       data-testid="transfer-delete"
-      @click="del"
+      @click="question.ask(asSeen ?? props.transfer)"
     >
       {{ t('transfers.delete') }}
     </Button>
@@ -617,4 +636,17 @@ function openSaved() {
       @theirs="settle($event, $event.rest)"
     />
   </QuickActionSheet>
+
+  <DeleteQuestion
+    v-if="props.transfer"
+    :question="question"
+    :title="t('transfers.deleteTitle')"
+    :body="t('transfers.deleteBody')"
+    :confirm="t('transfers.delete')"
+    :cancel="t('transfers.cancel')"
+    :names="deletedBy"
+    :say="says"
+    testid="transfer-delete"
+    @confirm="del"
+  />
 </template>

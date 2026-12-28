@@ -75,6 +75,57 @@ describe('archiving a goal', () => {
     expect(after.find((a: { id: string }) => a.id === account.id).goalId).toBeNull();
   });
 
+  describe('says which accounts the person was told of', () => {
+    const at = '2026-09-21T10:00:00.000Z';
+    const linked = async () => {
+      const app = mk();
+      const goal = await (await authed(app, 'POST', '/goals', car)).json();
+      const account = await (await authed(app, 'POST', '/accounts', savings)).json();
+      await authed(app, 'PATCH', `/accounts/${account.id}`, { goalId: goal.id });
+      const { version } = await (await authed(app, 'GET', `/goals/${goal.id}`)).json();
+      const archive = (releases: string[] | undefined, said: string = version) =>
+        authed(
+          app,
+          'PATCH',
+          `/goals/${goal.id}`,
+          { archivedAt: at, ...(releases && { releases }) },
+          undefined,
+          { 'record-version': said },
+        );
+      return { app, goal, account, archive, version };
+    };
+
+    it('stays, with its account, when one was linked since', async () => {
+      const { app, goal, account, archive, version } = await linked();
+      const refused = await archive([]);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({
+        code: 'record_changed',
+        current: { id: goal.id, version, archivedAt: null },
+      });
+      const [left] = await (await authed(app, 'GET', '/accounts')).json();
+      expect(left).toMatchObject({ id: account.id, goalId: goal.id });
+    });
+
+    it('goes when they were told of all of them, or of one that is free by now', async () => {
+      const { account, archive } = await linked();
+      const other = '00000000-0000-4000-8000-000000000000';
+      expect((await archive([account.id, other])).status).toBe(200);
+    });
+
+    it('goes when nothing is said of them, as an older app sends it', async () => {
+      expect((await (await linked()).archive(undefined)).status).toBe(200);
+    });
+
+    it('answers the repeat of a deletion that is done with the goal as it is', async () => {
+      const { account, archive } = await linked();
+      expect((await archive([account.id])).status).toBe(200);
+      const again = await archive([account.id]);
+      expect(again.status).toBe(200);
+      expect((await again.json()).archivedAt).toBe(at);
+    });
+  });
+
   it('stamps achievedAt once and does not clear it when the money leaves', async () => {
     const app = mk();
     const goal = await (
