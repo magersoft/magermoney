@@ -75,6 +75,7 @@ export default defineConfig({
               '**/currency-off-list.spec.ts',
               '**/repeated-writes.spec.ts',
               '**/long-writes.spec.ts',
+              '**/late-edits.spec.ts',
               '**/suggested-and-written.spec.ts',
               '**/quick-forms.spec.ts',
               '**/old-balances.spec.ts',
