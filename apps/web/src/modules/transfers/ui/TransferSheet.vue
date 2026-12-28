@@ -42,7 +42,7 @@ import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accoun
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRateSuggestion } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
-import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
@@ -485,7 +485,7 @@ async function del(transfer: TransferDto) {
         moneyTyped.value || dateTouched.value || note.value !== (asSeen.value?.note ?? '');
       /* Under the question is the transfer as it is now, unless the person has begun to correct it. */
       if (!typed && question.about.value) fill(question.about.value, {});
-    } else toast(() => t(queuedDeleteErrorKeyFor(e)));
+    } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
     answered();
   }

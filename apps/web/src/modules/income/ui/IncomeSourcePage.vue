@@ -13,7 +13,7 @@ import { AmountLockup, Badge, Button, Skeleton, revealFirst, useToast } from '@m
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
-import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { byDay } from '@/shared/dates/by-day';
@@ -117,7 +117,8 @@ async function del(record: IncomeSourceDto) {
   await deletion(() => remove(record), {
     failed(e) {
       if (question.askAgain(e)) return () => {};
-      const said = toast(() => t(deleteErrorKeyFor(e, 'income.source.deleteFailed')));
+      const key = () => deleteErrorKeyFor(e, 'income.source.deleteFailed');
+      const said = toast(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });

@@ -23,7 +23,7 @@ import {
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
-import { deleteErrorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { DeleteQuestion, useDeleteQuestion, useDeletionEnd, type Say } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
@@ -111,7 +111,8 @@ async function deleteAsset(record: AssetDto) {
     done: () => toast.success(t('assets.deleted')),
     failed(e) {
       if (question.askAgain(e)) return () => {};
-      const said = toast.error(() => t(deleteErrorKeyFor(e, 'assets.deleteFailed')));
+      const key = () => deleteErrorKeyFor(e, 'assets.deleteFailed');
+      const said = toast.error(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });
@@ -140,7 +141,8 @@ async function dropValuation(record: ValuationDto) {
     done: () => void nextTick(() => history.value?.focus()),
     failed(e) {
       if (dropping.askAgain(e)) return () => {};
-      const said = toast.error(() => t(deleteErrorKeyFor(e, 'assets.dropFailed')));
+      const key = () => deleteErrorKeyFor(e, 'assets.dropFailed');
+      const said = toast.error(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });

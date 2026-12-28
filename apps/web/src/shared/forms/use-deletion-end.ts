@@ -12,7 +12,8 @@ import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
  *     done: () => toast.success(t('goals.deleted')),
  *     failed: (e) => {
  *       if (question.askAgain(e)) return () => {};
- *       const id = toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
+ *       const key = () => deleteErrorKeyFor(e, 'goals.deleteFailed');
+ *       const id = toast.error(() => t(key()), staysFor(key()));
  *       return () => toast.dismiss(id);
  *     },
  *   });

@@ -64,7 +64,7 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { todayIso, useRefreshRates } from '@/modules/rates';
 import { TransferSheet, useTransfers } from '@/modules/transfers';
-import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
@@ -389,7 +389,8 @@ async function del(record: AccountDto) {
   await deletion(() => remove(record), {
     failed(e) {
       if (question.askAgain(e)) return () => {};
-      const said = toast(() => t(deleteErrorKeyFor(e, 'offline.deleteFailed')));
+      const key = () => deleteErrorKeyFor(e, 'offline.deleteFailed');
+      const said = toast(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });

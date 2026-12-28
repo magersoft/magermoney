@@ -71,7 +71,7 @@ import {
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
-import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
@@ -553,7 +553,7 @@ async function del(entry: BalanceEntryDto) {
         dateTouched.value || amount.value !== seen?.amount || note.value !== (seen.note ?? '');
       /* Under the question is the entry as it is now, unless the person has begun to correct it. */
       if (!typed && question.about.value) fill(question.about.value, {});
-    } else toast(() => t(queuedDeleteErrorKeyFor(e)));
+    } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
     answered();
   }

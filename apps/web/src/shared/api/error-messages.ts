@@ -108,3 +108,11 @@ export function errorKeyForCode(code: string, fallbackKey: string): string {
   if (amountsHidden() && ABOUT_AMOUNTS.has(code)) return 'errors.amountsHidden';
   return KEY_BY_CODE[code] ?? fallbackKey;
 }
+
+/**
+ * How long the words of a failure stay. That nobody knows whether the record is gone may be the last
+ * thing said of it, with no connection for hours: it stays as long as an outcome does
+ * (`write-words.ts`).
+ */
+export const staysFor = (key: string): { duration?: number } =>
+  key === 'offline.deleteUnknown' ? { duration: 10_000 } : {};

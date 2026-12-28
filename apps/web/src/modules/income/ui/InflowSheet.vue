@@ -52,7 +52,7 @@ import {
   useRateSuggestion,
 } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
-import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
@@ -679,7 +679,7 @@ async function del(inflow: InflowDto) {
       const seen = asSeen.value;
       if (question.about.value && seen && Object.keys(changesOf(seen)).length === 0)
         fill(question.about.value, {}, false);
-    } else toast(() => t(queuedDeleteErrorKeyFor(e)));
+    } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
     answered();
   }
