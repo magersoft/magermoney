@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
+import { withKeyboard } from './support/phone-keyboard';
 
 /**
  * What the "+" opens (TASK-137), in Chromium and WebKit: a balance written down
@@ -480,25 +481,6 @@ test('whoever comes to write a dinner down is told where it goes before anything
   expect(await (await person.api('GET', '/expenses')).json()).toEqual([]);
 });
 
-/** A phone's keyboard: it covers the page from below and tells only `visualViewport`. */
-async function withKeyboard(page: Page, height: number) {
-  await page.addInitScript((covered) => {
-    const typing = () => document.activeElement?.matches('input:not([type="datetime-local"])');
-    const viewport = Object.defineProperties(new EventTarget(), {
-      scale: { value: 1 },
-      offsetTop: { value: 0 },
-      offsetLeft: { value: 0 },
-      width: { get: () => innerWidth },
-      height: { get: () => innerHeight - (typing() ? covered : 0) },
-    });
-    Object.defineProperty(window, 'visualViewport', { value: viewport });
-    for (const name of ['focusin', 'focusout'])
-      document.addEventListener(name, () =>
-        setTimeout(() => viewport.dispatchEvent(new Event('resize'))),
-      );
-  }, height);
-}
-
 for (const [width, height, keys] of [
   [320, 568, 230],
   [390, 844, 336],
@@ -682,7 +664,8 @@ for (const [width, height, keys, least] of [
       await person.createAccount(name);
     await enter(page, person);
     await plus(page);
-    await expect(amountOf(page)).toBeFocused();
+    await expect(sheetOf(page)).toHaveCSS('bottom', '0px');
+    await amountOf(page).tap();
     await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
     await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     const seen = () =>
@@ -707,7 +690,7 @@ for (const [width, height, keys, least] of [
         };
       });
     await expect.poll(async () => (await seen()).rows).toBeGreaterThanOrEqual(least);
-    expect((await seen()).rest).toEqual([]);
+    await expect.poll(async () => (await seen()).rest).toEqual([]);
 
     /* On one line the kinds move sideways: the chosen one is never the one past the edge. */
     for (const name of ['inflow', 'expense', 'transfer', 'balance'] as const) {

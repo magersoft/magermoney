@@ -44,7 +44,7 @@ import {
   type HTMLAttributes,
 } from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
-import { focusField, focusName, mayPutCursor, typing } from '../../lib/cursor';
+import { byTouch, focusField, focusName, mayPutCursor, typing } from '../../lib/cursor';
 import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
 import { takePassingToasts } from '../../lib/passing-toasts';
 import { cn } from '../../lib/utils';
@@ -565,6 +565,10 @@ defineExpose({ resumeAmount, startOver });
             </p>
             <slot name="above" />
             <!--
+              A finger on it leaves the cursor in its field: a phone would take
+              the keys down under the press, and the button would go from under
+              the finger with them.
+
               The button the sheet exists for is a 48px target, never the 32px
               default. Another way on, where there is one, stands before it and
               goes over it when the two do not fit.
@@ -578,6 +582,7 @@ defineExpose({ resumeAmount, startOver });
                 :disabled="props.busy || Boolean(props.heldBy)"
                 :aria-busy="props.busy ? 'true' : undefined"
                 :aria-describedby="props.heldBy ? heldId : undefined"
+                @mousedown="byTouch() && $event.preventDefault()"
                 @click="press"
               >
                 <LoaderCircleIcon
