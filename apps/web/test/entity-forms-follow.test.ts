@@ -203,8 +203,11 @@ const FORMS: Form[] = [
       date('expense-active-to', 'activeTo', '2028-03-03', '2028-04-04'),
     ],
     linked: [
-      { touch: 'expense-amount', keeps: { amount: '120', currency: 'USD' } },
-      { touch: 'expense-currency', keeps: { amount: '100', currency: 'RUB' } },
+      { touch: 'expense-amount', keeps: { amount: '120', currency: 'USD', period: 'yearly' } },
+      {
+        touch: 'expense-currency',
+        keeps: { amount: '100', currency: 'RUB', period: 'yearly' },
+      },
       {
         touch: 'expense-billing-month',
         keeps: { period: 'yearly', billingDay: 5, billingMonth: 9 },
@@ -642,6 +645,44 @@ describe.each(FORMS)('$thing whose field was changed elsewhere (ADR 0031)', (for
     expect(over).toEqual([1, 2]);
     expect(has('changed-elsewhere')).toBe(false);
     expect(saved()).toMatchObject({ [field.key]: field.sent, name: 'С другого устройства' });
+  });
+});
+
+/* 120 was typed for a year. By the month it would be twelve times as much, and nobody has said so. */
+describe('an expense whose period was changed elsewhere while its amount is being changed', () => {
+  const form = FORMS.find((f) => f.thing === 'an expense')!;
+  const [amountField] = form.fields as [Field];
+  const there = { period: 'monthly', billingDay: 9, billingMonth: null };
+  const change = async () => {
+    const opened = await open(form, { versioned: true });
+    await write(amountField, '120');
+    await opened.elsewhere(there);
+    expect(at('expense-period').get('select').element.value).toBe('yearly');
+    await opened.submit();
+    expect(opened.saved()).toMatchObject({ ...there, amount: '100' });
+    expect(said('now')).toHaveLength(4);
+    return opened;
+  };
+
+  it('is written by the year, on its day, when they keep theirs', async () => {
+    const { saved, writes } = await change();
+    expect(said('mine')).toEqual([
+      expect.stringContaining('120'),
+      ru.expenses.period.yearly,
+      '5',
+      'март',
+    ]);
+    await answer('save-mine');
+    const shown = { amount: '120', period: 'yearly', billingDay: 5, billingMonth: 3 };
+    expect(writes[1]).toMatchObject(shown);
+    expect(saved()).toMatchObject(shown);
+  });
+
+  it('stays as it is when they keep the present one', async () => {
+    const { saved, writes } = await change();
+    await answer('keep-theirs');
+    expect(writes).toHaveLength(1);
+    expect(saved()).toMatchObject({ ...there, amount: '100' });
   });
 });
 

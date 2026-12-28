@@ -320,6 +320,12 @@ describe('fields that are one answer', () => {
     ],
     ['the type of a card', card, { cardType: 'credit' }, noCard],
     ['the number of a card', card, { cardLast4: '2222' }, noCard],
+    ...['cardNetwork', 'cardTier', 'cardExpires'].map((field): [string, Row, Row, Row] => [
+      `the ${field} of a card`,
+      { kind: 'card', [field]: 'a' },
+      { [field]: 'b' },
+      { kind: 'cash' },
+    ]),
   ])(
     '%s: both are shown, and «mine» sends what was in front of them',
     async (_, row, mine, there) => {
