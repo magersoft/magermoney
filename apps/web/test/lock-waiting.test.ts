@@ -73,9 +73,11 @@ let arrive!: () => void;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.querySelector<T>(`[data-testid="${id}"]`);
 const field = () => document.querySelector<HTMLInputElement>('[data-slot="pin-field"] input');
-/** The cryptography answers in a task of its own, so the promises alone are not enough. */
+/** Digests being worked out: a thread of their own does it, for as long as the machine needs. */
+let deriving = 0;
+/** What is under way comes to its end, a digest included, however many turns that takes. */
 const settle = async () => {
-  for (let i = 0; i < 12; i++) {
+  for (let quiet = 0; quiet < 12; quiet = deriving ? 0 : quiet + 1) {
     await flushPromises();
     await new Promise((done) => setImmediate(done));
   }
@@ -170,9 +172,14 @@ beforeEach(async () => {
   vi.spyOn(privacyStorage, 'get').mockImplementation(store.storage.get);
   vi.spyOn(privacyStorage, 'update').mockImplementation(store.storage.update);
   const derive = crypto.subtle.deriveBits.bind(crypto.subtle);
-  vi.spyOn(crypto.subtle, 'deriveBits').mockImplementation((params, key, length) =>
-    derive({ ...(params as Pbkdf2Params), iterations: 1 }, key, length),
-  );
+  vi.spyOn(crypto.subtle, 'deriveBits').mockImplementation(async (params, key, length) => {
+    deriving++;
+    try {
+      return await derive({ ...(params as Pbkdf2Params), iterations: 1 }, key, length);
+    } finally {
+      deriving--;
+    }
+  });
   question.mockClear();
   await enrolled(A, PIN);
 });
