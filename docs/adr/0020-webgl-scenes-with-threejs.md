@@ -129,3 +129,266 @@ the engine draws once before it is lent.
   show the person's own figures.
 - **A context per stage.** Browsers keep a handful and drop the oldest
   without asking, and each one costs a shader compilation on a phone.
+
+## Startup budget across features (TASK-171, 2026-12-28)
+
+The scene's own allowance above stays in force. The app as a whole gets
+**395,000 bytes** of startup JavaScript, measured with Node 24 zlib at gzip
+level 9. Each JavaScript entry and its transitive static imports count once,
+compressed separately as served. Splitting a static vendor file off the entry
+cannot buy space. This measures the files the HTML starts with. Measure time
+through the first usable screen separately, since it includes dynamic imports,
+parsing, layout and API answers.
+
+Every production build checks the final Rollup output in
+`apps/web/entry-budget.ts`. On failure the build prints positive changes
+against `entry-modules.json`. These are **rendered lengths before minification**
+by package and app module. They locate growth. They cannot be added up to
+estimate a gzip size. To inspect the current breakdown run
+`ENTRY_REPORT=1 bun run build` in `apps/web`. Refresh the reference only after
+reviewing what changed. The limit is independent of the reference.
+
+### What had grown
+
+The original acceptance comparison was 386,344 to 451,845 bytes on macOS.
+The same two revisions rebuilt with identical local endpoints and separate
+frozen lockfiles give the figures below. Apple gzip and Node zlib produce
+different streams even at the same compression level.
+
+- Supabase (the session before routing), Vue, Vue Query, Zod (parsing API
+  answers and queued writes), decimal.js, the UI infrastructure and i18n
+  were already large. The lockfile comparison does not account for the rise.
+- The four forms reached the entry through two paths. The “+” mounted the
+  balance sheet even when closed and imported transfers and recurring expenses.
+  The notice of refused writes imported balance, transfer and inflow to repair
+  them. Even the lazy import in the inflow segment could not remove this second
+  path. Those forms brought fields, comboboxes, positioning, date controls,
+  checks and motion along with them.
+- The notice still observes the queue synchronously. Its list and repair forms
+  load together when there is a refusal. “+” opens the balance synchronously
+  and starts the transfer and expense imports. Income loads on selection.
+  The three lazy forms use the same closable fallback with a working switch.
+  Fetching the entire sheet on mounting the account gave a smaller entry
+  (359,123 bytes), but a tap before Home had its data then took 1,664 ms to
+  open the form. Keeping the balance ready also keeps motion and field checks.
+- The web app uses Supabase only for Auth (ADR 0004). Importing `AuthClient`
+  from the same `@supabase/supabase-js` package lets Rollup omit Storage,
+  Realtime, Functions and PostgREST. The previous factory created all four
+  even at sign-in. Keep the same Auth URL, public key headers, PKCE flow,
+  session storage, refresh policy, callback handling and custom fetch. The
+  SDK now identifies itself as Auth in its client info header.
+- Since 9e6a9d1 the shell gained LockScreen, UnlockMethods, PIN reset,
+  the connection indicator and the first-run invitation. Session recovery
+  and offline writes gained new checks. The account form acquired a round
+  of old balances, the UI package acquired new fields and both dictionaries
+  grew with these flows. The Three.js engine remains a dynamic import.
+- Both languages can be needed before the first paint. The remembered language
+  applies at sign-in and the restored profile can override it synchronously,
+  including on account switches (TASK-094). Both dictionaries stay. Lock
+  controls stay available before the PIN code arrives (ADR 0029). The device
+  lock module itself, including cryptography, was already dynamic. Dates also
+  serve Home and the offline queue.
+
+The Dashboard route now takes the async component directly. This removes
+a preliminary trip for the barrel while leaving the page itself lazy.
+Once Home has mounted and started its reads, it warms the three other tab
+imports without mounting a second screen or starting its reads. Rollup can
+merge small shared chunks up to a 4,000-byte target (before minification).
+Without grouping there were 154 precache entries, up from 114. At a 20,000
+target the lock slipped back into the entry. The final build has 74 entries,
+keeps the PIN and passkey separate and fails if the device-lock module
+reappears in startup JS. The small lock-status helper stays a separate
+dependency of Settings, exercised by the lost-file tests of ADR 0029.
+
+### Reproduce the comparison
+
+Use a clean archive for each revision, the same local-only Vite environment,
+Node 24.22.1 and `bun install --frozen-lockfile --ignore-scripts` at each root.
+For the historical revisions, copy only `entry-budget.ts` and
+`entry-modules.json` from TASK-171 into `apps/web`. In that directory use
+the following temporary `measure.config.ts` with
+`VERCEL_GIT_COMMIT_SHA=$(git rev-parse --short HEAD) bunx vite build --config measure.config.ts`
+in a checkout, or set the SHA directly in an archive. This leaves the historical
+build settings in place. The inspection hook reports without enforcing a new
+limit on old code.
+
+```ts
+import config from './vite.config';
+import { defineConfig, mergeConfig, type Plugin } from 'vite';
+import { checkEntry } from './entry-budget';
+
+const report: Plugin = {
+  name: 'report',
+  writeBundle(_, bundle) {
+    const result = checkEntry(bundle, Infinity, {});
+    console.log(result.summary);
+    console.log(JSON.stringify(result.sizes));
+  },
+};
+export default defineConfig(async (env) =>
+  mergeConfig(typeof config === 'function' ? await config(env) : config, { plugins: [report] }),
+);
+```
+
+| Revision         | Apple gzip -n -9 | Node gzip level 9 |
+| ---------------- | ---------------: | ----------------: |
+| 9e6a9d1          |          386,336 |           388,282 |
+| 9ceba68b         |          451,816 |           453,939 |
+| TASK-171 (local) |          384,630 |           386,869 |
+
+The separate chunk containing WebGLRenderer measured 138,948 bytes on
+9ceba68b and 138,998 bytes on TASK-171 with Node zlib at level 9. Both are
+under the scene's 180 KB limit.
+
+The last row includes both the entry script (356,123 bytes with Apple gzip)
+and its static Vue dependency (28,507). Small changes in injected URLs,
+public keys, build identifiers and the resulting hashes affect compression.
+The historical production builds use the short revisions in the table.
+The browser comparison uses the 9ceba68b build and TASK-171 with the
+local build identifier.
+
+Selected Rollup rendered lengths, in characters. The complete reference is
+in `apps/web/entry-modules.json`.
+
+| Package or module      | 9e6a9d1 | 9ceba68b | TASK-171 |
+| ---------------------- | ------: | -------: | -------: |
+| @supabase/auth-js      |  406463 |   406463 |   406453 |
+| motion-dom             |  267626 |   267618 |   267618 |
+| zod                    |  243918 |   243918 |   243906 |
+| ui                     |  153792 |   201643 |   179348 |
+| reka-ui                |  161573 |   162692 |    71545 |
+| @vue/runtime-core      |  155669 |   162421 |   162010 |
+| locales                |   80568 |   137713 |   137725 |
+| decimal.js             |  127682 |   127686 |   127686 |
+| @supabase/storage-js   |  113437 |   113418 |        0 |
+| @supabase/postgrest-js |  110867 |   110867 |        0 |
+| tailwind-merge         |  102191 |   102191 |   102185 |
+| @supabase/realtime-js  |   99247 |    99247 |        0 |
+| app                    |   30633 |    75203 |    75298 |
+| @tanstack/query-core   |   71413 |    71413 |    71413 |
+| shared/api             |   49369 |    65476 |    64906 |
+| motion-v               |   61850 |    61850 |    61850 |
+| @supabase/phoenix      |   56053 |    56053 |        0 |
+| modules/accounts       |   23230 |    53007 |    53548 |
+| modules/income         |   33553 |    46637 |    13112 |
+| @supabase/supabase-js  |   38303 |    38303 |        0 |
+| shared/privacy         |   12462 |    34947 |    34937 |
+| shared/layout          |   22959 |    34659 |    34654 |
+| modules/transfers      |   22075 |    27808 |     5811 |
+| @floating-ui/dom       |   26132 |    26132 |        0 |
+| modules/unsaved        |   18817 |    22274 |    12312 |
+| modules/expenses       |   18923 |    17874 |     1985 |
+| shared/forms           |       0 |    16906 |    13492 |
+| @supabase/functions-js |   16658 |    16658 |        0 |
+| modules/auth           |    4808 |    16427 |    16581 |
+| modules/profile        |    5715 |     8038 |     8038 |
+| shared/money           |    1649 |     6757 |     2832 |
+| modules/onboarding     |       0 |     6369 |     6513 |
+| modules/rates          |    3959 |     5594 |     7752 |
+| modules/currencies     |    5186 |     5345 |     2851 |
+| modules/plan           |    3098 |     5084 |     6122 |
+| shared/query           |       0 |     4537 |     4537 |
+| shared/dates           |    1980 |     2847 |     4427 |
+| shared/cache           |     812 |      891 |      891 |
+| shared/theme           |     864 |      864 |      864 |
+| modules/savings        |       0 |        0 |      483 |
+| modules/dashboard      |       0 |        0 |      146 |
+| modules/budgets        |       0 |        0 |     1671 |
+| modules/assets         |       0 |        0 |     2689 |
+
+### First use
+
+Chromium headless, local production builds on the same origin, 390 × 844,
+no HTTP or query cache, a fresh context with the same signed-in synthetic
+demo profile for each navigation. A local HTTP server serves each asset with
+gzip level 9. To isolate the cold page, service workers are blocked for this
+comparison. Use CDP `Emulation.setCPUThrottlingRate` (4) and
+`Network.emulateNetworkConditions` (150 ms latency, 200,000 B/s down,
+93,750 B/s up). Use five consecutive blocks of before, after, after,
+before. Compare adjacent pairs. Sample total host CPU once per second
+(`ps -Ao pcpu`). Exclude both runs of a pair if their CPU medians differ
+by more than 200 percentage points, fixed before the runs. Compare median
+within-pair changes. The median absolute deviation (MAD) describes the
+scatter in those changes.
+
+Times in milliseconds on the page clock, sampled on animation frames.
+“+ ready” is the first enabled, visible `quick-add` passing a hit test.
+“Total” is the first visible `capital-total` containing digits. Once both
+are present, click “+”. “Form” is the time from navigation to the first
+visible `balance-form`, “Tap” the interval from the click. Close it and open
+Accounts, Plan, Goals and Home in sequence, waiting half a second between
+visits. The last four columns measure click to a different h1 in the DOM.
+These are UI milestones on an emulated phone. They do not measure the
+hardware display or the keyboard on a physical phone.
+
+| Build    | + ready | Total | Form | Tap | Accounts | Plan | Goals | Home |
+| -------- | ------: | ----: | ---: | --: | -------: | ---: | ----: | ---: |
+| 1 before |    3553 |  5022 | 5211 | 115 |      597 |  475 |   479 |   83 |
+| 1 after  |    2732 |  4127 | 4316 | 122 |       70 |   46 |    24 |   87 |
+| 2 before |    3460 |  4945 | 5123 | 114 |      595 |  466 |   473 |   96 |
+| 2 after  |    2725 |  4104 | 4278 | 111 |       71 |   46 |    38 |   89 |
+| 3 before |    3449 |  4921 | 5077 |  95 |      582 |  465 |   478 |   79 |
+| 3 after  |    2760 |  4126 | 4289 | 101 |       83 |   55 |    21 |   86 |
+| 4 before |    3480 |  4960 | 5132 | 110 |      589 |  475 |   488 |  108 |
+| 4 after  |    2757 |  4130 | 4330 | 117 |       82 |   52 |    26 |   87 |
+| 5 before |    3486 |  4961 | 5139 | 115 |      588 |  463 |   486 |   89 |
+| 5 after  |    2745 |  4126 | 4298 | 108 |       82 |   57 |    31 |   92 |
+| 6 before |    3469 |  4927 | 5085 |  97 |      585 |  466 |   484 |   84 |
+| 6 after  |    2756 |  4145 | 4323 | 111 |       73 |   53 |    32 |   84 |
+| 7 before |    3509 |  4977 | 5153 | 108 |      591 |  473 |   488 |   83 |
+| 7 after  |    2785 |  4174 | 4362 | 112 |       85 |   52 |    33 |   93 |
+| 8 before |    3459 |  4939 | 5127 | 125 |      593 |  463 |   479 |   86 |
+| 8 after  |    2736 |  4100 | 4281 | 111 |       78 |   50 |    29 |   93 |
+| 9 before |    3462 |  4932 | 5114 | 122 |      592 |  479 |   470 |  102 |
+| 9 after  |    2767 |  4132 | 4329 | 128 |       77 |   52 |    23 |   90 |
+
+Of ten pairs, exclude pair 8 (245.9 percentage points). The table numbers
+the nine retained pairs consecutively. Their median differences in column
+order are −723, −830, −802, +6, −512, −420, −455 and +3 ms. MADs are
+12, 27, 39, 2, 6, 7, 3 and 4 ms. Allow for a small tap cost (6 ms, under
+one 60 Hz frame). No sheet fallback was visible. None of the three tab
+switches showed route loading on the new build. All three did on the old
+build. This test opens the tabs after the balance sheet.
+
+### Network cost through the total
+
+Count the HTML response and same-origin Resource Timing entries completed
+by the first frame with the total. Count compressed bodies without headers.
+The static server also counts whole responses requested by the time the
+test observes that frame, including requests still in flight. These numbers
+cover fonts and CSS as well as JS. The API is a different origin, with
+13 completed resources in both cases (median). Exclude its bodies from the
+byte comparison. Time below is bytes divided by 200,000 B/s, ignoring
+latency, headers, request overlap, execution and painting.
+
+| Median per navigation             | Old requests | New requests | Old bytes | New bytes | Old ms | New ms |
+| --------------------------------- | -----------: | -----------: | --------: | --------: | -----: | -----: |
+| Entry JS                          |            1 |            2 |    453939 |    386869 |   2270 |   1934 |
+| Completed JS                      |           38 |           25 |    499226 |    463224 |   2496 |   2316 |
+| All completed files               |           44 |           30 |    583522 |    547359 |   2918 |   2737 |
+| All requests started, full bodies |           45 |           37 |    618337 |    608056 |   3092 |   3040 |
+
+The new entry and its static dependency start together. The entry finishes
+around 2,445 ms instead of 2,769. The Dashboard page request now starts at
+2,671 ms instead of 3,387. It finishes at 3,045 ms instead of 3,698. Once
+the page starts its reads, the tab imports can overlap them. The last row
+varies with scheduling, from 605,664 to 642,871 bytes after the change,
+including a possible 34,815-byte flags request. A single run may request
+more bytes overall even when less has arrived by the total.
+
+As an additional check, click “+” as soon as the button passes the hit test,
+before the total arrives. Four more before/after/after/before blocks yielded
+seven accepted pairs (first pair excluded at 357.8 percentage points).
+Median navigation-to-form time went from 3,630 to 2,914 ms, with a paired
+difference of −729 ms (MAD 30). Tap-to-form went from 109 to 119 ms,
+a paired difference of +11 ms (MAD 5). No fallback appeared. A separate
+signed-out cold visit to the email field requested nine static files in
+each version, 543,634 and 476,525 bytes respectively. These last byte
+counts include the full bodies of requests in flight.
+
+`e2e/startup-chunks.spec.ts` compares the installed worker's cache on
+sign-in with the JavaScript actually built, then visits the four quick
+forms and main tabs offline. Removing the Accounts screen from the worker
+manifest locally fails that comparison before any account is opened.
+ADR 0029's interrupted-start tests and ADR 0021's two-release upgrade tests
+remain independent checks of recovery and of the offline queue.
