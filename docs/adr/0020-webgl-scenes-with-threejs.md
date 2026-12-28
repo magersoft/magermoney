@@ -210,9 +210,12 @@ dependency of Settings, exercised by the lost-file tests of ADR 0029.
 
 With local main through `a28b91d9`, the entry and static imports measured
 390,656 bytes before the fixes (build ID `65e34b36`) and 391,683 bytes after
-them (local build, 76 precache entries). The latter is the current reference
-in `entry-modules.json`. The timing and historical comparisons below describe
-the implementation before review, with speculative imports on Home.
+them (local build, 76 precache entries). After separating Savings and
+handling WebKit’s MIME error, the local build measured 390,913 bytes
+(362,378 for the entry and 28,535 for its static dependency, 77 precache
+entries). This is the reference in `entry-modules.json`. The historical
+comparisons in the following sections describe the implementation before
+review, with speculative imports on Home.
 
 The build lists the hashed tab and sheet URLs in inert HTML metadata.
 After ten seconds a sheet offers the same reload as a screen (ADR 0029).
@@ -223,11 +226,19 @@ we avoid importing the transfer and expense forms speculatively while
 offline, since the transfer file is also needed to repair refused writes.
 Reloading with a draft requires confirmation and offers a way back to it.
 
-The Plan barrel stays a separate import. Merging it into the entry hid
-the loss of the old Plan file from the router after another tab activated
-an update. Leaving a draft then led to a reload button in the old window.
-A failed barrel import lets the router open the new page once, after
-the leave guard has accepted the navigation (`pwa-update.spec.ts`).
+The build keeps the Plan and Savings barrels out of the entry. This lets
+the router catch a missing file in an old tab before opening Plan, Goals,
+Close month or a month’s result. Once the leave guard accepts the navigation,
+the router can open the new page once (`pwa-update.spec.ts`). On WebKit
+a rewrite to `index.html` with HTTP 200 reports a JavaScript MIME type
+error, which we handle like a missing module.
+
+On a first visit the HTTP cache warm-up made almost no difference for
+Plan. In the second review, the median time from tap to Plan was 826 ms on
+main (`a28b91d9`) and 828 ms after the first fixes (`d6bddb39`). Chromium
+ran three times per build at 150 ms latency and 200 KB/s, with the tap
+after four seconds. The browser revalidated `PlanPage` and requested its
+four dependencies only on tap.
 
 ### Reproduce the comparison
 
