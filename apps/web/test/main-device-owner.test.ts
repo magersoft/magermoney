@@ -18,7 +18,7 @@ vi.mock('idb-keyval', async (importOriginal) => ({
   },
 }));
 const sessionKey = 'sb-127-auth-token';
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession: async () => ({

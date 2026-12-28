@@ -30,7 +30,7 @@ const auth = vi.hoisted(() => ({
   listener: undefined as ((event: string, session: unknown) => void) | undefined,
   session: null as unknown,
 }));
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       signOut: async () => ({ error: null }),

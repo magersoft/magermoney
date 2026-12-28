@@ -21,7 +21,7 @@ const server = vi.hoisted(() => ({
   signInWithOAuth: vi.fn(),
   exchangeCodeForSession: vi.fn(),
 }));
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession: async () => ({ data: { session: server.session }, error: null }),

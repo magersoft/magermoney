@@ -27,7 +27,7 @@ vi.mock('@/app/AccountApp.vue', async () => {
   const { h } = await import('vue');
   return { default: { render: () => h('input', { id: 'draft' }) } };
 });
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession: async () => ({ data: { session: null } }),

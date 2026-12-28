@@ -1,7 +1,8 @@
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import { authStorage, deviceSession, sessionKey } from './device-session';
+import type { Session } from '@supabase/supabase-js';
+import { createClient } from './auth-client';
+import { deviceSession } from './device-session';
 
-let client: SupabaseClient | undefined;
+let client: ReturnType<typeof createClient> | undefined;
 
 const retrying = new EventTarget();
 // GoTrue sends a string code, an OAuth error, or a numeric status and msg.
@@ -97,25 +98,9 @@ export async function readSession(
  * that happens before mount, and the callback would then exchange a spent code
  * and show a failure for a sign-in that actually worked.
  *
- * Built on first use rather than at import: constructing it opens a realtime
- * transport and demands configuration, and a module that merely imports the
- * auth module's public API should pay for neither.
+ * Built on first use so merely importing Auth never starts session recovery.
  */
-export function supabase(): SupabaseClient {
-  client ??= createClient(
-    import.meta.env.VITE_SUPABASE_URL,
-    import.meta.env.VITE_SUPABASE_ANON_KEY,
-    {
-      global: { fetch: authFetch },
-      auth: {
-        flowType: 'pkce',
-        storageKey: sessionKey,
-        storage: authStorage(),
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-      },
-    },
-  );
+export function supabase() {
+  client ??= createClient(authFetch);
   return client;
 }

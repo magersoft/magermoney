@@ -24,7 +24,7 @@ const sessionOf = (id: string) => ({
   access_token: ['x', btoa(JSON.stringify({ sub: owner, session_id: id })), 'x'].join('.'),
 });
 
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession: async () => ({ data: { session: server.session }, error: null }),

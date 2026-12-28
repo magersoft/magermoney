@@ -4,7 +4,7 @@ import { onlineManager } from '@tanstack/vue-query';
 import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 
 const signOut = vi.fn(async () => ({ error: null }));
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({ auth: { signOut, onAuthStateChange: vi.fn(), getSession: vi.fn() } }),
 }));
 

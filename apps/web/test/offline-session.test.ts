@@ -26,7 +26,7 @@ const sdk = vi.hoisted(() => ({
     session: unknown,
   ) => void,
 }));
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession: sdk.read,

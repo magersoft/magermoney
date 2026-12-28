@@ -41,7 +41,7 @@ const getSession = vi.fn(async () =>
 );
 /** The SDK's listener in this tab. Called by the test, late, as a frozen tab hears it. */
 let sdkEvent: (event: string, session: DeviceSession | null) => void = () => undefined;
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession,

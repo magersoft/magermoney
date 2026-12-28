@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { startRouting } from '@/app/start-routing';
 
 vi.mock('@/app/start-routing', { spy: true });
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession: async () => ({ data: { session: null } }),
