@@ -129,10 +129,7 @@ async function save(page: Page, kind: Kind, ids: string[]) {
 
 test.use({ serviceWorkers: 'block', locale: 'ru-RU' });
 
-test('a payout is pressed in, written once and not offered for its day again', async ({
-  page,
-  person,
-}) => {
+test('a payout is pressed in, written once and not offered again', async ({ page, person }) => {
   const id = await account(person, 'Alpha', 'USD');
   const day = Number(TODAY.slice(8));
   await source(person, {
@@ -143,8 +140,7 @@ test('a payout is pressed in, written once and not offered for its day again', a
   await open(page, 'inflow');
   const button = offer(page, 'inflow-payout');
   await expect(button).toContainText('Выплата по графику');
-  const first = await button.textContent();
-  expect(first).toMatch(/1\s?000,5/);
+  await expect(button).toContainText(/1\s?000,5/);
   await expect(amountOf(page)).toHaveValue('');
   expect(await rows(person, 'inflows')).toHaveLength(0);
 
@@ -163,8 +159,9 @@ test('a payout is pressed in, written once and not offered for its day again', a
   expect((await balances(person))[id]).toBe(2000.5);
 
   await open(page, 'inflow');
-  await expect(button).toBeVisible();
-  expect(await button.textContent()).not.toBe(first);
+  await page.waitForLoadState('networkidle');
+  /* The next pay day is more than a week away. */
+  await expect(button).toHaveCount(0);
 });
 
 test('a source with no pay days is offered nothing', async ({ page, person }) => {
@@ -369,18 +366,19 @@ test('hidden amounts are in neither the offer nor the words, and undoing asks fo
   await expect(page.getByTestId('inflow-payout')).toHaveCount(0);
 });
 
-/** With large text on a small phone both do not fit: the toast is whole, and the most of the notice is free. */
-for (const [width, height, text, free] of [
-  [390, 844, 100, 1],
-  [320, 720, 200, 0.75],
+/** With large text on a small phone both do not fit, and then it is the toast that is whole. */
+for (const [width, height, text, free, name] of [
+  [390, 844, 100, 1, 'Alpha'],
+  [320, 720, 200, 0.75, 'Alpha'],
+  [320, 640, 200, 0, 'Расчётный счёт в Bank of Georgia'],
 ] as const)
-  test(`the notice of a refused write is not taken by a toast, ${width}px and ${text}%`, async ({
+  test(`the notice of a refused write is not taken by a toast, ${width}×${height} and ${text}%`, async ({
     page,
     person,
     environment,
     whileOffline,
   }) => {
-    const ids = [await account(person, 'Alpha', 'USD'), await account(person, 'Beta', 'USD')];
+    const ids = [await account(person, name, 'USD'), await account(person, 'Beta', 'USD')];
     await page.setViewportSize({ width, height });
     await page.addInitScript((size) => {
       document.addEventListener('DOMContentLoaded', () => {
@@ -406,17 +404,19 @@ for (const [width, height, text, free] of [
     /* What it promised has come to its end. */
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 
-    await save(page, KINDS[3]!, ids);
+    await save(page, KINDS[1]!, ids);
     await expect(toastOf(page)).toContainText('Записано');
     const edges = async () => {
       const [card, toast] = [await notice.boundingBox(), await toastOf(page).boundingBox()];
       return {
         free: (toast!.y - card!.y) / card!.height >= free,
-        whole: toast!.y + toast!.height <= height,
+        whole: toast!.y >= 0 && toast!.y + toast!.height <= height,
       };
     };
     await expect.poll(edges).toEqual({ free: true, whole: true });
+    await expect(undoOf(page)).toBeInViewport({ ratio: 1 });
     await undoOf(page).click({ trial: true });
+    if (free === 0) return;
     await notice.click();
     await expect(page.locator('[data-testid^="unsaved-row-"]')).toHaveCount(1);
   });
@@ -430,4 +430,53 @@ test('undone from the keyboard, the person is back where they were', async ({ pa
   await page.keyboard.press('Enter');
   await expect(toastOf(page).last()).toContainText('Запись отменена');
   await expect(page.getByTestId('quick-add')).toBeFocused();
+});
+
+test('a toast does not leave from under the keyboard, and leaves once it is left', async ({
+  page,
+  person,
+}) => {
+  const ids = [await account(person, 'Alpha', 'USD'), await account(person, 'Beta', 'USD')];
+  await enter(page, person);
+  await save(page, KINDS[0]!, ids);
+  await undoOf(page).focus();
+  /* Longer than the ten seconds it is up for. */
+  await page.waitForTimeout(11_000);
+  await expect(undoOf(page)).toBeFocused();
+  await page.getByTestId('quick-add').focus();
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 11_000 });
+});
+
+test('a second tap on «Записать» with no connection does not open an empty sheet', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  const ids = [await account(person, 'Alpha', 'USD'), await account(person, 'Beta', 'USD')];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enter(page, person);
+  await whileOffline(async () => {
+    await open(page, 'balance');
+    await KINDS[0]!.fill(page, ids);
+    await amountOf(page).fill('150');
+    const plus = await page.getByTestId('quick-add').boundingBox();
+    const [x, y] = [plus!.x + plus!.width / 2, plus!.y + plus!.height / 2];
+    const on = (selector: string) =>
+      page.evaluate(
+        ([left, top, wanted]) =>
+          Boolean(document.elementFromPoint(left as number, top as number)?.closest(`${wanted}`)),
+        [x, y, selector] as const,
+      );
+    /* The button of the sheet is where the «+» will be. */
+    await expect.poll(() => on('[data-slot="quick-action-confirm"]')).toBe(true);
+    await page.mouse.click(x, y);
+    await expect.poll(() => on('[data-testid="quick-add"]'), { intervals: [10] }).toBe(true);
+    await page.mouse.click(x, y);
+    await expect(toastOf(page)).toContainText('Сохранено на устройстве');
+    await expect(page.locator('[data-testid$="-form"]')).toHaveCount(0);
+    /* Pressed on purpose it opens. */
+    await page.waitForTimeout(400);
+    await page.mouse.click(x, y);
+    await expect(page.locator('[data-testid$="-form"]')).toHaveCount(1);
+  });
 });

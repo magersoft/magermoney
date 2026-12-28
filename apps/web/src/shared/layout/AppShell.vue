@@ -27,8 +27,10 @@
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import { useEventListener } from '@vueuse/core';
 import AppHeader from '@/shared/layout/AppHeader.vue';
 import BottomNav from '@/shared/layout/BottomNav.vue';
+import { doubleTapGuard } from '@/shared/layout/double-tap';
 import { useNoticeEdge } from '@/shared/layout/notice-edge';
 import { providePageBar } from '@/shared/layout/page-bar';
 
@@ -46,6 +48,19 @@ const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
 
 const bar = providePageBar();
 useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
+
+/*
+ * The button that writes a sheet down stands where the "+" and the tabs are, and
+ * with no connection the sheet is gone at once: the second tap of two would open
+ * an empty one, as if what was typed had been lost. A sheet is not inside the
+ * shell, so the clicks are looked at from the document.
+ */
+const guardTap = doubleTapGuard(({ target }) => {
+  if (!(target instanceof Element)) return null;
+  if (target.closest('[role="dialog"]')) return 'sheet';
+  return target.closest('[data-quick]') ? 'quick' : null;
+});
+useEventListener(document, 'click', guardTap, { capture: true });
 </script>
 
 <template>
@@ -102,11 +117,12 @@ useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
 
     <!-- The phone reaches the quick actions through the pill's "+"; this is the wide window's. -->
     <div
+      data-quick
       class="fixed right-[max(1rem,calc(50%-var(--page)/2+1.5rem))] bottom-8 z-20 hidden md:block"
     >
       <slot name="fab" />
     </div>
 
-    <BottomNav @quick="emit('quick')" />
+    <BottomNav data-quick @quick="emit('quick')" />
   </div>
 </template>
