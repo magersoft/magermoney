@@ -24,7 +24,7 @@ Personal multi-currency finance tracker. Read `CONTEXT.md` (vocabulary) before n
 - Calendar dates are `IsoDate` strings; date arithmetic lives only in `packages/domain/src/calendar.ts`.
 - Every user table has `user_id` + RLS; every use case filters by `userId`.
 - A record is written only in one of the person's own currencies: a use case that creates one or changes its currency calls `enterCurrency` (`modules/currencies`) inside its `deps.uow`, before the first write (ADR 0006). A write that skips the use cases connects the currency first.
-- An edit never lies over a newer one (ADR 0031): every route that changes a record goes through `editOnce` (`apps/api/src/shared/edits`) and every DTO of one carries `version`, the row's `xmin`; the web sends it through `sendEdit` with the record the person saw (`editOver`), never with the newest in the cache.
+- An edit never lies over a newer one (ADR 0031): every route that changes a record goes through `editOnce` (`apps/api/src/shared/edits`) and every DTO of one carries `version`, the row's `xmin`; the web sends it through `sendEdit` with the record the person saw (`editOver`), never with the newest in the cache. Fields that are one answer (an amount with its currency, a period with its day) are asked about together: a new pair of that kind goes into `TOGETHER` or `APART` of `shared/api/edit-conflict.ts` with a test, or two edits can make a record nobody has entered.
 - Use cases return `Result` (neverthrow); HTTP mapping lives in `apps/api/src/shared/errors`.
 - TDD: write the failing test first. Domain uses Vitest + fast-check.
 - Commits: use the `/git-commit` skill (Conventional Commits, English).

@@ -37,14 +37,31 @@ version takes it too.
   write stored on the device by one.
 
 **The client answers a `409` by itself where nobody has to choose** (`sendEdit` in
-`shared/api/edits.ts`). It compares what the edit changes with `current`, by field:
+`shared/api/edits.ts`, the rules in `edit-conflict.ts`, fetched with the first refusal). It
+compares what the edit changes with `current`:
 
 - a field that a later edit of the same person has set is dropped: the later one stands;
-- a field that is still as the person saw it, or as an earlier edit of theirs left it, is
-  sent again over the new version. Another field of the record was changed, and both stay;
-- any other field is a conflict, and the person is asked.
+- a field a form sends as it was, because it goes with another one, is not a change;
+- a change of what is still as the person saw it, or as an earlier edit of theirs left it, is
+  sent again over the new version. Something else in the record was changed, and both stay;
+- anything else is a conflict, and the person is asked.
 
-Fields that are one answer are compared together: an amount with its currency.
+**The app makes no record that nobody has entered.** Fields that are one answer are weighed
+together, and where two edits touch one answer the app asks. The question shows every field of
+it that parts, and what is sent afterwards is what was shown. There are two kinds:
+
+- _A value and what it is typed for_: an amount with its currency and, for an expense, its
+  period; a period with its day and month; a field of a card with the kind of the account. «Mine»
+  is all of it as it stood in front of the person: 12 a month over 10 a year is written as 12 a
+  month, and never as 12 a year.
+- _Facts of their own_: what left and what arrived in a transfer; the amount, the account and the
+  credited amount of an inflow; the list of currencies and the main one. The side the person left
+  alone is not theirs. It stays as it is now, and the question says so in words. Within one
+  currency a transfer is what was sent and the fee, and a new fee is taken off what is sent now.
+
+What reached an account was typed for that account. If the inflow has gone to another one
+since, the question names the account, and «mine» goes back to the sheet with the credited
+amount empty: it is entered again, or not at all.
 
 **The queue.** Edits made one after another without a connection are all made over the same
 version. When the first is written, the next one goes out with the version its answer
@@ -55,11 +72,12 @@ its order, and an edit from another device in between is still seen.
 on a card of what was not saved. It names each field with the value now and the person's
 own, and offers three answers. «Save mine» writes theirs over the version shown there; if
 the record has changed once more, it asks again. «Keep the current» lets go of the fields
-in question and saves the rest of the edit. «Go back» returns to the form with everything
+in question and saves the rest of the edit, on a card as well as in a form. «Go back» returns to the form with everything
 typed still in it. A switch or a button that writes at once has nothing typed to lose: it
 says in a line that nothing was saved, and shows the record as it is. The file of the
 question is fetched when it is needed, for the start has no room for it; where it does not
-come, the same line is said and the next press asks for it again.
+come, the same line is said and the next press asks for it again. The same goes for
+`edit-conflict.ts`: without it nothing is sent, and nothing is written.
 
 ## Why `xmin`
 
@@ -121,7 +139,8 @@ any order. An edit stored by the new web and sent by the old one goes out withou
 - An edit is protected once the app has read the record from the new API. The cache of the
   release before has no versions, and an edit over it goes out as it used to.
 - An edit made by an old app is written over a newer one, as before.
-- Deletes send no version. A late delete is still what the person asked for.
+- Deletes send no version. A late delete is still what the person asked for, though the question
+  does not name the amount that goes (TASK-175).
 - `PATCH /accounts/order` and `PATCH /expense-categories/{id}` send none either: an order
   is written whole, and the app has no form for a category.
 - Two edits that go through other routes and touch the same row at the same moment, a goal
@@ -131,6 +150,15 @@ any order. An edit stored by the new web and sent by the old one goes out withou
   no version to go out over. Both are the person's own and go in their order.
 - The client settles a refusal by the fields. A value that somebody else has changed and put
   back counts as untouched, and the edit goes through: the person saw that very value.
+- A note is an answer of its own. «Checked, 100 is right» lies down without a question on a
+  balance that has become 300 since, and reads as if it were about 300. The app cannot tell a
+  note about the amount from any other, and to ask about every note would teach people to press
+  without reading. The same goes for the date of a balance or of a transfer and its amount: both
+  corrections stay, as the two ends of a period do.
+- What the person saw of a manual rate is the rate as it was when the sheet opened. The list goes
+  on under the sheet, and a newer rate in it is asked about.
+- The person's own edits are put in order by the clock of the device, and each is later than any
+  before it: also than one that waited on the device through a restart, if the clock was put back.
 - What the person's own edits have made of a record is remembered by the tab. After a reload,
   or from another window, an edit of theirs may be asked about as if somebody else had made
   the newer one. Nothing is lost by it.
