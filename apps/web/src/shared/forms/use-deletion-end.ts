@@ -11,7 +11,9 @@ import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
  *   await deletion(() => archive(id), {
  *     done: () => toast.success(t('goals.deleted')),
  *     failed: (e) => {
- *       const id = toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
+ *       if (question.askAgain(e)) return () => {};
+ *       const key = () => deleteErrorKeyFor(e, 'goals.deleteFailed');
+ *       const id = toast.error(() => t(key()), staysFor(key()));
  *       return () => toast.dismiss(id);
  *     },
  *   });

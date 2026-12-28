@@ -324,6 +324,8 @@ describe.each(kinds)('$kind that is written', (k) => {
     await vi.waitFor(() => expect(said().at(-1)!.title).toBe(ru.offline.deleteUnknown), {
       timeout: 12_000,
     });
+    /* With no connection nothing is said after it. */
+    expect(toast.mock.calls.at(-1)).toMatchObject([expect.any(Function), { duration: 10_000 }]);
   }, 15_000);
 
   it('is not left on the screen for the next account', async () => {

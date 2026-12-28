@@ -121,9 +121,9 @@ const held = computed(() => orphaned.value || (!online.value && !props.keptOffli
 const writing = computed(() => props.busy || props.draft?.held.value === true);
 const heldId = useId();
 const errorId = useId();
-/* A save refused for want of a connection has just said the same thing. */
+/* A save refused for this very reason has just said the same thing. */
 const reason = computed(() => {
-  if (orphaned.value) return t('form.gone');
+  if (orphaned.value) return props.error === t('form.gone') ? '' : t('form.gone');
   return held.value && props.error !== t('offline.notSaved') ? t('form.offline') : '';
 });
 

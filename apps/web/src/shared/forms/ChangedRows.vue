@@ -2,7 +2,8 @@
 /**
  * What is in the record now, over what the person has for it: one under the
  * other, so that two amounts are compared digit by digit, and a long name has
- * the whole line on a small phone.
+ * the whole line on a small phone. Over a deletion the second one is what the record
+ * was when the person deleted it.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -10,10 +11,15 @@ import type { DateLocale } from '@/shared/dates/format';
 import AmountText from '@/shared/money/AmountText.vue';
 import { changedRows, type Changed, type Say } from './changed-fields';
 
-const props = defineProps<{ changed: Changed; say?: Say | undefined }>();
+const props = defineProps<{ changed: Changed; say?: Say | undefined; deletion?: boolean }>();
 const { t, locale } = useI18n();
 const rows = computed(() =>
-  changedRows(props.changed, { t, locale: locale.value as DateLocale, say: props.say }),
+  changedRows(props.changed, {
+    t,
+    locale: locale.value as DateLocale,
+    say: props.say,
+    deletion: props.deletion,
+  }),
 );
 const SIDES = ['now', 'mine'] as const;
 </script>
@@ -27,10 +33,15 @@ const SIDES = ['now', 'mine'] as const;
       <dl class="mt-0.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
         <template v-for="side in SIDES" :key="side">
           <dt class="text-muted-foreground">
-            {{ t(`form.changed.${side}`) }}
+            {{ t(`form.changed.${side === 'mine' && props.deletion ? 'was' : side}`) }}
           </dt>
           <dd class="tabular min-w-0 text-right break-words" :data-testid="`changed-${side}`">
-            <AmountText v-if="row[side].code" :text="row[side].text" :code="row[side].code" />
+            <AmountText
+              v-if="row[side].code"
+              :text="row[side].text"
+              :code="row[side].code"
+              :flow="row[side].flow"
+            />
             <template v-else>
               {{ row[side].text }}
             </template>

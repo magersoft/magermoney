@@ -9,12 +9,11 @@ import {
   type ValuationInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
-import { versionHeader } from '@/shared/api/edits';
+import { deleteRecord, versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const assets = listOf(AssetDtoSchema);
 const valuations = listOf(ValuationDtoSchema);
-const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
 
 export const assetsApi = (client: ApiClient) => ({
   list: async (): Promise<AssetDto[]> =>
@@ -66,6 +65,6 @@ export const assetsApi = (client: ApiClient) => ({
       }),
       ValuationDtoSchema,
     ),
-  removeValuation: async (id: string): Promise<void> =>
-    parse(await client.fetch(`/valuations/${id}`, { method: 'DELETE' }), noContent),
+  removeValuation: (id: string, version?: string): Promise<void> =>
+    deleteRecord(client, `/valuations/${id}`, ValuationDtoSchema, version),
 });

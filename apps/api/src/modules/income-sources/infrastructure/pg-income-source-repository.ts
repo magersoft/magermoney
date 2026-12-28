@@ -26,6 +26,12 @@ export class PgIncomeSourceRepository implements IncomeSourceRepository {
       select ${this.sql.unsafe(COLS)} from income_sources where user_id = ${userId} and id = ${id}`;
     return row ?? null;
   }
+  async hold(userId: string, id: string) {
+    const [row] = await this.sql<IncomeSourceRow[]>`
+      select ${this.sql.unsafe(COLS)} from income_sources
+      where user_id = ${userId} and id = ${id} for key share`;
+    return row ?? null;
+  }
   async insert(userId: string, d: NewIncomeSource) {
     const [row] = await this.sql<IncomeSourceRow[]>`
       insert into income_sources

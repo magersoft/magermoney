@@ -16,6 +16,8 @@
  */
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import { Decimal, firstOfMonth, lastOfMonth, type IsoDate } from '@magermoney/domain';
+import { newestFirst } from './journal-order';
+import { localDay } from './local-day';
 
 export type MovementOrigin = BalanceEntryDto['origin'];
 
@@ -80,17 +82,6 @@ export interface AccountPeriod {
   kinds: number;
 }
 
-/** The local day an instant fell on, as the calendar string the rest of the app speaks. */
-export function localDay(iso: string): IsoDate {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** Newest first, with the id breaking a tie so two entries of the same instant keep an order. */
-const byNewest = (a: BalanceEntryDto, b: BalanceEntryDto) =>
-  b.recordedAt.localeCompare(a.recordedAt) || b.id.localeCompare(a.id);
-
 /**
  * The whole month, from the account's journal. `anchor` is any day inside the
  * month — the screen holds one date and steps it by months.
@@ -99,7 +90,7 @@ export function accountPeriod(entries: readonly BalanceEntryDto[], anchor: IsoDa
   const from = firstOfMonth(anchor);
   const to = lastOfMonth(anchor);
   /* Sorted here rather than trusted: the order decides what every delta means. */
-  const sorted = [...entries].sort(byNewest);
+  const sorted = newestFirst(entries);
 
   const movements: AccountMovement[] = [];
   for (const [i, e] of sorted.entries()) {

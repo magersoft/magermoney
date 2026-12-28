@@ -16,6 +16,8 @@ export { periodRefused } from './period-refused';
 export { useFormCheck, type Problem } from './use-form-check';
 export { useEdited } from './use-edited';
 export { useDeletionEnd } from './use-deletion-end';
+export { default as DeleteQuestion } from './DeleteQuestion.vue';
+export { useDeleteQuestion } from './use-delete-question';
 export { useWriteHold } from './use-write-hold';
 export { useRecorded, useRecordedInPlace, type Recorded } from './use-recorded';
 export { default as RecordedLine } from './RecordedLine.vue';

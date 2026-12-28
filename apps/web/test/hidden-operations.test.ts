@@ -687,6 +687,9 @@ describe('a transfer', () => {
     expect(sentTo(fetch, 'DELETE')).toEqual([]);
     await get('transfer-delete').trigger('click');
     await flushPromises();
+    expect(sentTo(fetch, 'DELETE')).toEqual([]);
+    await get('transfer-delete-confirm').trigger('click');
+    await flushPromises();
     expect(sentTo(fetch, 'DELETE')).toHaveLength(1);
     expect(w.emitted('update:open')?.at(-1)).toEqual([false]);
   });

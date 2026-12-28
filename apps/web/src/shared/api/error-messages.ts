@@ -13,6 +13,8 @@ import { DeletionUnknownError } from './deletion';
 /** Codes from `apps/api/src/shared/errors` and `packages/domain`, in the order the spec lists them. */
 const KEY_BY_CODE: Record<string, string> = {
   record_changed: 'errors.recordChanged',
+  record_gone: 'form.gone',
+  asset_gone: 'assets.gone',
   recorded_in_future: 'errors.recordedInFuture',
   recorded_before_previous: 'errors.recordedBeforePrevious',
   entry_not_latest: 'errors.entryNotLatest',
@@ -90,6 +92,7 @@ export function errorKeyFor(e: unknown, fallbackKey: string): string {
  */
 export function deleteErrorKeyFor(e: unknown, fallbackKey: string): string {
   if (e instanceof DeletionUnknownError) return 'offline.deleteUnknown';
+  if (e instanceof ApiError && e.code === 'record_changed') return 'errors.deleteChanged';
   return isNetworkFailure(e) ? 'offline.notDeleted' : errorKeyFor(e, fallbackKey);
 }
 
@@ -105,3 +108,11 @@ export function errorKeyForCode(code: string, fallbackKey: string): string {
   if (amountsHidden() && ABOUT_AMOUNTS.has(code)) return 'errors.amountsHidden';
   return KEY_BY_CODE[code] ?? fallbackKey;
 }
+
+/**
+ * How long the words of a failure stay. That nobody knows whether the record is gone may be the last
+ * thing said of it, with no connection for hours: it stays as long as an outcome does
+ * (`write-words.ts`).
+ */
+export const staysFor = (key: string): { duration?: number } =>
+  key === 'offline.deleteUnknown' ? { duration: 10_000 } : {};

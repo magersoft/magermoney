@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type {
-  AssetDto,
   AssetInput,
   UpdateAssetInput,
   UpdateValuationInput,
@@ -62,16 +61,13 @@ export function useUpdateAsset() {
  */
 export function useArchiveAsset() {
   const api = assetsApi(useApi());
-  const qc = useQueryClient();
   const { remove: archive, isPending } = useDeletion(
-    (id) => {
-      const input = { archivedAt: new Date().toISOString() };
-      const seen = qc.getQueryData<AssetDto[]>(ASSETS_KEY)?.find((r) => r.id === id) ?? {};
-      return sendEdit(editOver(`assets/${id}`, seen, input), input, (mine, version) =>
-        api.update(id, mine, version),
-      );
+    (id, version) => api.update(id, { archivedAt: new Date().toISOString() }, version),
+    {
+      record: 'assets',
+      drop: (qc, id) => archiveInList(qc, ASSETS_KEY, id),
+      lists: [ASSETS_KEY],
     },
-    { drop: (qc, id) => archiveInList(qc, ASSETS_KEY, id), lists: [ASSETS_KEY] },
   );
   return { archive, isPending };
 }
@@ -126,6 +122,7 @@ export function useUpdateValuation(assetId: string) {
 export function useDeleteValuation(assetId: string) {
   const api = assetsApi(useApi());
   return useDeletion(api.removeValuation, {
+    record: 'valuations',
     drop: (qc, id) => dropFromList(qc, valuationsKey(assetId), id),
     lists: [valuationsKey(assetId), ASSETS_KEY],
   });

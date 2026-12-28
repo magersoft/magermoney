@@ -147,6 +147,29 @@ describe('deleting an asset', () => {
   });
 });
 
+it('says that an asset deleted meanwhile takes no worth', async () => {
+  const { wrapper } = await mountAt(
+    AssetPage,
+    `/assets/${ID}`,
+    apiOf((p, init) => {
+      if (init?.method === 'POST') return json({ code: 'asset_gone', message: '' }, 404);
+      if (p === '/assets') return json([assetDto()]);
+      return p === `/assets/${ID}/valuations` ? json([]) : undefined;
+    }),
+    {},
+    true,
+  );
+  await settle();
+  await wrapper.get('[data-testid="asset-revalue"]').trigger('click');
+  await settle();
+  await body().get('[data-slot="quick-action-amount"] input').setValue('31000');
+  await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+  await settle();
+  const said = toast.error.mock.calls.map(([words]) => (words as () => string)());
+  expect(said).toEqual([ru.assets.gone]);
+  wrapper.unmount();
+});
+
 describe('deleting on the screen of an asset', () => {
   const V = ['55555555-5555-4555-8555-555555555551', '55555555-5555-4555-8555-555555555552'];
   const open = async (over: object = {}, count = 2) => {

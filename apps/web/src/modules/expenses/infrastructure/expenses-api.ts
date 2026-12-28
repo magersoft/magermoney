@@ -7,12 +7,11 @@ import {
   type UpdateExpenseInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
-import { versionHeader } from '@/shared/api/edits';
+import { deleteRecord, versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const expenseList = listOf(ExpenseDtoSchema);
 const categoryList = listOf(ExpenseCategoryDtoSchema);
-const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
 
 export const expensesApi = (client: ApiClient) => ({
   list: async (): Promise<ExpenseDto[]> =>
@@ -37,6 +36,6 @@ export const expensesApi = (client: ApiClient) => ({
       }),
       ExpenseDtoSchema,
     ),
-  remove: async (id: string): Promise<void> =>
-    parse(await client.fetch(`/expenses/${id}`, { method: 'DELETE' }), noContent),
+  remove: (id: string, version?: string): Promise<void> =>
+    deleteRecord(client, `/expenses/${id}`, ExpenseDtoSchema, version),
 });

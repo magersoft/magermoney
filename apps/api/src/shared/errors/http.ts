@@ -11,8 +11,11 @@ import {
 import type { ErrorDto } from '@magermoney/contracts';
 
 export class NotFoundError extends Error {
-  readonly code = 'NOT_FOUND';
-  constructor(readonly what: string) {
+  constructor(
+    readonly what: string,
+    /** Its own where the screen has to say more than that it did not work. */
+    readonly code: string = 'NOT_FOUND',
+  ) {
     super(`${what} not found`);
   }
 }

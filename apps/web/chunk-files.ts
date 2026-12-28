@@ -28,6 +28,7 @@ export const chunkFiles = (): Plugin => ({
         ),
         meta('sheet-UnsavedSheet', file('unsaved/ui/sheets.ts')),
         meta('sheet-ChangedQuestion', file('forms/changed-question.ts')),
+        meta('sheet-DeleteDialog', file('forms/delete-dialog.ts')),
       ];
     },
   },

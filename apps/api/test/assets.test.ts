@@ -83,6 +83,24 @@ describe('assets', () => {
     ).toBe(400);
   });
 
+  it('takes no valuation once it is deleted, and one again after it is back', async () => {
+    const app = mk();
+    const asset = await newAsset(app);
+    const path = `/assets/${asset.id}/valuations`;
+    const { id } = await (await authed(app, 'POST', path, { value: '30000' })).json();
+    const archive = (archivedAt: string | null) =>
+      authed(app, 'PATCH', `/assets/${asset.id}`, { archivedAt });
+    await archive(NOW.toISOString());
+    for (const refused of [
+      await authed(app, 'POST', path, { value: '31000', valuedOn: '2026-09-02' }),
+      await authed(app, 'PATCH', `/valuations/${id}`, { value: '31000' }),
+    ])
+      expect([refused.status, await refused.json()]).toMatchObject([404, { code: 'asset_gone' }]);
+    expect(await (await authed(app, 'GET', path)).json()).toMatchObject([{ value: '30000' }]);
+    await archive(null);
+    expect((await authed(app, 'PATCH', `/valuations/${id}`, { value: '31000' })).status).toBe(200);
+  });
+
   it('dates a valuation today when none is given', async () => {
     const app = mk();
     const asset = await newAsset(app);

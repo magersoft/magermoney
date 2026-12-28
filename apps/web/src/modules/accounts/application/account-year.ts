@@ -9,7 +9,8 @@
  */
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth, lastOfMonth, type IsoDate } from '@magermoney/domain';
-import { localDay } from './account-period';
+import { localDay } from './local-day';
+import { oldestFirst } from './journal-order';
 
 export const YEAR = 12;
 
@@ -24,14 +25,12 @@ export interface AccountMonth {
 
 /** The twelve months that end with the one `last` falls in, oldest first. */
 export function accountYear(entries: readonly BalanceEntryDto[], last: IsoDate): AccountMonth[] {
-  const oldestFirst = [...entries].sort(
-    (a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.id.localeCompare(b.id),
-  );
+  const journal = oldestFirst(entries);
   const months: { month: IsoDate; balance: string | null }[] = [];
   let month = firstOfMonth(last);
   for (let i = 0; i < YEAR; i += 1) {
     const end = lastOfMonth(month);
-    const standing = oldestFirst.findLast((e) => localDay(e.recordedAt) <= end);
+    const standing = journal.findLast((e) => localDay(e.recordedAt) <= end);
     months.unshift({ month, balance: standing?.amount ?? null });
     month = firstOfMonth(addDays(month, -1));
   }

@@ -58,7 +58,7 @@ export interface InflowFields {
 }
 export type ResolvedInflow = Omit<NewInflow, 'accountId' | 'creditedAmount'>;
 
-/** The checks create and update share: the source is the caller's, the currency exists, the amount and rate are positive, the date is not in the future. */
+/** The checks create and update share: the source is the caller's, the currency exists, the amount and rate are positive, the date is not in the future. The source is held until the inflow is written. */
 export async function resolveInflow(
   deps: Pick<InflowDeps, 'registry' | 'clock'>,
   repos: Pick<Repos, 'incomeSources'>,
@@ -70,7 +70,7 @@ export async function resolveInflow(
     NotFoundError | ValidationError | UnknownCurrencyError
   >
 > {
-  const source = await repos.incomeSources.findById(userId, fields.incomeSourceId);
+  const source = await repos.incomeSources.hold(userId, fields.incomeSourceId);
   if (!source) return err(new NotFoundError('income source'));
   const currency = deps.registry.get(fields.currency ?? source.currency);
   if (currency.isErr()) return err(currency.error);

@@ -1,6 +1,6 @@
 # 0031 — An edit says which version it changes, and an older one is refused
 
-Status: accepted · 2026-12-28 · TASK-172 · extends 0008 and 0030, leaves 0007 as it is
+Status: accepted · 2026-12-28 · TASK-172, TASK-175, TASK-176, TASK-182 · extends 0008 and 0030, leaves 0007 as it is
 
 ## Context
 
@@ -23,16 +23,40 @@ touched the field, not the newest in the cache.
 `apps/api/src/shared/edits`). It takes a lock on the person and the record first
 (`pg_advisory_xact_lock`), then reads the record, compares, and runs the use case in the
 same unit of work. The lock is the first one taken, so it cannot form a cycle with the
-row locks of Accounts and Transfers, whose order stays as it was. An edit without a
-version takes it too.
+row locks that follow. An edit without a version takes it too.
 
-**Three outcomes when the version is another one:**
+**The row locks have one order**: the Accounts by id, then the Currency, then the Goal. Whatever
+changes more than one Account takes them first (`accounts.lock`, `accounts.lockAll`), also
+where a single statement or a foreign key does the change: the order of the list, a Goal that goes
+to the archive or is deleted. Postgres takes the rows of one statement in an order of its own, and
+that was a deadlock and a `500` for a transfer made at that moment (TASK-176). Deleting an Account
+takes it off its income Sources through the foreign key, so an edit of a Source holds the Accounts
+before the Source as well.
+
+**What a record points at is held before it is looked at.** A look alone finds a row that is gone
+by the time of the write, and the foreign key answers `500`. The Account of a Source and the asset of
+a valuation are held as if they were changed, for both are deleted over the amount they show. An
+income Source (after the Accounts, before the Currency) and a Category (after the Currency) are only
+kept from being deleted (`hold`, `for key share`), and edits of theirs go on. What is gone by then is
+the ordinary refusal, a `404` or `default_account_not_found`. A deleted asset takes no valuation.
+
+**The newest of the balances of one moment is the one written last.** Two transfers made at once carry
+the same `recorded_at`, and `created_at` was the time their transactions began, not the order they
+wrote in: a balance could lose one of them without a word (TASK-182). An entry now gets its
+`created_at` while the Account is held, later than that of every entry of the same moment, also when
+an edit gives it that moment. The balance, the frozen month, the version a deletion goes by and the
+journal on the client all follow it.
+
+**Four outcomes when the version is another one:**
 
 - The record already reads as the edit asks: `200` with the record as it is, and nothing
   is written. That is the repeat of an edit whose answer was lost (RFC 9110, 13.1.1,
   allows this for `If-Match`). A retake of a month runs again instead: it freezes the balances
   of its own moment, and those may have changed too.
 - Otherwise `409 record_changed` with the record as it is in `current`. Nothing is written.
+- The record is not there: `404 record_gone`, and the app says that it was deleted. An edit of a goal
+  or an asset that was deleted by its stamp comes to the same on the client. A `404` of any other code
+  is about something the record names, and says so as before.
 - No version in the request: the edit is written as before. That is an old app, or a
   write stored on the device by one.
 
@@ -78,6 +102,44 @@ says in a line that nothing was saved, and shows the record as it is. The file o
 question is fetched when it is needed, for the start has no room for it; where it does not
 come, the same line is said and the next press asks for it again. The same goes for
 `edit-conflict.ts`: without it nothing is sent, and nothing is written.
+
+## A deletion says it too
+
+A balance of 200 stood in an open sheet and became 777 on another device. «Delete» then took
+the 777, and nobody had seen it go (TASK-175).
+
+**The server** compares in the same way (`deleteOnce`, beside `editOnce`): the same lock, the same
+header, the same `409 record_changed` with the record in `current`. A record that is not there is
+the use case's `404`, and to the client that is a success: the first try got through, or another
+device was earlier. Without a version the record is deleted as before.
+
+An account and an asset show an amount that is a row of its own, the newest balance or valuation.
+Their own `xmin` does not see it change, so they also carry `versionWithAmount`, both versions in
+one string, and a deletion sends that one. An edit goes on sending `version`: a new balance is no
+reason to refuse a new name. Goals and assets are deleted by an edit of `archivedAt`, so `editOnce`
+takes either. The deletion of an account holds the account before it looks, so that no balance
+slips in between.
+
+The accounts a goal is kept on are a field of theirs, and no version of the goal sees one linked. So
+the deletion of a goal says which accounts the question has named (`releases`), and the server, with
+the accounts held, refuses it as a changed record if there is another one. An account that has been
+taken off meanwhile is no reason to ask. Without `releases`, from an old app, it goes as before.
+
+**The client** (`sendDeletion`) weighs a refusal by the fields as well, but by all that a person can
+enter, not only by those they touched: a deletion takes the whole record. If everything reads as
+they saw it, or as an earlier edit of theirs left it, the deletion goes again over the new version
+without a word. Otherwise nothing is deleted, and they are asked again.
+
+**One question** (`DeleteQuestion.vue`, `useDeleteQuestion`) names what goes: the amount, the account,
+the date. It is about the record in front of the person, and that is the one sent, not a newer one
+that has reached the list meanwhile. After a refusal the same question opens over the record as it is
+now, with what it was beside whatever has changed, and the next press goes over that version.
+A transfer and an inflow had no question before and have it now: their deletion moves balances and
+cannot be undone. What the question looks like is a file of its own, fetched beside the button that
+asks; if it does not come, the app says that nothing was deleted. A manual rate still goes with one press, and is asked about only when it was changed.
+
+**The queue** keeps the version with the deletion. One refused after the connection is back stays on
+the list of what was not saved, with the same two values and the answers «Delete» and «Keep it».
 
 ## Why `xmin`
 
@@ -139,8 +201,16 @@ any order. An edit stored by the new web and sent by the old one goes out withou
 - An edit is protected once the app has read the record from the new API. The cache of the
   release before has no versions, and an edit over it goes out as it used to.
 - An edit made by an old app is written over a newer one, as before.
-- Deletes send no version. A late delete is still what the person asked for, though the question
-  does not name the amount that goes (TASK-175).
+- A deletion by an old app, or one that it left waiting on the device, carries no version and is
+  carried out as before.
+- `versionWithAmount` knows the newest balance only. An entry dated back that another device adds
+  while the question is open does not change it, and goes with the account without another question.
+  The question has named the balance correctly and says that the history goes too.
+- The deletions of a category and of a currency send none: neither has an amount of its own, and the
+  server refuses both while anything uses them.
+- A deletion is asked about after any change a person can make, also of a name or a colour. The
+  question says which one it was. To choose what is worth asking about would be a guess about
+  something that cannot be undone.
 - `PATCH /accounts/order` and `PATCH /expense-categories/{id}` send none either: an order
   is written whole, and the app has no form for a category.
 - Two edits that go through other routes and touch the same row at the same moment, a goal

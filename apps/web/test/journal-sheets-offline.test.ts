@@ -91,6 +91,12 @@ const edit = async () => {
   await amount().setValue('120');
   await confirm().trigger('click');
 };
+/** «Delete» asks first, and it is the answer that deletes. */
+async function removeBy(id: string) {
+  await body().get(`[data-testid="${id}"]`).trigger('click');
+  await flushPromises();
+  await body().get(`[data-testid="${id}-confirm"]`).trigger('click');
+}
 
 const sheets = [
   {
@@ -98,25 +104,21 @@ const sheets = [
     component: RecordBalanceSheet,
     props: { accountId: A, entry },
     edit,
-    remove: async () => {
-      await body().get('[data-testid="balance-delete"]').trigger('click');
-      await flushPromises();
-      await body().get('[data-testid="balance-delete-confirm"]').trigger('click');
-    },
+    remove: () => removeBy('balance-delete'),
   },
   {
     name: 'an inflow',
     component: InflowSheet,
     props: { inflow: credited },
     edit,
-    remove: () => body().get('[data-testid="inflow-delete"]').trigger('click'),
+    remove: () => removeBy('inflow-delete'),
   },
   {
     name: 'a transfer',
     component: TransferSheet,
     props: { transfer },
     edit,
-    remove: () => body().get('[data-testid="transfer-delete"]').trigger('click'),
+    remove: () => removeBy('transfer-delete'),
   },
 ];
 

@@ -114,7 +114,7 @@ describe('income queries', () => {
     });
     await flushPromises();
     expect(p.sources().dtos.value.map((s) => s.name)).toEqual(['Salary', 'Other']);
-    await p.remove().remove(second.id);
+    await p.remove().remove(second);
     await flushPromises();
     expect(p.sources().dtos.value.map((s) => s.name)).toEqual(['Salary']);
   });

@@ -94,7 +94,7 @@ const rows: Row[] = [
     write: 'delete an account',
     use: () => {
       const { remove } = useDeleteAccount();
-      return () => remove(ID);
+      return () => remove({ id: ID } as never);
     },
   },
   {
@@ -118,7 +118,7 @@ const rows: Row[] = [
     write: 'delete a goal',
     use: () => {
       const { archive } = useArchiveGoal();
-      return () => archive(ID);
+      return () => archive({ id: ID } as never, []);
     },
   },
   {
@@ -142,7 +142,7 @@ const rows: Row[] = [
     write: 'delete an expense',
     use: () => {
       const { remove } = useDeleteExpense();
-      return () => remove(ID);
+      return () => remove({ id: ID } as never);
     },
   },
   {
@@ -166,7 +166,7 @@ const rows: Row[] = [
     write: 'delete a budget',
     use: () => {
       const { remove } = useDeleteBudget();
-      return () => remove(ID);
+      return () => remove({ id: ID } as never);
     },
   },
   {
@@ -190,7 +190,7 @@ const rows: Row[] = [
     write: 'delete an income source',
     use: () => {
       const { remove } = useDeleteIncomeSource();
-      return () => remove(ID);
+      return () => remove({ id: ID } as never);
     },
   },
   {
@@ -214,7 +214,7 @@ const rows: Row[] = [
     write: 'delete an asset',
     use: () => {
       const { archive } = useArchiveAsset();
-      return () => archive(ID);
+      return () => archive({ id: ID } as never);
     },
   },
   {
@@ -222,7 +222,7 @@ const rows: Row[] = [
     write: 'delete a valuation',
     use: () => {
       const { remove } = useDeleteValuation(ASSET);
-      return () => remove(ID);
+      return () => remove({ id: ID } as never);
     },
   },
   {
@@ -246,7 +246,7 @@ const rows: Row[] = [
     write: 'remove a rate set by hand',
     use: () => {
       const { remove } = useManualRate();
-      return () => remove('USD', '2026-12-03');
+      return () => remove({ base: 'USD', date: '2026-12-03' } as never);
     },
   },
   {

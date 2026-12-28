@@ -8,7 +8,7 @@ let versions = 1000;
 
 /**
  * Records behind an API that compares versions (ADR 0031), by the path they are
- * changed under. `hold` keeps the next request on its way until it is let go, so
+ * changed or deleted under. `hold` keeps the next request on its way until it is let go, so
  * that a later one lands first; `lose` writes it and drops the answer.
  */
 export function versionedServer(rows: Record<string, Row | null>) {
@@ -26,6 +26,8 @@ export function versionedServer(rows: Record<string, Row | null>) {
 
   const edit: Fetch = async (path, init) => {
     const body = JSON.parse(String(init?.body ?? '{}')) as Row;
+    /* Which accounts the person was told of is no field of a goal: the API does not compare it. */
+    delete body.releases;
     const version = new Headers(init?.headers).get(RECORD_VERSION_HEADER);
     const [wait, lost] = [held, losing];
     held = undefined;
@@ -36,8 +38,17 @@ export function versionedServer(rows: Record<string, Row | null>) {
     const answer = (status: number, of: unknown) => {
       landed.push({ path, body, version, status });
       if (lost) throw new TypeError('Failed to fetch');
-      return json(of, status);
+      return status === 204 ? new Response(null, { status }) : json(of, status);
     };
+    if (init?.method === 'DELETE') {
+      if (!row) return answer(404, { code: 'NOT_FOUND', message: '' });
+      if (version !== null && version !== (row.versionWithAmount ?? row.version))
+        return answer(409, { code: RECORD_CHANGED, message: 'Changed', current: row });
+      records.delete(path);
+      return answer(204, null);
+    }
+    if (!row && version !== null && version !== NO_RECORD)
+      return answer(404, { code: 'record_gone', message: '' });
     if (version !== null && version !== (row?.version ?? NO_RECORD) && !reads)
       return answer(409, { code: RECORD_CHANGED, message: 'Changed', current: row });
     /* A change of nothing is one too, unless it is the repeat of an answered one. */
@@ -51,6 +62,7 @@ export function versionedServer(rows: Record<string, Row | null>) {
     row: (path: string) => records.get(path) ?? null,
     /** Somebody else changes it: another device, another tab. */
     elsewhere: put,
+    removed: (path: string) => void records.delete(path),
     hold(): () => void {
       let go!: () => void;
       held = new Promise((resolve) => (go = resolve));

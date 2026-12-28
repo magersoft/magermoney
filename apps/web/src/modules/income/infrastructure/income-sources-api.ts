@@ -5,11 +5,10 @@ import {
   type UpdateIncomeSourceInput,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
-import { versionHeader } from '@/shared/api/edits';
+import { deleteRecord, versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 
 const sourceList = listOf(IncomeSourceDtoSchema);
-const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
 
 export const incomeSourcesApi = (client: ApiClient) => ({
   list: async (): Promise<IncomeSourceDto[]> =>
@@ -36,6 +35,6 @@ export const incomeSourcesApi = (client: ApiClient) => ({
       }),
       IncomeSourceDtoSchema,
     ),
-  remove: async (id: string): Promise<void> =>
-    parse(await client.fetch(`/income-sources/${id}`, { method: 'DELETE' }), noContent),
+  remove: (id: string, version?: string): Promise<void> =>
+    deleteRecord(client, `/income-sources/${id}`, IncomeSourceDtoSchema, version),
 });

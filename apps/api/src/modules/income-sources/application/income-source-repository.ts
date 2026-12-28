@@ -23,6 +23,11 @@ export interface IncomeSourceRepository {
   /** Primary source first, then by name. */
   list(userId: string): Promise<IncomeSourceRow[]>;
   findById(userId: string, id: string): Promise<IncomeSourceRow | null>;
+  /**
+   * Finds a source and keeps it from being deleted until the unit of work ends, for a
+   * record that is about to point at it. After the accounts, before the currency (ADR 0031).
+   */
+  hold(userId: string, id: string): Promise<IncomeSourceRow | null>;
   insert(userId: string, data: NewIncomeSource): Promise<IncomeSourceRow>;
   /** Full-row update: the use case merges the patch, the repository writes every column. */
   update(userId: string, id: string, data: NewIncomeSource): Promise<IncomeSourceRow | null>;

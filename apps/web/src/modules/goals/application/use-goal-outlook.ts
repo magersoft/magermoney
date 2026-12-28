@@ -14,7 +14,7 @@ import {
   type GoalPace,
   type GoalProgress,
 } from '@magermoney/domain';
-import { localDay, toAccount, useBalanceJournals } from '@/modules/accounts';
+import { localDay, oldestFirst, toAccount, useBalanceJournals } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useRates } from '@/modules/rates';
 
@@ -22,15 +22,13 @@ import { todayIso, useRates } from '@/modules/rates';
 export const FUNDED_MONTHS = 13;
 
 /** The balances of one linked account as the domain reads them: by the local day, oldest first. */
-const toJournal = (
+export const toJournal = (
   account: AccountDto,
   entries: readonly BalanceEntryDto[],
   registry: CurrencyRegistry,
 ): FundingJournal => ({
   currency: toAccount(account, registry).balance.currency,
-  entries: [...entries]
-    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.id.localeCompare(b.id))
-    .map((e) => ({ day: localDay(e.recordedAt), amount: e.amount })),
+  entries: oldestFirst(entries).map((e) => ({ day: localDay(e.recordedAt), amount: e.amount })),
 });
 
 /**

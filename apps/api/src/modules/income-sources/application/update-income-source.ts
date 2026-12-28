@@ -27,6 +27,10 @@ export const updateIncomeSource =
       // otherwise renaming the current primary can re-assert a flag another
       // request has just moved, and the partial unique index answers 500.
       await repos.incomeSources.lockAll(userId);
+      // A deleted account is taken off its sources by the database, which holds the account
+      // and waits for the source. So the accounts come before the source here too, and the
+      // source is read when nobody can take its account away any more.
+      await repos.accounts.lockAll(userId);
       const current = await repos.incomeSources.findById(userId, id);
       if (!current) return err(new NotFoundError('income source'));
       const merged: NewIncomeSource = {

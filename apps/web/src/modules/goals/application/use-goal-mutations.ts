@@ -1,9 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type { AccountDto, GoalDto, GoalInput, UpdateGoalInput } from '@magermoney/contracts';
+import {
+  RECORD_CHANGED,
+  type AccountDto,
+  type GoalDto,
+  type GoalInput,
+  type UpdateGoalInput,
+} from '@magermoney/contracts';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { archiveInList, putInList } from '@/shared/api/answered';
+import { ApiError } from '@/shared/api/client';
 import { useDeletion } from '@/shared/api/deletion';
-import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
+import {
+  editOver,
+  RecordChangedError,
+  sendEdit,
+  type EditStamp,
+  type Fields,
+  type SeenRecord,
+} from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -62,22 +76,40 @@ export function useUpdateGoal() {
  * What the screen calls deleting. The goal stays in the database with a stamp,
  * because its history hangs off it and a real delete has no undo; it releases
  * its accounts in the same write. Nothing shows an archived goal again.
+ *
+ * It says which accounts the question has named. If another one was linked since, the
+ * goal stays, and the person is asked again. The goal itself is then the one they saw, so
+ * there is no field to tell it by, and sending it once more would change nothing.
  */
 export function useArchiveGoal() {
   const api = goalsApi(useApi());
-  const qc = useQueryClient();
-  const { remove: archive, isPending } = useDeletion(
-    (id) => {
-      const input = { archivedAt: new Date().toISOString() };
-      const seen = qc.getQueryData<GoalDto[]>(GOALS_KEY)?.find((r) => r.id === id) ?? {};
-      return sendEdit(editOver(`goals/${id}`, seen, input), input, (mine, version) =>
-        api.update(id, mine, version),
-      );
+  let releases: string[] = [];
+  const { remove, isPending } = useDeletion(
+    async (id, version) => {
+      try {
+        return await api.update(id, { archivedAt: new Date().toISOString(), releases }, version);
+      } catch (e) {
+        const now = e instanceof ApiError && e.code === RECORD_CHANGED ? e.current : undefined;
+        if (!now || (now as GoalDto).version !== version) throw e;
+        throw new RecordChangedError(e as ApiError, now as Fields, {
+          mine: {},
+          rest: {},
+          fields: [],
+          again: [],
+        });
+      }
     },
     {
+      record: 'goals',
       drop: (qc, id) => archiveInList(qc, GOALS_KEY, id),
       lists: [GOALS_KEY, ACCOUNTS_KEY],
     },
   );
-  return { archive, isPending };
+  return {
+    archive: (goal: GoalDto, named: string[]) => {
+      releases = named;
+      return remove(goal);
+    },
+    isPending,
+  };
 }

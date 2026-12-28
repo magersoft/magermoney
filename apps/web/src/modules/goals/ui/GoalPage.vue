@@ -12,20 +12,13 @@
 import { computed, ref } from 'vue';
 import { PencilIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
+import type { GoalDto } from '@magermoney/contracts';
 import { ratesKey } from '@/modules/rates';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AmountLockup,
   Button,
   RowGroup,
@@ -37,8 +30,9 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
-import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
-import { useDeletionEnd } from '@/shared/forms';
+import { RecordChangedError } from '@/shared/api/edits';
+import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
+import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { useGoalProgress } from '../application/use-goal-progress';
@@ -55,9 +49,10 @@ const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 const id = computed(() => String(route.params.id));
-const { goals } = useGoals();
+const { goals, dtos } = useGoals();
 const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const goal = computed(() => goals.value.find((g) => g.id === id.value));
+const dto = computed(() => dtos.value.find((g) => g.id === id.value));
 const { progress } = useGoalProgress(goal);
 const {
   state: ratesState,
@@ -79,7 +74,7 @@ const { archive, isPending: deleting } = useArchiveGoal();
 
 const linked = computed(() => accounts.accounts.value.filter((a) => a.goalId === id.value));
 const picking = ref(false);
-const confirmDelete = ref(false);
+const question = useDeleteQuestion<GoalDto>();
 const missing = computed(() => state.value === 'ready' && !goal.value);
 
 useRecordTitle(
@@ -118,13 +113,19 @@ const deleteBody = computed(() =>
 );
 
 const deletion = useDeletionEnd('goal', () => router.replace({ name: 'savings' }));
-async function deleteGoal() {
-  if (!revealFirst() || !goal.value) return;
-  const { id } = goal.value;
-  await deletion(() => archive(id), {
+async function deleteGoal(record: GoalDto) {
+  const named = linked.value.map((a) => a.id);
+  await deletion(() => archive(record, named), {
     done: () => toast.success(t('goals.deleted')),
     failed(e) {
-      const said = toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
+      /* An account it has by now, and the list has not come with it: the same words would be wrong again. */
+      const unseen =
+        e instanceof RecordChangedError &&
+        e.fields.length === 0 &&
+        linked.value.every((a) => named.includes(a.id));
+      if (!unseen && question.askAgain(e)) return () => {};
+      const key = () => deleteErrorKeyFor(e, 'goals.deleteFailed');
+      const said = toast.error(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });
@@ -249,33 +250,24 @@ async function deleteGoal() {
           class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
           :aria-disabled="deleting || undefined"
           data-testid="goal-delete"
-          @click="confirmDelete = !deleting && revealFirst()"
+          @click="!deleting && question.ask(dto)"
         >
           {{ t('goals.delete') }}
         </Button>
       </div>
 
-      <AlertDialog v-model:open="confirmDelete">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{{ t('goals.deleteTitle', { name: goal.name }) }}</AlertDialogTitle>
-            <AlertDialogDescription>{{ deleteBody }}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="goal-delete-cancel">
-              {{ t('goals.cancel') }}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              :disabled="deleting"
-              data-testid="goal-delete-confirm"
-              @click="deleteGoal"
-            >
-              {{ t('goals.delete') }}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteQuestion
+        :question="question"
+        :title="t('goals.deleteTitle', { name: question.about.value?.name ?? goal.name })"
+        :body="deleteBody"
+        :confirm="t('goals.delete')"
+        :cancel="t('goals.cancel')"
+        :names="['targetAmount', 'targetDate']"
+        destructive
+        :busy="deleting"
+        testid="goal-delete"
+        @confirm="deleteGoal"
+      />
 
       <LinkAccountSheet v-model:open="picking" :goal-id="goal.id" />
     </template>

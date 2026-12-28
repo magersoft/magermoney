@@ -6,7 +6,7 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
-import { editOver, type SeenRecord } from '@/shared/api/edits';
+import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
@@ -39,13 +39,9 @@ export function useCreateInflow() {
         answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m),
       ),
     /** Takes back the inflow just made, for its owner alone, when the sheet may be long gone. */
-    undoOf: ({ id, accountId }: InflowDto) => {
-      const vars: DeleteInflowVars = {
-        ownerId: ownerId(),
-        id,
-        accountIds: accountId ? [accountId] : [],
-      };
-      return () => sendRegistered(qc, DELETE_INFLOW_KEY, vars);
+    undoOf: (made: InflowDto) => {
+      const vars = deletionOf(ownerId(), made);
+      return () => sendRegistered(qc, DELETE_INFLOW_KEY, vars());
     },
     fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
@@ -81,6 +77,14 @@ export function useUpdateInflow() {
   };
 }
 
+/** A deletion of the receipt as the person sees it, put in order when it is asked for. */
+const deletionOf = (ownerId: string | null, seen: InflowDto) => (): DeleteInflowVars => ({
+  ownerId,
+  id: seen.id,
+  accountIds: seen.accountId ? [seen.accountId] : [],
+  edit: deletionOver(inflowRecord(seen.id), seen),
+});
+
 /** Taking a receipt back, parked and queued the same way. */
 export function useDeleteInflow() {
   const qc = useQueryClient();
@@ -89,8 +93,7 @@ export function useDeleteInflow() {
   const m = useMutation<void, Error, DeleteInflowVars>({ mutationKey: DELETE_INFLOW_KEY });
   return {
     /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
-    remove: (id: string, accountIds: string[]) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, accountIds }), m),
+    remove: (seen: InflowDto) => settledOrParked(m.mutateAsync(deletionOf(ownerId(), seen)()), m),
     isPending: pendingUnlessParked(m),
   };
 }

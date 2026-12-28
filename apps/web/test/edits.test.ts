@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiError, NotSentError } from '@/shared/api/client';
+import { errorKeyFor } from '@/shared/api/error-messages';
 import { editOfNone, editOver, RecordChangedError, sendEdit } from '@/shared/api/edits';
 import { madeBefore } from '@/shared/api/write-order';
 import { clearClientCaches } from '@/shared/cache/client-caches';
@@ -107,6 +108,28 @@ describe('an edit over the version the person saw', () => {
       ),
     );
     expect(e).toBe(refusal);
+  });
+
+  /* A goal and an asset are deleted by a stamp, so the server still has the record. */
+  it.each(['goals/1', 'assets/1'])('is not written on %s, deleted meanwhile', async (record) => {
+    const api = server({ name: 'Car', targetAmount: '500', archivedAt: null });
+    const seen = api.read();
+    api.changes({ archivedAt: '2026-12-01T00:00:00.000Z' });
+    const input = { name: 'Boat' };
+    const e = await failure(sendEdit(editOver(record, seen, input), input, api.write));
+    expect(e).toMatchObject({ status: 404, code: 'record_gone' });
+    expect(errorKeyFor(e, 'x')).toBe('form.gone');
+    expect(api.sent).toHaveLength(1);
+    expect(api.read()).toMatchObject({ name: 'Car' });
+  });
+
+  it('is written on an account that has gone to the archive: it is still there', async () => {
+    const api = server({ name: 'Cash', archivedAt: null });
+    const seen = api.read();
+    api.changes({ archivedAt: '2026-12-01T00:00:00.000Z' });
+    const input = { name: 'Purse' };
+    await sendEdit(editOver('accounts/1', seen, input), input, api.write);
+    expect(api.read()).toMatchObject(input);
   });
 
   it('gives up on a record that changes under every try', async () => {

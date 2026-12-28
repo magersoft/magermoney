@@ -338,6 +338,19 @@ describe('RecordBalanceSheet', () => {
     w.unmount();
   });
 
+  it('leaves the words that nobody knows long enough to be read', async () => {
+    toast.mockClear();
+    const w = mountSheet(api(() => new Response('', { status: 504 })));
+    await flushPromises();
+    await deleteConfirmed();
+
+    await vi.waitFor(() => expect(said(toast)).toEqual([ru.offline.deleteUnknown]), {
+      timeout: 12_000,
+    });
+    expect(toast.mock.calls[0]![1]).toEqual({ duration: 10_000 });
+    w.unmount();
+  }, 15_000);
+
   it('reports a conflict when deleting a non-latest entry', async () => {
     toast.mockClear();
     const w = mountSheet(api(() => errorJson('entry_not_latest', 'Not latest', 409)));

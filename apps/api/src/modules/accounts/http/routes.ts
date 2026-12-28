@@ -16,7 +16,7 @@ import {
 import type { Context } from 'hono';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
-import { editOnce } from '../../../shared/edits/edit-once.js';
+import { deleteOnce, editOnce } from '../../../shared/edits/edit-once.js';
 import { toHttpError, type AppError } from '../../../shared/errors/http.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { setAccountArchived } from '../application/archive-account.js';
@@ -170,14 +170,21 @@ export function accountRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/accounts/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteAccount(uc)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return deleteOnce(c, deps, {
+        record: `accounts/${id}`,
+        read: async ({ repos }) => {
+          // A balance is written behind this lock, so none comes between the look and the deletion.
+          const [row] = await repos.accounts.lock(c.var.userId, [id]);
+          return row ? toAccountDto(row) : null;
+        },
+        run: (tx) => deleteAccount({ ...uc, ...tx })(c.var.userId, id),
+      });
+    },
   );
 
   r.openapi(
@@ -245,14 +252,20 @@ export function accountRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/balances/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteBalance(uc)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return deleteOnce(c, deps, {
+        record: `balances/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.balances.findById(c.var.userId, id);
+          return row && toBalanceDto(row);
+        },
+        run: (tx) => deleteBalance({ ...uc, ...tx })(c.var.userId, id),
+      });
+    },
   );
 
   return r;

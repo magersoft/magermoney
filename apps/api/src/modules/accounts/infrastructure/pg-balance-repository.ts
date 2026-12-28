@@ -54,9 +54,14 @@ export class PgBalanceRepository implements BalanceRepository {
     return row ? fromRaw(row) : null;
   }
   async insert(userId: string, data: NewBalanceEntry) {
+    // Not the column's own `now()`: that is when the transaction began, before it waited
+    // for the account, and the one that began first may write last.
     const [row] = await this.sql<Raw[]>`
-      insert into balance_entries (user_id, account_id, amount, recorded_at, origin, transfer_id, inflow_id, note)
-      values (${userId}, ${data.accountId}, ${data.amount}, ${data.recordedAt}, ${data.origin}, ${data.transferId}, ${data.inflowId ?? null}, ${data.note})
+      insert into balance_entries (user_id, account_id, amount, recorded_at, origin, transfer_id, inflow_id, note, created_at)
+      values (${userId}, ${data.accountId}, ${data.amount}, ${data.recordedAt}, ${data.origin}, ${data.transferId}, ${data.inflowId ?? null}, ${data.note},
+        greatest(clock_timestamp(), (
+          select max(e.created_at) + interval '1 microsecond' from balance_entries e
+          where e.account_id = ${data.accountId} and e.user_id = ${userId} and e.recorded_at = ${data.recordedAt})))
       returning ${this.sql.unsafe(COLS)}`;
     return fromRaw(row!);
   }
@@ -66,9 +71,17 @@ export class PgBalanceRepository implements BalanceRepository {
     if (patch.recordedAt !== undefined) data.recorded_at = patch.recordedAt;
     if (patch.note !== undefined) data.note = patch.note;
     if (Object.keys(data).length === 0) return this.findById(userId, id);
-    const [row] = await this.sql<
-      Raw[]
-    >`update balance_entries set ${this.sql(data)} where user_id = ${userId} and id = ${id} returning ${this.sql.unsafe(COLS)}`;
+    // Given the moment of another entry, it is the later of the two: only the latest is ever changed.
+    const order =
+      patch.recordedAt === undefined
+        ? this.sql``
+        : this.sql`, created_at = greatest(b.created_at, (
+            select max(e.created_at) + interval '1 microsecond' from balance_entries e
+            where e.account_id = b.account_id and e.user_id = b.user_id and e.id <> b.id
+              and e.recorded_at = ${patch.recordedAt}))`;
+    const [row] = await this.sql<Raw[]>`
+      update balance_entries b set ${this.sql(data)}${order}
+      where b.user_id = ${userId} and b.id = ${id} returning ${this.sql.unsafe(COLS)}`;
     return row ? fromRaw(row) : null;
   }
   async delete(userId: string, id: string) {

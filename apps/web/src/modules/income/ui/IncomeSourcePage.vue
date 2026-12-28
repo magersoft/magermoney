@@ -7,33 +7,18 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { formatOwnMoney } from '@/shared/money/format';
 import { useRoute, useRouter } from 'vue-router';
-import type { InflowDto } from '@magermoney/contracts';
+import type { IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Badge,
-  Button,
-  Skeleton,
-  revealFirst,
-  useToast,
-  AmountLockup,
-} from '@magermoney/ui';
+import { AmountLockup, Badge, Button, Skeleton, revealFirst, useToast } from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
-import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { byDay } from '@/shared/dates/by-day';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { useDeletionEnd } from '@/shared/forms';
+import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
@@ -108,7 +93,7 @@ const isCurrent = computed(() => {
 });
 const accountName = (accountId: string | null) =>
   accountId ? (accounts.value.find((a) => a.id === accountId)?.name ?? '…') : undefined;
-const confirmDelete = ref(false);
+const question = useDeleteQuestion<IncomeSourceDto>();
 const sheetOpen = ref(false);
 const editing = ref<InflowDto | undefined>();
 function openSheet(inflow?: InflowDto) {
@@ -127,12 +112,13 @@ async function end() {
 const deletion = useDeletionEnd('source', () =>
   router.replace({ path: '/plan', query: { tab: 'income' } }),
 );
-async function del() {
-  if (!revealFirst() || !dto.value || inflowState.value !== 'ready' || inflows.value.length) return;
-  const { id } = dto.value;
-  await deletion(() => remove(id), {
+async function del(record: IncomeSourceDto) {
+  if (inflowState.value !== 'ready' || inflows.value.length) return;
+  await deletion(() => remove(record), {
     failed(e) {
-      const said = toast(() => t(deleteErrorKeyFor(e, 'income.source.deleteFailed')));
+      if (question.askAgain(e)) return () => {};
+      const key = () => deleteErrorKeyFor(e, 'income.source.deleteFailed');
+      const said = toast(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });
@@ -259,7 +245,7 @@ async function del() {
         class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal aria-disabled:opacity-50"
         :aria-disabled="removing || undefined"
         data-testid="source-delete"
-        @click="confirmDelete = !removing && revealFirst()"
+        @click="!removing && question.ask(dto)"
       >
         {{ t('income.source.delete') }}
       </Button>
@@ -267,29 +253,18 @@ async function del() {
 
     <InflowSheet v-model:open="sheetOpen" :source-id="dto.id" :inflow="editing" />
 
-    <AlertDialog v-model:open="confirmDelete">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {{ t('income.source.deleteTitle', { name: dto.name }) }}
-          </AlertDialogTitle>
-          <AlertDialogDescription>{{ t('income.source.deleteBody') }}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel data-testid="source-delete-cancel">
-            {{ t('income.source.cancel') }}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            :disabled="removing"
-            data-testid="source-delete-confirm"
-            @click="del"
-          >
-            {{ t('income.source.delete') }}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <DeleteQuestion
+      :question="question"
+      :title="t('income.source.deleteTitle', { name: question.about.value?.name ?? dto.name })"
+      :body="t('income.source.deleteBody')"
+      :confirm="t('income.source.delete')"
+      :cancel="t('income.source.cancel')"
+      :names="['grossAmount']"
+      destructive
+      :busy="removing"
+      testid="source-delete"
+      @confirm="del"
+    />
   </section>
   <ReadProblem
     v-else-if="hasReadProblem(state)"

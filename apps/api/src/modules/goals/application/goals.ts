@@ -1,6 +1,11 @@
 import { err, ok, type Result } from 'neverthrow';
 import { Decimal, UnknownCurrencyError, type Clock, type CurrencyLookup } from '@magermoney/domain';
-import type { GoalDto, GoalInput, UpdateGoalInput } from '@magermoney/contracts';
+import {
+  RECORD_CHANGED,
+  type GoalDto,
+  type GoalInput,
+  type UpdateGoalInput,
+} from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
@@ -96,6 +101,20 @@ const toPatch = (input: UpdateGoalInput): GoalPatch => {
 };
 
 /**
+ * Whether the person was told of every account that goes free with the goal. The link is a
+ * field of the Account, so the version of the goal knows nothing of it. Asked while the
+ * Accounts are held, so that none comes in between.
+ */
+const wereNamed = async (
+  repos: Repos,
+  userId: string,
+  id: string,
+  named: readonly string[] | undefined,
+): Promise<boolean> =>
+  named === undefined ||
+  (await repos.accounts.listByGoal(userId, id)).every((account) => named.includes(account.id));
+
+/**
  * Archiving is the one place a Goal writes outside its own table. The stamp and
  * the release belong to one decision, so they belong to one transaction: split
  * across two, an interrupted request leaves an archived Goal whose Accounts
@@ -124,6 +143,15 @@ export const updateGoal =
 
     const isArchiving = patch.archivedAt != null && current.archivedAt === null;
     return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
+      if (isArchiving) {
+        await repos.accounts.lockAll(userId);
+        if (!(await wereNamed(repos, userId, id, input.releases)))
+          return err(
+            new ConflictError(RECORD_CHANGED, 'An account was linked to the goal since', {
+              current: toGoalDto((await repos.goals.findById(userId, id)) ?? current),
+            }),
+          );
+      }
       if (patch.currency !== undefined || patch.archivedAt === null) {
         const entered = await enterCurrency(
           repos,
@@ -188,8 +216,17 @@ export const stampFromSameCurrency =
     await stampAchieved(deps)(userId, goalId, funded);
   };
 
-/** Deleting a goal releases its accounts: the foreign key nulls `goal_id`. */
+/**
+ * Deleting a goal releases its accounts: the foreign key nulls `goal_id`. That changes them
+ * as any other write does, so they are held first; an account on its way to this goal waits,
+ * and finds that there is none.
+ */
 export const deleteGoal =
   (deps: GoalDeps) =>
-  async (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
-    (await deps.repos.goals.delete(userId, id)) ? ok(undefined) : err(new NotFoundError('goal'));
+  (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
+    deps.uow(async (repos) => {
+      await repos.accounts.lockAll(userId);
+      return (await repos.goals.delete(userId, id))
+        ? ok(undefined)
+        : err(new NotFoundError('goal'));
+    });

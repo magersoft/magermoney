@@ -47,12 +47,17 @@ export function validateSource(
   return ok({ ...data, payDays: [...new Set(data.payDays)].sort((a, b) => a - b) });
 }
 
+/**
+ * Holds the account while the source starts to point at it: one that is only looked at
+ * can be deleted before the write, and the foreign key then answers 500. The accounts are
+ * held before the currency and before any source is changed (ADR 0031).
+ */
 export async function assertDefaultAccount(
   repos: Pick<Repos, 'accounts'>,
   userId: string,
   accountId: string | null,
 ): Promise<Result<void, ValidationError>> {
-  if (accountId !== null && !(await repos.accounts.findById(userId, accountId)))
+  if (accountId !== null && (await repos.accounts.lock(userId, [accountId])).length === 0)
     return err(
       new ValidationError('The default account was not found', 'default_account_not_found'),
     );
