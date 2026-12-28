@@ -78,7 +78,7 @@ class FakeEngine {
 
 /** Tells the stage that it is this wide now. */
 let resized: ((width: number) => void)[] = [];
-let resizeLine: ((height: number) => void) | undefined;
+let resizeLine: ((width: number, height: number) => void) | undefined;
 let seen: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
 let reduced = false;
 /** Whoever wants to hear that the setting has changed. */
@@ -138,8 +138,8 @@ beforeEach(() => {
       constructor(private tell: (entries: unknown[]) => void) {}
       observe(element: Element) {
         if (element.classList.contains('relief-sample')) {
-          resizeLine = (height) => this.tell([{ contentRect: { width: 0, height } }]);
-          resizeLine(14);
+          resizeLine = (width, height) => this.tell([{ contentRect: { width, height } }]);
+          resizeLine(12, 14);
           return;
         }
         const tell = (width: number) =>
@@ -400,17 +400,18 @@ describe('the stage with WebGL', () => {
   it('redraws with room for larger labels even when the canvas size stays the same', async () => {
     const { wrapper } = await stage();
     await comeOnScreen();
-    const top = () => parseFloat(wrapper.get<HTMLElement>('.relief-tick').element.style.top);
-    const before = top();
+    const zero = () => parseFloat(wrapper.get<HTMLElement>('.relief-zero').element.style.top);
+    const before = zero();
     const frames = engine().drawn;
-    resizeLine!(28);
+    resizeLine!(24, 28);
     await flushPromises();
-    expect(top()).toBeCloseTo(before - 14);
+    expect(zero()).toBeCloseTo(before - 14);
+    expect(wrapper.get<HTMLElement>('.relief-host').element.style.fontSize).toBe('24px');
     expect(engine().drawn).toBe(frames + 1);
     expect(engine().empty).toBe(false);
-    resizeLine!(14);
+    resizeLine!(12, 14);
     await flushPromises();
-    expect(top()).toBeCloseTo(before);
+    expect(zero()).toBeCloseTo(before);
   });
 
   it('stays a drawing until it is on screen, then swaps in one hidden canvas', async () => {

@@ -111,8 +111,14 @@ const focus = computed(() => (masked.value ? null : props.reading));
 /* The labels grow with the reader's text, up to twice; the stage does not, so they take room from it. */
 // Text can grow without resizing the host. Measure even while the ticks are masked.
 const sample = useTemplateRef<HTMLElement>('sample');
-const { height: lineHeight } = useElementSize(sample);
+const { width: em, height: lineHeight } = useElementSize(sample);
 const line = computed(() => Math.max(14, Math.ceil(lineHeight.value)));
+// Apply the new text size and the new set of ticks together. Otherwise the
+// larger text can be painted in the old, denser row for one frame.
+const labelStyle = computed(() => ({
+  fontSize: `${em.value || 12}px`,
+  lineHeight: `${line.value}px`,
+}));
 const box = computed(() => reliefBox(width.value, height.value, shown.value, 16, line.value));
 const count = computed(() => shown.value.months.length);
 const now = computed(() => count.value - 1);
@@ -502,7 +508,7 @@ const shadow = computed(() => {
       :aria-label="label"
       :aria-valuetext="says"
     />
-    <div ref="host" aria-hidden="true" class="relief-host">
+    <div ref="host" aria-hidden="true" class="relief-host" :style="labelStyle">
       <span ref="sample" class="relief-sample" />
       <template v-if="width > 0">
         <span class="relief-line" :style="{ top: `${limitY}px` }" />
@@ -570,7 +576,7 @@ const shadow = computed(() => {
             v-for="m in marks"
             :key="m.label"
             class="relief-tick"
-            :style="{ transform: `translateX(${m.x}px)`, top: `${depthY + 5}px` }"
+            :style="{ transform: `translateX(${m.x}px)` }"
             >{{ m.label }}</span
           >
         </template>
@@ -646,20 +652,21 @@ const shadow = computed(() => {
   background: none;
   opacity: 0.75;
 }
-.relief-sample,
+.relief-sample {
+  position: absolute;
+  visibility: hidden;
+  font-size: min(0.75rem, 24px);
+  line-height: min(0.875rem, 28px);
+  width: 1em;
+  height: 1lh;
+}
 .relief-label,
 .relief-tick {
   position: absolute;
   z-index: 1;
-  font-size: min(0.75rem, 24px);
-  line-height: min(0.875rem, 28px);
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.relief-sample {
-  height: 1lh;
-  visibility: hidden;
 }
 /* On a plate of the page: the lower one lies on the debt it measures. */
 .relief-label {
@@ -674,6 +681,8 @@ const shadow = computed(() => {
 }
 .relief-tick {
   left: 0;
+  /* Half the 10px gutter in reliefBox, even before the next size notification. */
+  bottom: 5px;
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .relief-mark {

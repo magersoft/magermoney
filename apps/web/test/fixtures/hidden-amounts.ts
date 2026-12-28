@@ -24,7 +24,7 @@ export function giveWidth(width = 390, height = 220) {
       constructor(private tell: (entries: unknown[]) => void) {}
       observe(element: Element) {
         const contentRect = element.classList.contains('relief-sample')
-          ? { width: 0, height: 14 }
+          ? { width: 12, height: 14 }
           : { width, height };
         this.tell([{ contentRect }]);
       }

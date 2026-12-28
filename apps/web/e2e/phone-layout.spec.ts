@@ -519,6 +519,7 @@ test('the asset total keeps its fraction at double text on arrival and after res
       await page.goto('/goals?tab=assets');
       const fraction = total.locator('[data-slot=amount-fraction]');
       await expect(fraction).toHaveText(',81');
+      await expect(fraction).toBeVisible();
       await expect(total.locator('[data-slot=amount-integer]')).toHaveText('930 499');
       await expect(total).toHaveCSS('font-size', initial === 100 ? '16px' : '32px');
       await phone(page, width, 200);
@@ -555,19 +556,24 @@ test('relief labels follow enlarged text on all five screens', async ({ page, pe
       await phone(page, width, 100);
       await phone(page, width, 200);
       await expect(ticks.first()).toHaveCSS('line-height', '28px');
-      const fit = await ticks.evaluateAll((labels) => {
-        const host = labels[0]!.parentElement!.getBoundingClientRect();
+      const fit = await page.locator('.relief-host').evaluate((element) => {
+        const host = element.getBoundingClientRect();
+        const labels = Array.from(element.querySelectorAll('.relief-tick'));
         let end = host.left;
-        return labels.every((label) => {
-          const rect = label.getBoundingClientRect();
-          const fits =
-            rect.left >= end &&
-            rect.right <= host.right &&
-            rect.top >= host.top &&
-            rect.bottom <= host.bottom;
-          end = rect.right + 2;
-          return fits;
-        });
+        return (
+          labels.length > 0 &&
+          labels.every((label) => {
+            const rect = label.getBoundingClientRect();
+            const fits =
+              rect.width > 0 &&
+              rect.left >= end &&
+              rect.right <= host.right &&
+              rect.top >= host.top &&
+              rect.bottom <= host.bottom;
+            end = rect.right + 2;
+            return fits;
+          })
+        );
       });
       expect.soft(fit, path.split('/')[1] + ' ' + width).toBe(true);
     }
