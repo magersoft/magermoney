@@ -45,7 +45,8 @@ its own, only a moment at which it counts as one of these.
   outcome, nor to another account.
 - **None of the late answers is lost.** They are a list (`late-answers.ts`). Behind
   the lock they wait for it to open, and several are told in one notice: of a pile of
-  toasts only the top one is read, and a refusal may lie under it.
+  toasts only the top one is read, and a refusal may lie under it. One record that
+  several older tries were written over is named once.
 - **The words fit whoever reads them.** To somebody with no form in front of them the
   app says what to check or enter anew, and never to try again. An error of the server
   is not blamed on the data. A deletion is told as a deletion, also one that is a

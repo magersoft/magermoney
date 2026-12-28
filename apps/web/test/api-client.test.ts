@@ -622,7 +622,7 @@ describe('a write the server takes and does not answer', () => {
 
   describe('a change that newer values were sent over', () => {
     const patch = (values: object) => ({ body: JSON.stringify(values) });
-    const OVERTOOK = [{ kind: 'goal', deletes: false, overtook: true }];
+    const OVERTOOK = [{ kind: 'goal', deletes: false, overtook: true, record: '/goals/1' }];
     /** The first one silent, the second answered, and then the first after all. */
     async function late(first: object, second: object, method = 'PATCH') {
       const { send, answers } = await silent({ method, ...patch(first) });
@@ -701,7 +701,9 @@ describe('a write the server takes and does not answer', () => {
       await pass(0);
       answers[0]!(json({}));
       await pass(0);
-      expect(lateAnswers.value).toEqual([{ kind: 'balance', deletes: false, overtook: true }]);
+      expect(lateAnswers.value).toEqual([
+        { kind: 'balance', deletes: false, overtook: true, record: '/balances/1' },
+      ]);
       lateAnswers.value = [];
       me = B;
       answers[1]!(json({}));
