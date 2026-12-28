@@ -354,6 +354,8 @@ describe('the list itself', () => {
     const me = await person();
     for (const kind of kinds.filter((k) => k.name === 'goals' || k.name === 'assets')) {
       const id = await kind.insert(me, CODE, '');
+      // Nothing comes back here: it was never deleted.
+      expect(codeOf(await kind.update(base, me, id, { archivedAt: null }))).toBe('ok');
       await sql`update ${sql(kind.name)} set archived_at = now() where id = ${id}`;
       expect(codeOf(await kind.update(base, me, id, { archivedAt: null }))).toBe(
         'CURRENCY_NOT_CONNECTED',

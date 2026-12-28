@@ -63,14 +63,17 @@ export const updateAsset =
     if (input.purchasePrice !== undefined) patch.purchasePrice = input.purchasePrice;
     if (input.archivedAt !== undefined) patch.archivedAt = input.archivedAt;
     return deps.uow(async (repos): Promise<Result<AssetDto, AssetFailure>> => {
-      // A deleted asset is not counted as holding its currency, so one that comes back enters it anew.
-      const returns = patch.archivedAt === null && current.archivedAt !== null;
-      if (patch.currency !== undefined || returns) {
+      if (patch.currency !== undefined || patch.archivedAt === null) {
         const entered = await enterCurrency(
           repos,
           userId,
           patch.currency ?? current.currency,
-          async () => (returns ? null : (await repos.assets.findById(userId, id))?.currency),
+          async () => {
+            const now = await repos.assets.findById(userId, id);
+            // A deleted asset does not hold its currency, so one that comes back enters it anew.
+            const returns = patch.archivedAt === null && now?.archivedAt !== null;
+            return returns ? null : now?.currency;
+          },
         );
         if (entered.isErr()) return err(entered.error);
       }

@@ -122,15 +122,18 @@ export const updateGoal =
     if (aimsElsewhere && patch.achievedAt === undefined) patch.achievedAt = null;
 
     const isArchiving = patch.archivedAt != null && current.archivedAt === null;
-    // A deleted goal is not counted as holding its currency, so one that comes back enters it anew.
-    const returns = patch.archivedAt === null && current.archivedAt !== null;
     return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
-      if (patch.currency !== undefined || returns) {
+      if (patch.currency !== undefined || patch.archivedAt === null) {
         const entered = await enterCurrency(
           repos,
           userId,
           patch.currency ?? current.currency,
-          async () => (returns ? null : (await repos.goals.findById(userId, id))?.currency),
+          async () => {
+            const now = await repos.goals.findById(userId, id);
+            // A deleted goal does not hold its currency, so one that comes back enters it anew.
+            const returns = patch.archivedAt === null && now?.archivedAt !== null;
+            return returns ? null : now?.currency;
+          },
         );
         if (entered.isErr()) return err(entered.error);
       }
