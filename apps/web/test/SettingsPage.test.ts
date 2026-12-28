@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { routerKey } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import { AVATAR_COLORS } from '@magermoney/domain';
-import { Select } from '@magermoney/ui';
+import { Select, SelectItem } from '@magermoney/ui';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -16,6 +16,7 @@ import { i18n as appI18n } from '../src/app/i18n.js';
 import { applyTheme, useTheme } from '../src/shared/theme';
 import { useSessionStore } from '../src/modules/auth';
 import { PRIVACY_KEY } from '../src/shared/privacy';
+import { said as toastText } from './fixtures/toasts';
 import { privacyDevice } from './fixtures/privacy-tab';
 
 const auth = vi.hoisted(() => ({ signOut: vi.fn(async () => ({ error: null })) }));
@@ -433,12 +434,38 @@ describe('SettingsPage', () => {
         .findAllComponents(Select)
         .find((s) => s.find('[aria-labelledby="language-label"]').exists());
       if (!language) throw new Error('no language switch on the screen');
+      for (const locale of ['ru', 'en']) {
+        const option = language
+          .findAllComponents(SelectItem)
+          .find((item) => item.props('value') === locale);
+        expect(option?.vm.$attrs.lang).toBe(locale);
+      }
       language.vm.$emit('update:modelValue', 'ru');
       await flushPromises();
 
       expect(appI18n.global.locale.value).toBe('ru');
       expect(document.documentElement.lang).toBe('ru');
       expect(patches).toContainEqual({ locale: 'ru' });
+    });
+
+    it('translates a profile refusal even if the language changes while the toast is up', async () => {
+      toast.error.mockClear();
+      const w = mountProfile(
+        async (path, init) =>
+          init?.method === 'PATCH'
+            ? new Response(JSON.stringify({ code: 'FORBIDDEN', message: 'Provider diagnostic' }), {
+                status: 403,
+              })
+            : json(path === '/me' ? profile : []),
+        appI18n,
+      );
+      await flushPromises();
+      await w.get('#display-name').setValue('Alpha');
+      await w.get('#display-name').trigger('change');
+      await flushPromises();
+      expect(toastText(toast.error)).toEqual([ru.settings.saveFailed]);
+      appI18n.global.locale.value = 'en';
+      expect(toastText(toast.error)).toEqual([en.settings.saveFailed]);
     });
 
     it('comes first, with the disc, the name and the e-mail of the session', async () => {
@@ -555,6 +582,12 @@ describe('SettingsPage with no connection', () => {
    */
   function mountOffline() {
     const net = { down: false };
+    const i18n = createI18n({
+      legacy: false,
+      locale: 'en',
+      fallbackLocale: 'en',
+      messages: { ru, en },
+    });
     let stored = { ...profile, displayName: 'Vlad' as string | null };
     const patches: unknown[] = [];
     const fetch = vi.fn(async (path: string, init?: RequestInit) => {
@@ -576,11 +609,7 @@ describe('SettingsPage with no connection', () => {
     const w = mount(SettingsPage, {
       attachTo: document.body,
       global: {
-        plugins: [
-          pinia,
-          [VueQueryPlugin, { queryClient }],
-          createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { ru, en } }),
-        ],
+        plugins: [pinia, [VueQueryPlugin, { queryClient }], i18n],
         provide: {
           [API_KEY as unknown as string]: { fetch },
           [OWNER_KEY as unknown as string]: () => profile.id,
@@ -591,6 +620,7 @@ describe('SettingsPage with no connection', () => {
     });
     return {
       w,
+      i18n,
       queryClient,
       patches,
       goOffline: () => {
@@ -605,10 +635,11 @@ describe('SettingsPage with no connection', () => {
   }
 
   /** Every toast raised with this message, with the options it was raised with. */
-  const said = (message: string) => toast.mock.calls.filter(([m]) => m === message);
+  const said = (message: string) =>
+    toast.mock.calls.filter((_, index) => toastText(toast)[index] === message);
 
   it('says a new name is kept on the device, and sends it once the connection is back', async () => {
-    const { w, patches, goOffline, goOnline } = mountOffline();
+    const { w, i18n, patches, goOffline, goOnline } = mountOffline();
     await flushPromises();
     goOffline();
 
@@ -618,6 +649,8 @@ describe('SettingsPage with no connection', () => {
     await vi.waitFor(() => expect(said(en.offline.saved)).toHaveLength(1), { timeout: 3000 });
     expect(toast.error).not.toHaveBeenCalled();
     expect(patches).toEqual([]);
+    i18n.global.locale.value = 'ru';
+    expect.soft(toastText(toast)).toEqual([ru.offline.saved]);
 
     goOnline();
     await vi.waitFor(() => expect(patches).toEqual([{ displayName: 'Vladislav' }]), {

@@ -160,7 +160,8 @@ describe('MonthResultPage', () => {
   it('offers a retake of the latest month while it can be retaken', async () => {
     const { wrapper, router } = await open('/results/2026-11');
     const action = wrapper.get('[data-testid="month-retake"]');
-    expect(action.text()).toBe('Переснять');
+    expect(action.text()).toBe('Закрыть заново');
+    expect(action.attributes('aria-label')).toBe('Закрыть заново ноябрь');
     await action.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe(`/close?retake=${NOVEMBER_ID}`);
@@ -294,15 +295,20 @@ describe('MonthResultPage', () => {
     }
   });
 
-  it('says it waits for the connection instead of standing blank or blaming the server', async () => {
-    const { wrapper } = await open('/results/2026-11', months, (path) => {
-      if (path.startsWith('/inflows')) throw new TypeError('Failed to fetch');
-      return undefined;
-    });
-    expect(wrapper.find('[data-testid="month-offline"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="month-error"]').exists()).toBe(false);
-    wrapper.unmount();
-  });
+  it.each(['/inflows', '/rates/history'])(
+    'explains an incomplete month when only %s is missing',
+    async (missing) => {
+      const { wrapper } = await open('/results/2026-11', months, (path) => {
+        if (path.startsWith(missing)) throw new TypeError('Failed to fetch');
+        return undefined;
+      });
+      expect(wrapper.get('[data-testid="month-offline"]').text()).toContain(
+        'На устройстве не хватает данных за эти дни',
+      );
+      expect(wrapper.find('[data-testid="month-error"]').exists()).toBe(false);
+      wrapper.unmount();
+    },
+  );
 
   it('says so for a month that is not among the closed ones', async () => {
     const { wrapper } = await open('/results/2026-05');

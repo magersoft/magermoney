@@ -15,7 +15,7 @@ const { t, locale } = useI18n({ useScope: 'global' });
 const { toast } = useToast();
 const { profile, update } = useProfile();
 const options = computed(() =>
-  LOCALES.map((l) => ({ value: l, label: t(`settings.language.${l}`) })),
+  LOCALES.map((l) => ({ value: l, lang: l, label: t(`settings.language.${l}`) })),
 );
 
 async function choose(next: string): Promise<void> {
@@ -23,7 +23,7 @@ async function choose(next: string): Promise<void> {
   if (next === profile.value?.locale) return;
   try {
     if ((await update({ locale: next as Locale })) === 'parked')
-      untilNextSheet(toast(t('offline.saved')));
+      untilNextSheet(toast(() => t('offline.saved')));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'settings.saveFailed')));
   }

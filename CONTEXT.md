@@ -107,7 +107,7 @@ Fixing a Snapshot for the month just ended, done by hand once that month's money
 _Avoid_: Month end (the close is not on the last day), draft
 
 **Snapshot**:
-What a Month close fixes: the balance of every active Account, every Rate of that day, the month's Planned monthly outgo, and a comment. Taken by the server when the user closes the month; nothing is stored before that. Money on Accounts only, never Assets. Totals in any Display currency are derived from it later. Only the latest one can be retaken, within the calendar month it was taken.
+What a Month close fixes: the balance of every active Account, every Rate of that day, the month's Planned monthly outgo, and a comment. Taken by the server when the user closes the month; nothing is stored before that. Money on Accounts only, never Assets. Totals in any Display currency are derived from it later. Only the most recent closed month can be closed again, and only during the calendar month in which it was closed. The action is «Закрыть заново» in Russian and “Retake” in English.
 A legacy Snapshot (imported from the spreadsheet) holds only pre-summed totals in USD, EUR and RUB and cannot be re-derived in other currencies.
 _Avoid_: History row, month record
 

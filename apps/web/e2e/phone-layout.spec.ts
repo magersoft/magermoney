@@ -643,3 +643,43 @@ test('first steps keep every balance and its currency inside the link at double 
     expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
 });
+
+for (const locale of ['ru', 'en'] as const) {
+  test(`first account actions fit a 320px screen with double text in ${locale}`, async ({
+    page,
+    person,
+  }) => {
+    await person.api('PATCH', '/me', { locale });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    for (const path of ['/accounts', '/goals?tab=results', '/close']) {
+      await page.goto(path);
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      const action = page.locator('main a[href="/accounts/new"]').last();
+      await expect(action).toBeVisible();
+      await page.evaluate(async () => {
+        document.documentElement.style.fontSize = '200%';
+        await document.fonts.ready;
+      });
+      await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+      await expect(action).toHaveCSS('white-space', 'normal');
+      await expect
+        .poll(
+          () =>
+            action.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              return (
+                document.documentElement.scrollWidth <= innerWidth &&
+                box.left >= 0 &&
+                box.right <= innerWidth &&
+                el.scrollWidth <= el.clientWidth &&
+                el.scrollHeight <= el.clientHeight
+              );
+            }),
+          { message: path },
+        )
+        .toBe(true);
+    }
+  });
+}

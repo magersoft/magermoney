@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One override: a currency, a date, its USD price. The API hint keeps a typo from becoming a rate. */
+/** One override: a currency, a date, its USD price. The dated quote keeps a typo from becoming a rate. */
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { InputRow, QuickActionSheet, amountsHidden, useSheetStart, useToast } from '@magermoney/ui';
@@ -9,7 +9,8 @@ import { useFormCheck, useWriteHold } from '@/shared/forms';
 import { formatRate, type MoneyLocale } from '@/shared/money/format';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
-import { todayIso } from '../domain';
+import { formatDay } from '@/shared/dates/format';
+import { isStaleRate, todayIso } from '../domain';
 import { useManualRate } from '../application/use-manual-rate';
 import { useNewRecordCurrency } from '../application/use-new-record-currency';
 import { useRates } from '../application/use-rates';
@@ -65,21 +66,24 @@ useNewRecordCurrency({
   put: (code) => (base.value = code),
   among: priced,
 });
-const { table } = useRates();
+const { rows } = useRates();
 /**
  * A plain computed rather than an inline `as 'ru' | 'en'` cast in the
  * template: the eslint-plugin-vue template parser misreads the union type's
  * `|` inside a bound attribute as a (deprecated) filter pipe.
  */
 const uiLocale = computed(() => locale.value as MoneyLocale);
-const apiValue = computed(() =>
-  amountsHidden()
-    ? null
-    : (table.value?.rateOf(base.value).match(
-        (v) => formatRate(v, uiLocale.value),
-        () => null,
-      ) ?? null),
-);
+const quoteHint = computed(() => {
+  if (amountsHidden()) return undefined;
+  const quote = rows.value.findLast((row) => row.base === base.value);
+  if (!quote) return undefined;
+  const hint = t('rates.hint', {
+    code: quote.base,
+    date: formatDay(quote.date, uiLocale.value),
+    value: formatRate(new Decimal(quote.value), uiLocale.value),
+  });
+  return isStaleRate(quote.date) ? `${hint} · ${t('rates.old')}` : hint;
+});
 function write(next: string) {
   value.value = next;
   typed.value = true;
@@ -111,7 +115,7 @@ async function submit() {
     :title="t('rates.sheetTitle')"
     :amount="value"
     :amount-label="t('rates.value', { code: base })"
-    :amount-hint="apiValue ? t('rates.hint', { code: base, value: apiValue }) : undefined"
+    :amount-hint="quoteHint"
     :amount-error="errors.value"
     :amount-invalid-text="t('rates.check', { scale: SCALE })"
     code="USD"

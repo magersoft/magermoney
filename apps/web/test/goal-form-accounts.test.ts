@@ -134,8 +134,8 @@ describe('the accounts of a new goal', () => {
       'Занятый',
     ]);
     expect([A, B, TAKEN].map((id) => box(id).disabled)).toEqual([false, false, true]);
-    expect(rows[2]!.text()).toContain('Уже финансирует «Машина»');
-    expect(rows[0]!.text()).not.toContain('финансирует');
+    expect(rows[2]!.text()).toContain('Уже привязан к цели «Машина»');
+    expect(rows[0]!.text()).not.toContain('Уже привязан к цели');
   });
 
   it('sends the chosen ones with the goal, once, and names them in the field', async () => {
@@ -171,7 +171,7 @@ describe('the accounts of a new goal', () => {
     await open();
     await get('goal-accounts').get('button').trigger('click');
     await settle();
-    expect(get('goal-accounts-none').text()).toContain('Все счета уже финансируют другие цели');
+    expect(get('goal-accounts-none').text()).toContain('Все счета уже привязаны к другим целям');
     mounted!.unmount();
     document.body.innerHTML = '';
     accounts = [];
@@ -205,7 +205,7 @@ describe('a save that does not go through', () => {
   const refuse = (code: string) => () => json({ code, message: '' }, 409);
 
   it.each([
-    ['account_already_linked', { goalId: OTHER }, 'Счёт уже финансирует другую цель'],
+    ['account_already_linked', { goalId: OTHER }, 'Счёт уже привязан к другой цели'],
     ['account_archived', { archivedAt: '2026-12-01T00:00:00.000Z' }, 'Счёт уже в архиве'],
   ])('names the account that is gone by now: %s', async (code, change, words) => {
     const router = await open();

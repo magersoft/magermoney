@@ -380,7 +380,11 @@ async function refreshAccounts() {
         <p class="mt-1 text-sm text-muted-foreground">
           {{ t('accounts.empty.body') }}
         </p>
-        <Button as-child size="lg" class="mt-4 min-h-11 rounded-xl px-5">
+        <Button
+          as-child
+          size="lg"
+          class="mt-4 h-auto min-h-11 max-w-full text-center whitespace-normal rounded-xl px-5"
+        >
           <RouterLink to="/accounts/new" data-testid="accounts-add">
             {{ t('accounts.empty.cta') }}
           </RouterLink>

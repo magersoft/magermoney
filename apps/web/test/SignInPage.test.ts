@@ -13,6 +13,7 @@ import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 
 const lapsed = vi.hoisted(() => ({ value: false }));
+const signInWithMagicLink = vi.hoisted(() => vi.fn());
 const signInWithGoogle = vi.hoisted(() => vi.fn());
 vi.mock('@/modules/auth/application/use-session', () => ({
   useSession: () => ({
@@ -20,7 +21,7 @@ vi.mock('@/modules/auth/application/use-session', () => ({
     ready: ref(true),
     lapsed: ref(lapsed.value),
     signInWithGoogle,
-    signInWithMagicLink: vi.fn(),
+    signInWithMagicLink,
     signOut: vi.fn(),
     getAccessToken: vi.fn(),
   }),
@@ -94,6 +95,63 @@ async function mountSignInPage(
 const note = (w: Awaited<ReturnType<typeof mountSignInPage>>) => w.find('[data-testid="parked"]');
 
 describe('SignInPage', () => {
+  it.each([
+    ['ru', 'Не удалось войти через Google', 'Не удалось отправить ссылку'],
+    ['en', 'Couldn’t sign in with Google', 'Couldn’t send the link'],
+  ] as const)(
+    'keeps provider diagnostics out of both sign-in paths in %s',
+    async (locale, google, email) => {
+      const w = await mountSignInPage(locale);
+      const diagnostic = new Error('Provider diagnostic');
+      signInWithGoogle.mockRejectedValueOnce(diagnostic);
+      await w.get('button').trigger('click');
+      await flushPromises();
+      expect.soft(w.get('[role=alert]').text()).toContain(google);
+      expect.soft(w.get('#email').attributes('aria-invalid')).toBeUndefined();
+      expect.soft(w.text()).not.toContain(diagnostic.message);
+      signInWithMagicLink.mockResolvedValueOnce(err(diagnostic));
+      await w.get('#email').setValue('test@example.org');
+      await w.get('form').trigger('submit');
+      await flushPromises();
+      expect(w.get('[role=alert]').text()).toContain(email);
+      expect(w.text()).not.toContain(diagnostic.message);
+    },
+  );
+
+  describe.each(['ru', 'en'] as const)('email link errors in %s', (locale) => {
+    it.each([
+      ['over_email_send_rate_limit', 429, 'слишком часто', 'Too many requests'],
+      ['over_request_rate_limit', 429, 'слишком часто', 'Too many requests'],
+      [undefined, 429, 'слишком часто', 'Too many requests'],
+      [undefined, 0, 'Нет связи', 'No connection'],
+      ['unexpected_failure', 500, 'Попробуйте позже', 'Try again later'],
+      ['signup_disabled', 422, 'Попробуйте позже', 'Try again later'],
+      ['email_address_invalid', 400, 'Проверьте адрес', 'Check your email address'],
+    ] as const)(
+      'maps %s (%i) without leaking provider details',
+      async (code, status, russian, english) => {
+        const w = await mountSignInPage(locale);
+        const diagnostic = Object.assign(new Error('Provider diagnostic'), { code, status });
+        signInWithMagicLink.mockResolvedValueOnce(err(diagnostic));
+        const field = w.get('#email');
+        await field.setValue('test@example.org');
+        await w.get('form').trigger('submit');
+        await flushPromises();
+        const alert = w.get('[role=alert]');
+        expect(alert.text()).toContain(locale === 'ru' ? russian : english);
+        expect(w.text()).not.toContain(diagnostic.message);
+        const invalid = code === 'email_address_invalid';
+        expect(field.attributes('aria-invalid')).toBe(invalid ? 'true' : undefined);
+        expect(field.attributes('aria-describedby')).toBe(invalid ? 'email-error' : undefined);
+        if (invalid) {
+          expect(alert.attributes('id')).toBe('email-error');
+          await field.setValue('another@example.org');
+          expect(field.attributes('aria-invalid')).toBeUndefined();
+        }
+      },
+    );
+  });
+
   it('renders the escaped email placeholder as a plain, unbroken address', async () => {
     const wrapper = await mountSignInPage();
 
@@ -163,7 +221,7 @@ describe('sign-in after the session lapsed', () => {
     hold(qc);
     await vi.waitFor(() =>
       expect(note(wrapper).text()).toBe(
-        "1 entry is waiting on this device. Sign in to the same account and we'll send it.",
+        '1 entry is waiting on this device. Sign in to the same account and we’ll send it.',
       ),
     );
 

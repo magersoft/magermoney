@@ -34,6 +34,19 @@ describe('formatMoney', () => {
     expect(fmt('12', 'USD', 'ru', { showCode: true })).toBe('$ 12,00 USD');
   });
 
+  it.each([
+    ['ru', '¥ 13', '€ 1 234,50', '$ 12,346', 'BTC 0,00000001'],
+    ['en', '¥ 13', '€ 1,234.50', '$ 12.346', 'BTC 0.00000001'],
+  ] as const)(
+    'uses the catalogue scale at 0, 2, 3 and 8 digits in %s',
+    (locale, zero, two, three, eight) => {
+      expect(fmt('12.5', 'JPY', locale, { scale: 0 })).toBe(zero);
+      expect(fmt('1234.5', 'EUR', locale, { scale: 2 })).toBe(two);
+      expect(fmt('12.3455', 'USD', locale, { scale: 3 })).toBe(three);
+      expect(fmt('0.00000001', 'BTC', locale, { kind: 'crypto', scale: 8 })).toBe(eight);
+    },
+  );
+
   it('keeps codes for currencies whose usual symbol is the code itself', () => {
     expect(fmt('100', 'SEK', 'ru')).toBe('kr 100,00 SEK');
     expect(fmt('100', 'NOK', 'en')).toBe('kr 100.00 NOK');

@@ -37,7 +37,7 @@ import { usePrivacy } from '@/shared/privacy';
 import { useAmountsSwitch } from '@/shared/privacy/use-amounts-switch';
 import { useLockStatus } from '@/shared/privacy/use-lock-status';
 import { THEMES, useTheme, type Theme } from '@/shared/theme';
-import { ApiError } from '@/shared/api/client';
+import { errorKeyFor } from '@/shared/api/error-messages';
 import { LOCALES, type Locale } from '../domain/profile';
 import { useProfile } from '../application/use-profile';
 import { useSignOut } from '../application/use-sign-out';
@@ -116,9 +116,9 @@ async function save(input: Parameters<typeof update>[0]): Promise<void> {
   try {
     // Kept on the device until there is a connection: the screen shows it already.
     if ((await update(input)) === 'parked')
-      untilNextSheet(toast(t('offline.saved'), { id: PARKED_TOAST }));
+      untilNextSheet(toast(() => t('offline.saved'), { id: PARKED_TOAST }));
   } catch (e) {
-    toast.error(e instanceof ApiError ? e.message : t('settings.saveFailed'));
+    toast.error(() => t(errorKeyFor(e, 'settings.saveFailed')));
   } finally {
     saving.value = false;
   }
@@ -330,7 +330,7 @@ async function signOut(): Promise<void> {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem v-for="l in LOCALES" :key="l" :value="l">
+                      <SelectItem v-for="l in LOCALES" :key="l" :value="l" :lang="l">
                         {{ t(`settings.language.${l}`) }}
                       </SelectItem>
                     </SelectContent>

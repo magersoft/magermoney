@@ -280,7 +280,7 @@ describe('RatesPage', () => {
     await pull(w);
     await flushPromises();
 
-    expect(toast).toHaveBeenCalledWith('Could not fetch the rates. Try again in a moment.');
+    expect(toast).toHaveBeenCalledWith('Couldn’t fetch the rates. Try again in a moment.');
     expect(w.find('[data-testid="rate-row-EUR"]').exists()).toBe(true);
     w.unmount();
   });
@@ -295,7 +295,7 @@ describe('RatesPage', () => {
         ? new Response(JSON.stringify(rates), { status: 200 })
         : new Response(null, { status: 500 });
     };
-    const notSaved = "No connection, so nothing was saved. Try again when you're back online.";
+    const notSaved = 'No connection, so nothing was saved. Try again when you’re back online.';
 
     it('says a manual rate was not removed', async () => {
       toast.mockClear();
@@ -322,7 +322,7 @@ describe('RatesPage', () => {
 
       await vi.waitFor(
         () =>
-          expect(toast).toHaveBeenCalledWith('Could not fetch the rates. Try again in a moment.'),
+          expect(toast).toHaveBeenCalledWith('Couldn’t fetch the rates. Try again in a moment.'),
         { timeout: 1500 },
       );
       w.unmount();

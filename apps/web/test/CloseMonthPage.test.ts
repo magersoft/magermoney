@@ -117,7 +117,7 @@ describe('CloseMonthPage — the balances', () => {
     expect(row(ACC_EUR).attributes('data-freshness')).toBe('old');
     expect(row(ACC_USD).attributes('data-freshness')).toBe('checked');
     expect(wrapper.get('[data-testid="close-old-count"]').text()).toBe(
-      '1 остаток давно не обновляли. В итог он войдёт таким, как сейчас.',
+      '1 остаток давно не обновляли. Месяц закроется с этой суммой.',
     );
     wrapper.unmount();
   });
@@ -326,7 +326,7 @@ describe('CloseMonthPage — the result', () => {
     const { wrapper } = await open('/close?step=result', november);
     expect(wrapper.get('main [data-testid="close-submit"]').text()).toBe('Закрыть ноябрь');
     expect(wrapper.get('[data-testid="close-consequence"]').text()).toBe(
-      'Сохранятся остатки и курсы на сегодня. Переснять месяц можно до 31 декабря.',
+      'Сохранятся остатки и курсы на сегодня. Закрыть месяц заново можно до 31 декабря.',
     );
     wrapper.unmount();
   });
@@ -543,11 +543,11 @@ describe('CloseMonthPage — a retake', () => {
   it('opens the comment with the one the month has, and will not retake without one', async () => {
     const { wrapper } = await open(`/close?retake=${NOVEMBER_ID}&step=result`, retake);
     expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь');
-    expect(wrapper.get('h1').text()).toBe('Переснять ноябрь');
+    expect(wrapper.get('h1').text()).toBe('Закрыть ноябрь заново');
     const field = wrapper.get<HTMLTextAreaElement>('[data-testid="close-comment"]');
     expect(field.element.value).toBe('Ноябрь');
     const action = wrapper.get('[data-testid="close-submit"]');
-    expect(action.text()).toBe('Переснять ноябрь');
+    expect(action.text()).toBe('Закрыть ноябрь заново');
     await field.setValue('   ');
     expect(action.attributes('disabled')).toBeDefined();
     wrapper.unmount();
@@ -580,7 +580,9 @@ describe('CloseMonthPage — a retake', () => {
 
   it('says a month that can no longer be retaken cannot be', async () => {
     const { wrapper } = await open(`/close?retake=${OCTOBER_ID}`, retake);
-    expect(wrapper.get('[data-testid="close-not-retakeable"]').text()).toContain('не переснять');
+    expect(wrapper.get('[data-testid="close-not-retakeable"]').text()).toContain(
+      'нельзя закрыть заново',
+    );
     expect(wrapper.find('[data-testid="close-next"]').exists()).toBe(false);
     wrapper.unmount();
   });

@@ -11,9 +11,14 @@ import { replayOfflineMutations } from './query';
 /** Stays until it is closed: the switch may happen while nobody is looking. */
 function tellUnsent(n: number): string | number {
   const { t } = i18n.global;
-  return useToast().toast(t('auth.previousUnsent', { n }, n), {
+  return useToast().toast(() => t('auth.previousUnsent', { n }, n), {
     duration: Infinity,
-    action: { label: t('sheet.close'), onClick: () => undefined },
+    action: {
+      get label() {
+        return t('sheet.close');
+      },
+      onClick: () => undefined,
+    },
   });
 }
 

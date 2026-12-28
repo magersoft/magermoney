@@ -355,7 +355,7 @@ test('another language and going back keep the mask, and a retake waits until th
   await page.getByTestId('close-next').click();
   await masked(page.getByTestId('close-now'));
   await expect(page.getByTestId('close-comment')).toHaveCount(0);
-  const comments = page.getByRole('button', { name: 'Why retake' });
+  const comments = page.getByRole('button', { name: 'Why are you retaking it?' });
   await comments.click();
   await page.getByTestId('reveal-amounts').getByRole('button').first().click();
   await expect(comments).toBeFocused();
