@@ -310,6 +310,24 @@ describe('DashboardPage', () => {
     profileAnswer = async () => json(profile);
   });
 
+  it('warms each tab without importing it and consumes background failures', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'tab-files';
+    meta.content = '/assets/accounts.js /assets/plan.js /assets/goals.js';
+    document.head.append(meta);
+    const read = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', read);
+    const w = mountPage({ sources: [], inflows: [], expenses: [] });
+    try {
+      await flushPromises();
+      expect(read.mock.calls.map(([url]) => url)).toEqual(meta.content.split(' '));
+    } finally {
+      w.unmount();
+      meta.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps the greeting neutral until the profile supplies a name', async () => {
     let answer!: (response: Response) => void;
     profileAnswer = () =>

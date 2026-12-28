@@ -189,6 +189,37 @@ describe('QuickActions', () => {
       return { wrapper: mounted.wrapper as VueWrapper, warn };
     }
 
+    it('asks before losing a typed balance and returns to the intact field', async () => {
+      const reload = vi.spyOn(pageReloader, 'reload').mockResolvedValue(true);
+      const { wrapper } = await mountAt(
+        QuickActions,
+        '/',
+        apiOf(() => undefined),
+        { props: { open: true } },
+      );
+      const field = () => body().get<HTMLInputElement>('[data-slot="quick-action-amount"] input');
+      try {
+        await field().setValue('55');
+        await body().get('[data-testid="segment-transfer"]').trigger('click');
+        await flushPromises();
+        await body().get('[data-testid="segment-inflow"]').trigger('click');
+        await flushPromises();
+        await body().get('[data-testid="route-reload"]').trigger('click');
+        expect(reload).not.toHaveBeenCalled();
+        expect(body().text()).toContain('пропадут');
+        await body().get('[data-testid="return-to-draft"]').trigger('click');
+        await flushPromises();
+        expect(field().element.value).toBe('55');
+        await body().get('[data-testid="segment-inflow"]').trigger('click');
+        await flushPromises();
+        await body().get('[data-testid="route-reload"]').trigger('click');
+        await body().get('[data-testid="confirm-reload"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(1);
+      } finally {
+        wrapper.unmount();
+      }
+    });
+
     /**
      * It used to draw the reload block at the foot of the page, where the "+"
      * lives, and nothing could take it away: no sheet to close, and the
