@@ -1,9 +1,11 @@
 ---
 id: TASK-149
 title: Учёт ошибок web и api
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-27T19:34:40Z'
+updated_date: '2026-12-28T13:56:43Z'
 labels:
   - phase-6
   - observability
