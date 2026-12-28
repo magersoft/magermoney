@@ -6,10 +6,12 @@ import {
 } from '@tanstack/query-persist-client-core';
 import { get, update, type UseStore } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
+import { CURRENCIES_KEY } from '@/modules/currencies/offline';
 import { INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
+import { ApiError } from '@/shared/api/client';
 import { financialStorage } from '@/shared/api/financial-storage';
 import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
@@ -67,9 +69,18 @@ export const defaultQueryOptions: DefaultOptions = {
 };
 
 /** Its writes wait for a session as they wait for a connection, once `bindCacheToSession` says where the session is. */
-export const queryClient = new QueryClient({
+export const queryClient: QueryClient = new QueryClient({
   defaultOptions: defaultQueryOptions,
-  mutationCache: new SessionMutationCache(),
+  mutationCache: new SessionMutationCache({
+    /*
+     * The person's list is kept for a day, so a currency taken off it on another
+     * device is still offered on this one. The refusal is how this one learns.
+     */
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'CURRENCY_NOT_CONNECTED')
+        void queryClient.invalidateQueries({ queryKey: CURRENCIES_KEY });
+    },
+  }),
 });
 /**
  * What the offline queue keeps for itself cannot be fetched again, and nothing

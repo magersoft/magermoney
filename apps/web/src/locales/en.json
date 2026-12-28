@@ -1433,6 +1433,7 @@
     "amountsHidden": "Refused because of the amount. Show amounts to see why.",
     "fullCardNumber": "This holds a full card number, which can't be stored. Leave the last 4 digits.",
     "currencyInUse": "It can't be taken off: some of your records are in this currency.",
+    "currencyNotConnected": "This currency isn't on your list. Add it in settings or choose another.",
     "lastCurrency": "This is your only currency, so it stays on the list.",
     "accountAlreadyLinked": "That account already funds another goal. Choose another one.",
     "accountArchived": "That account is in the archive. Choose another one."

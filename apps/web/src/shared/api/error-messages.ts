@@ -49,6 +49,7 @@ const KEY_BY_CODE: Record<string, string> = {
   no_accounts: 'errors.noAccounts',
   full_card_number: 'errors.fullCardNumber',
   CURRENCY_IN_USE: 'errors.currencyInUse',
+  CURRENCY_NOT_CONNECTED: 'errors.currencyNotConnected',
   LAST_CURRENCY: 'errors.lastCurrency',
   snapshot_not_retakeable: 'errors.snapshotNotRetakeable',
 };
