@@ -29,6 +29,7 @@ import {
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { formatDateTime, type DateLocale } from '@/shared/dates/format';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney } from '@/shared/money/format';
@@ -36,7 +37,7 @@ import type { UnsavedRow } from '../application/describe-unsaved';
 import { useUnsavedRows, useUnsavedWrites } from '../application/use-unsaved-writes';
 import { goneKey, KIND_KEYS } from './labels';
 
-defineProps<{ open: boolean }>();
+const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ 'update:open': [open: boolean]; fix: [row: UnsavedRow] }>();
 
 const { t, locale } = useI18n();
@@ -51,6 +52,7 @@ const PROBLEM_KEYS = {
 } as const;
 
 const sending = ref<string[]>([]);
+const wait = useWriteWait(() => props.open);
 /**
  * The write that was sent again and refused again: said once, politely, since
  * its card already shows why. Kept by its id, so the words are the ones the
@@ -98,12 +100,14 @@ async function sendAgain(row: UnsavedRow, index: number) {
   if (!revealFirst()) return;
   sending.value = [...sending.value, row.id];
   refusedAgain.value = undefined;
+  const answered = wait.begin();
   try {
     if ((await retry(row.id)) === 'parked') toast(t('offline.saved'));
     await refocus(index);
   } catch {
     refusedAgain.value = row.id;
   } finally {
+    answered();
     sending.value = sending.value.filter((id) => id !== row.id);
   }
 }

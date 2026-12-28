@@ -26,6 +26,7 @@ import {
 import { pendingId } from '../src/shared/api/pending-ids.js';
 import {
   dismissUnsaved,
+  isWaitedFor,
   retryUnsaved,
   unsavedWrites,
   watchUnsavedWrites,
@@ -45,6 +46,7 @@ import {
   CREATE_TRANSFER_KEY,
   registerTransferMutations,
 } from '../src/modules/transfers/offline.js';
+import { SilentWriteError } from '../src/shared/api/write-time.js';
 import { SOURCE_ID } from './fixtures/income.js';
 
 const OWNER = '99999999-9999-4999-8999-999999999999';
@@ -369,6 +371,45 @@ describe('a write parked offline that the server refuses when it finally goes ou
     expect(JSON.stringify(logged.mock.calls)).not.toContain(balanceVars.input.amount);
     logged.mockRestore();
   }, 15000);
+});
+
+describe('a write of the queue the server was silent about', () => {
+  /** Silent about the first try, and with `then` for the ones after. */
+  const silentOnce = (then: () => Response) => {
+    let tries = 0;
+    return {
+      fetch: vi.fn(async () => {
+        tries += 1;
+        if (tries === 1) throw new SilentWriteError();
+        return then();
+      }),
+    };
+  };
+
+  it('is stored for a restart, and sent again under its key', async () => {
+    const api = silentOnce(() => json(entryDto, 201));
+    const qc = appClient(api, { retryDelay: 200 });
+    void write(qc, RECORD_BALANCE_KEY, balanceVars);
+    await until(() => api.fetch.mock.calls.length === 1, 'the first try');
+    /* `persistOptions` stores what nobody waits for. */
+    expect(qc.getMutationCache().getAll().map(isWaitedFor)).toEqual([false]);
+
+    await settled(qc);
+    const keys = (api.fetch.mock.calls as unknown as [string, RequestInit][]).map(([, init]) =>
+      new Headers(init.headers).get('idempotency-key'),
+    );
+    expect(keys).toEqual([KEY, KEY]);
+    expect(unsavedWrites(qc)).toEqual([]);
+  });
+
+  it('is kept when it is refused in the end: its sheet closed long ago', async () => {
+    const qc = appClient(silentOnce(accountGone), { retryDelay: 0 });
+    await write(qc, RECORD_BALANCE_KEY, balanceVars);
+    await settled(qc);
+    expect(unsavedWrites(qc)).toEqual([
+      expect.objectContaining({ mutationKey: RECORD_BALANCE_KEY, code: 'NOT_FOUND' }),
+    ]);
+  });
 });
 
 describe('a write restored from IndexedDB that the server refuses', () => {

@@ -34,7 +34,7 @@ export function useCreateInflow() {
     /** Resolves with the inflow, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     create: (typed: CreateInflowInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
+        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m),
       ),
     /** Takes back the inflow just made, for its owner alone, when the sheet may be long gone. */
     undoOf: ({ id, accountId }: InflowDto) => {
@@ -64,7 +64,7 @@ export function useUpdateInflow() {
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
     update: (id: string, input: UpdateInflowInput, accountIds: string[]) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input, accountIds }), m.isPaused),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input, accountIds }), m),
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };
@@ -79,7 +79,7 @@ export function useDeleteInflow() {
   return {
     /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
     remove: (id: string, accountIds: string[]) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, accountIds }), m.isPaused),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, accountIds }), m),
     isPending: pendingUnlessParked(m),
   };
 }

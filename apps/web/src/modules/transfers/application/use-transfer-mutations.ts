@@ -34,7 +34,7 @@ export function useCreateTransfer() {
     /** Resolves with the transfer, or `'parked'` when it is waiting for a connection, so the sheet can close. */
     create: (typed: CreateTransferInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
+        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m),
       ),
     /** Takes back the transfer just made, for its owner alone, when the sheet may be long gone. */
     undoOf: ({ id }: TransferDto) => {
@@ -57,7 +57,7 @@ export function useUpdateTransfer() {
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
     update: (id: string, input: UpdateTransferInput) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m.isPaused),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m),
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };
@@ -71,7 +71,7 @@ export function useDeleteTransfer() {
   const m = useMutation<void, Error, DeleteTransferVars>({ mutationKey: DELETE_TRANSFER_KEY });
   return {
     /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
-    remove: (id: string) => settledOrParked(m.mutateAsync({ ownerId: ownerId(), id }), m.isPaused),
+    remove: (id: string) => settledOrParked(m.mutateAsync({ ownerId: ownerId(), id }), m),
     isPending: pendingUnlessParked(m),
   };
 }

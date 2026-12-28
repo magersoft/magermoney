@@ -40,10 +40,7 @@ export function useRecordBalance() {
     /** Resolves with the entry, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     record: (accountId: string, typed: RecordBalanceInput) =>
       intent.send({ id: accountId, input: typed }, (idempotencyKey, { id, input }) =>
-        answeredOrParked(
-          m.mutateAsync({ ownerId: ownerId(), id, input, idempotencyKey }),
-          m.isPaused,
-        ),
+        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), id, input, idempotencyKey }), m),
       ),
     /** Takes back the entry just made, for its owner alone, when the sheet may be long gone. */
     undoOf: ({ accountId, id: entryId }: BalanceEntryDto) => {
@@ -71,7 +68,7 @@ export function useEditBalance() {
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
     edit: (accountId: string, entryId: string, input: UpdateBalanceInput) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId, input }), m.isPaused),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId, input }), m),
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };
@@ -86,7 +83,7 @@ export function useDeleteBalance() {
   return {
     /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
     remove: (accountId: string, entryId: string) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId }), m.isPaused),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId }), m),
     isPending: pendingUnlessParked(m),
   };
 }

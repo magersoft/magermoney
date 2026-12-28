@@ -21,6 +21,7 @@ import {
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useGoals } from '../application/use-goals';
@@ -33,6 +34,7 @@ const { toast } = useToast();
 const accounts = useAccounts();
 const { goals } = useGoals();
 const { update, isPending } = useUpdateAccount();
+const wait = useWriteWait(() => props.open);
 /** «No accounts yet» is said only by a list that was read: a failure is a failure, and can be tried again. */
 const { state, retry, retrying, refreshFailed } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 const problem = computed(() => {
@@ -58,11 +60,14 @@ const freeCount = computed(() => rows.value.filter((r) => r.takenBy === null).le
 
 async function toggle(accountId: string, here: boolean) {
   if (!revealFirst()) return;
+  const answered = wait.begin();
   try {
     const outcome = await update(accountId, { goalId: here ? null : props.goalId });
     if (outcome === 'parked') toast(t('offline.saved'));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'goals.linkFailed')));
+  } finally {
+    answered();
   }
 }
 </script>

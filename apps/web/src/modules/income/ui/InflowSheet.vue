@@ -582,15 +582,19 @@ async function submit() {
 
 async function del() {
   if (!props.inflow || !revealFirst()) return;
+  const here = hold.here();
+  const answered = hold.wait();
   try {
     const outcome = await remove(
       props.inflow.id,
       props.inflow.accountId ? [props.inflow.accountId] : [],
     );
-    emit('update:open', false);
+    if (here()) emit('update:open', false);
     if (outcome === 'parked') toast(t('offline.deleted'));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'inflows.failed')));
+  } finally {
+    answered();
   }
 }
 function openSaved() {

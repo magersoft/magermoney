@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onlineManager } from '@tanstack/vue-query';
 import { ErrorDtoSchema } from '@magermoney/contracts';
+import { lateAnswer } from '../src/shared/api/late-answers.js';
 import {
   ApiError,
   NotSentError,
@@ -8,11 +9,13 @@ import {
   createApiClient,
   isNetworkFailure,
   isSessionLost,
+  isUnanswered,
   listOf,
   parse,
   sendAs,
 } from '../src/shared/api/client.js';
 import { GIVE_UP_AFTER, NoAnswerError, TELL_AFTER } from '../src/shared/api/read-time.js';
+import { isSilentWrite, LET_GO_AFTER, SilentWriteError } from '../src/shared/api/write-time.js';
 
 /**
  * A write names the account that made it, and the token comes from the session
@@ -435,10 +438,140 @@ describe('a read the server takes and does not answer', () => {
     const server = answersAfter(180_000);
     const write = asking(server)({ method, body: '{}' });
     await pass(179_000);
-    expect(write.ended).toBeUndefined();
     expect(write.said).toEqual([]);
     expect(server.mock.calls[0]![1].signal ?? null).toBeNull();
-    await pass(1000);
+  });
+});
+
+describe('a write the server takes and does not answer', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    lateAnswer.value = undefined;
+  });
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  const no = () => json({ code: 'VALIDATION', message: 'No' }, 400);
+
+  /** Every request in turn, answered by hand. */
+  function make(signedIn: () => string | null = () => null) {
+    const answers: ((answer: Response) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => void answers.push(resolve))),
+    );
+    const client = createApiClient('http://api.test', async () => null, signedIn);
+    return {
+      client,
+      answers,
+      send: (init: Parameters<typeof client.fetch>[1] = {}) => {
+        const write = { ended: undefined as unknown };
+        client.fetch('/goals/1', { method: 'PATCH', ...init }).then(
+          (res) => (write.ended = res.status),
+          (error: unknown) => (write.ended = error),
+        );
+        return write;
+      },
+    };
+  }
+  /** Sent, and its form let go of. */
+  async function silent(init?: Parameters<ReturnType<typeof make>['send']>[0]) {
+    const server = make();
+    const write = server.send(init);
+    await pass(LET_GO_AFTER + 1000);
+    expect(write.ended).toBeInstanceOf(SilentWriteError);
+    return server;
+  }
+
+  it('is waited for up to its limit, and is then a lost answer and not a refusal', async () => {
+    const { send } = make();
+    const write = send();
+    await pass(LET_GO_AFTER - 1000);
+    expect(write.ended).toBeUndefined();
+    await pass(2000);
+    expect(isSilentWrite(write.ended)).toBe(true);
+    expect(isUnanswered(write.ended)).toBe(true);
+    expect(isNetworkFailure(write.ended)).toBe(true);
+    expect(lateAnswer.value).toBeUndefined();
+  });
+
+  it('answered in time has nothing more to be told', async () => {
+    const { send, answers } = make();
+    const write = send();
+    await pass(LET_GO_AFTER - 1000);
+    answers[0]!(json({}));
+    await pass(LET_GO_AFTER);
     expect(write.ended).toBe(200);
+    expect(lateAnswer.value).toBeUndefined();
+  });
+
+  it('is heard after its form was let go of: saved', async () => {
+    const { answers } = await silent();
+    answers[0]!(json({}));
+    await pass(0);
+    expect(lateAnswer.value).toEqual({ failure: undefined });
+  });
+
+  it('is heard after its form was let go of: refused, and why', async () => {
+    const { answers } = await silent();
+    answers[0]!(no());
+    await pass(0);
+    expect(lateAnswer.value?.failure).toMatchObject({ status: 400, code: 'VALIDATION' });
+  });
+
+  it('counts a record that is gone as deleted, and only for a delete', async () => {
+    const gone = () => json({ code: 'NOT_FOUND', message: 'No' }, 404);
+    (await silent({ method: 'DELETE' })).answers[0]!(gone());
+    await pass(0);
+    expect(lateAnswer.value).toEqual({ failure: undefined });
+    (await silent()).answers[0]!(gone());
+    await pass(0);
+    expect(lateAnswer.value?.failure).toMatchObject({ status: 404 });
+  });
+
+  it('says nothing of a late answer that leaves it open', async () => {
+    const { answers } = await silent();
+    answers[0]!(new Response('', { status: 504 }));
+    await pass(0);
+    expect(lateAnswer.value).toBeUndefined();
+  });
+
+  it('leaves the outcome to the try that was sent after it', async () => {
+    const { send, answers } = await silent();
+    const again = send();
+    await pass(0);
+    answers[0]!(no());
+    await pass(0);
+    expect(lateAnswer.value).toBeUndefined();
+    answers[1]!(json({}));
+    await pass(0);
+    expect(again.ended).toBe(200);
+    expect(lateAnswer.value).toBeUndefined();
+  });
+
+  it('is not told to the person who has signed in since', async () => {
+    let me = A;
+    const { send, answers } = make(() => me);
+    send();
+    await pass(LET_GO_AFTER + 1000);
+    me = B;
+    answers[0]!(json({}));
+    await pass(0);
+    expect(lateAnswer.value).toBeUndefined();
+  });
+
+  it('is not told of by a write of the queue, which has a list of its own', async () => {
+    const answers: ((answer: Response) => void)[] = [];
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => void answers.push(resolve)));
+    const client = sendAs(
+      createApiClient('http://api.test', async () => tokenOf(A)),
+      A,
+    );
+    const failed = client.fetch('/goals/1', { method: 'PATCH' }).catch((e: unknown) => e);
+    await pass(LET_GO_AFTER + 1000);
+    expect(await failed).toBeInstanceOf(SilentWriteError);
+    answers[0]!(json({}));
+    await pass(0);
+    expect(lateAnswer.value).toBeUndefined();
   });
 });

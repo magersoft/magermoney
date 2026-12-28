@@ -1,6 +1,8 @@
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue';
 import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { isUnanswered } from '@/shared/api/client';
+import { tellsLate } from '@/shared/api/late-answers';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import { useAfterSave } from './after-save';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -31,6 +33,7 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   type Field = keyof T;
   const router = useRouter();
   const elsewhere = useAfterSave();
+  const wait = useWriteWait();
   const state = reactive(copy(blank)) as T;
   /** The record as it is now, under what is written over it. */
   const under = reactive(copy(blank)) as T;
@@ -116,21 +119,36 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   const changed = (field: Field): boolean =>
     JSON.stringify(state[field]) !== JSON.stringify(under[field]);
 
+  /* The person may have gone before the answer came; it must not bring them back. */
+  let gone = false;
+  let going = false;
+  onScopeDispose(() => (gone = true));
+
   /**
    * Every save goes through here: while it is on its way nothing in the form
    * moves. One that went through stays `sending` until the form is gone: in the
    * moment before the next screen comes a second press would write a second record.
+   *
+   * Left before the answer, the form has nowhere to show it, and the app does. Not
+   * of a write kept on the device: the queue has a list of its own.
    */
   async function send<R>(write: () => Promise<R>): Promise<R> {
     held = true;
     sending.value = true;
     unanswered.value = false;
+    const answered = wait.begin();
+    const tell = tellsLate();
     try {
-      return await write();
+      const outcome = await write();
+      if (gone && outcome !== 'parked') tell();
+      return outcome;
     } catch (error) {
+      if (gone) tell(error);
       sending.value = false;
       unanswered.value = isUnanswered(error);
       throw error;
+    } finally {
+      answered();
     }
   }
 
@@ -147,11 +165,6 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     ) as Partial<I>;
     return Object.keys(mine).length === 0 ? undefined : send(() => write(mine));
   }
-
-  /* The person may have gone before the answer came; it must not bring them back. */
-  let gone = false;
-  let going = false;
-  onScopeDispose(() => (gone = true));
 
   /**
    * Where a save that went through takes the person, unless the screen around the

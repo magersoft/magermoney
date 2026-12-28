@@ -1,5 +1,6 @@
 import { computed, shallowRef, watch } from 'vue';
 import { useToast } from '@magermoney/ui';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 
 /**
  * One press, one record, on a screen that keeps no `useDraft`. The button is held
@@ -29,6 +30,7 @@ import { useToast } from '@magermoney/ui';
  * A sheet closed and built anew is another one to us and the same to the person.
  *
  * A sheet can be closed before its answer comes, and opened for another record.
+ * A long wait is told of by itself (`useWriteWait`), while the sheet is open.
  * It tells each new opening with `opened`, and asks `here` before it closes
  * itself or says something in place: the answer is about the record before.
  */
@@ -36,6 +38,8 @@ let said: string | number | undefined;
 
 export function useWriteHold(open?: () => boolean) {
   const { toast } = useToast();
+  const wait = useWriteWait(open);
+  let answered = () => {};
   const holder = shallowRef<symbol>();
   let finished = false;
   let opening = 0;
@@ -50,6 +54,8 @@ export function useWriteHold(open?: () => boolean) {
       { flush: 'sync' },
     );
   return {
+    /** For what the sheet writes without holding its button: a delete. */
+    wait: wait.begin,
     held: computed(() => holder.value !== undefined),
     /** Nothing when a write has it already; else what lets go, and only of this one. */
     take(): (() => void) | undefined {
@@ -60,12 +66,15 @@ export function useWriteHold(open?: () => boolean) {
       from = opening;
       if (said !== undefined) toast.dismiss(said);
       said = undefined;
+      const ended = (answered = wait.begin());
       return () => {
+        ended();
         if (holder.value === mine) holder.value = undefined;
       };
     },
     /** It is written, and the sheet is on its way out, or open for another record by now. */
     done(): void {
+      answered();
       if (from === opening) finished = true;
       else holder.value = undefined;
     },

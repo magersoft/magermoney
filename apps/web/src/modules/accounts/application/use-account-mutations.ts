@@ -50,7 +50,7 @@ export function useUpdateAccount() {
   return {
     /** Resolves `'parked'` when the edit is waiting for a connection, so the screen can say so and move on. */
     update: (id: string, input: UpdateAccountInput) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m.isPaused),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m),
     /* A parked edit is not pending on anything the person should wait for. */
     isPending: pendingUnlessParked(m),
   };

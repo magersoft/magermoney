@@ -1446,12 +1446,19 @@
     "accountArchived": "That account is in the archive. Choose another one."
   },
   "offline": {
-    "saved": "Saved on this device. It will be sent when you are back online.",
-    "deleted": "Deleted on this device. It will be sent when you are back online.",
+    "saved": "Saved on this device. We’ll send it as soon as we can.",
+    "deleted": "Deleted on this device. We’ll send it as soon as we can.",
     "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
     "unanswered": "The server didn't answer, but your changes may have been saved. Try again: nothing will be saved twice.",
     "notDeleted": "No connection. Nothing was deleted, it's still here.",
     "deleteUnknown": "No answer came back, so we don't know if it was deleted. Check when you're back online."
+  },
+  "write": {
+    "waitTitle": "The server hasn’t answered yet",
+    "waitBody": "We’re waiting for it. Nothing is lost, and there’s no need to press again.",
+    "lateSaved": "The server answered: your changes are saved",
+    "lateRefused": "The server answered: your changes weren’t saved",
+    "refused": "It didn’t accept them. Check what you entered and try again."
   },
   "unsaved": {
     "notice": "{n} entry not saved | {n} entries not saved",
@@ -1918,7 +1925,7 @@
     "leaveTitle": "Leave without saving?",
     "leaveBody": "What you entered will not be saved.",
     "leaveSendingTitle": "Leave before it is saved?",
-    "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
+    "leaveSendingBody": "What you entered is on its way. Once the server answers, we’ll say whether it was saved.",
     "savedBefore": {
       "title": "This is already saved",
       "changed": "The answer to your first try got lost, but it was saved, with the earlier values.",

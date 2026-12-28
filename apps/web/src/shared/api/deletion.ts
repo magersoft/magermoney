@@ -7,6 +7,7 @@ import {
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure, isUnanswered } from './client';
 import { refreshed } from './refreshed';
+import { useWriteWait } from './use-write-wait';
 
 /**
  * A delete went out and what came of it never came back. The record may be
@@ -14,8 +15,8 @@ import { refreshed } from './refreshed';
  * again by the same rule: deleting twice does no more than deleting once.
  */
 export class DeletionUnknownError extends TypeError {
-  constructor() {
-    super('The answer to a delete was lost');
+  constructor(cause: unknown) {
+    super('The answer to a delete was lost', { cause });
     this.name = 'DeletionUnknownError';
   }
 }
@@ -61,6 +62,7 @@ export function useDeletion(
   },
 ) {
   const qc = useQueryClient();
+  const wait = useWriteWait();
   const m = useMutation({
     mutationFn: async (deletion: Deletion): Promise<void> => {
       const sentOffline = !onlineManager.isOnline();
@@ -69,14 +71,14 @@ export function useDeletion(
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return;
         deletion.mayBeDone ||= mayBeDone(e, sentOffline);
-        throw deletion.mayBeDone && !isKept(e) ? new DeletionUnknownError() : e;
+        throw deletion.mayBeDone && !isKept(e) ? new DeletionUnknownError(e) : e;
       }
     },
     onSuccess: (_answer, { id }) => drop(qc, id),
     onSettled: () => refreshed(qc, ...lists),
   });
   return {
-    remove: (id: string) => m.mutateAsync({ id, mayBeDone: false }),
+    remove: (id: string) => m.mutateAsync({ id, mayBeDone: false }).finally(wait.begin()),
     isPending: m.isPending,
   };
 }
