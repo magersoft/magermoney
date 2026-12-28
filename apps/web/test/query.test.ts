@@ -8,6 +8,7 @@ import {
   queryClient,
 } from '../src/app/query';
 import { CURRENCIES_KEY } from '../src/modules/currencies/offline';
+import { INCOME_SOURCES_KEY } from '../src/modules/income/offline';
 import { ApiError } from '../src/shared/api/client';
 import { NoAnswerError } from '../src/shared/api/read-time';
 
@@ -41,10 +42,12 @@ describe('a write refused for its currency', () => {
       .execute(undefined)
       .catch(() => {});
 
-  const isStale = () => queryClient.getQueryState(CURRENCIES_KEY)?.isInvalidated;
-
-  it('sends this device to read the list again: it still offers what has left it', async () => {
-    queryClient.setQueryData(CURRENCIES_KEY, []);
+  it.each([
+    ['the list: it still offers what has left it', CURRENCIES_KEY],
+    ['the sources: one may be in another currency by now', INCOME_SOURCES_KEY],
+  ])('sends this device to read again %s', async (_, key) => {
+    const isStale = () => queryClient.getQueryState(key)?.isInvalidated;
+    queryClient.setQueryData(key, []);
     await refuse('negative_amount');
     expect(isStale()).toBe(false);
     await refuse('CURRENCY_NOT_CONNECTED');

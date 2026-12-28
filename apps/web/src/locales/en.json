@@ -1370,6 +1370,7 @@
     "newName": "Source name",
     "newCurrency": "Source currency",
     "amount": "Amount received",
+    "amountWas": "The amount was {was}. Enter it in {code}.",
     "date": "When",
     "account": "Credit to account",
     "noAccount": "Don't credit",

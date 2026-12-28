@@ -7,7 +7,7 @@ import {
 import { get, update, type UseStore } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { CURRENCIES_KEY } from '@/modules/currencies/offline';
-import { INFLOWS_KEY } from '@/modules/income/offline';
+import { INCOME_SOURCES_KEY, INFLOWS_KEY } from '@/modules/income/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
@@ -84,10 +84,12 @@ export const queryClient: QueryClient = new QueryClient({
     /*
      * The person's list is kept for a day, so a currency taken off it on another
      * device is still offered on this one. The refusal is how this one learns.
+     * A source says the currency of its inflows, and may have moved with the list.
      */
     onError: (error) => {
-      if (error instanceof ApiError && error.code === 'CURRENCY_NOT_CONNECTED')
-        void queryClient.invalidateQueries({ queryKey: CURRENCIES_KEY });
+      if (!(error instanceof ApiError) || error.code !== 'CURRENCY_NOT_CONNECTED') return;
+      void queryClient.invalidateQueries({ queryKey: CURRENCIES_KEY });
+      void queryClient.invalidateQueries({ queryKey: INCOME_SOURCES_KEY });
     },
   }),
 });

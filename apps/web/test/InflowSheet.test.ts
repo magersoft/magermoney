@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
 import ru from '../src/locales/ru.json';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
@@ -394,6 +395,70 @@ describe('InflowSheet', () => {
     wrapper.unmount();
   });
 
+  describe('a new inflow whose currency changes under a typed amount', () => {
+    const EUR_SOURCE = {
+      ...sourceDto,
+      id: '99999999-9999-4999-8999-999999999999',
+      name: 'Lessons',
+      currency: 'EUR',
+    };
+    const typed = () => (amount().element as HTMLInputElement).value;
+    const mounted: { unmount(): void }[] = [];
+    afterEach(() => {
+      for (const w of mounted.splice(0)) w.unmount();
+    });
+
+    it('empties the amount when the same source turns out to be in another', async () => {
+      const calls: [string, RequestInit | undefined][] = [];
+      const sources: Source[] = [{ ...sourceDto }];
+      const client = new QueryClient();
+      const props = { open: true, sourceId: SOURCE_ID };
+      const { wrapper } = await mountAt(
+        InflowSheet,
+        '/',
+        api(calls, sources),
+        { props },
+        false,
+        client,
+      );
+      mounted.push(wrapper);
+      await flushPromises();
+      await amount().setValue('100');
+      sources[0]!.currency = 'EUR';
+      await client.invalidateQueries();
+      await flushPromises();
+      expect(typed()).toBe('');
+      expect(body().get('[data-slot="quick-action-amount"]').text()).toMatch(
+        /Сумма была \$\s100,00\sUSD\. Введите её в EUR\./,
+      );
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toEqual([]);
+      await amount().setValue('90');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([{ amount: '90', currency: 'EUR' }]);
+    });
+
+    it('keeps it when the person chooses another source: the amount is often typed first', async () => {
+      const calls: [string, RequestInit | undefined][] = [];
+      const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [sourceDto, EUR_SOURCE]), {
+        props: { open: true, sourceId: SOURCE_ID },
+      });
+      mounted.push(wrapper);
+      await flushPromises();
+      await amount().setValue('100');
+      await row('inflow-source').setValue(EUR_SOURCE.id);
+      await flushPromises();
+      expect(typed()).toBe('100');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { incomeSourceId: EUR_SOURCE.id, amount: '100', currency: 'EUR' },
+      ]);
+    });
+  });
+
   describe('opened with an inflow the server refused', () => {
     /** Unmounted after each test, passed or failed: a sheet left open would answer the next test's queries. */
     const mounted: { unmount(): void }[] = [];
@@ -471,6 +536,68 @@ describe('InflowSheet', () => {
       await flushPromises();
       expect(value(row('inflow-account'))).toBe(EUR_ACC);
       expect(value(body().get('[data-testid="inflow-credited"] input'))).toBe('');
+    });
+
+    /** Refused in lari; on another device its source has moved to dollars since. */
+    const inLari = { ...draft, currency: 'GEL', accountId: GBP_ACC, realisedRateToUsd: '0.37' };
+    it.each([true, false])(
+      'does not carry an amount over to the currency its source is in now (open at once: %s)',
+      async (open) => {
+        const calls: [string, RequestInit | undefined][] = [];
+        const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
+          props: { open, draft: inLari },
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+        if (!open) await wrapper.setProps({ open: true });
+        await flushPromises();
+
+        const field = body().get('[data-slot="quick-action-amount"]');
+        expect(value(amount())).toBe('');
+        expect(field.text()).toMatch(/Сумма была ლ\s116,00\sGEL\. Введите её в USD\./);
+        await confirm().trigger('click');
+        await flushPromises();
+        expect(postBodies(calls, '/inflows')).toEqual([]);
+        expect(field.text()).toMatch(/116,00\sGEL/);
+
+        // What was worked out from the lari goes too: what reached the account, and the rate.
+        await amount().setValue('43');
+        expect(field.text()).not.toContain('GEL');
+        await body().get('[data-testid="inflow-credited"] input').setValue('32');
+        await confirm().trigger('click');
+        await flushPromises();
+        expect(postBodies(calls, '/inflows')).toEqual([
+          {
+            incomeSourceId: SOURCE_ID,
+            amount: '43',
+            currency: 'USD',
+            receivedOn: '2026-09-01',
+            accountId: GBP_ACC,
+            creditedAmount: '32',
+            note: 'Аванс',
+          },
+        ]);
+      },
+    );
+
+    it('asks for the amount again when the person takes it to a source in another currency', async () => {
+      const calls: [string, RequestInit | undefined][] = [];
+      const other = { ...sourceDto, id: '99999999-9999-4999-8999-999999999999', currency: 'EUR' };
+      const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [sourceDto, other]), {
+        props: { open: true, draft: { ...draft, currency: 'USD' } },
+      });
+      mounted.push(wrapper);
+      await flushPromises();
+      expect(value(amount())).toBe('116');
+      await row('inflow-source').setValue(other.id);
+      await flushPromises();
+      expect(value(amount())).toBe('');
+      expect(body().get('[data-slot="quick-action-amount"]').text()).toMatch(/116,00.*EUR/);
+
+      // Back in the currency it was said in, it is what it was.
+      await row('inflow-source').setValue(SOURCE_ID);
+      await flushPromises();
+      expect(value(amount())).toBe('116');
     });
 
     it('does not say it saved when it is refused again', async () => {
