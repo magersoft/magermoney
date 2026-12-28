@@ -19,6 +19,7 @@ import {
   type Watched,
 } from './support/device-lock';
 import { hiddenOnDevice } from './support/privacy';
+import { slowFrames } from './support/slow-frames';
 
 /**
  * The closed screen in the built PWA (ADR 0024), in Chromium and WebKit. The PIN
@@ -490,6 +491,7 @@ test('with the server gone and the browser started anew, the PIN opens the app w
   const profile = mkdtempSync(join(tmpdir(), 'task-120-'));
   const start = async () => {
     const context = await playwright[browserName].launchPersistentContext(profile);
+    await slowFrames(context);
     watchContext(context, test.info().annotations);
     return context;
   };

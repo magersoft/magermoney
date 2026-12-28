@@ -4,6 +4,7 @@ import { watchBrowser } from '../support/browser-death';
 import { closedScreens } from '../support/closed-screen';
 import { client, createTrackedLocalUser, signIn, storageState } from '../support/demo-user';
 import { localEnvironment } from '../support/environment';
+import { slowFrames } from '../support/slow-frames';
 
 type Environment = ReturnType<typeof localEnvironment>;
 
@@ -114,8 +115,14 @@ export const test = base.extend<
   browserDeath: [
     async ({ browser }, use, info) => {
       const stop = watchBrowser(browser, info.annotations);
-      await use();
-      stop();
+      // Includes contexts the scenario creates in addition to the page fixture.
+      if (process.env.E2E_SLOW_FRAMES === '1') browser.on('context', slowFrames);
+      try {
+        await use();
+      } finally {
+        browser.off('context', slowFrames);
+        stop();
+      }
     },
     { auto: true },
   ],
