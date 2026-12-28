@@ -394,7 +394,10 @@ defineExpose({ focusAmount, startOver });
                 v-if="props.description"
                 class="text-muted-foreground text-sm group-data-tight/sheet:order-2 group-data-tight/sheet:basis-full"
               >
-                {{ props.description }}
+                <!-- The same words, where one of them has to stand out. -->
+                <slot name="description">
+                  {{ props.description }}
+                </slot>
               </DialogDescription>
 
               <SegmentedControl

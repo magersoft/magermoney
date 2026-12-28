@@ -1111,6 +1111,17 @@
       "updatedAgo": "Updated {n} day ago | Updated {n} days ago",
       "neverUpdated": "Never updated"
     },
+    "old": {
+      "one": "Time to update a balance: {name}",
+      "many": "Time to update balances",
+      "title": "Update balances",
+      "lead": "Start with any account, the rest open one after another.",
+      "row": "updated {n} day ago | updated {n} days ago",
+      "unchanged": "No change",
+      "unchangedLabel": "No change: record the same balance",
+      "skip": "Skip",
+      "next": "Next account: {name}"
+    },
     "year": {
       "label": "Month",
       "held": "{month}, balance {amount}, over the month {change}",

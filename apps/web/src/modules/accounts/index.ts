@@ -45,3 +45,5 @@ export {
 export const AccountsScreen = routeComponent(() => import('./ui/AccountsScreen.vue'));
 export const AccountFormPage = routeForm(() => import('./ui/AccountFormPage.vue'));
 export { default as RecordBalanceSheet } from './ui/RecordBalanceSheet.vue';
+/** The line under the total about balances not updated for long, with the list and the round behind it. */
+export { default as OldBalances } from './ui/OldBalances.vue';

@@ -1,6 +1,7 @@
 import type { AccountDto } from '@magermoney/contracts';
 import { Money, groupByProvider, type Account } from '@magermoney/domain';
 import type { ConvertToDisplay } from '@/modules/rates';
+import { balanceAge, OLD_AFTER } from './balance-age';
 
 /** One account as a line of the list: everything the row writes, worked out. */
 export interface AccountListRow {
@@ -19,6 +20,8 @@ export interface AccountListRow {
   balance: Money;
   /** False where nobody has written a balance down yet: that is not a zero. */
   written: boolean;
+  /** How many days ago it was written, once that is long; null while it is not. */
+  oldFor: number | null;
   /** `undefined`: it is in the display currency already. `null`: there is no rate. */
   converted: Money | null | undefined;
 }
@@ -41,6 +44,7 @@ function toRow(
   convert: ConvertToDisplay,
   display: string,
 ): AccountListRow {
+  const age = dto && dto.archivedAt === null ? balanceAge(dto) : null;
   return {
     id: account.id,
     name: account.name,
@@ -52,6 +56,7 @@ function toRow(
     pinned: account.isPinned,
     balance: account.balance,
     written: dto?.balance !== null,
+    oldFor: age !== null && age >= OLD_AFTER ? age : null,
     converted:
       account.balance.currency.code === display
         ? undefined
