@@ -41,6 +41,9 @@ export const disconnectCurrency =
   (uow: UnitOfWork<Repos>) =>
   async (userId: string, code: string): Promise<Result<void, ConflictError | NotFoundError>> =>
     uow(async (repos) => {
+      // First, and before anything is read: a record on its way into this currency
+      // (`enterCurrency`) is then either counted below or refused after us.
+      await repos.userCurrencies.lockList(userId);
       const connected = await repos.userCurrencies.listConnected(userId);
       if (!connected.some((c) => c.code === code)) return err(new NotFoundError('Currency'));
       if (connected.length === 1)

@@ -2,6 +2,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { Decimal, Money } from '@magermoney/domain';
 import type { InflowDto, UpdateInflowInput } from '@magermoney/contracts';
 import { NotFoundError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import {
   creditedWithoutAccount,
   resolveInflow,
@@ -85,6 +86,14 @@ export const updateInflow =
         if (planned.isErr()) return err(planned.error);
         plan = planned.value;
       }
+
+      const entered = await enterCurrency(
+        repos,
+        userId,
+        data.currency,
+        async () => (await repos.inflows.findById(userId, id))?.currency,
+      );
+      if (entered.isErr()) return err(entered.error);
 
       // Revert, rewrite, re-apply.
       if (current.accountId !== null) await repos.balances.deleteByInflow(userId, id);

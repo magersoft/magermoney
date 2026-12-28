@@ -1,6 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import type { IncomeSourceDto, UpdateIncomeSourceInput } from '@magermoney/contracts';
 import { ConflictError, NotFoundError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import {
   assertDefaultAccount,
   validateSource,
@@ -56,6 +57,10 @@ export const updateIncomeSource =
       if (data.value.defaultAccountId !== current.defaultAccountId) {
         const account = await assertDefaultAccount(repos, userId, data.value.defaultAccountId);
         if (account.isErr()) return err(account.error);
+      }
+      if (data.value.currency !== current.currency) {
+        const entered = await enterCurrency(repos, userId, data.value.currency);
+        if (entered.isErr()) return err(entered.error);
       }
       if (data.value.isPrimary && !current.isPrimary)
         await repos.incomeSources.clearPrimary(userId);
