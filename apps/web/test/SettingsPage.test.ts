@@ -85,6 +85,22 @@ describe('SettingsPage', () => {
     await flushPromises();
 
     /* Reka's trigger shows the bound value; the translated item list is portalled. */
+    expect(
+      w
+        .findAll('h2 + [data-slot="row-group"]')
+        .map(
+          (group) =>
+            group.find('input, button, a').attributes('data-testid') ??
+            group.find('button').attributes('aria-labelledby'),
+        ),
+    ).toEqual([
+      'settings-avatar',
+      'settings-currencies',
+      'theme-label',
+      'settings-hide-amounts',
+      'settings-first-run',
+      'settings-sign-out',
+    ]);
     expect(w.get('[aria-labelledby="theme-label"]').text()).toBe('system');
 
     set('dark');

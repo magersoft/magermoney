@@ -20,7 +20,8 @@ describe('IncomeSourcePage', () => {
       apiOf((p) => {
         paths.push(p);
         if (p === '/income-sources') return json([sourceDto]);
-        if (p.startsWith('/inflows')) return json([inflowDto]);
+        if (p.startsWith('/inflows'))
+          return json([inflowDto, { ...inflowDto, id: crypto.randomUUID() }]);
         return undefined;
       }),
     );
@@ -31,12 +32,17 @@ describe('IncomeSourcePage', () => {
     );
     expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: $ 1 000,00');
     const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
-    expect(row.text().replace(/\s/g, ' ')).toContain('$ 500,00');
-    expect(row.get('[data-amount]').text()).toContain('€');
+    const day = wrapper.get('time');
+    expect(day.attributes('datetime')).toBe(inflowDto.receivedOn);
+    expect(wrapper.findAll('time')).toHaveLength(1);
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(2);
+    expect(row.get('[data-slot="amount-integer"]').text()).toBe('500');
+    expect(row.get('[data-slot="amount-fraction"]').text()).toBe(',00');
+    expect(row.get('.money').text()).toContain('€');
     useDisplayCurrency().set('USD');
     await flushPromises();
-    expect(row.find('[data-amount]').exists()).toBe(false);
-    expect(row.text().match(/500,00/g)).toHaveLength(1);
+    expect(row.find('.money').exists()).toBe(false);
+    expect(row.findAll('[data-amount]')).toHaveLength(1);
     useDisplayCurrency().set('EUR');
     expect(paths).toContain(`/inflows?limit=200&sourceId=${sourceDto.id}`);
     wrapper.unmount();

@@ -75,6 +75,8 @@ describe('MonthResultPage', () => {
      */
     expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь');
     expect(wrapper.get('[data-testid="month-year"]').text()).toBe('2026');
+    expect(wrapper.get('#month-capital-title').element.tagName).toBe('H2');
+    expect(wrapper.get('#month-flows-title').element.tagName).toBe('H2');
     const figure = (id: string) => digits(wrapper.get(`[data-testid="month-${id}"]`).text());
     expect(figure('then')).toContain('10700');
     expect(figure('saved')).toContain('500');
