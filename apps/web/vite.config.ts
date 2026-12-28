@@ -46,6 +46,9 @@ export default defineConfig(({ command }) => {
           experimentalMinChunkSize: 4_000,
           onlyExplicitManualChunks: true,
           manualChunks(id) {
+            // Keep the Plan barrel an actual route import. In a stale tab the
+            // router can then recover a missing file after a confirmed leave.
+            if (id.endsWith('/modules/plan/index.ts')) return 'plan';
             if (id.endsWith('/shared/privacy/use-lock-status.ts')) return 'use-lock-status';
             if (!id.includes('/modules/device-lock/')) return;
             if (id.endsWith('/passkeys.ts') || id.endsWith('/webauthn.ts')) return 'passkeys';

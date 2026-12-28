@@ -66,3 +66,8 @@ it('installs the budget on the real production build and warns only on Vercel', 
     warn.mockRestore();
   }
 });
+
+it('keeps the Plan route import visible to the router across releases', () => {
+  const part = chunk('plan', [], true);
+  expect(() => checkEntry({ main: part }, 395_000, {})).toThrow(/plan\/index/);
+});
