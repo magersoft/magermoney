@@ -26,6 +26,8 @@ export function versionedServer(rows: Record<string, Row | null>) {
 
   const edit: Fetch = async (path, init) => {
     const body = JSON.parse(String(init?.body ?? '{}')) as Row;
+    /* Which accounts the person was told of is no field of a goal: the API does not compare it. */
+    delete body.releases;
     const version = new Headers(init?.headers).get(RECORD_VERSION_HEADER);
     const [wait, lost] = [held, losing];
     held = undefined;
