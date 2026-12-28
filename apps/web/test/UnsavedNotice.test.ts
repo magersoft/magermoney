@@ -489,6 +489,9 @@ describe('an edit of a record that was changed elsewhere (ADR 0031)', () => {
     await flushPromises();
     const reached = body().get<HTMLInputElement>('[data-testid="inflow-credited"] input');
     expect(reached.element.value).toBe('');
+    /* The person is taken to what they came for, and it says that it is missing. */
+    await until(() => document.activeElement === reached.element, 'the cursor in what arrived');
+    expect(reached.attributes('aria-invalid')).toBe('true');
     expect(
       plain(body().get<HTMLInputElement>('[data-slot="quick-action-amount"] input').element.value),
     ).toBe('1 100');

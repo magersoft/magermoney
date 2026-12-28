@@ -707,6 +707,7 @@ function openSaved() {
     @update:type="emit('update:type', $event)"
     @amount-invalid-change="amountInvalid = $event"
     @confirm="submit"
+    @shown="props.over && enterAgain()"
   >
     <!-- A new source is typed here, so its currency is chosen here; an existing one already has it. -->
     <template v-if="isNew" #currency>

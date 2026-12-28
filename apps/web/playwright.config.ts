@@ -76,6 +76,7 @@ export default defineConfig({
               '**/repeated-writes.spec.ts',
               '**/long-writes.spec.ts',
               '**/late-edits.spec.ts',
+              '**/whole-answers.spec.ts',
               '**/suggested-and-written.spec.ts',
               '**/quick-forms.spec.ts',
               '**/old-balances.spec.ts',
