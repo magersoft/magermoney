@@ -1210,6 +1210,8 @@
       "subtitle": "No password. We email you a link, or use Google.",
       "lapsedTitle": "Sign in again",
       "lapsedSubtitle": "Your session ended. Once you're back in, we'll take you to where you were.",
+      "googleFailed": "Couldn’t sign in with Google. Try again or request a link by email.",
+      "linkFailed": "Couldn’t send the link. Check your email address and try again, or sign in with Google.",
       "google": "Continue with Google",
       "or": "or",
       "emailLabel": "Email",

@@ -16,6 +16,7 @@ import { i18n as appI18n } from '../src/app/i18n.js';
 import { applyTheme, useTheme } from '../src/shared/theme';
 import { useSessionStore } from '../src/modules/auth';
 import { PRIVACY_KEY } from '../src/shared/privacy';
+import { said as toastText } from './fixtures/toasts';
 import { privacyDevice } from './fixtures/privacy-tab';
 
 const auth = vi.hoisted(() => ({ signOut: vi.fn(async () => ({ error: null })) }));
@@ -439,6 +440,26 @@ describe('SettingsPage', () => {
       expect(appI18n.global.locale.value).toBe('ru');
       expect(document.documentElement.lang).toBe('ru');
       expect(patches).toContainEqual({ locale: 'ru' });
+    });
+
+    it('translates a profile refusal even if the language changes while the toast is up', async () => {
+      toast.error.mockClear();
+      const w = mountProfile(
+        async (path, init) =>
+          init?.method === 'PATCH'
+            ? new Response(JSON.stringify({ code: 'FORBIDDEN', message: 'Provider diagnostic' }), {
+                status: 403,
+              })
+            : json(path === '/me' ? profile : []),
+        appI18n,
+      );
+      await flushPromises();
+      await w.get('#display-name').setValue('Alpha');
+      await w.get('#display-name').trigger('change');
+      await flushPromises();
+      expect(toastText(toast.error)).toEqual([ru.settings.saveFailed]);
+      appI18n.global.locale.value = 'en';
+      expect(toastText(toast.error)).toEqual([en.settings.saveFailed]);
     });
 
     it('comes first, with the disc, the name and the e-mail of the session', async () => {

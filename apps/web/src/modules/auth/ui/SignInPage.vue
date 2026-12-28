@@ -52,7 +52,7 @@ const resetId = computed(() =>
 const email = ref('');
 const pending = ref(false);
 const sent = ref(false);
-const error = ref<string | null>(null);
+const error = ref<'google' | 'email' | null>(null);
 
 /** The person came for a forgotten PIN and may think better of it. */
 const pinReset = inject(PIN_RESET_KEY, null);
@@ -85,8 +85,8 @@ async function sendLink(): Promise<void> {
     () => {
       sent.value = true;
     },
-    (e) => {
-      error.value = e.message;
+    () => {
+      error.value = 'email';
     },
   );
 }
@@ -95,8 +95,8 @@ async function google(): Promise<void> {
   error.value = null;
   try {
     await session.signInWithGoogle(redirect.value, onlyHere.value, resetId.value);
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+  } catch {
+    error.value = 'google';
   }
 }
 </script>
@@ -218,11 +218,16 @@ async function google(): Promise<void> {
           inputmode="email"
           class="h-11"
           :placeholder="t('auth.signIn.emailPlaceholder')"
-          :aria-invalid="error ? true : undefined"
-          :aria-describedby="error ? 'email-error' : undefined"
+          :aria-invalid="error === 'email' ? true : undefined"
+          :aria-describedby="error === 'email' ? 'email-error' : undefined"
         />
-        <p v-if="error" id="email-error" role="alert" class="text-sm text-destructive">
-          {{ error }}
+        <p
+          v-if="error"
+          :id="error === 'email' ? 'email-error' : undefined"
+          role="alert"
+          class="text-sm text-destructive"
+        >
+          {{ error === 'google' ? t('auth.signIn.googleFailed') : t('auth.signIn.linkFailed') }}
         </p>
         <Button type="submit" class="mt-2 h-11 w-full" :disabled="!canSend">
           {{ pending ? t('auth.signIn.sending') : t('auth.signIn.send') }}

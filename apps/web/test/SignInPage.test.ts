@@ -13,6 +13,7 @@ import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 
 const lapsed = vi.hoisted(() => ({ value: false }));
+const signInWithMagicLink = vi.hoisted(() => vi.fn());
 const signInWithGoogle = vi.hoisted(() => vi.fn());
 vi.mock('@/modules/auth/application/use-session', () => ({
   useSession: () => ({
@@ -20,7 +21,7 @@ vi.mock('@/modules/auth/application/use-session', () => ({
     ready: ref(true),
     lapsed: ref(lapsed.value),
     signInWithGoogle,
-    signInWithMagicLink: vi.fn(),
+    signInWithMagicLink,
     signOut: vi.fn(),
     getAccessToken: vi.fn(),
   }),
@@ -94,6 +95,29 @@ async function mountSignInPage(
 const note = (w: Awaited<ReturnType<typeof mountSignInPage>>) => w.find('[data-testid="parked"]');
 
 describe('SignInPage', () => {
+  it.each([
+    ['ru', 'Не удалось войти через Google', 'Не удалось отправить ссылку'],
+    ['en', 'Couldn’t sign in with Google', 'Couldn’t send the link'],
+  ] as const)(
+    'keeps provider diagnostics out of both sign-in paths in %s',
+    async (locale, google, email) => {
+      const w = await mountSignInPage(locale);
+      const diagnostic = new Error('Provider diagnostic');
+      signInWithGoogle.mockRejectedValueOnce(diagnostic);
+      await w.get('button').trigger('click');
+      await flushPromises();
+      expect.soft(w.get('[role=alert]').text()).toContain(google);
+      expect.soft(w.get('#email').attributes('aria-invalid')).toBeUndefined();
+      expect.soft(w.text()).not.toContain(diagnostic.message);
+      signInWithMagicLink.mockResolvedValueOnce(err(diagnostic));
+      await w.get('#email').setValue('test@example.org');
+      await w.get('form').trigger('submit');
+      await flushPromises();
+      expect(w.get('[role=alert]').text()).toContain(email);
+      expect(w.text()).not.toContain(diagnostic.message);
+    },
+  );
+
   it('renders the escaped email placeholder as a plain, unbroken address', async () => {
     const wrapper = await mountSignInPage();
 
