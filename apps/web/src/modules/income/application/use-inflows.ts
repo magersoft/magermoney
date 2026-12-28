@@ -41,6 +41,8 @@ export function useInflows(
   /** An answer is there, from the server or the saved cache. False while the request waits for the connection. */
   isLoaded: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
+  /** The list is being asked for now; false while the request waits for the connection. */
+  isFetching: ComputedRef<boolean>;
   /** When the server gave this list, for a screen that shows it without a connection. */
   savedAt: ComputedRef<number | null>;
   refetch: () => void;
@@ -59,6 +61,7 @@ export function useInflows(
     isLoading: computed(() => query.isLoading.value),
     isLoaded: computed(() => query.data.value !== undefined),
     isError: computed(() => query.isError.value),
+    isFetching: computed(() => query.isFetching.value),
     savedAt: computed(() => query.dataUpdatedAt.value || null),
     refetch: () => void query.refetch(),
   };

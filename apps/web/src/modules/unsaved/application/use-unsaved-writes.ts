@@ -1,7 +1,7 @@
 import { computed, type ComputedRef } from 'vue';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { useAccounts } from '@/modules/accounts';
-import { useIncomeSources } from '@/modules/income';
+import { useAccounts, useNamedAccounts } from '@/modules/accounts';
+import { useIncomeSources, useNamedSources } from '@/modules/income';
 import type { WriteOutcome } from '@/shared/api/offline-write';
 import { useOwnerId } from '@/shared/api/use-api';
 import {
@@ -11,7 +11,8 @@ import {
   UNSAVED_KEY,
   type UnsavedWrite,
 } from '@/shared/api/unsaved-writes';
-import { describeUnsaved, type UnsavedRow } from './describe-unsaved';
+import type { ScreenState } from '@/shared/query/screen-state';
+import { describeUnsaved, namedBy, type UnsavedRow } from './describe-unsaved';
 
 /**
  * The signed-in person's writes that never got saved, as the watch keeps them.
@@ -42,20 +43,49 @@ export function useUnsavedWrites(): {
 
 /**
  * The same writes as the list tells them. Asks for the accounts and the income
- * sources, so it belongs to the list, not to the notice every screen shows. A
- * list that has not arrived, or failed to, is not taken to mean that what a
- * write names was deleted.
+ * sources, so it belongs to the list, not to the notice every screen shows.
+ *
+ * The lists may be older than what a write names. Until a fresh answer has come
+ * nothing is called deleted: next to such words stands the button that throws the
+ * write away. `problems` says why the answer is not coming, for the list to say it
+ * once and offer to ask again.
  */
-export function useUnsavedRows(writes: ComputedRef<UnsavedWrite[]>): ComputedRef<UnsavedRow[]> {
-  const accounts = useAccounts();
-  const sources = useIncomeSources();
-  const known = <T>(list: T[], loading: boolean, failed: boolean) =>
-    loading || failed ? undefined : list;
-  return computed(() => {
-    const lookups = {
-      accounts: known(accounts.accounts.value, accounts.isLoading.value, accounts.isError.value),
-      sources: known(sources.dtos.value, sources.isLoading.value, sources.isError.value),
-    };
-    return writes.value.map((write) => describeUnsaved(write, lookups));
-  });
+export function useUnsavedRows(writes: ComputedRef<UnsavedWrite[]>): {
+  rows: ComputedRef<UnsavedRow[]>;
+  problems: ComputedRef<UnsavedProblem[]>;
+} {
+  const { accounts } = useAccounts();
+  const { dtos: sources } = useIncomeSources();
+  const names = computed(() => namedBy(writes.value));
+  const ofAccounts = useNamedAccounts(() => names.value.accounts);
+  const ofSources = useNamedSources(() => names.value.sources);
+  const problem = (
+    of: UnsavedProblem['of'],
+    ids: string[],
+    { problem: state, retry, retrying }: ReturnType<typeof useNamedAccounts>,
+  ): UnsavedProblem[] =>
+    state.value && ids.length > 0
+      ? [{ of, state: state.value, retry, retrying: retrying.value }]
+      : [];
+  return {
+    rows: computed(() => {
+      const lookups = {
+        accounts: { list: accounts.value, gone: ofAccounts.gone },
+        sources: { list: sources.value, gone: ofSources.gone },
+      };
+      return writes.value.map((write) => describeUnsaved(write, lookups));
+    }),
+    problems: computed(() => [
+      ...problem('accounts', names.value.accounts, ofAccounts),
+      ...problem('sources', names.value.sources, ofSources),
+    ]),
+  };
+}
+
+/** A list the names come from that is not coming, and the way to ask for it again. */
+export interface UnsavedProblem {
+  of: 'accounts' | 'sources';
+  state: ScreenState;
+  retry: () => Promise<void>;
+  retrying: boolean;
 }

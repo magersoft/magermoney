@@ -24,7 +24,7 @@ import {
 } from '@magermoney/ui';
 import { AppCurrencySelect } from '@/modules/currencies';
 import { todayIso } from '@/modules/rates';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { EntityForm, FormSection, periodRefused, useEdited } from '@/shared/forms';
 import { useDeleteExpense, useUpdateExpense } from '../application/use-expense-mutations';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
@@ -49,9 +49,18 @@ const busy = computed(() => saving.value || ending.value || removing.value);
 
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
+/** What is not deleted is told in other words than what is not saved. */
+const failedToDelete = ref(false);
+const problem = computed(() => {
+  if (!failure.value) return undefined;
+  return failedToDelete.value
+    ? t(deleteErrorKeyFor(failure.value, 'expenses.form.deleteFailed'))
+    : t(errorKeyFor(failure.value, 'expenses.form.saveFailed'));
+});
 const screen = useTemplateRef('screen');
 async function run(action: () => Promise<unknown>) {
   failure.value = undefined;
+  failedToDelete.value = false;
   try {
     await action();
     await expense.draft.leave({ name: 'plan', query: { tab: 'expenses' } });
@@ -81,6 +90,7 @@ function del() {
     deleted.value = true;
     await remove(editingId.value!).catch((e: unknown) => {
       deleted.value = false;
+      failedToDelete.value = true;
       throw e;
     });
   });
@@ -94,7 +104,7 @@ function del() {
     :submit-label="editingId ? t('expenses.form.save') : t('expenses.form.create')"
     :draft="expense.draft"
     :busy="saving"
-    :error="failure ? t(errorKeyFor(failure, 'expenses.form.saveFailed')) : undefined"
+    :error="problem"
     :failure="failure"
     :saved-at="(id) => `/plan/expenses/${id}/edit`"
     :state="deleted ? 'ready' : state"

@@ -715,8 +715,8 @@ it('restores and retries a refused note-only PATCH without inventing an amount',
   const [card] = unsavedWrites(b.qc);
   expect(
     describeUnsaved(card!, {
-      accounts: [{ id: ACCOUNT_ID, name: 'Test', currency: 'EUR' }],
-      sources: [],
+      accounts: { list: [{ id: ACCOUNT_ID, name: 'Test', currency: 'EUR' }], gone: () => false },
+      sources: { list: [], gone: () => false },
     }),
   ).toMatchObject({ kind: 'balance-edit', subject: 'Test', amount: null, canRetry: true });
   const retry = retryUnsaved(b.qc, card!.id);
