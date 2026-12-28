@@ -1,3 +1,4 @@
+import { chunkFiles } from './chunk-files';
 import { entryBudget } from './entry-budget';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
@@ -63,6 +64,7 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       Icons({ compiler: 'vue3' }),
       stylesHoldNothing(),
+      chunkFiles(),
       entryBudget(deployment || process.env.VERCEL === '1'),
       VitePWA({
         // Never skip waiting. Even a tab running the old auto-reload code
