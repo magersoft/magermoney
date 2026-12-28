@@ -619,6 +619,52 @@ describe('the round', () => {
       expect(sent.map((s) => s.id)).toEqual([DEPOSIT]);
     });
 
+    /* The list may have seen it in the archive meanwhile, or have missed that altogether. */
+    it.each([
+      ['has seen it there', true],
+      ['never saw it there', false],
+    ])(
+      'takes what was typed once it is back after a refusal, when the list %s',
+      async (_, seen) => {
+        await open();
+        await begin(DEPOSIT);
+        await amount().setValue('5');
+        const before = rows;
+        archive(DEPOSIT);
+        if (!seen) reading = lost;
+        answer = () => json({ code: 'account_archived_meanwhile', message: '' }, 409);
+        await save();
+        expect(sheet().text()).toContain(why);
+        expect(confirm().attributes('disabled')).toBeDefined();
+        reading = answer = undefined;
+        await reread(before);
+        expect(whose()).toBe('Deposit');
+        expect(sheet().text()).not.toContain(why);
+        expect(amount().element.value).toBe('5');
+        expect(confirm().attributes('disabled')).toBeUndefined();
+        await save();
+        expect(sent.map((s) => [s.id, s.body['amount']])).toEqual([
+          [DEPOSIT, '5'],
+          [DEPOSIT, '5'],
+        ]);
+        expect(whose()).toBe('Cash');
+      },
+    );
+
+    /* What this device itself puts into the list is no word of the server. */
+    it('stays told of while the server has said nothing new of the accounts', async () => {
+      await open();
+      await begin(DEPOSIT);
+      await amount().setValue('5');
+      reading = lost;
+      answer = () => json({ code: 'account_archived_meanwhile', message: '' }, 409);
+      await save();
+      client.setQueryData<Row[]>(['accounts'], (list) => list?.map((r) => ({ ...r })));
+      await settle();
+      expect(sheet().text()).toContain(why);
+      expect(confirm().attributes('disabled')).toBeDefined();
+    });
+
     it('is told of while amounts are hidden too', async () => {
       hidden.value = true;
       await open();

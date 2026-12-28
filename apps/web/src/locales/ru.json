@@ -1025,7 +1025,7 @@
       "manual": "Вручную",
       "confirmed": "Остаток подтверждён",
       "confirmedTimes": "{n} раз | {n} раза | {n} раз",
-      "confirmedSince": "{times}, впервые {date}",
+      "confirmedSince": "{times}, с {date}",
       "transfer": "Перевод",
       "inflow": "Поступление",
       "remove": "Снять фильтр: {origin}",

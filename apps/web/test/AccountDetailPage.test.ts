@@ -638,7 +638,7 @@ describe('a balance that was written again and had not changed', () => {
     expect(rows(wrapper)).toHaveLength(1);
     const row = wrapper.get(`[data-testid="balance-entry-${LATEST}"]`);
     expect(row.text()).toContain('Остаток подтверждён');
-    expect(row.text()).toContain(`3 раза, впервые ${first}`);
+    expect(row.text()).toContain(`3 раза, с ${first}`);
     expect(row.find('[data-slot="amount-lockup"]').exists()).toBe(false);
     expect(row.text()).not.toContain('0,00');
     expect(wrapper.find(`[data-testid="account-day-${isoDay(day(20))}"]`).exists()).toBe(true);

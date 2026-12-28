@@ -103,7 +103,7 @@ import {
   useEditBalance,
   useRecordBalance,
 } from '../application/use-record-balance';
-import { useBalanceNow } from '../application/use-balance-now';
+import { useAccountsAnswer, useBalanceNow } from '../application/use-balance-now';
 import { useUpdatedWords } from '../application/use-updated-words';
 import AccountPick from './AccountPick.vue';
 
@@ -174,8 +174,9 @@ const nowhere = computed(
  * written: there the person sees where it is.
  */
 const onlyActive = computed(() => props.round || props.draft?.activeAt !== undefined);
-/** The server said that it is in the archive, and the list here does not know yet. */
+/** The server said that it is in the archive, and the list here does not know yet: its next answer decides. */
 const refusedArchived = ref(false);
+useAccountsAnswer(() => (refusedArchived.value = false));
 /** What no press can mend: nowhere to write it to. */
 const heldBy = computed(() => {
   if (onlyActive.value && (account.value?.archivedAt || refusedArchived.value))
