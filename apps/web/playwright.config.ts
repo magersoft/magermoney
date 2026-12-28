@@ -36,6 +36,9 @@ const update = process.env.E2E_PWA_UPDATE === '1';
 // Suppress Playwright's automatic DOM snapshot on failure as well as traces.
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 
+// Playwright is pinned to 1.64.1. Before 1.64 WebKit on Linux dies on an animation
+// with `blur(0)` (playwright#42637, TASK-162). From 1.65.0 and still in 1.66.1 its
+// clicks miss on a Mac whose display is asleep (playwright#44960).
 export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/support/setup.ts',
