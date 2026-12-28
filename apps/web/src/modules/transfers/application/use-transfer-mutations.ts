@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { CreateTransferInput, TransferDto, UpdateTransferInput } from '@magermoney/contracts';
-import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
+import {
+  answeredOrParked,
+  pendingUnlessParked,
+  sendRegistered,
+  settledOrParked,
+} from '@/shared/api/offline-write';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
@@ -26,11 +31,16 @@ export function useCreateTransfer() {
   });
   const intent = useIntent<CreateTransferInput>('transfer');
   return {
-    /** Resolves `'parked'` when the transfer is waiting for a connection, so the sheet can close. */
+    /** Resolves with the transfer, or `'parked'` when it is waiting for a connection, so the sheet can close. */
     create: (typed: CreateTransferInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        settledOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
+        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
       ),
+    /** Takes back the transfer just made, for its owner alone, when the sheet may be long gone. */
+    undoOf: ({ id }: TransferDto) => {
+      const vars: DeleteTransferVars = { ownerId: ownerId(), id };
+      return () => sendRegistered(qc, DELETE_TRANSFER_KEY, vars);
+    },
     fresh: intent.fresh,
     // A parked transfer is not pending on anything the person should wait for.
     isPending: pendingUnlessParked(m),

@@ -19,7 +19,7 @@ import { said } from './fixtures/toasts.js';
  * sheet itself. Only the auth SDK, the API and the toast are stand-ins.
  */
 
-const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
   return { ...actual, useToast: () => ({ toast }) };

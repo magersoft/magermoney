@@ -14,12 +14,24 @@ const ENTRY = '44444444-4444-4444-8444-444444444444';
 const TRANSFER = '55555555-5555-4555-8555-555555555555';
 const KEY = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
 
+/** The server has answered: what is not in the lists is gone. */
 const lookups: UnsavedLookups = {
-  accounts: [
-    { id: ALFA, name: 'Альфа', currency: 'RUB' },
-    { id: WISE, name: 'Wise', currency: 'EUR' },
-  ],
-  sources: [{ id: SALARY, name: 'Зарплата', currency: 'USD' }],
+  accounts: {
+    list: [
+      { id: ALFA, name: 'Альфа', currency: 'RUB' },
+      { id: WISE, name: 'Wise', currency: 'EUR' },
+    ],
+    gone: (id) => ![ALFA, WISE].includes(id),
+  },
+  sources: {
+    list: [{ id: SALARY, name: 'Зарплата', currency: 'USD' }],
+    gone: (id) => id !== SALARY,
+  },
+};
+/** The same lists, saved on the device, before the server has said anything. */
+const old: UnsavedLookups = {
+  accounts: { ...lookups.accounts, gone: () => false },
+  sources: { ...lookups.sources, gone: () => false },
 };
 
 /** A write as the watch keeps it; the variables are the samples in `parked-writes.json`. */
@@ -143,9 +155,21 @@ describe('an unsaved write, as the list tells it', () => {
   });
 
   it('does not call an account gone before the accounts have arrived', () => {
-    expect(
-      describeUnsaved(recordBalance(ALFA), { accounts: undefined, sources: undefined }),
-    ).toMatchObject({ subject: null, subjectGone: false, amount: null, fix: null });
+    const none = { list: [], gone: () => false };
+    expect(describeUnsaved(recordBalance(ALFA), { accounts: none, sources: none })).toMatchObject({
+      subject: null,
+      subjectGone: false,
+      amount: null,
+      fix: null,
+    });
+  });
+
+  it('does not call gone what an old list lacks, and still names what it has', () => {
+    expect(describeUnsaved(recordBalance(GONE), old)).toMatchObject({
+      subject: null,
+      subjectGone: false,
+    });
+    expect(describeUnsaved(recordBalance(ALFA), old).subject).toBe('Альфа');
   });
 
   it('offers no form for a correction or a deletion: only sending it again', () => {

@@ -68,7 +68,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold, useRecorded } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { DOUBLE_TAP_MS } from '@/shared/layout/double-tap';
 import { useReadRegion } from '@/shared/query/screen-state';
@@ -218,12 +218,13 @@ const { errors, check, forget } = useFormCheck({
     return recordedAt.value === '' ? t('form.dateRequired') : dateError.value;
   },
 });
-const { record, fresh, isPending: recording } = useRecordBalance();
+const { record, undoOf, fresh, isPending: recording } = useRecordBalance();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold(() => props.open);
+const written = useRecorded(hold.told);
 /** In a round: how old this balance is, as it was when its turn came. The write itself makes it a new one. */
 const age = ref('');
 const updated = useUpdatedWords();
@@ -311,6 +312,16 @@ const confirmDelete = ref(false);
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 
+/** What a new balance is told by once it is written; the sheet may be open for another one by then. */
+function wordsFor(value: string): () => string {
+  const name = account.value?.name ?? '';
+  const currency = code.value;
+  return () =>
+    amountsHidden()
+      ? t('written.balanceHidden', { account: name })
+      : t('written.balance', { account: name, amount: moneyOf(value, currency) });
+}
+
 async function submit() {
   if (busy.value || tooSoon() || !check()) return;
   const letGo = hold.take();
@@ -327,12 +338,22 @@ async function submit() {
   try {
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
-    let parked = false;
     const input = { ...details, amount: amount.value };
+    const what = wordsFor(input.amount);
+    let tell: () => void;
     if (props.entry) {
       const patch = props.entry.amount === amount.value ? details : input;
-      parked = (await edit(accountId.value, props.entry.id, patch)) === 'parked';
-    } else parked = (await record(accountId.value, input)) === 'parked';
+      const outcome = await edit(accountId.value, props.entry.id, patch);
+      tell = () => {
+        if (outcome === 'parked') toast(t('offline.saved'));
+      };
+    } else {
+      const made = await record(accountId.value, input);
+      tell = () =>
+        written(
+          made === 'parked' ? { parked: true, what } : { parked: false, what, undo: undoOf(made) },
+        );
+    }
     hold.done();
     /* The sheet is not on its way out: the next account needs the button. */
     if (props.round) letGo();
@@ -341,7 +362,7 @@ async function submit() {
       if (props.round) emit('next');
       else emit('update:open', false);
     }
-    if (parked) toast(t('offline.saved'));
+    tell();
   } catch (e) {
     letGo();
     if (e instanceof SavedBeforeError && here()) {

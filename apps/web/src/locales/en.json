@@ -814,7 +814,8 @@
       "quickTitle": "New regular expense",
       "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don't go here: update the account balance, and they count in the month's result.",
       "quickCreate": "Create regular expense",
-      "nameExample": "For example, rent"
+      "nameExample": "For example, rent",
+      "deleteFailed": "Couldn't delete that"
     },
     "inMonth": "Expenses for {month}",
     "monthNote": "Everything active for at least a day of this month",
@@ -1353,7 +1354,6 @@
     "sent": "Sent",
     "received": "Received",
     "fee": "Fee",
-    "hint": "Today's rate ≈ {amount}",
     "rate": "Actual rate: 1 {from} = {rate} {to}",
     "occurredAt": "When",
     "note": "Note",
@@ -1388,7 +1388,6 @@
     "accountGone": "This account is gone. Pick another one.",
     "accountArchived": "This account is archived. Pick another one.",
     "credited": "Amount that reached the account",
-    "hint": "At today's rate ≈ {amount}",
     "rate": "Rate: 1 {from} = {rate} {to}",
     "more": "More",
     "usdRate": "Rate to the dollar that day",
@@ -1484,6 +1483,7 @@
       "profileUpdate": "Profile settings",
       "unknown": "From an older app version"
     },
+    "sourcesProblem": "Income sources did not load",
     "gone": {
       "account": "Account deleted",
       "accounts": "One of the accounts is gone",
@@ -1945,5 +1945,35 @@
     "accountsLate": "Accounts have not loaded yet. You can save once they are here, and what you typed will stay.",
     "amountRequired": "Enter an amount",
     "amountPositive": "Enter an amount above zero"
+  },
+  "suggest": {
+    "payout": "Scheduled payout, {date}",
+    "rate": "At the rate of {date}",
+    "staleRate": "At an old rate, from {date}",
+    "take": "Use this",
+    "taken": "Filled in"
+  },
+  "written": {
+    "title": "Recorded",
+    "undo": "Undo",
+    "undoing": "Undoing…",
+    "undone": "The record is undone",
+    "sourceKept": "The source “{name}” is still in the list.",
+    "undoFailed": "Couldn't undo that. The record is still there, and you can delete it yourself.",
+    "undoTooLate": "Too late to undo: the account already has a newer record.",
+    "balance": "Balance of “{account}”: {amount}",
+    "balanceHidden": "Balance of “{account}”",
+    "transfer": "Transfer {from} → {to}: {amount}",
+    "transferTwo": "Transfer {from} → {to}: {sent} sent, {received} received",
+    "transferHidden": "Transfer {from} → {to}",
+    "inflow": "Inflow {source} → {account}: {amount}",
+    "inflowTwo": "Inflow {source} → {account}: {amount}, {credited} reached the account",
+    "inflowHidden": "Inflow {source} → {account}",
+    "loose": "Inflow from “{source}”: {amount}. Not credited to an account.",
+    "looseHidden": "Inflow from “{source}”. Not credited to an account.",
+    "monthly": "Regular expense “{name}”: {amount} every month",
+    "monthlyHidden": "Regular expense “{name}”, every month",
+    "yearly": "Regular expense “{name}”: {amount} once a year",
+    "yearlyHidden": "Regular expense “{name}”, once a year"
   }
 }

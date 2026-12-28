@@ -7,17 +7,14 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronRightIcon, TriangleAlertIcon } from '@lucide/vue';
-import { daysBetween, type IsoDate } from '@magermoney/domain';
+import type { IsoDate } from '@magermoney/domain';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
-import { todayIso } from '../domain';
-
-/** Rates this many days old no longer pass for today's. */
-const STALE_AFTER = 2;
+import { isStaleRate } from '../domain';
 
 const { date } = defineProps<{ date: IsoDate }>();
 const { t, locale } = useI18n();
 const dateLocale = computed(() => locale.value as DateLocale);
-const stale = computed(() => daysBetween(date, todayIso()) >= STALE_AFTER);
+const stale = computed(() => isStaleRate(date));
 </script>
 
 <template>

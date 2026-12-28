@@ -158,7 +158,9 @@ describe('useCreateInflow', () => {
       return json([acc(ACCOUNT_ID, 'USD', { balance: '10' })]);
     });
     await flushPromises();
-    expect(await p.creator().create({ incomeSourceId: SOURCE_ID, amount: '500' })).toBe('sent');
+    expect(await p.creator().create({ incomeSourceId: SOURCE_ID, amount: '500' })).toMatchObject({
+      id: inflowDto.id,
+    });
     await flushPromises();
     expect(p.accounts().accounts.value[0]?.balance).toBe('10');
   });

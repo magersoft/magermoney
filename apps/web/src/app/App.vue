@@ -92,6 +92,16 @@ useDocumentTitle(
       : (bar.name.value ?? bar.title.value),
   closed,
 );
+
+/*
+ * Under the bar, or under the notice where there is one: a refused write has to
+ * be pressed. On a low window with large text the two do not fit, and then the
+ * toast comes up over the notice until it is whole, with its button: it goes by
+ * itself, the notice stays. How high it is only the toaster knows, and says it on
+ * its own element, so the sum is made there and not in `:root`.
+ */
+const TOAST_TOP =
+  'max(var(--toast-under-bar), min(var(--toast-under-notice), 100svh - var(--front-toast-height) - 1rem))';
 </script>
 
 <template>
@@ -111,16 +121,28 @@ useDocumentTitle(
       <!--
         Toasts come down from the top, clear of the header: the bottom of a phone
         belongs to the navigation pill and the thumb, and a message that lands
-        there covers the way out of the screen it is complaining about.
+        there covers the way out of the screen it is complaining about. Clear of
+        the notice over the screen too, as far as there is room (`TOAST_TOP`).
         Mounted at all times, or a message raised behind the lock would be lost.
       -->
       <Teleport :to="layer">
         <Toaster
           position="top-center"
-          :offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
-          :mobile-offset="{ top: 'calc(env(safe-area-inset-top) + 4.25rem)' }"
+          :offset="{ top: TOAST_TOP }"
+          :mobile-offset="{ top: TOAST_TOP }"
         />
       </Teleport>
     </ConfigProvider>
   </MotionConfig>
 </template>
+
+<style>
+/* Over an open sheet the notice is out of reach, and a toast as low as that would lie on its fields. */
+:root {
+  --toast-under-bar: calc(env(safe-area-inset-top) + 4.25rem);
+  --toast-under-notice: calc(var(--notice-edge, 0px) + 0.5rem);
+}
+:root:has([role='dialog'][data-state='open']) {
+  --toast-under-notice: 0px;
+}
+</style>
