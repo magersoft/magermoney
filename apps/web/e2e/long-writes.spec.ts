@@ -2,6 +2,7 @@ import type { Page, Request, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, seen, setPin, watch } from './support/device-lock';
 import { pageClock } from './support/page-clock';
+import { expectOnlyToast, toasts } from './support/toasts';
 
 /**
  * A write the server takes and does not answer (TASK-165), in Chromium and WebKit
@@ -29,15 +30,6 @@ const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] in
 const amount = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
 const confirm = '[data-slot="quick-action-confirm"]';
 const pass = (page: Page, ms: number) => page.evaluate((ms) => window.passTime(ms), ms);
-const toasts = (page: Page) => page.locator('[data-sonner-toast]:not([data-removed="true"])');
-// Sonner dismisses the previous notice over two animation frames. The new
-// message must arrive, and it must be the only one left when they finish.
-async function expectOnlyToast(page: Page, text: string) {
-  await expect(toasts(page).filter({ hasText: text })).toHaveCount(1);
-  await expect(toasts(page)).toHaveCount(1);
-  await expect(toasts(page)).toContainText(text);
-}
-
 const count = async (person: Person, list: string) =>
   ((await (await person.api('GET', list)).json()) as unknown[]).length;
 

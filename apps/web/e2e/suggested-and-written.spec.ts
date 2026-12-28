@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { SystemClock } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
+import { expectRecordingDismissed } from './support/toasts';
 import { uncovered } from './support/uncovered';
 
 /**
@@ -455,8 +456,6 @@ for (const [width, height, text] of [
           { timeout: 1500 },
         )
         .toBe('92dvh');
-    /* Sooner than a toast would have gone by itself. */
-    const soon = { timeout: 1500 };
 
     test('what was recorded is no longer told once another sheet opens', async ({
       page,
@@ -480,7 +479,7 @@ for (const [width, height, text] of [
       await save(page, KINDS[0]!, [id]);
       await expect(toastOf(page)).toContainText('Записано');
       await again(page);
-      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      await expectRecordingDismissed(page);
       await roomy(page);
       expect(text > 100 || (await uncovered(top(page)))).toBe(true);
       await page.keyboard.press('Escape');
@@ -489,7 +488,7 @@ for (const [width, height, text] of [
       await expect(toastOf(page)).toContainText('Записано');
       await page.getByTestId('old-balances').click();
       await expect(page.getByTestId('balance-of')).toHaveText('Omega');
-      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      await expectRecordingDismissed(page);
       await roomy(page);
       expect(await uncovered(page.getByTestId('balance-of'))).toBe(true);
       await page.keyboard.press('Escape');
@@ -498,7 +497,7 @@ for (const [width, height, text] of [
         await save(page, KINDS[0]!, [omega]);
         await expect(toastOf(page)).toContainText('Сохранено на устройстве');
         await again(page);
-        await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+        await expectRecordingDismissed(page);
         await roomy(page);
         expect(text > 100 || (await uncovered(top(page)))).toBe(true);
       });
