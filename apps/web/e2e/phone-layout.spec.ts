@@ -254,6 +254,7 @@ test('large journal amounts, both names and the whole action fit their own cards
     ['/transfers', '[data-slot=transaction-row]'],
     [path, '[data-testid^=inflow-row-]'],
     ['/close', '[data-testid="close-account-' + btc + '"]'],
+    ['/accounts', '[data-testid=account-row-own]'],
     ['/accounts/' + rub, '[data-testid=account-day-total]'],
     [path, '[data-testid=source-delete]'],
   ] as const) {
