@@ -5,7 +5,7 @@
  * operation is the segment under it, and the accounts are rows.
  *
  * When currencies match the person types one number; when they differ, two,
- * with the day's rate as a hint and the realised rate shown once both are in —
+ * with the day's rate as an offer to press and the realised rate shown once both are in —
  * the fee hides inside that rate. That arithmetic is unchanged.
  *
  * The currency beside the amount is the sending account's and only ever that:
@@ -13,11 +13,14 @@
  * is nothing to choose, and nothing to state until that account is picked.
  *
  * While amounts are hidden the accounts are told by name and currency, and
- * nothing worked out from the amounts is there: neither hint nor rate.
+ * nothing worked out from the amounts is there: neither offer nor rate.
  */
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatDayAndMonth } from '@/shared/dates/format';
 import { formatRate } from '@/shared/money/format';
+import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
+import { useTaken } from '@/shared/money/use-taken';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveTransfer } from '@magermoney/domain';
 import {
@@ -36,13 +39,13 @@ import {
 } from '@magermoney/ui';
 import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import { useRates } from '@/modules/rates';
+import { useRateSuggestion } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold, useWritten } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { transferChanges } from '../application/transfer-changes';
 import {
@@ -95,14 +98,14 @@ const { toast } = useToast();
 const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
-const rates = useRates();
-const { create, fresh, isPending: creating } = useCreateTransfer();
+const { create, undoOf, fresh, isPending: creating } = useCreateTransfer();
 const { update, isPending: updating } = useUpdateTransfer();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold(() => props.open);
+const written = useWritten(hold.told);
 const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
 
@@ -120,6 +123,8 @@ const {
 );
 const sent = ref('');
 const received = ref('');
+/** What arrived can be taken from the rate, and is true then only of what was sent and between these currencies. */
+const arrived = useTaken(received);
 const fee = ref('');
 /** The person wrote an amount here: one of the two, or the fee. */
 const moneyTyped = ref(false);
@@ -184,6 +189,26 @@ function lostOnTheWay(draft: CreateTransferInput): string {
     .map((m) => (m.isZero() ? '' : m.toString()))
     .unwrapOr('');
 }
+const fromAcc = computed(() => accounts.value.find((a) => a.id === from.value));
+const toAcc = computed(() => accounts.value.find((a) => a.id === to.value));
+/** What is sent and what arrives are kept in, once both are known. */
+const pair = computed(() =>
+  fromAcc.value && toAcc.value ? `${fromAcc.value.currency} ${toAcc.value.currency}` : '',
+);
+let knownPair = '';
+/**
+ * What arrived was typed, or taken, for one pair of currencies; between others it
+ * would go out as a number of the wrong money. An account that is not known yet
+ * says nothing: the list may only be late, and what a draft held is still good.
+ */
+watch(pair, (now) => {
+  if (now === '') return;
+  if (knownPair !== '' && now !== knownPair) {
+    received.value = '';
+    arrived.fresh();
+  }
+  knownPair = now;
+});
 useSheetStart(
   () => props.open,
   () => {
@@ -203,6 +228,8 @@ useSheetStart(
     dateTouched.value = draft?.occurredAt !== undefined;
     draftAt.value = draft?.occurredAt;
     moneyTyped.value = false;
+    arrived.fresh();
+    knownPair = pair.value;
     forget();
   },
 );
@@ -216,12 +243,11 @@ watch(accounts, () => {
 
 function typeSent(value: string) {
   sent.value = value;
+  arrived.drop();
   moneyTyped.value = true;
 }
 
 const active = computed(() => accounts.value.filter((a) => a.archivedAt === null));
-const fromAcc = computed(() => accounts.value.find((a) => a.id === from.value));
-const toAcc = computed(() => accounts.value.find((a) => a.id === to.value));
 const scaleOf = (code: string | undefined) =>
   currencies.value.find((c) => c.code === code)?.scale ?? 2;
 const cross = computed(() =>
@@ -248,23 +274,11 @@ const toOptions = computed(() =>
   active.value.filter((a) => a.id !== from.value).map((a) => ({ value: a.id, label: label(a) })),
 );
 
-const hint = computed(() => {
-  if (
-    amountsHidden() ||
-    !cross.value ||
-    !fromAcc.value ||
-    !toAcc.value ||
-    sent.value === '' ||
-    !rates.table.value
-  )
-    return null;
-  const fromCur = registry.value.get(fromAcc.value.currency);
-  if (fromCur.isErr()) return null;
-  return rates.table.value.convert(Money.of(sent.value, fromCur.value), toAcc.value.currency).match(
-    (m) => money(m.toString(), m.currency.code),
-    () => null,
-  );
-});
+const suggested = useRateSuggestion(() =>
+  cross.value && fromAcc.value && toAcc.value
+    ? { amount: sent.value, from: fromAcc.value.currency, to: toAcc.value.currency }
+    : undefined,
+);
 const realised = computed(() => {
   if (
     amountsHidden() ||
@@ -295,7 +309,7 @@ function goneError(id: string): string | undefined {
 }
 
 /** What a new transfer sends and what arrives; within one currency a fee is taken off on the way. */
-function amounts() {
+function amounts(): { amountSent: string; amountReceived?: string } {
   if (cross.value) return { amountSent: sent.value, amountReceived: received.value };
   if (fee.value === '' || fee.value === '0') return { amountSent: sent.value };
   const cur = registry.value
@@ -319,6 +333,22 @@ function messageFor(e: unknown): () => string {
     return () => t('errors.transferBackdated');
   return () => t(errorKeyFor(e, 'transfers.failed'));
 }
+/** What a new transfer is told by once it is written; the sheet may be open for another one by then. */
+function wordsFor({ amountSent, amountReceived }: ReturnType<typeof amounts>): () => string {
+  const names = { from: fromAcc.value?.name ?? '', to: toAcc.value?.name ?? '' };
+  const codes = { from: fromAcc.value?.currency ?? '', to: toAcc.value?.currency ?? '' };
+  return () => {
+    if (amountsHidden()) return t('written.transferHidden', names);
+    const left = money(amountSent, codes.from);
+    return amountReceived === undefined
+      ? t('written.transfer', { ...names, amount: left })
+      : t('written.transferTwo', {
+          ...names,
+          sent: left,
+          received: money(amountReceived, codes.to),
+        });
+  };
+}
 async function submit() {
   /* «One more» comes here past the button, so what holds the button is asked again. */
   if (busy.value || accountsLate.value || !check()) return;
@@ -334,7 +364,7 @@ async function submit() {
   try {
     // A transfer made or corrected with no network is parked on the device rather than lost,
     // so the sheet closes and says so instead of waiting for a connection.
-    let parked = false;
+    let tell = () => {};
     if (props.transfer) {
       const patch = {
         ...transferChanges(
@@ -345,21 +375,27 @@ async function submit() {
         ...date,
         ...(noteValue === props.transfer.note ? {} : { note: noteValue }),
       };
-      if (Object.keys(patch).length > 0)
-        parked = (await update(props.transfer.id, patch)) === 'parked';
-    } else
-      parked =
-        (await create({
-          fromAccountId: from.value,
-          toAccountId: to.value,
-          ...amounts(),
-          ...date,
-          note: noteValue,
-        })) === 'parked';
+      if (Object.keys(patch).length > 0 && (await update(props.transfer.id, patch)) === 'parked')
+        tell = () => toast(t('offline.saved'));
+    } else {
+      const money = amounts();
+      const what = wordsFor(money);
+      const made = await create({
+        fromAccountId: from.value,
+        toAccountId: to.value,
+        ...money,
+        ...date,
+        note: noteValue,
+      });
+      tell = () =>
+        written(
+          made === 'parked' ? { parked: true, what } : { parked: false, what, undo: undoOf(made) },
+        );
+    }
     hold.done();
     emit('saved', refused);
     if (here()) emit('update:open', false);
-    if (parked) toast(t('offline.saved'));
+    tell();
   } catch (e) {
     letGo();
     if (e instanceof SavedBeforeError && here()) {
@@ -444,7 +480,7 @@ function openSaved() {
 
       <MoneyRow
         v-if="cross"
-        v-model="received"
+        :model-value="received"
         :label="`${t('transfers.received')} · ${toAcc?.currency}`"
         required
         :error="errors.second"
@@ -453,6 +489,7 @@ function openSaved() {
         :locale="uiLocale"
         :invalid-text="t('money.checkAmount', { scale: scaleOf(toAcc?.currency) })"
         data-testid="transfer-received"
+        @update:model-value="arrived.type"
         @invalid-change="secondaryInvalid = $event"
       />
       <MoneyRow
@@ -469,9 +506,22 @@ function openSaved() {
         @invalid-change="secondaryInvalid = $event"
       />
 
-      <p v-if="hint" data-testid="transfer-hint" class="text-muted-foreground px-3 text-xs">
-        {{ t('transfers.hint', { amount: hint }) }}
-      </p>
+      <SuggestedAmount
+        v-if="suggested && toAcc"
+        :source="
+          t(suggested.stale ? 'suggest.staleRate' : 'suggest.rate', {
+            date: formatDayAndMonth(suggested.date, uiLocale),
+          })
+        "
+        :value="suggested.value"
+        :text="money(suggested.value, toAcc.currency)"
+        :field="received"
+        approximate
+        :stale="suggested.stale"
+        :read-only="Boolean(transfer) || secondaryInvalid"
+        data-testid="transfer-hint"
+        @take="arrived.take"
+      />
       <p v-if="realised" class="text-muted-foreground px-3 text-xs">
         {{ t('transfers.rate', { from: fromAcc?.currency, to: toAcc?.currency, rate: realised }) }}
       </p>

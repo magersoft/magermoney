@@ -28,6 +28,8 @@ export function useIncomeSources(): {
   /** An answer is there, from the server or the saved cache. False while the request waits for the connection. */
   isLoaded: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
+  /** The list is being asked for now; false while the request waits for the connection. */
+  isFetching: ComputedRef<boolean>;
   refetch: () => void;
 } {
   const registry = useCurrencyRegistry();
@@ -39,6 +41,7 @@ export function useIncomeSources(): {
     isLoading: computed(() => query.isLoading.value),
     isLoaded: computed(() => query.data.value !== undefined),
     isError: computed(() => query.isError.value),
+    isFetching: computed(() => query.isFetching.value),
     refetch: () => void query.refetch(),
   };
 }

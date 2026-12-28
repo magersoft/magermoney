@@ -2,7 +2,7 @@
 /**
  * Money that arrived. The source decides the currency; an Account is optional,
  * and when its currency differs the person types what actually reached it — the
- * app never converts a balance by itself (ADR 0002). The day's rate is a hint,
+ * app never converts a balance by itself (ADR 0002). The day's rate is an offer to press,
  * the realised rate is derived once both numbers are in.
  *
  * It is written far more often than a source is set up, so it is one of the
@@ -15,7 +15,10 @@
  */
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatDayAndMonth } from '@/shared/dates/format';
 import { formatRate } from '@/shared/money/format';
+import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
+import { useTaken } from '@/shared/money/use-taken';
 import { Motion } from 'motion-v';
 import type { CreateInflowInput, IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
@@ -36,15 +39,21 @@ import {
 } from '@magermoney/ui';
 import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/modules/rates';
+import {
+  todayIso,
+  useDisplayCurrency,
+  useNewRecordCurrency,
+  useRateSuggestion,
+} from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold, useWritten } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
+import { useExpectedPayout } from '../application/use-expected-payout';
 import { useIncomeSources } from '../application/use-income-sources';
 import {
   useCreateIncomeSource,
@@ -101,8 +110,7 @@ const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
-const rates = useRates();
-const { create, fresh, isPending: creating } = useCreateInflow();
+const { create, undoOf, fresh, isPending: creating } = useCreateInflow();
 const { update, isPending: updating } = useUpdateInflow();
 const { remove } = useDeleteInflow();
 const {
@@ -120,7 +128,9 @@ const newName = ref('');
 const newCurrency = ref('');
 const currencyPicked = ref(false);
 const amount = ref('');
+/** The person said how much: by typing it, or by taking the payout that is offered. */
 const amountTyped = ref(false);
+const paid = useTaken(amount);
 useNewRecordCurrency({
   taken: () =>
     !props.open || (newCurrency.value !== '' && (currencyPicked.value || amountTyped.value)),
@@ -171,6 +181,7 @@ const {
   () => Boolean(props.inflow),
 );
 const credited = ref('');
+const arrived = useTaken(credited);
 const usdRate = ref('');
 /** What the person did with the folded fields; until then they are open if one of them holds something. */
 const toggled = ref<boolean>();
@@ -198,6 +209,12 @@ const sourceOptions = computed(() => [
   ...(props.inflow ? [] : [{ value: NEW_SOURCE, label: t('inflows.newSource') }]),
 ]);
 const { money, needsCode } = useAccountMoney();
+/** Only for a new inflow: a saved one, or one being put right, says itself how much it was. */
+const payout = useExpectedPayout(() =>
+  props.open && !props.inflow && !props.draft && chosenSource.value && receivedOn.value !== ''
+    ? { sourceId: chosenSource.value.id, on: receivedOn.value }
+    : undefined,
+);
 const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
@@ -213,12 +230,20 @@ const accountOptions = computed(() => [
 let priming = false;
 
 function typeAmount(value: string) {
-  amount.value = value;
+  paid.type(value);
+  amountTyped.value = true;
+}
+function takePayout(value: string) {
+  paid.take(value);
   amountTyped.value = true;
 }
 
-/** Choosing another source moves the account to that source's usual one. */
+/**
+ * Choosing another source moves the account to that source's usual one, and
+ * takes away an amount that was the other source's payout.
+ */
 function pickSource(id: string) {
+  paid.drop();
   source.value = id;
   sourceTouched.value = true;
   accountTouched.value = false;
@@ -268,6 +293,8 @@ function reset() {
   newName.value = '';
   amount.value = i?.amount ?? '';
   amountTyped.value = false;
+  paid.fresh();
+  arrived.fresh();
   receivedOn.value = i?.receivedOn ?? todayIso();
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
@@ -283,6 +310,7 @@ const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold(() => props.open);
+const written = useWritten(hold.told);
 /** The source this receipt has already made: a repeat after the receipt failed must not make another. */
 let made: { id: string; name: string; currency: string } | undefined;
 useSheetStart(
@@ -351,6 +379,9 @@ watch([accountId, currencyCode], ([account, code], [accountBefore, codeBefore]) 
   credited.value = '';
 });
 
+/* What the rate made of one amount is not what it makes of another. */
+watch(amount, () => arrived.drop());
+
 const cross = computed(() =>
   Boolean(account.value && account.value.currency !== currencyCode.value),
 );
@@ -359,22 +390,11 @@ const scaleOf = (code: string | undefined) =>
 const currencyOf = (code: string): Currency =>
   registry.value.get(code).unwrapOr({ code, kind: 'fiat', scale: scaleOf(code) });
 
-const hint = computed(() => {
-  if (
-    amountsHidden() ||
-    !cross.value ||
-    !account.value ||
-    amount.value === '' ||
-    !rates.table.value
-  )
-    return null;
-  return rates.table.value
-    .convert(Money.of(amount.value, currencyOf(currencyCode.value)), account.value.currency)
-    .match(
-      (m) => money(m.toString(), m.currency.code),
-      () => null,
-    );
-});
+const suggested = useRateSuggestion(() =>
+  cross.value && account.value
+    ? { amount: amount.value, from: currencyCode.value, to: account.value.currency }
+    : undefined,
+);
 const realised = computed(() => {
   if (amountsHidden() || !cross.value || !account.value) return null;
   if (amount.value === '' || credited.value === '') return null;
@@ -443,6 +463,22 @@ async function makeSource(name: string, currency: string): Promise<string> {
   }
 }
 
+/** What a new inflow is told by once it is written; the sheet may be open for another one by then. */
+function wordsFor(from: string): () => string {
+  const to = account.value;
+  const sum = { value: amount.value, code: currencyCode.value };
+  const reached = cross.value ? credited.value : undefined;
+  return () => {
+    const names = { source: from, account: to?.name ?? '' };
+    if (amountsHidden()) return t(to ? 'written.inflowHidden' : 'written.looseHidden', names);
+    const said = { ...names, amount: money(sum.value, sum.code) };
+    if (!to) return t('written.loose', said);
+    return reached === undefined
+      ? t('written.inflow', said)
+      : t('written.inflowTwo', { ...said, credited: money(reached, to.currency) });
+  };
+}
+
 async function submit() {
   /* «One more» comes here past the button, so what holds the button is asked again. */
   if (busy.value || heldBy.value) return;
@@ -460,7 +496,7 @@ async function submit() {
     const noteValue = note.value.trim() || null;
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
-    let parked = false;
+    let tell = () => {};
     if (props.inflow) {
       const patch = inflowChanges(props.inflow, {
         amount: amount.value,
@@ -470,30 +506,45 @@ async function submit() {
         realisedRateToUsd: usdRate.value || null,
         note: noteValue,
       });
-      if (Object.keys(patch).length > 0)
-        parked =
-          (await update(
-            props.inflow.id,
-            patch,
-            [props.inflow.accountId, accountId.value].filter((x): x is string => Boolean(x)),
-          )) === 'parked';
+      if (
+        Object.keys(patch).length > 0 &&
+        (await update(
+          props.inflow.id,
+          patch,
+          [props.inflow.accountId, accountId.value].filter((x): x is string => Boolean(x)),
+        )) === 'parked'
+      )
+        tell = () => toast(t('offline.saved'));
     } else {
+      const from = isNew.value ? newName.value.trim() : (chosenSource.value?.name ?? '');
+      const newSource = isNew.value;
+      const what = wordsFor(from);
       const incomeSourceId = await resolveSourceId();
-      parked =
-        (await create({
-          incomeSourceId,
-          amount: amount.value,
-          ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
-          ...(accountId.value === NO_ACCOUNT ? {} : { accountId: accountId.value }),
-          ...(cross.value ? { creditedAmount: credited.value } : {}),
-          ...(usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value }),
-          note: noteValue,
-        })) === 'parked';
+      const made = await create({
+        incomeSourceId,
+        amount: amount.value,
+        ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
+        ...(accountId.value === NO_ACCOUNT ? {} : { accountId: accountId.value }),
+        ...(cross.value ? { creditedAmount: credited.value } : {}),
+        ...(usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value }),
+        note: noteValue,
+      });
+      tell = () =>
+        written(
+          made === 'parked'
+            ? { parked: true, what }
+            : {
+                parked: false,
+                what,
+                undo: undoOf(made),
+                left: newSource ? () => t('written.sourceKept', { name: from }) : undefined,
+              },
+        );
     }
     hold.done();
     emit('saved', refused);
     if (here()) emit('update:open', false);
-    if (parked) toast(t('offline.saved'));
+    tell();
   } catch (e) {
     letGo();
     if (e instanceof SavedBeforeError && here()) {
@@ -564,6 +615,16 @@ function openSaved() {
     </template>
 
     <template #fields>
+      <SuggestedAmount
+        v-if="payout"
+        :source="t('suggest.payout', { date: formatDayAndMonth(payout.date, uiLocale) })"
+        :value="payout.amount.toString()"
+        :text="money(payout.amount.toString(), payout.amount.currency.code)"
+        :field="amount"
+        :read-only="amountInvalid"
+        data-testid="inflow-payout"
+        @take="takePayout"
+      />
       <SelectRow
         :model-value="source"
         :label="t('inflows.source')"
@@ -616,7 +677,7 @@ function openSaved() {
 
       <Motion v-if="cross" class="flex flex-col gap-1" v-bind="fade">
         <MoneyRow
-          v-model="credited"
+          :model-value="credited"
           :label="`${t('inflows.credited')} · ${account?.currency}`"
           required
           :error="errors.credited"
@@ -625,11 +686,25 @@ function openSaved() {
           :locale="uiLocale"
           :invalid-text="t('money.checkAmount', { scale: scaleOf(account?.currency) })"
           data-testid="inflow-credited"
+          @update:model-value="arrived.type"
           @invalid-change="creditInvalid = $event"
         />
-        <span v-if="hint" data-testid="inflow-hint" class="text-muted-foreground px-3 text-xs">
-          {{ t('inflows.hint', { amount: hint }) }}
-        </span>
+        <SuggestedAmount
+          v-if="suggested && account"
+          :source="
+            t(suggested.stale ? 'suggest.staleRate' : 'suggest.rate', {
+              date: formatDayAndMonth(suggested.date, uiLocale),
+            })
+          "
+          :value="suggested.value"
+          :text="money(suggested.value, account.currency)"
+          :field="credited"
+          approximate
+          :stale="suggested.stale"
+          :read-only="Boolean(inflow) || creditInvalid"
+          data-testid="inflow-hint"
+          @take="arrived.take"
+        />
         <span v-if="realised" data-testid="inflow-rate" class="text-muted-foreground px-3 text-xs">
           {{ t('inflows.rate', { from: currencyCode, to: account?.currency, rate: realised }) }}
         </span>

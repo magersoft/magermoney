@@ -9,7 +9,9 @@
  */
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { ExpenseDto } from '@magermoney/contracts';
 import {
+  amountsHidden,
   DayOfMonthPicker,
   InputRow,
   QuickActionSheet,
@@ -20,7 +22,9 @@ import { AppCurrencySelect } from '@/modules/currencies';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
-import { SavedBefore, useWriteHold } from '@/shared/forms';
+import { SavedBefore, useWriteHold, useWritten } from '@/shared/forms';
+import { formatMoney } from '@/shared/money/format';
+import { useDeleteExpense } from '../application/use-expense-mutations';
 import ExpenseFields from './ExpenseFields.vue';
 import { useExpenseForm } from './use-expense-form';
 
@@ -48,7 +52,21 @@ const { form, invalid, errors, scale, amountLocale } = expense;
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
+const written = useWritten(hold.told);
+const { remove } = useDeleteExpense();
 const busy = computed(() => hold.held.value || expense.busy.value);
+
+/** What a new expense is told by once it is written. */
+function wordsFor({ name, amount, currency, period }: ExpenseDto): () => string {
+  const places = scale.value;
+  return () =>
+    amountsHidden()
+      ? t(`written.${period}Hidden`, { name })
+      : t(`written.${period}`, {
+          name,
+          amount: formatMoney(amount, currency, amountLocale.value, { scale: places }),
+        });
+}
 
 async function submit() {
   if (busy.value || !expense.check()) return;
@@ -56,9 +74,10 @@ async function submit() {
   if (!letGo) return;
   saved.value = undefined;
   try {
-    await expense.save();
+    const made = await expense.save();
     hold.done();
     emit('done');
+    if (made) written({ parked: false, what: wordsFor(made), undo: () => remove(made.id) });
   } catch (e) {
     letGo();
     if (e instanceof SavedBeforeError) {

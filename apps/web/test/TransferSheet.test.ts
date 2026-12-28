@@ -370,7 +370,7 @@ describe('TransferSheet', () => {
     }
 
     expect(w.emitted('update:open')?.at(-1)).toEqual([false]);
-    expect(toast).toHaveBeenCalledWith(ru.offline.saved);
+    expect(said(toast)).toEqual([ru.offline.saved]);
     /* Opened for the next one, the sheet does not wait for the parked one. */
     await w.setProps({ open: false });
     await w.setProps({ open: true });
