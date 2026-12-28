@@ -85,6 +85,8 @@ const refusedOffline = async (page: Page, person: Person) => {
   await expect(page.getByTestId('inflow-form')).toBeHidden();
   await moveToEuros(person, sourceId);
   await page.context().setOffline(false);
+  // «Kept on the device» lies over the notice for a few seconds, and takes a press that comes as it arrives.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   await page.getByTestId('unsaved-notice').click();
 };
 const inflowsOf = async (person: Person) =>
