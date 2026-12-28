@@ -36,7 +36,12 @@ const SIDES = ['now', 'mine'] as const;
             {{ t(`form.changed.${side === 'mine' && props.deletion ? 'was' : side}`) }}
           </dt>
           <dd class="tabular min-w-0 text-right break-words" :data-testid="`changed-${side}`">
-            <AmountText v-if="row[side].code" :text="row[side].text" :code="row[side].code" />
+            <AmountText
+              v-if="row[side].code"
+              :text="row[side].text"
+              :code="row[side].code"
+              :flow="row[side].flow"
+            />
             <template v-else>
               {{ row[side].text }}
             </template>

@@ -78,7 +78,12 @@ function answer() {
                 {{ row.label }}
               </dt>
               <dd class="tabular ms-auto max-w-full text-right wrap-anywhere">
-                <AmountText v-if="row.now.code" :text="row.now.text" :code="row.now.code" />
+                <AmountText
+                  v-if="row.now.code"
+                  :text="row.now.text"
+                  :code="row.now.code"
+                  :flow="row.now.flow"
+                />
                 <template v-else>
                   {{ row.now.text }}
                 </template>

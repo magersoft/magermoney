@@ -464,6 +464,32 @@ describe.each(KINDS)('deleting $name', (kind) => {
     expect(words('delete-was')).toMatch(/^Was .*200/);
   });
 });
+/** «Цвет суммы» of `docs/design/direction.md`: as in the row it is deleted from. */
+const FLOWS: Readonly<Record<string, readonly [sign: string, colour: string]>> = {
+  'an inflow': ['+', 'text-inflow'],
+  'an income source': ['+', 'text-inflow'],
+  'an expense': ['−', 'text-outflow'],
+};
+it.each(KINDS)('$name is asked about in the sign and the colour of its row', async (kind) => {
+  const [sign, colour] = FLOWS[kind.name] ?? ['', ''];
+  const server = await open(kind);
+  await asked(kind);
+  server.elsewhere(kind.path, { [kind.field]: '777' });
+  await press(`${kind.question}-confirm`);
+  const amounts = page()
+    .findAll('[data-testid="delete-record"] dd > span:not([data-testid])')
+    .map((el) => ({ said: el.text().replace(/[^+−]/g, ''), of: el.attributes('class') ?? '' }));
+  expect(amounts[0]).toEqual({ said: sign, of: colour });
+  /* What it was is a grey line, and stays one. */
+  const was = at('delete-was').get('span');
+  expect(was.text().replace(/[^+−]/g, '')).toBe(sign);
+  expect(was.attributes('class') ?? '').toBe('');
+
+  hidden.value = true;
+  await settle();
+  expect(at('delete-record').html()).not.toMatch(/text-(in|out)flow/);
+  expect(words('delete-record')).not.toMatch(/[+−]/);
+});
 describe.each(KINDS.filter(({ name }) => ['a goal', 'an asset'].includes(name)))(
   '$name is deleted by putting it in the archive',
   (kind) => {

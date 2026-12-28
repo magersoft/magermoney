@@ -88,7 +88,7 @@ watch(amountsHidden, (hidden) => {
 });
 const cards = ref<HTMLElement[]>([]);
 
-const comesIn = (row: UnsavedRow) => row.kind.startsWith('inflow');
+const flowOf = (row: UnsavedRow) => (row.kind.startsWith('inflow') ? 'in' : undefined);
 const money = ({ value, currency }: { value: string; currency: string }, flow?: 'in') => {
   const known = currencies.value.find((c) => c.code === currency);
   return formatMoney(value, currency, uiLocale.value, {
@@ -185,8 +185,8 @@ async function letGo(row: UnsavedRow, index: number) {
             <AmountText
               v-if="row.amount"
               class="shrink-0 font-mono text-[15px] tabular-nums"
-              :class="comesIn(row) && !amountsHidden() && 'text-inflow'"
-              :text="money(row.amount, comesIn(row) ? 'in' : undefined)"
+              :flow="flowOf(row)"
+              :text="money(row.amount, flowOf(row))"
               :code="row.amount.currency"
             />
           </div>

@@ -160,6 +160,12 @@ describe.each(SHEETS)('$name changed elsewhere while its sheet is open', (sheet)
     expect(said('mine')[0]).toContain('200');
     /* Said once: a toast would lie over the question. */
     expect(toast).not.toHaveBeenCalled();
+    /* As in its row: what came is green with a plus, what lies or was moved is ink. */
+    const came = sheet.name === 'the inflow';
+    for (const side of ['now', 'mine']) {
+      expect(at(`changed-${side}`).text().includes('+')).toBe(came);
+      expect(at(`changed-${side}`).find('.text-inflow').exists()).toBe(came);
+    }
   });
 
   it('is written once they have seen the other amount and keep theirs', async () => {
@@ -570,6 +576,26 @@ describe.each([
     amountsSwitch(true);
     /* That there is one, and nothing more: not even whether the two are alike. */
     expect(shown()).toEqual(Array(4).fill(AMOUNT_MASK));
+  });
+
+  it('writes what comes and what goes with the sign it has in its row', () => {
+    const record = { amount: '10', currency: 'USD' };
+    const look = (over: object, field = 'amount') => {
+      const [row] = rowsOf({
+        now: { ...record, ...over },
+        mine: { [field]: '0' },
+        fields: [field],
+      });
+      return [row!.now, row!.mine].map(({ text, flow }) => [text.replace(/[^+−]/g, ''), flow]);
+    };
+    const NOTHING = ['', undefined];
+    expect(look({ incomeSourceId: A })).toEqual([['+', 'in'], NOTHING]);
+    expect(look({ period: 'monthly' })).toEqual([['−', 'out'], NOTHING]);
+    expect(look({ grossAmount: '10' }, 'grossAmount')).toEqual([['+', 'in'], NOTHING]);
+    expect(look({})).toEqual([NOTHING, NOTHING]);
+    expect(look({ monthlyLimit: '10' }, 'monthlyLimit')).toEqual([NOTHING, NOTHING]);
+    amountsSwitch(true);
+    expect(look({ incomeSourceId: A })).toEqual([NOTHING, NOTHING]);
   });
 
   it('tells two amounts of one number apart by their currencies, on one line', () => {

@@ -32,7 +32,10 @@ export interface ChangedRow {
 export interface ChangedValue {
   text: string;
   code?: string;
+  /** Money that comes or goes, for its colour. Nothing does where the amount is nought or hidden. */
+  flow?: Flow;
 }
+type Flow = 'in' | 'out';
 
 type Kind = 'amount' | 'rate' | 'percent' | 'date' | 'moment' | 'note' | 'days' | 'month' | 'plain';
 const KINDS: Readonly<Record<string, Kind>> = {
@@ -137,6 +140,13 @@ const ANSWERS: Readonly<Record<string, string>> = {
   period: 'expenses.period',
   locale: 'settings.language',
 };
+/** What an amount of this record does, as its row says it («Цвет суммы», direction.md). The rest lies, or is moved. */
+const flowOf = (field: string, record: Fields): Flow | undefined => {
+  if (field === 'grossAmount' || field === 'creditedAmount') return 'in';
+  if (field !== 'amount') return undefined;
+  if ('incomeSourceId' in record) return 'in';
+  return 'period' in record ? 'out' : undefined;
+};
 const labelOf = (field: string) => LABELS[field] ?? `form.changed.field.${field}`;
 /** What a transfer within one currency has cost. */
 const feeOf = ({ amountSent, amountReceived }: Fields): string =>
@@ -168,7 +178,14 @@ const valuesBy =
         /* All of it: two amounts rounded to the same number would say nothing. */
         const places = new Decimal(text).decimalPlaces();
         const scale = places > 2 ? { scale: places } : {};
-        return { text: formatMoney(text, code, locale, { showCode, ...scale }), code };
+        const flow = flowOf(field, record);
+        const written = formatMoney(text, code, locale, {
+          showCode,
+          ...scale,
+          ...(flow && { flow }),
+        });
+        const moves = flow && !amountsHidden() && !new Decimal(text).isZero();
+        return { text: written, code, ...(moves && { flow }) };
       }
       case 'rate':
         return { text: formatRate(new Decimal(text), locale), code: 'USD' };
