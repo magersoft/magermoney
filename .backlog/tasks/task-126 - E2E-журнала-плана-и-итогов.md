@@ -1,11 +1,11 @@
 ---
 id: TASK-126
 title: E2E журнала, плана и итогов
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:30:23Z'
-updated_date: '2026-12-28T03:17:00Z'
+updated_date: '2026-12-28T04:03:00Z'
 labels:
   - phase-6
   - after-design
@@ -50,3 +50,9 @@ ordinal: 124000
 <!-- SECTION:NOTES:BEGIN -->
 Ветка task-125. Новое: e2e/money-journey.spec.ts:84 и :167, все суммы пересчитаны отдельно через Decimal. month-close.spec.ts не менялся. Порча: правка старой записи, правка старого перевода (снимаются обе серверные проверки), Бюджеты вне Плана, годовой Расход на 11 месяцев роняют тесты.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Сценарии money-journey сверяют капитал, План, Цель и закрытие месяца с отдельным расчётом через Decimal. Проверено на слиянии с main 1ac40259: lint, границы и типы чисто, Vitest 6013 из 6013, обновление PWA 3 из 3, полный e2e 517 из 517. Независимое ревью: сливать.
+<!-- SECTION:FINAL_SUMMARY:END -->
