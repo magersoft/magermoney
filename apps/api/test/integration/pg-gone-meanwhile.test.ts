@@ -295,6 +295,52 @@ describe('an asset', () => {
   });
 });
 
+it('a worth that is being deleted is not there to be changed, and is no second one for its day', async () => {
+  const p = await person();
+  const answer = await during(p.uid, (d) => deleteValuation(d)(p.uid, p.valuation), {
+    what: 'worth',
+    method: 'PATCH',
+    path: `/valuations/${p.valuation}`,
+    body: { value: '777' },
+  });
+  expect(answer.status).toBe(404);
+});
+
+describe('a goal that is being deleted', () => {
+  /** A goal with nothing saved on it, as the person who deletes it has it in front of them. */
+  const goalFor = async (uid: string) => {
+    const goal = await made(uid, 'POST', '/goals', {
+      name: 'Trip',
+      targetAmount: '1',
+      currency: 'USD',
+    });
+    const deletion: Call = {
+      what: 'delete',
+      method: 'PATCH',
+      path: `/goals/${goal.id}`,
+      body: { archivedAt: '2026-12-01T00:00:00.000Z', releases: [] },
+      version: goal.version,
+    };
+    return { id: goal.id, deletion };
+  };
+
+  it('stays when an account is put to it at that moment', async () => {
+    const p = await person();
+    const goal = await goalFor(p.uid);
+    const link = async (d: typeof deps) => {
+      const linked = await d.repos.accounts.setGoal(p.uid, p.account, goal.id);
+      return { isErr: () => linked === null };
+    };
+    const answer = await during(p.uid, link, goal.deletion);
+    expect([answer.status, answer.json]).toMatchObject([
+      409,
+      { code: 'record_changed', current: { id: goal.id, archivedAt: null } },
+    ]);
+    const accounts = await made<{ goalId: string | null }[]>(p.uid, 'GET', '/accounts');
+    expect(accounts.map((a) => a.goalId)).toEqual([goal.id]);
+  });
+});
+
 it.each([1, 2, 3])(
   'accounts are deleted, sources changed and money moved at once without a 500, series %i',
   async () => {

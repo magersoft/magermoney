@@ -16,10 +16,14 @@ import { apiOf, json, mountAt } from './fixtures/income-mount.js';
  */
 
 const said = vi.hoisted(() => [] as (() => string)[]);
+/** How long each of them stays; the toaster's own four seconds where it is not said. */
+const stays = vi.hoisted(() => [] as (number | undefined)[]);
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
-  const keep = (text: string | (() => string)) =>
-    said.push(typeof text === 'function' ? text : () => text);
+  const keep = (text: string | (() => string), options?: { duration?: number }) => {
+    stays.push(options?.duration);
+    return said.push(typeof text === 'function' ? text : () => text);
+  };
   return {
     ...actual,
     useToast: () => ({ toast: Object.assign(keep, { error: keep, success: keep }) }),
@@ -105,6 +109,7 @@ const settle = async () => {
 let client: QueryClient;
 beforeEach(() => {
   said.length = 0;
+  stays.length = 0;
   gone = false;
   client = new QueryClient({
     defaultOptions: {
@@ -175,6 +180,7 @@ describe.each(DELETES)('%s that could not be deleted', (_what, screen, at, butto
 
     expect(sent()).toBe(1);
     expect(said.map((text) => text())).toEqual([refused]);
+    expect(stays).toEqual([undefined]);
     expect(router.currentRoute.value.fullPath).toBe(at);
     expect(open.element.disabled).toBe(false);
     expect(document.activeElement).toBe(open.element);
@@ -241,6 +247,8 @@ describe.each(DELETES)('%s that could not be deleted', (_what, screen, at, butto
     } else await confirmAndWait(sent, attempts);
 
     expect(said.map((text) => text())).toEqual([UNKNOWN]);
+    /* With no connection nothing is said after it. */
+    expect(stays).toEqual([10_000]);
     expect(router.currentRoute.value.fullPath).toBe(at);
     expect(open.element.disabled).toBe(false);
     wrapper.unmount();

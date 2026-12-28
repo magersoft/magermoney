@@ -93,13 +93,16 @@ export function goalRoutes(deps: AppDeps) {
     async (c) => {
       const { id } = c.req.valid('param');
       const input = c.req.valid('json');
+      /* What they were told is no field of the goal, and a repeat is known by the fields. */
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { releases: _named, ...asks } = input;
       return editOnce(c, deps, {
         record: `goals/${id}`,
         read: async ({ repos }) => {
           const row = await repos.goals.findById(c.var.userId, id);
           return row && toGoalDto(row);
         },
-        asks: input,
+        asks,
         run: (tx) => updateGoal({ ...uc, ...tx })(c.var.userId, id, input),
       });
     },

@@ -120,6 +120,11 @@ reason to refuse a new name. Goals and assets are deleted by an edit of `archive
 takes either. The deletion of an account holds the account before it looks, so that no balance
 slips in between.
 
+The accounts a goal is kept on are a field of theirs, and no version of the goal sees one linked. So
+the deletion of a goal says which accounts the question has named (`releases`), and the server, with
+the accounts held, refuses it as a changed record if there is another one. An account that has been
+taken off meanwhile is no reason to ask. Without `releases`, from an old app, it goes as before.
+
 **The client** (`sendDeletion`) weighs a refusal by the fields as well, but by all that a person can
 enter, not only by those they touched: a deletion takes the whole record. If everything reads as
 they saw it, or as an earlier edit of theirs left it, the deletion goes again over the new version

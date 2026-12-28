@@ -118,7 +118,7 @@ const rows: Row[] = [
     write: 'delete a goal',
     use: () => {
       const { archive } = useArchiveGoal();
-      return () => archive({ id: ID } as never);
+      return () => archive({ id: ID } as never, []);
     },
   },
   {

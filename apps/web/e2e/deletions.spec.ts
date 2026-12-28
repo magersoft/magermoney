@@ -304,6 +304,39 @@ for (const subject of SUBJECTS)
     expect(sent.at(-1)).toBeLessThan(300);
   });
 
+test('a goal is not deleted by an answer that knew of no account of its own', async ({
+  page,
+  person,
+}) => {
+  const { id } = await json<Row>(
+    person.api('POST', '/goals', { name: 'Trip', targetAmount: '200', currency: 'USD' }),
+  );
+  const { id: account } = await person.createAccount('Alpha');
+  const row = async (list: string, id: string) =>
+    (await json<Row[]>(person.api('GET', list))).find((r) => r.id === id);
+  await enter(page, person);
+  await page.goto(`/goals/${id}`);
+  const sent = deletions(page);
+  await page.getByTestId('goal-delete').click();
+  const question = page.getByTestId('goal-delete-question');
+  await expect(question).toContainText('Счетов у цели нет');
+  expect((await person.api('PATCH', `/accounts/${account}`, { goalId: id })).status).toBe(200);
+  await page.getByTestId('goal-delete-confirm').click();
+
+  await expect(page.getByTestId('delete-changed')).toBeVisible();
+  await expect(question).toContainText('1 счёт');
+  await expect(question).not.toContainText('Счетов у цели нет');
+  expect((await row('/goals', id))?.archivedAt).toBeNull();
+  expect((await row('/accounts', account))?.goalId).toBe(id);
+  expect(sent).toEqual([409]);
+
+  await page.getByTestId('goal-delete-confirm').click();
+  await expect(page).toHaveURL(/\/goals$/);
+  expect((await row('/goals', id))?.archivedAt).toBeTruthy();
+  expect((await row('/accounts', account))?.goalId).toBeNull();
+  expect(sent).toEqual([409, 200]);
+});
+
 test('a second press after the question deletes what it has shown', async ({ page, person }) => {
   const made = await balance.make(person);
   await enter(page, person);

@@ -30,7 +30,8 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
-import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
+import { RecordChangedError } from '@/shared/api/edits';
+import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
@@ -113,11 +114,18 @@ const deleteBody = computed(() =>
 
 const deletion = useDeletionEnd('goal', () => router.replace({ name: 'savings' }));
 async function deleteGoal(record: GoalDto) {
-  await deletion(() => archive(record), {
+  const named = linked.value.map((a) => a.id);
+  await deletion(() => archive(record, named), {
     done: () => toast.success(t('goals.deleted')),
     failed(e) {
-      if (question.askAgain(e)) return () => {};
-      const said = toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
+      /* An account it has by now, and the list has not come with it: the same words would be wrong again. */
+      const unseen =
+        e instanceof RecordChangedError &&
+        e.fields.length === 0 &&
+        linked.value.every((a) => named.includes(a.id));
+      if (!unseen && question.askAgain(e)) return () => {};
+      const key = () => deleteErrorKeyFor(e, 'goals.deleteFailed');
+      const said = toast.error(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
   });
