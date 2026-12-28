@@ -121,7 +121,7 @@ describe('deleting an asset', () => {
 
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.fullPath).toBe(`/assets/${ID}`);
-    expect(wrapper.find(`[data-testid="asset-row-${ID}"]`).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="asset-price"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

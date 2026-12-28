@@ -177,7 +177,7 @@ it('values an asset in its own currency even before the first valuation', async 
   const { fetch, writes } = recording(null);
   const { wrapper } = await mountAt(AssetPage, `/assets/${id}`, fetch, {}, true);
   await flushPromises();
-  await wrapper.get('[data-testid="asset-revalue-open"]').trigger('click');
+  await wrapper.get('[data-testid="asset-revalue"]').trigger('click');
   await flushPromises();
   const sheet = new DOMWrapper(document.body).get('[data-testid="valuation-sheet"]');
   const input = sheet.get('[data-slot="quick-action-amount"] input');

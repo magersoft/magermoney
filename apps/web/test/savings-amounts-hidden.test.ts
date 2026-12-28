@@ -554,7 +554,7 @@ describe('what savings write', () => {
   it('writes a valuation only once it is shown, and says nothing of a missing one', async () => {
     const hidden = amountsSwitch(false, ask);
     await open(AssetPage, ASSET);
-    await press('asset-revalue-open');
+    await press('asset-revalue');
     const inSheet = (what: string) => find('valuation-sheet')!.querySelector<HTMLElement>(what);
     const worth = () => inSheet('[data-slot="quick-action-amount"] :is(input, button)');
     const save = async () => {

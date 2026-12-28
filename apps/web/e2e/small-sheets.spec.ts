@@ -32,7 +32,7 @@ async function records(person: Person) {
 }
 const SHEETS = (of: Awaited<ReturnType<typeof records>>) => [
   { name: 'balance', path: `/accounts/${of.account}`, by: 'account-record' },
-  { name: 'valuation', path: `/assets/${of.asset}`, by: 'asset-revalue-open' },
+  { name: 'valuation', path: `/assets/${of.asset}`, by: 'asset-revalue' },
   { name: 'rate', path: '/settings/rates', by: 'rates-set-manual' },
   { name: 'period', path: `/accounts/${of.account}`, by: 'account-period-open' },
   { name: 'link', path: `/goals/${of.goal}`, by: 'goal-link-open' },
@@ -132,7 +132,7 @@ test('a valuation and a rate are refused empty and written by Enter', async ({ p
   for (const [path, by, refusal, written] of [
     [
       `/assets/${asset}`,
-      'asset-revalue-open',
+      'asset-revalue',
       'Оценка должна быть больше нуля',
       `/assets/${asset}/valuations`,
     ],
@@ -243,7 +243,7 @@ test.describe('by touch', () => {
     await person.openSession(page);
     await page.goto(`/assets/${asset}`);
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-    await page.getByTestId('asset-revalue-open').first().tap();
+    await page.getByTestId('asset-revalue').first().tap();
     await amountOf(page).fill('1,25');
     const row = page.getByTestId('valuation-date');
     await row.locator('input').fill('');
