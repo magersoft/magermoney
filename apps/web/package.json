@@ -31,7 +31,8 @@
     "three": "^0.188.0",
     "vue": "^3.5.42",
     "vue-i18n": "^11.4.10",
-    "vue-router": "^5.3.1"
+    "vue-router": "^5.3.1",
+    "@magermoney/error-report": "workspace:*"
   },
   "devDependencies": {
     "@intlify/core-base": "11.4.10",

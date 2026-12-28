@@ -12,7 +12,7 @@ import noRawAmount from './tools/eslint/no-raw-amount.js';
 const ROOT = import.meta.dirname;
 
 /** The shared packages every app may depend on. */
-const PACKAGES = ['domain', 'contracts', 'ui', 'web-locales'];
+const PACKAGES = ['domain', 'contracts', 'ui', 'error-report', 'web-locales'];
 
 /** v7 wants a full entity selector per allowed dependency. */
 const allowed = (types) => types.map((type) => ({ to: { element: { type } } }));
@@ -56,6 +56,7 @@ export default tseslint.config(
         { type: 'domain', partialMatch: false, pattern: 'packages/domain/**' },
         { type: 'contracts', partialMatch: false, pattern: 'packages/contracts/**' },
         { type: 'ui', partialMatch: false, pattern: 'packages/ui/**' },
+        { type: 'error-report', partialMatch: false, pattern: 'packages/error-report/**' },
         { type: 'config', partialMatch: false, pattern: 'packages/config/**' },
       ],
     },
@@ -73,9 +74,13 @@ export default tseslint.config(
             { from: [{ element: { type: 'config' } }], allow: [] },
             { from: [{ element: { type: 'domain' } }], allow: [] },
             { from: [{ element: { type: 'ui' } }], allow: [] },
+            { from: [{ element: { type: 'error-report' } }], allow: [] },
             { from: [{ element: { type: 'web-locales' } }], allow: [] },
             { from: [{ element: { type: 'contracts' } }], allow: allowed(['domain']) },
-            { from: [{ element: { type: 'api' } }], allow: allowed(['domain', 'contracts']) },
+            {
+              from: [{ element: { type: 'api' } }],
+              allow: allowed(['domain', 'contracts', 'error-report']),
+            },
             {
               from: [{ element: { type: 'web-shared' } }],
               allow: allowed([...PACKAGES, 'web-shared']),
