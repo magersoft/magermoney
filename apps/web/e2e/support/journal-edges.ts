@@ -64,6 +64,19 @@ export async function journalEdges(page: Page, api: string, accounts: AccountDto
     ),
   );
   await page.route(api + '/transfers?**', (route) => route.fulfill({ json: transfers }));
+  await page.route(api + '/accounts/' + yen.id + '/balances?**', (route) =>
+    route.fulfill({
+      json: ['transfer', 'inflow'].map((origin, i) => ({
+        id: crypto.randomUUID(),
+        accountId: yen.id,
+        amount: i ? '2345678901234' : yen.balance,
+        recordedAt: today + 'T0' + (9 - i) + ':00:00Z',
+        origin,
+        transferId: i ? null : transfers[0]!.id,
+        note: null,
+      })),
+    }),
+  );
   await page.route(api + '/accounts/' + rub.id + '/balances?**', (route) =>
     route.fulfill({
       json: ['1000000000000.12', '125.33', '0'].map((amount, i) => ({
@@ -94,5 +107,5 @@ export async function journalEdges(page: Page, api: string, accounts: AccountDto
           }));
     await route.fulfill({ response, json });
   });
-  return { state, rub: rub.id, btc: btc.id, long };
+  return { state, rub: rub.id, btc: btc.id, yen: yen.id, long };
 }

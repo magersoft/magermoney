@@ -293,6 +293,47 @@ test('large journal amounts, both names and the whole action fit their own cards
   }
 });
 
+test('the account legend keeps both JPY amounts and labels inside their buttons at 200%', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+  const { yen } = await journalEdges(page, environment.api, accounts);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/accounts/' + yen);
+  const chips = page.locator('[data-slot=donut-legend-chip]');
+  await expect(chips).toHaveCount(2);
+  await expect(chips).toContainText(['Поступление', 'Перевод']);
+  await expect(chips.locator('[data-slot=amount-lead]')).toHaveText(['¥', '¥']);
+  await expect(chips.locator('[data-slot=amount-integer]')).toHaveText([
+    '2 345 678 901 234',
+    '1 111 111 011 111',
+  ]);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(chips.first().locator('[data-slot=amount-integer]')).toHaveCSS(
+      'font-size',
+      '28px',
+    );
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+    const report = await page.evaluate(lines);
+    expect(report.checked).toBeGreaterThan(5);
+    expect.soft(report.clipped, 'legend ' + width).toBe(0);
+    expect.soft(report.detached, 'legend ' + width).toBe(0);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
 test('settings returns to the selected group and the link used to leave it', async ({
   page,
   person,
