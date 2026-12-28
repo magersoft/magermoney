@@ -10,6 +10,7 @@ import {
   swipeOutcome,
 } from '../src/components/swipe-dismiss/swipe';
 import { useSwipeDismiss } from '../src/components/swipe-dismiss/use-swipe-dismiss';
+import { useWritten } from '../src/components/swipe-dismiss/use-written';
 
 describe('swipe arithmetic', () => {
   it('closes a sheet dragged far enough, whatever the speed', () => {
@@ -99,6 +100,197 @@ describe('useSwipeDismiss', () => {
     expect(onDismiss).not.toHaveBeenCalled();
     expect(sheet.style.transform).toBe('');
     w.unmount();
+  });
+
+  /**
+   * A sheet as the app has them: a grip and a name, fields that scroll under
+   * them, a button below. Anything typed is only in the sheet, and closing it
+   * loses that.
+   */
+  describe('over a form', () => {
+    const Form = defineComponent({
+      props: { onDismiss: { type: Function, required: true } },
+      setup(props) {
+        const written = useWritten();
+        const swipe = useSwipeDismiss(() => props.onDismiss(), { written: written.any });
+        return () =>
+          h('div', { ...toHandlers(swipe), ...toHandlers(written.on), id: 'sheet' }, [
+            h('div', { id: 'grip', 'data-slot': 'sheet-grip' }),
+            h('header', [h('h2', { id: 'name' }, 'Новая операция')]),
+            h('div', { id: 'body', style: 'overflow-y: auto' }, [
+              h('label', { id: 'around' }, [h('span', { id: 'caption' }, 'Сумма'), h('input')]),
+              h('div', { 'data-field-shell': '', id: 'shell' }, [
+                h('span', { id: 'shell-caption' }, 'Заметка'),
+                h('textarea'),
+              ]),
+              h('label', { id: 'tick-row' }, [h('input', { type: 'checkbox', id: 'tick' })]),
+              h('input', { type: 'search', id: 'search' }),
+              h('div', { 'data-slot': 'hidden-field', id: 'hidden' }, '•••'),
+              h('button', { id: 'fill', onClick: () => (find('#around input').value = '500') }),
+              h('p', { id: 'gap' }, 'body'),
+            ]),
+            h('footer', { id: 'foot' }, 'save'),
+          ]);
+      },
+    });
+    const find = (selector: string) => document.querySelector<HTMLInputElement>(selector)!;
+    const type = (selector: string, value: string) => {
+      find(selector).value = value;
+      find(selector).dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    /** Not fast: a finger that has gone `to` px in half a second. */
+    function slowly(selector: string, to: number, ms = 500) {
+      const go = (kind: string, y: number | undefined, at: number) => {
+        const e = Object.assign(
+          new Event(kind, { bubbles: true, cancelable: true }),
+          y === undefined ? { touches: [] } : { touches: [{ clientY: y, clientX: 0 }] },
+        );
+        Object.defineProperty(e, 'timeStamp', { value: at });
+        find(selector).dispatchEvent(e);
+      };
+      go('touchstart', 0, 1000);
+      for (let i = 1; i <= 10; i++) go('touchmove', (to * i) / 10, 1000 + (ms * i) / 10);
+      go('touchend', undefined, 1000 + ms);
+      vi.runAllTimers();
+    }
+
+    let dismissed: ReturnType<typeof vi.fn<() => void>>;
+    let w: ReturnType<typeof mount>;
+    beforeEach(async () => {
+      dismissed = vi.fn<() => void>();
+      w = mount(Form, { props: { onDismiss: dismissed }, attachTo: document.body });
+      await nextTick();
+      /* Vue passes over an event that is no later than its listener, and the clock stands still here. */
+      vi.advanceTimersByTime(1);
+      // A tall sheet, 120px is what closes it, and the finger is far from its top.
+      find('#sheet').getBoundingClientRect = () => new DOMRect(0, -300, 390, 700);
+    });
+    afterEach(() => w.unmount());
+    const scrolled = (top: number) => {
+      for (const [key, value] of Object.entries({
+        scrollHeight: 2000,
+        clientHeight: 500,
+        scrollTop: top,
+      }))
+        Object.defineProperty(find('#body'), key, { value, configurable: true });
+    };
+
+    it.each([
+      '#around input',
+      '#caption',
+      '#shell textarea',
+      '#shell-caption',
+      '#search',
+      '#hidden',
+    ])('leaves a drag that starts on a field to the field: %s', (from) => {
+      slowly(from, 400);
+      expect(dismissed).not.toHaveBeenCalled();
+      expect(find('#sheet').style.transform).toBe('');
+    });
+
+    it.each(['#grip', '#name', '#gap', '#tick-row', '#foot'])(
+      'closes as ever from anywhere else while nothing is typed: %s',
+      (from) => {
+        slowly(from, 150);
+        expect(dismissed).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('closes on a flick while nothing is typed', () => {
+      slowly('#gap', 40, 50);
+      expect(dismissed).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not closed from its button while its fields are scrolled', () => {
+      scrolled(300);
+      slowly('#foot', 400);
+      slowly('#gap', 400);
+      expect(dismissed).not.toHaveBeenCalled();
+      slowly('#name', 400);
+      expect(dismissed).toHaveBeenCalledTimes(1);
+    });
+
+    describe('with something typed', () => {
+      it.each(['#gap', '#tick-row', '#foot'])(
+        'keeps it, however far the finger goes from %s',
+        (from) => {
+          type('#around input', '4567');
+          slowly(from, 400);
+          expect(dismissed).not.toHaveBeenCalled();
+          expect(find('#sheet').style.transform).toBe('');
+        },
+      );
+
+      it.each(['#grip', '#name'])('still closes when it is pulled down by %s', (from) => {
+        type('#around input', '4567');
+        slowly(from, 150);
+        expect(dismissed).toHaveBeenCalledTimes(1);
+      });
+
+      /* The grip is 4px high: a finger that means it lands beside it. */
+      it('is held by the strip along its top as well', () => {
+        type('#around input', '4567');
+        find('#sheet').getBoundingClientRect = () => new DOMRect(0, -30, 390, 700);
+        slowly('#gap', 150);
+        expect(dismissed).toHaveBeenCalledTimes(1);
+      });
+
+      it('counts an amount that a button has put in', () => {
+        find('#fill').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        find('#fill').click();
+        vi.runAllTimers();
+        slowly('#gap', 400);
+        expect(dismissed).not.toHaveBeenCalled();
+      });
+
+      it('does not count what stood there before anyone wrote', () => {
+        find('#around input').value = '500';
+        find('#gap').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        find('#gap').click();
+        vi.runAllTimers();
+        slowly('#gap', 150);
+        expect(dismissed).toHaveBeenCalledTimes(1);
+      });
+
+      it('takes a flick for a slip, also by the grip', () => {
+        type('#shell textarea', 'milk');
+        slowly('#grip', 40, 50);
+        expect(dismissed).not.toHaveBeenCalled();
+        expect(find('#sheet').style.transform).toBe('');
+      });
+
+      it('is a sheet like any other once it is all erased', () => {
+        type('#around input', '4567');
+        type('#around input', '');
+        slowly('#gap', 150);
+        expect(dismissed).toHaveBeenCalledTimes(1);
+      });
+
+      /* «+» keeps what is typed under one kind while another is looked at. */
+      it('remembers what was typed when the sheet itself empties the field', () => {
+        type('#around input', '4567');
+        find('#around input').value = '';
+        slowly('#gap', 400);
+        expect(dismissed).not.toHaveBeenCalled();
+      });
+
+      /* Hiding the amounts takes the field away, and leaves the draft. */
+      it('remembers what was typed in a field that is not there now', () => {
+        type('#around input', '4567');
+        find('#around input').remove();
+        slowly('#gap', 400);
+        expect(dismissed).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['a search', '#search', 'milk'],
+        ['a tick', '#tick', 'on'],
+      ])('does not count %s, which nobody would miss', (_, field, value) => {
+        type(field, value);
+        slowly('#gap', 150);
+        expect(dismissed).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   /* A palm, or the start of a pinch: the drag is over, and a sheet left halfway down would stay there. */

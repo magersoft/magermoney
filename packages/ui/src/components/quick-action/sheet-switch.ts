@@ -16,18 +16,21 @@ interface SheetSwitch {
   opener: HTMLElement | null;
   /** Which opening this is, counted; 0 where no kinds are switched. */
   opening: number;
+  /** The sheets something is written in and not saved, in this opening (`useWritten`). */
+  written: Set<symbol>;
 }
 
 const SHEET_SWITCH: InjectionKey<SheetSwitch> = Symbol('sheet-switch');
 
 /** For whoever holds the sheets of all kinds: call `opened` as the first of them opens. */
 export function provideSheetSwitch(): { opened: () => void } {
-  const state: SheetSwitch = { by: undefined, opener: null, opening: 0 };
+  const state: SheetSwitch = { by: undefined, opener: null, opening: 0, written: new Set() };
   provide(SHEET_SWITCH, state);
   return {
     opened() {
       state.by = undefined;
       state.opening += 1;
+      state.written.clear();
       state.opener = document.activeElement as HTMLElement | null;
     },
   };
@@ -35,7 +38,11 @@ export function provideSheetSwitch(): { opened: () => void } {
 
 /** A sheet nobody switches gets a state of its own, which nothing ever fills in. */
 export const useSheetSwitch = (): SheetSwitch =>
-  inject(SHEET_SWITCH, () => ({ by: undefined, opener: null, opening: 0 }), true);
+  inject(
+    SHEET_SWITCH,
+    () => ({ by: undefined, opener: null, opening: 0, written: new Set<symbol>() }),
+    true,
+  );
 
 /**
  * Fills a sheet's fields for a new opening. A sheet that only comes back within

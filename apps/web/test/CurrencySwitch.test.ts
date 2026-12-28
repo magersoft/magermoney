@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
@@ -132,7 +132,7 @@ describe('CurrencySwitch', () => {
 
     expect(chosen.get('span.font-mono').classes()).toContain('font-semibold');
     /* The raised surface is a sibling of the label, laid behind it. */
-    expect(chosen.get('div').classes()).toEqual(
+    expect(chosen.get('[data-slot="currency-plate"]').classes()).toEqual(
       expect.arrayContaining(['bg-surface-raised', 'ring-1', 'ring-card-edge']),
     );
 
@@ -141,7 +141,7 @@ describe('CurrencySwitch', () => {
       .findAll('button')
       .filter((b) => b.attributes('aria-pressed') === 'false');
     for (const other of others) {
-      expect(other.find('div').exists()).toBe(false);
+      expect(other.find('[data-slot="currency-plate"]').exists()).toBe(false);
       expect(other.get('span.font-mono').classes()).not.toContain('font-semibold');
     }
   });
@@ -159,5 +159,64 @@ describe('CurrencySwitch', () => {
   it('holds currencies and nothing else', async () => {
     const wrapper = mountSwitch();
     expect(wrapper.findAll('a')).toHaveLength(0);
+  });
+
+  /**
+   * One plate that goes over to the pressed segment. It is moved by the browser
+   * alone: a library that matched it across screens kept every Home in memory.
+   */
+  describe('the plate under the selected currency', () => {
+    const device = () =>
+      (
+        window as unknown as {
+          happyDOM: { settings: { device: { prefersReducedMotion: string } } };
+        }
+      ).happyDOM.settings.device;
+    const plate = (w: ReturnType<typeof mountSwitch>) => w.findAll('[data-slot="currency-plate"]');
+    let slid: Keyframe[][] = [];
+    /** Two segments, 60px and 40px wide, one after the other. */
+    const measured = () =>
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const first = this.closest('button')?.previousElementSibling === null;
+        return first ? new DOMRect(0, 0, 60, 36) : new DOMRect(62, 0, 40, 36);
+      });
+    beforeEach(() => {
+      slid = [];
+      Element.prototype.animate = function (frames) {
+        slid.push(frames as Keyframe[]);
+        return {} as Animation;
+      };
+      measured();
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      device().prefersReducedMotion = 'no-preference';
+    });
+
+    it('goes from where it stood, and stands under the pressed one', async () => {
+      const w = mountSwitch();
+      await flushPromises();
+      expect(slid).toEqual([]);
+
+      const [, second] = w.findAll('button');
+      await second!.trigger('click');
+      expect(plate(w)).toHaveLength(1);
+      expect(second!.element.contains(plate(w)[0]!.element)).toBe(true);
+      expect(slid).toEqual([
+        [{ transform: 'translateX(-62px) scaleX(1.5)' }, { transform: 'none' }],
+      ]);
+    });
+
+    it('is there at once under reduced motion', async () => {
+      device().prefersReducedMotion = 'reduce';
+      const w = mountSwitch();
+      await flushPromises();
+      const [, second] = w.findAll('button');
+      await second!.trigger('click');
+      expect(second!.element.contains(plate(w)[0]!.element)).toBe(true);
+      expect(slid).toEqual([]);
+    });
   });
 });
