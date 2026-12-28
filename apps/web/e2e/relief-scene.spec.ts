@@ -307,7 +307,24 @@ test.describe('stops at once', () => {
     ],
     ['when amounts are hidden', (page) => page.getByTestId('home-hide-amounts').click()],
     ['when the screen is left', (page) => page.getByTestId('tab-accounts').click()],
-    ['when motion is reduced', (page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+    [
+      'when motion is reduced',
+      async (page) => {
+        // Chromium can acknowledge the command well before the document
+        // gets the change. Time the stop from the signal the app can act on.
+        const media = await page.evaluateHandle(() => ({
+          changed: new Promise<boolean>((resolve) =>
+            matchMedia('(prefers-reduced-motion: reduce)').addEventListener(
+              'change',
+              (event) => resolve(event.matches),
+              { once: true },
+            ),
+          ),
+        }));
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        expect(await media.evaluate(({ changed }) => changed)).toBe(true);
+      },
+    ],
     [
       'when another person signs in',
       async (page) => {
