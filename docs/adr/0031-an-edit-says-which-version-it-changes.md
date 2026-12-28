@@ -99,8 +99,10 @@ It stays the same through `select … for update`, `vacuum (full, freeze)` and
   reads now, and the stored answers would keep more amounts for 30 days.
 - **`If-Match` and `412`.** The same meaning. A header of our own cannot be interpreted by
   anything on the way, and a rate that is not there needs a value of its own.
-- **Comparing the fields instead of a version.** Changed to 700 and back to 600, a record
-  looks untouched, and a late edit would go through.
+- **Comparing the fields instead of a version.** The server would have to be sent every old
+  value, and could not tell a late edit from a new one once a value is back to what it was:
+  600 is stuck on its way, the person goes back to 500, and 600 comes. An update writes a new
+  `xmin` even when it changes no value, so the version sees it.
 
 ## Order of release and the way back
 
@@ -127,6 +129,8 @@ any order. An edit stored by the new web and sent by the old one goes out withou
   different columns, so neither loses.
 - An edit made without a connection over a record that is itself still waiting to be sent has
   no version to go out over. Both are the person's own and go in their order.
+- The client settles a refusal by the fields. A value that somebody else has changed and put
+  back counts as untouched, and the edit goes through: the person saw that very value.
 - What the person's own edits have made of a record is remembered by the tab. After a reload,
   or from another window, an edit of theirs may be asked about as if somebody else had made
   the newer one. Nothing is lost by it.

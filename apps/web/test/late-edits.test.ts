@@ -20,7 +20,10 @@ import {
   watchUnsavedWrites,
 } from '../src/shared/api/unsaved-writes.js';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
-import { useUpdateAccount } from '../src/modules/accounts/application/use-account-mutations.js';
+import {
+  useArchiveAccount,
+  useUpdateAccount,
+} from '../src/modules/accounts/application/use-account-mutations.js';
 import { useEditBalance } from '../src/modules/accounts/application/use-record-balance.js';
 import { useUpdateGoal } from '../src/modules/goals/application/use-goal-mutations.js';
 import { acc, apiOf } from './fixtures/income-mount.js';
@@ -73,6 +76,12 @@ function start(server: ReturnType<typeof versionedServer>, stored?: DehydratedSt
     fetch: vi.fn(async (path: string, init?: RequestInit) => {
       if (closed) return new Promise<Response>(() => {});
       if (!onlineManager.isOnline()) throw new TypeError('Failed to fetch');
+      /* The switch says by its address what it asks for. */
+      const to = /^(.*)\/(un)?archive$/.exec(path);
+      if (to) {
+        const archivedAt = to[2] ? null : '2026-09-12T00:00:00.000Z';
+        return server.edit(to[1]!, { ...init, body: JSON.stringify({ archivedAt }) });
+      }
       return init?.method && init.method !== 'GET' ? server.edit(path, init) : reads(path, init);
     }),
   };
@@ -90,12 +99,18 @@ function start(server: ReturnType<typeof versionedServer>, stored?: DehydratedSt
   let hooks!: {
     balance: ReturnType<typeof useEditBalance>;
     account: ReturnType<typeof useUpdateAccount>;
+    archive: ReturnType<typeof useArchiveAccount>;
     goal: ReturnType<typeof useUpdateGoal>;
   };
   mount(
     defineComponent({
       setup() {
-        hooks = { balance: useEditBalance(), account: useUpdateAccount(), goal: useUpdateGoal() };
+        hooks = {
+          balance: useEditBalance(),
+          account: useUpdateAccount(),
+          archive: useArchiveAccount(),
+          goal: useUpdateGoal(),
+        };
         return () => h('i');
       },
     }),
@@ -159,6 +174,47 @@ describe('an edit that lands after a newer one', () => {
     letGo();
     await first;
     expect(server.row(ACCOUNT_PATH)!.name).toBe('Second');
+  });
+
+  it('leaves the sum they went back to: 600, then 500 as it was', async () => {
+    const server = versionedServer({ [GOAL_PATH]: goal });
+    const app = start(server);
+    const seen = server.row(GOAL_PATH)!;
+    const letGo = server.hold();
+    const first = app.goal.update(GOAL, { targetAmount: '600' }, seen);
+    await app.goal.update(GOAL, { targetAmount: '500' }, seen);
+    letGo();
+    await first;
+    expect(server.row(GOAL_PATH)!.targetAmount).toBe('500');
+  });
+
+  it('leaves an account out of the archive once they have taken it back', async () => {
+    const server = versionedServer({ [ACCOUNT_PATH]: acc(A, 'USD') });
+    const app = start(server);
+    const seen = server.row(ACCOUNT_PATH) as never;
+    const letGo = server.hold();
+    const first = app.archive.setArchived(seen, true);
+    await app.archive.setArchived(seen, false);
+    letGo();
+    await first;
+    expect(server.landed.map((l) => [l.body.archivedAt, l.status])).toEqual([
+      [null, 200],
+      ['2026-09-12T00:00:00.000Z', 409],
+    ]);
+    expect(server.row(ACCOUNT_PATH)!.archivedAt).toBeNull();
+  });
+
+  it('archives an account that was only renamed elsewhere meanwhile, and keeps the name', async () => {
+    const server = versionedServer({ [ACCOUNT_PATH]: acc(A, 'USD') });
+    const app = start(server);
+    const seen = server.row(ACCOUNT_PATH) as never;
+    server.elsewhere(ACCOUNT_PATH, { name: 'Second' });
+    await app.archive.setArchived(seen, true);
+    expect(server.landed.map((l) => l.status)).toEqual([409, 200]);
+    expect(server.row(ACCOUNT_PATH)).toMatchObject({
+      name: 'Second',
+      archivedAt: '2026-09-12T00:00:00.000Z',
+    });
   });
 
   /* The queue sends its writes one by one, so the older one comes from another tab or device. */

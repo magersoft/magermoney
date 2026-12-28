@@ -40,7 +40,8 @@ export function versionedServer(rows: Record<string, Row | null>) {
     };
     if (version !== null && version !== (row?.version ?? NO_RECORD) && !reads)
       return answer(409, { code: RECORD_CHANGED, message: 'Changed', current: row });
-    if (!reads || version === null) put(path, body);
+    /* A change of nothing is one too, unless it is the repeat of an answered one. */
+    if (version === null || version === (row?.version ?? NO_RECORD)) put(path, body);
     return answer(200, records.get(path));
   };
   return {

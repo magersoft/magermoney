@@ -68,6 +68,31 @@ describe.each(EDITS)('Postgres: $name', (edit: Edit) => {
     expect(await target.reads()).toEqual(after);
   });
 
+  it('counts a change back to what is there already, and keeps it when the older one arrives', async (test) => {
+    const { target, version, send } = await setup();
+    const before = await target.reads();
+    /* There is nothing to go back to where there was no rate, and a retake always says why. */
+    if (!before || edit.writesAgain) return test.skip();
+    const same = Object.fromEntries(
+      Object.keys(edit.older ?? {}).map((field) => [field, before[field]]),
+    );
+    /* A switch says it by its address, and `older` is where it stands. */
+    const back = await send('archived' in same ? edit.older : same, { version });
+    expect(back.status).toBe(200);
+    expect(await target.version()).not.toBe(version);
+
+    const late = await send(edit.newer, { version });
+
+    expect(late.status).toBe(409);
+    expect(await target.reads()).toMatchObject(
+      Object.fromEntries(
+        Object.keys(edit.older ?? {})
+          .filter((f) => f in before)
+          .map((f) => [f, before[f]]),
+      ),
+    );
+  });
+
   it('writes one of two changes that arrive together over the same version', async () => {
     const { target, version, send } = await setup();
     const both = await Promise.all([send(edit.older, { version }), send(edit.newer, { version })]);
