@@ -50,16 +50,16 @@ const bar = providePageBar();
 useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
 
 /*
- * The button that writes a sheet down stands where the "+" and the tabs are, and
- * with no connection the sheet is gone at once: the second tap of two would open
- * an empty one, as if what was typed had been lost. A sheet is not inside the
- * shell, so the clicks are looked at from the document.
+ * The button that writes a sheet down stands where the "+" is, and with no
+ * connection the sheet is gone at once: the second tap of two would open an empty
+ * one, as if what was typed had been lost. A sheet is not inside the shell, so the
+ * clicks are looked at from the document.
  */
 const guardTap = doubleTapGuard(({ target }) => {
   if (!(target instanceof Element)) return null;
-  if (target.closest('[role="dialog"]')) return 'sheet';
+  if (target.closest('[data-slot="quick-action-confirm"]')) return 'written';
   return target.closest('[data-quick]') ? 'quick' : null;
-});
+}, 'quick');
 useEventListener(document, 'click', guardTap, { capture: true });
 </script>
 
@@ -123,6 +123,6 @@ useEventListener(document, 'click', guardTap, { capture: true });
       <slot name="fab" />
     </div>
 
-    <BottomNav data-quick @quick="emit('quick')" />
+    <BottomNav @quick="emit('quick')" />
   </div>
 </template>

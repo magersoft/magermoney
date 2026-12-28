@@ -72,6 +72,7 @@ const route = useRoute();
           v-if="i === 2 && route.meta.quickAdd !== false"
           type="button"
           data-testid="quick-add"
+          data-quick
           :aria-label="t('quick.open')"
           class="bg-ink text-background shadow-card duration-fast ease-out-quart mx-[4px] grid size-[56px] shrink-0 -translate-y-4 place-items-center rounded-full -outline-offset-2 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-current motion-reduce:transition-none dark:bg-primary dark:text-primary-foreground"
           @click="emit('quick')"
