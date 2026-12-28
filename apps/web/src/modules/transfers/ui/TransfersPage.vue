@@ -91,7 +91,9 @@ function edit(tr: TransferDto) {
             <template #date>
               {{ formatDay(day, uiLocale) }}
             </template>
-            <template v-if="!codeOf(tr.fromAccountId)" #amount> — </template>
+            <template v-if="!codeOf(tr.fromAccountId)" #amount>
+              <span>—</span>
+            </template>
             <template #secondary>
               <AmountLockup
                 v-if="codeOf(tr.toAccountId)"

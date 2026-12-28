@@ -185,7 +185,7 @@ async function dropValuation() {
               ? t('assets.valuedOn', { date: formatDay(asset.valuedOn, uiLocale) })
               : t('assets.neverValued')
           }}
-          <template v-if="!asset.countsInTotal"> · {{ t('assets.notCounted') }} </template>
+          <span v-if="!asset.countsInTotal"> · {{ t('assets.notCounted') }}</span>
         </p>
         <p v-if="sincePurchase" class="text-sm wrap-anywhere" data-testid="asset-since-purchase">
           {{ sincePurchase }}
