@@ -209,8 +209,8 @@ dependency of Settings, exercised by the lost-file tests of ADR 0029.
 ### After review, 2026-12-28
 
 With local main through `a28b91d9`, the entry and static imports measured
-390,656 bytes before the fixes (build ID `65e34b36`) and 391,810 bytes after
-them (local build, 75 precache entries). The latter is the current reference
+390,656 bytes before the fixes (build ID `65e34b36`) and 391,683 bytes after
+them (local build, 76 precache entries). The latter is the current reference
 in `entry-modules.json`. The timing and historical comparisons below describe
 the implementation before review, with speculative imports on Home.
 
@@ -222,6 +222,12 @@ A failed dependency can still require a page reload. Before installation
 we avoid importing the transfer and expense forms speculatively while
 offline, since the transfer file is also needed to repair refused writes.
 Reloading with a draft requires confirmation and offers a way back to it.
+
+The Plan barrel stays a separate import. Merging it into the entry hid
+the loss of the old Plan file from the router after another tab activated
+an update. Leaving a draft then led to a reload button in the old window.
+A failed barrel import lets the router open the new page once, after
+the leave guard has accepted the navigation (`pwa-update.spec.ts`).
 
 ### Reproduce the comparison
 
