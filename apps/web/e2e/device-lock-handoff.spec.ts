@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { storageState } from './support/demo-user';
 import {
@@ -24,6 +24,8 @@ const NEXT_PIN = '864209';
 const ACCOUNT = 'Copper jar';
 /** The fixture's own. */
 const BANK = 'PWA test provider';
+const SECOND = 'Tin box';
+const THING = 'Old piano';
 const NEXT = 'Next owner';
 const OF_THE_NEXT = {
   name: NEXT,
@@ -271,40 +273,101 @@ for (const frames of ['ordinary', 'slow'] as const)
       // WebKit does not show `page.route` what a page under a worker sends.
       test.use({ serviceWorkers: 'block' });
 
-      test('a save answered under the next person tells them nothing of it', async ({
-        page,
-        person,
-        twin,
-      }) => {
-        const account = await person.createAccount(ACCOUNT);
-        await twin.api('POST', '/accounts', OF_THE_NEXT);
-        await page.goto('/sign-in');
-        await person.openSession(page);
-        await page.goto(`/accounts/${account.id}`);
-        let answer = () => {};
-        const asked = new Promise<void>((done) => (answer = done));
-        await page.route(/\/balances$/, async (route) => {
-          if (route.request().method() === 'POST') await asked;
-          await route.continue();
-        });
-        await record(page, RECORDED, NOTE);
-        const sent = page.waitForRequest(
-          (one) => /\/balances$/.test(one.url()) && one.method() === 'POST',
-        );
-        await page.locator('[data-slot="quick-action-confirm"]').click();
-        await sent;
+      /** What is written with the server slow, and what its answer says of it to the one who wrote it. */
+      const writes = {
+        'a new balance': {
+          at: '/balances',
+          status: 201,
+          says: 'Записано',
+          open: async (page: Page, { account }: Own) => {
+            await page.goto(`/accounts/${account}`);
+            await record(page, RECORDED, NOTE);
+          },
+        },
+        'a transfer of more than there is': {
+          at: '/transfers',
+          status: 422,
+          says: 'На счёте не хватает денег',
+          open: async (page: Page, { account, second }: Own) => {
+            await page.goto(`/accounts/${account}`);
+            await page.getByTestId('account-transfer').click();
+            await page.getByTestId('transfer-to').locator('select').selectOption(second);
+            await page.locator('[data-slot="quick-action-amount"] input').fill(RECORDED);
+          },
+        },
+        'what a thing is worth': {
+          at: '/valuations',
+          status: 201,
+          says: 'Оценка записана',
+          open: async (page: Page, { asset }: Own) => {
+            await page.goto(`/assets/${asset}`);
+            await page.getByTestId('asset-revalue').first().click();
+            await page.locator('[data-slot="quick-action-amount"] input').fill(RECORDED);
+          },
+        },
+      };
+      interface Own {
+        account: string;
+        second: string;
+        asset: string;
+      }
+      for (const [what, { at, status, says, open }] of Object.entries(writes))
+        test(`${what} answered late is told to its own person, and not to the next one`, async ({
+          page,
+          person,
+          twin,
+        }) => {
+          const { id: account } = await person.createAccount(ACCOUNT);
+          const { id: second } = await person.createAccount(SECOND);
+          const created = await person.api('POST', '/assets', {
+            name: THING,
+            currency: 'EUR',
+            countsInTotal: true,
+          });
+          const { id: asset } = (await created.json()) as { id: string };
+          await twin.api('POST', '/accounts', OF_THE_NEXT);
+          await page.goto('/sign-in');
+          await person.openSession(page);
 
-        const met = await watchFor(page, person, [person.email, ACCOUNT, BANK, NOTE], [RECORDED]);
-        await takeOver(page, twin);
-        await expect(page.getByTestId('dash-accounts')).toContainText(NEXT);
-        const answered = page.waitForResponse(
-          (one) => /\/balances$/.test(one.url()) && one.request().method() === 'POST',
-        );
-        answer();
-        expect((await answered).ok()).toBe(true);
-        await settle(page);
-        expect(await met()).toEqual({ met: [], by: twin.id });
-      });
+          let answer = () => {};
+          let asked = Promise.resolve();
+          const ours = (one: Request) =>
+            one.method() === 'POST' && new URL(one.url()).pathname.endsWith(at);
+          await page.route(`**${at}`, async (route) => {
+            if (ours(route.request())) await asked;
+            await route.continue();
+          });
+          const press = async () => {
+            asked = new Promise((done) => (answer = done));
+            await open(page, { account, second, asset });
+            const sent = page.waitForRequest(ours);
+            await page.locator('[data-slot="quick-action-confirm"]').click();
+            await sent;
+          };
+          const answered = async () => {
+            const response = page.waitForResponse((one) => ours(one.request()));
+            answer();
+            expect((await response).status()).toBe(status);
+          };
+
+          // The same words are there to be met: its own person reads them.
+          await press();
+          await answered();
+          await expect(message(page).filter({ hasText: says })).toBeVisible();
+
+          await press();
+          const met = await watchFor(
+            page,
+            person,
+            [person.email, ACCOUNT, SECOND, THING, BANK, NOTE, says, 'Не удалось записать'],
+            [RECORDED],
+          );
+          await takeOver(page, twin);
+          await expect(page.getByTestId('dash-accounts')).toContainText(NEXT);
+          await answered();
+          await settle(page);
+          expect(await met()).toEqual({ met: [], by: twin.id });
+        });
     });
 
     test('a message that waits stays for its own person, and is not met by the one after', async ({
