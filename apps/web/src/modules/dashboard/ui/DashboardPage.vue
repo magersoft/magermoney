@@ -9,7 +9,7 @@
  * before payday, where the money is, what the month did, what it will leave
  * and what is coming.
  */
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
@@ -30,6 +30,16 @@ import UpcomingBlock from './UpcomingBlock.vue';
 const { t } = useI18n();
 const { model, state, rateDate, reminder, history, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
+
+// After Home has started its reads, fetch the other tabs without mounting
+// them. Never wait for these imports. The route owns its own error and retry.
+onMounted(() => {
+  void Promise.allSettled([
+    import('@/modules/accounts').then((m) => m.loadAccountsScreen()),
+    import('@/modules/plan').then((m) => m.loadPlanPage()),
+    import('@/modules/savings').then((m) => m.loadSavingsPage()),
+  ]);
+});
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
 /*

@@ -7,6 +7,7 @@ import { routeComponent } from '@/shared/layout/route-fallback';
  * live here too: they compose the snapshots data with the accounts' balance
  * sheet, which a data module may not do.
  */
-export const SavingsPage = routeComponent(() => import('./ui/SavingsPage.vue'));
+export const loadSavingsPage = () => import('./ui/SavingsPage.vue');
+export const SavingsPage = routeComponent(loadSavingsPage);
 export const CloseMonthPage = routeComponent(() => import('./ui/CloseMonthPage.vue'));
 export const MonthResultPage = routeComponent(() => import('./ui/MonthResultPage.vue'));

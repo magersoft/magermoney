@@ -42,7 +42,8 @@ export {
  * asks for them.
  */
 /** The list and an account: one component for both addresses, so the router keeps it between them. */
-export const AccountsScreen = routeComponent(() => import('./ui/AccountsScreen.vue'));
+export const loadAccountsScreen = () => import('./ui/AccountsScreen.vue');
+export const AccountsScreen = routeComponent(loadAccountsScreen);
 export const AccountFormPage = routeForm(() => import('./ui/AccountFormPage.vue'));
 export { default as RecordBalanceSheet } from './ui/RecordBalanceSheet.vue';
 /** The line under the total about balances not updated for long, with the list and the round behind it. */
