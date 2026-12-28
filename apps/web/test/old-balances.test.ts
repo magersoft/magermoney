@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, nextTick, ref } from 'vue';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { onlineManager, QueryClient } from '@tanstack/vue-query';
 import { bindAmountPrivacy, Toaster } from '@magermoney/ui';
@@ -9,6 +9,8 @@ import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
 import OldBalances from '../src/modules/accounts/ui/OldBalances.vue';
+import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
+import { NoAnswerError } from '../src/shared/api/read-time.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /** Balances nobody has updated for long, and the round that puts them right (TASK-158). */
@@ -43,6 +45,14 @@ const ROWS = () => [
 let rows: Row[];
 let sent: { id: string; body: Record<string, unknown>; key: string | null }[];
 let answer: (() => Response | Promise<Response>) | undefined;
+/** What the accounts are answered with in place of `rows`, and how many times they were asked for. */
+let reading: (() => Response | Promise<Response>) | undefined;
+let reads: number;
+/** What a delete is answered with in place of 204, and which entries it was asked for. */
+let refusal: (() => Response | Promise<Response>) | undefined;
+let deleted: string[];
+/** The accounts as they were before each entry. */
+let journal: Map<string, Row>;
 let wrapper: VueWrapper;
 let client: QueryClient;
 let clock = 0;
@@ -56,7 +66,10 @@ beforeEach(() => {
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   rows = ROWS();
   sent = [];
-  answer = undefined;
+  answer = reading = refusal = undefined;
+  reads = 0;
+  deleted = [];
+  journal = new Map();
   hidden.value = false;
   revealed.mockClear();
   unbind = bindAmountPrivacy({
@@ -106,6 +119,11 @@ const write = async (id: string, init: RequestInit) => {
   const refused = await answer?.();
   if (refused) return refused;
   const now = NOW.toISOString();
+  const entry = crypto.randomUUID();
+  journal.set(
+    entry,
+    rows.find((r) => r.id === id)!,
+  );
   rows = rows.map((r) =>
     r.id === id
       ? { ...r, balance: input.amount, balanceRecordedAt: now, balanceDeclaredAt: now }
@@ -113,7 +131,7 @@ const write = async (id: string, init: RequestInit) => {
   );
   return json(
     {
-      id: crypto.randomUUID(),
+      id: entry,
       accountId: id,
       amount: input.amount,
       recordedAt: now,
@@ -125,10 +143,24 @@ const write = async (id: string, init: RequestInit) => {
     201,
   );
 };
+const takeBack = async (entry: string) => {
+  deleted.push(entry);
+  const refused = await refusal?.();
+  if (refused) return refused;
+  const before = journal.get(entry)!;
+  rows = rows.map((r) => (r.id === before.id ? before : r));
+  return new Response(null, { status: 204 });
+};
+const read = () => {
+  reads += 1;
+  return reading ? reading() : json(rows);
+};
 const fetch = apiOf((path, init) => {
+  const entry = /^\/balances\/([^/]+)$/.exec(path);
+  if (entry && init?.method === 'DELETE') return takeBack(entry[1]!);
   const post = /^\/accounts\/([^/]+)\/balances$/.exec(path);
   if (post && init?.method === 'POST') return write(post[1]!, init);
-  return path === '/accounts' ? json(rows) : undefined;
+  return path === '/accounts' ? read() : undefined;
 });
 
 const Screen = defineComponent({
@@ -211,6 +243,12 @@ describe('which balances are old', () => {
     client.setQueryData(['accounts'], ROWS(), { updatedAt: NOW.getTime() });
     await settle();
     expect(line().exists()).toBe(true);
+  });
+
+  it('says that the round may be left at any time', async () => {
+    await open();
+    await list();
+    expect(get('old-balances-list').text()).toContain('Закрыть можно в любой момент');
   });
 
   it('says it in English too', async () => {
@@ -444,6 +482,553 @@ describe('the round', () => {
   }, 15_000);
 });
 
+/** An answer on its way, for as long as the test says. */
+function held(answered: () => Response = () => json(rows)) {
+  const waiting: (() => void)[] = [];
+  return {
+    answer: () =>
+      new Promise<Response>((resolve) => {
+        waiting.push(() => resolve(answered()));
+      }),
+    waiting,
+    release: async () => {
+      waiting.splice(0).forEach((go) => go());
+      await settle();
+    },
+  };
+}
+const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+const change = (id: string, over: Partial<Row>) =>
+  (rows = rows.map((r) => (r.id === id ? { ...r, ...over } : r)));
+const close = () => press(body().get('[data-slot="quick-action-close"]'));
+
+/** The balance on the screen may be older than the one the server has. */
+describe('«it has not changed» is asked of the server first', () => {
+  const written = { balanceDeclaredAt: ago(0), balanceRecordedAt: ago(0) };
+  it.each([
+    ['another tab wrote a balance a second ago', '20', written],
+    ['another device wrote a balance', '450', written],
+    ['a transfer from another device moved it', '800.5', { balanceRecordedAt: ago(0) }],
+  ])('writes nothing when %s, and shows the new one', async (_, balance, over) => {
+    await open();
+    await begin(CASH);
+    expect(get('balance-before').text()).toContain('900');
+    change(CASH, { balance, ...over });
+    await press(get('balance-unchanged'));
+    expect(sent).toEqual([]);
+    expect(whose()).toBe('Cash');
+    expect(get('balance-before').text()).toContain(balance.replace('.', ','));
+    expect(get('balance-check').text()).toBe(ru.accounts.old.moved);
+    expect(amount().element.value).toBe('');
+    /* What stands there now is another question, and may be answered. */
+    await press(get('balance-unchanged'));
+    expect(sent.map((s) => [s.id, s.body['amount']])).toEqual([[CASH, balance]]);
+  });
+
+  it('does not take an answer that was on its way before the press for the newest one', async () => {
+    await open();
+    const early = held(() => json(ROWS()));
+    reading = early.answer;
+    void client.invalidateQueries({ queryKey: ['accounts'] });
+    await begin(CASH);
+    expect(early.waiting).toHaveLength(1);
+    change(CASH, { balance: '800', balanceRecordedAt: ago(0) });
+    reading = undefined;
+    await press(get('balance-unchanged'));
+    await early.release();
+    expect(sent).toEqual([]);
+    expect(get('balance-before').text()).toContain('800');
+  });
+
+  it('writes what stands on the screen once the server has said the same', async () => {
+    await open();
+    await begin(CASH);
+    await reread(change(CASH, { balance: '800', balanceRecordedAt: ago(0) }));
+    /* The same amount, written another way. */
+    change(CASH, { balance: '800.00' });
+    await press(get('balance-unchanged'));
+    expect(sent.map((s) => Number(s.body['amount']))).toEqual([800]);
+    expect(whose()).toBe('Cold');
+  });
+
+  it('shows that it waits, and takes no second press', async () => {
+    await open();
+    await begin(COLD);
+    const late = held();
+    reading = late.answer;
+    const asked = reads;
+    await press(get('balance-unchanged'));
+    expect(get('balance-unchanged').text()).toBe(ru.accounts.old.checking);
+    expect(get('balance-unchanged').attributes('aria-busy')).toBe('true');
+    expect(get('balance-check').text()).toBe(ru.accounts.old.checking);
+    await press(get('balance-unchanged'));
+    expect(reads).toBe(asked + 1);
+    expect(sent).toEqual([]);
+    reading = undefined;
+    await late.release();
+    expect(sent.map((s) => s.id)).toEqual([COLD]);
+    expect(whose()).toBe('Deposit');
+    expect(get('balance-unchanged').text()).toBe(ru.accounts.old.unchanged);
+  });
+
+  it.each([
+    ['the server refuses', () => json({ code: 'internal', message: '' }, 500)],
+    ['nothing answers', lost],
+    ['the time any read has is over', () => Promise.reject(new NoAnswerError())],
+  ])('writes nothing when %s, says so, and leaves both ways on', async (_, fails) => {
+    await open();
+    await begin(COLD);
+    reading = fails;
+    await press(get('balance-unchanged'));
+    expect(sent).toEqual([]);
+    expect(whose()).toBe('Cold');
+    expect(get('balance-check').text()).toBe(ru.accounts.old.unknown);
+    expect(get('balance-check').classes()).not.toContain('sr-only');
+    /* An amount typed by hand needs no check. */
+    await amount().setValue('7');
+    expect(get('balance-check').text()).toBe('');
+    await amount().setValue('');
+    reading = undefined;
+    await press(get('balance-unchanged'));
+    expect(sent.map((s) => s.body['amount'])).toEqual(['123456.5']);
+    expect(whose()).toBe('Deposit');
+  });
+
+  it('does not wait for a connection that went during the check', async () => {
+    await open({ offline: true });
+    await begin(COLD);
+    const late = held();
+    reading = late.answer;
+    await press(get('balance-unchanged'));
+    onlineManager.setOnline(false);
+    await settle();
+    expect(get('balance-check').text()).toBe(ru.accounts.old.unknown);
+    await late.release();
+    expect(sent).toEqual([]);
+    expect(whose()).toBe('Cold');
+  });
+
+  it('asks nobody on a device without a network', async () => {
+    await open({ offline: true });
+    await begin(COLD);
+    onlineManager.setOnline(false);
+    answer = lost;
+    const asked = reads;
+    await press(get('balance-unchanged'));
+    await vi.waitFor(() => expect(whose()).toBe('Deposit'), { timeout: 8000 });
+    expect(reads).toBe(asked);
+    expect(get('recorded-line').text()).toContain('Cold');
+  }, 15_000);
+
+  it('writes nothing for an account that is gone', async () => {
+    await open();
+    await begin(COLD);
+    rows = rows.filter((r) => r.id !== COLD);
+    await press(get('balance-unchanged'));
+    expect(sent).toEqual([]);
+    expect(sheet().text()).toContain(ru.accounts.balance.accountGone);
+  });
+
+  it('does not tell another balance while amounts are hidden', async () => {
+    await open();
+    await begin(COLD);
+    const late = held();
+    reading = late.answer;
+    await press(get('balance-unchanged'));
+    hidden.value = true;
+    change(COLD, { balance: '1' });
+    await late.release();
+    expect(sent).toEqual([]);
+    expect(get('balance-check').text()).toBe('');
+  });
+
+  describe('an answer that comes when it is no longer waited for', () => {
+    const shown = ref(true);
+    const Blank = defineComponent({ setup: () => () => h('i') });
+    const Locked = defineComponent({
+      setup: () => () => h(KeepAlive, null, { default: () => h(shown.value ? Screen : Blank) }),
+    }) as unknown as typeof Screen;
+    async function pressed() {
+      shown.value = true;
+      await open({ screen: Locked });
+      await begin(COLD);
+      const late = held();
+      reading = late.answer;
+      await press(get('balance-unchanged'));
+      reading = undefined;
+      return late;
+    }
+
+    it('writes nothing after «Skip», and turns no page', async () => {
+      const late = await pressed();
+      await press(get('balance-skip'));
+      expect(whose()).toBe('Deposit');
+      expect(get('balance-unchanged').text()).toBe(ru.accounts.old.unchanged);
+      await late.release();
+      expect(sent).toEqual([]);
+      expect(whose()).toBe('Deposit');
+      expect(get('balance-check').text()).toBe('');
+    });
+
+    it('writes nothing after the sheet is closed, nor in the next round', async () => {
+      const late = await pressed();
+      await close();
+      expect(sheet().exists()).toBe(false);
+      await late.release();
+      expect(sent).toEqual([]);
+      expect(sheet().exists()).toBe(false);
+
+      await begin(COLD);
+      const again = held();
+      reading = again.answer;
+      await press(get('balance-unchanged'));
+      reading = undefined;
+      await close();
+      await begin(COLD);
+      await again.release();
+      expect(sent).toEqual([]);
+      expect(whose()).toBe('Cold');
+    });
+
+    it('writes nothing behind the lock', async () => {
+      const late = await pressed();
+      shown.value = false;
+      await settle();
+      await late.release();
+      expect(sent).toEqual([]);
+      shown.value = true;
+      await settle();
+      expect(whose()).toBe('Cold');
+      expect(get('balance-unchanged').text()).toBe(ru.accounts.old.unchanged);
+      await press(get('balance-unchanged'));
+      expect(sent.map((s) => s.id)).toEqual([COLD]);
+    });
+
+    it('writes nothing over an amount typed meanwhile', async () => {
+      const late = await pressed();
+      await amount().setValue('77');
+      await late.release();
+      expect(sent).toEqual([]);
+      expect(amount().element.value).toBe('77');
+      await save();
+      expect(sent.map((s) => s.body['amount'])).toEqual(['77']);
+    });
+
+    /* A write that patches the list ends the read with the list from before it. */
+    it('does not take the end of a cancelled read for an answer', async () => {
+      const late = await pressed();
+      change(COLD, { balance: '1' });
+      await client.cancelQueries({ queryKey: ['accounts'] });
+      await settle();
+      expect(sent).toEqual([]);
+      expect(get('balance-check').text()).toBe(ru.accounts.old.unknown);
+      await late.release();
+      expect(sent).toEqual([]);
+    });
+  });
+});
+
+const toasts = () =>
+  body()
+    .findAll('[data-sonner-toast]:not([data-removed="true"])')
+    .map((e) => e.text());
+
+/** A toast would lie over the name of the account that is asked about now. */
+describe('the record before, while the round goes on', () => {
+  const past = () => get('recorded-line');
+
+  it('is told in the sheet with its account, apart from the one asked about', async () => {
+    await open();
+    await begin(COLD);
+    expect(find('recorded-line').exists()).toBe(false);
+    await amount().setValue('5');
+    await save();
+    expect(whose()).toBe('Deposit');
+    expect(past().text()).toContain(ru.written.last);
+    expect(past().text()).toContain('Cold');
+    expect(past().text()).not.toContain('Deposit');
+    expect(get('balance-of').element.compareDocumentPosition(past().element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(toasts().filter((said) => said.includes('Cold'))).toEqual([]);
+    await amount().setValue('6');
+    await save();
+    expect(past().text()).toContain('Deposit');
+    expect(past().text()).not.toContain('Cold');
+  });
+
+  it('stays while accounts are passed over', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    await save();
+    await press(get('balance-skip'));
+    expect(whose()).toBe('Cash');
+    expect(past().text()).toContain('Cold');
+    expect(find('recorded-undo').exists()).toBe(true);
+  });
+
+  it('is taken back there: the account comes round again, and what is typed stays', async () => {
+    await open();
+    await begin(DEPOSIT);
+    await amount().setValue('700300');
+    await save();
+    expect(whose()).toBe('Cash');
+    await amount().setValue('90,5');
+    await press(get('recorded-undo'));
+    expect(deleted).toEqual([...journal.keys()]);
+    expect(past().text()).toContain(ru.written.undone);
+    expect(find('recorded-undo').exists()).toBe(false);
+    expect(whose()).toBe('Cash');
+    expect(amount().element.value).toBe('90,5');
+
+    await save();
+    expect(sent.at(-1)).toMatchObject({ id: CASH, body: { amount: '90.5' } });
+    expect(whose()).toBe('Deposit');
+    expect(get('balance-before').text().replace(/\s/g, '')).toContain('700200');
+    await close();
+    await list();
+    expect(listed()).toEqual(['Cold', 'Deposit']);
+  });
+
+  it('gives up a check that was made before it was taken back', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    await save();
+    const late = held();
+    reading = late.answer;
+    await press(get('balance-unchanged'));
+    expect(whose()).toBe('Deposit');
+    reading = undefined;
+    change(DEPOSIT, { balance: '1' });
+    await press(get('recorded-undo'));
+    await late.release();
+    expect(sent.map((s) => s.id)).toEqual([COLD]);
+    expect(whose()).toBe('Deposit');
+    expect(get('balance-check').text()).toBe('');
+  });
+
+  it('says why it was not taken back, and does not come round again', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    await save();
+    refusal = () => json({ code: 'entry_not_latest', message: '' }, 409);
+    await press(get('recorded-undo'));
+    expect(past().text()).toContain(ru.written.undoTooLate);
+    expect(find('recorded-undo').exists()).toBe(false);
+    await press(get('balance-skip'));
+    await press(get('balance-skip'));
+    expect(sheet().exists()).toBe(false);
+  });
+
+  it('is told in a toast once the round is over, the last one alone', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    await save();
+    await amount().setValue('6');
+    await save();
+    await amount().setValue('7');
+    await save();
+    expect(sheet().exists()).toBe(false);
+    const said = toasts().filter((text) => text.includes(ru.written.title));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('Cash');
+    expect(said[0]).toContain(ru.written.undo);
+  });
+
+  it('is told in a toast when the round is left, unless it was taken back', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    await save();
+    await press(get('balance-skip'));
+    await close();
+    expect(toasts().at(-1) ?? '').toMatch(/Cold/);
+    await begin(DEPOSIT);
+    await amount().setValue('5');
+    await save();
+    await press(get('recorded-undo'));
+    await close();
+    expect(toasts().filter((text) => text.includes('Deposit'))).toEqual([]);
+  });
+
+  it('says what came of taking it back when the sheet has closed meanwhile', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    await save();
+    const late = held(() => undefined as never);
+    refusal = late.answer;
+    await press(get('recorded-undo'));
+    expect(past().text()).toContain(ru.written.undoing);
+    await close();
+    await late.release();
+    expect(toasts().filter((text) => text.includes(ru.written.undone))).toHaveLength(1);
+    await list();
+    expect(listed()).toEqual(['Cold', 'Deposit', 'Cash']);
+  });
+
+  it('waits on the device in the same place, with nothing to press, until there is a connection', async () => {
+    await open({ offline: true });
+    await begin(COLD);
+    onlineManager.setOnline(false);
+    answer = lost;
+    await amount().setValue('5');
+    await save();
+    await vi.waitFor(() => expect(whose()).toBe('Deposit'), { timeout: 8000 });
+    expect(past().text()).toContain(ru.written.lastParked);
+    expect(past().text()).toContain('Cold');
+    expect(find('recorded-undo').exists()).toBe(false);
+    expect(toasts().filter((text) => text.includes(ru.offline.saved))).toEqual([]);
+    answer = undefined;
+    onlineManager.setOnline(true);
+    await vi.waitFor(() => expect(find('recorded-line').exists()).toBe(false));
+  }, 15_000);
+
+  it('names no amount while amounts are hidden, and asks before it is taken back', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('432100.5');
+    await save();
+    hidden.value = true;
+    await settle();
+    expect(past().text()).toContain('Cold');
+    expect(leaks(document, ['432100.5'])).toEqual([]);
+    await press(get('recorded-undo'));
+    expect(revealed).toHaveBeenCalled();
+    expect(deleted).toEqual([]);
+  });
+});
+
+/** What one account was asked and told is not the next one's. */
+describe('from one account to the next', () => {
+  const recordedAt = () =>
+    body().get<HTMLInputElement>('[data-testid="balance-recorded-at"] input');
+  const note = () =>
+    body().get<HTMLInputElement>(
+      '[data-testid="balance-note"] input, [data-testid="balance-note"] textarea',
+    );
+
+  it('takes neither the day nor the note along', async () => {
+    await open();
+    await begin(COLD);
+    const today = recordedAt().element.value;
+    await amount().setValue('5');
+    await recordedAt().setValue('2026-12-20T10:00');
+    await note().setValue('Заметка');
+    await save();
+    expect(sent[0]!.body).toMatchObject({ note: 'Заметка' });
+    expect(sent[0]!.body['recordedAt']).toBeDefined();
+    expect(whose()).toBe('Deposit');
+    expect(recordedAt().element.value).toBe(today);
+    expect(note().element.value).toBe('');
+    await amount().setValue('6');
+    await save();
+    expect(sent[1]!.body).toEqual({ amount: '6', note: null });
+  });
+
+  it('has a key of its own after «Skip», with the same amount typed again', async () => {
+    await open();
+    await begin(COLD);
+    answer = () => json({ code: 'internal', message: '' }, 500);
+    await amount().setValue('5');
+    await save();
+    await press(get('balance-skip'));
+    answer = undefined;
+    await amount().setValue('5');
+    await save();
+    expect(sent.map((s) => s.id)).toEqual([COLD, DEPOSIT]);
+    expect(sent[1]!.key).toBeTruthy();
+    expect(sent[1]!.key).not.toBe(sent[0]!.key);
+  });
+
+  it('leaves a refused day behind', async () => {
+    await open();
+    await begin(COLD);
+    answer = () => json({ code: 'recorded_before_previous', message: '' }, 409);
+    await amount().setValue('5');
+    await save();
+    const field = () => get('balance-recorded-at').text();
+    expect(field()).toContain(ru.errors.recordedBeforePrevious);
+    await press(get('balance-skip'));
+    expect(whose()).toBe('Deposit');
+    expect(field()).not.toContain(ru.errors.recordedBeforePrevious);
+    answer = undefined;
+    await amount().setValue('6');
+    await save();
+    expect(sent.at(-1)!.id).toBe(DEPOSIT);
+  });
+
+  it('leaves behind the question about a record saved before', async () => {
+    const asked = ref(COLD);
+    const One = defineComponent({
+      setup: () => () => h(RecordBalanceSheet, { open: true, round: true, accountId: asked.value }),
+    }) as unknown as typeof Screen;
+    await open({ screen: One });
+    answer = () => json({ code: 'idempotency_key_reused', message: '' }, 422);
+    await amount().setValue('5');
+    await save();
+    expect(find('saved-before').exists()).toBe(true);
+    asked.value = DEPOSIT;
+    await settle();
+    expect(whose()).toBe('Deposit');
+    expect(find('saved-before').exists()).toBe(false);
+  });
+
+  it('does not turn the page of a new round on the answer of the one before', async () => {
+    await open();
+    await begin(COLD);
+    const late = held(() => undefined as never);
+    answer = late.answer;
+    await amount().setValue('5');
+    await save();
+    await close();
+    await begin(DEPOSIT);
+    await late.release();
+    expect(sent.map((s) => s.id)).toEqual([COLD]);
+    expect(whose()).toBe('Deposit');
+    answer = undefined;
+    await amount().setValue('6');
+    await save();
+    expect(sent.map((s) => s.id)).toEqual([COLD, DEPOSIT]);
+    expect(whose()).toBe('Cash');
+  });
+
+  it('comes round to what was passed over in the round before', async () => {
+    await open();
+    await begin(COLD);
+    await press(get('balance-skip'));
+    await close();
+    await begin(DEPOSIT);
+    await press(get('balance-skip'));
+    expect(whose()).toBe('Cash');
+    await press(get('balance-skip'));
+    expect(whose()).toBe('Cold');
+  });
+
+  /* The amount is typed for the account on the screen: a new answer about it changes nothing. */
+  it('writes a typed amount at once, also right after another balance has come', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    clock += 1000;
+    await reread(change(COLD, { balance: '4' }));
+    clock += 10;
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    await settle();
+    expect(sent.map((s) => [s.id, s.body['amount']])).toEqual([[COLD, '5']]);
+    /* The second tap of a double one finds an empty field: no reproach for it. */
+    clock += 100;
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
+    await settle();
+    expect(whose()).toBe('Deposit');
+    expect(sheet().text()).not.toContain(ru.accounts.balance.amountRequired);
+  });
+});
+
 describe('while amounts are hidden', () => {
   it('gives nothing away in the list or the sheet', async () => {
     rows = [row(COLD, 'Cold', '123456.5', 88), row(CASH, 'Cash', null, null)];
@@ -489,6 +1074,16 @@ describe('the list of accounts', () => {
       'обновлён 88 дней назад',
     ]);
     expect(line().exists()).toBe(true);
+  });
+
+  it('says it from the thirtieth day, as the line does', async () => {
+    rows = [row(DAILY, 'Daily', '1', 29), row(CASH, 'Cash', '1', 30)];
+    await open({ screen: page });
+    expect(
+      body()
+        .findAll('[data-testid="account-row-old"]')
+        .map((e) => e.text()),
+    ).toEqual(['обновлён 30 дней назад']);
   });
 
   it('says no age while amounts are hidden', async () => {

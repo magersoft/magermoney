@@ -472,6 +472,8 @@ const checkSays = computed(() => {
   return checked.value === 'moved' && !amountsHidden() ? t('accounts.old.moved') : '';
 });
 function undoLast(event: MouseEvent) {
+  /* It moves balances too: whether this one has changed is asked again after it. */
+  giveUpCheck();
   void last.undo();
   /* The button goes; from the keyboard the person is left in the amount. */
   if (event.detail === 0) sheet.value?.focusAmount();
