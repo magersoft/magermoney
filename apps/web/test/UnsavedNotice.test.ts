@@ -142,6 +142,7 @@ async function openApp(
     attachTo: document.body,
   });
   mounted.push(wrapper);
+  await vi.dynamicImportSettled();
   await flushPromises();
   return { qc, wrapper, router };
 }

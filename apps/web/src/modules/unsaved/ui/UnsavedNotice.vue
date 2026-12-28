@@ -11,16 +11,14 @@
  * or parked, the refused one is let go. An account's form is a screen of its
  * own: it is opened by its address, and lets go of the write itself.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { ChevronRightIcon, CloudAlertIcon } from '@lucide/vue';
-import { RecordBalanceSheet } from '@/modules/accounts';
-import { InflowSheet } from '@/modules/income';
-import { TransferSheet } from '@/modules/transfers';
+import { retryingImport, useLazyComponent } from '@/shared/layout/lazy-component';
+import SheetFallback from '@/shared/layout/SheetFallback.vue';
 import type { UnsavedFix, UnsavedRow } from '../application/describe-unsaved';
 import { useUnsavedWrites } from '../application/use-unsaved-writes';
-import UnsavedSheet from './UnsavedSheet.vue';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -28,9 +26,23 @@ const { writes, dismiss } = useUnsavedWrites();
 const count = computed(() => writes.value.length);
 
 const listOpen = ref(false);
+const {
+  component: sheets,
+  load,
+  slow,
+  state,
+} = useLazyComponent(retryingImport(() => import('./sheets'), 'UnsavedSheet'));
+watch(
+  count,
+  (n) => {
+    if (n) load();
+  },
+  { immediate: true },
+);
 /** Mounted once it was first opened: the list asks for accounts and sources, the notice does not. */
 const listMounted = ref(false);
 function openList() {
+  load();
   listMounted.value = true;
   listOpen.value = true;
 }
@@ -78,32 +90,40 @@ function fixed(id: string | undefined) {
     </button>
   </div>
 
-  <UnsavedSheet v-if="listMounted" v-model:open="listOpen" @fix="putRight">
-    <template #update>
-      <slot name="update" />
-    </template>
-  </UnsavedSheet>
+  <SheetFallback
+    v-if="listOpen && !sheets && (state === 'failed' || slow)"
+    v-model:open="listOpen"
+    :title="t('unsaved.title')"
+    :state="state === 'failed' ? 'failed' : 'loading'"
+  />
+  <template v-if="sheets && listMounted">
+    <sheets.UnsavedSheet v-model:open="listOpen" @fix="putRight">
+      <template #update>
+        <slot name="update" />
+      </template>
+    </sheets.UnsavedSheet>
 
-  <RecordBalanceSheet
-    v-if="fixing?.fix.form === 'balance'"
-    v-model:open="formOpen"
-    :account-id="fixing.fix.accountId"
-    :draft="fixing.fix.draft"
-    :refused="refused"
-    @saved="fixed"
-  />
-  <TransferSheet
-    v-else-if="fixing?.fix.form === 'transfer'"
-    v-model:open="formOpen"
-    :draft="fixing.fix.draft"
-    :refused="refused"
-    @saved="fixed"
-  />
-  <InflowSheet
-    v-else-if="fixing?.fix.form === 'inflow'"
-    v-model:open="formOpen"
-    :draft="fixing.fix.draft"
-    :refused="refused"
-    @saved="fixed"
-  />
+    <sheets.RecordBalanceSheet
+      v-if="fixing?.fix.form === 'balance'"
+      v-model:open="formOpen"
+      :account-id="fixing.fix.accountId"
+      :draft="fixing.fix.draft"
+      :refused="refused"
+      @saved="fixed"
+    />
+    <sheets.TransferSheet
+      v-else-if="fixing?.fix.form === 'transfer'"
+      v-model:open="formOpen"
+      :draft="fixing.fix.draft"
+      :refused="refused"
+      @saved="fixed"
+    />
+    <sheets.InflowSheet
+      v-else-if="fixing?.fix.form === 'inflow'"
+      v-model:open="formOpen"
+      :draft="fixing.fix.draft"
+      :refused="refused"
+      @saved="fixed"
+    />
+  </template>
 </template>

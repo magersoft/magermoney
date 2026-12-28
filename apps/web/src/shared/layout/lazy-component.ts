@@ -20,9 +20,9 @@ import { isChunkLoadError, LOADING_DELAY_MS } from './route-fallback';
  */
 export type LazyState = 'idle' | 'loading' | 'failed' | 'ready';
 
-export interface LazyComponent {
+export interface LazyComponent<T = Component> {
   /** The component, once it has arrived. */
-  readonly component: Readonly<Ref<Component | undefined>>;
+  readonly component: Readonly<Ref<T | undefined>>;
   readonly state: Readonly<Ref<LazyState>>;
   /** True once a fetch has taken longer than the delay, until it settles. */
   readonly slow: Readonly<Ref<boolean>>;
@@ -33,11 +33,11 @@ export interface LazyComponent {
   load(): void;
 }
 
-export function useLazyComponent(
-  loader: () => Promise<Component>,
+export function useLazyComponent<T extends object = Component>(
+  loader: () => Promise<T>,
   { delay = LOADING_DELAY_MS }: { delay?: number } = {},
-): LazyComponent {
-  const component = shallowRef<Component>();
+): LazyComponent<T> {
+  const component = shallowRef<T>();
   const state = ref<LazyState>('idle');
   const slow = ref(false);
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -14,11 +14,12 @@
  * navigation is on. The floating button below is the wide window's own trigger,
  * where there is no pill, and it keeps to the two screens about money on hand.
  */
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { Button } from '@magermoney/ui';
-import { OperationSheet } from '@/modules/plan';
+import { retryingImport, useLazyComponent } from '@/shared/layout/lazy-component';
+import SheetFallback from '@/shared/layout/SheetFallback.vue';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -31,6 +32,20 @@ const menu = defineModel<boolean>('open', { default: false });
  */
 const FAB_PATHS = /^\/(accounts(\/(?!new$)[^/]+)?)?$/;
 const showFab = computed(() => FAB_PATHS.test(route.path));
+
+// Warm the form only for an open account. The first tap joins that request or
+// retries a failed one. Never mount a fallback while the sheet is closed.
+const plan = retryingImport(() => import('@/modules/plan'), 'OperationSheet');
+const {
+  component: OperationSheet,
+  load,
+  slow,
+  state,
+} = useLazyComponent(() => plan().then((m) => m.OperationSheet));
+load();
+watch(menu, (open) => {
+  if (open) load();
+});
 </script>
 
 <template>
@@ -45,5 +60,11 @@ const showFab = computed(() => FAB_PATHS.test(route.path));
     +
   </Button>
 
-  <OperationSheet v-model:open="menu" />
+  <OperationSheet v-if="OperationSheet" v-model:open="menu" />
+  <SheetFallback
+    v-else-if="menu && (state === 'failed' || slow)"
+    v-model:open="menu"
+    :title="t('quick.types.balance')"
+    :state="state === 'failed' ? 'failed' : 'loading'"
+  />
 </template>
