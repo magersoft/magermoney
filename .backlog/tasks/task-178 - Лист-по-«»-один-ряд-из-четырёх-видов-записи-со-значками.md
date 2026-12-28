@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-28T17:03:25Z'
-updated_date: '2026-12-28T19:45:31Z'
+updated_date: '2026-12-28T22:02:46Z'
 labels: []
 milestone: m-2
 dependencies: []
@@ -65,6 +65,8 @@ A «Карточка в дорожке», B «Кружки со значками
 Проверено: `kinds-in-the-sheet.spec.ts` 20 из 20 в двух движках (320, 390, 430 px, RU и EN, текст 200 %, клавиши, высота листа), `kind-picker.test.ts`, `quick-action.test.ts`.
 
 Независимая проверка 28.12.2026 замечаний к ряду видов не нашла.
+
+Прогон в Linux показал: над клавиатурой на 320 px слова ряда занимали строку до последнего пикселя, а в Chromium на Linux последний вид выходил за край на 19 px. Уже 17rem слова теперь 11 px.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

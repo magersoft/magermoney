@@ -498,6 +498,23 @@ describe('QuickActionSheet', () => {
         }
         w.unmount();
       });
+
+      /* The toaster marks one as leaving in a frame, and a busy machine is slow with those. */
+      it('nor lowered for a moment where frames are slow', async () => {
+        untilNextSheet(toast('Recorded'));
+        await frames();
+        vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) =>
+          setTimeout(() => then(performance.now()), 200),
+        );
+        const w = await mountSheet();
+        const rooms = new Set<string>();
+        for (let i = 0; i < 45; i++) {
+          rooms.add(style().getPropertyValue('--sheet-room'));
+          await new Promise((done) => setTimeout(done, 20));
+        }
+        w.unmount();
+        expect([...rooms]).toEqual(['92dvh']);
+      });
     });
 
     it('does not take a pinch for a keyboard', async () => {
