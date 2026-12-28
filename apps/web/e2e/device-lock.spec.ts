@@ -231,7 +231,10 @@ test('the clock closes it on the very minute, and a tab that slept through a loc
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 });
 
-test('the next person never sees the previous one behind their lock', async ({ page, person }) => {
+test('the next person never sees the previous one, closed or open, and has a lock of their own', async ({
+  page,
+  person,
+}) => {
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const previous = await createTrackedLocalUser(admin, 'task-120-');
   try {
@@ -254,14 +257,16 @@ test('the next person never sees the previous one behind their lock', async ({ p
         channel.close();
       }, token);
 
-    await comeBack(storageState(await person.session()).origins[0]!.localStorage[0]!);
+    const next = storageState(await person.session()).origins[0]!.localStorage[0]!;
+    await comeBack(next);
     await expect(page.getByTestId('dash-accounts')).toContainText(account.name);
     await expect(lockScreen(page)).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe('/');
     expect(await seen(page)).not.toContain('text');
 
     // Their own lock is their own, and the previous person's PIN is still on the device.
-    await setPin(page);
+    const nextPin = '864209';
+    await setPin(page, nextPin);
     await closed(page);
     expect(
       await page.evaluate(
@@ -287,6 +292,20 @@ test('the next person never sees the previous one behind their lock', async ({ p
     await expect(page.locator('body')).not.toContainText('Теперь здесь');
     await expect.poll(() => deviceLock(page, 'unlock', PIN)).toBe('ok');
     await expect(page.getByText('Теперь здесь аккаунт')).toBeVisible();
+    expect(await seen(page)).toContain('text');
+
+    // Now it is open, and the next one signs in over it: what was opened was not theirs.
+    await comeBack(next);
+    await closed(page);
+    await forget(page);
+    expect(await seen(page)).toEqual([]);
+    // Nobody types a PIN sooner: a dismissed message takes a quarter of a second to leave.
+    await page.waitForTimeout(300);
+    expect(await deviceLock(page, 'unlock', PIN)).not.toBe('ok');
+    await closed(page);
+    expect(await deviceLock(page, 'unlock', nextPin)).toBe('ok');
+    await expect(page.getByTestId('dash-accounts')).toContainText(account.name);
+    expect(await seen(page)).not.toContain('text');
   } finally {
     await previous.cleanup();
   }

@@ -147,5 +147,5 @@ export const lockScreen = (page: Page) => page.locator('[data-slot="lock-screen"
 export const closed = (page: Page) => expect(lockScreen(page).getByRole('heading')).toBeVisible();
 
 /** Sets the PIN once the device has said there is none. */
-export const setPin = (page: Page) =>
-  expect.poll(() => deviceLock(page, 'enroll', PIN, PIN), { timeout: 15_000 }).toBe('ok');
+export const setPin = (page: Page, pin = PIN) =>
+  expect.poll(() => deviceLock(page, 'enroll', pin, pin), { timeout: 15_000 }).toBe('ok');
