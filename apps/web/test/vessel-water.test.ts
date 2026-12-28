@@ -102,6 +102,24 @@ describe('the water in the glass', () => {
     expect(flat(water)).toBe(true);
   });
 
+  /* A busy device holds a frame back about every tenth of a second, which is in time with the waves. */
+  it.each([
+    [15, 20, 15, 50],
+    [8, 20, 8, 20, 46],
+    [17, 17, 50],
+    [33, 50],
+    [4, 4, 4, 50],
+  ])('is not kept moving by frames of uneven length (%i, %i, …)', (...lengths) => {
+    const water = new Water();
+    water.pour(FULL);
+    let seconds = 0;
+    for (let i = 0; water.step(lengths[i % lengths.length]! / 1000); i += 1) {
+      seconds += lengths[i % lengths.length]! / 1000;
+      if (seconds > 6) throw new Error('still moving');
+    }
+    expect(flat(water)).toBe(true);
+  });
+
   it('survives slow frames and splashes at both walls', () => {
     const water = new Water();
     water.pour(FULL);

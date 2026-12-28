@@ -3,6 +3,12 @@ import { Spring, type SpringConfig } from '@/shared/scene/spring';
 /** Points across the surface; the shader reads as many (`uWave` in shader.ts). */
 export const POINTS = 33;
 const HIGHEST = 7;
+/**
+ * The surface moves in equal steps, however long the frames are. Steps of
+ * uneven length feed the waves: a device that holds a frame back every tenth of
+ * a second would keep them up for good, and the scene would never sleep.
+ */
+const STEP = 1 / 240;
 
 /** Money is poured and not thrown: nothing here passes its place. */
 const slow = (omega: number): SpringConfig => ({ omega, zeta: 1 });
@@ -31,6 +37,8 @@ export class Water {
   stir = 0;
   time = 0;
   private readonly speed = new Float32Array(POINTS);
+  /** What the last frame left short of a whole step, s. */
+  private owed = 0;
 
   private aim(to: WaterLevels): void {
     this.level.target = to.level;
@@ -77,14 +85,13 @@ export class Water {
 
   private ripple(seconds: number): void {
     const { wave, speed, level, jet } = this;
-    const dt = seconds / 2;
-    for (let round = 0; round < 2; round += 1) {
+    for (this.owed += seconds; this.owed >= STEP; this.owed -= STEP) {
       for (let i = 0; i < POINTS; i += 1) {
         const here = wave[i]!;
         const pull = wave[Math.max(0, i - 1)]! + wave[Math.min(POINTS - 1, i + 1)]! - 2 * here;
-        speed[i]! += (pull * 300 - here * 30 - speed[i]! * 1.9) * dt;
+        speed[i]! += (pull * 300 - here * 30 - speed[i]! * 1.9) * STEP;
       }
-      for (let i = 0; i < POINTS; i += 1) wave[i]! += speed[i]! * dt;
+      for (let i = 0; i < POINTS; i += 1) wave[i]! += speed[i]! * STEP;
     }
     if (jet.value > 0.05) {
       const middle = POINTS >> 1;
@@ -104,6 +111,7 @@ export class Water {
   private calm(): void {
     this.wave.fill(0);
     this.speed.fill(0);
+    this.owed = 0;
     this.stir = 0;
   }
 }
