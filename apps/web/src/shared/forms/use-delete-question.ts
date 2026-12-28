@@ -1,6 +1,7 @@
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 import { revealFirst } from '@magermoney/ui';
 import { RecordChangedError } from '@/shared/api/edits';
+import type { Say } from './changed-fields';
 
 /**
  * The question before a record is deleted (`DeleteQuestion`), and the very record it
@@ -23,6 +24,23 @@ export interface DeleteQuestion<T extends object> {
   close(): void;
   /** Whether it was that refusal. Nothing was deleted, and the person decides anew. */
   askAgain(failure: unknown): boolean;
+}
+
+/** What a screen says in the question, and by what it names the record. */
+export interface DeleteWords {
+  title: string;
+  body: string;
+  confirm: string;
+  cancel: string;
+  /** The fields the record is known by, in the order they are named. */
+  names: readonly string[];
+  say?: Say | undefined;
+  /** What a field is called here, where it has another name than in a form. */
+  labels?: Readonly<Record<string, string>>;
+  destructive?: boolean;
+  /** A deletion is under way already. */
+  busy?: boolean;
+  testid: string;
 }
 
 export function useDeleteQuestion<T extends object>(): DeleteQuestion<T> {

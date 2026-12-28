@@ -1478,6 +1478,7 @@
     "accountAlreadyLinked": "This account is already linked to another goal. Choose another account.",
     "accountArchived": "That account is in the archive. Choose another one.",
     "recordChanged": "Not saved: this was already changed somewhere else.",
+    "deleteUnasked": "Nothing was deleted: part of the app didn’t load. Check your connection and try again.",
     "deleteChanged": "Not deleted: this was already changed somewhere else.",
     "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance."
   },

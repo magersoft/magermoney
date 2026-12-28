@@ -884,6 +884,7 @@ function openSaved() {
   </QuickActionSheet>
 
   <DeleteQuestion
+    v-if="props.inflow"
     :question="question"
     :title="t('inflows.deleteTitle')"
     :body="t(question.about.value?.accountId ? 'inflows.deleteBody' : 'inflows.deleteLoose')"

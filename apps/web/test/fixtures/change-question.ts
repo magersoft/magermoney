@@ -7,4 +7,5 @@ import { beforeAll } from 'vitest';
 beforeAll(async () => {
   await import('../../src/shared/api/edit-conflict.js');
   await import('../../src/shared/forms/changed-question.js');
+  await import('../../src/shared/forms/delete-dialog.js');
 });

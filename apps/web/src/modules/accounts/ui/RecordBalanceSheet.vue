@@ -784,6 +784,7 @@ function openSaved() {
   </QuickActionSheet>
 
   <DeleteQuestion
+    v-if="props.entry"
     :question="question"
     :title="t('accounts.balance.deleteTitle')"
     :body="t('accounts.balance.deleteBody')"

@@ -111,7 +111,8 @@ the date. It is about the record in front of the person, and that is the one sen
 that has reached the list meanwhile. After a refusal the same question opens over the record as it is
 now, with what it was beside whatever has changed, and the next press goes over that version.
 A transfer and an inflow had no question before and have it now: their deletion moves balances and
-cannot be undone. A manual rate still goes with one press, and is asked about only when it was changed.
+cannot be undone. What the question looks like is a file of its own, fetched beside the button that
+asks; if it does not come, the app says that nothing was deleted. A manual rate still goes with one press, and is asked about only when it was changed.
 
 **The queue** keeps the version with the deletion. One refused after the connection is back stays on
 the list of what was not saved, with the same two values and the answers «Delete» and «Keep it».
