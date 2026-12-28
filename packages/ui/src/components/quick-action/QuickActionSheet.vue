@@ -46,6 +46,7 @@ import { formatAmountLockup, type AmountLocale } from '../amount-lockup/format-a
 import { fade, sheetUp } from '../../motion/presets';
 import QuickAmountGrid from './QuickAmountGrid.vue';
 import { useSwipeDismiss } from '../swipe-dismiss/use-swipe-dismiss';
+import { useWritten } from '../swipe-dismiss/use-written';
 import { useSheetSwitch } from './sheet-switch';
 import { useSheetRoom } from './use-sheet-room';
 
@@ -250,7 +251,8 @@ watch(amountsHidden, (hidden) => {
 });
 
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
-const swipe = useSwipeDismiss(() => emit('update:open', false));
+const written = useWritten();
+const swipe = useSwipeDismiss(() => emit('update:open', false), { written: written.any });
 </script>
 
 <template>
@@ -299,7 +301,8 @@ const swipe = useSwipeDismiss(() => emit('update:open', false));
         v-if="props.open"
         as-child
         v-bind="props.description ? $attrs : { 'aria-describedby': undefined, ...$attrs }"
-        v-on="swipe"
+        v-on="{ ...swipe, ...written.on }"
+        @interact-outside="written.hold"
         @open-auto-focus="takeFocus"
         @close-auto-focus="giveFocusBack"
       >

@@ -23,6 +23,7 @@ import {
   bindAmountPrivacy,
 } from '@magermoney/ui';
 import { useAskedFrom } from '../layout/asked-from';
+import { onHistoryMove } from '../layout/history-moves';
 import { usePrivacy } from './index';
 import { useAmountsSwitch } from './use-amounts-switch';
 
@@ -95,11 +96,9 @@ onScopeDispose(
  */
 const router = useRouter();
 let back = false;
-onScopeDispose(
-  router.options.history.listen(() => {
-    back = true;
-  }),
-);
+onHistoryMove(router, () => {
+  back = true;
+});
 onScopeDispose(
   router.beforeEach(() => {
     const only = back && asking.value;

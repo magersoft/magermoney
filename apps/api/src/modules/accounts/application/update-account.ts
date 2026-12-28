@@ -2,7 +2,8 @@ import { err, ok, type Result } from 'neverthrow';
 import { UnknownCurrencyError } from '@magermoney/domain';
 import type { AccountDto, UpdateAccountInput } from '@magermoney/contracts';
 import { stampFromSameCurrency } from '../../goals/application/goals.js';
-import { ConflictError, NotFoundError } from '../../../shared/errors/http.js';
+import { ConflictError, NotFoundError, type ValidationError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import type { AccountPatch } from './account-repository.js';
 import type { AccountDeps } from './create-account.js';
 import { toAccountDto } from './dto.js';
@@ -17,12 +18,14 @@ const CARD_NULLS: AccountPatch = {
 
 /**
  * Linking an Account to a Goal checks that no other Goal has it, so the check
- * and the write hold its row: of two Goals asking at once, one is refused.
+ * and the write hold its row: of two Goals asking at once, one is refused. A
+ * change of currency holds it too, and the new currency beside it, so neither a
+ * balance nor the currency's removal slips in between the check and the write.
  */
 export const updateAccount =
   (deps: AccountDeps) =>
   (userId: string, id: string, input: UpdateAccountInput): ReturnType<ReturnType<typeof write>> =>
-    input.goalId
+    input.goalId || input.currency !== undefined
       ? deps.uow(async (repos) => {
           await repos.accounts.lock(userId, [id]);
           return write({ ...deps, repos, uow: (fn) => fn(repos) })(userId, id, input);
@@ -35,7 +38,9 @@ const write =
     userId: string,
     id: string,
     input: UpdateAccountInput,
-  ): Promise<Result<AccountDto, NotFoundError | ConflictError | UnknownCurrencyError>> => {
+  ): Promise<
+    Result<AccountDto, NotFoundError | ConflictError | ValidationError | UnknownCurrencyError>
+  > => {
     const current = await deps.repos.accounts.findById(userId, id);
     if (!current) return err(new NotFoundError('account'));
     if (input.currency !== undefined && !deps.registry.has(input.currency))
@@ -60,6 +65,15 @@ const write =
         return err(
           new ConflictError('account_already_linked', 'That account already funds another goal'),
         );
+    }
+    if (input.currency !== undefined) {
+      const entered = await enterCurrency(
+        deps.repos,
+        userId,
+        input.currency,
+        async () => current.currency,
+      );
+      if (entered.isErr()) return err(entered.error);
     }
     const kind = input.kind ?? current.kind;
     const patch = { ...input, ...(kind === 'card' ? {} : CARD_NULLS) } as AccountPatch;

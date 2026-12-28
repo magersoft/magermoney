@@ -28,7 +28,12 @@ const body = <S extends z.ZodTypeAny>(schema: S) => ({
 
 export function budgetRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
-  const uc: BudgetDeps = { repos: deps.repos, registry: deps.registry, clock: deps.clock };
+  const uc: BudgetDeps = {
+    uow: deps.uow,
+    repos: deps.repos,
+    registry: deps.registry,
+    clock: deps.clock,
+  };
   const guard = requireUser({ jwks: deps.jwks, secret: deps.jwtSecret });
   r.use('/budgets', guard);
   r.use('/budgets/*', guard);

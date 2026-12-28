@@ -16,7 +16,7 @@
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatDayAndMonth } from '@/shared/dates/format';
-import { formatRate } from '@/shared/money/format';
+import { formatMoney, formatRate } from '@/shared/money/format';
 import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
 import { useTaken } from '@/shared/money/use-taken';
 import { Motion } from 'motion-v';
@@ -53,6 +53,7 @@ import type { DateLocale } from '@/shared/dates/format';
 import { SavedBefore, useFormCheck, useWriteHold, useWritten } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
+import { useAmountCurrency, type AmountSaid } from '../application/use-amount-currency';
 import { useExpectedPayout } from '../application/use-expected-payout';
 import { useIncomeSources } from '../application/use-income-sources';
 import {
@@ -131,6 +132,7 @@ const amount = ref('');
 /** The person said how much: by typing it, or by taking the payout that is offered. */
 const amountTyped = ref(false);
 const paid = useTaken(amount);
+const said = shallowRef<AmountSaid>({ code: '' });
 useNewRecordCurrency({
   taken: () =>
     !props.open || (newCurrency.value !== '' && (currencyPicked.value || amountTyped.value)),
@@ -304,6 +306,7 @@ function reset() {
   toggled.value = undefined;
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
+  said.value = { code: props.draft?.currency ?? '' };
 }
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
@@ -344,6 +347,25 @@ watch([sources, accounts], () => {
 const isNew = computed(() => source.value === NEW_SOURCE);
 const currencyCode = computed(() =>
   isNew.value ? newCurrency.value : (props.inflow?.currency ?? chosenSource.value?.currency ?? ''),
+);
+const former = useAmountCurrency(said, {
+  amount,
+  source,
+  code: currencyCode,
+  carries: (picked) => isNew.value || (picked && amountTyped.value),
+  changed: () => (credited.value = usdRate.value = ''),
+});
+/** Worded where it is shown: the amount itself never leaves the mask. */
+const amountWas = computed(
+  () =>
+    former.value &&
+    t('inflows.amountWas', {
+      was: formatMoney(former.value.amount, former.value.code, uiLocale.value, {
+        ...currencyOf(former.value.code),
+        showCode: true,
+      }),
+      code: currencyCode.value,
+    }),
 );
 const account = computed(() => accounts.value.find((a) => a.id === accountId.value));
 /**
@@ -471,11 +493,11 @@ function wordsFor(from: string): () => string {
   return () => {
     const names = { source: from, account: to?.name ?? '' };
     if (amountsHidden()) return t(to ? 'written.inflowHidden' : 'written.looseHidden', names);
-    const said = { ...names, amount: money(sum.value, sum.code) };
-    if (!to) return t('written.loose', said);
+    const words = { ...names, amount: money(sum.value, sum.code) };
+    if (!to) return t('written.loose', words);
     return reached === undefined
-      ? t('written.inflow', said)
-      : t('written.inflowTwo', { ...said, credited: money(reached, to.currency) });
+      ? t('written.inflow', words)
+      : t('written.inflowTwo', { ...words, credited: money(reached, to.currency) });
   };
 }
 
@@ -523,6 +545,8 @@ async function submit() {
       const made = await create({
         incomeSourceId,
         amount: amount.value,
+        // Said, not left to the source: a parked write may find it in another currency.
+        currency: currencyCode.value,
         ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
         ...(accountId.value === NO_ACCOUNT ? {} : { accountId: accountId.value }),
         ...(cross.value ? { creditedAmount: credited.value } : {}),
@@ -581,7 +605,7 @@ function openSaved() {
     :title="inflow ? t('inflows.editTitle') : t('inflows.title')"
     :amount="amount"
     :amount-label="t('inflows.amount')"
-    :amount-error="errors.amount ?? errors.currency"
+    :amount-error="amountWas ?? errors.amount ?? errors.currency"
     :amount-invalid-text="t('money.checkAmount', { scale: scaleOf(currencyCode) })"
     :code="currencyCode"
     :show-code="needsCode(currencyCode)"

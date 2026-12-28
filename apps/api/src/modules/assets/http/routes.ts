@@ -39,7 +39,7 @@ const AssetIdParamSchema = z.object({ assetId: z.uuid() });
 
 export function assetRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
-  const uc: AssetDeps = { repos: deps.repos, registry: deps.registry };
+  const uc: AssetDeps = { uow: deps.uow, repos: deps.repos, registry: deps.registry };
   const vc: ValuationDeps = { repos: deps.repos, clock: deps.clock };
   const guard = requireUser({ jwks: deps.jwks, secret: deps.jwtSecret });
   r.use('/assets', guard);

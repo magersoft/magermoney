@@ -4,6 +4,7 @@ import type { ExpenseDto, ExpenseInput, UpdateExpenseInput } from '@magermoney/c
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import { toExpenseDto } from './dto.js';
 import type { ExpensePatch, NewExpense } from './expense-repository.js';
 
@@ -84,6 +85,8 @@ export const createExpense =
       // Validate before touching the category, so a rejected expense leaves no orphan category behind.
       const checked = checkShape(deps, shape);
       if (checked.isErr()) return err(checked.error);
+      const entered = await enterCurrency(repos, userId, shape.currency);
+      if (entered.isErr()) return err(entered.error);
       const category = await resolveCategory(repos, userId, input);
       if (category.isErr()) return err(category.error);
       if (category.value === null)
@@ -116,6 +119,15 @@ export const updateExpense =
       if (input.activeTo !== undefined) patch.activeTo = input.activeTo;
       const checked = checkShape(deps, { ...current, ...patch });
       if (checked.isErr()) return err(checked.error);
+      if (patch.currency !== undefined) {
+        const entered = await enterCurrency(
+          repos,
+          userId,
+          patch.currency,
+          async () => (await repos.expenses.findById(userId, id))?.currency,
+        );
+        if (entered.isErr()) return err(entered.error);
+      }
       const category = await resolveCategory(repos, userId, input);
       if (category.isErr()) return err(category.error);
       if (category.value !== null) patch.categoryId = category.value;

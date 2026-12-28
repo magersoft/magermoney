@@ -1,9 +1,10 @@
-import { err, ok, type Result } from 'neverthrow';
+import { err, type Result } from 'neverthrow';
 import { UnknownCurrencyError, type Clock, type CurrencyLookup } from '@magermoney/domain';
 import type { AccountDto, CreateAccountInput } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ValidationError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import type { NewAccount } from './account-repository.js';
 import { notInFuture, toAccountDto } from './dto.js';
 
@@ -13,7 +14,7 @@ export interface AccountDeps {
    * transfers; a create writes the account and its opening balance inside one.
    */
   uow: UnitOfWork<Repos>;
-  repos: Pick<Repos, 'accounts' | 'balances' | 'transfers' | 'goals'>;
+  repos: Pick<Repos, 'accounts' | 'balances' | 'transfers' | 'goals' | 'userCurrencies'>;
   registry: CurrencyLookup;
   clock: Clock;
 }
@@ -53,12 +54,15 @@ export const createAccount =
       );
     // The account and its opening balance are two inserts; one transaction holds both.
     // Under an Idempotency-Key this unit of work is the key's own transaction.
-    const row = await deps.uow((repos) =>
-      repos.accounts.create(
-        userId,
-        toNewAccount(fields),
-        openingBalance ? { amount: openingBalance.amount, recordedAt } : undefined,
+    return deps.uow(async (repos) =>
+      (await enterCurrency(repos, userId, input.currency)).asyncMap(async () =>
+        toAccountDto(
+          await repos.accounts.create(
+            userId,
+            toNewAccount(fields),
+            openingBalance ? { amount: openingBalance.amount, recordedAt } : undefined,
+          ),
+        ),
       ),
     );
-    return ok(toAccountDto(row));
   };

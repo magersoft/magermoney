@@ -250,6 +250,7 @@ export {
   columnRise,
   withMotionPreference,
   EASE_OUT_QUART,
+  slideFrom,
 } from './motion/presets';
 export type { MotionPreset } from './motion/presets';
 

@@ -95,6 +95,20 @@ describe('an unsaved write, as the list tells it', () => {
     expect(describeUnsaved(notLatest, lookups).reasonKey).toBe('errors.entryNotLatest');
   });
 
+  it('says that the currency has left the list, and offers the form to choose another', () => {
+    const write = unsaved(['inflows', 'create'], {
+      ownerId: OWNER,
+      input: inflowInput,
+      idempotencyKey: KEY,
+    });
+    const refused = { ...write, status: 400, code: 'CURRENCY_NOT_CONNECTED' };
+    expect(describeUnsaved(refused, lookups)).toMatchObject({
+      reasonKey: 'errors.currencyNotConnected',
+      canRetry: true,
+      fix: { form: 'inflow' },
+    });
+  });
+
   it.each(['network', 'owner_changed'])(
     'offers no form for a write that may have been saved (%s): sending it again under its own key cannot make two',
     (code) => {

@@ -4,6 +4,7 @@ import type { IncomeSourceDto, IncomeSourceInput } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import { toIncomeSourceDto } from './dto.js';
 import type { NewIncomeSource } from './income-source-repository.js';
 
@@ -85,6 +86,8 @@ export const createIncomeSource =
       if (data.isErr()) return err(data.error);
       const account = await assertDefaultAccount(repos, userId, data.value.defaultAccountId);
       if (account.isErr()) return err(account.error);
+      const entered = await enterCurrency(repos, userId, data.value.currency);
+      if (entered.isErr()) return err(entered.error);
       if (data.value.isPrimary) await repos.incomeSources.clearPrimary(userId);
       const row = await repos.incomeSources.insert(userId, data.value);
       return ok(toIncomeSourceDto(row, deps.registry));

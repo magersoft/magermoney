@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/vue-query';
-import { defaultQueryOptions, PERSIST_MAX_AGE, persistOptions, persister } from '../src/app/query';
+import {
+  defaultQueryOptions,
+  PERSIST_MAX_AGE,
+  persistOptions,
+  persister,
+  queryClient,
+} from '../src/app/query';
+import { CURRENCIES_KEY } from '../src/modules/currencies/offline';
+import { INCOME_SOURCES_KEY } from '../src/modules/income/offline';
+import { ApiError } from '../src/shared/api/client';
 import { NoAnswerError } from '../src/shared/api/read-time';
 
 describe('query persistence', () => {
@@ -22,6 +31,28 @@ describe('query persistence', () => {
     // `persisted-cache.test.ts` holds the persister to `PERSIST_MAX_AGE`.
     expect(persistOptions(new QueryClient()).maxAge).toBe(Number.POSITIVE_INFINITY);
     expect(PERSIST_MAX_AGE).toBe(7 * 24 * 3_600_000);
+  });
+});
+
+describe('a write refused for its currency', () => {
+  const refuse = (code: string) =>
+    queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: () => Promise.reject(new ApiError(400, code, 'no')) })
+      .execute(undefined)
+      .catch(() => {});
+
+  it.each([
+    ['the list: it still offers what has left it', CURRENCIES_KEY],
+    ['the sources: one may be in another currency by now', INCOME_SOURCES_KEY],
+  ])('sends this device to read again %s', async (_, key) => {
+    const isStale = () => queryClient.getQueryState(key)?.isInvalidated;
+    queryClient.setQueryData(key, []);
+    await refuse('negative_amount');
+    expect(isStale()).toBe(false);
+    await refuse('CURRENCY_NOT_CONNECTED');
+    expect(isStale()).toBe(true);
+    queryClient.clear();
   });
 });
 

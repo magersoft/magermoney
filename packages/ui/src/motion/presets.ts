@@ -20,6 +20,30 @@
 /** Matches `--ease-out-quart` in tokens.css. Everything entering uses it. */
 export const EASE_OUT_QUART = [0.25, 1, 0.5, 1] as const;
 
+/**
+ * One mark that goes over to what has just been chosen: the plate under a
+ * segment. The new mark is drawn in its place and starts from where the old one
+ * was seen, so nothing is measured while it moves; it needs `origin-left`.
+ * Under reduced motion it is simply there.
+ *
+ * Not motion-v's `layout-id`: that matches a mark with the last one of the same
+ * name on any screen, and keeps every one of them, with its whole screen, for
+ * as long as the app is open (TASK-157).
+ */
+export function slideFrom(el: Element, from: DOMRect): void {
+  const to = el.getBoundingClientRect();
+  if (prefersReducedMotion() || !from.width || !to.width || !el.animate) return;
+  el.animate(
+    [
+      {
+        transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`,
+      },
+      { transform: 'none' },
+    ],
+    { duration: 180, easing: `cubic-bezier(${EASE_OUT_QUART.join(', ')})` },
+  );
+}
+
 /** Beyond this many items a stagger stops reading as sequence and starts reading as lag. */
 const STAGGER_CAP = 8;
 const STAGGER_STEP = 0.04;
@@ -31,7 +55,7 @@ const turn = (i: number, reduce: boolean) => (reduce ? 0 : Math.min(i, STAGGER_C
  * Asked each time, not once at load: someone who turns the setting on after
  * opening the app gets still elements from the next one drawn.
  */
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&

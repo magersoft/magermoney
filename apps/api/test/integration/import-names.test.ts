@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseArgs, runImport } from '../../scripts/import/run.js';
 import { newUser, sql } from './helpers.js';
 
@@ -19,8 +19,13 @@ const EXPENSES = [
   'Rent,"$1 377,05","€1 200,00","116 366,40 ₽"',
   'Итого,"$1 377,05","€1 200,00","116 366,40 ₽"',
 ].join('\n');
+/** Synthetic: one account in a currency a new person does not have. */
+const ACCOUNTS = [
+  'Название банка,Страна,Сумма,Валюта,в USD,в EUR,Платежная система,Тип,Номер карты,Срок действия,BIN Type,Оплата,Снятие,Обслуживание,Лимиты,Именная,Привилегии,ApplePay,NFS,Переводы,СИМ,Паспорт,Подробности,Бонусы',
+  'Purse GEL,🇬🇪 Грузия,"25,00",GEL,$9,€8,,Account,-,-,,,,,,,,,,,,,,',
+].join('\n');
 
-let files: { income: string; inflows: string; expenses: string };
+let files: { accounts: string; income: string; inflows: string; expenses: string };
 
 beforeAll(async () => {
   const dir = await mkdtemp(join(tmpdir(), 'import-names-'));
@@ -30,14 +35,21 @@ beforeAll(async () => {
     return path;
   };
   files = {
+    accounts: await put('accounts.csv', ACCOUNTS),
     income: await put('income.csv', INCOME),
     inflows: await put('inflows.csv', INFLOWS),
     expenses: await put('expenses.csv', EXPENSES),
   };
 });
 
+const people: string[] = [];
+afterAll(async () => {
+  await sql`delete from auth.users where id = any(${people})`;
+});
+
 async function user(): Promise<{ id: string; email: string }> {
   const id = await newUser('task042');
+  people.push(id);
   const [row] = await sql<{ email: string }[]>`select email from auth.users where id = ${id}`;
   return { id, email: row!.email };
 }
@@ -97,6 +109,22 @@ describe('import: names already in the database', () => {
       where i.user_id = ${id}`;
     expect(filed).toEqual([{ name: 'Acme Salary' }]);
     expect(await sourcesOf(id)).toHaveLength(1);
+  });
+
+  it('puts the currencies it brings on the list, so that what it wrote can be added to', async () => {
+    const { id, email } = await user();
+    const listed = async () =>
+      (
+        await sql<{ code: string }[]>`
+          select code from user_currencies where user_id = ${id} order by code`
+      ).map((r) => r.code);
+    // The account is in lari and the source in roubles; neither is on the list.
+    await sql`delete from user_currencies where user_id = ${id} and code = 'RUB'`;
+    const flags = ['--accounts', files.accounts, '--income-sources', files.income];
+    await run(email, ...flags, '--dry-run');
+    expect(await listed()).toEqual(['EUR', 'USD']);
+    await run(email, ...flags);
+    expect(await listed()).toEqual(['EUR', 'GEL', 'RUB', 'USD']);
   });
 
   it('puts expenses into an existing category the import spells in another case', async () => {

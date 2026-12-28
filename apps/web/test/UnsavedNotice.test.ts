@@ -171,6 +171,7 @@ describe('putting a refused write right over an old list of accounts', () => {
   const inflow = {
     incomeSourceId: SOURCE,
     amount: '500',
+    currency: 'EUR',
     receivedOn: '2026-09-01',
     accountId: EUR_ACC,
     note: null,
