@@ -1,10 +1,10 @@
 ---
 id: TASK-160
 title: Не отправлено не говорит, что счёта больше нет, пока список счетов старый
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-28T00:20:29Z'
-updated_date: '2026-12-28T02:25:00Z'
+updated_date: '2026-12-28T03:29:37Z'
 labels: []
 milestone: m-3
 dependencies:
@@ -49,3 +49,9 @@ ordinal: 150000
 <!-- SECTION:NOTES:BEGIN -->
 Проверено в UnsavedNotice.test.ts и refused-again.test.ts: со старым правилом 12 случаев падают. В браузере отдельно не проверялось. Ждёт независимого ревью и слияния.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+«Не отправлено» говорит, что счёта или источника больше нет, только когда это подтвердил свежий ответ сервера. Пока список старый или не пришёл, карточка этого не утверждает и не подталкивает убрать запись. Закрыто тестами UnsavedNotice.test.ts и refused-again.test.ts, отдельного сценария в браузере нет. Полный e2e на b03c515d прошёл.
+<!-- SECTION:FINAL_SUMMARY:END -->
