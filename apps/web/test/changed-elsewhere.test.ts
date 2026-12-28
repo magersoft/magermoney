@@ -9,6 +9,7 @@ import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import ManualRateSheet from '../src/modules/rates/ui/ManualRateSheet.vue';
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
 import { changedRows, type Changed } from '../src/shared/forms/changed-fields.js';
+import './fixtures/change-question.js';
 import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';

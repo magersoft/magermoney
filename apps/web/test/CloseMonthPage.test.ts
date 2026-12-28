@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient, onlineManager } from '@tanstack/vue-query';
 import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
+import './fixtures/change-question.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { lateAnswers } from '../src/shared/api/late-answers.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
@@ -590,6 +591,7 @@ describe('CloseMonthPage — a retake', () => {
       await opened.wrapper.get('[data-testid="close-submit"]').trigger('click');
       await flushPromises();
       const at = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      await vi.waitFor(() => expect(at('changed-elsewhere')).not.toBeNull());
       const versions = () =>
         opened.api.calls
           .filter((c) => c.path === `/snapshots/${NOVEMBER_ID}/retake`)
@@ -604,8 +606,8 @@ describe('CloseMonthPage — a retake', () => {
       expect(versions()).toEqual(['1']);
       at('changed-save-mine')?.click();
       await flushPromises();
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/results/2026-11'));
       expect(versions()).toEqual(['1', '2']);
-      expect(router.currentRoute.value.fullPath).toBe('/results/2026-11');
       wrapper.unmount();
     });
 
@@ -613,8 +615,8 @@ describe('CloseMonthPage — a retake', () => {
       const { wrapper, router, at, versions } = await conflict();
       at('changed-keep-theirs')?.click();
       await flushPromises();
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/results/2026-11'));
       expect(versions()).toEqual(['1']);
-      expect(router.currentRoute.value.fullPath).toBe('/results/2026-11');
       wrapper.unmount();
     });
   });

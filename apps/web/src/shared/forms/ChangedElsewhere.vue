@@ -10,23 +10,16 @@
  * It takes any failure and asks about this one alone, like `SavedBefore`, and
  * stands in the same places. What the screen does with an answer is its own: a
  * form does it by its draft (`EntityForm`), a sheet by `settle`.
+ *
+ * The question is fetched when it is first needed. If it does not come, the person
+ * is told in a line that nothing was saved, and the next press asks for it again.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  revealFirst,
-} from '@magermoney/ui';
+import { revealFirst, useToast } from '@magermoney/ui';
 import { RecordChangedError } from '@/shared/api/edits';
 import { useAskedFrom } from '@/shared/layout/asked-from';
-import ChangedRows from './ChangedRows.vue';
+import { retryingImport, useLazyComponent } from '@/shared/layout/lazy-component';
 import type { Say } from './changed-fields';
 
 const props = defineProps<{ failure: unknown; say?: Say | undefined }>();
@@ -36,27 +29,35 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const { toast } = useToast();
 const { remember, goBack } = useAskedFrom();
 const changed = computed(() =>
   props.failure instanceof RecordChangedError ? props.failure : undefined,
 );
-/** Something of the edit has nothing to do with the question, and is saved by either answer. */
-const rest = computed(
-  () =>
-    changed.value !== undefined &&
-    Object.keys(changed.value.mine).some((field) => !changed.value!.fields.includes(field)),
-);
+const {
+  component: question,
+  state,
+  load,
+} = useLazyComponent(retryingImport(() => import('./changed-question'), 'ChangedQuestion'));
 const asking = ref(false);
+/** What the question is about, until it has closed: the failure may be gone before that. */
+const about = shallowRef<RecordChangedError>();
 watch(
   changed,
   (failure) => {
     asking.value = false;
     if (!failure) return;
+    about.value = failure;
     remember();
     asking.value = true;
+    load();
   },
   { immediate: true },
 );
+watch(state, (state) => {
+  if (asking.value && (state === 'failed' || state === 'late'))
+    toast(() => t('errors.recordChanged'));
+});
 
 /* Sent once the question is gone, from the button the person comes back to: see `SavedBefore`. */
 let next: (() => void) | undefined;
@@ -75,42 +76,12 @@ function closed(event: Event) {
 </script>
 
 <template>
-  <AlertDialog :open="asking" @update:open="asking = $event">
-    <AlertDialogContent data-testid="changed-elsewhere" @close-auto-focus="closed">
-      <AlertDialogHeader>
-        <AlertDialogTitle>{{ t('form.changed.title') }}</AlertDialogTitle>
-        <!-- The values are read out with the question: they are what it is about. -->
-        <AlertDialogDescription as="div" class="flex w-full flex-col gap-3">
-          <p>
-            {{ t('form.changed.body') }}
-            <template v-if="rest">
-              {{ t('form.changed.rest') }}
-            </template>
-          </p>
-          <ChangedRows v-if="changed" :changed="changed" :say="props.say" />
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      <!-- Three answers in words do not fit in a row. -->
-      <AlertDialogFooter class="sm:flex-col-reverse">
-        <AlertDialogCancel class="min-h-11" data-testid="changed-back">
-          {{ t('form.changed.back') }}
-        </AlertDialogCancel>
-        <AlertDialogAction
-          variant="outline"
-          class="min-h-11"
-          data-testid="changed-keep-theirs"
-          @click.prevent="answer('theirs')"
-        >
-          {{ t('form.changed.keepTheirs') }}
-        </AlertDialogAction>
-        <AlertDialogAction
-          class="min-h-11"
-          data-testid="changed-save-mine"
-          @click.prevent="answer('mine')"
-        >
-          {{ t('form.changed.saveMine') }}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>
+  <question.ChangedQuestion
+    v-if="question && about"
+    v-model:open="asking"
+    :changed="about"
+    :say="props.say"
+    @answer="answer"
+    @closed="closed"
+  />
 </template>

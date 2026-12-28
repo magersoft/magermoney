@@ -39,7 +39,7 @@ export const ErrorDtoSchema = z
     /** With `idempotency_key_reused`: the record the key has already made. */
     saved: SavedBeforeSchema.optional(),
     /** With `record_changed`: the record as it is now, or null when it is not there any more. */
-    current: z.record(z.string(), z.unknown()).nullable().optional(),
+    current: z.looseObject({}).nullable().optional(),
   })
   .openapi('Error');
 export type ErrorDto = z.infer<typeof ErrorDtoSchema>;

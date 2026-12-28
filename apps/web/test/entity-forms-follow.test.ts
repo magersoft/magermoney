@@ -6,6 +6,7 @@ import { halfWrite } from '@magermoney/ui/test/half-written';
 import { useToast } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
 import { RECORD_VERSION_HEADER } from '@magermoney/contracts';
+import './fixtures/change-question.js';
 import ru from '../src/locales/ru.json';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
 import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
