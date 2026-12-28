@@ -291,8 +291,9 @@ for (const subject of SUBJECTS)
     await confirm(page, subject);
     await expect(question).toHaveCount(0);
     await expect.poll(made.left).toBe(undefined);
+    /* The row is gone before the page has heard of it. */
+    await expect.poll(() => sent.length).toBe(2);
     expect(sent.at(-1)).toBeLessThan(300);
-    expect(sent).toHaveLength(2);
   });
 
 test('a second press after the question deletes what it has shown', async ({ page, person }) => {
