@@ -188,7 +188,7 @@ test.describe('by touch on a small phone', () => {
     await expect(whose(page)).toHaveText('Cold');
     await expect(page.getByTestId('balance-unchanged')).toHaveAttribute('aria-disabled', 'true');
     await expect(confirmOf(page)).toBeDisabled();
-    expect(await uncovered(page.getByTestId('balance-skip'))).toBe(true);
+    await expectUncovered(page.getByTestId('balance-skip'));
     await page.getByTestId('balance-skip').tap();
     await expect(whose(page)).toHaveText('Deposit');
     await expect(sheetOf(page)).not.toContainText(why);
