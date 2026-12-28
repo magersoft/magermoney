@@ -11,7 +11,7 @@
  */
 import { computed, ref, type Component } from 'vue';
 import { useVesselWords } from './vessel-words';
-import type { RouteLocationRaw } from 'vue-router';
+import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import {
   CalendarCheckIcon,
   CheckIcon,
@@ -103,7 +103,9 @@ const whyText = computed(() => {
     case 'late-close':
       return say('lateClose');
     case 'mixed-days':
-      return say('mixedDays', { names: named(reason.accounts) });
+      return reason.accounts.length
+        ? say('mixedDays', { names: named(reason.accounts) })
+        : say('chargesToday');
     case 'archived-money':
       return say('archivedMoney', { names: named(reason.accounts) });
     case 'asset-price':
@@ -130,8 +132,11 @@ const whyText = computed(() => {
 /** The sheet for money that arrived; the source is known when it is its pay day that has passed. */
 const inflowOpen = ref(false);
 const inflowSource = computed(() =>
-  why.value?.code === 'missing-inflow' ? why.value.sources[0] : undefined,
+  why.value?.code === 'missing-inflow' ? why.value.sources[0] : view.value.payToday[0],
 );
+/** «Free» may hold a pay nobody has recorded: said right under it, and nothing is called «on plan». */
+const askPay = computed(() => view.value.payToday.length > 0 && !inflowUnsaved.value);
+const pill = computed(() => !(view.value.state === 'ok' && view.value.payToday.length));
 
 /** Whose balances the card waits for; the old ones are found by the list itself. */
 const toUpdate = computed(() => {
@@ -212,12 +217,12 @@ const action = computed<Action | null>(() => {
   }
 });
 const paceKey = computed(() => {
-  const pace = view.value.pace;
-  return pace?.kind === 'cash' ? (pace.perDay ? 'cashPerDay' : 'cash') : pace?.kind;
+  const { pace, paceOn } = view.value;
+  const dated = paceOn && pace && ['less', 'more', 'even'].includes(pace.kind);
+  return pace && `${pace.kind}${dated ? 'On' : ''}`;
 });
 const paceAmount = computed(() => {
   const pace = view.value.pace;
-  if (pace?.kind === 'cash') return pace.perDay;
   return pace && 'amount' in pace ? pace.amount : null;
 });
 </script>
@@ -235,6 +240,7 @@ const paceAmount = computed(() => {
         {{ title }}
       </h2>
       <span
+        v-if="pill"
         class="flex items-center gap-1.5 rounded-full py-1 ps-2 pe-3 text-xs font-medium"
         :class="PILL[view.state].tone"
         data-testid="vessel-state"
@@ -252,6 +258,33 @@ const paceAmount = computed(() => {
       :scale="view.amount.currency.scale"
       :locale="amountLocale"
     />
+    <!-- Next to the figure it takes back, before anything else is read. -->
+    <template v-if="askPay">
+      <p class="text-sm text-ink" data-testid="vessel-pay-today">
+        {{ t(`dashboard.vessel.payToday.${view.headline === 'free' ? 'free' : 'gone'}`) }}
+      </p>
+      <HomeAction
+        class="my-2"
+        data-testid="vessel-pay-action"
+        :icon="HandCoinsIcon"
+        :label="t('dashboard.vessel.do.inflow')"
+        @click="inflowOpen = true"
+      />
+    </template>
+    <p v-if="view.perDay && view.until" class="text-sm text-ink" data-testid="vessel-per-day">
+      <i18n-t keypath="dashboard.vessel.perDay" scope="global">
+        <template #amount>
+          <AmountLockup
+            class="whitespace-nowrap"
+            v-bind="wholeLockup(view.perDay)"
+            :locale="amountLocale"
+          />
+        </template>
+        <template #date>
+          {{ formatNearDay(view.until, dateLocale) }}
+        </template>
+      </i18n-t>
+    </p>
     <p
       class="text-sm"
       :class="why ? 'text-ink' : 'text-muted-foreground'"
@@ -266,6 +299,10 @@ const paceAmount = computed(() => {
       <template v-else>
         {{ t('dashboard.vessel.asOfUnknown') }}
       </template>
+    </p>
+
+    <p v-if="view.dueToday" class="text-sm text-muted-foreground" data-testid="vessel-due-today">
+      {{ t('dashboard.vessel.dueToday') }}
     </p>
 
     <!--
@@ -351,6 +388,9 @@ const paceAmount = computed(() => {
               :locale="amountLocale"
             />
           </template>
+          <template #date>
+            {{ view.paceOn ? formatNearDay(view.paceOn, dateLocale) : '' }}
+          </template>
         </i18n-t>
       </p>
       <p v-if="view.yearly" class="text-sm text-muted-foreground" data-testid="vessel-yearly">
@@ -364,12 +404,13 @@ const paceAmount = computed(() => {
           </template>
         </i18n-t>
       </p>
-      <p
-        v-if="view.usual && view.period"
-        class="text-sm text-muted-foreground"
+      <RouterLink
+        v-if="view.usual"
+        :to="{ name: 'plan' }"
+        class="-mx-2 -mb-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
         data-testid="vessel-usual"
       >
-        <i18n-t keypath="dashboard.vessel.usual" scope="global">
+        <i18n-t tag="span" class="min-w-0" keypath="dashboard.vessel.usual" scope="global">
           <template #amount>
             <AmountLockup
               class="whitespace-nowrap text-ink"
@@ -384,11 +425,12 @@ const paceAmount = computed(() => {
             {{ formatNearDay(view.period.to, dateLocale) }}
           </template>
         </i18n-t>
-      </p>
+        <ChevronRightIcon aria-hidden="true" class="size-3.5 shrink-0" />
+      </RouterLink>
     </div>
 
     <InflowSheet
-      v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || inflowOpen"
+      v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || askPay || inflowOpen"
       v-model:open="inflowOpen"
       v-bind="inflowSource ? { sourceId: inflowSource } : {}"
     />

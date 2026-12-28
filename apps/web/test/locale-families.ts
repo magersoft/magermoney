@@ -31,7 +31,7 @@ const families = {
   'settings.language': LOCALES,
   'marks.colors': MARK_COLORS,
   'expenses.period': EXPENSE_PERIODS,
-  'dashboard.vessel': ['plan', 'gone', 'today', 'free', 'left', 'charges'],
+  'dashboard.vessel': ['plan', 'gone', 'today', 'free', 'onHand', 'left', 'charges'],
   'dashboard.vessel.title': [
     'free',
     'missing',
@@ -43,7 +43,8 @@ const families = {
     'none',
   ],
   'dashboard.vessel.state': ['ok', 'near', 'over', 'tight', 'short', 'plan', 'hidden'],
-  'dashboard.vessel.pace': ['less', 'more', 'even', 'hidden', 'cash', 'cashPerDay'],
+  'dashboard.vessel.pace': ['less', 'more', 'even', 'lessOn', 'moreOn', 'evenOn', 'hidden', 'cash'],
+  'dashboard.vessel.payToday': ['free', 'gone'],
   'dashboard.vessel.why': [
     'noClose',
     'noCloseYet',
@@ -51,6 +52,7 @@ const families = {
     'oldBalances',
     'neverWritten',
     'mixedDays',
+    'chargesToday',
     'archivedMoney',
     'assetPrice',
     'unplaced',

@@ -55,6 +55,12 @@ const when = computed(() => {
       });
 });
 
+/** Spent out of what was put aside: a word of its own, with no minus. Hidden, it is not told apart. */
+const taken = computed(() => {
+  const saved = since?.parts?.saved.round();
+  return saved?.isNegative() && !saved.isZero() && !amountsHidden() ? saved.multiply(-1) : null;
+});
+
 const codes = computed(() =>
   [...new Set(capital.unconvertible.map((a) => a.balance.currency.code))].join(', '),
 );
@@ -105,7 +111,10 @@ const debts = computed(() =>
       </p>
       <p class="flex flex-wrap gap-x-3.5">
         <template v-if="since.parts">
-          <span
+          <span v-if="taken" data-testid="dash-taken"
+            >{{ t('dashboard.capital.taken') }} <AmountLockup v-bind="lockup(taken)"
+          /></span>
+          <span v-else
             >{{ t('dashboard.capital.saved') }}
             <AmountLockup v-bind="lockup(since.parts.saved)" variant="change"
           /></span>

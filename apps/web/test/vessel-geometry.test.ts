@@ -34,4 +34,15 @@ describe('the labels beside the vessel', () => {
                 throw new Error(JSON.stringify({ rem, today, a, b, c, tops }));
             }
   });
+  it('stand closer with six names, and over the top of the figure rather than on each other', () => {
+    const six = ([1, 2, 2, 2, 2, 2] as const).map((lines, i) => ({ at: 1 - i / 6, lines }));
+    for (const rem of [14, 16, 18, 20, 24]) {
+      const tops = placeLabels(six, rem).map((p) => p.top);
+      const ends = tops.map((top, i) => top + six[i]!.lines * 1.25 * rem);
+      expect(ends.at(-1)!, `${rem}`).toBeLessThanOrEqual(FIGURE.height + 1e-9);
+      for (const [i, top] of tops.slice(1).entries())
+        expect(top - ends[i]!, `${rem}`).toBeGreaterThanOrEqual(2 - 1e-9);
+      if (rem <= 16) expect(tops[0]).toBeGreaterThanOrEqual(0);
+    }
+  });
 });

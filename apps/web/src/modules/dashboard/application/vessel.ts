@@ -1,9 +1,6 @@
 import {
   Money,
   daysBetween,
-  daysInMonth,
-  parseIso,
-  perDay,
   type IsoDate,
   type NoFactReason,
   type PlanPeriod,
@@ -25,7 +22,7 @@ export type VesselProgress = Exclude<PlanProgress, PlanWithoutFact> | VesselPlan
 export type VesselState = 'ok' | 'near' | 'over' | 'tight' | 'short' | 'plan' | 'hidden';
 
 export interface VesselLabel {
-  id: 'plan' | 'gone' | 'today' | 'free' | 'left' | 'charges';
+  id: 'plan' | 'gone' | 'today' | 'free' | 'onHand' | 'left' | 'charges';
   /** Where on the glass it points, 0 is the bottom and 1 the rim. */
   at: number;
   amount: Money | null;
@@ -35,7 +32,7 @@ export type Pace =
   | { kind: 'less' | 'more'; amount: Money }
   | { kind: 'even' | 'hidden' }
   /** The plan leaves more than there is to spend it from. */
-  | { kind: 'cash'; left: Money; perDay: Money | null };
+  | { kind: 'cash' };
 
 /** Everything the vessel shows. The text, the drawing and the scene are made of this and nothing else. */
 export interface VesselView {
@@ -48,6 +45,12 @@ export interface VesselView {
   until: IsoDate | null;
   /** `until` is today: a day that is going on is named by that word. */
   untilToday: boolean;
+  /** What of it a day until `until`; null when nothing is free, for today alone, and while the pay may be missing. */
+  perDay: Money | null;
+  /** Sources paid today with nothing recorded, though the balances may hold it: «free» may be too much. */
+  payToday: string[];
+  /** A charge of today that nobody can say has gone: it is among the ones ahead. */
+  dueToday: boolean;
   /**
    * Shares of the glass. Floats from here on, for drawing only (ADR 0001). The
    * liquid is the headline over the charges, so the picture and the figure
@@ -56,6 +59,8 @@ export interface VesselView {
   level: number;
   charges: number;
   today: number | null;
+  /** The day `today` and the pace are for, where the balances are from before today; null when it is today. */
+  paceOn: IsoDate | null;
   /** The charges ahead stand higher than what is left: the gap is hatched. */
   gap: boolean;
   labels: VesselLabel[];
@@ -116,9 +121,13 @@ export function vesselView(input: VesselInput): VesselView {
       amount: plan,
       until: fact && span ? span.to : null,
       untilToday: false,
+      perDay: fact ? plan : null,
+      payToday: [],
+      dueToday: false,
       level: 0.5,
       charges: 0,
       today: null,
+      paceOn: null,
       gap: false,
       labels: [
         label('plan', 1),
@@ -133,12 +142,11 @@ export function vesselView(input: VesselInput): VesselView {
       uneven: [],
     };
   }
-  return progress.kind === 'fact' ? factView(progress, span, today) : planView(progress, today);
+  return progress.kind === 'fact' ? factView(progress, span, today) : planView(progress);
 }
 
-function planView(p: VesselPlan, today: IsoDate): VesselView {
+function planView(p: VesselPlan): VesselView {
   const charges = share(p.charges, p.plan);
-  const { year, month } = parseIso(today);
   return {
     kind: 'plan',
     state: 'plan',
@@ -146,21 +154,17 @@ function planView(p: VesselPlan, today: IsoDate): VesselView {
     amount: p.free,
     until: null,
     untilToday: false,
+    perDay: null,
+    payToday: [],
+    dueToday: false,
     level: p.plan.isZero() ? 0 : 1,
     charges,
     today: null,
+    paceOn: null,
     gap: false,
     labels: [
       { id: 'plan', at: 1, amount: p.plan },
-      ...(p.free.isZero()
-        ? []
-        : [
-            {
-              id: 'free' as const,
-              at: (1 + charges) / 2,
-              amount: perDay(p.free, daysInMonth(year, month)),
-            },
-          ]),
+      ...(p.free.isZero() ? [] : [{ id: 'free' as const, at: (1 + charges) / 2, amount: p.free }]),
       ...(p.charges.isZero()
         ? []
         : [{ id: 'charges' as const, at: charges / 2, amount: p.charges }]),
@@ -206,7 +210,9 @@ function factView(p: PlanWithFact, span: VesselView['period'], today: IsoDate): 
   ];
   /* Over the liquid: the plan has it and the accounts do not. */
   if (inPlan) labels.push({ id: 'left', at: (planned + level) / 2, amount: p.left });
-  else if (p.perDay) labels.push({ id: 'free', at: (level + charges) / 2, amount: p.perDay });
+  /* The liquid over the charges is the figure of the headline, and says so. */
+  if (!gap && !p.free.isZero())
+    labels.push({ id: inPlan ? 'onHand' : 'free', at: (level + charges) / 2, amount: p.free });
   if (!due.isZero()) labels.push({ id: 'charges', at: Math.min(level, charges) / 2, amount: due });
   return {
     kind: 'fact',
@@ -215,14 +221,18 @@ function factView(p: PlanWithFact, span: VesselView['period'], today: IsoDate): 
     amount: positive(p.free),
     until: p.until,
     untilToday: p.until === today,
+    perDay: p.until === today || p.payToday.length ? null : p.perDay,
+    payToday: p.payToday,
+    dueToday: p.dueToday,
     level,
     charges,
     today: now,
+    paceOn: p.expectedOn < today ? p.expectedOn : null,
     gap,
     labels,
     period: span,
     pace: inPlan
-      ? { kind: 'cash', left: p.left, perDay: p.perDay }
+      ? { kind: 'cash' }
       : off.isZero()
         ? { kind: 'even' }
         : { kind: off.isNegative() ? 'more' : 'less', amount: positive(off) },

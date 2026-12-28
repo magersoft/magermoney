@@ -28,12 +28,16 @@ export const bodyPath = (low: number, high: number): string =>
   `${arcPath(low)}V${levelY(high)}A${W / 2} ${FIGURE.ry} 0 0 1 0 ${levelY(high)}Z`;
 
 const GAP = 6;
+/** With six names, or large letters, they stand closer before they leave the figure. */
+const LEAST_GAP = 2;
 
 /**
  * Where each label starts, px from the top. A label wants to stand by what it
  * points at and never comes closer to its neighbour than `GAP`: pushed down by
- * the one above, then up again from the foot of the figure. `lines` is one or
- * two, `rem` the size of the letters; the order is from the top down.
+ * the one above, then up again from the foot of the figure. Where they are taller
+ * than the figure all the same, the first ones stand over its top, at a negative
+ * `top`. `lines` is one or two, `rem` the size of the letters; the order is from
+ * the top down.
  */
 export function placeLabels(
   labels: readonly { at: number; lines: 1 | 2 }[],
@@ -44,15 +48,17 @@ export function placeLabels(
     top: levelY(l.at) - line / 2,
     height: line * l.lines,
   }));
+  const spare = FIGURE.height - placed.reduce((sum, p) => sum + p.height, 0);
+  const gap = Math.min(GAP, Math.max(LEAST_GAP, spare / Math.max(1, placed.length - 1)));
   let floor = 0;
   for (const p of placed) {
     p.top = Math.max(p.top, floor);
-    floor = p.top + p.height + GAP;
+    floor = p.top + p.height + gap;
   }
   let ceiling = FIGURE.height;
   for (const p of placed.toReversed()) {
     p.top = Math.min(p.top, ceiling - p.height);
-    ceiling = p.top - GAP;
+    ceiling = p.top - gap;
   }
   return placed.map((p) => ({ top: p.top, middle: p.top + line / 2 }));
 }

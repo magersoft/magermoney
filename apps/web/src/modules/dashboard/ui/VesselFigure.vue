@@ -21,6 +21,7 @@ import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import { wholeLockup } from '@/shared/money/whole';
 import type { VesselLabel, VesselView } from '../application/vessel';
 import { useVesselScene } from './use-vessel-scene';
+import { formatNearDay, type DateLocale } from '@/shared/dates/format';
 import { arcPath, bodyPath, levelY, placeLabels } from './vessel-geometry';
 
 const { view } = defineProps<{ view: VesselView }>();
@@ -53,6 +54,7 @@ const TINT: Record<VesselLabel['id'], string | null> = {
   gone: 'var(--mm-outflow)',
   today: 'var(--mm-ink)',
   free: null,
+  onHand: null,
   left: null,
   charges: 'var(--mm-charges)',
 };
@@ -66,19 +68,30 @@ const { width: measured } = useElementSize(sample);
 const first = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 const rem = computed(() => measured.value || first);
 
+/** The day the pace is for has a line of its own, unless it is today. */
+const lines = (id: VesselLabel['id']): 1 | 2 =>
+  id === 'plan' || (id === 'today' && !view.paceOn) ? 1 : 2;
+const nameOf = (id: VesselLabel['id']) =>
+  id === 'today' && view.paceOn
+    ? t('dashboard.vessel.todayOn', {
+        date: formatNearDay(view.paceOn, locale.value as DateLocale),
+      })
+    : t(`dashboard.vessel.${id}`);
 const labels = computed(() => {
   const rows = [...view.labels]
     .sort((a, b) => b.at - a.at)
-    .map((l) => ({ ...l, lines: (l.id === 'plan' || l.id === 'today' ? 1 : 2) as 1 | 2 }));
+    .map((l) => ({ ...l, lines: lines(l.id) }));
   const places = placeLabels(rows, rem.value);
   return rows.map((l, i) => ({ ...l, ...places[i]!, y: levelY(l.at), tint: tint(l.id) }));
 });
+/** What the names take over the height of the glass, with larger letters: the figure stands lower by it. */
+const over = computed(() => Math.max(0, -(labels.value[0]?.top ?? 0)));
 const low = computed(() => Math.min(view.charges, view.level));
 </script>
 
 <template>
   <div class="vessel" data-testid="vessel" :data-state="view.state">
-    <div class="vessel-figure">
+    <div class="vessel-figure" :style="{ '--labels-over': `${over}px` }">
       <div ref="glass" class="vessel-glass" aria-hidden="true" :data-lit="lit || undefined">
         <span ref="sample" class="vessel-sample" />
         <svg v-if="!lit" class="vessel-drawing" viewBox="0 0 100 246" preserveAspectRatio="none">
@@ -148,7 +161,10 @@ const low = computed(() => Math.min(view.charges, view.level));
           v-for="l in labels"
           :key="l.id"
           class="vessel-label text-sm"
-          :class="l.lines === 1 && 'vessel-label-one'"
+          :class="{
+            'vessel-label-one': l.lines === 1,
+            'vessel-label-day': l.id === 'today' && l.lines === 2,
+          }"
           :style="{ '--label-top': `${l.top}px` }"
           :data-testid="`vessel-${l.id}`"
         >
@@ -166,9 +182,12 @@ const low = computed(() => Math.min(view.charges, view.level));
           >
             {{ t('dashboard.vessel.charges') }}
           </button>
-          <span v-else class="vessel-name" :class="l.lines === 1 && 'text-muted-foreground'">{{
-            t(`dashboard.vessel.${l.id}`)
-          }}</span>
+          <span
+            v-else
+            class="vessel-name"
+            :class="(l.id === 'plan' || l.id === 'today') && 'text-muted-foreground'"
+            >{{ nameOf(l.id) }}</span
+          >
           <AmountLockup
             v-if="l.amount"
             class="vessel-amount"
@@ -327,6 +346,7 @@ const low = computed(() => Math.min(view.charges, view.level));
     grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
     height: 246px;
     margin-inline: -14px -4px;
+    margin-top: var(--labels-over);
   }
   .vessel-glass {
     width: 100%;
@@ -361,6 +381,9 @@ const low = computed(() => Math.min(view.charges, view.level));
     display: flex;
     flex-wrap: nowrap;
     gap: 0.375rem;
+  }
+  .vessel-label-day {
+    white-space: normal;
   }
   .vessel-name {
     display: block;

@@ -385,6 +385,10 @@ describe('DashboardPage', () => {
       expect(at(w, 'vessel-headline')).toContain('260,00');
       expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
       expect(at(w, 'vessel-state')).toBe('В плане');
+      /* The layer says its own sum, and the share of a day stands under the figure. */
+      expect(at(w, 'vessel-free')).toMatch(/^Свободно.*\$260$/);
+      expect(at(w, 'vessel-per-day')).toMatch(/^.*\$11 в день до 10 октября$/);
+      expect(at(w, 'vessel-today')).toBe('по плану на сегодня');
       /* Beside the figure there are no cents. */
       expect(at(w, 'vessel-gone')).toContain('−$50');
       expect(at(w, 'vessel-charges')).toContain('$500');
@@ -419,7 +423,8 @@ describe('DashboardPage', () => {
       expect(w.get('[data-testid="dash-vessel"]').attributes('data-state')).toBe('tight');
       expect(at(w, 'vessel-headline')).toContain('100,00');
       expect(at(w, 'vessel-left')).toContain('Осталось по плану');
-      expect(at(w, 'vessel-pace')).toContain('На счетах меньше, чем осталось по плану');
+      expect(at(w, 'vessel-onHand')).toMatch(/^Есть на счетах.*\$100$/);
+      expect(at(w, 'vessel-pace')).toContain('на счетах столько нет');
     });
 
     it('says it is the charges the money is short of', async () => {
@@ -747,7 +752,7 @@ describe('DashboardPage', () => {
     ])('names the account to update where what is spent $spent', async ({ balance, id }) => {
       const data = two('2026-09-11T08:00:00.000Z', '2026-09-17T08:00:00.000Z', balance);
       const w = await open(data);
-      expect(norm(w.text())).toMatch(/Остатки за разные дни[^.]*\. Обновите: Card/);
+      expect(norm(w.text())).toMatch(/идно, прошли ли [^.]*\. Обновите: Card/);
       expect(reason(w)).toBe(id === 'vessel-uneven' ? undefined : 'mixed-days');
       await w.get(`[data-testid="${id}"]`).trigger('click');
       await settle();
@@ -759,7 +764,7 @@ describe('DashboardPage', () => {
 
     it('says nothing of the days where they are one', async () => {
       const w = await open(two('2026-09-17T07:00:00.000Z', '2026-09-17T08:00:00.000Z'));
-      expect(w.text()).not.toContain('Остатки за разные дни');
+      expect(w.text()).not.toMatch(/идно, прошли ли/);
     });
 
     /** The evening of a day in Greenwich is the morning of the next one there. */
@@ -820,6 +825,145 @@ describe('DashboardPage', () => {
         expect(reason(await open({ ...both, transfers: [before] }))).toBe('no-order');
       }));
 
+    it('takes a transfer of the closing day by the time it was written', async () => {
+      const both = two('2026-09-17T07:00:00.000Z', '2026-09-17T08:00:00.000Z');
+      const moved = (createdAt?: string) => ({
+        ...both,
+        transfers: [{ ...transfer(1, '2026-09-10'), createdAt }],
+      });
+      expect(reason(await open(moved('2026-09-10T12:00:01.000Z')))).toBeUndefined();
+      expect(reason(await open(moved()))).toBe('no-order');
+    });
+
+    describe('on a pay day', () => {
+      const payDay = { ...kept, sources: [{ ...sourceDto, payDays: [17] }] };
+      const line = '[data-testid="vessel-pay-today"]';
+
+      it('says under the figure that it may hold the pay, and records it', async () => {
+        const w = await open(payDay);
+        expect(reason(w)).toBeUndefined();
+        expect(at(w, 'vessel-headline')).toContain('260,00');
+        expect(at(w, 'vessel-pay-today')).toBe(
+          'Сегодня день выплаты. Если деньги уже пришли, запишите поступление, иначе «Свободно» завышено.',
+        );
+        expect(w.get('[data-testid="vessel-headline"]').element.nextElementSibling).toBe(
+          w.get(line).element,
+        );
+        /* Nothing is called «on plan», and nobody is told what to spend a day. */
+        expect(w.find('[data-testid="vessel-state"]').exists()).toBe(false);
+        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
+        const { InflowSheet } = await import('../src/modules/income/index.js');
+        await w.get('[data-testid="vessel-pay-action"]').trigger('click');
+        expect(w.getComponent(InflowSheet).props()).toMatchObject({ open: true, sourceId: SRC });
+      });
+
+      it('keeps an alarm, which the pay does not take back, and names what is too low', async () => {
+        const w = await open({ ...payDay, accounts: [{ ...account, balance: '600' }] });
+        expect(at(w, 'vessel-state')).toBe('План превышен');
+        expect(at(w, 'vessel-pay-today')).toContain('иначе «Ушло» занижено');
+      });
+
+      it.each([
+        {
+          what: 'the balance is from yesterday',
+          over: { accounts: [{ ...account, balanceRecordedAt: '2026-09-16T08:00:00.000Z' }] },
+        },
+        {
+          what: 'the pay is recorded',
+          over: {
+            accounts: [{ ...account, balance: '3950' }],
+            inflows: [{ ...pay, receivedOn: '2026-09-17', createdAt: written }],
+          },
+        },
+        {
+          what: 'something like it is recorded',
+          over: {
+            inflows: [
+              {
+                ...pay,
+                amount: '500',
+                receivedOn: '2026-09-08',
+                createdAt: '2026-09-08T09:00:00.000Z',
+              },
+            ],
+          },
+        },
+      ])('is as on any other day where $what', async ({ over }) => {
+        const w = await open({ ...payDay, ...over });
+        expect(reason(w)).toBeUndefined();
+        expect(w.find(line).exists()).toBe(false);
+        expect(w.find('[data-testid="vessel-state"]').exists()).toBe(true);
+      });
+
+      it('does not ask for pay that is on its way already', async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const w = mountPage(payDay, undefined, client);
+        await flushPromises();
+        expect(w.find(line).exists()).toBe(true);
+        client.setQueryData(
+          [...UNSAVED_KEY],
+          [
+            {
+              id: 'w1',
+              mutationKey: ['inflows', 'create'],
+              variables: { input: {}, idempotencyKey: 'k', ownerId: profile.id },
+              reason: 'rejected',
+            },
+          ],
+        );
+        await flushPromises();
+        expect(w.find(line).exists()).toBe(false);
+        noInflowButton(w);
+        /* It is not in the figure yet, so «on plan» is not said either. */
+        expect(w.find('[data-testid="vessel-state"]').exists()).toBe(false);
+      });
+
+      it('has no share of a day where the money is to last until tonight', async () => {
+        const w = await open({
+          ...payDay,
+          expenses: [],
+          budgets: [{ ...groceries, monthlyLimit: '2000' }],
+          accounts: [{ ...account, balance: '600', balanceRecordedAt: '2026-09-16T08:00:00.000Z' }],
+          snapshots: [
+            { ...augustClosed, balances: [{ ...augustClosed.balances[0]!, amount: '650' }] },
+          ],
+        });
+        expect(title(w)).toBe('Свободно на сегодня');
+        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
+        expect(w.text()).not.toContain('в день');
+      });
+    });
+
+    it('counts a charge of today as still ahead, and says so', async () => {
+      const due = { ...month, expenses: [{ ...rent, billingDay: 17 }] };
+      /* 560 has gone, the rent of 500 maybe among it. */
+      const w = await open({
+        ...due,
+        budgets: [{ ...groceries, monthlyLimit: '900' }],
+        accounts: [{ ...account, balance: '440' }],
+      });
+      expect(at(w, 'vessel-charges')).toContain('$500');
+      expect(at(w, 'vessel-due-today')).toContain('посчитаны как ещё не прошедшие');
+      expect(w.find('[data-testid="vessel-uneven"]').exists()).toBe(false);
+      /* The plan is exceeded only if it has not gone: that is no fact, and nothing helps before tomorrow. */
+      const over = await open({ ...due, accounts: [{ ...account, balance: '440' }] });
+      expect(reason(over)).toBe('mixed-days');
+      expect(at(over, 'vessel-as-of')).toContain('Запишите остатки завтра');
+      expect(over.find('[data-testid="vessel-action"]').exists()).toBe(false);
+    });
+
+    it('sets what has gone against the day of the balances, in words and on the glass', async () => {
+      const w = await open({
+        ...kept,
+        accounts: [{ ...account, balance: '900', balanceRecordedAt: '2026-09-12T08:00:00.000Z' }],
+      });
+      expect(at(w, 'vessel-today')).toBe('по плану на 12 сентября');
+      expect(at(w, 'vessel-pace')).toMatch(
+        /^7-й день из 30\.\s+К 12 сентября ушло на .*\$\d+ больше, чем по плану$/,
+      );
+      expect(w.text()).not.toContain('по плану на сегодня');
+    });
+
     it('explains a plan that is not the one on the Plan screen', async () => {
       /* Paid on the 5th and over on the 20th: no charge of it is left in this period. */
       const w = await open({
@@ -830,15 +974,23 @@ describe('DashboardPage', () => {
         ],
       });
       expect(at(w, 'vessel-usual')).toMatch(
-        /^В «Плане» .*\$850.*: там каждый расход по разу в месяц, а здесь списания с 11 сентября по 10 октября$/,
+        /^План месяца .*\$850.*\. Здесь только списания с 11 сентября по 10 октября$/,
       );
+      expect(w.get('[data-testid="vessel-usual"]').attributes('href')).toBe('/plan');
       expect((await open(kept)).find('[data-testid="vessel-usual"]').exists()).toBe(false);
     });
   });
 
   it('says what was put aside since the close and what the rates did', async () => {
-    const w = await open(month);
-    expect(at(w, 'dash-since')).toMatch(/^с 10 сентября ?Отложено .*\$200Курсы/);
+    const more = await open({ ...month, accounts: [{ ...account, balance: '1200' }] });
+    expect(at(more, 'dash-since')).toMatch(/^с 10 сентября ?Отложено .*\+.*\$200Курсы/);
+    /* Taken out it is another word, and not «put aside» with a minus. */
+    const less = await open(month);
+    expect(at(less, 'dash-since')).toMatch(/^с 10 сентября ?Взято из отложенного [^−]*\$200Курсы/);
+    expect(less.get('[data-testid="dash-taken"]').html()).not.toMatch(/text-(outflow|negative)/);
+    /* Less than the screen can show is nothing, and nothing was taken. */
+    const cent = await open({ ...month, accounts: [{ ...account, balance: '999.999' }] });
+    expect(at(cent, 'dash-since')).toContain('Отложено');
   });
 
   it('says one change where the two cannot be told apart, and nothing before the first close', async () => {

@@ -20,6 +20,8 @@ const fact = (over: Partial<PlanWithFact> = {}): PlanWithFact => ({
   plan: m('1000'),
   usual: m('1000'),
   uneven: [],
+  dueToday: false,
+  payToday: [],
   yearlyDue: m('0'),
   outflows: m('400'),
   ahead: m('150'),
@@ -30,6 +32,7 @@ const fact = (over: Partial<PlanWithFact> = {}): PlanWithFact => ({
   until: period.to,
   perDay: m('30'),
   expected: m('450'),
+  expectedOn: TODAY,
   status: 'ok',
   cash: 'enough',
   ...over,
@@ -67,7 +70,7 @@ describe('the vessel with a fact', () => {
       plan: [1, '1000'],
       gone: [0.8, '400'],
       today: [0.55, null],
-      free: [0.4, '30'],
+      free: [0.4, '400'],
       charges: [0.1, '200'],
     });
   });
@@ -96,14 +99,45 @@ describe('the vessel with a fact', () => {
     );
     expect(v).toMatchObject({ state: 'tight', headline: 'free', until: '2027-01-04' });
     expect(v.amount.toString()).toBe('90');
-    if (v.pace?.kind !== 'cash') throw new Error('no reason given');
-    expect(v.pace.left.toString()).toBe('400');
+    expect(v.pace).toEqual({ kind: 'cash' });
+    expect(v.perDay?.toString()).toBe('12');
     /* The liquid is the smaller of the two as well: 90 over the 200 of charges. */
     expect(v.level).toBeCloseTo(0.29);
     expect(v.gap).toBe(false);
     /* What the plan still leaves stands over it, between the liquid and where the plan has it. */
     expect(labels(v).left).toEqual([expect.closeTo(0.445), '400']);
     expect(labels(v).gone).toEqual([0.8, '400']);
+    /* And the liquid has a name and a sum of its own, the one of the headline. */
+    expect(labels(v).onHand).toEqual([expect.closeTo(0.245), '90']);
+    expect(labels(v)).not.toHaveProperty('free');
+  });
+
+  it('gives a day its share under the figure, and none to a day that is alone', () => {
+    expect(view(fact()).perDay?.toString()).toBe('30');
+    /* On a tight pay day the money has to last until tonight: a share a day would argue with it. */
+    const tight = { room: m('90'), free: m('90'), perDay: m('12'), cash: 'tight' as const };
+    expect(view(fact({ ...tight, until: TODAY })).perDay).toBeNull();
+    expect(view(fact({ ...tight, until: '2026-12-29' })).perDay?.toString()).toBe('12');
+    /* Nor while the figure itself may hold a pay nobody has recorded. */
+    expect(view(fact({ payToday: ['salary'] })).perDay).toBeNull();
+  });
+
+  it('has no layer for nothing', () => {
+    const v = view(fact({ outflows: m('800'), left: m('0'), free: m('0'), perDay: null }));
+    expect(Object.keys(labels(v))).toEqual(['plan', 'gone', 'today', 'charges']);
+  });
+
+  it('dates the pace by the balances, once they are not from today', () => {
+    expect(view(fact()).paceOn).toBeNull();
+    expect(view(fact({ expectedOn: '2026-12-12' })).paceOn).toBe('2026-12-12');
+  });
+
+  it('passes on what is not settled today', () => {
+    expect(view(fact())).toMatchObject({ payToday: [], dueToday: false });
+    expect(view(fact({ payToday: ['salary'], dueToday: true }))).toMatchObject({
+      payToday: ['salary'],
+      dueToday: true,
+    });
   });
 
   it('never draws the liquid of one sum under the figure of another', () => {
@@ -202,7 +236,7 @@ describe('the vessel with the plan alone', () => {
     expect(v.pace).toBeNull();
     expect(labels(v)).toEqual({
       plan: [1, '1000'],
-      free: [0.7, '19.35'],
+      free: [0.7, '600'],
       charges: [0.2, '400'],
     });
   });
@@ -221,6 +255,7 @@ describe('the vessel with the amounts hidden', () => {
     JSON.stringify({
       ...v,
       amount: null,
+      perDay: v.perDay !== null,
       yearly: v.yearly !== null,
       labels: v.labels.map(({ id, at }) => [id, at]),
     });
@@ -232,6 +267,15 @@ describe('the vessel with the amounts hidden', () => {
     ['short of the charges', fact({ cash: 'short', room: m('-1'), until: '2027-01-02' })],
     ['with more money than was written down', plan('more-money')],
     ['in doubt over the charges between two days', plan('mixed-days')],
+    [
+      'with an inflow too small to be the pay',
+      plan('missing-inflow', {
+        why: { code: 'missing-inflow', sources: ['salary'], inflows: ['bonus'] },
+      }),
+    ],
+    ['that may hold the pay of today', fact({ payToday: ['salary'] })],
+    ['in doubt over a charge of today', fact({ dueToday: true })],
+    ['by older balances', fact({ expectedOn: '2026-12-12', asOf: '2026-12-12' })],
     ['with money in the archive', plan('archived-money')],
     ['with balances of different days', fact({ uneven: ['a'] })],
     ['unlike the one on the Plan screen', fact({ usual: m('1400') })],
@@ -250,5 +294,7 @@ describe('the vessel with the amounts hidden', () => {
   it('still says what no amount decides: that there is a plan and no fact', () => {
     expect(view(plan('old-balances'), true)).toMatchObject({ kind: 'plan', state: 'plan' });
     expect(view(plan('old-balances'), true).labels.map((l) => l.id)).not.toContain('gone');
+    /* No Inflow at all is no amount either. */
+    expect(view(plan('missing-inflow'), true)).toMatchObject({ kind: 'plan', state: 'plan' });
   });
 });
