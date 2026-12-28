@@ -39,7 +39,8 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney } from '@/shared/money/format';
 import type { UnsavedRow } from '../application/describe-unsaved';
-import { useUnsavedRows, useUnsavedWrites } from '../application/use-unsaved-writes';
+import { useUnsavedRows } from '../application/use-unsaved-rows';
+import { useUnsavedWrites } from '../application/use-unsaved-writes';
 import { goneKey, KIND_KEYS } from './labels';
 
 const props = defineProps<{ open: boolean }>();
