@@ -8,7 +8,8 @@
  * ones «Поступление» would not fit 320px. The width a word has when it is bold is
  * kept for it, so choosing another kind moves none of them. Where the text is
  * too large for a row the kinds stand two by two, and larger still one under
- * another: nothing is ever cut.
+ * another: nothing is ever cut. Over the keyboard the row shares its line with
+ * the way out, and at 320px the words fit that only at the smallest size there is.
  */
 import type { KindOption } from './types';
 import { moveByArrows } from '../segmented-control/radio-keys';
@@ -37,7 +38,7 @@ const TONE = { in: 'text-inflow', out: 'text-outflow' } as const;
         :tabindex="kind.value === props.modelValue ? 0 : -1"
         :data-value="kind.value"
         :data-testid="`segment-${kind.value}`"
-        class="duration-fast focus-visible:outline-ring flex min-h-[44px] grow items-center justify-center gap-2 rounded-lg px-0.5 py-1 text-xs outline-offset-2 transition-colors select-none focus-visible:outline-2 motion-reduce:transition-none @min-[9rem]:min-h-13 @min-[9rem]:flex-col @min-[9rem]:gap-0.5 @min-[9rem]:group-data-tight/sheet:min-h-11 @min-[9rem]:group-data-tight/sheet:gap-0"
+        class="duration-fast focus-visible:outline-ring flex min-h-[44px] grow items-center justify-center gap-2 rounded-lg px-0.5 py-1 text-xs outline-offset-2 transition-colors select-none focus-visible:outline-2 motion-reduce:transition-none @min-[9rem]:min-h-13 @min-[9rem]:flex-col @min-[9rem]:gap-0.5 @min-[9rem]:group-data-tight/sheet:min-h-11 @min-[9rem]:group-data-tight/sheet:gap-0 @max-[17rem]:group-data-tight/sheet:text-[0.6875rem]"
         :class="
           kind.value === props.modelValue
             ? 'bg-surface-raised text-foreground shadow-card ring-card-edge font-semibold ring-1'
