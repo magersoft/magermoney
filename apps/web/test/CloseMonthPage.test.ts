@@ -292,6 +292,9 @@ describe('CloseMonthPage — the result', () => {
     const { wrapper } = await open('/close?step=result', november);
     const figure = (id: string) => digits(wrapper.get(`[data-testid="close-${id}"]`).text());
     expect(figure('then')).toContain('10700');
+    expect(
+      wrapper.get('[data-testid="close-then"]').element.previousElementSibling?.textContent,
+    ).toContain('11 ноября');
     expect(figure('saved')).toContain('625');
     expect(figure('revaluation')).toContain('50');
     expect(figure('now')).toContain('11375');

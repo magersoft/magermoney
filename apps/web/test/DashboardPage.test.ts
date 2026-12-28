@@ -723,6 +723,39 @@ describe('DashboardPage', () => {
       expect(w.get('[data-testid="dash-since"]').attributes('data-direction')).toBe('more');
     });
 
+    it.each([
+      ['2026-08', '2026-08-31', 'с 31 августа'],
+      ['2026-08', '2026-09-03', 'с 3 сентября'],
+      ['2026-07', '2026-08-12', 'с 12 августа'],
+      ['2026-05', '2026-06-11', 'с 11 июня'],
+      ['2026-08', '2026-09-17', 'с 17 сентября'],
+    ])('dates both the text and the slider from %s taken on %s', async (month, takenOn, since) => {
+      const w = mountPage({
+        sources: [],
+        inflows: [],
+        expenses: [],
+        snapshots: [{ ...august('600'), month, takenOn }],
+      });
+      await flushPromises();
+      expect(text(w, 'dash-since')).toContain(since);
+      expect(slider(w).attributes('aria-valuetext')).toContain(since);
+      w.unmount();
+    });
+
+    it('uses the previous recorded day when stepping back to a closed month', async () => {
+      const w = mountPage({
+        sources: [],
+        inflows: [],
+        expenses: [],
+        snapshots: [{ ...septemberLegacy, month: '2026-06', takenOn: '2026-07-12' }, august('600')],
+      });
+      await flushPromises();
+      await slider(w).setValue('2');
+      expect(text(w, 'dash-since')).toContain('с 12 июля');
+      expect(slider(w).attributes('aria-valuetext')).toContain('с 12 июля');
+      w.unmount();
+    });
+
     it('opens Итоги from the change, and the month that is being read from its own', async () => {
       const w = await open('600');
       const link = () => w.find('[data-testid="dash-since-link"]');
