@@ -62,7 +62,7 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
           <RouterLink
             :to="`${pathOf(step)}/${entry.id}/edit`"
             :data-testid="`entry-${entry.id}`"
-            class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2 outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-ring"
+            class="flex min-h-14 flex-wrap items-center gap-x-[12px] gap-y-1 rounded-lg px-[8px] py-2 outline-offset-[-2px] transition-colors duration-fast hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <slot :id="entry.id" name="mark" />
             <!-- In narrow rows the amount gets the full width under both icons. -->
@@ -84,7 +84,10 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
                 :locale="locale as AmountLocale"
               />
             </span>
-            <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronRightIcon
+              class="size-[16px] shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
           </RouterLink>
         </li>
       </RowGroup>
