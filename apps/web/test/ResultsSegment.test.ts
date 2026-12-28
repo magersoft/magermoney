@@ -586,6 +586,16 @@ describe('ResultsSegment', () => {
     },
   );
 
+  it('offers another account when only archived ones remain', async () => {
+    const { wrapper } = await open({
+      snapshots: [],
+      accounts: accountsNow.filter((a) => a.archivedAt),
+    });
+    expect(wrapper.find('main a[href="/close"]').exists()).toBe(false);
+    expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить счёт');
+    wrapper.unmount();
+  });
+
   it('does not guess at the action before the accounts arrive', async () => {
     const { wrapper } = await open({ snapshots: [] }, (p) =>
       p === '/accounts' ? new Promise<Response>(() => {}) : undefined,

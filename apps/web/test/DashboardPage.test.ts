@@ -13,7 +13,7 @@ import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
-import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
+import { budget, octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 import { amountsSwitch, giveWidth, page, stillClock } from './fixtures/hidden-amounts.js';
 
 const toast = vi.fn();
@@ -230,6 +230,7 @@ function mountPage(
     accounts?: unknown[];
     snapshots?: unknown[];
     assets?: unknown[];
+    budgets?: unknown[];
   },
   failsOn?: string,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -252,9 +253,10 @@ function mountPage(
     if (path.startsWith('/income-sources')) return json(data.sources);
     if (path.startsWith('/inflows')) return json(data.inflows);
     if (path === '/expenses') return json(data.expenses);
+    if (path === '/budgets') return json(data.budgets ?? []);
     if (path === '/assets') return json(data.assets ?? []);
     if (path === '/snapshots') return json(data.snapshots ?? []);
-    return json([]); // budgets, expense-categories
+    return json([]); // expense-categories
   });
   const blank = { template: '<div />' };
   const router = createRouter({
@@ -724,7 +726,8 @@ describe('DashboardPage', () => {
     });
 
     it.each([
-      ['2026-08', '2026-08-31', 'с 31 августа'],
+      ['2026-07', '2026-08-31', 'с 31 августа'],
+      ['2026-08', '2026-09-01', 'с 1 сентября'],
       ['2026-08', '2026-09-03', 'с 3 сентября'],
       ['2026-07', '2026-08-12', 'с 12 августа'],
       ['2026-05', '2026-06-11', 'с 11 июня'],
@@ -1159,6 +1162,31 @@ describe('DashboardPage', () => {
         .exists(),
     ).toBe(false);
     expect(w.find('[data-testid="home-hide-amounts"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it.each([
+    { kind: 'history', data: { snapshots: [{ ...septemberLegacy, month: '2026-07' }] } },
+    { kind: 'receipt', data: { inflows: [inflowDto] } },
+    { kind: 'expense', data: { expenses: [expenseDto] } },
+    { kind: 'budget', data: { budgets: [budget] } },
+    { kind: 'asset', data: { assets: [{ ...bitcoin, currency: 'USD' }] } },
+  ])('keeps the dashboard for a lone $kind without accounts', async ({ data }) => {
+    const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [], ...data });
+    await flushPromises();
+    expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('does not call another account the first after archiving', async () => {
+    const w = mountPage({
+      sources: [],
+      inflows: [],
+      expenses: [],
+      accounts: [{ ...account, archivedAt: '2026-09-02T00:00:00Z' }],
+    });
+    await flushPromises();
+    expect(w.get('a[href="/accounts/new"]').text()).toBe('Добавить счёт');
     w.unmount();
   });
 
