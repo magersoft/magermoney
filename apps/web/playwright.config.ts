@@ -63,6 +63,7 @@ export default defineConfig({
               '**/pwa-webkit.spec.ts',
               '**/pwa-slow-install.spec.ts',
               '**/storage-startup.spec.ts',
+              '**/silent-start.spec.ts',
               '**/stale-tab.spec.ts',
               '**/amounts-hidden.spec.ts',
               '**/entity-forms.spec.ts',

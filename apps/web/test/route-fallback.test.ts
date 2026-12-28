@@ -6,12 +6,16 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
+import { pageReloader } from '../src/shared/layout/reload.js';
+import { opens, WAIT_LIMIT_MS } from '../src/shared/layout/start-wait.js';
 import {
   isChunkLoadError,
-  pageReloader,
+  LOADING_DELAY_MS,
   routeComponent,
   routeForm,
 } from '../src/shared/layout/route-fallback.js';
+
+vi.mock('../src/shared/layout/start-wait.js', { spy: true });
 
 const i18n = () =>
   createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { ru, en } });
@@ -39,7 +43,7 @@ describe('routeComponent', () => {
   });
 
   it('offers a reload when the chunk is gone, instead of a blank screen', async () => {
-    const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+    const reload = vi.spyOn(pageReloader, 'reload').mockResolvedValue(true);
     // Vue warns about the rejected loader; that warning is the point of the test.
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const w = host(
@@ -51,6 +55,61 @@ describe('routeComponent', () => {
     expect(w.get('[role="alert"]').text()).toContain('Reload');
     await w.get('[data-testid="route-reload"]').trigger('click');
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays and says so when there is no server to reload from', async () => {
+    let answer!: (there: boolean) => void;
+    const reload = vi
+      .spyOn(pageReloader, 'reload')
+      .mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const w = host(routeComponent(() => Promise.reject(new Error('gone'))));
+    await flushPromises();
+    const button = w.get('[data-testid="route-reload"]');
+    await button.trigger('click');
+    await button.trigger('click');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(button.attributes('aria-busy')).toBe('true');
+    expect(w.text()).toContain(en.route.failed);
+    answer(false);
+    await flushPromises();
+    expect(w.get('[role="alert"]').text()).toContain(en.route.silent);
+    expect(button.attributes('aria-busy')).toBeUndefined();
+    await button.trigger('click');
+    expect(reload).toHaveBeenCalledTimes(2);
+    // Once the screen has gone, nobody is waiting for a new page.
+    const wanted = reload.mock.calls[0]![0]!;
+    expect(wanted()).toBe(true);
+    w.unmount();
+    expect(wanted()).toBe(false);
+  });
+});
+
+describe('a screen whose chunk is silent', () => {
+  it('says so at the limit, offers a reload, and still opens when the chunk comes', async () => {
+    vi.useFakeTimers();
+    vi.mocked(opens).mockClear();
+    try {
+      const reload = vi.spyOn(pageReloader, 'reload').mockResolvedValue(true);
+      const Page = defineComponent({ setup: () => () => h('p', 'the page') });
+      let arrive!: (screen: object) => void;
+      const w = host(routeComponent(() => new Promise((resolve) => (arrive = resolve as never))));
+      await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS + WAIT_LIMIT_MS - 1);
+      expect(w.find('[role="alert"]').exists()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(w.get('[role="alert"]').text()).toContain(en.route.slow);
+      expect(reload).not.toHaveBeenCalled();
+      await w.get('[data-testid="route-reload"]').trigger('click');
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      // The opening of the app waits for it.
+      expect(opens).toHaveBeenCalledOnce();
+      arrive({ default: Page, __esModule: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(w.text()).toBe('the page');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
