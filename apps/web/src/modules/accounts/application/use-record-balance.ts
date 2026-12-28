@@ -37,7 +37,11 @@ export function useRecordBalance() {
   const m = useMutation<BalanceEntryDto, Error, RecordBalanceVars>({
     mutationKey: RECORD_BALANCE_KEY,
   });
-  const intent = useIntent<{ id: string; input: RecordBalanceInput }>('balance');
+  /* When it was pressed is not what was written: a repeat is the same balance, and goes out as it was. */
+  const intent = useIntent<{ id: string; input: RecordBalanceInput }>('balance', (typed) => ({
+    ...typed,
+    input: { ...typed.input, activeAt: undefined },
+  }));
   return {
     /** Resolves with the entry, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     record: (accountId: string, typed: RecordBalanceInput) =>

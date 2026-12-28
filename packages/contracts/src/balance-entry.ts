@@ -19,17 +19,30 @@ export const BalanceEntryDtoSchema = z
   .openapi('BalanceEntry');
 export type BalanceEntryDto = z.infer<typeof BalanceEntryDtoSchema>;
 
+const entryFields = {
+  amount: DecimalString,
+  recordedAt: z.iso.datetime().optional(),
+  note: z.string().max(1000).nullable().optional(),
+};
+
 export const RecordBalanceInputSchema = z
   .object({
-    amount: DecimalString,
-    recordedAt: z.iso.datetime().optional(),
-    note: z.string().max(1000).nullable().optional(),
+    ...entryFields,
+    /**
+     * When the person wrote it, with the Account in front of them as one of the
+     * active ones. Given, the balance is refused if the Account was in the archive
+     * by then; one that was written earlier and only waited for a connection is
+     * taken. Left out, the archive is not asked about.
+     */
+    activeAt: z.iso.datetime().optional(),
   })
   .openapi('RecordBalanceInput');
 export type RecordBalanceInput = z.infer<typeof RecordBalanceInputSchema>;
 
-export const UpdateBalanceInputSchema =
-  RecordBalanceInputSchema.partial().openapi('UpdateBalanceInput');
+export const UpdateBalanceInputSchema = z
+  .object(entryFields)
+  .partial()
+  .openapi('UpdateBalanceInput');
 export type UpdateBalanceInput = z.infer<typeof UpdateBalanceInputSchema>;
 
 /** Cursor = `${isoTimestamp}|${id}` of the last row seen; rows strictly before it are returned. */

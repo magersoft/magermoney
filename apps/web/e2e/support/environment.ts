@@ -23,5 +23,6 @@ export function localEnvironment() {
 }
 
 export function previewDirectory() {
+  if (process.env.E2E_ERROR_REPORTS === '1') return '.turbo/error-reports/live';
   return process.env.E2E_PWA_UPDATE === '1' ? '.turbo/task-106/live' : 'dist';
 }

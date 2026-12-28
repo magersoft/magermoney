@@ -21,6 +21,7 @@ const KEY_BY_CODE: Record<string, string> = {
   INSUFFICIENT_FUNDS: 'errors.insufficientFunds',
   account_already_linked: 'errors.accountAlreadyLinked',
   account_archived: 'errors.accountArchived',
+  account_archived_meanwhile: 'errors.accountArchivedMeanwhile',
   account_has_history: 'errors.accountHasHistory',
   account_has_transfers: 'errors.accountHasTransfers',
   accounts_immutable: 'errors.accountsImmutable',

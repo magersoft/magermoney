@@ -1023,6 +1023,9 @@
     },
     "origin": {
       "manual": "By hand",
+      "confirmed": "Balance confirmed",
+      "confirmedTimes": "{n} time | {n} times",
+      "confirmedSince": "{times}, since {date}",
       "transfer": "Transfer",
       "inflow": "Inflow",
       "remove": "Remove filter: {origin}",
@@ -1121,7 +1124,8 @@
       "leave": "You can close this at any time. What you recorded stays.",
       "checking": "Checking…",
       "moved": "The balance is different now, so nothing was recorded. Check the new one.",
-      "unknown": "Couldn’t check the balance, so nothing was recorded. Try again or type the amount."
+      "unknown": "Couldn’t check the balance, so nothing was recorded. Try again or type the amount.",
+      "archived": "This account is archived now, so its balance can’t be recorded. Skip it."
     },
     "year": {
       "label": "Month",
@@ -1463,7 +1467,8 @@
     "lastCurrency": "This is your only currency, so it stays on the list.",
     "accountAlreadyLinked": "This account is already linked to another goal. Choose another account.",
     "accountArchived": "That account is in the archive. Choose another one.",
-    "recordChanged": "Not saved: this was already changed somewhere else."
+    "recordChanged": "Not saved: this was already changed somewhere else.",
+    "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",

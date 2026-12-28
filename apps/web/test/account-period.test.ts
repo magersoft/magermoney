@@ -3,6 +3,7 @@ import type { BalanceEntryDto } from '@magermoney/contracts';
 import {
   accountPeriod,
   firstDays,
+  foldConfirmations,
   movementDays,
 } from '../src/modules/accounts/application/account-period.js';
 
@@ -149,5 +150,70 @@ describe('firstDays', () => {
 
   it('never leaves a single operation behind a button', () => {
     expect(taken(4)).toEqual(['20', '12', '08', '05']);
+  });
+});
+
+describe('foldConfirmations', () => {
+  const rows = (entries: BalanceEntryDto[]) =>
+    foldConfirmations(accountPeriod(entries, '2026-09-11').days).map((d) => [
+      d.day.slice(-2),
+      d.movements.map((m) => [m.id, m.delta, m.confirmed]),
+    ]);
+  const same = (day: number, hour = 12, over: Partial<BalanceEntryDto> = {}) =>
+    entry('1000', at(2026, 9, day, hour), over);
+  const before = entry('1000', at(2026, 8, 20));
+
+  it('makes one line of confirmations in a row, on the day of the newest and leading to it', () => {
+    const [a, b, c] = [same(20), same(20, 9), same(7)];
+    expect(rows([a, b, c, before])).toEqual([
+      ['20', [[a.id, '0', { times: 3, first: '2026-09-07' }]]],
+    ]);
+    expect(rows([a, before])).toEqual([['20', [[a.id, '0', { times: 1, first: '2026-09-20' }]]]]);
+  });
+
+  it('starts another one after an operation, whatever it was', () => {
+    const [a, b] = [same(20), same(18)];
+    const back = entry('1000', at(2026, 9, 15), { origin: 'transfer', transferId: 't' });
+    const out = entry('900', at(2026, 9, 14));
+    const [c, d] = [same(12), same(10)];
+    expect(rows([a, b, back, out, c, d, before])).toEqual([
+      ['20', [[a.id, '0', { times: 2, first: '2026-09-18' }]]],
+      ['15', [[back.id, '100', undefined]]],
+      ['14', [[out.id, '-100', undefined]]],
+      ['12', [[c.id, '0', { times: 2, first: '2026-09-10' }]]],
+    ]);
+  });
+
+  it('keeps apart what a filter by origin would bring together', () => {
+    const [a, c] = [same(20), same(12)];
+    const back = entry('1000', at(2026, 9, 15), { origin: 'transfer', transferId: 't' });
+    const out = entry('900', at(2026, 9, 14), { origin: 'transfer', transferId: 'u' });
+    const days = foldConfirmations(accountPeriod([a, back, out, c, before], '2026-09-11').days);
+    expect(movementDays({ days }, 'manual').map((d) => d.movements.length)).toEqual([1, 1]);
+  });
+
+  it('leaves the owner’s own words a line of their own', () => {
+    const [a, noted, c] = [same(20), same(18, 12, { note: 'Сверено с банком' }), same(12)];
+    expect(rows([a, noted, c, before]).map(([, m]) => m?.[0])).toEqual([
+      [a.id, '0', { times: 1, first: '2026-09-20' }],
+      [noted.id, '0', { times: 1, first: '2026-09-18' }],
+      [c.id, '0', { times: 1, first: '2026-09-12' }],
+    ]);
+  });
+
+  it('does not take for one a first balance of zero, nor an operation of the app itself', () => {
+    expect(rows([entry('0', at(2026, 9, 5))])[0]?.[1]).toEqual([
+      [expect.any(String), '0', undefined],
+    ]);
+    const inflow = same(5, 12, { origin: 'inflow', inflowId: 'i' });
+    expect(rows([inflow, before])).toEqual([['05', [[inflow.id, '0', undefined]]]]);
+  });
+
+  it('changes nothing of what the month adds up to', () => {
+    const p = accountPeriod([same(20), same(7), before], '2026-09-11');
+    const kept = structuredClone(p);
+    foldConfirmations(p.days);
+    expect(p).toEqual(kept);
+    expect([p.count, p.kinds, p.closing, p.net]).toEqual([2, 1, '1000', '0']);
   });
 });

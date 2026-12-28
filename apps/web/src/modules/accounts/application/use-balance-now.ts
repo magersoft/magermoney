@@ -1,6 +1,24 @@
 import { hashKey, onlineManager, useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto } from '@magermoney/contracts';
+import { onScopeDispose } from 'vue';
 import { ACCOUNTS_KEY, useAccountsQuery } from './use-accounts';
+
+/** Follows the lists the server gives; one that a write patched here is no word of it. */
+function useServerAnswers() {
+  const cache = useQueryClient().getQueryCache();
+  const accounts = hashKey(ACCOUNTS_KEY);
+  return (hear: (list: AccountDto[]) => void) =>
+    cache.subscribe((event) => {
+      if (event.type !== 'updated' || event.query.queryHash !== accounts) return;
+      const { action } = event;
+      if (action.type === 'success' && !action.manual) hear(action.data as AccountDto[]);
+    });
+}
+
+/** Runs each time the server has said anew what accounts there are. */
+export function useAccountsAnswer(run: () => void): void {
+  onScopeDispose(useServerAnswers()(run));
+}
 
 /**
  * The account as the server has it at this moment, for a write that leans on
@@ -16,8 +34,7 @@ import { ACCOUNTS_KEY, useAccountsQuery } from './use-accounts';
  */
 export function useBalanceNow(): (id: string) => Promise<AccountDto | undefined> {
   const query = useAccountsQuery();
-  const cache = useQueryClient().getQueryCache();
-  const accounts = hashKey(ACCOUNTS_KEY);
+  const answers = useServerAnswers();
   return (id) =>
     new Promise((resolve, reject) => {
       /*
@@ -26,11 +43,7 @@ export function useBalanceNow(): (id: string) => Promise<AccountDto | undefined>
        * the list from before it.
        */
       let said: AccountDto[] | undefined;
-      const heard = cache.subscribe((event) => {
-        if (event.type !== 'updated' || event.query.queryHash !== accounts) return;
-        const { action } = event;
-        if (action.type === 'success' && !action.manual) said = action.data as AccountDto[];
-      });
+      const heard = answers((list) => (said = list));
       const went = onlineManager.subscribe((online) => {
         if (!online) reject(new TypeError('The connection went while the balance was read'));
       });

@@ -680,6 +680,56 @@ describe('the notice of writes that were not saved', () => {
     expect(sent?.key).toBe(KEY);
   });
 
+  describe('a balance of a round, over an account in the archive', () => {
+    const archived: UnsavedWrite = {
+      ...balance,
+      variables: {
+        ...(balance.variables as object),
+        input: { ...balanceInput, activeAt: '2026-09-01T09:31:00.000Z' },
+      },
+      code: 'account_archived_meanwhile',
+    };
+    const why = ru.errors.accountArchivedMeanwhile;
+    const confirm = () => body().get('[data-slot="quick-action-confirm"]');
+    const fix = async () => {
+      await openList();
+      expect(row('w-balance').text()).toContain(why);
+      await action('w-balance', 'fix').trigger('click');
+      await until(
+        () => body().find('[data-slot="quick-action-sheet"]').exists() && !sheet().exists(),
+        'the balance form took the list’s place',
+      );
+    };
+
+    it('is kept, says why, and is not sent from its form while the account is there', async () => {
+      const fetch = vi.fn(
+        apiOf((path) =>
+          path === '/accounts'
+            ? json([{ ...acc(RUB_ACC, 'RUB'), archivedAt: '2026-09-01T09:00:00.000Z' }])
+            : undefined,
+        ),
+      );
+      const { qc } = await openApp([archived], fetch);
+      await fix();
+      expect(body().get('[data-slot="quick-action-sheet"]').text()).toContain(why);
+      expect(confirm().attributes('disabled')).toBeDefined();
+      expect(balancePosts(fetch)).toEqual([]);
+      expect(unsavedWrites(qc)).toHaveLength(1);
+    });
+
+    /* A first try whose answer was lost may be saved: with the same values it must stay the same request. */
+    it('goes out as it was once the account is back', async () => {
+      const fetch = server();
+      const { qc } = await openApp([archived], fetch);
+      await fix();
+      await confirm().trigger('click');
+      await until(() => unsavedWrites(qc).length === 0, 'the refused balance was let go');
+      expect(balancePosts(fetch)).toEqual([
+        { key: KEY, body: { ...balanceInput, activeAt: '2026-09-01T09:31:00.000Z' } },
+      ]);
+    });
+  });
+
   it('opens a refused edit of an account in the account’s own form', async () => {
     const edit: UnsavedWrite = {
       ...balance,

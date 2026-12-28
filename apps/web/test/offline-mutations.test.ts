@@ -111,6 +111,9 @@ describe('mutations made offline', () => {
     expect(attempts).toBe(1);
   });
 
+  /** An account may go to the archive while the write waits: it was active when this was pressed. */
+  const PRESSED = '2026-09-11T08:00:00.000Z';
+
   it('replays a recordBalance that was persisted while the tab was closed', async () => {
     // --- The tab that went offline: the mutation pauses and is dehydrated ---
     const offline = newClient();
@@ -130,7 +133,7 @@ describe('mutations made offline', () => {
         ...offline.getMutationDefaults(RECORD_BALANCE_KEY),
         mutationKey: RECORD_BALANCE_KEY,
       })
-      .execute({ ownerId: OWNER, id: ACCOUNT_ID, input: { amount: '99' } })
+      .execute({ ownerId: OWNER, id: ACCOUNT_ID, input: { amount: '99', activeAt: PRESSED } })
       .catch(() => undefined);
     await whenPaused(offline);
     const persisted = JSON.parse(JSON.stringify(dehydrate(offline))) as DehydratedState;
@@ -149,7 +152,10 @@ describe('mutations made offline', () => {
 
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(post?.[0]).toBe(`/accounts/${ACCOUNT_ID}/balances`);
-    expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ amount: '99' });
+    expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({
+      amount: '99',
+      activeAt: PRESSED,
+    });
     // The pause waits out the retryer's back-off before anything is dehydrated.
   }, 15000);
 
