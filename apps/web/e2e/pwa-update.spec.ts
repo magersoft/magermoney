@@ -29,6 +29,29 @@ async function queue(page: Page) {
   });
 }
 
+/** Asked from a blank page: it is no client of the worker, so it does not hold the old one. */
+async function waitingWorker(blank: Page) {
+  const browser = await blank.context().newCDPSession(blank);
+  const activated = new Set<string>();
+  const waiting = new Set<string>();
+  let changed = () => {};
+  browser.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+    for (const { versionId, status } of versions) {
+      if (status === 'installed') waiting.add(versionId);
+      if (status === 'activated') activated.add(versionId);
+    }
+    changed();
+  });
+  await browser.send('ServiceWorker.enable');
+  const until = (reached: () => boolean) =>
+    new Promise<void>((resolve) => {
+      changed = () => void (reached() && resolve());
+      changed();
+    });
+  await until(() => waiting.size > 0);
+  return { activated: () => until(() => [...waiting].every((id) => activated.has(id))) };
+}
+
 for (const manual of [true, false]) {
   const title = manual
     ? 'only the confirming window updates and only after the POST'
@@ -181,8 +204,12 @@ for (const manual of [true, false]) {
       } else {
         await expect(form).toBeVisible();
         expect((await input.inputValue()) === draft).toBe(true);
-        await page.close();
         next = await context.newPage();
+        const worker = await waitingWorker(next);
+        await page.close();
+        // The browser lets the old worker go a moment after its last window. One opened
+        // before that is rightly given the old release, and keeps the new one waiting.
+        await worker.activated();
         await next.goto(path);
       }
       await expect(next.getByTestId('account-record')).toBeVisible();
