@@ -1,10 +1,10 @@
 ---
 id: TASK-162
 title: Гибель страницы WebKit на Linux при смене PIN
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-28T03:32:57Z'
-updated_date: '2026-12-28T04:34:03Z'
+updated_date: '2026-12-28T05:03:10Z'
 labels:
   - ci
   - e2e
@@ -55,3 +55,9 @@ ordinal: 153000
 
 Повторы, пропуски и более долгие ожидания не добавлены. Предложено координатору: обновить Playwright до 1.64.1 или новее и писать в отчёт e2e о гибели браузера. Без ответа не внедрено.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Виноват движок: WebKit 26.6 падает при отрисовке анимации с `filter: blur(0)`, в 27.2 это исправлено. Стек снят по событию `crash` и совпал с открытым отчётом Playwright #42637. Playwright обновлён в TASK-167.
+<!-- SECTION:FINAL_SUMMARY:END -->
