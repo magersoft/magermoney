@@ -15,7 +15,7 @@
  * While amounts are hidden the accounts are told by name and currency, and
  * nothing worked out from the amounts is there: neither hint nor rate.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate } from '@/shared/money/format';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
@@ -39,8 +39,10 @@ import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { useFormCheck } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { transferChanges } from '../application/transfer-changes';
 import {
@@ -62,14 +64,23 @@ const props = withDefaults(
      * person set, so it is sent again unless they change it.
      */
     draft?: CreateTransferInput;
+    /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+    refused?: RefusedWrite;
   }>(),
-  { fromAccountId: undefined, transfer: undefined, types: () => [], type: '', draft: undefined },
+  {
+    fromAccountId: undefined,
+    transfer: undefined,
+    types: () => [],
+    type: '',
+    draft: undefined,
+    refused: undefined,
+  },
 );
 const emit = defineEmits<{
   'update:open': [open: boolean];
   'update:type': [type: string];
-  /** The transfer went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
-  saved: [];
+  /** The transfer went out, or was parked to go out: whoever opened the sheet with a draft can let that one go. */
+  saved: [refused?: string];
 }>();
 
 const { t, locale } = useI18n();
@@ -85,8 +96,14 @@ const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const rates = useRates();
-const { create, isPending: creating } = useCreateTransfer();
+const { create, fresh, isPending: creating } = useCreateTransfer();
 const { update, isPending: updating } = useUpdateTransfer();
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+/** Which refused write the question is about: the one open now may be another. */
+let askedOf: string | undefined;
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
 
 const from = ref('');
@@ -170,6 +187,9 @@ function lostOnTheWay(draft: CreateTransferInput): string {
 useSheetStart(
   () => props.open,
   () => {
+    fresh(props.refused?.key);
+    saved.value = undefined;
+    hold.opened();
     const draft = props.transfer ? undefined : props.draft;
     from.value = props.transfer?.fromAccountId ?? draft?.fromAccountId ?? props.fromAccountId ?? '';
     to.value = props.transfer?.toAccountId ?? draft?.toAccountId ?? '';
@@ -215,9 +235,7 @@ const cross = computed(() =>
 const accountsLate = computed(() => accountsUnknown.value && (!props.transfer || moneyTyped.value));
 /** Said where it stands in the way: a note is changed without a word about the accounts. */
 const accountsUnread = computed(() =>
-  creating.value || updating.value || (props.transfer && !accountsLate.value)
-    ? undefined
-    : accountsProblem.value,
+  busy.value || (props.transfer && !accountsLate.value) ? undefined : accountsProblem.value,
 );
 const { money, needsCode } = useAccountMoney();
 const label = (a: (typeof accounts.value)[number]) =>
@@ -302,7 +320,13 @@ function messageFor(e: unknown): () => string {
   return () => t(errorKeyFor(e, 'transfers.failed'));
 }
 async function submit() {
-  if (!check()) return;
+  /* «One more» comes here past the button, so what holds the button is asked again. */
+  if (busy.value || accountsLate.value || !check()) return;
+  const letGo = hold.take();
+  if (!letGo) return;
+  const here = hold.here();
+  const refused = props.refused?.id;
+  saved.value = undefined;
   const date = dateTouched.value
     ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
     : {};
@@ -332,11 +356,18 @@ async function submit() {
           ...date,
           note: noteValue,
         })) === 'parked';
-    emit('saved');
-    emit('update:open', false);
+    hold.done();
+    emit('saved', refused);
+    if (here()) emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
-    toast(messageFor(e));
+    letGo();
+    if (e instanceof SavedBeforeError && here()) {
+      askedOf = refused;
+      saved.value = e;
+      return;
+    }
+    hold.told(toast(messageFor(e)));
   }
 }
 async function del() {
@@ -348,6 +379,10 @@ async function del() {
   } catch (e) {
     toast(messageFor(e));
   }
+}
+function openSaved() {
+  emit('saved', askedOf);
+  emit('update:open', false);
 }
 </script>
 
@@ -369,7 +404,7 @@ async function del() {
     :type-label="t('quick.type')"
     :confirm-label="props.transfer ? t('transfers.update') : t('transfers.save')"
     :close-label="t('transfers.cancel')"
-    :busy="creating || updating"
+    :busy="busy"
     :held-by="accountsLate ? t('form.accountsLate') : undefined"
     data-testid="transfer-form"
     @update:open="emit('update:open', $event)"
@@ -466,5 +501,7 @@ async function del() {
     >
       {{ t('transfers.delete') }}
     </Button>
+
+    <SavedBefore :failure="saved" :to="() => '/transfers'" @open="openSaved" @another="submit" />
   </QuickActionSheet>
 </template>

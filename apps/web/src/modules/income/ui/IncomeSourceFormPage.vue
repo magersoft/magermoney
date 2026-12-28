@@ -177,6 +177,8 @@ async function submit() {
     :draft="draft"
     :busy="busy"
     :error="failure ? t(errorKeyFor(failure, 'income.form.saveFailed')) : undefined"
+    :failure="failure"
+    :saved-at="(id) => `/plan/income/${id}/edit`"
     :state="state"
     :retrying="retrying"
     :problem="t('readState.incomeSource')"

@@ -1,5 +1,6 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
+import { IDEMPOTENT_REPLAYED_HEADER } from '@magermoney/contracts';
 import { requestId } from 'hono/request-id';
 import type { JWTVerifyGetKey } from 'jose';
 import type { Clock, CurrencyLookup } from '@magermoney/domain';
@@ -104,7 +105,15 @@ export function originAllowList(deps: AppDeps): (origin: string) => string | nul
 export function createApp(deps: AppDeps) {
   const app = new OpenAPIHono<AppEnv>({ defaultHook: refuseInvalid });
   app.use('*', requestId());
-  app.use('*', cors({ origin: originAllowList(deps), credentials: true }));
+  app.use(
+    '*',
+    cors({
+      origin: originAllowList(deps),
+      credentials: true,
+      // The page asks about a record it has saved before instead of calling it new (ADR 0007).
+      exposeHeaders: [IDEMPOTENT_REPLAYED_HEADER],
+    }),
+  );
   /*
    * Every use case reads the currency catalogue synchronously, deep inside a
    * `Result` chain, so it has to be in memory before any handler runs. One

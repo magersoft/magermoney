@@ -63,7 +63,7 @@ describe('an unsaved write, as the list tells it', () => {
       madeAt: 1_796_318_153_339,
       reasonKey: 'unsaved.reason.notFound',
       canRetry: true,
-      fix: { form: 'balance', accountId: ALFA, draft: balanceInput },
+      fix: { form: 'balance', accountId: ALFA, draft: balanceInput, key: KEY },
     });
   });
 
@@ -123,6 +123,7 @@ describe('an unsaved write, as the list tells it', () => {
       form: 'balance',
       accountId: ALFA,
       draft: balanceInput,
+      key: KEY,
     });
     expect(describeUnsaved(broken, lookups).fix).toBeNull();
   });
@@ -172,7 +173,7 @@ describe('an unsaved write, as the list tells it', () => {
       subject: 'Альфа → Wise',
       subjectGone: false,
       amount: { value: '250', currency: 'RUB' },
-      fix: { form: 'transfer', draft: transferInput(WISE) },
+      fix: { form: 'transfer', draft: transferInput(WISE), key: KEY },
     });
   });
 
@@ -200,7 +201,7 @@ describe('an unsaved write, as the list tells it', () => {
       kind: 'inflow-create',
       subject: 'Зарплата',
       amount: { value: '3000', currency: 'USD' },
-      fix: { form: 'inflow', draft: inflowInput },
+      fix: { form: 'inflow', draft: inflowInput, key: KEY },
     });
   });
 

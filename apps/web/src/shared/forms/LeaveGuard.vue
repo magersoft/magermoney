@@ -12,8 +12,8 @@
  * question is asked over them all the same. After «stay» the person is back in
  * the place they were in.
  *
- * A save already on its way is another matter: what was typed may well be saved,
- * and the question says so.
+ * A save already on its way, or one that got no answer, is another matter: what
+ * was typed may well be saved, and the question says so.
  *
  * Never in the way of the session. A screen without one goes to sign-in at once
  * (ADR 0015), and nobody is there to answer.
@@ -37,7 +37,7 @@ import {
 /** A getter: a save and the move after it happen in one go, before a prop would arrive. */
 const props = defineProps<{
   when: () => boolean;
-  /** Whether what is written here is being saved at this moment. */
+  /** Whether what is written here has been sent and may be saved. */
   sending?: () => boolean;
 }>();
 const emit = defineEmits<{

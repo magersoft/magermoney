@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure } from './client';
-import { KEY_LIFETIME } from './idempotency';
+import { KEY_LIFETIME, settleKey } from './idempotency';
 import {
   markListed,
   settledOrParked,
@@ -45,6 +45,13 @@ export interface UnsavedWrite {
   madeAt: number;
   /** When it was refused. */
   refusedAt: number;
+}
+
+/** What a form is told of the write it puts right: which one it is, and the key it goes on under. */
+export interface RefusedWrite {
+  id: string;
+  /** None on a write parked by a release that had no keys yet. */
+  key: string | undefined;
 }
 
 /** Any write, as the mutation cache lists them. */
@@ -227,6 +234,8 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     answered.add(mutation);
     if (error === null) {
       if (retry) forget(qc, retry.id);
+      const { variables } = mutation.state;
+      if (hasKey(variables)) settleKey(qc, variables.idempotencyKey);
       return savers.get(qc)?.();
     }
     const reason = reasonOf(error);
@@ -302,7 +311,7 @@ export function setAside(qc: QueryClient, m: Mutation, code: string): void {
   qc.getMutationCache().remove(m);
 }
 
-const hasKey = (variables: unknown): boolean =>
+const hasKey = (variables: unknown): variables is { idempotencyKey: string } =>
   typeof variables === 'object' &&
   variables !== null &&
   'idempotencyKey' in variables &&

@@ -54,5 +54,9 @@ describe('cors allow list', () => {
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
     const okRes = await app.request('/health', { headers: { origin: 'http://localhost:5173' } });
     expect(okRes.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+    // Without this the page cannot tell a repeat from a new record: a browser hides the header.
+    expect(okRes.headers.get('access-control-expose-headers')?.toLowerCase()).toContain(
+      'idempotent-replayed',
+    );
   });
 });

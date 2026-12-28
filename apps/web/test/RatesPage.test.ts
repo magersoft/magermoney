@@ -10,6 +10,7 @@ import {
   type RateDto,
 } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { NotSentError } from '../src/shared/api/client.js';
 import RatesPage from '../src/modules/rates/ui/RatesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -236,8 +237,7 @@ describe('RatesPage', () => {
 
     /* Every write fails before it leaves; the table is what the device already had. */
     const offlineFetch = async (path: string, init?: RequestInit) => {
-      if (init?.method !== undefined && init.method !== 'GET')
-        throw new TypeError('Failed to fetch');
+      if (init?.method !== undefined && init.method !== 'GET') throw new NotSentError();
       return path.startsWith('/rates')
         ? new Response(JSON.stringify(rates), { status: 200 })
         : new Response(null, { status: 500 });

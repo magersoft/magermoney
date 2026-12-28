@@ -5,7 +5,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/vue-query';
-import { ApiError, isNetworkFailure } from './client';
+import { ApiError, isNetworkFailure, isUnanswered } from './client';
 import { refreshed } from './refreshed';
 
 /**
@@ -31,6 +31,7 @@ interface Deletion {
 function mayBeDone(e: unknown, sentOffline: boolean): boolean {
   if (isNetworkFailure(e)) return !(sentOffline && !onlineManager.isOnline());
   /* Not the API's own words: something on the way gave up, or answered in its place. */
+  if (isUnanswered(e)) return true;
   return e instanceof ApiError && (e.status < 400 || e.status === 502 || e.status === 504);
 }
 /** The API looked at the record and left it: these it says only over one that is there. */

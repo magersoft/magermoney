@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { CreateInflowInput, InflowDto, UpdateInflowInput } from '@magermoney/contracts';
 import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
   CREATE_INFLOW_KEY,
@@ -24,13 +24,14 @@ export function useCreateInflow() {
   const ownerId = useOwnerId();
   registerIncomeMutations(qc, useApi(), ownerId);
   const m = useMutation<InflowDto, Error, CreateInflowVars>({ mutationKey: CREATE_INFLOW_KEY });
-  const intent = intentKey();
+  const intent = useIntent<CreateInflowInput>('inflow');
   return {
     /** Resolves `'parked'` when the write is waiting for a connection, so the sheet can close. */
-    create: (input: CreateInflowInput) =>
-      intent.send((idempotencyKey) =>
+    create: (typed: CreateInflowInput) =>
+      intent.send(typed, (idempotencyKey, input) =>
         settledOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
       ),
+    fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };

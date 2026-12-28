@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { BudgetInput, UpdateBudgetInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { budgetsApi } from '../infrastructure/budgets-api';
@@ -16,10 +16,10 @@ export function useCreateBudget() {
     onSuccess: (budget) => putInList(qc, BUDGETS_KEY, budget),
     onSettled: () => refreshed(qc, BUDGETS_KEY),
   });
-  const intent = intentKey();
+  const intent = useIntent<BudgetInput>('budget');
   return {
-    create: (input: BudgetInput) =>
-      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    create: (typed: BudgetInput) =>
+      intent.send(typed, (idempotencyKey, input) => m.mutateAsync({ input, idempotencyKey })),
     isPending: m.isPending,
   };
 }

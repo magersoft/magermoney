@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import type { CurrencyDto, CurrencyUsage, ProfileDto } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { routes } from '../src/app/router.js';
+import { NotSentError } from '../src/shared/api/client.js';
 import CurrenciesPage from '../src/modules/currencies/ui/CurrenciesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -751,8 +752,7 @@ describe('CurrenciesPage, the display switch', () => {
     afterEach(() => onlineManager.setOnline(true));
 
     const offlineFetch = async (path: string, init?: RequestInit) => {
-      if (init?.method !== undefined && init.method !== 'GET')
-        throw new TypeError('Failed to fetch');
+      if (init?.method !== undefined && init.method !== 'GET') throw new NotSentError();
       return json(path === '/currencies' ? CATALOGUE : CONNECTED);
     };
     const notSaved = "No connection, so nothing was saved. Try again when you're back online.";

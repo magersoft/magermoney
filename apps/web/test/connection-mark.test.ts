@@ -426,14 +426,22 @@ it('announces the state once: neither the time nor another screen is read out', 
   const { wrapper, screen, said } = await open();
   const heard: string[] = [];
   const region = wrapper.get('[role="status"]').element;
-  const live = new MutationObserver(() => heard.push(region.textContent!.trim()));
-  live.observe(region, { childList: true, characterData: true, subtree: true });
+  /*
+   * Read at every step and not by a MutationObserver: happy-dom keeps its listener by
+   * a WeakRef alone, so a garbage collection on the way leaves nothing heard.
+   */
+  const listen = async (ms: number) => {
+    for (let at = 0; at < ms; at += 1000) {
+      await pass(1000);
+      const text = region.textContent!.trim();
+      if (text !== (heard.at(-1) ?? '')) heard.push(text);
+    }
+  };
   onlineManager.setOnline(false);
-  await pass(SHOW_AFTER);
+  await listen(SHOW_AFTER);
   replies.goals = [];
   screen.value = [['goals']];
-  await pass(5 * 60_000);
-  live.disconnect();
+  await listen(5 * 60_000);
   expect(heard).toEqual(['Нет сети.']);
   expect(said()).not.toContain('Данные');
 });

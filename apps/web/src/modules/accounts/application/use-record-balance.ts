@@ -5,7 +5,7 @@ import type {
   UpdateBalanceInput,
 } from '@magermoney/contracts';
 import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
   DELETE_BALANCE_KEY,
@@ -30,16 +30,17 @@ export function useRecordBalance() {
   const m = useMutation<BalanceEntryDto, Error, RecordBalanceVars>({
     mutationKey: RECORD_BALANCE_KEY,
   });
-  const intent = intentKey();
+  const intent = useIntent<{ id: string; input: RecordBalanceInput }>('balance');
   return {
     /** Resolves `'parked'` when the write is waiting for a connection, so the sheet can close. */
-    record: (id: string, input: RecordBalanceInput) =>
-      intent.send((idempotencyKey) =>
+    record: (accountId: string, typed: RecordBalanceInput) =>
+      intent.send({ id: accountId, input: typed }, (idempotencyKey, { id, input }) =>
         settledOrParked(
           m.mutateAsync({ ownerId: ownerId(), id, input, idempotencyKey }),
           m.isPaused,
         ),
       ),
+    fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };
