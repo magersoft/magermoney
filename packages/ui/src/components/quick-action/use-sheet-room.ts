@@ -139,7 +139,9 @@ export function useSheetRoom(
    * The toaster draws one a moment after it is raised, and one that is dismissed
    * stays in the document for as long as it slides away. So the look is taken a
    * little later, and once more when whatever was leaving has left: measured on
-   * its way out, a toast would keep the sheet low for good. What is there is
+   * its way out, a toast would keep the sheet low for good. It is marked as
+   * leaving two frames later, and a busy machine is late with those, so a look
+   * waits for two as well: a sheet lowered for a moment is left scrolled. What is there is
    * asked of the document: the list knows nothing of a toast older than the
    * sheet, and only tells that something has changed.
    */
@@ -150,9 +152,11 @@ export function useSheetRoom(
     edge = toastEdge();
     measure();
   }
+  const inTwoFrames = (then: () => void) =>
+    requestAnimationFrame(() => requestAnimationFrame(then));
   function lookAtToasts() {
     looks.forEach(clearTimeout);
-    looks = [DRAWN, LEFT].map((ms) => setTimeout(look, ms));
+    looks = [DRAWN, LEFT].map((ms) => setTimeout(() => inTwoFrames(look), ms));
   }
   onScopeDispose(() => looks.forEach(clearTimeout));
   watch(activeToasts, lookAtToasts);

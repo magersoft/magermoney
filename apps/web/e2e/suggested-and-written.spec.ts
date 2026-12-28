@@ -557,6 +557,8 @@ test('a toast does not leave from under the keyboard, and leaves once it is left
   page,
   person,
 }) => {
+  /* It waits for up to 22 s by itself. */
+  test.slow();
   const ids = [await account(person, 'Alpha', 'USD'), await account(person, 'Beta', 'USD')];
   await enter(page, person);
   await save(page, KINDS[0]!, ids);
