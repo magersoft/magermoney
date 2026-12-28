@@ -55,6 +55,7 @@ const { useAccounts, useRecordBalance } = await import('../src/modules/accounts/
 const { createApiClient } = await import('../src/shared/api/client.js');
 const { SessionMutationCache } = await import('../src/shared/api/session-hold.js');
 const { unsavedWrites } = await import('../src/shared/api/unsaved-writes.js');
+const { useRecorded } = await import('../src/shared/forms/index.js');
 const { API_KEY, OWNER_KEY } = await import('../src/shared/api/use-api.js');
 
 const A = '99999999-9999-4999-8999-999999999999';
@@ -152,8 +153,11 @@ const server = vi.fn(async (url: string, init: RequestInit = {}) => {
  * cache, a form whose draft the person typed, a sheet they opened, and a write
  * that waits on the device for a connection.
  */
+/** What each screen built so far says once its write is answered, in the order they were built. */
+const told: ReturnType<typeof useRecorded>[] = [];
 const AccountsScreen = defineComponent({
   setup() {
+    told.push(useRecorded(() => undefined));
     const { accounts } = useAccounts();
     const { record } = useRecordBalance();
     const draft = ref('');
@@ -412,6 +416,18 @@ describe('the messages A had on the screen', () => {
     expect(document.body.textContent).not.toMatch(/Анн/);
     await vi.waitFor(() => expect(document.body.textContent).toContain('Карта Бориса'));
     expect(document.body.textContent).not.toMatch(/Анн/);
+  });
+
+  it('do not come for a write answered once B is here', async () => {
+    told.length = 0;
+    await openAsA();
+    device.session = sessionOf(B);
+    device.listener?.('SIGNED_IN', device.session);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Карта Бориса'));
+    told[0]!({ parked: false, what: () => 'Вклад Анны: 250' });
+    told.at(-1)!({ parked: false, what: () => 'Карта Бориса: 12' });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Карта Бориса: 12'));
+    expectNothingOfA();
   });
 });
 
