@@ -1462,7 +1462,8 @@
     "currencyNotConnected": "This currency isn’t on your list. Add it in settings or choose another.",
     "lastCurrency": "This is your only currency, so it stays on the list.",
     "accountAlreadyLinked": "This account is already linked to another goal. Choose another account.",
-    "accountArchived": "That account is in the archive. Choose another one."
+    "accountArchived": "That account is in the archive. Choose another one.",
+    "recordChanged": "Not saved: this was already changed somewhere else."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",
@@ -2000,7 +2001,29 @@
     "accountCurrency": "in the account’s currency",
     "accountsLate": "Accounts are still loading. Your input will stay here until you can save.",
     "amountRequired": "Enter an amount",
-    "amountPositive": "Enter an amount above zero"
+    "amountPositive": "Enter an amount above zero",
+    "changed": {
+      "title": "This was already changed",
+      "body": "It was changed somewhere else while you were editing. Your change isn’t saved yet.",
+      "rest": "The rest of your changes will be saved either way.",
+      "now": "Now",
+      "mine": "Yours",
+      "saveMine": "Save mine",
+      "keepTheirs": "Keep the current one",
+      "back": "Go back",
+      "none": "Empty",
+      "other": "Something else",
+      "yours": "Your choice",
+      "gone": "No record",
+      "yes": "Yes",
+      "no": "No",
+      "field": {
+        "goalId": "Goal",
+        "archivedAt": "Archived",
+        "value": "Rate",
+        "achievedAt": "Reached"
+      }
+    }
   },
   "suggest": {
     "payout": "Scheduled payout, {date}",

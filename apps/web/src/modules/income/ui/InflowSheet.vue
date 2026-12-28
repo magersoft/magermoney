@@ -48,10 +48,18 @@ import {
 } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold, useRecorded } from '@/shared/forms';
+import {
+  ChangedElsewhere,
+  SavedBefore,
+  useFormCheck,
+  useWriteHold,
+  useRecorded,
+  type Say,
+} from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
 import { useAmountCurrency, type AmountSaid } from '../application/use-amount-currency';
@@ -311,6 +319,10 @@ function reset() {
 }
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
+/** The inflow being changed, as it was when the sheet opened, or as the person was last shown it. */
+const asSeen = shallowRef<InflowDto>();
+/** Changed elsewhere since then: `ChangedElsewhere` asks what to do about it. */
+const changed = shallowRef<RecordChangedError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold('inflow', () => props.open);
@@ -323,6 +335,8 @@ useSheetStart(
     currencyPicked.value = false;
     made = undefined;
     saved.value = undefined;
+    changed.value = undefined;
+    asSeen.value = props.inflow;
     hold.opened();
     fresh(props.refused?.key);
     freshSource();
@@ -480,7 +494,9 @@ async function makeSource(name: string, currency: string): Promise<string> {
   } catch (e) {
     if (!(e instanceof SavedBeforeError)) throw e;
     /* An older server does not say which one it is. */
-    if (e.saved && !e.same) await updateSource(e.saved.id, typed);
+    const { saved: first } = e;
+    if (first && !e.same)
+      await updateSource(first.id, typed, sources.value.find((s) => s.id === first.id) ?? {});
     e.settle();
     return e.saved?.id ?? (await create()).id;
   }
@@ -515,13 +531,15 @@ async function submit() {
   const here = hold.here();
   const refused = props.refused?.id;
   saved.value = undefined;
+  changed.value = undefined;
   try {
     const noteValue = note.value.trim() || null;
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
     let tell = () => {};
     if (props.inflow) {
-      const patch = inflowChanges(props.inflow, {
+      const seen = asSeen.value ?? props.inflow;
+      const patch = inflowChanges(seen, {
         amount: amount.value,
         accountId: accountTouched.value ? accountId.value || null : undefined,
         creditedAmount: cross.value ? credited.value : undefined,
@@ -532,9 +550,10 @@ async function submit() {
       if (
         Object.keys(patch).length > 0 &&
         (await update(
-          props.inflow.id,
+          seen.id,
           patch,
-          [props.inflow.accountId, accountId.value].filter((x): x is string => Boolean(x)),
+          [seen.accountId, accountId.value].filter((x): x is string => Boolean(x)),
+          seen,
         )) === 'parked'
       )
         tell = () => untilNextSheet(toast(t('offline.saved')));
@@ -578,9 +597,45 @@ async function submit() {
       saved.value = e;
       return;
     }
-    hold.told(toast(() => t(errorKeyFor(e, 'inflows.failed'))));
+    if (e instanceof RecordChangedError) changed.value = e;
+    else hold.told(toast(() => t(errorKeyFor(e, 'inflows.failed'))));
   }
 }
+/**
+ * Changed elsewhere since the sheet was opened. The sheet starts anew from the
+ * record as it was shown just now, with what the person has written over it, all
+ * but what they have let go of; then it is sent again.
+ */
+function settle({ now, mine }: RecordChangedError, letGo: readonly string[] = []) {
+  const kept = (...fields: string[]) => fields.some((f) => f in mine && !letGo.includes(f));
+  const current = now as unknown as InflowDto;
+  /* Filled in by the sheet, not by the person: what reached the account stays with it. */
+  priming = true;
+  void nextTick(() => (priming = false));
+  asSeen.value = current;
+  if (!kept('amount')) amount.value = current.amount;
+  if (!kept('accountId')) {
+    accountId.value = current.accountId ?? NO_ACCOUNT;
+    accountTouched.value = false;
+  }
+  if (!kept('amount', 'accountId', 'creditedAmount')) credited.value = current.creditedAmount ?? '';
+  if (!kept('realisedRateToUsd')) usdRate.value = current.realisedRateToUsd ?? '';
+  if (!kept('note')) note.value = current.note ?? '';
+  if (!kept('receivedOn')) {
+    receivedOn.value = current.receivedOn;
+    dateTouched.value = false;
+  }
+  void submit();
+}
+/** What an inflow does not say itself: the names of its accounts, and what they are kept in. */
+const says: Say = (field, of) => {
+  if (field !== 'accountId' && field !== 'creditedAmount') return undefined;
+  const at = accounts.value.find((a) => a.id === of.accountId);
+  if (field === 'accountId') return of.accountId === null ? t('inflows.noAccount') : at?.name;
+  return at && of.creditedAmount
+    ? { value: String(of.creditedAmount), code: at.currency }
+    : undefined;
+};
 
 async function del() {
   if (!props.inflow || !revealFirst()) return;
@@ -788,6 +843,12 @@ function openSaved() {
       :to="(made) => `/plan/income/${made.incomeSourceId ?? made.id}`"
       @open="openSaved"
       @another="submit"
+    />
+    <ChangedElsewhere
+      :failure="changed"
+      :say="says"
+      @mine="settle($event)"
+      @theirs="settle($event, $event.fields)"
     />
   </QuickActionSheet>
 </template>

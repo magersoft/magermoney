@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { BudgetInput, UpdateBudgetInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
+import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -28,12 +29,21 @@ export function useUpdateBudget() {
   const api = budgetsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateBudgetInput }) => api.update(id, input),
+    mutationFn: ({
+      id,
+      input,
+      edit,
+    }: {
+      id: string;
+      input: UpdateBudgetInput;
+      edit: EditStamp | undefined;
+    }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (budget) => putInList(qc, BUDGETS_KEY, budget),
     onSettled: () => refreshed(qc, BUDGETS_KEY),
   });
   return {
-    update: (id: string, input: UpdateBudgetInput) => m.mutateAsync({ id, input }),
+    update: (id: string, input: UpdateBudgetInput, seen: SeenRecord) =>
+      m.mutateAsync({ id, input, edit: editOver(`budgets/${id}`, seen, input) }),
     isPending: m.isPending,
   };
 }

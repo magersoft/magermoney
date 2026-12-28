@@ -1,6 +1,7 @@
 import type { Mutation, QueryClient } from '@tanstack/vue-query';
 import type { ProfileDto, UpdateProfileInput } from '@magermoney/contracts';
 import { sendAs, type ApiClient } from '@/shared/api/client';
+import { sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
   BuiltOnRefusedError,
@@ -26,7 +27,11 @@ export interface UpdateProfileVars {
   /** Whose profile; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   input: UpdateProfileInput;
+  /** What it was made over (ADR 0031). Absent on one parked by a release that knew no versions. */
+  edit?: EditStamp | undefined;
 }
+/** How an edit names its record, for the ones before and after it (`sendEdit`). */
+export const PROFILE_RECORD = 'profile';
 
 /** The queue every write to the profile goes through, one at a time. */
 const PROFILE_SCOPE = { id: 'profile' };
@@ -114,11 +119,11 @@ export function registerProfileMutations(
      */
     scope: PROFILE_SCOPE,
     mutationFn: (vars: UpdateProfileVars): Promise<ProfileDto> => {
-      const { ownerId, input } = vars;
+      const { ownerId, input, edit } = vars;
       assertOwner(ownerId, signedInId());
       const write = running(queryClient, vars);
       if (write && fallen.has(write)) return Promise.reject(new BuiltOnRefusedError());
-      return apiAs(ownerId).update(input);
+      return sendEdit(edit, input, (mine, version) => apiAs(ownerId).update(mine, version));
     },
     onMutate: async ({ input }: UpdateProfileVars) => {
       await queryClient.cancelQueries({ queryKey: PROFILE_KEY });

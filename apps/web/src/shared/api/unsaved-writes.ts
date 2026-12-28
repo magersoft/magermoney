@@ -7,6 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure } from './client';
+import { editOver, RecordChangedError, type EditStamp } from './edits';
 import { KEY_LIFETIME, settleKey } from './idempotency';
 import {
   followWrite,
@@ -46,6 +47,11 @@ export interface UnsavedWrite {
   status: number | null;
   /** Why: the API's own code, or the client's for a failure that is not an answer. */
   code: string;
+  /**
+   * With `record_changed`: the record as the server had it, what of the edit is
+   * left to write, and which fields somebody else has changed (ADR 0031).
+   */
+  changed?: { now: object | null; mine: object; fields: string[] };
   /** When the person made it (`Date.now()` at the time). */
   madeAt: number;
   /** When it was refused. */
@@ -123,7 +129,11 @@ const forget = (qc: QueryClient, id: string): void => {
  * reads is the screen's to word. A failure that is not the server's answer gets
  * the client's own code.
  */
-function reasonOf(error: unknown): { status: number | null; code: string } {
+function reasonOf(error: unknown): Pick<UnsavedWrite, 'status' | 'code' | 'changed'> {
+  if (error instanceof RecordChangedError) {
+    const { status, code, now, mine, fields } = error;
+    return { status, code, changed: { now, mine, fields } };
+  }
   if (error instanceof ApiError) return { status: error.status, code: error.code };
   if (error instanceof UnreplayableWriteError) return { status: null, code: 'unreplayable' };
   if (error instanceof UnsentRowError) return { status: null, code: 'unsent_row' };
@@ -369,6 +379,22 @@ const hasKey = (variables: unknown): variables is { idempotencyKey: string } =>
   'idempotencyKey' in variables &&
   typeof variables.idempotencyKey === 'string';
 
+/**
+ * What is sent again. An edit refused because its record was changed elsewhere goes
+ * out over the record the card has shown beside it, with what was left of it.
+ */
+function madeAgain({ variables, changed }: UnsavedWrite): unknown {
+  if (!changed || typeof variables !== 'object') return variables;
+  const { edit } = variables as { edit?: EditStamp };
+  return edit
+    ? {
+        ...variables,
+        input: changed.mine,
+        edit: editOver(edit.record, changed.now ?? {}, changed.mine),
+      }
+    : variables;
+}
+
 /** The writes that never got saved, oldest first. */
 export function unsavedWrites(qc: QueryClient): UnsavedWrite[] {
   return qc.getQueryData<UnsavedWrite[]>(UNSAVED_KEY) ?? [];
@@ -384,7 +410,8 @@ export function unsavedWrites(qc: QueryClient): UnsavedWrite[] {
  *
  * Nobody waits for it but the list. It leaves the list once it is saved, or
  * parked again with no connection — then it is an ordinary parked write — and
- * a refusal puts it back where it was, with the new reason. Resolves like a
+ * a refusal puts it back where it was, with the new reason. One made over a record
+ * that was changed elsewhere since is made over that one (`madeAgain`). Resolves like a
  * form's write: `'sent'` or `'parked'`; rejects when it is refused again.
  */
 export function retryUnsaved(qc: QueryClient, id: string): Promise<WriteOutcome> {
@@ -410,7 +437,7 @@ export function retryUnsaved(qc: QueryClient, id: string): Promise<WriteOutcome>
       release();
     }
   });
-  return settledOrParked(Promise.race([mutation.execute(write.variables), retired]), state)
+  return settledOrParked(Promise.race([mutation.execute(madeAgain(write)), retired]), state)
     .then((outcome) => {
       if (outcome === 'parked') forget(qc, id);
       return outcome;

@@ -572,6 +572,53 @@ describe('CloseMonthPage — a retake', () => {
     wrapper.unmount();
   });
 
+  describe('of a month that was taken again elsewhere meanwhile (ADR 0031)', () => {
+    const elsewhere = { ...novemberClosed, version: '2', comment: 'С другого устройства' };
+    const conflict = async () => {
+      const months = [octoberClosed, { ...novemberClosed, version: '1' }];
+      const opened = await open(
+        `/close?retake=${NOVEMBER_ID}&step=result`,
+        { snapshots: months },
+        (path, init) =>
+          path !== `/snapshots/${NOVEMBER_ID}/retake` || init?.method !== 'POST'
+            ? undefined
+            : new Headers(init.headers).get('record-version') === '2'
+              ? json({ ...elsewhere, version: '3', comment: 'Поправил остаток' })
+              : json({ code: 'record_changed', message: '', current: elsewhere }, 409),
+      );
+      await opened.wrapper.get('[data-testid="close-comment"]').setValue('Поправил остаток');
+      await opened.wrapper.get('[data-testid="close-submit"]').trigger('click');
+      await flushPromises();
+      const at = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      const versions = () =>
+        opened.api.calls
+          .filter((c) => c.path === `/snapshots/${NOVEMBER_ID}/retake`)
+          .map((c) => c.headers.get('record-version'));
+      return { ...opened, at, versions };
+    };
+
+    it('shows both reasons, and takes it again once the person has seen the other', async () => {
+      const { wrapper, router, at, versions } = await conflict();
+      expect(at('changed-now')?.textContent.trim()).toBe('С другого устройства');
+      expect(at('changed-mine')?.textContent.trim()).toBe('Поправил остаток');
+      expect(versions()).toEqual(['1']);
+      at('changed-save-mine')?.click();
+      await flushPromises();
+      expect(versions()).toEqual(['1', '2']);
+      expect(router.currentRoute.value.fullPath).toBe('/results/2026-11');
+      wrapper.unmount();
+    });
+
+    it('goes to the month as it was taken elsewhere when they leave it so', async () => {
+      const { wrapper, router, at, versions } = await conflict();
+      at('changed-keep-theirs')?.click();
+      await flushPromises();
+      expect(versions()).toEqual(['1']);
+      expect(router.currentRoute.value.fullPath).toBe('/results/2026-11');
+      wrapper.unmount();
+    });
+  });
+
   it('says on the first step that the month is being retaken', async () => {
     const { wrapper } = await open(`/close?retake=${NOVEMBER_ID}`, retake);
     expect(wrapper.get('[data-testid="close-balances-lead"]').text()).toContain('заново');

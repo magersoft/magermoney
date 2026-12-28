@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue';
 import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { isUnanswered } from '@/shared/api/client';
+import type { RecordChangedError, SeenRecord } from '@/shared/api/edits';
 import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
 import { useWriteWait } from '@/shared/api/use-write-wait';
 import { useAfterSave } from './after-save';
@@ -26,6 +27,11 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * keeps them all and sends them all, as they stood in front of the person: an
  * amount never ends up in a currency it was not seen in.
  *
+ * An edit goes out over the record as it was when the field was touched, and not as
+ * it is by the press (ADR 0031): what came in between was never in front of the
+ * person. Changed there by somebody else, it is refused (`RecordChangedError`), and
+ * then they write theirs over what they are shown (`saw`) or take it (`takeTheirs`).
+ *
  * `EntityForm` takes the draft and asks before it is left behind; a save that
  * went through leaves by `leave`, which does not ask.
  */
@@ -46,6 +52,12 @@ export function useDraft<T extends object>(
   /** What came last, while nothing in the form moves as well: for `release`. */
   const latest = copy(blank);
   const theirs = reactive(new Set<Field>()) as Set<Field>;
+  /** The record as it is by now, and as it was when each field was touched. */
+  let record: SeenRecord | undefined;
+  const seenAt = new Map<Field, SeenRecord>();
+  /** Fills the form from a record, and the fields the record has under other names. */
+  let valuesOf: (record: object) => Partial<T> = () => ({});
+  let names: Readonly<Record<string, Field>> = {};
   const unread = reactive({}) as Partial<Record<Field, boolean>>;
   const saved = ref(false);
   const sending = ref(false);
@@ -55,7 +67,11 @@ export function useDraft<T extends object>(
   let held = false;
 
   const together = (field: Field) => linked.find((fields) => fields.includes(field)) ?? [field];
-  const touch = (field: Field) => together(field).forEach((f) => theirs.add(f));
+  const touch = (field: Field) =>
+    together(field).forEach((f) => {
+      theirs.add(f);
+      if (record && !seenAt.has(f)) seenAt.set(f, record);
+    });
   const touched = (field: Field): boolean => theirs.has(field);
 
   const form = new Proxy(state, {
@@ -85,6 +101,7 @@ export function useDraft<T extends object>(
   function release(field: Field): void {
     for (const f of together(field)) {
       theirs.delete(f);
+      seenAt.delete(f);
       under[f] = copy(latest[f]);
       state[f] = copy(latest[f]);
     }
@@ -107,11 +124,47 @@ export function useDraft<T extends object>(
   }
 
   /** Follows the record the form is open on: one for as long as it is there (`routeForm`). */
-  function fillFrom<R>(record: () => R | undefined, values: (record: R) => Partial<T>): void {
+  function fillFrom<R extends object>(
+    source: () => R | undefined,
+    values: (record: R) => Partial<T>,
+    /** Fields of the record that the form has under another name. */
+    called: Readonly<Record<string, Field>> = {},
+  ): void {
+    valuesOf = values as (record: object) => Partial<T>;
+    names = called;
     follow(() => {
-      const found = record();
+      const found = source();
+      if (found) record = found;
       return found && values(found);
     });
+  }
+
+  /** What the touched fields were touched over: the oldest record of them, each with its own value. */
+  function seen(): SeenRecord {
+    const [oldest] = seenAt.values();
+    const over: Record<string, unknown> = { ...(oldest ?? record) };
+    for (const [field, at] of seenAt) {
+      const its = [field, ...Object.keys(names).filter((name) => names[name] === field)];
+      for (const name of its as string[])
+        if (name in at) over[name] = (at as Record<string, unknown>)[name];
+    }
+    return over;
+  }
+
+  /** The person has been shown the record as it is now, and writes theirs over that. */
+  function saw({ now }: RecordChangedError): void {
+    for (const field of theirs) seenAt.set(field, now ?? {});
+  }
+
+  /** The person takes what somebody else has written in these fields. The rest is still theirs, over what they were shown. */
+  function takeTheirs(changed: RecordChangedError): void {
+    const { now, fields } = changed;
+    saw(changed);
+    if (now) Object.assign(latest, copy(valuesOf(now)));
+    for (const name of fields) {
+      const field = names[name] ?? (name as Field);
+      if (field in state) release(field);
+    }
   }
 
   /** Something here is the person's and is not on the record. */
@@ -164,12 +217,12 @@ export function useDraft<T extends object>(
    */
   async function sendTouched<I extends { [K in Field]?: unknown }, R>(
     input: I,
-    write: (touched: Partial<I>) => Promise<R>,
+    write: (touched: Partial<I>, seen: SeenRecord) => Promise<R>,
   ): Promise<R | undefined> {
     const mine = Object.fromEntries(
       Object.entries(input).filter(([field]) => touched(field as Field)),
     ) as Partial<I>;
-    return Object.keys(mine).length === 0 ? undefined : send(() => write(mine));
+    return Object.keys(mine).length === 0 ? undefined : send(() => write(mine, seen()));
   }
 
   /**
@@ -203,6 +256,8 @@ export function useDraft<T extends object>(
     changed,
     send,
     sendTouched,
+    saw,
+    takeTheirs,
     leave,
     /** From `LeaveGuard`: the person is on the way to another screen, or did not get there. */
     away: (now: boolean) => void (going = now),
@@ -212,5 +267,5 @@ export function useDraft<T extends object>(
 /** What `EntityForm` needs of a draft. */
 export type FormDraft = Pick<
   ReturnType<typeof useDraft>,
-  'unsaved' | 'held' | 'maybeSaved' | 'leave' | 'away'
+  'unsaved' | 'held' | 'maybeSaved' | 'leave' | 'away' | 'saw' | 'takeTheirs'
 >;

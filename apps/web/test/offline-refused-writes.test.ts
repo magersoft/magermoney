@@ -86,7 +86,7 @@ const rows: Row[] = [
     write: 'archive an account',
     use: () => {
       const { setArchived } = useArchiveAccount();
-      return () => setArchived(ID, true);
+      return () => setArchived({ id: ID, archivedAt: null } as never, true);
     },
   },
   {
@@ -110,7 +110,7 @@ const rows: Row[] = [
     write: 'edit a goal',
     use: () => {
       const { update } = useUpdateGoal();
-      return () => update(ID, { name: 'House' });
+      return () => update(ID, { name: 'House' }, {});
     },
   },
   {
@@ -134,7 +134,7 @@ const rows: Row[] = [
     write: 'edit or end an expense',
     use: () => {
       const { update } = useUpdateExpense();
-      return () => update(ID, { activeTo: '2026-12-03' });
+      return () => update(ID, { activeTo: '2026-12-03' }, {});
     },
   },
   {
@@ -158,7 +158,7 @@ const rows: Row[] = [
     write: 'edit a budget',
     use: () => {
       const { update } = useUpdateBudget();
-      return () => update(ID, { name: 'Food' } as never);
+      return () => update(ID, { name: 'Food' }, {});
     },
   },
   {
@@ -182,7 +182,7 @@ const rows: Row[] = [
     write: 'edit or end an income source',
     use: () => {
       const { update } = useUpdateIncomeSource();
-      return () => update(ID, { activeTo: '2026-12-03' });
+      return () => update(ID, { activeTo: '2026-12-03' }, {});
     },
   },
   {
@@ -206,7 +206,7 @@ const rows: Row[] = [
     write: 'edit an asset',
     use: () => {
       const { update } = useUpdateAsset();
-      return () => update(ID, { name: 'Bike' });
+      return () => update(ID, { name: 'Bike' }, {});
     },
   },
   {
@@ -238,7 +238,7 @@ const rows: Row[] = [
     write: 'set a rate by hand',
     use: () => {
       const { set } = useManualRate();
-      return () => set({ base: 'USD', date: '2026-12-03', value: '0.92' });
+      return () => set({ base: 'USD', date: '2026-12-03', value: '0.92' }, null);
     },
   },
   {

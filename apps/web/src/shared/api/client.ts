@@ -15,6 +15,7 @@ import {
   ErrorDtoSchema,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
+  RECORD_VERSION_HEADER,
   SavedBeforeSchema,
   type CurrencyUsage,
   type SavedBefore,
@@ -144,9 +145,9 @@ function shellOnly(worker: ServiceWorker): Promise<boolean> {
  * same: how a screen's own write ended after that is told by `tellLate`. Not when it
  * has been sent again, for that try has the outcome, and the queue always sends again.
  *
- * Except a change of a record that newer values were sent over since. A change
- * carries no key and the server keeps no version, so whichever lands last stays, and
- * the older one may have landed last. That is told of any write, the queue's too.
+ * Except a change of a record that newer values were sent over since, when it went
+ * without a version (ADR 0031): whichever lands last stays then, and the older one
+ * may have landed last. That is told of any write, the queue's too.
  */
 export function createApiClient(
   base: string,
@@ -207,6 +208,8 @@ export function createApiClient(
     /** Says so if it was written over newer values. */
     const overtook = (answer: Response): boolean => {
       if (!answer.ok || headers.has(IDEMPOTENCY_KEY_HEADER)) return false;
+      /* The server has compared versions, and would not have written it over a newer one. */
+      if (headers.has(RECORD_VERSION_HEADER)) return false;
       if (!undoes(method, init.body, mine.later)) return false;
       if ((owner === undefined ? following : owner) === signedIn())
         tellLate({ ...about, overtook: true, record: path });
@@ -259,6 +262,8 @@ export class ApiError extends Error {
     readonly usage?: CurrencyUsage,
     /** The record an `idempotency_key_reused` refusal is about: the first try made it. */
     readonly saved?: SavedBefore,
+    /** The record a `record_changed` refusal is about, as it is now; `null` when it is gone. */
+    readonly current?: object | null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -319,10 +324,21 @@ export interface ResponseSchema<T> {
 const RefusalSchema = ErrorDtoSchema.extend({
   usage: CurrencyUsageSchema.optional().catch(undefined),
   saved: SavedBeforeSchema.optional().catch(undefined),
+  current: ErrorDtoSchema.shape.current.catch(undefined),
 });
 
+/** The record of a refusal, by the contract the answer would have had. One that does not fit it is not told of. */
+function recordAs(
+  schema: ResponseSchema<unknown> | undefined,
+  current: object | null | undefined,
+): object | null | undefined {
+  if (!current || !schema) return current;
+  const parsed = schema.safeParse(current);
+  return parsed.success ? (parsed.data as object) : undefined;
+}
+
 /** What the server says no with. */
-async function refusalIn(res: Response): Promise<ApiError> {
+async function refusalIn(res: Response, record?: ResponseSchema<unknown>): Promise<ApiError> {
   const parsed = RefusalSchema.safeParse(await res.json().catch(() => null));
   return parsed.success
     ? new ApiError(
@@ -332,6 +348,7 @@ async function refusalIn(res: Response): Promise<ApiError> {
         parsed.data.field,
         parsed.data.usage,
         parsed.data.saved,
+        recordAs(record, parsed.data.current),
       )
     : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
 }
@@ -344,7 +361,7 @@ const refusalOf = async (res: Response, method?: string): Promise<ApiError | und
  * contract is a failure here rather than a stray `undefined` three layers up.
  */
 export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promise<T> {
-  if (!res.ok) throw await refusalIn(res);
+  if (!res.ok) throw await refusalIn(res, schema);
 
   const body: unknown = await res.json().catch(() => null);
   const parsed = schema.safeParse(body);

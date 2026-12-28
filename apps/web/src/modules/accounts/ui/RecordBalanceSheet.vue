@@ -79,10 +79,12 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
+import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
 import {
+  ChangedElsewhere,
   RecordedLine,
   SavedBefore,
   useFormCheck,
@@ -90,6 +92,7 @@ import {
   useRecordedInPlace,
   useWriteHold,
   type Recorded,
+  type Say,
 } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { DOUBLE_TAP_MS } from '@/shared/layout/double-tap';
@@ -246,6 +249,10 @@ const { errors, check, forget } = useFormCheck({
 const { record, undoOf, fresh, isPending: recording } = useRecordBalance();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
+/** The entry being changed, as it was when the sheet opened, or as the person was last shown it. */
+const asSeen = shallowRef<BalanceEntryDto>();
+/** Changed elsewhere since then: `ChangedElsewhere` asks what to do about it. */
+const changed = shallowRef<RecordChangedError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold('balance', () => props.open);
@@ -286,6 +293,8 @@ function start() {
   giveUpCheck();
   fresh(props.refused?.key);
   saved.value = undefined;
+  changed.value = undefined;
+  asSeen.value = props.entry;
   hold.opened();
   const draft = props.entry ? undefined : props.draft;
   amount.value = props.entry?.amount ?? draft?.amount ?? '';
@@ -341,7 +350,7 @@ const dateError = computed(() => {
 });
 
 /** Editing the latest entry: the "before" is what that entry says now. */
-const before = computed(() => props.entry?.amount ?? account.value?.balance ?? null);
+const before = computed(() => asSeen.value?.amount ?? account.value?.balance ?? null);
 const { money: moneyOf, needsCode } = useAccountMoney();
 const money = (value: string) => moneyOf(value, code.value);
 const change = computed(() => {
@@ -386,22 +395,29 @@ async function submit() {
   const here = hold.here();
   const refused = props.refused?.id;
   saved.value = undefined;
+  changed.value = undefined;
+  const noteValue = note.value.trim() || null;
   const details = {
     ...(dateTouched.value
       ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
       : {}),
-    note: note.value.trim() || null,
   };
   try {
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
-    const input = { ...details, amount: amount.value };
+    const input = { ...details, note: noteValue, amount: amount.value };
     const what = wordsFor(input.amount);
     const id = accountId.value;
     let tell: () => void;
     if (props.entry) {
-      const patch = props.entry.amount === amount.value ? details : input;
-      const outcome = await edit(accountId.value, props.entry.id, patch);
+      const seen = asSeen.value ?? props.entry;
+      const patch = {
+        ...details,
+        ...(noteValue === seen.note ? {} : { note: noteValue }),
+        ...(amount.value === seen.amount ? {} : { amount: amount.value }),
+      };
+      const outcome =
+        Object.keys(patch).length > 0 && (await edit(accountId.value, seen.id, patch, seen));
       tell = () => {
         if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
       };
@@ -434,10 +450,31 @@ async function submit() {
       saved.value = e;
       return;
     }
-    if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
+    if (e instanceof RecordChangedError) changed.value = e;
+    else if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
     else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
+/**
+ * Changed elsewhere since the sheet was opened. The sheet starts anew from the
+ * record as it was shown just now, with what the person has written over it, all
+ * but what they have let go of; then it is sent again.
+ */
+function settle({ now, mine }: RecordChangedError, letGo: readonly string[] = []) {
+  const kept = (field: string) => field in mine && !letGo.includes(field);
+  const current = now as unknown as BalanceEntryDto;
+  asSeen.value = current;
+  if (!kept('amount')) amount.value = current.amount;
+  if (!kept('note')) note.value = current.note ?? '';
+  if (!kept('recordedAt')) {
+    recordedAt.value = toLocalInput(current.recordedAt);
+    dateTouched.value = false;
+  }
+  void submit();
+}
+/** The entry does not say what currency its account is kept in. */
+const says: Say = (field, of) =>
+  field === 'amount' ? { value: String(of.amount), code: code.value } : undefined;
 /**
  * What is on the account is what it was: written down again, as of now. Without
  * a network there is nobody to ask, and it is parked like any other balance.
@@ -712,6 +749,12 @@ function openSaved() {
       :to="(made) => `/accounts/${made.accountId ?? accountId}`"
       @open="openSaved"
       @another="submit"
+    />
+    <ChangedElsewhere
+      :failure="changed"
+      :say="says"
+      @mine="settle($event)"
+      @theirs="settle($event, $event.fields)"
     />
   </QuickActionSheet>
 

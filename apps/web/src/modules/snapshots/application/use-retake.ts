@@ -1,4 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import type { SnapshotDto } from '@magermoney/contracts';
+import { editOver, sendEdit, type EditStamp } from '@/shared/api/edits';
 import { useApi } from '@/shared/api/use-api';
 import { snapshotsApi } from '../infrastructure/snapshots-api';
 import { afterAnswer } from './write-back';
@@ -13,11 +15,18 @@ export function useRetake() {
   const api = snapshotsApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
-    mutationFn: ({ id, comment }: { id: string; comment: string }) => api.retake(id, { comment }),
+    mutationFn: ({ id, comment, edit }: { id: string; comment: string; edit?: EditStamp }) =>
+      sendEdit(edit, { comment }, (_mine, version) => api.retake(id, { comment }, version)),
     onSettled: afterAnswer(qc),
   });
   return {
-    retake: (id: string, comment: string) => m.mutateAsync({ id, comment }),
+    /** `seen` is the month as the person looked at it when they pressed. */
+    retake: (seen: SnapshotDto, comment: string) =>
+      m.mutateAsync({
+        id: seen.id,
+        comment,
+        edit: editOver(`snapshots/${seen.id}`, seen, { comment }),
+      }),
     isPending: m.isPending,
     error: m.error,
     reset: m.reset,

@@ -6,11 +6,13 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
+import { editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
   CREATE_INFLOW_KEY,
   DELETE_INFLOW_KEY,
+  inflowRecord,
   registerIncomeMutations,
   UPDATE_INFLOW_KEY,
   type CreateInflowVars,
@@ -63,8 +65,17 @@ export function useUpdateInflow() {
   const m = useMutation<InflowDto, Error, UpdateInflowVars>({ mutationKey: UPDATE_INFLOW_KEY });
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
-    update: (id: string, input: UpdateInflowInput, accountIds: string[]) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input, accountIds }), m),
+    update: (id: string, input: UpdateInflowInput, accountIds: string[], seen: SeenRecord) =>
+      settledOrParked(
+        m.mutateAsync({
+          ownerId: ownerId(),
+          id,
+          input,
+          accountIds,
+          edit: editOver(inflowRecord(id), seen, input),
+        }),
+        m,
+      ),
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),
   };

@@ -340,6 +340,79 @@ describe('a record the list on the device does not know', () => {
   });
 });
 
+describe('an edit of a record that was changed elsewhere (ADR 0031)', () => {
+  const ENTRY = '44444444-4444-4444-8444-444444444444';
+  const now = { ...entryDto, id: ENTRY, amount: '7654321', version: '12' };
+  const edit: UnsavedWrite = {
+    id: 'w-edit',
+    mutationKey: ['accounts', 'edit-balance'],
+    variables: {
+      ownerId: OWNER,
+      accountId: RUB_ACC,
+      entryId: ENTRY,
+      input: { amount: '1234567' },
+      edit: { record: `balances/${ENTRY}`, at: MADE_AT, base: '11', known: [{ amount: '100' }] },
+    },
+    status: 409,
+    code: 'record_changed',
+    changed: { now, mine: { amount: '1234567' }, fields: ['amount'] },
+    madeAt: MADE_AT,
+    refusedAt: MADE_AT + 60_000,
+  };
+  const api = () => {
+    const sent: { version: string | null; body: unknown }[] = [];
+    const fetch = vi.fn(
+      apiOf((path, init) => {
+        if (path === '/accounts') return json([acc(RUB_ACC, 'RUB')]);
+        if (path !== `/balances/${ENTRY}` || init?.method !== 'PATCH') return undefined;
+        const body = JSON.parse(String(init.body)) as object;
+        sent.push({ version: new Headers(init.headers).get('record-version'), body });
+        return json({ ...now, ...body, version: '13' });
+      }),
+    );
+    return { fetch, sent };
+  };
+  const plain = (text: string) => text.replace(/\s/g, ' ');
+
+  it('shows what is there now beside what the person has, and why it was not saved', async () => {
+    await openApp([edit], api().fetch);
+    await openList();
+    const card = row('w-edit');
+    expect(plain(card.get('[data-testid="changed-now"]').text())).toContain('7 654 321');
+    expect(plain(card.get('[data-testid="changed-mine"]').text())).toContain('1 234 567');
+    expect(card.text()).toContain(ru.errors.recordChanged);
+    expect(action('w-edit', 'retry').text()).toBe(ru.form.changed.saveMine);
+    expect(action('w-edit', 'dismiss').text()).toBe(ru.form.changed.keepTheirs);
+  });
+
+  it('is written over the value it was shown beside', async () => {
+    const { fetch, sent } = api();
+    const { qc } = await openApp([edit], fetch);
+    await openList();
+    await action('w-edit', 'retry').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the card went');
+    expect(sent).toEqual([{ version: '12', body: { amount: '1234567' } }]);
+  });
+
+  it('is let go of with nothing sent', async () => {
+    const { fetch, sent } = api();
+    const { qc } = await openApp([edit], fetch);
+    await openList();
+    await action('w-edit', 'dismiss').trigger('click');
+    expect(unsavedWrites(qc)).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('says nothing of either amount while they are hidden', async () => {
+    amountsSwitch(true);
+    await openApp([edit], api().fetch);
+    await openList();
+    expect(row('w-edit').findAll('[data-testid^="changed-"]').length).toBeGreaterThan(1);
+    expect(leaks(document, ['7654321', '1234567'])).toEqual([]);
+    amountsSwitch();
+  });
+});
+
 describe('the notice of writes that were not saved', () => {
   it('says nothing while every write was saved', async () => {
     await openApp([]);

@@ -23,7 +23,14 @@ import samples from './fixtures/parked-writes.json';
  */
 type Sample = {
   parkedBy: string;
-  sends: [method: string, path: string, body: unknown, idempotencyKey: string | null];
+  sends: [
+    method: string,
+    path: string,
+    body: unknown,
+    idempotencyKey: string | null,
+    /** Which version of the record it was made over: none before ADR 0031, and none is sent. */
+    recordVersion?: string,
+  ];
   mutation: DehydratedState['mutations'][number];
 };
 // Stored data, read back the way IndexedDB hands it over: untyped.
@@ -98,7 +105,9 @@ describe('writes parked by an earlier release', () => {
           bodyOf(init),
           new Headers(init?.headers).get('idempotency-key'),
         ]);
-      expect(sent).toEqual([sends]);
+      expect(sent).toEqual([sends.slice(0, 4)]);
+      const [, init] = fetch.mock.calls.find(([, i]) => i?.method !== 'GET')!;
+      expect(new Headers(init?.headers).get('record-version')).toBe(sends[4] ?? null);
     },
   );
 

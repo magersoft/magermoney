@@ -5,7 +5,7 @@ import { Decimal, type ExpensePeriod } from '@magermoney/domain';
 import type { AmountLocale } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { todayIso, useNewRecordCurrency } from '@/modules/rates';
-import { useDraft, useFormCheck } from '@/shared/forms';
+import { useDraft, useFormCheck, type Say } from '@/shared/forms';
 import { useExpenseCategories } from '../application/use-expense-categories';
 import { useCreateExpense, useUpdateExpense } from '../application/use-expense-mutations';
 
@@ -60,7 +60,12 @@ export function useExpenseForm({
     open,
   );
   const { form, invalid } = draft;
-  draft.fillFrom(existing, (e) => ({
+  /* The row knows its category by id; the name comes with a list of its own, which may be late. */
+  const categoryOf = ({ categoryId }: ExpenseDto) => {
+    const found = categories.value.find((c) => c.id === categoryId);
+    return found && { category: found.name };
+  };
+  const values = (e: ExpenseDto) => ({
     name: e.name,
     amount: e.amount,
     currency: e.currency,
@@ -70,13 +75,16 @@ export function useExpenseForm({
     isEssential: e.isEssential,
     activeFrom: e.activeFrom,
     activeTo: e.activeTo ?? '',
-  }));
-  /* The row knows its category by id; the name comes with a list of its own, which may be late. */
-  draft.follow(() => {
-    const id = existing()?.categoryId;
-    const found = categories.value.find((c) => c.id === id);
-    return found && { category: found.name };
+    ...categoryOf(e),
   });
+  draft.fillFrom(existing, values, { categoryId: 'category', categoryName: 'category' });
+  /** The category by its name: one is sent by a new name, or by the id of one that is there. */
+  const says: Say = (field, of) =>
+    field === 'categoryId' || field === 'categoryName'
+      ? typeof of.categoryName === 'string'
+        ? of.categoryName
+        : categories.value.find((c) => c.id === of.categoryId)?.name
+      : undefined;
   /*
    * Until that name is here, if it ever is, the category is still the one on the
    * record: nobody touched it, so it is not sent and not asked for.
@@ -143,8 +151,8 @@ export function useExpenseForm({
   async function save(): Promise<ExpenseDto | undefined> {
     const id = editingId();
     if (id !== null)
-      return draft.sendTouched(answers(), ({ category, ...rest }) =>
-        update(id, { ...rest, ...category }),
+      return draft.sendTouched(answers(), ({ category, ...rest }, seen) =>
+        update(id, { ...rest, ...category }, seen),
       );
     const { category, ...rest } = answers();
     const input: ExpenseInput = { ...rest, ...category };
@@ -158,6 +166,7 @@ export function useExpenseForm({
     errors,
     check,
     save,
+    says,
     scale,
     amountLocale,
     categories,

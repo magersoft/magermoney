@@ -9,6 +9,7 @@ import type {
 import { Decimal } from '@magermoney/domain';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
 import { sendAs, type ApiClient } from '@/shared/api/client';
+import { sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
   ForeignWriteError,
@@ -56,7 +57,11 @@ export interface UpdateInflowVars {
   input: UpdateInflowInput;
   /** The Accounts whose balance the edit touches: the one it was credited to and the one it moves to. */
   accountIds: string[];
+  /** What it was made over (ADR 0031). Absent on one parked by a release that knew no versions. */
+  edit?: EditStamp | undefined;
 }
+/** How an edit names its record, for the ones before and after it (`sendEdit`). */
+export const inflowRecord = (id: string) => `inflows/${id}`;
 export interface DeleteInflowVars {
   /** Who made the write; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
@@ -237,9 +242,10 @@ export function registerIncomeMutations(
   queryClient.setMutationDefaults(UPDATE_INFLOW_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, id, input }: UpdateInflowVars): Promise<InflowDto> => {
+    mutationFn: async ({ ownerId, id, input, edit }: UpdateInflowVars): Promise<InflowDto> => {
       assertOwner(ownerId, signedInId());
-      return apiAs(ownerId).update(sentIdOf(queryClient, id), input);
+      const sent = sentIdOf(queryClient, id);
+      return sendEdit(edit, input, (mine, version) => apiAs(ownerId).update(sent, mine, version));
     },
     onMutate: async ({ id, input, accountIds }: UpdateInflowVars): Promise<CreateInflowContext> => {
       const ctx = await snapshot(accountIds.length > 0);

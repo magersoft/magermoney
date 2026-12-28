@@ -8,6 +8,9 @@
  * fill is the sunken surface the card itself is drawn in, and the buttons
  * would read as plain text.
  *
+ * An edit whose record was changed elsewhere since shows both values, and its two
+ * buttons say which of them stays (ADR 0031).
+ *
  * When a card goes, focus moves to the card that takes its place, so a
  * keyboard does not fall out of the sheet; the last one closes it.
  *
@@ -31,6 +34,7 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { formatDateTime, type DateLocale } from '@/shared/dates/format';
 import { useWriteWait } from '@/shared/api/use-write-wait';
+import { ChangedRows } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney } from '@/shared/money/format';
@@ -181,6 +185,12 @@ async function letGo(row: UnsavedRow, index: number) {
           <p v-if="row.reasonKey" class="mt-1 text-sm" :class="{ 'mt-3': !row.subjectGone }">
             {{ t(row.reasonKey) }}
           </p>
+          <ChangedRows
+            v-if="row.changed"
+            class="mt-3"
+            :changed="row.changed"
+            :say="row.changed.say"
+          />
           <div class="mt-3 flex flex-wrap gap-2">
             <Button
               v-if="row.fix"
@@ -204,7 +214,7 @@ async function letGo(row: UnsavedRow, index: number) {
               :data-testid="`unsaved-retry-${row.id}`"
               @click="sendAgain(row, index)"
             >
-              {{ t('unsaved.action.retry') }}
+              {{ t(row.changed ? 'form.changed.saveMine' : 'unsaved.action.retry') }}
             </Button>
             <Button
               type="button"
@@ -214,7 +224,7 @@ async function letGo(row: UnsavedRow, index: number) {
               :data-testid="`unsaved-dismiss-${row.id}`"
               @click="letGo(row, index)"
             >
-              {{ t('unsaved.action.dismiss') }}
+              {{ t(row.changed ? 'form.changed.keepTheirs' : 'unsaved.action.dismiss') }}
             </Button>
           </div>
         </li>

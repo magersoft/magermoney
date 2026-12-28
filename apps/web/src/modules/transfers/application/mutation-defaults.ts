@@ -7,6 +7,7 @@ import type {
 } from '@magermoney/contracts';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
 import { sendAs, type ApiClient } from '@/shared/api/client';
+import { sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
   ForeignWriteError,
@@ -42,7 +43,11 @@ export interface UpdateTransferVars {
   ownerId: string | null;
   id: string;
   input: UpdateTransferInput;
+  /** What it was made over (ADR 0031). Absent on one parked by a release that knew no versions. */
+  edit?: EditStamp | undefined;
 }
+/** How an edit names its record, for the ones before and after it (`sendEdit`). */
+export const transferRecord = (id: string) => `transfers/${id}`;
 export interface DeleteTransferVars {
   /** Who made the write; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
@@ -131,9 +136,9 @@ export function registerTransferMutations(
   queryClient.setMutationDefaults(UPDATE_TRANSFER_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, id, input }: UpdateTransferVars): Promise<TransferDto> => {
+    mutationFn: async ({ ownerId, id, input, edit }: UpdateTransferVars): Promise<TransferDto> => {
       assertOwner(ownerId, signedInId());
-      return apiAs(ownerId).update(id, input);
+      return sendEdit(edit, input, (mine, version) => apiAs(ownerId).update(id, mine, version));
     },
     onMutate: async ({ id, input }: UpdateTransferVars): Promise<TransfersSnapshot> => {
       const ctx = await snapshot();

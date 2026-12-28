@@ -339,7 +339,11 @@ watch(balanceOpen, async (open) => {
 async function togglePin() {
   if (!account.value) return;
   try {
-    const outcome = await update(account.value.id, { isPinned: !account.value.isPinned });
+    const outcome = await update(
+      account.value.id,
+      { isPinned: !account.value.isPinned },
+      account.value,
+    );
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
@@ -349,7 +353,7 @@ async function togglePin() {
 async function archive() {
   if (!account.value || !revealFirst()) return;
   try {
-    await setArchived(account.value.id, account.value.archivedAt === null);
+    await setArchived(account.value, account.value.archivedAt === null);
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }

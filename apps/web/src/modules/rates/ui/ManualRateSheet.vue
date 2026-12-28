@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /** One override: a currency, a date, its USD price. The dated quote keeps a typo from becoming a rate. */
-import { ref, computed } from 'vue';
+import { ref, computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { InputRow, QuickActionSheet, amountsHidden, useSheetStart, useToast } from '@magermoney/ui';
+import type { RateDto } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { AppCurrencySelect } from '@/modules/currencies';
-import { useFormCheck, useWriteHold } from '@/shared/forms';
+import { ChangedElsewhere, useFormCheck, useWriteHold } from '@/shared/forms';
 import { formatRate, type MoneyLocale } from '@/shared/money/format';
+import { RecordChangedError } from '@/shared/api/edits';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
 import { formatDay } from '@/shared/dates/format';
@@ -49,6 +51,8 @@ const { errors, check, forget } = useFormCheck({
     return date.value === '' ? t('form.dateRequired') : undefined;
   },
 });
+/** Changed elsewhere since: `ChangedElsewhere` asks what to do about it. */
+const changed = shallowRef<RecordChangedError>();
 useSheetStart(
   () => props.open,
   () => {
@@ -57,6 +61,7 @@ useSheetStart(
     picked.value = false;
     date.value = todayIso();
     value.value = '';
+    changed.value = undefined;
     forget();
   },
 );
@@ -93,18 +98,32 @@ function judge(now: boolean) {
   invalid.value = now;
   if (now) typed.value = true;
 }
+/** The person's own rate for that day, as the list has it; one it does not know of is asked about. */
+const own = () =>
+  rows.value.find((r) => r.source === 'manual' && r.base === base.value && r.date === date.value) ??
+  null;
+/** The rate as the person has just been shown it, once they write theirs over it. */
+let shown: RateDto | null | undefined;
+function writeOver({ now }: RecordChangedError) {
+  shown = now as RateDto | null;
+  void submit();
+}
 async function submit() {
+  const seen = shown === undefined ? own() : shown;
+  shown = undefined;
   if (busy.value || !check()) return;
   const letGo = hold.take();
   if (!letGo) return;
+  changed.value = undefined;
   try {
-    await set({ base: base.value, date: date.value, value: value.value });
+    await set({ base: base.value, date: date.value, value: value.value }, seen);
     hold.done();
     emit('update:open', false);
   } catch (e) {
     letGo();
     if (hold.leftWith(e)) return;
-    hold.told(toast(() => t(errorKeyFor(e, 'rates.failed'))));
+    if (e instanceof RecordChangedError) changed.value = e;
+    else hold.told(toast(() => t(errorKeyFor(e, 'rates.failed'))));
   }
 }
 </script>
@@ -153,5 +172,6 @@ async function submit() {
         @invalid-change="dateUnfinished = $event"
       />
     </template>
+    <ChangedElsewhere :failure="changed" @mine="writeOver" @theirs="emit('update:open', false)" />
   </QuickActionSheet>
 </template>

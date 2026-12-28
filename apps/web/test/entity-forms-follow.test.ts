@@ -5,6 +5,7 @@ import type { Component } from 'vue';
 import { halfWrite } from '@magermoney/ui/test/half-written';
 import { useToast } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
+import { RECORD_VERSION_HEADER } from '@magermoney/contracts';
 import ru from '../src/locales/ru.json';
 import AccountFormPage from '../src/modules/accounts/ui/AccountFormPage.vue';
 import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
@@ -323,6 +324,8 @@ const changedElsewhere = (form: Form) => ({
 const refused = () => json({ error: { code: 'internal', message: '' } }, 500);
 
 let mounted: VueWrapper | undefined;
+/** A version is never used twice, as in the database: the tab remembers what it has sent. */
+let versions = 0;
 interface Setup {
   /** What a write is answered; nothing, when it is taken. */
   answer?: (body: Record<string, unknown>) => Response | Promise<Response> | undefined;
@@ -330,9 +333,16 @@ interface Setup {
   cached?: Record<string, unknown>;
   /** What the list answers after the first write; without it, what the server has. */
   after?: () => Response | Promise<Response>;
+  /** The server says which version a record is, and refuses an edit of another one (ADR 0031). */
+  versioned?: boolean;
 }
-async function open(form: Form, { answer, cached, after }: Setup = {}) {
-  let row: Record<string, unknown> | undefined = form.row;
+async function open(form: Form, { answer, cached, after, versioned }: Setup = {}) {
+  let version = ++versions;
+  const first = version;
+  const withVersion = () => (versioned ? { version: String(version) } : {});
+  let row: Record<string, unknown> | undefined = { ...form.row, ...withVersion() };
+  /** The version each write said it was made over, counted from the first. */
+  const over: (number | string | null)[] = [];
   const writes: Record<string, unknown>[] = [];
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -359,7 +369,12 @@ async function open(form: Form, { answer, cached, after }: Setup = {}) {
     writes.push(body);
     const answered = await answer?.(body);
     if (answered) return answered;
-    row = { ...row, ...body };
+    const seen = new Headers(init.headers).get(RECORD_VERSION_HEADER);
+    over.push(seen && Number(seen) - first + 1);
+    if (versioned && seen !== null && seen !== String(version))
+      return json({ code: 'record_changed', message: '', current: row }, 409);
+    version = ++versions;
+    row = { ...row, ...body, ...withVersion() };
     return json({ ...row, id: ID });
   };
   /** The form as it opens on what is in the cache by now. */
@@ -372,8 +387,9 @@ async function open(form: Form, { answer, cached, after }: Setup = {}) {
   };
   const router = await mountForm();
   /** The record as the server has it now, and the list read again unless it is not `heard` of yet. */
-  const elsewhere = async (over: Record<string, unknown> | undefined, heard = true) => {
-    row = over === undefined ? undefined : { ...row, ...over };
+  const elsewhere = async (now: Record<string, unknown> | undefined, heard = true) => {
+    version = ++versions;
+    row = now === undefined ? undefined : { ...row, ...now, ...withVersion() };
     if (heard) await client.invalidateQueries();
     await settle();
   };
@@ -381,7 +397,7 @@ async function open(form: Form, { answer, cached, after }: Setup = {}) {
     await page().get('form').trigger('submit');
     await settle();
   };
-  return { router, writes, elsewhere, submit, reopen: mountForm };
+  return { router, writes, over, elsewhere, submit, reopen: mountForm, saved: () => row };
 }
 
 beforeEach(() => {
@@ -548,6 +564,83 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
     const { elsewhere } = await open(form);
     await elsewhere(undefined);
     expect(page().find('form').exists()).toBe(false);
+  });
+});
+
+/** Said in the question: what is on the record, and what the person has. */
+const said = (side: 'now' | 'mine') =>
+  page()
+    .findAll(`[data-testid="changed-${side}"]`)
+    .map((d) => d.text());
+const answer = async (which: 'save-mine' | 'keep-theirs' | 'back') => {
+  await at(`changed-${which}`).trigger('click');
+  await settle();
+};
+
+describe.each(FORMS)('$thing whose field was changed elsewhere (ADR 0031)', (form) => {
+  const [field] = form.fields as [Field];
+  /** The person writes a field and the name; somebody else has written the field meanwhile. */
+  const conflict = async (heard: boolean) => {
+    const opened = await open(form, { versioned: true });
+    await write(field, field.mine);
+    await rename(form, 'Моё');
+    await opened.elsewhere({ [field.key]: field.elsewhere }, heard);
+    await opened.submit();
+    return opened;
+  };
+
+  it.each([true, false])(
+    'is not written over: both values are shown (the list has heard of it: %s)',
+    async (heard) => {
+      const { saved, over, router } = await conflict(heard);
+      expect(over).toEqual([1]);
+      expect(saved()).toMatchObject({ [field.key]: field.elsewhere, name: form.row.name });
+      expect(has('changed-elsewhere')).toBe(true);
+      expect(said('now')).toHaveLength(1);
+      expect(said('now')[0]).toContain(field.shows);
+      expect(said('mine')[0]).toContain(field.mine);
+      expect(router.currentRoute.value.path).toBe(form.edit);
+    },
+  );
+
+  it('is written once the person has seen the other value and keeps theirs', async () => {
+    const { saved, over, writes, router } = await conflict(false);
+    await answer('save-mine');
+    expect(over).toEqual([1, 2]);
+    expect(writes[1]).toMatchObject({ [field.key]: field.sent, name: 'Моё' });
+    expect(saved()).toMatchObject({ [field.key]: field.sent, name: 'Моё' });
+    expect(router.currentRoute.value.path).not.toBe(form.edit);
+  });
+
+  it('stays as it is when they take the other value, and the rest is saved', async () => {
+    const { saved, writes, router } = await conflict(false);
+    await answer('keep-theirs');
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual({ name: 'Моё' });
+    expect(saved()).toMatchObject({ [field.key]: field.elsewhere, name: 'Моё' });
+    expect(router.currentRoute.value.path).not.toBe(form.edit);
+  });
+
+  it('loses nothing typed when they go back to the form', async () => {
+    const { writes, submit } = await conflict(false);
+    await answer('back');
+    expect(has('changed-elsewhere')).toBe(false);
+    expect(shown(field)).toBe(field.mine);
+    expect(nameOf(form)).toBe('Моё');
+    expect(page().get('form [role="alert"]').text()).toBe(ru.errors.recordChanged);
+    await submit();
+    expect(writes).toHaveLength(2);
+    expect(has('changed-elsewhere')).toBe(true);
+  });
+
+  it('is saved without a question when somebody else changed something else', async () => {
+    const { elsewhere, saved, submit, over } = await open(form, { versioned: true });
+    await write(field, field.mine);
+    await elsewhere({ name: 'С другого устройства' }, false);
+    await submit();
+    expect(over).toEqual([1, 2]);
+    expect(has('changed-elsewhere')).toBe(false);
+    expect(saved()).toMatchObject({ [field.key]: field.sent, name: 'С другого устройства' });
   });
 });
 
