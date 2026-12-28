@@ -222,7 +222,7 @@ describe('the writes the server refused, put right one after another', () => {
       mutationKey: ['inflows', 'create'],
       path: '/inflows',
       vars: (value: string) => ({
-        input: { incomeSourceId: sourceDto.id, amount: value, note: null },
+        input: { incomeSourceId: sourceDto.id, amount: value, currency: 'USD', note: null },
       }),
       sent: 'amount',
     },
@@ -315,6 +315,23 @@ describe('the writes the server refused, put right one after another', () => {
       expect(server.rows(kind.path)).toHaveLength(1);
     },
   );
+
+  it('does not write twice an inflow an earlier release parked without its currency', async () => {
+    const inflow = KINDS.find((k) => k.kind === 'inflow')!;
+    const vars = (amount: string) => ({
+      input: { incomeSourceId: sourceDto.id, amount, note: null },
+    });
+    await firstLost({ ...inflow, vars } as Kind);
+    await close();
+    // The form has said the currency since, so the bare one is another write under the same key.
+    await act('w1', 'retry');
+    expect(listed()).toEqual(['w1', 'w2']);
+    expect(server.rows(inflow.path)).toHaveLength(1);
+    await act('w1', 'fix');
+    await save();
+    expect(listed()).toEqual(['w2']);
+    expect(server.rows(inflow.path)).toHaveLength(1);
+  });
 
   it.each(KINDS)('is the same $kind when it is put right a second time', async (kind) => {
     await firstLost(kind);
