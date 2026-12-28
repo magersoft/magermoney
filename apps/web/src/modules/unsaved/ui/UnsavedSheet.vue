@@ -29,6 +29,7 @@ import {
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { formatDateTime, type DateLocale } from '@/shared/dates/format';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney } from '@/shared/money/format';
 import type { UnsavedRow } from '../application/describe-unsaved';
@@ -43,7 +44,11 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const { toast } = useToast();
 const currencies = useCurrencies();
 const { writes, retry, dismiss } = useUnsavedWrites();
-const rows = useUnsavedRows(writes);
+const { rows, problems } = useUnsavedRows(writes);
+const PROBLEM_KEYS = {
+  accounts: 'accounts.balance.accountsProblem',
+  sources: 'unsaved.sourcesProblem',
+} as const;
 
 const sending = ref<string[]>([]);
 /**
@@ -124,6 +129,17 @@ async function letGo(row: UnsavedRow, index: number) {
       </SheetHeader>
       <!-- Above the cards: a write an old version made is better sent by the new one. -->
       <slot name="update" />
+      <!-- Why the cards below do not name what they are about. -->
+      <ReadProblem
+        v-for="p in problems"
+        :key="p.of"
+        class="mx-4"
+        :state="p.state"
+        :title="t(PROBLEM_KEYS[p.of])"
+        :pending="p.retrying"
+        :data-testid="`unsaved-${p.of}-problem`"
+        @retry="p.retry"
+      />
 
       <ul class="flex list-none flex-col gap-3 p-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <li

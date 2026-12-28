@@ -14,7 +14,7 @@ import { said } from './fixtures/toasts.js';
  * `@magermoney/ui`, which re-exports its `toast` through `useToast`), so stub
  * `useToast` on the package and keep every other export real.
  */
-const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
   return { ...actual, useToast: () => ({ toast }) };
@@ -370,7 +370,7 @@ describe('TransferSheet', () => {
     }
 
     expect(w.emitted('update:open')?.at(-1)).toEqual([false]);
-    expect(toast).toHaveBeenCalledWith(ru.offline.saved);
+    expect(said(toast)).toEqual([ru.offline.saved]);
     /* Opened for the next one, the sheet does not wait for the parked one. */
     await w.setProps({ open: false });
     await w.setProps({ open: true });

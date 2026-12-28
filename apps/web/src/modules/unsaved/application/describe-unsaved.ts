@@ -88,10 +88,18 @@ interface Named {
   name: string;
   currency: string;
 }
-/** What the screen has; `undefined` while a list has not arrived, so nothing is called gone too early. */
+/**
+ * A list as the screen has it, and what is known to be gone from it. The list is
+ * saved on the device and may be an old one, or not here at all: what it lacks is
+ * gone only when the server has said so (`useNamedRecords`).
+ */
+export interface UnsavedLookup {
+  list: readonly Named[];
+  gone: (id: string) => boolean;
+}
 export interface UnsavedLookups {
-  accounts: readonly Named[] | undefined;
-  sources: readonly Named[] | undefined;
+  accounts: UnsavedLookup;
+  sources: UnsavedLookup;
 }
 
 const KINDS: [MutationKey, UnsavedKind][] = [
@@ -133,12 +141,39 @@ const text = (from: unknown, name: string): string | undefined => {
 };
 
 /** The named things a write is about, by id, or why they cannot be named. */
-function named(list: readonly Named[] | undefined, ids: (string | undefined)[]) {
-  const found = ids.map((id) => list?.find((x) => x.id === id));
-  if (list === undefined || ids.some((id) => id === undefined))
-    return { found, subject: null, subjectGone: false };
-  if (found.some((x) => x === undefined)) return { found, subject: null, subjectGone: true };
-  return { found, subject: found.map((x) => x?.name).join(' → '), subjectGone: false };
+function named({ list, gone }: UnsavedLookup, ids: (string | undefined)[]) {
+  const found = ids.map((id) => list.find((x) => x.id === id));
+  if (found.every((x) => x !== undefined))
+    return { found, subject: found.map((x) => x.name).join(' → '), subjectGone: false };
+  const known = ids.every((id) => id !== undefined);
+  return { found, subject: null, subjectGone: known && ids.some((id) => gone(id)) };
+}
+
+/** The accounts and the sources these writes name, for whoever has to find out what they are. */
+export function namedBy(writes: readonly UnsavedWrite[]): {
+  accounts: string[];
+  sources: string[];
+} {
+  const accounts = new Set<string>();
+  const sources = new Set<string>();
+  for (const { mutationKey, variables } of writes) {
+    const kind = kindOf(mutationKey);
+    const input = field(variables, 'input');
+    const ids =
+      kind === 'transfer-create'
+        ? [text(input, 'fromAccountId'), text(input, 'toAccountId')]
+        : [accountOf(kind, variables)];
+    for (const id of ids) if (id) accounts.add(id);
+    const source = kind === 'inflow-create' ? text(input, 'incomeSourceId') : undefined;
+    if (source) sources.add(source);
+  }
+  return { accounts: [...accounts], sources: [...sources] };
+}
+
+/** The one account a write in a journal, or an edit of the account itself, is about. */
+function accountOf(kind: UnsavedKind, vars: unknown): string | undefined {
+  if (kind === 'balance-record' || kind === 'account-update') return text(vars, 'id');
+  return kind === 'balance-edit' || kind === 'balance-delete' ? text(vars, 'accountId') : undefined;
 }
 
 const amountIn = (value: string | undefined, currency: string | undefined) =>
@@ -181,11 +216,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
     case 'balance-edit':
     case 'balance-delete':
     case 'account-update': {
-      const accountId = text(
-        vars,
-        kind === 'balance-record' || kind === 'account-update' ? 'id' : 'accountId',
-      );
-      const { found, subject, subjectGone } = named(lookups.accounts, [accountId]);
+      const { found, subject, subjectGone } = named(lookups.accounts, [accountOf(kind, vars)]);
       const account = found[0];
       const amount =
         kind === 'balance-delete' || kind === 'account-update' ? undefined : text(input, 'amount');

@@ -7,7 +7,12 @@ import {
   type ComputedRef,
   type Ref,
 } from 'vue';
-import { onlineManager, type MutationFunctionContext } from '@tanstack/vue-query';
+import {
+  onlineManager,
+  type MutationFunctionContext,
+  type MutationKey,
+  type QueryClient,
+} from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure, isSessionLost } from './client';
 
 /** One offline failure pauses; the few retries after that are for a flaky connection, not for a busy server. */
@@ -95,11 +100,11 @@ const isListed = (error: unknown): boolean =>
  * to send it on is parked — including one that was waiting in the queue when
  * the connection dropped, which is why the network is watched as well.
  */
-export function settledOrParked(
-  settled: Promise<unknown>,
+export function answeredOrParked<T>(
+  settled: Promise<T>,
   isPaused: Ref<boolean>,
-): Promise<WriteOutcome> {
-  return new Promise<WriteOutcome>((resolve, reject) => {
+): Promise<T | 'parked'> {
+  return new Promise<T | 'parked'>((resolve, reject) => {
     const online = ref(onlineManager.isOnline());
     const unsubscribe = onlineManager.subscribe((isOnline) => {
       online.value = isOnline;
@@ -119,9 +124,9 @@ export function settledOrParked(
     }
     if (parked.value) park();
     settled.then(
-      () => {
+      (answer) => {
         finish();
-        resolve('sent');
+        resolve(answer);
       },
       (error: unknown) => {
         finish();
@@ -132,6 +137,37 @@ export function settledOrParked(
       },
     );
   });
+}
+
+/** The same, for whoever has no use for the answer itself. */
+export const settledOrParked = (
+  settled: Promise<unknown>,
+  isPaused: Ref<boolean>,
+): Promise<WriteOutcome> =>
+  answeredOrParked(
+    settled.then(() => 'sent' as const),
+    isPaused,
+  );
+
+/**
+ * Sends a write that is registered for the offline queue with no screen behind
+ * it: an «Undo» is pressed when the sheet that made the record is gone, and what
+ * a composable of that sheet knew of its mutation stopped with it. It is the
+ * same write as the screen's own: in the same queue, with the same patch.
+ */
+export function sendRegistered(
+  qc: QueryClient,
+  mutationKey: MutationKey,
+  variables: unknown,
+): Promise<WriteOutcome> {
+  const cache = qc.getMutationCache();
+  const mutation = cache.build<unknown, Error, unknown, unknown>(qc, { mutationKey });
+  const isPaused = ref(false);
+  const stop = cache.subscribe((event) => {
+    if (event.type === 'updated' && event.mutation === mutation)
+      isPaused.value = mutation.state.isPaused;
+  });
+  return settledOrParked(mutation.execute(variables), isPaused).finally(stop);
 }
 
 /** The connection as TanStack sees it, as a ref that follows it for as long as the caller's scope lives. */

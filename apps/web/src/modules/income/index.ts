@@ -6,6 +6,7 @@ export { toIncomeSource, toInflow } from './domain/mappers';
 export {
   useIncomeSources,
   useIncomeSource,
+  useNamedSources,
   INCOME_SOURCES_KEY,
 } from './application/use-income-sources';
 export {

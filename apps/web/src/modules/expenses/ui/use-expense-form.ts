@@ -132,18 +132,16 @@ export function useExpenseForm(edited?: {
     };
   }
 
-  /** Sends what `check` let through; a refusal is the caller's to show. */
-  async function save(): Promise<void> {
+  /** Sends what `check` let through and answers with the record; a refusal is the caller's to show. */
+  async function save(): Promise<ExpenseDto | undefined> {
     const id = editingId();
-    if (id !== null) {
-      await draft.sendTouched(answers(), ({ category, ...rest }) =>
+    if (id !== null)
+      return draft.sendTouched(answers(), ({ category, ...rest }) =>
         update(id, { ...rest, ...category }),
       );
-      return;
-    }
     const { category, ...rest } = answers();
     const input: ExpenseInput = { ...rest, ...category };
-    await draft.send(() => create(input));
+    return draft.send(() => create(input));
   }
 
   return {
