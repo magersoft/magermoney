@@ -15,6 +15,8 @@ import { expectOnlyToast, toasts } from './support/toasts';
 /** `TELL_AFTER` and `LET_GO_AFTER`. */
 const TOLD = 12_000;
 const LET_GO = 45_000;
+/** That it arrives is what counts, and not how fast the machine is. */
+const ARRIVES = { timeout: 20_000 };
 
 const WAITING = 'Сервер пока не ответил';
 const HOLD_ON = 'Не закрывайте приложение и не нажимайте второй раз';
@@ -30,6 +32,16 @@ const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] in
 const amount = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
 const confirm = '[data-slot="quick-action-confirm"]';
 const pass = (page: Page, ms: number) => page.evaluate((ms) => window.passTime(ms), ms);
+/**
+ * Time passes until the app says this, and no further. The clock runs while the server is
+ * being waited for as well, so a fixed step may land where the words have come and gone.
+ */
+const passUntilSaid = async (page: Page, text: string) => {
+  const said = toasts(page).filter({ hasText: text });
+  for (let passed = 0; passed < LET_GO + 5000 && !(await said.count()); passed += 1000)
+    await pass(page, 1000);
+  await expectOnlyToast(page, text);
+};
 const count = async (person: Person, list: string) =>
   ((await (await person.api('GET', list)).json()) as unknown[]).length;
 
@@ -124,7 +136,7 @@ async function silence(page: Page, url: string, { arrives = true } = {}) {
     cut,
     sent: () => sent,
     /** The first try, at the server and with no answer. */
-    taken: () => expect.poll(() => speak.length + (arrives ? 0 : sent)).toBeGreaterThan(0),
+    taken: () => expect.poll(() => speak.length + (arrives ? 0 : sent), ARRIVES).toBeGreaterThan(0),
     answer: (answer?: Parameters<Route['fulfill']>[0]) => speak[0]!(answer),
     /** From here on it answers at once. */
     hear: () => (silent = false),
@@ -457,7 +469,7 @@ async function gate(page: Page, api: string, how: (nth: number) => 'before' | 't
     held,
     sent: () => sent,
     /** So many are at the server, or on the way to it, with no answer. */
-    silent: (n: number) => expect.poll(() => held.length).toBe(n),
+    silent: (n: number) => expect.poll(() => held.length, ARRIVES).toBe(n),
   };
 }
 const refusal = (status: number, code: string) => ({
@@ -482,8 +494,6 @@ const balances = async (person: Person, id: string) =>
 const aGoal = (person: Person) =>
   made(person, '/goals', { name: 'Alpha', targetAmount: '500', currency: 'USD' });
 
-/** That it arrives is what counts, and not how fast the machine is. */
-const ARRIVES = { timeout: 20_000 };
 /** Long enough for the page to have said something about an answer it has just had. */
 const nothingIsSaid = async (page: Page) => {
   await page.waitForTimeout(1000);
@@ -705,8 +715,7 @@ test('a deletion answered late is told as a deletion, and the screen of the reco
   await page.getByTestId('goal-delete').click();
   await page.getByRole('alertdialog').getByRole('button').last().click();
   await server.silent(1);
-  await pass(page, LET_GO + 1000);
-  await expectOnlyToast(page, 'не знаем, удалена ли');
+  await passUntilSaid(page, 'не знаем, удалена ли');
   await expect(page).toHaveURL(new RegExp(id));
   await server.held[0]!.land();
   await expect(page).toHaveURL(/\/goals$/);
