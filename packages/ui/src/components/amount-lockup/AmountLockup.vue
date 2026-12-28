@@ -89,7 +89,7 @@ const groups = computed(() =>
       )
     "
   >
-    <span class="sr-only">{{ spokenAmount(parts) }}</span>
+    <span class="sr-only">{{ spokenAmount(parts, props.code) }}</span>
     <span
       aria-hidden="true"
       :class="props.wrap ? 'min-w-0 whitespace-normal' : 'inline-flex items-baseline gap-[0.15em]'"
