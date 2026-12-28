@@ -221,7 +221,7 @@ for (const moment of ['background', 'late answer', 'background, locked'] as cons
   });
 }
 
-test('two open windows send what each wrote without a network once, in the order it was written', async ({
+test('two open windows send what each wrote without a network, each write once', async ({
   context,
   page,
   person,

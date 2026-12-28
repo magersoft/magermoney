@@ -53,7 +53,7 @@ export const requiredScenarios =
         [
           'chromium',
           'stale-tab.spec.ts',
-          'two open windows send what each wrote without a network once, in the order it was written',
+          'two open windows send what each wrote without a network, each write once',
         ],
         [
           'chromium',
