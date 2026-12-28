@@ -17,6 +17,7 @@ import {
   watch,
   type Watched,
 } from './support/device-lock';
+import { hiddenOnDevice } from './support/privacy';
 
 /**
  * The closed screen in the built PWA (ADR 0024), in Chromium and WebKit. The PIN
@@ -140,6 +141,96 @@ test('leaving the page closes it before a frame, and the draft waits behind the 
   await closed(other);
 });
 
+test('the clock closes it on the very minute, and a tab that slept through a lock wakes up closed', async ({
+  page,
+  person,
+  otherTab,
+  whileOffline,
+}) => {
+  const account = await person.createAccount('Sleepy account');
+  await watch(page, [account.name, AMOUNT, person.email, 'Записать']);
+  // A frozen tab hears nothing of what the others do, and nobody repeats it.
+  await page.addInitScript(() => {
+    const deaf = () => document.documentElement.dataset.deaf === 'true';
+    Object.defineProperty(BroadcastChannel.prototype, 'onmessage', {
+      set(this: BroadcastChannel, listener: (e: MessageEvent) => void) {
+        this.addEventListener('message', (e) => deaf() || listener.call(this, e));
+      },
+    });
+  });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/accounts/${account.id}`);
+  await setPin(page);
+  await closed(page);
+  const unlock = async () => {
+    await expect.poll(() => deviceLock(page, 'unlock', PIN)).toBe('ok');
+    await expect(lockScreen(page)).toHaveCount(0);
+  };
+  await unlock();
+  // From here the time of this page stands still, and goes only where it is moved.
+  await page.evaluate(() => {
+    let at = Date.now();
+    Date.now = () => at;
+    Object.assign(window, { pass: (ms: number) => (at += ms) });
+  });
+  const pass = (ms: number) =>
+    page.evaluate((ms) => (window as unknown as { pass: (ms: number) => void }).pass(ms), ms);
+  await page.getByTestId('account-record').click();
+  await draft(page).fill('55');
+
+  const away = async (ms: number) => {
+    expect(await turn(page, 'hidden')).toEqual([]);
+    await pass(ms);
+    return turn(page, 'visible');
+  };
+  await away(59_999);
+  await expect(draft(page)).toHaveValue('55');
+  expect(await away(60_000)).toEqual([]);
+  await closed(page);
+  await forget(page);
+  expect(await seen(page)).toEqual([]);
+  await unlock();
+  await expect(draft(page)).toHaveValue('55');
+
+  // On screen and untouched. Focus is what a woken computer sends.
+  const look = async (ms: number) => {
+    await pass(ms);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  };
+  await look(299_999);
+  await page.waitForTimeout(300);
+  await expect(draft(page)).toHaveValue('55');
+  await look(1);
+  await closed(page);
+  await unlock();
+
+  const other = await otherTab('/accounts');
+  await closed(other);
+  expect(await deviceLock(other, 'unlock', PIN)).toBe('ok');
+  // A passing message about the balance is on the screen as the tab falls asleep.
+  await page.bringToFront();
+  await whileOffline(async () => {
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
+  });
+  await page.evaluate(() => (document.documentElement.dataset.deaf = 'true'));
+  expect(await deviceLock(other, 'lockNow')).toBe('ok');
+  await closed(other);
+  // It has heard nothing: what is on it would stay for as long as it sleeps.
+  await expect(lockScreen(page)).toHaveCount(0);
+  await expect(page.getByTestId('account-card')).toContainText(account.name);
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
+  expect(await away(0)).toEqual([]);
+  await closed(page);
+  await forget(page);
+  expect(await seen(page)).toEqual([]);
+  await unlock();
+  await expect(page.getByTestId('account-card')).toContainText('55');
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+});
+
 test('the next person never sees the previous one behind their lock', async ({ page, person }) => {
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const previous = await createTrackedLocalUser(admin, 'task-120-');
@@ -201,7 +292,7 @@ test('the next person never sees the previous one behind their lock', async ({ p
   }
 });
 
-test('a waiting balance goes out behind the lock, and signing out still warns of one', async ({
+test('a waiting balance goes out behind the lock, and a sign-out given up over one keeps it', async ({
   page,
   person,
   whileOffline,
@@ -285,7 +376,11 @@ test('a waiting balance goes out behind the lock, and signing out still warns of
     await toSettings();
     await page.getByTestId('settings-sign-out').click();
     await expect(page.getByRole('alertdialog')).toContainText(/1|одн/i);
+    await page.getByTestId('settings-sign-out-cancel').click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
   });
+  // Staying costs nothing: the write is still there, and goes.
+  await expect.poll(rows, { timeout: 15_000 }).toBe(initial + 2);
 });
 
 test('after a failed start of the cache, Retry leads to the lock and nothing else', async ({
@@ -361,18 +456,45 @@ test('every install carries the ways to open the lock', async ({ page, person })
   expect(person.id).toBeTruthy();
 });
 
-test('with the server gone and the browser started anew, the PIN opens the app', async ({
+test('with the server gone and the browser started anew, the PIN opens the app with its amounts still hidden', async ({
   playwright,
   browserName,
   person,
+  environment,
 }) => {
   // WebKit's offline mode cuts the page off from its service worker too, so here it is
-  // the server that goes away. The API does not know this address: nothing to show but the app.
+  // the server that goes away. The API does not know this address, so the test asks it for the page.
+  const account = await person.createAccount('Offline account');
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
   const server = await serveBuild();
   const profile = mkdtempSync(join(tmpdir(), 'task-120-'));
   const start = () => playwright[browserName].launchPersistentContext(profile);
   let context = await start();
   try {
+    await context.exposeFunction('ask', async (url: string, init: RequestInit) => {
+      const answer = await fetch(url, init);
+      return { status: answer.status, body: await answer.text() };
+    });
+    await context.addInitScript((api) => {
+      const { ask } = window as unknown as {
+        ask: (url: string, init: object) => Promise<{ status: number; body: string }>;
+      };
+      const real = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.startsWith(api)) return real(input, init);
+        const headers = Object.fromEntries(new Headers(init?.headers));
+        const { status, body } = await ask(url, {
+          method: init?.method,
+          headers,
+          body: init?.body,
+        });
+        return new Response(status === 204 ? null : body, {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      };
+    }, environment.api);
     let page = context.pages()[0] ?? (await context.newPage());
     await page.goto(server.origin + '/sign-in');
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -380,23 +502,32 @@ test('with the server gone and the browser started anew, the PIN opens the app',
       ({ name, value }) => localStorage.setItem(name, value),
       storageState(await person.session()).origins[0]!.localStorage[0]!,
     );
-    await page.goto(server.origin + '/plan');
+    await page.goto(server.origin + '/');
+    await expect(page.getByTestId('capital-total')).toContainText(AMOUNT);
+    await page.getByTestId('home-hide-amounts').click();
+    await expect.poll(() => hiddenOnDevice(page)).toBe(true);
     await setPin(page);
     await closed(page);
+    await page.waitForTimeout(1500); // Longer than the second within which the cache is saved.
     await context.close();
     await server.close();
 
     context = await start();
-    await watch(context, [person.email]);
+    await watch(context, [person.email, account.name, AMOUNT]);
     page = context.pages()[0] ?? (await context.newPage());
-    await page.goto(server.origin + '/plan');
+    await page.goto(server.origin + '/');
     await closed(page);
     expect(await seen(page)).toEqual([]);
     expect(await deviceLock(page, 'unlock', '000000')).toBe('wrong');
     expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
     await expect(lockScreen(page)).toHaveCount(0);
     await expect(page.getByRole('navigation').first()).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe('/plan');
+    // Behind the PIN the money is there without a network, and stays covered until it is asked for.
+    const total = page.getByTestId('capital-total');
+    await expect(total).toContainText('Сумма скрыта');
+    await expect(page.locator('body')).not.toContainText(AMOUNT);
+    await page.getByTestId('home-hide-amounts').click();
+    await expect(total).toContainText(AMOUNT);
   } finally {
     await context.close();
     await server.close();
