@@ -1,4 +1,4 @@
-/** A place in the code as it was built: `scripts/where.ts` finds the source of it. */
+/** A place in the code as it was built: `bun run where` finds the source of it. */
 export interface Frame {
   file: string;
   line?: number;

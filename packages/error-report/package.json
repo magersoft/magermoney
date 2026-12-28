@@ -20,7 +20,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src test"
+    "lint": "eslint src test scripts",
+    "where": "bun run scripts/where.ts"
   },
   "dependencies": {
     "@sentry/core": "11.29.0"
