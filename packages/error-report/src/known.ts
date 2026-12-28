@@ -57,6 +57,7 @@ const TYPES = new Set([
   'OwnerNotSignedInError',
   'ProviderError',
   'RateMissingError',
+  'RecordChangedError',
   'SavedBeforeError',
   'SilentWriteError',
   'StaleCredential',
