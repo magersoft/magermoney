@@ -7,7 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure } from './client';
-import { editOver, follows, RecordChangedError, type Conflict, type EditStamp } from './edits';
+import { editOver, RecordChangedError, type Conflict, type EditStamp } from './edits';
 import { KEY_LIFETIME, settleKey } from './idempotency';
 import {
   followWrite,
@@ -262,10 +262,7 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
   const stopCache = qc.getMutationCache().subscribe((event) => {
     const { mutation } = event;
     if (!mutation) return;
-    if (event.type === 'added' && mutation.state.isPaused) {
-      unattended.add(mutation);
-      follows(mutation.state.variables);
-    }
+    if (event.type === 'added' && mutation.state.isPaused) unattended.add(mutation);
     if (event.type === 'updated') {
       if (event.action.type === 'pending') stand(mutation);
       if (isUnattended(mutation)) unattended.add(mutation);

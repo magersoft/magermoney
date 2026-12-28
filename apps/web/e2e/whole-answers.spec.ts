@@ -329,7 +329,9 @@ test('two changes made around a restart go in their order though the clock was p
   await expect(page.locator('button[data-testid^="balance-entry-"]')).toBeVisible();
   await whileOffline(() => change('300'));
   go();
-  await expect.poll(() => sent.at(-1), { timeout: 40_000 }).toBe('300 200');
+  // The first may arrive once more: the request the reload cut off was on its way too.
+  const taken = () => sent.filter((one) => one.endsWith(' 200')).at(-1);
+  await expect.poll(taken, { timeout: 40_000 }).toBe('300 200');
   await expect.poll(read).toBe(300);
   await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
 });

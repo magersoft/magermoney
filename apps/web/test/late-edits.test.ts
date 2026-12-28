@@ -9,6 +9,7 @@ import {
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
 import { VueQueryPlugin } from '@tanstack/vue-query';
+import { SessionMutationCache } from '@/shared/api/session-hold';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { clearClientCaches } from '../src/shared/cache/client-caches.js';
@@ -90,6 +91,7 @@ function start(server: ReturnType<typeof versionedServer>, stored?: DehydratedSt
     }),
   };
   const client = new QueryClient({
+    mutationCache: new SessionMutationCache(),
     defaultOptions: {
       ...defaultQueryOptions,
       mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },

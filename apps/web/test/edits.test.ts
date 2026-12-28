@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiError, NotSentError } from '@/shared/api/client';
-import { editOfNone, editOver, follows, RecordChangedError, sendEdit } from '@/shared/api/edits';
+import { editOfNone, editOver, RecordChangedError, sendEdit } from '@/shared/api/edits';
+import { madeBefore } from '@/shared/api/write-order';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 
 /** A record on a server that compares versions, as the API does. */
@@ -550,7 +551,7 @@ describe('the order of their own edits', () => {
     const stored = JSON.parse(JSON.stringify(editOver('b/1', seen, { amount: '200' })));
     stored.at += 3_600_000;
     await clearClientCaches();
-    follows({ edit: stored });
+    madeBefore(stored.at);
     const next = editOver('b/1', { ...seen, amount: '200' } as object, { amount: '300' })!;
     expect(next.at).toBeGreaterThan(stored.at);
     await sendEdit(stored, { amount: '200' }, api.write);

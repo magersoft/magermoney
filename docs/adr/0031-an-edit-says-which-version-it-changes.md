@@ -159,6 +159,9 @@ any order. An edit stored by the new web and sent by the old one goes out withou
   on under the sheet, and a newer rate in it is asked about.
 - The person's own edits are put in order by the clock of the device, and each is later than any
   before it: also than one that waited on the device through a restart, if the clock was put back.
+  The queue goes by the same order (`write-order.ts`), so a write never overtakes an older one that
+  has been waiting. Another tab, open while the clock is put back, does not know of it: its write
+  may go first, and the older edit is then refused and asked about.
 - What the person's own edits have made of a record is remembered by the tab. After a reload,
   or from another window, an edit of theirs may be asked about as if somebody else had made
   the newer one. Nothing is lost by it.

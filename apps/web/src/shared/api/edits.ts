@@ -1,6 +1,7 @@
 import { NO_RECORD, RECORD_CHANGED, RECORD_VERSION_HEADER } from '@magermoney/contracts';
 import { onAccountChange } from '@/shared/cache/client-caches';
 import { ApiError, isUnanswered } from './client';
+import { madeNow } from './write-order';
 
 /**
  * A change of a record says which version of it the person saw, and the server
@@ -42,17 +43,7 @@ export interface Press {
 /** The person's own edits by record, in the order they were made. */
 const presses = new Map<string, Press[]>();
 const KEPT = 20;
-let last = 0;
 onAccountChange(() => presses.clear());
-
-/**
- * A write that was waiting on the device: what is made from now on is made after it,
- * though the clock may have been put back since.
- */
-export function follows(variables: unknown): void {
-  const { edit } = (variables ?? {}) as { edit?: Partial<EditStamp> };
-  if (typeof edit?.at === 'number') last = Math.max(last, edit.at);
-}
 
 function remember(stamp: EditStamp, input: Fields): Press {
   const list = presses.get(stamp.record) ?? [];
@@ -80,8 +71,7 @@ export function editOver(record: string, seen: SeenRecord, input: object): EditS
     const over = pick(theirs, known[0]!);
     if (Object.keys(over).length > 0) known.push({ ...known.at(-1), ...over });
   }
-  last = Math.max(Date.now(), last + 1);
-  const stamp: EditStamp = { record, at: last, base: seen.version, known: copy(known) };
+  const stamp: EditStamp = { record, at: madeNow(), base: seen.version, known: copy(known) };
   remember(stamp, copy(mine));
   return stamp;
 }

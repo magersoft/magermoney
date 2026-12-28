@@ -1,5 +1,11 @@
-import { MutationCache, type Mutation, type NetworkMode } from '@tanstack/vue-query';
+import {
+  MutationCache,
+  type Mutation,
+  type MutationCacheNotifyEvent,
+  type NetworkMode,
+} from '@tanstack/vue-query';
 import { PARKED_OFFLINE } from './offline-write';
+import { inOrder, madeBefore } from './write-order';
 
 type AnyMutation = Mutation<unknown, unknown, unknown, unknown>;
 
@@ -73,5 +79,26 @@ export class SessionMutationCache extends MutationCache {
     if (!mayWait(mutation)) return super.canRun(mutation);
     if (!this.#isSignedIn()) return false;
     return this.#turn ? this.#turn(mutation) : super.canRun(mutation);
+  }
+
+  /**
+   * TanStack stamps a write by the clock, and the queues go by that stamp (ADR 0018).
+   * One that a clock put back would place before a write already waiting gets the next
+   * moment instead. Done before anybody hears of the write, for the stamp is a part of
+   * what tells one write from another (`writeId`).
+   */
+  override notify(event: MutationCacheNotifyEvent): void {
+    const { mutation } = event;
+    if (mutation && mayWait(mutation)) {
+      if (event.type === 'added') {
+        const { submittedAt, variables } = mutation.state;
+        const { edit } = (variables ?? {}) as { edit?: { at?: unknown } };
+        madeBefore(submittedAt);
+        if (typeof edit?.at === 'number') madeBefore(edit.at);
+      }
+      if (event.type === 'updated' && event.action.type === 'pending')
+        mutation.state.submittedAt = inOrder(mutation.state.submittedAt);
+    }
+    super.notify(event);
   }
 }
