@@ -36,7 +36,7 @@
   "devDependencies": {
     "@intlify/core-base": "11.4.10",
     "@magermoney/config": "workspace:*",
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/three": "^0.188.0",
     "@vercel/config": "^0.7.0",
