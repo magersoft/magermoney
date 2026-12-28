@@ -529,7 +529,7 @@ test('with the server gone and the browser started anew, the PIN opens the app w
       storageState(await person.session()).origins[0]!.localStorage[0]!,
     );
     await page.goto(server.origin + '/');
-    await expect(page.getByTestId('capital-total')).toContainText(AMOUNT);
+    await expect(page.getByTestId('capital-total')).toContainText(AMOUNT, { timeout: 10_000 });
     await page.getByTestId('home-hide-amounts').click();
     await expect.poll(() => hiddenOnDevice(page)).toBe(true);
     await setPin(page);

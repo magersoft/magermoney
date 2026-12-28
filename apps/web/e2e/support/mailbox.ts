@@ -1,4 +1,20 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+
+// Local Auth can refuse a second letter in the same second. A slow success
+// can also replace the form between attempts. Never press a vanished button.
+export async function requestLetter(page: Page, auth: string, email: string) {
+  const field = page.locator('#email');
+  const send = page.locator('form button[type="submit"]:enabled');
+  await field.fill(email);
+  await expect(async () => {
+    if (await send.isVisible()) await send.click({ timeout: 1000 });
+    await expect(page.getByRole('heading', { name: 'Проверьте почту' })).toBeVisible({
+      timeout: 1000,
+    });
+  }).toPass();
+  await expect(field).toHaveCount(0);
+  return letterTo(auth, email);
+}
 
 /** The link in the letter as it came, from the mailbox of the local stack. The letter is taken out of it. */
 export async function letterTo(auth: string, email: string) {
