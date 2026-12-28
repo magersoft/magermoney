@@ -224,17 +224,29 @@ test('the close is reachable above the pill and every line fits at double text s
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => scrollTo(0, 0));
-    const reading = (await page.getByTestId('history-reading').boundingBox())!;
-    const link = (await page.getByTestId('dash-close-reminder').boundingBox())!;
-    const old = (await page.getByTestId('old-balances').boundingBox())!;
-    const rate = (await page.getByTestId('dash-rate-note').boundingBox())!;
-    expect(Math.max(reading.y + reading.height, link.y + link.height)).toBeLessThanOrEqual(old.y);
-    expect(old.y + old.height).toBeLessThanOrEqual(rate.y);
-    expect
-      .soft(
-        width === 320 ? link.y + link.height <= reading.y : reading.y + reading.height <= link.y,
-      )
-      .toBe(true);
+    // The page changes the order a frame after the width, so all four are read in one frame.
+    const order = () =>
+      page.evaluate(() => {
+        const ids = ['history-reading', 'dash-close-reminder', 'old-balances', 'dash-rate-note'];
+        const boxes = ids.map((id) => {
+          const { top, bottom } = document
+            .querySelector('[data-testid="' + id + '"]')!
+            .getBoundingClientRect();
+          return { id, top, bottom };
+        });
+        boxes.sort((a, b) => a.top - b.top);
+        return {
+          ids: boxes.map(({ id }) => id),
+          apart: boxes.every(({ top }, i) => i === 0 || boxes[i - 1]!.bottom <= top),
+        };
+      });
+    const [first, second] =
+      width === 320
+        ? ['dash-close-reminder', 'history-reading']
+        : ['history-reading', 'dash-close-reminder'];
+    await expect
+      .poll(order)
+      .toEqual({ ids: [first, second, 'old-balances', 'dash-rate-note'], apart: true });
   }
   await tapClose();
 });
@@ -303,9 +315,10 @@ test('large journal amounts, both names and the whole action fit their own cards
             detached: 0,
           });
         expect((await page.evaluate(lines)).checked).toBeGreaterThan(2);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-          width,
-        );
+        // For one frame after a new width WebKit on Linux counts the empty list of toasts too.
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+          .toBeLessThanOrEqual(width);
         if (empty) expect.soft((await row.boundingBox())!.width).toBeLessThanOrEqual(width);
       }
     }
