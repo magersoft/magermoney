@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../src/shared/api/client.js';
+import { ApiError, NotSentError } from '../src/shared/api/client.js';
 import { errorKeyFor } from '../src/shared/api/error-messages.js';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -69,12 +69,26 @@ describe('errorKeyFor — a currency taken off the list elsewhere', () => {
 });
 
 describe('errorKeyFor — no connection', () => {
-  it('says nothing was saved, rather than the screen’s generic failure, in both locales', () => {
-    // What `fetch` rejects with when the request never left the device.
-    const key = errorKeyFor(new TypeError('Failed to fetch'), 'fallback');
+  it('says nothing was saved only of a request that never left the device', () => {
+    const key = errorKeyFor(new NotSentError(), 'fallback');
     expect(key).toBe('offline.notSaved');
-    expect((ru.offline as Record<string, string>).notSaved).toBeTruthy();
-    expect((en.offline as Record<string, string>).notSaved).toBeTruthy();
+    expect(ru.offline.notSaved).toBeTruthy();
+    expect(en.offline.notSaved).toBeTruthy();
+  });
+
+  it.each([
+    ['the connection broke', new TypeError('Failed to fetch')],
+    ['a gateway gave up', new ApiError(504, 'UNKNOWN', 'Gateway Timeout')],
+    ['the answer broke off', new ApiError(201, 'MALFORMED_RESPONSE', 'x')],
+    ['the first try is still being written', new ApiError(409, 'idempotency_key_in_progress', 'x')],
+  ])('says it may have been saved when %s', (_what, error) => {
+    expect(errorKeyFor(error, 'fallback')).toBe('offline.unanswered');
+    expect(ru.offline.unanswered).toBeTruthy();
+    expect(en.offline.unanswered).toBeTruthy();
+  });
+
+  it('leaves a failure the server itself told of to the screen', () => {
+    expect(errorKeyFor(new ApiError(500, 'internal', 'x'), 'fallback')).toBe('fallback');
   });
 
   it('leaves any other failure that is not an answer to the screen', () => {

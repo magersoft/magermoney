@@ -21,6 +21,7 @@
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { RouteLocationRaw } from 'vue-router';
 import { askUnfinished, Button, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import { LoaderCircleIcon } from '@lucide/vue';
 import { useOnline } from '@/shared/api/online';
@@ -28,6 +29,7 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import type { ScreenState } from '@/shared/query/screen-state';
 import LeaveGuard from './LeaveGuard.vue';
+import SavedBefore from './SavedBefore.vue';
 import type { FormDraft } from './use-draft';
 
 defineOptions({ inheritAttrs: false });
@@ -38,7 +40,7 @@ const props = withDefaults(
     title: string;
     /** What the button does, with the thing it does it to: «Создать счёт». */
     submitLabel: string;
-    /** From `useDraft`: whether there is something here to lose, and whether it is being saved. */
+    /** From `useDraft`: whether there is something here to lose, and whether its save is done with the form. */
     draft?: FormDraft | undefined;
     /**
      * Whether the save sends an amount or a note. While they are hidden it then
@@ -54,6 +56,10 @@ const props = withDefaults(
      * The words change when amounts are hidden: keep the failure, not its words.
      */
     error?: string | undefined;
+    /** The failure itself, of a new record: one that says it is saved already is asked about. */
+    failure?: unknown;
+    /** Where that record is changed, by its id. */
+    savedAt?: ((id: string) => RouteLocationRaw) | undefined;
     /** From `useEdited`; a form of something new is always ready. */
     state?: ScreenState;
     retrying?: boolean;
@@ -68,6 +74,8 @@ const props = withDefaults(
     keptOffline: false,
     busy: false,
     error: undefined,
+    failure: undefined,
+    savedAt: undefined,
     state: 'ready',
     retrying: false,
     problem: '',
@@ -100,6 +108,8 @@ const orphaned = computed(
 );
 const shown = computed(() => (orphaned.value ? 'ready' : props.state));
 const held = computed(() => orphaned.value || (!online.value && !props.keptOffline));
+/** From the press until the form is gone, not only until the answer. */
+const writing = computed(() => props.busy || props.draft?.held.value === true);
 const heldId = useId();
 const errorId = useId();
 /* A save refused for want of a connection has just said the same thing. */
@@ -116,7 +126,7 @@ function somethingToLose(): boolean {
 }
 
 async function press() {
-  if (props.busy || held.value || (props.sendsHidden && !revealFirst())) return;
+  if (writing.value || held.value || (props.sendsHidden && !revealFirst())) return;
   askUnfinished(form.value);
   emit('submit');
   /* The screen has marked what is wrong by now, if anything is. */
@@ -129,13 +139,17 @@ async function toInvalid() {
 }
 defineExpose({ toInvalid });
 
+function openSaved(id: string) {
+  if (props.savedAt) void props.draft?.leave(props.savedAt(id));
+}
+
 /*
  * A button that is held loses the focus, and after a refusal the person would
  * be back at the top of the document, looking for the button they just pressed.
  */
 const pressed = ref(false);
 watch(
-  () => props.busy,
+  writing,
   async (busy) => {
     const button = form.value?.querySelector<HTMLElement>('[type="submit"]');
     if (busy) {
@@ -205,13 +219,13 @@ watch(
             type="submit"
             size="lg"
             class="h-auto min-h-12 w-full rounded-xl text-base whitespace-normal"
-            :disabled="props.busy || held"
+            :disabled="writing || held"
             :aria-describedby="held ? (reason ? heldId : errorId) : undefined"
-            :aria-busy="props.busy ? 'true' : undefined"
+            :aria-busy="writing ? 'true' : undefined"
             data-testid="form-submit"
           >
             <LoaderCircleIcon
-              v-if="props.busy"
+              v-if="writing"
               aria-hidden="true"
               class="size-5 animate-spin motion-reduce:animate-none"
             />
@@ -226,9 +240,10 @@ watch(
       >
         <slot name="after" />
       </div>
+      <SavedBefore :failure="props.failure" @open="openSaved($event.id)" @another="press" />
       <LeaveGuard
         :when="somethingToLose"
-        :sending="() => props.draft?.sending.value === true"
+        :sending="() => props.draft?.maybeSaved.value === true"
         @away="props.draft?.away($event)"
       />
     </div>

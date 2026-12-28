@@ -15,7 +15,7 @@
  * While amounts are hidden the accounts are told by name and currency, and
  * nothing worked out from the amounts is there: neither hint nor rate.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate } from '@/shared/money/format';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
@@ -34,13 +34,17 @@ import {
   type AmountLocale,
   type SegmentedOption,
 } from '@magermoney/ui';
-import { useAccountMoney, useAccounts } from '@/modules/accounts';
+import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { useFormCheck } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { transferChanges } from '../application/transfer-changes';
 import {
   useCreateTransfer,
   useDeleteTransfer,
@@ -60,14 +64,23 @@ const props = withDefaults(
      * person set, so it is sent again unless they change it.
      */
     draft?: CreateTransferInput;
+    /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+    refused?: RefusedWrite;
   }>(),
-  { fromAccountId: undefined, transfer: undefined, types: () => [], type: '', draft: undefined },
+  {
+    fromAccountId: undefined,
+    transfer: undefined,
+    types: () => [],
+    type: '',
+    draft: undefined,
+    refused: undefined,
+  },
 );
 const emit = defineEmits<{
   'update:open': [open: boolean];
   'update:type': [type: string];
-  /** The transfer went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
-  saved: [];
+  /** The transfer went out, or was parked to go out: whoever opened the sheet with a draft can let that one go. */
+  saved: [refused?: string];
 }>();
 
 const { t, locale } = useI18n();
@@ -79,19 +92,37 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
-const { accounts, isLoaded } = useAccounts();
+const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const rates = useRates();
-const { create, isPending: creating } = useCreateTransfer();
+const { create, fresh, isPending: creating } = useCreateTransfer();
 const { update, isPending: updating } = useUpdateTransfer();
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+/** Which refused write the question is about: the one open now may be another. */
+let askedOf: string | undefined;
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
 
 const from = ref('');
 const to = ref('');
+const {
+  unknown: accountsUnknown,
+  gone,
+  problem: accountsProblem,
+  retry: askAccounts,
+  retrying: askingAccounts,
+} = useNamedAccounts(
+  () => [from.value, to.value],
+  () => Boolean(props.transfer),
+);
 const sent = ref('');
 const received = ref('');
 const fee = ref('');
+/** The person wrote an amount here: one of the two, or the fee. */
+const moneyTyped = ref(false);
 const occurredAt = ref(toLocalInput(new Date().toISOString()));
 const note = ref('');
 const sentInvalid = ref(false);
@@ -156,6 +187,9 @@ function lostOnTheWay(draft: CreateTransferInput): string {
 useSheetStart(
   () => props.open,
   () => {
+    fresh(props.refused?.key);
+    saved.value = undefined;
+    hold.opened();
     const draft = props.transfer ? undefined : props.draft;
     from.value = props.transfer?.fromAccountId ?? draft?.fromAccountId ?? props.fromAccountId ?? '';
     to.value = props.transfer?.toAccountId ?? draft?.toAccountId ?? '';
@@ -168,6 +202,7 @@ useSheetStart(
     note.value = props.transfer?.note ?? draft?.note ?? '';
     dateTouched.value = draft?.occurredAt !== undefined;
     draftAt.value = draft?.occurredAt;
+    moneyTyped.value = false;
     forget();
   },
 );
@@ -179,6 +214,11 @@ watch(accounts, () => {
     fee.value = lostOnTheWay(draft);
 });
 
+function typeSent(value: string) {
+  sent.value = value;
+  moneyTyped.value = true;
+}
+
 const active = computed(() => accounts.value.filter((a) => a.archivedAt === null));
 const fromAcc = computed(() => accounts.value.find((a) => a.id === from.value));
 const toAcc = computed(() => accounts.value.find((a) => a.id === to.value));
@@ -186,6 +226,16 @@ const scaleOf = (code: string | undefined) =>
   currencies.value.find((c) => c.code === code)?.scale ?? 2;
 const cross = computed(() =>
   Boolean(fromAcc.value && toAcc.value && fromAcc.value.currency !== toAcc.value.currency),
+);
+/**
+ * Whether both accounts are kept in one currency is not known before the list
+ * has them, and what was sent would be written as what arrived. The button waits
+ * for it, unless nothing about the money is being changed.
+ */
+const accountsLate = computed(() => accountsUnknown.value && (!props.transfer || moneyTyped.value));
+/** Said where it stands in the way: a note is changed without a word about the accounts. */
+const accountsUnread = computed(() =>
+  busy.value || (props.transfer && !accountsLate.value) ? undefined : accountsProblem.value,
 );
 const { money, needsCode } = useAccountMoney();
 const label = (a: (typeof accounts.value)[number]) =>
@@ -238,20 +288,16 @@ const realised = computed(() => {
 });
 /* Deleted or archived on another device meanwhile: the rest of what was typed is still good for another account. */
 function goneError(id: string): string | undefined {
-  if (!isLoaded.value || props.transfer || id === '') return undefined;
+  if (props.transfer || id === '') return undefined;
   const account = accounts.value.find((a) => a.id === id);
-  if (!account) return t('transfers.accountGone');
+  if (!account) return gone(id) ? t('transfers.accountGone') : undefined;
   return account.archivedAt === null ? undefined : t('transfers.accountArchived');
 }
 
+/** What a new transfer sends and what arrives; within one currency a fee is taken off on the way. */
 function amounts() {
   if (cross.value) return { amountSent: sent.value, amountReceived: received.value };
-  // A PATCH without amountReceived preserves the old fee. Clearing it must
-  // explicitly credit the entire amount, unlike the default on creation.
-  if (fee.value === '' || fee.value === '0')
-    return props.transfer
-      ? { amountSent: sent.value, amountReceived: sent.value }
-      : { amountSent: sent.value };
+  if (fee.value === '' || fee.value === '0') return { amountSent: sent.value };
   const cur = registry.value
     .get(fromAcc.value!.currency)
     .unwrapOr({ code: 'X', kind: 'fiat' as const, scale: 2 });
@@ -274,38 +320,54 @@ function messageFor(e: unknown): () => string {
   return () => t(errorKeyFor(e, 'transfers.failed'));
 }
 async function submit() {
-  if (!check()) return;
-  const details = {
-    ...(dateTouched.value
-      ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
-      : {}),
-    note: note.value.trim() || null,
-  };
+  /* «One more» comes here past the button, so what holds the button is asked again. */
+  if (busy.value || accountsLate.value || !check()) return;
+  const letGo = hold.take();
+  if (!letGo) return;
+  const here = hold.here();
+  const refused = props.refused?.id;
+  saved.value = undefined;
+  const date = dateTouched.value
+    ? { occurredAt: fromLocalInputKeeping(occurredAt.value, draftAt.value) }
+    : {};
+  const noteValue = note.value.trim() || null;
   try {
     // A transfer made or corrected with no network is parked on the device rather than lost,
     // so the sheet closes and says so instead of waiting for a connection.
     let parked = false;
     if (props.transfer) {
-      const unchanged =
-        sent.value === props.transfer.amountSent &&
-        (cross.value
-          ? received.value === props.transfer.amountReceived
-          : fee.value === (props.transfer.fee ?? ''));
-      const patch = unchanged ? details : { ...details, ...amounts() };
-      parked = (await update(props.transfer.id, patch)) === 'parked';
+      const patch = {
+        ...transferChanges(
+          props.transfer,
+          { sent: sent.value, received: received.value, fee: fee.value },
+          fromAcc.value && toAcc.value ? (cross.value ? 'two' : 'one') : undefined,
+        ),
+        ...date,
+        ...(noteValue === props.transfer.note ? {} : { note: noteValue }),
+      };
+      if (Object.keys(patch).length > 0)
+        parked = (await update(props.transfer.id, patch)) === 'parked';
     } else
       parked =
         (await create({
           fromAccountId: from.value,
           toAccountId: to.value,
           ...amounts(),
-          ...details,
+          ...date,
+          note: noteValue,
         })) === 'parked';
-    emit('saved');
-    emit('update:open', false);
+    hold.done();
+    emit('saved', refused);
+    if (here()) emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
-    toast(messageFor(e));
+    letGo();
+    if (e instanceof SavedBeforeError && here()) {
+      askedOf = refused;
+      saved.value = e;
+      return;
+    }
+    hold.told(toast(messageFor(e)));
   }
 }
 async function del() {
@@ -317,6 +379,10 @@ async function del() {
   } catch (e) {
     toast(messageFor(e));
   }
+}
+function openSaved() {
+  emit('saved', askedOf);
+  emit('update:open', false);
 }
 </script>
 
@@ -338,10 +404,11 @@ async function del() {
     :type-label="t('quick.type')"
     :confirm-label="props.transfer ? t('transfers.update') : t('transfers.save')"
     :close-label="t('transfers.cancel')"
-    :busy="creating || updating"
+    :busy="busy"
+    :held-by="accountsLate ? t('form.accountsLate') : undefined"
     data-testid="transfer-form"
     @update:open="emit('update:open', $event)"
-    @update:amount="sent = $event"
+    @update:amount="typeSent"
     @update:type="emit('update:type', $event)"
     @amount-invalid-change="sentInvalid = $event"
     @confirm="submit"
@@ -367,6 +434,13 @@ async function del() {
         :disabled="Boolean(transfer)"
         data-testid="transfer-to"
       />
+      <ReadProblem
+        v-if="accountsUnread"
+        :state="accountsUnread"
+        :title="t('accounts.balance.accountsProblem')"
+        :pending="askingAccounts"
+        @retry="askAccounts"
+      />
 
       <MoneyRow
         v-if="cross"
@@ -391,6 +465,7 @@ async function del() {
         :locale="uiLocale"
         :invalid-text="t('money.checkAmount', { scale: scaleOf(fromAcc?.currency) })"
         data-testid="transfer-fee"
+        @update:model-value="moneyTyped = true"
         @invalid-change="secondaryInvalid = $event"
       />
 
@@ -426,5 +501,7 @@ async function del() {
     >
       {{ t('transfers.delete') }}
     </Button>
+
+    <SavedBefore :failure="saved" :to="() => '/transfers'" @open="openSaved" @another="submit" />
   </QuickActionSheet>
 </template>

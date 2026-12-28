@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { CloseMonthInput } from '@magermoney/contracts';
 import { monthKey, type YearMonth } from '@magermoney/domain';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { useApi } from '@/shared/api/use-api';
 import { snapshotsApi } from '../infrastructure/snapshots-api';
 import { afterAnswer } from './write-back';
@@ -23,11 +23,11 @@ export function useCloseMonth() {
       api.close(input, idempotencyKey),
     onSettled: afterAnswer(qc),
   });
-  const intent = intentKey();
+  const intent = useIntent<CloseMonthInput>('close-month');
   return {
     close: ({ month, comment }: { month: YearMonth; comment: string | null }) =>
-      intent.send((idempotencyKey) =>
-        m.mutateAsync({ input: { month: monthKey(month), comment }, idempotencyKey }),
+      intent.send({ month: monthKey(month), comment }, (idempotencyKey, input) =>
+        m.mutateAsync({ input, idempotencyKey }),
       ),
     isPending: m.isPending,
     error: m.error,

@@ -50,6 +50,7 @@
     "storage": "The check failed: the device can’t read or write its data. Close other tabs with the app, free up some space and try again.",
     "noCrypto": "This browser can’t check a PIN. Update it, or sign in to your account again.",
     "unfinished": "The check didn’t finish. Try again or enter your PIN.",
+    "pinUnfinished": "The check didn’t finish. Enter your PIN again.",
     "keyGone": "The key this needs is no longer on the device. Enter your PIN, then add this way again in Settings.",
     "keyUnsupported": "Only the PIN works right now: the device isn’t offering its own check. Enter your PIN.",
     "keyNotLoaded": "The check did not load. Try again or enter your PIN.",
@@ -68,11 +69,18 @@
     "status": "Entries already on the server are unaffected. Unsent entries may exist only on this device, so don’t uninstall the app or clear its data. New entries cannot be saved offline.",
     "help": "Close the other app windows and try again. If that doesn’t help, restart your phone or browser."
   },
+  "connection": {
+    "offline": "No network.",
+    "unreachable": "Server not responding.",
+    "old": "The data hasn’t been updated for a while.",
+    "asOf": "Data as of {when}"
+  },
   "update": {
     "available": "A new version is available",
     "action": "Update",
     "title": "Update the app?",
     "warning": "This window will reload. You’ll lose any unsaved changes in the form.",
+    "listStays": "Entries that were not saved stay in the list.",
     "sending": "Wait for your changes to finish syncing.",
     "failed": "Couldn’t update the app. Try again.",
     "later": "Later"
@@ -465,10 +473,7 @@
       "first": "No estimate yet: one month doesn't show how much you save. It appears once you close the next one.",
       "currency": "Can't be shown in {code}: the latest month doesn't convert to it."
     },
-    "stored": {
-      "offline": "No connection. Showing data from {date}.",
-      "failed": "Couldn't refresh. Showing data from {date}."
-    },
+    "stored": "Couldn't refresh. Showing data from {date}.",
     "table": {
       "month": "Month",
       "capital": "On accounts",
@@ -626,6 +631,7 @@
     "worthPositive": "The valuation has to be above zero",
     "valuedOnLabel": "As of",
     "valuationSaved": "Valuation recorded",
+    "valuationOneADay": "There can be one valuation a day: delete the saved one and record it again, or pick another day.",
     "journal": "Valuation history",
     "journalEmpty": "No valuations yet.",
     "remove": "Delete",
@@ -789,6 +795,7 @@
       "noMonth": "Not set",
       "category": "Category",
       "categoryHint": "Pick one or type a new one",
+      "categoryKept": "Stays the same",
       "essential": "Essential",
       "activeFrom": "Start date",
       "activeTo": "End date",
@@ -873,7 +880,7 @@
       "deleteTitle": "Delete this budget?",
       "deleteBody": "It leaves the month plan.",
       "cancel": "Cancel",
-      "saveFailed": "Could not save",
+      "saveFailed": "Couldn't save. Try again.",
       "notFound": "This budget is gone. It was probably deleted.",
       "nameRequired": "Name the category",
       "limitRequired": "Enter a limit above zero"
@@ -1442,6 +1449,7 @@
     "saved": "Saved on this device. It will be sent when you are back online.",
     "deleted": "Deleted on this device. It will be sent when you are back online.",
     "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
+    "unanswered": "The server didn't answer, but your changes may have been saved. Try again: nothing will be saved twice.",
     "notDeleted": "No connection. Nothing was deleted, it's still here.",
     "deleteUnknown": "No answer came back, so we don't know if it was deleted. Check when you're back online."
   },
@@ -1476,6 +1484,7 @@
       "network": "The server didn't answer. Retry when your connection is better.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
       "ownerChanged": "Another account was used on this device while it waited. The server may have saved it already. Look for it in your operations before you retry.",
+      "savedOtherwise": "It's already saved, with different details. Find it in your operations and, if it's right there, remove it here.",
       "refused": "The server refused it."
     },
     "action": {
@@ -1907,9 +1916,21 @@
     "leaveBody": "What you entered will not be saved.",
     "leaveSendingTitle": "Leave before it is saved?",
     "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
+    "savedBefore": {
+      "title": "This is already saved",
+      "changed": "The answer to your first try got lost, but it was saved, with the earlier values.",
+      "same": "The answer to your last try got lost, but it was saved, with the same values. Nothing was saved a second time.",
+      "fix": "Open that entry and fix it, or create one more with the new values.",
+      "find": "Find that entry and fix it, or create one more with the new values.",
+      "twin": "If this is another entry, create one more.",
+      "open": "Open the saved one",
+      "another": "Create one more",
+      "back": "Go back"
+    },
     "leave": "Leave",
     "stay": "Stay",
     "accountCurrency": "in the account's currency",
+    "accountsLate": "Accounts have not loaded yet. You can save once they are here, and what you typed will stay.",
     "amountRequired": "Enter an amount",
     "amountPositive": "Enter an amount above zero"
   }

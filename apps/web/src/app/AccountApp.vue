@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ConnectionMark from './ConnectionMark.vue';
 import PinResetDone from './PinResetDone.vue';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
@@ -21,9 +22,13 @@ import { ProfileAvatar, useProfileLanguage } from '@/modules/profile';
 import { provideFirstRun } from '@/modules/onboarding';
 import { UnsavedNotice } from '@/modules/unsaved';
 import QuickActions from '@/app/QuickActions.vue';
+import { followShellReads, ScreenReads } from '@/app/screen-reads';
 
 const route = useRoute();
 const { t } = useI18n();
+
+/* First, so that no reader of the shell is taken for one of the screen's. */
+followShellReads();
 
 /*
  * The display currency is one object for the whole app, and it reads the profile
@@ -85,15 +90,26 @@ const quickOpen = ref(false);
     <template #fab>
       <QuickActions v-model:open="quickOpen" />
     </template>
+    <template #mark>
+      <ConnectionMark />
+    </template>
     <!--
-      Writes made offline that the server refused: said above every screen,
-      because the sheet that made them closed long ago.
+      In the order they matter, because one is shown at a time. First the writes
+      made offline that the server refused: the sheet that made them closed long
+      ago. A new version can wait, and the next start brings it anyway. It may be
+      just what a refused write needs, so the list of them offers it too.
     -->
     <template #notice>
-      <UpdateNotice />
+      <UnsavedNotice>
+        <template #update>
+          <UpdateNotice in-list />
+        </template>
+      </UnsavedNotice>
       <PinResetDone />
-      <UnsavedNotice />
+      <UpdateNotice />
     </template>
-    <RouterView />
+    <ScreenReads>
+      <RouterView />
+    </ScreenReads>
   </AppShell>
 </template>

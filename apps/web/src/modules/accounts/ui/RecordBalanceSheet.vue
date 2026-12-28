@@ -59,8 +59,10 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { useFormCheck } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { useReadRegion } from '@/shared/query/screen-state';
 import { balanceChange } from '../application/balance-change';
@@ -87,12 +89,14 @@ const props = defineProps<{
    * set, so it is sent again unless they change it.
    */
   draft?: RecordBalanceInput;
+  /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+  refused?: RefusedWrite;
 }>();
 const emit = defineEmits<{
   'update:open': [open: boolean];
   'update:type': [type: string];
-  /** The balance went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
-  saved: [];
+  /** The balance went out, or was parked to go out: whoever opened the sheet with a draft can let that one go. */
+  saved: [refused?: string];
 }>();
 
 const { t, locale } = useI18n();
@@ -199,9 +203,18 @@ const { errors, check, forget } = useFormCheck({
     return recordedAt.value === '' ? t('form.dateRequired') : dateError.value;
   },
 });
+const { record, fresh, isPending: recording } = useRecordBalance();
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+/** Which refused write the question is about: the one open now may be another. */
+let askedOf: string | undefined;
+const hold = useWriteHold(() => props.open);
 useSheetStart(
   () => props.open,
   () => {
+    fresh(props.refused?.key);
+    saved.value = undefined;
+    hold.opened();
     const draft = props.entry ? undefined : props.draft;
     amount.value = props.entry?.amount ?? draft?.amount ?? '';
     recordedAt.value = toLocalInput(
@@ -251,16 +264,20 @@ const change = computed(() => {
   };
 });
 
-const { record, isPending: recording } = useRecordBalance();
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
-const busy = computed(() => recording.value || editing.value);
+const busy = computed(() => hold.held.value || recording.value || editing.value);
 const confirmDelete = ref(false);
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
 
 async function submit() {
-  if (!check()) return;
+  if (busy.value || !check()) return;
+  const letGo = hold.take();
+  if (!letGo) return;
+  const here = hold.here();
+  const refused = props.refused?.id;
+  saved.value = undefined;
   const details = {
     ...(dateTouched.value
       ? { recordedAt: fromLocalInputKeeping(recordedAt.value, draftAt.value) }
@@ -276,12 +293,19 @@ async function submit() {
       const patch = props.entry.amount === amount.value ? details : input;
       parked = (await edit(accountId.value, props.entry.id, patch)) === 'parked';
     } else parked = (await record(accountId.value, input)) === 'parked';
-    emit('saved');
-    emit('update:open', false);
+    hold.done();
+    emit('saved', refused);
+    if (here()) emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
-    if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
-    else toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
+    letGo();
+    if (e instanceof SavedBeforeError && here()) {
+      askedOf = refused;
+      saved.value = e;
+      return;
+    }
+    if (e instanceof ApiError && DATE_CODES.has(e.code) && here()) dateRefusal.value = e;
+    else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
 async function del() {
@@ -293,6 +317,10 @@ async function del() {
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
   }
+}
+function openSaved() {
+  emit('saved', askedOf);
+  emit('update:open', false);
 }
 </script>
 
@@ -427,6 +455,13 @@ async function del() {
         {{ t('accounts.balance.delete') }}
       </Button>
     </div>
+
+    <SavedBefore
+      :failure="saved"
+      :to="(made) => `/accounts/${made.accountId ?? accountId}`"
+      @open="openSaved"
+      @another="submit"
+    />
   </QuickActionSheet>
 
   <AlertDialog v-model:open="confirmDelete">

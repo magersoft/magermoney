@@ -357,7 +357,6 @@ describe('RecordBalanceSheet', () => {
 
   it('closes and says the write is parked when there is no network', async () => {
     toast.mockClear();
-    onlineManager.setOnline(false);
     // What `fetch` rejects with when the device is offline.
     const fetch = api(() => {
       throw new TypeError('Failed to fetch');
@@ -375,6 +374,8 @@ describe('RecordBalanceSheet', () => {
       attachTo: document.body,
     });
     await flushPromises();
+    // Now, and not before: a read that is answered shows that there is a network.
+    onlineManager.setOnline(false);
     await amountInput().setValue('12');
     await confirm().trigger('click');
     // The mutation pauses only after the retryer's back-off.
@@ -385,6 +386,11 @@ describe('RecordBalanceSheet', () => {
 
     expect(w.emitted('update:open')?.at(-1)).toEqual([false]);
     expect(toast).toHaveBeenCalledWith(ru.offline.saved);
+    /* Opened for the next one, the sheet does not wait for the parked one. */
+    await w.setProps({ open: false });
+    await w.setProps({ open: true });
+    await flushPromises();
+    await amountInput().setValue('13');
     expect(confirm().attributes('disabled')).toBeUndefined();
     onlineManager.setOnline(true);
     w.unmount();

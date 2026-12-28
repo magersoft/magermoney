@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/vue-query';
-import { PERSIST_MAX_AGE, persistOptions, persister, queryClient } from '../src/app/query';
+import {
+  defaultQueryOptions,
+  PERSIST_MAX_AGE,
+  persistOptions,
+  persister,
+  queryClient,
+} from '../src/app/query';
 import { CURRENCIES_KEY } from '../src/modules/currencies/offline';
 import { ApiError } from '../src/shared/api/client';
+import { NoAnswerError } from '../src/shared/api/read-time';
 
 describe('query persistence', () => {
   it('busts the restored cache with the app version', () => {
@@ -33,6 +40,7 @@ describe('a write refused for its currency', () => {
       .build(queryClient, { mutationFn: () => Promise.reject(new ApiError(400, code, 'no')) })
       .execute(undefined)
       .catch(() => {});
+
   const isStale = () => queryClient.getQueryState(CURRENCIES_KEY)?.isInvalidated;
 
   it('sends this device to read the list again: it still offers what has left it', async () => {
@@ -43,4 +51,11 @@ describe('a write refused for its currency', () => {
     expect(isStale()).toBe(true);
     queryClient.clear();
   });
+});
+
+it('asks once more after a lost read, but not after one that was given up', () => {
+  const again = defaultQueryOptions.queries!.retry as (failures: number, error: Error) => boolean;
+  expect(again(0, new TypeError('Failed to fetch'))).toBe(true);
+  expect(again(1, new TypeError('Failed to fetch'))).toBe(false);
+  expect(again(0, new NoAnswerError())).toBe(false);
 });

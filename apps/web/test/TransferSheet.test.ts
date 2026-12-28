@@ -166,10 +166,8 @@ describe('TransferSheet', () => {
       await received.setValue('13,45');
       await confirm.trigger('click');
       await flushPromises();
-      expect(patches[1]).toMatchObject({
-        amountSent: transfer.amountSent,
-        amountReceived: '13.45',
-      });
+      // The note was not saved anywhere here: the answer above still holds the old one.
+      expect(patches[1]).toEqual({ amountReceived: '13.45', note: 'Updated' });
     } finally {
       w.unmount();
     }
@@ -373,6 +371,10 @@ describe('TransferSheet', () => {
 
     expect(w.emitted('update:open')?.at(-1)).toEqual([false]);
     expect(toast).toHaveBeenCalledWith(ru.offline.saved);
+    /* Opened for the next one, the sheet does not wait for the parked one. */
+    await w.setProps({ open: false });
+    await w.setProps({ open: true });
+    await flushPromises();
     expect(body.get('[data-slot="quick-action-confirm"]').attributes('disabled')).toBeUndefined();
     onlineManager.setOnline(true);
     w.unmount();

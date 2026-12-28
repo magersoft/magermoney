@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onlineManager } from '@tanstack/vue-query';
 import { ErrorDtoSchema } from '@magermoney/contracts';
 import {
   ApiError,
+  NotSentError,
   OwnerNotSignedInError,
   createApiClient,
+  isNetworkFailure,
   isSessionLost,
   listOf,
   parse,
   sendAs,
 } from '../src/shared/api/client.js';
+import { GIVE_UP_AFTER, NoAnswerError, TELL_AFTER } from '../src/shared/api/read-time.js';
 
 /**
  * A write names the account that made it, and the token comes from the session
@@ -225,5 +229,216 @@ describe('a refusal whose detail does not match the contract', () => {
       'in use',
       undefined,
     ]);
+  });
+});
+
+/* TASK-152: only a request that stayed on the device may be called «nothing saved». */
+describe('a write that got no answer', () => {
+  const failed = () => network.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  const make = () => createApiClient('http://api.test', async () => null);
+  const post = (key: string) => ({
+    method: 'POST',
+    body: '{}',
+    headers: { 'idempotency-key': key },
+  });
+  const why = (sent: Promise<unknown>) => sent.then(String, (e: unknown) => e);
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('never left a device with no connection', async () => {
+    onlineManager.setOnline(false);
+    failed();
+    const error = await why(make().fetch('/goals', post('k')));
+    expect(error).toBeInstanceOf(NotSentError);
+    /* The queue and its retries still see a network failure. */
+    expect(isNetworkFailure(error)).toBe(true);
+  });
+
+  it('may have arrived when the connection went under it', async () => {
+    network.mockImplementationOnce(async () => {
+      onlineManager.setOnline(false);
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await why(make().fetch('/goals', post('k')))).not.toBeInstanceOf(NotSentError);
+  });
+
+  it.each([
+    ['a create, by its key', '/goals', post('k'), post('other')],
+    ['a change, by its record', '/goals/1', { method: 'PATCH' }, { method: 'DELETE' }],
+  ])(
+    'may have arrived the first time, whatever became of the repeat: %s',
+    async (_w, path, init, other) => {
+      const client = make();
+      failed();
+      await why(client.fetch(path, init));
+      onlineManager.setOnline(false);
+      failed();
+      expect(await why(client.fetch(path, init))).not.toBeInstanceOf(NotSentError);
+      failed();
+      expect(await why(client.fetch(path, other))).toBeInstanceOf(NotSentError);
+    },
+  );
+
+  it('is settled by any answer that comes after', async () => {
+    const client = make();
+    const init = { method: 'PATCH' };
+    failed();
+    await why(client.fetch('/goals/1', init));
+    await client.fetch('/goals/1', init);
+    onlineManager.setOnline(false);
+    failed();
+    expect(await why(client.fetch('/goals/1', init))).toBeInstanceOf(NotSentError);
+  });
+});
+
+describe('a read the server takes and does not answer', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** A server that answers after `ms`, and one whose request can be given up. */
+  const answersAfter = (ms: number) =>
+    vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(new Response('[]')), ms);
+          init.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }),
+    );
+  function asking(fetch: ReturnType<typeof answersAfter>) {
+    vi.stubGlobal('fetch', fetch);
+    const said: string[] = [];
+    const client = createApiClient(
+      'http://api.test',
+      async () => null,
+      undefined,
+      () => ({
+        wanted: () => true,
+        late: () => said.push('late'),
+        heard: () => said.push('heard'),
+      }),
+    );
+    return (init?: RequestInit, path = '/accounts') => {
+      const read = { ended: undefined as unknown, said };
+      client.fetch(path, init).then(
+        (res) => (read.ended = res.status),
+        (error: unknown) => (read.ended = error),
+      );
+      return read;
+    };
+  }
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  /** As long as a timer can be. */
+  const NEVER = 2 ** 31 - 1;
+
+  it('is told of in twelve seconds, and given up in a minute', async () => {
+    const server = answersAfter(NEVER);
+    const read = asking(server)();
+    await pass(TELL_AFTER - 1);
+    expect(read.said).toEqual([]);
+    await pass(1);
+    expect(read.said).toEqual(['late']);
+    await pass(GIVE_UP_AFTER - TELL_AFTER - 1);
+    expect(server.mock.calls[0]![1].signal!.aborted).toBe(false);
+    expect(read.ended).toBeUndefined();
+    await pass(1);
+    expect(read.ended).toBeInstanceOf(NoAnswerError);
+    expect(isNetworkFailure(read.ended)).toBe(true);
+    expect(server.mock.calls[0]![1].signal!.aborted).toBe(true);
+    expect(read.said).toEqual(['late']);
+    expect(server).toHaveBeenCalledTimes(1);
+  });
+
+  it('is heard if the answer comes after all, from the same request', async () => {
+    const server = answersAfter(GIVE_UP_AFTER - 1);
+    const read = asking(server)();
+    await pass(GIVE_UP_AFTER - 1);
+    expect(read.ended).toBe(200);
+    expect(read.said).toEqual(['late', 'heard']);
+    expect(server).toHaveBeenCalledTimes(1);
+  });
+
+  /** A body that comes a piece at a time; after `stops` pieces no more of it does. */
+  const flowing = (pieces: number, every: number, stops = Infinity) =>
+    vi.fn((_url: string, init: RequestInit) => {
+      let sent = 0;
+      const body = new ReadableStream({
+        async pull(out) {
+          await new Promise((next) => setTimeout(next, sent < stops ? every : NEVER));
+          if (init.signal?.aborted) return;
+          out.enqueue(new TextEncoder().encode('1'));
+          if (++sent === pieces) out.close();
+        },
+      });
+      return Promise.resolve(new Response(body));
+    });
+
+  it('takes as long as it takes once the answer flows', async () => {
+    const server = flowing(40, 3000);
+    const read = asking(server as never)();
+    await pass(119_000);
+    expect(read.ended).toBeUndefined();
+    await pass(1500);
+    expect(read.ended).toBe(200);
+    expect(read.said).toEqual([]);
+    expect(server).toHaveBeenCalledTimes(1);
+  });
+
+  it('is given up when the answer stops half way', async () => {
+    const read = asking(flowing(40, 3000, 5) as never)();
+    await pass(15_000 + TELL_AFTER - 100);
+    expect(read.said).toEqual([]);
+    await pass(200);
+    expect(read.said).toEqual(['late']);
+    await pass(GIVE_UP_AFTER - TELL_AFTER - 300);
+    expect(read.ended).toBeUndefined();
+    await pass(300);
+    expect(read.ended).toBeInstanceOf(NoAnswerError);
+  });
+
+  it('leaves nothing listening behind', async () => {
+    const [on, off] = [
+      vi.spyOn(document, 'addEventListener'),
+      vi.spyOn(document, 'removeEventListener'),
+    ];
+    const ask = asking(answersAfter(100));
+    ask();
+    ask();
+    await pass(100);
+    expect(on).toHaveBeenCalledTimes(2);
+    expect(off.mock.calls).toEqual(on.mock.calls);
+    vi.restoreAllMocks();
+  });
+
+  it('counts the wait for the session in', async () => {
+    const server = answersAfter(0);
+    vi.stubGlobal('fetch', server);
+    const client = createApiClient('http://api.test', () => new Promise(() => undefined));
+    const ended = vi.fn();
+    client.fetch('/accounts').catch(ended);
+    await pass(GIVE_UP_AFTER);
+    expect(ended).toHaveBeenCalledWith(expect.any(NoAnswerError));
+    expect(server).not.toHaveBeenCalled();
+  });
+
+  it('goes on being told of on time when the clock is put back', async () => {
+    const read = asking(answersAfter(NEVER))();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await pass(TELL_AFTER);
+    expect(read.said).toEqual(['late']);
+    await pass(GIVE_UP_AFTER);
+    expect(read.ended).toBeInstanceOf(NoAnswerError);
+  });
+
+  it.each(['POST', 'PATCH', 'PUT', 'DELETE'])('never gives up a %s', async (method) => {
+    const server = answersAfter(180_000);
+    const write = asking(server)({ method, body: '{}' });
+    await pass(179_000);
+    expect(write.ended).toBeUndefined();
+    expect(write.said).toEqual([]);
+    expect(server.mock.calls[0]![1].signal ?? null).toBeNull();
+    await pass(1000);
+    expect(write.ended).toBe(200);
   });
 });

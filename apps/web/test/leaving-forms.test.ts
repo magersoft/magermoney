@@ -369,7 +369,7 @@ describe('the way out of a started form', () => {
       await settle();
       expect(question()).toContain(ru.form.leaveSendingBody);
       expect(question()).not.toContain(ru.form.leaveBody);
-      settleWrite(json({ error: { code: 'internal', message: '' } }, 500));
+      settleWrite(json({ code: 'internal', message: '' }, 500));
       await settle();
       expect(question()).toContain(ru.form.leaveBody);
       expect(question()).not.toContain(ru.form.leaveSendingBody);

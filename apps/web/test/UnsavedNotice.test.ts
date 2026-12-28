@@ -15,6 +15,7 @@ import { formatMoney } from '../src/shared/money/format.js';
 import { UnsavedNotice } from '../src/modules/unsaved/index.js';
 import { leaks } from '@magermoney/ui/test/leaks';
 import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
+import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, type Fetch } from './fixtures/income-mount.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -101,8 +102,11 @@ async function openApp(
   writes: UnsavedWrite[],
   fetch: Fetch = server(),
   signedIn: string | null = OWNER,
+  /** The list of accounts saved on the device by an earlier visit. */
+  saved?: object[],
 ) {
   const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+  if (saved) qc.setQueryData(['accounts'], saved);
   registerOfflineWrites(qc, { fetch }, () => signedIn);
   qc.setQueryData(UNSAVED_KEY, writes);
   const router = createRouter({
@@ -160,6 +164,74 @@ async function until(done: () => boolean, what: string) {
   if (!done()) throw new Error(`Never happened: ${what}`);
 }
 
+describe('putting a refused write right over an old list of accounts', () => {
+  const EUR_ACC = '22222222-2222-4222-8222-222222222222';
+  const SOURCE = '66666666-6666-4666-8666-666666666666';
+  const refused = { status: 409, code: 'x', madeAt: MADE_AT, refusedAt: MADE_AT + 60_000 };
+  const inflow = {
+    incomeSourceId: SOURCE,
+    amount: '500',
+    currency: 'EUR',
+    receivedOn: '2026-09-01',
+    accountId: EUR_ACC,
+    note: null,
+  };
+  const transfer = {
+    fromAccountId: RUB_ACC,
+    toAccountId: EUR_ACC,
+    amountSent: '110',
+    amountReceived: '95',
+    note: null,
+  };
+  const source = { ...sourceDto, id: SOURCE, currency: 'EUR' };
+
+  it.each([
+    ['inflow', ['inflows', 'create'], '/inflows', inflow],
+    ['transfer', ['transfers', 'create'], '/transfers', transfer],
+  ])(
+    'waits for the account of an %s and sends it whole',
+    async (kind, mutationKey, path, input) => {
+      const sent: unknown[] = [];
+      let arrive!: () => void;
+      const list = new Promise<Response>((resolve) => {
+        arrive = () => resolve(json([acc(RUB_ACC, 'RUB'), acc(EUR_ACC, 'EUR')]));
+      });
+      const fetch = apiOf((asked, init) => {
+        if (init?.method === 'POST' && asked === path) {
+          sent.push(JSON.parse(String(init.body)));
+          return json({ code: 'x', message: '' }, 409);
+        }
+        if (asked === '/accounts') return list;
+        return asked === '/income-sources' ? json([source]) : undefined;
+      });
+      await openApp(
+        [
+          {
+            id: 'w',
+            mutationKey,
+            variables: { ownerId: OWNER, input, idempotencyKey: KEY },
+            ...refused,
+          },
+        ],
+        fetch,
+        OWNER,
+        [acc(RUB_ACC, 'RUB')],
+      );
+      await openList();
+      await action('w', 'fix').trigger('click');
+      await until(() => body().find(`[data-testid="${kind}-form"]`).exists(), 'the form opens');
+      const confirm = () => body().get<HTMLButtonElement>('[data-slot="quick-action-confirm"]');
+      expect(confirm().element.disabled).toBe(true);
+      expect(body().text()).toContain(ru.form.accountsLate);
+      arrive();
+      await until(() => !confirm().element.disabled, 'the accounts come');
+      await confirm().trigger('click');
+      await until(() => sent.length > 0, 'it is sent');
+      expect(sent).toEqual([input]);
+    },
+  );
+});
+
 describe('the notice of writes that were not saved', () => {
   it('says nothing while every write was saved', async () => {
     await openApp([]);
@@ -184,8 +256,9 @@ describe('the notice of writes that were not saved', () => {
     await openApp([balance, transferRemoval, fromAnOldRelease]);
     expect(plaque().text()).toContain('Не сохранились 3 записи');
     const main = body().get('main');
-    const [first] = main.element.children;
-    expect(first?.contains(plaque().element)).toBe(true);
+    const screen = main.get('[data-testid="screen"]').element;
+    const after = plaque().element.compareDocumentPosition(screen);
+    expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(main.find('[data-testid="screen"]').exists()).toBe(true);
   });
 
@@ -297,7 +370,7 @@ describe('the notice of writes that were not saved', () => {
     expect(action('w-balance', 'retry').attributes('disabled')).toBeUndefined();
   });
 
-  it('puts a balance right in its own form, as a new write, and lets the refused one go', async () => {
+  it('puts a balance right in its own form, under the key it had, and lets the refused one go', async () => {
     const fetch = server();
     const { qc } = await openApp([balance], fetch);
     await openList();
@@ -312,7 +385,7 @@ describe('the notice of writes that were not saved', () => {
 
     const [sent] = balancePosts(fetch);
     expect(sent?.body).toEqual(balanceInput);
-    expect(sent?.key).not.toBe(KEY);
+    expect(sent?.key).toBe(KEY);
   });
 
   it('opens a refused edit of an account in the account’s own form', async () => {

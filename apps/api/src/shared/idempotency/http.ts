@@ -4,6 +4,7 @@ import {
   ErrorDtoSchema,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
+  SavedBeforeSchema,
 } from '@magermoney/contracts';
 import type { AppEnv } from '../../app.js';
 import { toHttpError, type AppError } from '../errors/http.js';
@@ -59,6 +60,8 @@ export async function createOnce<T>(
         {
           code: 'idempotency_key_reused',
           message: 'This Idempotency-Key was already used for a different request',
+          // Which record that was, so that the person can go to it. The schema drops the rest.
+          saved: SavedBeforeSchema.safeParse(outcome.response?.body).data,
         },
         422,
       );

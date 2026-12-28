@@ -32,8 +32,12 @@ Decided by the owner on 2026-12-03:
     the same queue. If only the answer was lost, ADR 0007 returns the first
     result instead of writing twice.
   - _Put right_ exists for the three creates: balance, transfer and inflow.
-    It opens the same form on what the write held. Saving there is a new
-    write with a new key, and the refused one leaves the list.
+    It opens the same form on what the write held. It is the same record, so
+    it goes out under the same key, changed or not (TASK-152): the refusal gave
+    the key back (ADR 0007). Once saved, the refused write leaves the list, and
+    no other one does: the answer may come when another is open in the form.
+    It used to take a new key. When its answer was lost, the write was still in
+    the list, and Retry sent it under the old key and made a second row.
   - _Remove_ forgets the write and sends nothing.
 
   Corrections and deletions get Retry and Remove.
@@ -54,8 +58,11 @@ Added during review, not by the owner:
   otherwise show the next account someone else's amounts. Put right would
   also send them again under the new account.
 - Put right is not offered when the refusal was `network`. The server may
-  have written the row and only the answer was lost. A new key would write it
-  twice; Retry under the old key would not.
+  have written the row and only the answer was lost. Retry sends the same
+  request under the same key and settles it, with nothing to ask.
+- A write put right with the answer lost may be saved with other values than the
+  list holds. Retry is then refused with `idempotency_key_reused`, and the card
+  says that it is saved, differently (TASK-152).
 - A form opens only on a draft that the contract schema parses. A draft is
   never cast.
 - A DELETE answered with 404 counts as done (`goneIsDone`, ADR 0008) and

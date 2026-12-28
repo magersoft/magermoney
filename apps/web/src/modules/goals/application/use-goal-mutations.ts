@@ -3,7 +3,7 @@ import type { AccountDto, GoalInput, UpdateGoalInput } from '@magermoney/contrac
 import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { archiveInList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { goalsApi } from '../infrastructure/goals-api';
@@ -26,10 +26,10 @@ export function useCreateGoal() {
     /* After a refusal too: it is the accounts that are not what the form took them for. */
     onSettled: () => refreshed(qc, GOALS_KEY, ACCOUNTS_KEY),
   });
-  const intent = intentKey();
+  const intent = useIntent<GoalInput>('goal');
   return {
-    create: (input: GoalInput) =>
-      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    create: (typed: GoalInput) =>
+      intent.send(typed, (idempotencyKey, input) => m.mutateAsync({ input, idempotencyKey })),
     isPending: m.isPending,
   };
 }

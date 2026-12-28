@@ -363,7 +363,6 @@ describe('ResultsSegment', () => {
   const uneven = async (
     px: number,
     routes: Parameters<typeof closeApi>[1],
-    offline = false,
     receipts = '2026-12-15T06:10:00.000Z',
   ) => {
     width(px);
@@ -375,7 +374,6 @@ describe('ResultsSegment', () => {
         q.queryKey[0] === 'inflows' ? receipts : '2026-12-15T06:40:00.000Z',
       );
     vi.setSystemTime(new Date('2026-12-17T09:00:00.000Z'));
-    if (offline) onlineManager.setOnline(false);
     const again = new QueryClient({
       defaultOptions: {
         ...defaultQueryOptions,
@@ -388,23 +386,19 @@ describe('ResultsSegment', () => {
     return wrapper;
   };
 
-  it('dates the table by the older of its two answers without a connection', async () => {
-    const lost = () => {
-      throw new TypeError('Failed to fetch');
-    };
-    const table = await uneven(1440, lost, true);
+  it('dates the table by the older of its two answers when neither is refreshed', async () => {
+    const refused = () => json({ code: 'internal', message: 'boom' }, 500);
+    const table = await uneven(1440, refused);
     expect(digits(table.get('[data-testid="results-table-inflows"]').text())).toContain('2000,00');
-    expect(table.get('[data-testid="results-stored"]').text()).toMatch(/^Нет связи.*, \d\d:10\.$/);
+    expect(table.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:10\./);
     table.unmount();
-    onlineManager.setOnline(true);
     /* The months are the older ones here, and they are the ones to name. */
-    const older = await uneven(1440, lost, true, '2026-12-15T06:55:00.000Z');
-    expect(older.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\.$/);
+    const older = await uneven(1440, refused, '2026-12-15T06:55:00.000Z');
+    expect(older.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\./);
     older.unmount();
-    onlineManager.setOnline(true);
     /* The list has no receipts in it, so their age is nobody's business. */
-    const list = await uneven(390, lost, true);
-    expect(list.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\.$/);
+    const list = await uneven(390, refused);
+    expect(list.get('[data-testid="results-stored"]').text()).toMatch(/, \d\d:40\./);
     list.unmount();
   });
 
@@ -428,7 +422,8 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
-  it('opens offline on another day with what the device kept, and says from when it is', async () => {
+  /* From when it is and that there is no network is said once, above every screen (`ConnectionMark`). */
+  it('opens offline on another day with what the device kept, and leaves its age to the shell', async () => {
     const online = new QueryClient({ defaultOptions: defaultQueryOptions });
     const before = await open(year, undefined, RESULTS, online);
     expect(before.wrapper.find('[data-testid="results-stored"]').exists()).toBe(false);
@@ -448,9 +443,7 @@ describe('ResultsSegment', () => {
       offline,
     );
     expect(digits(wrapper.get('[data-testid="results-so-far"]').text())).toContain('+3200,00');
-    expect(wrapper.get('[data-testid="results-stored"]').text()).toMatch(
-      /^Нет связи\. Показываем данные от 15 декабря, \d\d:00\.$/,
-    );
+    expect(wrapper.find('[data-testid="results-stored"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

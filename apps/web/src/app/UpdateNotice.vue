@@ -13,6 +13,9 @@ import {
 } from '@magermoney/ui';
 import { APP_UPDATE } from './app-update';
 
+/** `inList`: a row of the list of what was not saved, and not a notice over the screen. */
+const { inList = false } = defineProps<{ inList?: boolean }>();
+
 const update = inject(APP_UPDATE, null);
 const { t } = useI18n();
 const open = ref(false);
@@ -39,9 +42,11 @@ async function apply() {
 <template>
   <div
     v-if="update?.available.value"
-    class="bg-surface shadow-card mb-4 flex items-center justify-between gap-2 rounded-xl py-1 ps-4 pe-2 text-sm"
+    :data-notice="inList ? undefined : ''"
+    class="flex flex-wrap items-center justify-between gap-x-2 rounded-xl py-1 ps-4 pe-2 text-sm"
+    :class="inList ? 'bg-surface-sunken mx-4' : 'bg-surface shadow-card mb-4'"
   >
-    <span role="status">{{ t('update.available') }}</span>
+    <span role="status" class="py-2">{{ t('update.available') }}</span>
     <Button variant="link" class="min-h-11 shrink-0" aria-haspopup="dialog" @click="open = true">
       {{ t('update.action') }}
     </Button>
@@ -49,7 +54,12 @@ async function apply() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{{ t('update.title') }}</AlertDialogTitle>
-          <AlertDialogDescription>{{ t('update.warning') }}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {{ t('update.warning') }}
+            <template v-if="inList">
+              {{ t('update.listStays') }}
+            </template>
+          </AlertDialogDescription>
           <p v-if="update.sending.value" role="status" class="text-muted-foreground text-sm">
             {{ t('update.sending') }}
           </p>

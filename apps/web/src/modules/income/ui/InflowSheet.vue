@@ -13,7 +13,7 @@
  * worked out from the amounts is there, and the folded fields do not open by
  * themselves: that would say one of them is filled in.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatRate } from '@/shared/money/format';
 import { Motion } from 'motion-v';
@@ -34,15 +34,22 @@ import {
   type AmountLocale,
   type SegmentedOption,
 } from '@magermoney/ui';
-import { useAccountMoney, useAccounts } from '@/modules/accounts';
+import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useNewRecordCurrency, useRates } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
-import { useFormCheck } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { inflowChanges } from '../application/inflow-changes';
 import { useIncomeSources } from '../application/use-income-sources';
-import { useCreateIncomeSource } from '../application/use-income-source-mutations';
+import {
+  useCreateIncomeSource,
+  useUpdateIncomeSource,
+} from '../application/use-income-source-mutations';
 import {
   useCreateInflow,
   useDeleteInflow,
@@ -63,14 +70,23 @@ const props = withDefaults(
      * carried is sent again unless the person changes it.
      */
     draft?: CreateInflowInput;
+    /** Which write of that list the draft is of: it is sent on under its key, and let go once saved. */
+    refused?: RefusedWrite;
   }>(),
-  { sourceId: undefined, inflow: undefined, types: () => [], type: '', draft: undefined },
+  {
+    sourceId: undefined,
+    inflow: undefined,
+    types: () => [],
+    type: '',
+    draft: undefined,
+    refused: undefined,
+  },
 );
 const emit = defineEmits<{
   'update:open': [open: boolean];
   'update:type': [type: string];
-  /** The inflow went out, or was parked to go out: whoever opened the sheet with a draft can let the old one go. */
-  saved: [];
+  /** The inflow went out, or was parked to go out: whoever opened the sheet with a draft can let that one go. */
+  saved: [refused?: string];
 }>();
 
 const NEW_SOURCE = '__new__';
@@ -81,17 +97,24 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const online = useOnline();
 const { dtos: sources } = useIncomeSources();
-const { accounts, isLoaded: accountsLoaded } = useAccounts();
+const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const registry = useCurrencyRegistry();
 const rates = useRates();
-const { create, isPending: creating } = useCreateInflow();
+const { create, fresh, isPending: creating } = useCreateInflow();
 const { update, isPending: updating } = useUpdateInflow();
 const { remove } = useDeleteInflow();
-const { create: createSource, isPending: creatingSource } = useCreateIncomeSource();
+const {
+  create: createSource,
+  fresh: freshSource,
+  isPending: creatingSource,
+} = useCreateIncomeSource();
+const { update: updateSource, isPending: updatingSource } = useUpdateIncomeSource();
 
 const source = ref('');
+/** The person chose the source, or has begun a new one: the lists do not choose for them any more. */
+const sourceTouched = ref(false);
 const newName = ref('');
 /** The currency of a new source. */
 const newCurrency = ref('');
@@ -135,6 +158,18 @@ const { errors, check, forget } = useFormCheck({
   rate: () => (rateInvalid.value ? t('money.checkAmount', { scale: 10 }) : undefined),
 });
 const accountId = ref(NO_ACCOUNT);
+/** The person chose the account, or none: until then it follows the source. */
+const accountTouched = ref(false);
+const {
+  unknown: accountUnknown,
+  gone: accountGone,
+  problem: accountsProblem,
+  retry: askAccounts,
+  retrying: askingAccounts,
+} = useNamedAccounts(
+  () => [accountId.value],
+  () => Boolean(props.inflow),
+);
 const credited = ref('');
 const usdRate = ref('');
 /** What the person did with the folded fields; until then they are open if one of them holds something. */
@@ -182,6 +217,19 @@ function typeAmount(value: string) {
   amountTyped.value = true;
 }
 
+/** Choosing another source moves the account to that source's usual one. */
+function pickSource(id: string) {
+  source.value = id;
+  sourceTouched.value = true;
+  accountTouched.value = false;
+  accountId.value = usualAccount(chosenSource.value);
+}
+
+function pickAccount(id: string) {
+  accountId.value = id;
+  accountTouched.value = true;
+}
+
 function pickDate(value: string) {
   receivedOn.value = value;
   dateTouched.value = true;
@@ -200,46 +248,69 @@ function fromDraft(d: CreateInflowInput) {
   };
 }
 
-/** Where the source's money usually goes, while that account is still in use. */
+/**
+ * Where the source's money usually goes, unless that account is out of use. One
+ * the list does not know stays chosen: the list may be an old one, and the money
+ * would go past the account with nobody having said so.
+ */
 function usualAccount(from: IncomeSourceDto | undefined): string {
   const id = from?.defaultAccountId ?? NO_ACCOUNT;
-  const inUse = accounts.value.some((a) => a.id === id && a.archivedAt === null);
-  return inUse || !accountsLoaded.value ? id : NO_ACCOUNT;
+  return accounts.value.some((a) => a.id === id && a.archivedAt !== null) ? NO_ACCOUNT : id;
 }
+const firstSource = () => props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
 
 function reset() {
   priming = true;
   void nextTick(() => (priming = false));
   const i = props.inflow ?? (props.draft ? fromDraft(props.draft) : undefined);
-  source.value = i?.incomeSourceId ?? props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
+  source.value = i?.incomeSourceId ?? firstSource();
+  sourceTouched.value = false;
   newName.value = '';
   amount.value = i?.amount ?? '';
   amountTyped.value = false;
   receivedOn.value = i?.receivedOn ?? todayIso();
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
+  accountTouched.value = false;
   credited.value = i?.creditedAmount ?? '';
   usdRate.value = i?.realisedRateToUsd ?? '';
   toggled.value = undefined;
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
 }
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+/** Which refused write the question is about: the one open now may be another. */
+let askedOf: string | undefined;
+const hold = useWriteHold(() => props.open);
+/** The source this receipt has already made: a repeat after the receipt failed must not make another. */
+let made: { id: string; name: string; currency: string } | undefined;
 useSheetStart(
   () => props.open,
   () => {
     currencyPicked.value = false;
+    made = undefined;
+    saved.value = undefined;
+    hold.opened();
+    fresh(props.refused?.key);
+    freshSource();
     forget();
     reset();
   },
 );
-/** The sheet can open before the lists arrive; the defaults are re-read once, as long as nothing was typed. */
+/**
+ * The sheet can open before the lists arrive, or over old ones. What the person
+ * has not chosen follows the fresh list, and nothing they typed is lost. With
+ * the amount in, an account that went out of use stays and is named (`lost`):
+ * it does not turn into «no account» by itself.
+ */
 watch([sources, accounts], () => {
-  if (props.open && amount.value === '' && !props.inflow) reset();
-});
-/** Choosing another source moves the account to that source's usual one. */
-watch(source, (id, before) => {
-  if (!before || props.inflow) return;
-  accountId.value = usualAccount(sources.value.find((s) => s.id === id));
+  if (props.inflow || props.draft) return;
+  const begun = sourceTouched.value || currencyPicked.value || newName.value !== '';
+  if (!begun && (isNew.value || amount.value === '')) source.value = firstSource();
+  if (accountTouched.value) return;
+  const usual = usualAccount(chosenSource.value);
+  if (usual !== NO_ACCOUNT || amount.value === '') accountId.value = usual;
 });
 
 const isNew = computed(() => source.value === NEW_SOURCE);
@@ -252,9 +323,19 @@ const account = computed(() => accounts.value.find((a) => a.id === accountId.val
  * with no account, or to one that is out of use, and say nothing of it.
  */
 const lost = computed(() => {
-  if (props.inflow || accountId.value === NO_ACCOUNT || !accountsLoaded.value) return undefined;
-  if (!account.value) return t('inflows.accountGone');
+  if (props.inflow || accountId.value === NO_ACCOUNT) return undefined;
+  if (!account.value) return accountGone(accountId.value) ? t('inflows.accountGone') : undefined;
   return account.value.archivedAt === null ? undefined : t('inflows.accountArchived');
+});
+/**
+ * An account is chosen and the list does not say what it is kept in: there is
+ * none yet, or it is an old one. The button waits. What else an inflow holds has
+ * nothing to do with it and is not held up.
+ */
+const accountsLate = computed(() => accountUnknown.value && (!props.inflow || amountTyped.value));
+const heldBy = computed(() => {
+  if (isNew.value && !online.value) return t('inflows.newSourceOffline');
+  return accountsLate.value ? t('form.accountsLate') : undefined;
 });
 /**
  * A credited amount is typed in one account's currency, for one source's
@@ -307,60 +388,95 @@ const realised = computed(() => {
     () => null,
   );
 });
-const busy = computed(() => creating.value || updating.value || creatingSource.value);
+const busy = computed(
+  () =>
+    hold.held.value ||
+    creating.value ||
+    updating.value ||
+    creatingSource.value ||
+    updatingSource.value,
+);
+/** Said where it stands in the way: a note is changed without a word about the accounts. */
+const accountsUnread = computed(() =>
+  busy.value || (props.inflow && !accountsLate.value) ? undefined : accountsProblem.value,
+);
 async function resolveSourceId(): Promise<string> {
   if (!isNew.value) return source.value;
   // A source born from a receipt expects nothing: no gross, no schedule. It is
   // irregular until the person says otherwise, and it starts the day the money came.
-  const created = await createSource({
-    name: newName.value.trim(),
-    grossAmount: '0',
-    currency: newCurrency.value,
-    taxRate: '0',
-    commissionRate: '0',
-    payDays: [],
-    isPrimary: false,
-    activeFrom: receivedOn.value,
-  });
-  return created.id;
+  const name = newName.value.trim();
+  const currency = newCurrency.value;
+  if (made?.name === name && made.currency === currency) return made.id;
+  /* Named as one that is there, it is that one: a new one beside it would be made by a repeat alone. */
+  const listed = currentSources.value.find(
+    (s) => s.name.toLowerCase() === name.toLowerCase() && s.currency === currency,
+  );
+  const id = listed?.id ?? (await makeSource(name, currency));
+  made = { id, name, currency };
+  return id;
+}
+/**
+ * The answer about the source may be lost as well, and the name changed since.
+ * The person writes one receipt from one source, so the one that was saved
+ * becomes what is typed now. There is nothing to ask: the receipt is not
+ * written yet, and nothing of it is lost.
+ */
+async function makeSource(name: string, currency: string): Promise<string> {
+  const typed = { name, currency, activeFrom: receivedOn.value };
+  const create = () =>
+    createSource({
+      ...typed,
+      grossAmount: '0',
+      taxRate: '0',
+      commissionRate: '0',
+      payDays: [],
+      isPrimary: false,
+    });
+  try {
+    return (await create()).id;
+  } catch (e) {
+    if (!(e instanceof SavedBeforeError)) throw e;
+    /* An older server does not say which one it is. */
+    if (e.saved && !e.same) await updateSource(e.saved.id, typed);
+    e.settle();
+    return e.saved?.id ?? (await create()).id;
+  }
 }
 
 async function submit() {
+  /* «One more» comes here past the button, so what holds the button is asked again. */
+  if (busy.value || heldBy.value) return;
   if (!check()) {
     /* What is wrong may be folded away. */
     if (errors.rate) toggled.value = true;
     return;
   }
+  const letGo = hold.take();
+  if (!letGo) return;
+  const here = hold.here();
+  const refused = props.refused?.id;
+  saved.value = undefined;
   try {
-    const credit = account.value
-      ? { accountId: account.value.id, ...(cross.value ? { creditedAmount: credited.value } : {}) }
-      : {};
-    const rate = usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value };
     const noteValue = note.value.trim() || null;
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
     let parked = false;
     if (props.inflow) {
-      const before = props.inflow.accountId;
-      // Amount and credit must travel together when either one changes.
-      const moneyChanged =
-        amount.value !== props.inflow.amount ||
-        (accountId.value || null) !== before ||
-        (cross.value && credited.value !== props.inflow.creditedAmount);
-      const realisedRateToUsd = usdRate.value || null;
-      parked =
-        (await update(
-          props.inflow.id,
-          {
-            ...(moneyChanged
-              ? { amount: amount.value, ...(account.value ? credit : { accountId: null }) }
-              : {}),
-            ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
-            ...(realisedRateToUsd === props.inflow.realisedRateToUsd ? {} : { realisedRateToUsd }),
-            note: noteValue,
-          },
-          [before, account.value?.id].filter((x): x is string => Boolean(x)),
-        )) === 'parked';
+      const patch = inflowChanges(props.inflow, {
+        amount: amount.value,
+        accountId: accountTouched.value ? accountId.value || null : undefined,
+        creditedAmount: cross.value ? credited.value : undefined,
+        receivedOn: dateTouched.value ? receivedOn.value : undefined,
+        realisedRateToUsd: usdRate.value || null,
+        note: noteValue,
+      });
+      if (Object.keys(patch).length > 0)
+        parked =
+          (await update(
+            props.inflow.id,
+            patch,
+            [props.inflow.accountId, accountId.value].filter((x): x is string => Boolean(x)),
+          )) === 'parked';
     } else {
       const incomeSourceId = await resolveSourceId();
       parked =
@@ -370,16 +486,24 @@ async function submit() {
           // Said, not left to the source: a parked write may find it in another currency.
           currency: currencyCode.value,
           ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
-          ...credit,
-          ...rate,
+          ...(accountId.value === NO_ACCOUNT ? {} : { accountId: accountId.value }),
+          ...(cross.value ? { creditedAmount: credited.value } : {}),
+          ...(usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value }),
           note: noteValue,
         })) === 'parked';
     }
-    emit('saved');
-    emit('update:open', false);
+    hold.done();
+    emit('saved', refused);
+    if (here()) emit('update:open', false);
     if (parked) toast(t('offline.saved'));
   } catch (e) {
-    toast(() => t(errorKeyFor(e, 'inflows.failed')));
+    letGo();
+    if (e instanceof SavedBeforeError && here()) {
+      askedOf = refused;
+      saved.value = e;
+      return;
+    }
+    hold.told(toast(() => t(errorKeyFor(e, 'inflows.failed'))));
   }
 }
 
@@ -395,6 +519,10 @@ async function del() {
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }
+}
+function openSaved() {
+  emit('saved', askedOf);
+  emit('update:open', false);
 }
 </script>
 
@@ -416,7 +544,7 @@ async function del() {
     :confirm-label="inflow ? t('inflows.update') : t('inflows.save')"
     :close-label="t('inflows.close')"
     :busy="busy"
-    :held-by="isNew && !online ? t('inflows.newSourceOffline') : undefined"
+    :held-by="heldBy"
     data-testid="inflow-form"
     @update:open="emit('update:open', $event)"
     @update:amount="typeAmount"
@@ -439,11 +567,12 @@ async function del() {
 
     <template #fields>
       <SelectRow
-        v-model="source"
+        :model-value="source"
         :label="t('inflows.source')"
         :options="sourceOptions"
         :disabled="Boolean(inflow)"
         data-testid="inflow-source"
+        @update:model-value="pickSource"
       />
 
       <InputRow
@@ -454,6 +583,7 @@ async function del() {
         :error="errors.newName"
         maxlength="80"
         data-testid="inflow-new-name"
+        @focusin="sourceTouched = true"
       />
 
       <InputRow
@@ -471,11 +601,19 @@ async function del() {
       />
 
       <SelectRow
-        v-model="accountId"
+        :model-value="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
         :error="lost"
         data-testid="inflow-account"
+        @update:model-value="pickAccount"
+      />
+      <ReadProblem
+        v-if="accountsUnread"
+        :state="accountsUnread"
+        :title="t('accounts.balance.accountsProblem')"
+        :pending="askingAccounts"
+        @retry="askAccounts"
       />
 
       <Motion v-if="cross" class="flex flex-col gap-1" v-bind="fade">
@@ -541,5 +679,12 @@ async function del() {
         {{ t('inflows.delete') }}
       </Button>
     </div>
+
+    <SavedBefore
+      :failure="saved"
+      :to="(made) => `/plan/income/${made.incomeSourceId ?? made.id}`"
+      @open="openSaved"
+      @another="submit"
+    />
   </QuickActionSheet>
 </template>

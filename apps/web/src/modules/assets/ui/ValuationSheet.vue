@@ -7,7 +7,7 @@
  * same thing back when the date is already taken, rather than leaving the
  * refusal to look like a failure.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   InputRow,
@@ -19,8 +19,9 @@ import {
 import { Decimal } from '@magermoney/domain';
 import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
 import { useOnline } from '@/shared/api/online';
-import { useFormCheck } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
 
 const props = defineProps<{ open: boolean; assetId: string; currency: string; scale: number }>();
@@ -29,8 +30,16 @@ const emit = defineEmits<{ 'update:open': [boolean] }>();
 const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
-const { add, isPending } = useAddValuation(props.assetId);
+const { add, fresh, isPending } = useAddValuation(props.assetId);
 const online = useOnline();
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || isPending.value);
+/** The days the tries before this one were for: one of them is saved. */
+const triedDays = new Set<string>();
+/** What another one cannot be: there is one a day. */
+const oneADay = ref(false);
 
 const value = ref('');
 const valuedOn = ref(todayIso());
@@ -55,19 +64,39 @@ useSheetStart(
   () => {
     value.value = '';
     valuedOn.value = todayIso();
+    triedDays.clear();
+    saved.value = undefined;
+    hold.opened();
+    fresh();
     forget();
   },
 );
 
 async function submit() {
-  if (!check() || isPending.value) return;
+  if (busy.value || !check()) return;
+  const letGo = hold.take();
+  if (!letGo) return;
+  const here = hold.here();
+  saved.value = undefined;
+  const day = valuedOn.value;
   try {
-    await add({ value: value.value, valuedOn: valuedOn.value });
+    await add({ value: value.value, valuedOn: day });
+    hold.done();
     toast.success(t('assets.valuationSaved'));
-    emit('update:open', false);
+    if (here()) emit('update:open', false);
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'assets.valueFailed')));
+    letGo();
+    if (e instanceof SavedBeforeError && here()) {
+      oneADay.value = e.same || triedDays.has(day);
+      saved.value = e;
+      return;
+    }
+    if (here()) triedDays.add(day);
+    hold.told(toast.error(() => t(errorKeyFor(e, 'assets.valueFailed'))));
   }
+}
+function openSaved() {
+  emit('update:open', false);
 }
 </script>
 
@@ -85,7 +114,7 @@ async function submit() {
     :locale="uiLocale"
     :confirm-label="t('assets.form.save')"
     :close-label="t('sheet.close')"
-    :busy="isPending"
+    :busy="busy"
     :held-by="online ? undefined : t('form.offline')"
     enter-saves
     data-testid="valuation-sheet"
@@ -107,5 +136,12 @@ async function submit() {
         @invalid-change="dateUnfinished = $event"
       />
     </template>
+
+    <SavedBefore
+      :failure="saved"
+      :only="oneADay ? t('assets.valuationOneADay') : undefined"
+      @open="openSaved"
+      @another="submit"
+    />
   </QuickActionSheet>
 </template>
