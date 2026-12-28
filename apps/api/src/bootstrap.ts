@@ -1,8 +1,11 @@
+import { waitUntil } from '@vercel/functions';
 import { SystemClock } from '@magermoney/domain';
 import type { AppDeps } from './app.js';
 import { assertJwtConfigured, type Env } from './shared/env.js';
 import { createSupabaseJwks } from './shared/auth/jwt.js';
 import { createDb } from './shared/db/client.js';
+import { createErrorReporter } from './shared/errors/report.js';
+import { environment, release } from './shared/release.js';
 import { PgProfileRepository } from './modules/profiles/infrastructure/pg-profile-repository.js';
 import { PgRateRepository } from './modules/rates/infrastructure/pg-rate-repository.js';
 import { OpenErApiProvider } from './modules/rates/infrastructure/open-er-api-provider.js';
@@ -35,5 +38,7 @@ export function depsFromEnv(env: Env): AppDeps {
     ],
     repos: pgRepos(sql),
     uow: pgUnitOfWork(sql),
+    // Outside Vercel `waitUntil` does nothing: the server lives on by itself.
+    reportError: createErrorReporter({ dsn: env.SENTRY_DSN, release, environment, waitUntil }),
   };
 }

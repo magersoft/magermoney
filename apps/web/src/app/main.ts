@@ -1,3 +1,4 @@
+import { caught, seen, takeCaught } from '@/shared/errors/caught';
 import { createApp, h, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
@@ -42,10 +43,24 @@ import { stylesApplied } from '@/shared/layout/start-wait';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import '@/app/styles/index.css';
 
+/** By then the first screen has asked for its files and its data. */
+const AFTER_START = 2_000;
+
 let root: Component = App;
 const app = createApp(() => h(root))
   .use(createPinia())
   .use(i18n);
+
+if (import.meta.env.VITE_SENTRY_DSN) {
+  app.config.errorHandler = (error) => {
+    // What Vue does by itself where nobody listens.
+    console.error(error);
+    caught(error);
+  };
+  seen.route = () => router.currentRoute.value.matched.at(-1)?.path;
+  // With what the router could not open there is no current route yet.
+  router.onError((error) => caught(error));
+}
 
 const update = createAppUpdate(queryClient, async () => {
   await persister.flush();
@@ -72,6 +87,7 @@ const session = useSession(() =>
 );
 const privacy = bindPrivacy(session);
 app.provide(PRIVACY_KEY, privacy);
+seen.closed = () => privacy.closed.value;
 const pinReset = createPinReset(privacy);
 app.provide(PIN_RESET_KEY, pinReset);
 app.provide(UNLOCK_METHODS_KEY, UnlockMethods);
@@ -125,12 +141,14 @@ const cacheClaimed = bindCacheToSession(queryClient, sendingOwner, cacheRestored
 void session.whenReady();
 const routing = cacheRestored.then(() =>
   startRouting(app, router, session, privacy.closed, pinReset.takeId).catch((error: unknown) => {
+    caught(error);
     console.error('Initial navigation failed', error instanceof Error ? error.name : 'unknown');
   }),
 );
 void Promise.all([routing, cacheClaimed])
   .catch((error: unknown) => {
     if (!(error instanceof CacheUnavailable)) throw error;
+    caught(error, 'Device cache unavailable');
     // Do not wait for the router or the interrupted transaction to finish.
     stopTurns();
     thisTab?.close();
@@ -139,4 +157,19 @@ void Promise.all([routing, cacheClaimed])
   .finally(async () => {
     await stylesApplied();
     app.mount('#app');
+    if (import.meta.env.VITE_SENTRY_DSN)
+      setTimeout(
+        () =>
+          import('@/app/after-start').then(
+            ({ startReports }) =>
+              startReports(queryClient, {
+                dsn: import.meta.env.VITE_SENTRY_DSN,
+                release: __APP_VERSION__,
+                environment: __APP_ENVIRONMENT__,
+              }),
+            // Then this visit reports nothing.
+            () => takeCaught(() => undefined),
+          ),
+        AFTER_START,
+      );
   });

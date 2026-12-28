@@ -5,6 +5,7 @@ import {
   type Mutation,
   type QueryClient,
 } from '@tanstack/vue-query';
+import { caught } from '../errors/caught';
 import { queueOf, writeId, writeIdOf, type SharedCache, type StoredWrite } from './other-tabs';
 import { PENDING_IDS_KEY } from './pending-ids';
 import { mayWait, SessionMutationCache } from './session-hold';
@@ -222,6 +223,7 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
           } catch (error) {
             // A signal during the failed turn still gets its turn after unlock.
             // By its name alone: what the writes carry is the person's money.
+            caught(error, 'Could not take a turn at sending the writes');
             console.error(
               'Could not take a turn at sending the writes',
               error instanceof Error ? error.name : 'unknown',

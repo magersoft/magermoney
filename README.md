@@ -22,16 +22,17 @@ The vocabulary (Account, Balance entry, Transfer, Goal, Snapshot, Saved, Revalua
 
 ## Repository layout
 
-| Path                  | What it is                                                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/web`            | Vue 3 PWA (Vite, TanStack Query). Modules in `src/modules/<name>/{domain,application,infrastructure,ui}`, one public `index.ts` each.                  |
-| `apps/api`            | Hono API on Vercel Functions. Zod validation, OpenAPI at `/openapi.json` and Swagger UI at `/docs`. JWT verified via Supabase JWKS.                    |
-| `packages/domain`     | Pure model: `Money`, `Currency`, `Rate`, calendar and pay schedule, plan read models. No framework imports, 100 % test coverage (Vitest + fast-check). |
-| `packages/contracts`  | Zod schemas for DTOs and routes, shared by the API and the web client.                                                                                 |
-| `packages/ui`         | Design system: shadcn-vue, Tailwind v4, motion-v, currency icon subset.                                                                                |
-| `packages/config`     | Shared TypeScript and tooling config.                                                                                                                  |
-| `supabase/migrations` | Hand-written SQL migrations with RLS. No ORM.                                                                                                          |
-| `docs/`               | ADRs, DB schema (`db/schema.dbml`), visual direction, discovery log.                                                                                   |
+| Path                    | What it is                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web`              | Vue 3 PWA (Vite, TanStack Query). Modules in `src/modules/<name>/{domain,application,infrastructure,ui}`, one public `index.ts` each.                  |
+| `apps/api`              | Hono API on Vercel Functions. Zod validation, OpenAPI at `/openapi.json` and Swagger UI at `/docs`. JWT verified via Supabase JWKS.                    |
+| `packages/domain`       | Pure model: `Money`, `Currency`, `Rate`, calendar and pay schedule, plan read models. No framework imports, 100 % test coverage (Vitest + fast-check). |
+| `packages/contracts`    | Zod schemas for DTOs and routes, shared by the API and the web client.                                                                                 |
+| `packages/error-report` | What an error report may hold, and how it is sent.                                                                                                     |
+| `packages/ui`           | Design system: shadcn-vue, Tailwind v4, motion-v, currency icon subset.                                                                                |
+| `packages/config`       | Shared TypeScript and tooling config.                                                                                                                  |
+| `supabase/migrations`   | Hand-written SQL migrations with RLS. No ORM.                                                                                                          |
+| `docs/`                 | ADRs, DB schema (`db/schema.dbml`), visual direction, discovery log.                                                                                   |
 
 Package boundaries are enforced by `eslint-plugin-boundaries` and `bun run lint:boundaries-check`.
 
@@ -82,14 +83,15 @@ Husky + lint-staged run Prettier and ESLint on commit.
 
 All variables are listed with comments in [`.env.example`](.env.example). The ones that matter most:
 
-| Variable                                                      | Where | Purpose                                                                                          |
-| ------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                                                | api   | Postgres connection string                                                                       |
-| `SUPABASE_URL` / `SUPABASE_JWT_SECRET`                        | api   | JWT verification. JWKS (ES256) from the URL, HS256 secret as fallback. At least one is required. |
-| `CRON_SECRET`                                                 | api   | Bearer token Vercel Cron sends to scheduled endpoints (not a user token)                         |
-| `CORS_ORIGINS`, `ALLOW_VERCEL_PREVIEWS`                       | api   | Allowed browser origins                                                                          |
-| `FIAT_RATES_URL`, `CRYPTO_RATES_URL`                          | api   | Upstream exchange-rate providers                                                                 |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` | web   | Auth and API endpoints for the browser                                                           |
+| Variable                                                      | Where     | Purpose                                                                                          |
+| ------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                                                | api       | Postgres connection string                                                                       |
+| `SUPABASE_URL` / `SUPABASE_JWT_SECRET`                        | api       | JWT verification. JWKS (ES256) from the URL, HS256 secret as fallback. At least one is required. |
+| `CRON_SECRET`                                                 | api       | Bearer token Vercel Cron sends to scheduled endpoints (not a user token)                         |
+| `CORS_ORIGINS`, `ALLOW_VERCEL_PREVIEWS`                       | api       | Allowed browser origins                                                                          |
+| `FIAT_RATES_URL`, `CRYPTO_RATES_URL`                          | api       | Upstream exchange-rate providers                                                                 |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` | web       | Auth and API endpoints for the browser                                                           |
+| `SENTRY_DSN` / `VITE_SENTRY_DSN`                              | api / web | Where errors are reported to. Without them nothing is.                                           |
 
 For deployed environments, pull them from Vercel inside each app directory:
 
@@ -104,6 +106,12 @@ Both apps deploy to Vercel as separate projects. The API entry is `apps/api/src/
 Deploy the web project from Git. In **Environment Variables**, turn on [Enable access to System Environment Variables](https://vercel.com/docs/environment-variables/system-environment-variables). Vite injects the full `VERCEL_GIT_COMMIT_SHA` as `__APP_VERSION__`. Each new commit clears persisted answers on restore and keeps offline writes ([ADR 0009](docs/adr/0009-parked-writes-cross-a-release.md)).
 
 The web project's build command requires the SHA even if system variables are disabled. For a [prebuilt deployment](https://vercel.com/docs/cli/deploy#when-not-to-use---prebuilt), supply the commit SHA when building the artifact. Local builds and dev use `local` without it, and Vitest uses `test`.
+
+An error report ([ADR 0032](docs/adr/0032-errors-are-told-by-an-allow-list.md)) names a commit and places in the built files. To see the line of the source, save the event as JSON and run this with the `VITE_*` values of the deployment:
+
+```bash
+bun run where event.json --env-file apps/web/.env.local
+```
 
 CI on every pull request and every push to `main` runs lint, typecheck, unit tests and build, then integration tests against a throwaway Supabase stack. Changes under `supabase/migrations/` also get `supabase db lint` and a schema-drift check that re-applies every migration from scratch. End-to-end tests run against the built PWA, a local API and a local Supabase stack on the runner, in Chromium and WebKit. They need no deployment and no repository secrets.
 

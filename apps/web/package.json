@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:update": "VERCEL_GIT_COMMIT_SHA=previous-release vite build --outDir .turbo/task-106/live --emptyOutDir && E2E_PWA_UPDATE=1 playwright test",
+    "test:e2e:errors": "export VITE_SENTRY_DSN=http://publickey@localhost:39999/42 VERCEL_ENV=test VERCEL_GIT_COMMIT_SHA=$(git rev-parse HEAD) E2E_ERROR_REPORTS=1; vite build --outDir .turbo/error-reports/live --emptyOutDir && playwright test",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p sw",
     "lint": "eslint src sw test"
   },
@@ -31,7 +32,8 @@
     "three": "^0.188.0",
     "vue": "^3.5.42",
     "vue-i18n": "^11.4.10",
-    "vue-router": "^5.3.1"
+    "vue-router": "^5.3.1",
+    "@magermoney/error-report": "workspace:*"
   },
   "devDependencies": {
     "@intlify/core-base": "11.4.10",

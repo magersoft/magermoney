@@ -15,6 +15,7 @@
  * that they exist. That keeps `shared` free of any module's subject matter and
  * keeps the wiring impossible to forget: importing the cache is registering it.
  */
+import { caught } from '@/shared/errors/caught';
 
 // A previous NetworkFirst worker can recreate this after deletion. Isolation
 // never waits for storage and never depends on it succeeding.
@@ -63,6 +64,7 @@ async function run(cleanups: Iterable<SignOutCleanup>, here = false): Promise<vo
       const pending = cleanup(here);
       if (pending) await pending;
     } catch (error) {
+      caught(error, 'Failed to clear a client cache');
       console.error('Failed to clear a client cache', error);
     }
   }

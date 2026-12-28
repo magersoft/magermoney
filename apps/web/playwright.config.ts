@@ -39,7 +39,7 @@ process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 // Playwright is pinned to 1.64.1. Before 1.64 WebKit on Linux dies on an animation
 // with `blur(0)` (playwright#42637, TASK-162). From 1.65.0 and still in 1.66.1 its
 // clicks miss on a Mac whose display is asleep (playwright#44960).
-export default defineConfig({
+const config = defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/support/setup.ts',
   reporter: './e2e/support/reporter.ts',
@@ -51,7 +51,9 @@ export default defineConfig({
     {
       name: 'chromium',
       testMatch: update ? '**/pwa-update.spec.ts' : ['**/*.spec.ts'],
-      testIgnore: update ? [] : ['**/pwa-webkit.spec.ts', '**/pwa-update.spec.ts'],
+      testIgnore: update
+        ? []
+        : ['**/pwa-webkit.spec.ts', '**/pwa-update.spec.ts', '**/error-reports.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
     },
     ...(update
@@ -63,6 +65,7 @@ export default defineConfig({
             // there. Chromium runs these scenarios everywhere, WebKit on a Mac.
             grepInvert: process.platform === 'linux' ? /@half-written-date/ : [],
             testMatch: [
+              '**/no-error-reports.spec.ts',
               '**/pwa-webkit.spec.ts',
               '**/pwa-slow-install.spec.ts',
               '**/startup-chunks.spec.ts',
@@ -129,3 +132,10 @@ export default defineConfig({
     },
   ],
 });
+
+// `test:e2e:errors`: the one spec for the build that has an address of the error service in it.
+if (process.env.E2E_ERROR_REPORTS === '1')
+  for (const project of config.projects!)
+    Object.assign(project, { testMatch: '**/error-reports.spec.ts', testIgnore: [] });
+
+export default config;
