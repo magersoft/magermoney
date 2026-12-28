@@ -119,13 +119,14 @@ const linkAttrs = computed(() => {
       >
         <slot name="amount">
           <AmountLockup
+            wrap
             :amount="props.amount"
             :code="props.code"
             :scale="props.scale"
             :locale="props.locale"
             :show-code="props.showCode"
             :variant="props.variant"
-            class="text-[min(var(--text-sm),7vw)]"
+            class="text-sm"
           />
         </slot>
         <slot name="secondary" />

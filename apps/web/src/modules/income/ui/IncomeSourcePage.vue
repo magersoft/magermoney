@@ -245,7 +245,7 @@ async function del() {
     <div v-else-if="inflowState === 'ready'" class="mt-10">
       <Button
         variant="destructive"
-        class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
+        class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal aria-disabled:opacity-50"
         :aria-disabled="removing || undefined"
         data-testid="source-delete"
         @click="confirmDelete = !removing && revealFirst()"

@@ -41,6 +41,7 @@ const uiLocale = computed(() => locale.value as DateLocale);
     </template>
     <template v-if="inflow.currency !== current" #secondary>
       <MoneyText
+        wrap
         class="text-xs text-muted-foreground"
         :amount="inflow.amount"
         :currency="inflow.currency"

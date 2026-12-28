@@ -9,8 +9,8 @@ test.use({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
 /** A page can fit and still hide half a name behind an ellipsis. Measure
  * every line against the viewport, its control and each clipping ancestor.
  * Return counts only, never the text of the person's rows. */
-function lines(selector = 'main') {
-  const page = document.querySelector(selector)!;
+function lines() {
+  const page = document.querySelector('main')!;
   const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   let checked = 0;
@@ -43,7 +43,21 @@ function lines(selector = 'main') {
       if (rect.left < left - 1 || rect.right > right + 1) clipped++;
     }
   }
-  return { checked, clipped };
+  // A line break may move a group of digits, never the sign, currency or fraction alone.
+  let detached = 0;
+  for (const amount of page.querySelectorAll('[data-slot=amount-lockup]')) {
+    if (!amount.checkVisibility()) continue;
+    const integer = amount.querySelector('[data-slot=amount-integer]')!;
+    const rows = Array.from(integer.getClientRects()).filter((rect) => rect.width > 0);
+    for (const slot of ['sign', 'lead', 'fraction', 'code']) {
+      const part = amount.querySelector('[data-slot=amount-' + slot + ']');
+      if (!part) continue;
+      const box = part.getBoundingClientRect();
+      const digits = slot === 'lead' || slot === 'sign' ? rows[0] : rows.at(-1);
+      if (!digits || !box.width || box.top >= digits.bottom || box.bottom <= digits.top) detached++;
+    }
+  }
+  return { checked, clipped, detached };
 }
 
 test('the close is reachable above the pill and every line fits at double text size', async ({
@@ -115,7 +129,7 @@ test('the close is reachable above the pill and every line fits at double text s
         document.documentElement.style.fontSize = '200%';
         await document.fonts.ready;
       });
-      const report = await page.evaluate(lines, 'main');
+      const report = await page.evaluate(lines);
       expect(report.checked).toBeGreaterThan(5);
       expect.soft(report.clipped, id).toBe(0);
     }
@@ -227,20 +241,35 @@ test('large journal amounts, both names and the whole action fit their own cards
       await expect(row).toHaveAccessibleName(new RegExp(long + ' → Долгосрочный вклад'));
       await expect(row.locator('[data-slot=amount-sign]')).toHaveText(['−', '+']);
       await expect(row.locator('[data-slot=amount-lead]')).toHaveText(['BTC', '¥']);
+      await expect(row.locator('[data-slot=amount-fraction]')).toHaveCount(1);
+      await expect(row.locator('[data-slot=amount-integer]')).toHaveText([
+        '123 456 789',
+        '1 234 567 890 123',
+      ]);
     }
     for (const width of transfers ? [320, 390, 1440] : [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       for (const size of transfers ? [100, 200] : [200]) {
-        await page.evaluate(async (zoom) => {
+        await page.evaluate((zoom) => {
           document.documentElement.style.fontSize = zoom + '%';
-          await document.fonts.ready;
         }, size);
-        const report = await page.evaluate(
-          lines,
-          selector.includes('account-day-total') ? selector : 'main',
+        // The account can finish mounting after the viewport changes. Wait for
+        // the requested type size and the new container widths, including on WebKit.
+        await expect
+          .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+          .toBe(size === 200 ? '32px' : '16px');
+        await page.evaluate(() => document.fonts.ready);
+        await expect
+          .poll(() => page.evaluate(lines), { message: selector + ' ' + width + ' ' + size })
+          .toMatchObject({
+            checked: expect.any(Number),
+            clipped: 0,
+            detached: 0,
+          });
+        expect((await page.evaluate(lines)).checked).toBeGreaterThan(2);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
         );
-        expect.soft(report.checked).toBeGreaterThan(2);
-        expect.soft(report.clipped, selector + ' ' + width + ' ' + size).toBe(0);
         if (empty) expect.soft((await row.boundingBox())!.width).toBeLessThanOrEqual(width);
       }
     }

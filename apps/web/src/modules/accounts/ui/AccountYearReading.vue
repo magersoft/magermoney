@@ -27,6 +27,7 @@ const lockup = (amount: string) => ({ amount, code, scale, locale: locale.value 
       <span>{{ formatMonth(month, locale as DateLocale) }}</span>
       <AmountLockup
         v-if="!blank"
+        wrap
         v-bind="lockup(change)"
         variant="change"
         data-testid="account-year-change"
@@ -43,10 +44,10 @@ const lockup = (amount: string) => ({ amount, code, scale, locale: locale.value 
         scope="global"
       >
         <template #from>
-          <AmountLockup v-bind="lockup(opening)" class="text-ink" />
+          <AmountLockup wrap v-bind="lockup(opening)" class="text-ink" />
         </template>
         <template #to>
-          <AmountLockup v-bind="lockup(closing)" class="text-ink" />
+          <AmountLockup wrap v-bind="lockup(closing)" class="text-ink" />
         </template>
       </i18n-t>
     </p>

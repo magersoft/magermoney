@@ -32,6 +32,8 @@ const props = withDefaults(
     scale?: number;
     /** Repeats the code after the number, when a glyph is shared on screen. */
     showCode?: boolean;
+    /** A narrow row may break only at a thousands separator. */
+    wrap?: boolean;
     variant?: 'balance' | 'change';
     class?: string;
   }>(),
@@ -40,6 +42,7 @@ const props = withDefaults(
     symbol: undefined,
     scale: 2,
     showCode: false,
+    wrap: false,
     variant: 'balance',
     class: '',
   },
@@ -62,41 +65,61 @@ const tone = computed(() => {
 });
 
 /* Mono caps with the tracking the small labels use, at the fraction's size. */
-const MONO = 'font-mono text-[max(0.6em,0.6875rem)] uppercase tracking-[0.08em]';
+const small = computed(() =>
+  props.wrap ? 'text-[max(0.6em,11px)]' : 'text-[max(0.6em,0.6875rem)]',
+);
+const mono = computed(() => 'font-mono uppercase tracking-[0.08em] ' + small.value);
+// Keep each separator in the text, including the non-breaking spaces in Russian.
+// Only the explicit break before the next group is optional.
+const groups = computed(() =>
+  props.wrap ? parts.value.integer.split(/(?<=[,\s])/) : [parts.value.integer],
+);
 </script>
 
 <template>
   <span
     data-amount
     data-slot="amount-lockup"
-    :class="cn('inline-flex items-baseline font-semibold', tone, props.class)"
+    :class="
+      cn(
+        'inline-flex items-baseline font-semibold',
+        tone,
+        props.wrap && 'max-w-full text-end',
+        props.class,
+      )
+    "
   >
     <span class="sr-only">{{ spokenAmount(parts) }}</span>
-    <span aria-hidden="true" class="inline-flex items-baseline gap-[0.15em]">
+    <span
+      aria-hidden="true"
+      :class="props.wrap ? 'min-w-0 whitespace-normal' : 'inline-flex items-baseline gap-[0.15em]'"
+    >
       <!-- The sign hugs the symbol; the gap belongs between symbol and digits. -->
-      <span class="inline-flex items-baseline">
+      <span :class="props.wrap ? 'me-[0.15em]' : 'inline-flex items-baseline'">
         <span v-if="parts.sign" data-slot="amount-sign">{{ parts.sign }}</span>
-        <span data-slot="amount-lead" :class="parts.lead.kind === 'code' ? MONO : undefined">{{
+        <span data-slot="amount-lead" :class="parts.lead.kind === 'code' ? mono : undefined">{{
           parts.lead.text
         }}</span>
       </span>
-      <span class="inline-flex items-baseline">
+      <span :class="!props.wrap && 'inline-flex items-baseline'">
         <!-- The mask has no fraction, and its line is as tall as one that has: an empty character
              that our own face has, or another font's height would come with it. -->
-        <span
-          v-if="amountsHidden() && props.scale > 0"
-          class="text-[max(0.6em,0.6875rem)]"
-          v-text="'\uFEFF'"
-        />
-        <span data-slot="amount-integer">{{ parts.integer }}</span>
-        <span
-          v-if="parts.fraction"
-          data-slot="amount-fraction"
-          class="text-[max(0.6em,0.6875rem)]"
-          >{{ parts.fraction }}</span
-        >
+        <span v-if="amountsHidden() && props.scale > 0" :class="small" v-text="'\uFEFF'" />
+        <span data-slot="amount-integer">
+          <template v-for="(group, index) in groups" :key="index">
+            <wbr v-if="index" />{{ group }}
+          </template>
+        </span>
+        <span v-if="parts.fraction" data-slot="amount-fraction" :class="small">{{
+          parts.fraction
+        }}</span>
       </span>
-      <span v-if="parts.code" data-slot="amount-code" :class="MONO">{{ parts.code }}</span>
+      <span
+        v-if="parts.code"
+        data-slot="amount-code"
+        :class="[mono, props.wrap && 'ms-[0.15em]']"
+        >{{ parts.code }}</span
+      >
     </span>
   </span>
 </template>

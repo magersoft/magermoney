@@ -443,7 +443,7 @@ async function del() {
             <Button
               ref="recordButton"
               size="lg"
-              class="min-h-11"
+              class="h-auto min-h-11 whitespace-normal"
               data-testid="account-record"
               @click="openRecord()"
             >
@@ -452,7 +452,7 @@ async function del() {
             <Button
               size="lg"
               variant="outline"
-              class="min-h-11"
+              class="h-auto min-h-11 whitespace-normal"
               data-testid="account-transfer"
               @click="transferOpen = true"
             >
@@ -576,11 +576,13 @@ async function del() {
                 <!-- One operation is its own total; two are worth adding up. -->
                 <li
                   v-if="day.movements.length > 1"
-                  class="flex min-h-9 items-center justify-between gap-3 px-2 text-sm text-muted-foreground"
+                  class="flex min-h-9 flex-wrap items-center justify-between gap-x-3 px-[8px] text-sm text-muted-foreground"
                   data-testid="account-day-total"
                 >
                   {{ t('accounts.detail.dayTotal') }}
                   <AmountLockup
+                    wrap
+                    class="ms-auto"
                     :amount="day.subtotal"
                     :code="account.currency"
                     :scale="scale"

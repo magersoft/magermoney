@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { AccountDto, InflowDto, TransferDto } from '@magermoney/contracts';
+import type { AccountDto, CurrencyDto, InflowDto, TransferDto } from '@magermoney/contracts';
 import { SystemClock } from '@magermoney/domain';
 
 /** Drive the ordinary demo to the edges of the journal without changing its saved records. */
@@ -11,6 +11,7 @@ export async function journalEdges(page: Page, api: string, accounts: AccountDto
   const card = accounts.find((a) => a.currency === 'EUR')!;
   const long = 'Совместный накопительный счёт на путешествия, ремонт и непредвиденные траты семь';
   Object.assign(btc, { name: long, balance: '123456789.12345678' });
+  Object.assign(account('USDT'), { currency: 'BTC', balance: '-123.12345678' });
   Object.assign(yen, { currency: 'JPY', name: 'Долгосрочный вклад', balance: '1234567890123' });
   Object.assign(rub, {
     balance: '1000000000000.12',
@@ -48,6 +49,15 @@ export async function journalEdges(page: Page, api: string, accounts: AccountDto
     headers: { 'access-control-allow-origin': '*' },
     json: { code: 'test', message: '' },
   };
+  await page.route(api + '/me/currencies', async (route) => {
+    const response = await route.fetch();
+    const json: CurrencyDto[] = await response.json();
+    const usd = json.find((c) => c.code === 'USD')!;
+    await route.fulfill({
+      response,
+      json: [...json, { ...usd, code: 'JPY', scale: 0, symbol: '¥' }],
+    });
+  });
   await page.route(api + '/accounts', (route) =>
     route.fulfill(
       state.accounts === 'failed' ? failed : { json: state.accounts === 'missing' ? [] : accounts },

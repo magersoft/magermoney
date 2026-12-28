@@ -116,8 +116,9 @@ function edit(tr: TransferDto) {
             <template #secondary>
               <AmountLockup
                 v-if="codeOf(tr.toAccountId)"
+                wrap
                 v-bind="side(tr.toAccountId, tr.amountReceived)"
-                class="text-[min(var(--text-sm),7vw)]"
+                class="text-sm"
               />
               <span v-else>…</span>
             </template>
