@@ -487,7 +487,9 @@ for (const [width, height, text] of [
 
       await save(page, KINDS[0]!, [id]);
       await expect(toastOf(page)).toContainText('Записано');
-      await page.getByTestId('old-balances').click();
+      /* By the keyboard, as above: with large text the toast on its way in covers the line under a pointer. */
+      await page.getByTestId('old-balances').focus();
+      await page.keyboard.press('Enter');
       await expect(page.getByTestId('balance-of')).toHaveText('Omega');
       await expectRecordingDismissed(page);
       await roomy(page);
