@@ -38,6 +38,12 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+/** The press itself, before the browser moves the focus to what was pressed. */
+function down(selector: string) {
+  const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  find(selector).dispatchEvent(event);
+  return event;
+}
 const settled = async () => {
   await flushPromises();
   await new Promise((r) => setTimeout(r, 5));
@@ -125,6 +131,28 @@ describe('by touch', () => {
     amount().focus();
     await toKind('income');
     expect(at()).toBe(amount());
+    w.unmount();
+  });
+
+  it('what the screen does with the amount by itself leaves the focus where it is', async () => {
+    const w = await sheet();
+    const name = at();
+    const quick = w.getComponent(QuickActionSheet).vm as unknown as { resumeAmount(): void };
+    quick.resumeAmount();
+    expect(at()).toBe(name);
+    /* With the keys up it goes on to the amount. */
+    const other = document.createElement('input');
+    find('[data-slot="quick-action-body"]').append(other);
+    other.focus();
+    quick.resumeAmount();
+    expect(at()).toBe(amount());
+    w.unmount();
+  });
+
+  it('the button that saves leaves the cursor, and the keys, in the field', async () => {
+    const w = await sheet();
+    amount().focus();
+    expect(down('[data-slot="quick-action-confirm"]').defaultPrevented).toBe(true);
     w.unmount();
   });
 
