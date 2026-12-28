@@ -15,6 +15,21 @@ import { cn } from '../../../lib/utils';
 
 const props = defineProps<ToasterProps>();
 const delegatedProps = reactiveOmit(props, 'class', 'toastOptions');
+
+const RING =
+  'focus-visible:outline-solid! focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-ring!';
+/**
+ * The library's own sheet is more specific than a class, hence the `!`. It gives
+ * the text a size in px, so it does not grow with the person's text; a colour for
+ * the second line that dark themes cannot be read in; and a button 24px high.
+ * The button goes under the words where the two do not fit side by side.
+ */
+const CLASSES = {
+  toast: `rounded-2xl flex-wrap! gap-x-3! gap-y-2! text-sm! ${RING}`,
+  content: 'min-w-0 grow basis-40',
+  description: 'text-muted-foreground!',
+  actionButton: `h-auto! min-h-11 justify-center rounded-lg! px-4! py-2! text-sm! max-w-full ms-auto! ${RING}`,
+};
 </script>
 
 <template>
@@ -31,13 +46,7 @@ const delegatedProps = reactiveOmit(props, 'class', 'toastOptions');
       '--gray5': 'var(--border)',
       '--gray12': 'var(--popover-foreground)',
     }"
-    :toast-options="
-      props.toastOptions ?? {
-        classes: {
-          toast: 'rounded-2xl',
-        },
-      }
-    "
+    :toast-options="props.toastOptions ?? { classes: CLASSES }"
     v-bind="delegatedProps"
   >
     <template #success-icon>

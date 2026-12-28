@@ -4,6 +4,7 @@ import { ApiError, isUnanswered } from '@/shared/api/client';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import type { WriteOutcome } from '@/shared/api/offline-write';
 import { onAccountChange } from '@/shared/cache/client-caches';
+import { focusQuietly } from '@/shared/layout/screen-focus';
 
 /** Long enough to read what was written and to reach «Undo»; it waits under a pointer and in a hidden window. */
 const TO_READ = 10_000;
@@ -32,6 +33,20 @@ onAccountChange(() => {
   takeAway?.();
   takeAway = undefined;
 });
+
+/**
+ * The toast goes away with the button that was pressed in it. From the keyboard
+ * the person goes back to where they were: the toaster remembers it, and gives
+ * the focus there as it loses it. Never to nowhere: the name of the screen else.
+ */
+function goBackFrom(event: MouseEvent) {
+  if (event.detail !== 0) return;
+  (event.currentTarget as HTMLElement | null)?.blur();
+  if (document.activeElement !== document.body) return;
+  const screen = document.querySelector('main');
+  const name = screen?.querySelector('h1') ?? screen;
+  if (name) focusQuietly(name);
+}
 
 export interface Written {
   /** It waits on the device for a connection: not said to be recorded, and not to be undone from here. */
@@ -108,6 +123,7 @@ export function useWritten(told: (id: string | number) => void) {
                 if (!revealFirst()) return event.preventDefault();
                 if (undone) return;
                 undone = true;
+                goBackFrom(event);
                 void takeBack(record);
               },
             },

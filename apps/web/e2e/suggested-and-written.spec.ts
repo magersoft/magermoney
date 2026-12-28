@@ -9,7 +9,7 @@ import { client } from './support/demo-user';
  * and a rate are pressed in, a record is taken back, and nothing is written twice.
  */
 
-const TODAY = new SystemClock().today('Europe/Lisbon');
+const TODAY = new SystemClock().today();
 const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] input`);
 const pick = (page: Page, id: string) => page.locator(`[data-testid="${id}"] select`);
 const amountOf = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
@@ -127,7 +127,7 @@ async function save(page: Page, kind: Kind, ids: string[]) {
   await expect(confirmOf(page)).toHaveCount(0);
 }
 
-test.use({ serviceWorkers: 'block', timezoneId: 'Europe/Lisbon', locale: 'ru-RU' });
+test.use({ serviceWorkers: 'block', locale: 'ru-RU' });
 
 test('a payout is pressed in, written once and not offered for its day again', async ({
   page,

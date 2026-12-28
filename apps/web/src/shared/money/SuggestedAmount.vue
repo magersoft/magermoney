@@ -50,7 +50,11 @@ function press() {
       @click="pressable && press()"
     >
       <span class="flex min-w-0 grow basis-32 flex-col">
-        <span class="text-muted-foreground flex items-center gap-1.5 text-xs">
+        <!-- On the button's own grey, lighter still under a pointer, the muted ink of a dark theme is too faint. -->
+        <span
+          class="flex items-center gap-1.5 text-xs"
+          :class="pressable ? 'text-ink' : 'text-muted-foreground'"
+        >
           <TriangleAlertIcon v-if="stale" aria-hidden="true" class="text-warning size-4 shrink-0" />
           <span>{{ source }}<span class="sr-only">: </span></span>
         </span>
