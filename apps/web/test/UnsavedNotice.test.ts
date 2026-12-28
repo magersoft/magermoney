@@ -231,6 +231,112 @@ describe('putting a refused write right over an old list of accounts', () => {
   );
 });
 
+/**
+ * The list on the device may be older than what a write names. «Удалён» beside a
+ * button that throws the write away is said only after the server has said it.
+ */
+describe('a record the list on the device does not know', () => {
+  const NEW_ACC = '22222222-2222-4222-8222-222222222222';
+  const NEW_SOURCE = '66666666-6666-4666-8666-666666666666';
+  const KINDS = {
+    'a new balance': [['accounts', 'record-balance'], { id: NEW_ACC, input: balanceInput }],
+    'a corrected balance': [
+      ['accounts', 'edit-balance'],
+      { accountId: NEW_ACC, entryId: entryDto.id, input: { amount: '5' } },
+    ],
+    'a deleted balance': [
+      ['accounts', 'delete-balance'],
+      { accountId: NEW_ACC, entryId: entryDto.id },
+    ],
+    'an edited account': [['accounts', 'update'], { id: NEW_ACC, input: { name: 'Новое' } }],
+    'a transfer': [
+      ['transfers', 'create'],
+      { input: { fromAccountId: RUB_ACC, toAccountId: NEW_ACC, amountSent: '110' } },
+    ],
+    'an inflow': [
+      ['inflows', 'create'],
+      { input: { incomeSourceId: NEW_SOURCE, amount: '500', accountId: NEW_ACC } },
+    ],
+  } as const satisfies Record<string, readonly [readonly string[], object]>;
+  const kinds = Object.keys(KINDS) as (keyof typeof KINDS)[];
+  const write = (kind: keyof typeof KINDS): UnsavedWrite => ({
+    id: 'w',
+    mutationKey: KINDS[kind][0],
+    variables: { ownerId: OWNER, idempotencyKey: KEY, ...KINDS[kind][1] },
+    status: 409,
+    code: 'transfer_not_latest',
+    madeAt: MADE_AT,
+    refusedAt: MADE_AT + 60_000,
+  });
+  const list = (kind: string) => (kind === 'an inflow' ? '/income-sources' : '/accounts');
+  const fresh = (kind: string) =>
+    kind === 'an inflow'
+      ? [{ ...sourceDto, id: NEW_SOURCE, name: 'Новая работа' }]
+      : [acc(RUB_ACC, 'RUB'), acc(NEW_ACC, 'RUB', { name: 'Новый счёт' })];
+  const name = (kind: string) => (kind === 'an inflow' ? 'Новая работа' : 'Новый счёт');
+  const problem = (kind: string) =>
+    body().find(`[data-testid="unsaved-${kind === 'an inflow' ? 'sources' : 'accounts'}-problem"]`);
+  const saysGone = () =>
+    Object.values(ru.unsaved.gone).some((words) => row('w').text().includes(words));
+
+  /** The list is open over an old answer; the test gives the next one, to every try there is. */
+  async function openOver(kind: keyof typeof KINDS, saved = [acc(RUB_ACC, 'RUB')]) {
+    const waiting: ((answer: Response) => void)[] = [];
+    let now: (() => Response) | undefined;
+    const fetch = apiOf((path) => {
+      if (path !== list(kind)) return undefined;
+      return now ? now() : new Promise<Response>((r) => waiting.push(r));
+    });
+    await openApp([write(kind)], fetch, OWNER, saved);
+    await openList();
+    await until(() => waiting.length > 0, 'the list is asked for');
+    return async (answer: () => Response) => {
+      now = answer;
+      for (const give of waiting.splice(0)) give(answer());
+      await flushPromises();
+    };
+  }
+
+  it.each(kinds)('does not call %s homeless while the answer is on its way', async (kind) => {
+    const answer = await openOver(kind);
+    expect(saysGone()).toBe(false);
+    expect(row('w').text()).not.toContain(name(kind));
+    await answer(() => json(fresh(kind)));
+    await until(() => row('w').text().includes(name(kind)), 'it is named');
+    expect(saysGone()).toBe(false);
+  });
+
+  it.each(kinds)('does not call %s homeless after an error, and asks again', async (kind) => {
+    const answer = await openOver(kind);
+    await answer(() => json({ code: 'INTERNAL', message: '' }, 500));
+    await until(() => problem(kind).exists(), 'it says that the list did not come');
+    expect(saysGone()).toBe(false);
+    await answer(() => json(fresh(kind)));
+    expect(row('w').text()).not.toContain(name(kind));
+    await problem(kind).get('[data-testid="route-reload"]').trigger('click');
+    await until(() => row('w').text().includes(name(kind)), 'it is named');
+    expect(saysGone()).toBe(false);
+    await until(() => !problem(kind).exists(), 'and there is no trouble any more');
+  });
+
+  it.each(kinds)('says that %s has lost its own once the server has', async (kind) => {
+    const answer = await openOver(kind);
+    await answer(() => json(kind === 'an inflow' ? [] : [acc(RUB_ACC, 'RUB')]));
+    await until(saysGone, 'it says so');
+    expect(problem(kind).exists()).toBe(false);
+  });
+
+  it('says nothing of a list no write needs', async () => {
+    const fetch = apiOf((path) =>
+      path === '/income-sources' ? json({ code: 'INTERNAL', message: '' }, 500) : undefined,
+    );
+    await openApp([write('a transfer')], fetch, OWNER, [acc(RUB_ACC, 'RUB')]);
+    await openList();
+    await flushPromises();
+    expect(problem('an inflow').exists()).toBe(false);
+  });
+});
+
 describe('the notice of writes that were not saved', () => {
   it('says nothing while every write was saved', async () => {
     await openApp([]);

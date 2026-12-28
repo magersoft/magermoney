@@ -1471,6 +1471,7 @@
       "profileUpdate": "Profile settings",
       "unknown": "From an older app version"
     },
+    "sourcesProblem": "Income sources did not load",
     "gone": {
       "account": "Account deleted",
       "accounts": "One of the accounts is gone",

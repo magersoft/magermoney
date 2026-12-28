@@ -4,10 +4,21 @@ import type { IncomeSourceDto } from '@magermoney/contracts';
 import type { IncomeSource } from '@magermoney/domain';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useApi } from '@/shared/api/use-api';
+import { useNamedRecords } from '@/shared/query/use-named-records';
 import { toIncomeSource } from '../domain/mappers';
 import { incomeSourcesApi } from '../infrastructure/income-sources-api';
 
 export const INCOME_SOURCES_KEY = ['income-sources'] as const;
+
+/** The query behind `useIncomeSources`, for whoever has to know how the reading goes. */
+function useIncomeSourcesQuery() {
+  const api = incomeSourcesApi(useApi());
+  return useQuery({ queryKey: INCOME_SOURCES_KEY, queryFn: api.list });
+}
+
+/** The sources something names by id: one an old list lacks is unknown, not gone (`useNamedRecords`). */
+export const useNamedSources = (named: () => readonly string[]) =>
+  useNamedRecords({ key: INCOME_SOURCES_KEY, query: useIncomeSourcesQuery() }, named);
 
 /** Every source, ended ones included: one query, and the screens decide what "current" means with the domain's `isActiveOn`. */
 export function useIncomeSources(): {
@@ -19,9 +30,8 @@ export function useIncomeSources(): {
   isError: ComputedRef<boolean>;
   refetch: () => void;
 } {
-  const api = incomeSourcesApi(useApi());
   const registry = useCurrencyRegistry();
-  const query = useQuery({ queryKey: INCOME_SOURCES_KEY, queryFn: api.list });
+  const query = useIncomeSourcesQuery();
   const dtos = computed(() => query.data.value ?? []);
   return {
     dtos,
