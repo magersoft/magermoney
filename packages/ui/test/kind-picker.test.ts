@@ -46,11 +46,11 @@ describe('KindPicker', () => {
   it('gives the colour of its amounts to the icon of the chosen kind only', async () => {
     const w = mountIt('expense');
     const icon = (kind: string) => w.get(`[data-value="${kind}"] svg`).classes();
-    expect(icon('expense')).toContain('text-negative');
-    expect(icon('inflow')).not.toContain('text-positive');
+    expect(icon('expense')).toContain('text-outflow');
+    expect(icon('inflow')).not.toContain('text-inflow');
     await w.setProps({ modelValue: 'inflow' });
-    expect(icon('inflow')).toContain('text-positive');
-    expect(icon('expense')).not.toContain('text-negative');
+    expect(icon('inflow')).toContain('text-inflow');
+    expect(icon('expense')).not.toContain('text-outflow');
     /* And the choice is seen without the colour. */
     expect(w.get('[data-value="inflow"]').classes()).toContain('font-semibold');
     w.unmount();

@@ -133,6 +133,14 @@
    * there; balances and changes stay `negative`.
    */
   --mm-light-destructive: oklch(0.515 0.19 25);
+  /*
+   * Money that comes in and money that goes out or will (TASK-177). An expense
+   * is an ordinary thing and there are twenty of them in a row, so its red is
+   * quieter than the one of a loss (`negative`) and of an error: less chroma, a
+   * step towards brick. Both keep 4.5:1 on a row under the pointer as well.
+   */
+  --mm-light-inflow: oklch(0.505 0.102 171);
+  --mm-light-outflow: oklch(0.53 0.14 18);
   --mm-light-warning: oklch(0.558 0.116 75);
   /*
    * The donut's arcs. A category picks a hue and the theme fixes the rest —
@@ -220,6 +228,8 @@
    * any red short of pink can climb away from it.
    */
   --mm-dark-destructive: oklch(0.8 0.114 25);
+  --mm-dark-inflow: oklch(0.68 0.116 171);
+  --mm-dark-outflow: oklch(0.72 0.13 20);
   --mm-dark-warning: oklch(0.696 0.13 75);
   /* An arc is lighter than every dark surface, where light is darker than every light one. */
   --mm-dark-segment-l: 0.74;
@@ -304,6 +314,8 @@
   --mm-negative-fill: var(--mm-light-negative-fill);
   --mm-negative-fg: var(--mm-light-negative-fg);
   --mm-destructive: var(--mm-light-destructive);
+  --mm-inflow: var(--mm-light-inflow);
+  --mm-outflow: var(--mm-light-outflow);
   --mm-warning: var(--mm-light-warning);
   --mm-segment-l: var(--mm-light-segment-l);
   --mm-segment-c: var(--mm-light-segment-c);
@@ -345,6 +357,8 @@
     --mm-negative-fill: var(--mm-dark-negative-fill);
     --mm-negative-fg: var(--mm-dark-negative-fg);
     --mm-destructive: var(--mm-dark-destructive);
+    --mm-inflow: var(--mm-dark-inflow);
+    --mm-outflow: var(--mm-dark-outflow);
     --mm-warning: var(--mm-dark-warning);
     --mm-segment-l: var(--mm-dark-segment-l);
     --mm-segment-c: var(--mm-dark-segment-c);
@@ -382,6 +396,8 @@
   --mm-negative-fill: var(--mm-dark-negative-fill);
   --mm-negative-fg: var(--mm-dark-negative-fg);
   --mm-destructive: var(--mm-dark-destructive);
+  --mm-inflow: var(--mm-dark-inflow);
+  --mm-outflow: var(--mm-dark-outflow);
   --mm-warning: var(--mm-dark-warning);
   --mm-segment-l: var(--mm-dark-segment-l);
   --mm-segment-c: var(--mm-dark-segment-c);

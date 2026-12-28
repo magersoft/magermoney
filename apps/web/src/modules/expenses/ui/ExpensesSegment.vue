@@ -287,6 +287,7 @@ const STEP =
             class="[--hero-size:3rem] lg:[--hero-size:3.5rem]"
             data-testid="expenses-planned"
             :amount="model.planned.toString()"
+            variant="out"
             :code="model.planned.currency.code"
             :scale="model.planned.currency.scale"
             :locale="amountLocale"
@@ -297,10 +298,10 @@ const STEP =
               <AmountLockup
                 data-testid="expenses-essential"
                 :amount="model.essential.toString()"
+                variant="out"
                 :code="model.essential.currency.code"
                 :scale="model.essential.currency.scale"
                 :locale="amountLocale"
-                class="text-ink"
               />
             </p>
             <RateNote

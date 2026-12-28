@@ -91,6 +91,10 @@ describe('what hides itself', () => {
   const things = {
     lockup: (amount: string) =>
       h(AmountLockup, { amount, code: 'USD', variant: 'change' as const }),
+    income: (amount: string) => h(AmountLockup, { amount, code: 'USD', variant: 'in' as const }),
+    expense: (amount: string) => h(AmountLockup, { amount, code: 'USD', variant: 'out' as const }),
+    transfer: (amount: string) =>
+      h(AmountLockup, { amount, code: 'USD', variant: 'transfer' as const }),
     tile: (amount: string) =>
       h(StatTile, { label: 'Saved', amount, code: 'USD', delta: Number(amount) / 1e7 }),
     ring: (amount: string) =>
@@ -155,6 +159,15 @@ describe('what hides itself', () => {
       expect(leaks(w.element, [B])).toEqual([]);
     },
   );
+});
+
+it('looks the same hidden whichever way the money goes, so no colour tells it', () => {
+  const page = (variant: 'in' | 'out') =>
+    mount(AmountLockup, { props: { amount: A, code: 'USD', variant } }).html();
+  expect(page('in')).toBe(page('out'));
+  expect(page('in')).not.toMatch(/text-(inflow|outflow)|[+−]/);
+  hidden.value = false;
+  expect(page('in')).not.toBe(page('out'));
 });
 
 it('leaves the progress of steps, which counts no money', () => {

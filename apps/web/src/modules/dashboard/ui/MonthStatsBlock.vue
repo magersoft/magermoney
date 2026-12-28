@@ -93,6 +93,7 @@ const link = markRaw(RouterLink);
         :code="stats.income.amount.currency.code"
         :scale="stats.income.amount.currency.scale"
         :locale="amountLocale"
+        variant="in"
         :note="lastMonth(stats.income)"
       />
 
@@ -122,6 +123,7 @@ const link = markRaw(RouterLink);
         :code="stats.outgo.amount.currency.code"
         :scale="stats.outgo.amount.currency.scale"
         :locale="amountLocale"
+        variant="out"
         :note="lastMonth(stats.outgo)"
       />
     </div>

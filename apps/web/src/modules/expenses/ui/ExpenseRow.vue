@@ -38,6 +38,7 @@ const code = computed(() => expense.amount.currency.code);
     :title="expense.name"
     :category="about.filter(Boolean).join(' · ') || undefined"
     :amount="expense.amount.toString()"
+    variant="out"
     :code="code"
     :scale="expense.amount.currency.scale"
     :locale="amountLocale"

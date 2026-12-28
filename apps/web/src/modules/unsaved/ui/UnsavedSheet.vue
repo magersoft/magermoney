@@ -72,12 +72,14 @@ watch(amountsHidden, (hidden) => {
 });
 const cards = ref<HTMLElement[]>([]);
 
-const money = ({ value, currency }: { value: string; currency: string }) => {
+const comesIn = (row: UnsavedRow) => row.kind.startsWith('inflow');
+const money = ({ value, currency }: { value: string; currency: string }, flow?: 'in') => {
   const known = currencies.value.find((c) => c.code === currency);
   return formatMoney(value, currency, uiLocale.value, {
     kind: known?.kind,
     scale: known?.scale,
     symbol: known?.symbol,
+    ...(flow && { flow }),
   });
 };
 const madeAt = (at: number) => new Date(at).toISOString();
@@ -166,7 +168,8 @@ async function letGo(row: UnsavedRow, index: number) {
             <AmountText
               v-if="row.amount"
               class="shrink-0 font-mono text-[15px] tabular-nums"
-              :text="money(row.amount)"
+              :class="comesIn(row) && !amountsHidden() && 'text-inflow'"
+              :text="money(row.amount, comesIn(row) ? 'in' : undefined)"
               :code="row.amount.currency"
             />
           </div>

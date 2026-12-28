@@ -132,6 +132,7 @@ const schedule = (payDays: number[]) => {
             class="[--hero-size:3rem] lg:[--hero-size:3.5rem]"
             data-testid="income-net"
             :amount="model.net.toString()"
+            variant="in"
             :code="model.net.currency.code"
             :scale="model.net.currency.scale"
             :locale="amountLocale"
@@ -163,6 +164,7 @@ const schedule = (payDays: number[]) => {
           <RowGroup
             :title="t(`income.groups.${g.kind}`)"
             :amount="g.total.toString()"
+            variant="in"
             :code="g.total.currency.code"
             :scale="g.total.currency.scale"
             :locale="amountLocale"
@@ -178,6 +180,7 @@ const schedule = (payDays: number[]) => {
                     : schedule(source.payDays)
                 "
                 :amount="net.toString()"
+                variant="in"
                 :code="net.currency.code"
                 :scale="net.currency.scale"
                 :locale="amountLocale"
@@ -196,6 +199,7 @@ const schedule = (payDays: number[]) => {
               :title="source.name"
               :category="t('plan.startsOn', { date: formatDay(source.activeFrom, uiLocale) })"
               :amount="net.toString()"
+              variant="in"
               :code="net.currency.code"
               :scale="net.currency.scale"
               :locale="amountLocale"
@@ -232,6 +236,7 @@ const schedule = (payDays: number[]) => {
                   })
                 "
                 :amount="netMonthly(s).toString()"
+                variant="in"
                 :code="netMonthly(s).currency.code"
                 :scale="netMonthly(s).currency.scale"
                 :locale="amountLocale"

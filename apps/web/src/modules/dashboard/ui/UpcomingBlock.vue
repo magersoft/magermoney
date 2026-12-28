@@ -17,7 +17,7 @@ import {
   lockupLabel,
   type AmountLocale,
 } from '@magermoney/ui';
-import type { Money, UpcomingEvent } from '@magermoney/domain';
+import type { Money } from '@magermoney/domain';
 import { useConvertToDisplay } from '@/modules/rates';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
@@ -35,10 +35,6 @@ const FIRST = 4;
 const all = ref(false);
 const shown = computed(() => (all.value ? days : firstEvents(days, FIRST)));
 const count = computed(() => countEvents(days));
-/** A charge leaves; the sign says so, and the row stays ink. */
-const signed = (e: UpcomingEvent) =>
-  (e.kind === 'expense' ? '-' : '') + e.amount.round().toString();
-
 const needsCode = computed(() =>
   sharedSymbols(
     days.flatMap((d) => d.events.map((e) => e.amount.currency.code)),
@@ -96,7 +92,8 @@ const inDisplay = (amount: Money): string | undefined => {
           <TransactionRow
             :title="e.name"
             :category="t(`dashboard.upcoming.${e.kind}`)"
-            :amount="signed(e)"
+            :amount="e.amount.round().toString()"
+            :variant="e.kind === 'expense' ? 'out' : 'in'"
             :code="e.amount.currency.code"
             :scale="e.amount.currency.scale"
             :locale="amountLocale"

@@ -31,6 +31,7 @@ const uiLocale = computed(() => locale.value as DateLocale);
     "
     :category="(!amountsHidden() && inflow.note) || ''"
     :amount="inflow.amount"
+    variant="in"
     :code="inflow.currency"
     :scale="scale"
     :locale="uiLocale"

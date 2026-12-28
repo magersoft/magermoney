@@ -190,8 +190,8 @@ describe('ExpensesSegment', () => {
     const shares = w.findAll('[data-testid="expenses-shares"] button');
     /* Largest first, each a part of the whole month. */
     expect(shares.map((b) => b.text().replace(/\s/g, ' '))).toEqual([
-      expect.stringMatching(/^Food 300,00/),
-      expect.stringMatching(/^Housing 100,00/),
+      expect.stringMatching(/^Food −300,00/),
+      expect.stringMatching(/^Housing −100,00/),
     ]);
     expect(
       shares.map((b) => b.get('[data-slot="progress-rule"]').attributes('aria-valuenow')),

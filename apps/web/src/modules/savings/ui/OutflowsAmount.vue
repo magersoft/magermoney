@@ -37,6 +37,6 @@ const beyond = computed(() => {
         <AmountLockup v-bind="beyond" class="font-medium whitespace-nowrap text-ink" />
       </template>
     </i18n-t>
-    <AmountLockup v-else v-bind="lockup(amount, locale)" :class="amountClass" />
+    <AmountLockup v-else v-bind="lockup(amount, locale)" variant="out" :class="amountClass" />
   </span>
 </template>

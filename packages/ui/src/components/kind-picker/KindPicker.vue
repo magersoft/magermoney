@@ -16,7 +16,7 @@ import { moveByArrows } from '../segmented-control/radio-keys';
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ modelValue: string; options: readonly KindOption[] }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
-const TONE = { in: 'text-positive', out: 'text-negative' } as const;
+const TONE = { in: 'text-inflow', out: 'text-outflow' } as const;
 </script>
 
 <template>

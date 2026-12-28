@@ -90,6 +90,7 @@ export type {
   AmountLocale,
   AmountLockupOptions,
   AmountLockupParts,
+  AmountVariant,
 } from './components/amount-lockup/format-amount';
 
 /*

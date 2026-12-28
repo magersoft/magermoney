@@ -23,6 +23,7 @@ import {
   Skeleton,
   revealFirst,
   useToast,
+  AmountLockup,
 } from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
@@ -154,11 +155,16 @@ async function del() {
           {{ t('income.primary') }}
         </Badge>
       </div>
-      <p
-        class="mt-4 text-[32px] font-semibold leading-[1.1] tabular-nums"
-        data-testid="source-net-monthly"
-      >
-        {{ formatOwnMoney(net, uiLocale) }}
+      <p class="mt-4 text-[32px] leading-[1.1]" data-testid="source-net-monthly">
+        <AmountLockup
+          wrap
+          variant="in"
+          class="text-start"
+          :amount="net.toString()"
+          :code="net.currency.code"
+          :scale="net.currency.scale"
+          :locale="uiLocale"
+        />
       </p>
       <p class="text-sm text-muted-foreground">
         {{ t('income.perMonth') }}
