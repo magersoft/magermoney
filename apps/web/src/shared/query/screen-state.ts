@@ -41,6 +41,21 @@ export const hasReadProblem = (state: ScreenState) =>
   state === 'failed' || state === 'offline' || state === 'missing';
 
 /**
+ * For the button that asks again: it is back once the server has been silent
+ * long enough to say so again, and a little later, for a new request to be
+ * late by then.
+ */
+export async function forAWhile(asking: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const enough = new Promise((resolve) => (timer = setTimeout(resolve, TELL_AFTER + 500)));
+  try {
+    await Promise.race([asking, enough]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Track only the reads this region needs. A dependent list gets its own region.
  * Aggregate screens can supply readiness when the answers need to form a model.
  */
@@ -101,22 +116,13 @@ export function useReadRegion(options: {
       reads.value.some((q) => q.state.data !== undefined && q.state.status === 'error'),
   );
 
-  /*
-   * What is still on its way is waited for and not asked twice. The button is
-   * back once the server has been silent long enough to say so again, and a
-   * little later, for the new requests to be late by then.
-   */
+  /* What is still on its way is waited for and not asked twice. */
   async function retry() {
     if (retrying.value) return;
     retryState.value = state.value;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([
-        client.refetchQueries(filters(), { cancelRefetch: false }),
-        new Promise((enough) => (timer = setTimeout(enough, TELL_AFTER + 500))),
-      ]);
+      await forAWhile(client.refetchQueries(filters(), { cancelRefetch: false }));
     } finally {
-      clearTimeout(timer);
       retryState.value = undefined;
     }
   }

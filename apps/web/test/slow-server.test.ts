@@ -6,6 +6,7 @@ import ConnectionMark from '../src/app/ConnectionMark.vue';
 import { ASK_EVERY, HIDE_AFTER, OLD_AFTER, SHOW_AFTER } from '../src/app/connection-mark.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { followShellReads, ScreenReads } from '../src/app/screen-reads.js';
+import { ACCOUNTS_KEY, useNamedAccounts } from '../src/modules/accounts/index.js';
 import { createApiClient } from '../src/shared/api/client.js';
 import { connectionOf, watchReads } from '../src/shared/api/connection.js';
 import { useReadRegion } from '../src/shared/query/screen-state.js';
@@ -451,4 +452,52 @@ describe('old data and a server that refuses', () => {
     await pass(OLD_AFTER + 5 * MINUTE);
     expect(gaps(minutes()).slice(0, 2)).toEqual([1, 2]);
   });
+});
+
+/* The list on the device does not know the account a form names, and the server is slow to tell. */
+it('a form says why it waits for its account, and goes on by itself once it is here', async () => {
+  const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+  qc.setQueryData(ACCOUNTS_KEY, []);
+  const api = createApiClient('http://api.test', async () => null, undefined, watchReads(qc));
+  server = () => ({ after: 30_000 });
+  vi.spyOn(Response.prototype, 'json').mockResolvedValue([]);
+  const { wrapper } = await mountAt(
+    defineComponent({
+      setup() {
+        const { problem, retry, retrying, gone } = useNamedAccounts(
+          () => ['one'],
+          () => false,
+        );
+        return () =>
+          h(
+            'button',
+            { disabled: retrying.value, onClick: retry },
+            gone('one') ? 'gone' : String(problem.value),
+          );
+      },
+    }),
+    '/',
+    api.fetch,
+    {},
+    false,
+    qc,
+  );
+  unmount = () => {
+    wrapper.unmount();
+    qc.clear();
+  };
+  const button = () => wrapper.get('button');
+  const accounts = () => count('/accounts');
+  await pass(11_900);
+  expect(button().text()).toBe('undefined');
+  await pass(200);
+  expect(button().text()).toBe('offline');
+  await button().trigger('click');
+  expect(button().attributes('disabled')).toBeDefined();
+  await pass(13_000);
+  expect(button().text()).toBe('offline');
+  expect(button().attributes('disabled')).toBeUndefined();
+  await pass(5000);
+  expect(button().text()).toBe('gone');
+  expect(accounts()).toBe(1);
 });
