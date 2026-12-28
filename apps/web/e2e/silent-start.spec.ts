@@ -10,6 +10,7 @@ import {
   setPin,
   watch,
 } from './support/device-lock';
+import { pageClock } from './support/page-clock';
 import { firstFiles, silentServer, throughServer } from './support/silent-server';
 
 /**
@@ -29,15 +30,39 @@ const reload = (page: Page) => page.getByRole('button', { name: 'Обновит�
 /** Time on the page's own clock, which starts with the opening. */
 const age = (page: Page) => page.evaluate(() => performance.now());
 
+/**
+ * One file of scenarios is one queue of one worker, and this one was the tail of
+ * every run. They share nothing: each has its own person, server and context.
+ */
+test.describe.configure({ mode: 'parallel' });
+
+/**
+ * The wait up to its limit, passed on the page's clock (`pageClock`). Up to a second
+ * before it nothing is said. One scenario sits through the real ten seconds instead:
+ * «several steps that hang in turn».
+ */
+async function waitOut(page: Page, stuck: () => unknown = () => true) {
+  await expect.poll(stuck, { timeout: 15_000 }).toBeTruthy();
+  const early = await page.evaluate(async (limit) => {
+    await window.passTime(limit - 1000 - performance.now());
+    return performance.now() < limit && document.documentElement.dataset.start;
+  }, LIMIT);
+  expect(early || undefined).toBeUndefined();
+  await page.evaluate((limit) => window.passTime(limit - performance.now()), LIMIT);
+  await expect(reload(page).or(page.getByRole('button', { name: 'Reload' }))).toBeVisible();
+}
+
 interface Start {
   hold: Parameters<typeof silentServer>[1];
   run: (page: Page, server: Awaited<ReturnType<typeof silentServer>>) => Promise<void>;
   worker?: boolean;
   dark?: boolean;
+  /** Its waits take as long as they take. */
+  realTime?: boolean;
 }
 async function start(
   { browser, api, person }: { browser: Browser; api: string; person: Person },
-  { hold, run, worker = false, dark = false }: Start,
+  { hold, run, worker = false, dark = false, realTime = false }: Start,
 ) {
   let signedIn = false;
   const server = await silentServer(api, (path, nth) => (signedIn ? hold(path, nth) : undefined));
@@ -50,6 +75,7 @@ async function start(
   try {
     await throughServer(context, api);
     const page = await context.newPage();
+    if (!realTime) await pageClock(page);
     // Any page of the origin will do for the session, and this one starts nothing.
     await page.goto('/manifest.webmanifest');
     const session = await person.session();
@@ -105,7 +131,7 @@ for (const { what, file, path, screen } of [
         },
         run: async (page, server) => {
           await open(page, path);
-          await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
+          await waitOut(page, () => lost);
           expect(await age(page)).toBeLessThan(LIMIT + SLACK);
           expect(server.asked(lost)).toBe(1);
           await expect(page.getByRole('alert')).toContainText('дольше обычного');
@@ -300,7 +326,7 @@ for (const at of ['/sign-in', '/settings'])
           if (at === '/sign-in') await page.evaluate((key) => localStorage.removeItem(key), key);
           await open(page, at);
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-          await page.waitForFunction((limit) => performance.now() > limit, LIMIT + 1000);
+          await page.evaluate((ms) => window.passTime(ms), LIMIT + 1000);
           if (at === '/settings') await page.locator('a[href="/accounts"]:visible').first().click();
           else {
             // Signed in from another window, as a link in a letter does.
@@ -352,7 +378,7 @@ for (const { what, file, path, screen } of [
         },
         run: async (page, server) => {
           await open(page, path);
-          await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
+          await waitOut(page, () => lost);
           release();
           await expect(page.getByRole('heading', { name: screen, level: 1 })).toBeVisible();
           await expect(reload(page)).toHaveCount(0);
@@ -373,6 +399,7 @@ test('several steps that hang in turn share one limit', async ({
   await start(
     { browser, person, api: environment.api },
     {
+      realTime: true,
       // Each answer of the storage is just quick enough for its own clock to start again,
       // and the screen's file is lost after them.
       hold: (asked) => (asked.startsWith('/assets/use-lock-status-') ? never : undefined),
@@ -418,9 +445,8 @@ test('the message is in English and in the dark theme when the device remembers 
           localStorage.setItem('theme', 'dark');
         });
         await open(page, '/settings');
-        await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible({
-          timeout: LIMIT + SLACK,
-        });
+        await waitOut(page);
+        await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
         await expect(reload(page)).toHaveCount(0);
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
         await expect(page.getByRole('alert')).toContainText('longer than usual');
@@ -466,7 +492,7 @@ test('behind the lock a lost file is told of over the closed screen, and nothing
         lose = true;
         await open(page, '/accounts/' + account.id);
         await closed(page);
-        await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
+        await waitOut(page, () => lost);
         expect(await age(page)).toBeLessThan(LIMIT + SLACK);
         await expect(lockScreen(page).getByRole('status')).toContainText('загружается');
         expect(await seen(page)).toEqual([]);
@@ -551,12 +577,16 @@ for (const { what, lost, sent } of [
           });
           lose = true;
           await open(page, '/settings');
-          await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
-          if (sent !== undefined) expect(await rows()).toBe(initial + sent);
+          await waitOut(page);
+          if (sent !== undefined) await expect.poll(rows).toBe(initial + sent);
           // Pressed while the server is still silent, and again once it answers.
           await reload(page).click();
-          await expect(reload(page)).toBeHidden({ timeout: LIMIT + SLACK });
-          await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
+          // The new page: its clock and its wait start over.
+          await page.waitForFunction(
+            (limit) => performance.now() < limit && !document.documentElement.dataset.start,
+            LIMIT,
+          );
+          await waitOut(page);
           lose = false;
           await reload(page).click();
           await expect(page.getByRole('heading', { name: 'Настройки', level: 1 })).toBeVisible({
