@@ -345,15 +345,15 @@ function withOtherTabs(
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+/** Writes that had not gone out may have been in it, and nobody else can tell. */
+const damaged = (): undefined => caught(new Error(), 'The stored cache is damaged') as undefined;
+
 /**
  * A stored cache as far as this release can read it. Another tab's cache is
  * read item by item: a write or a query it cannot read is left out, rather
  * than failing the restore or the save of everything else. Anything that is
  * not a cache at all is `undefined`, and the next save writes over it.
  */
-/** Writes that had not gone out may have been in it, and nobody else can tell. */
-const damaged = (): undefined => caught(new Error(), 'The stored cache is damaged') as undefined;
-
 const parse = (raw: string | undefined): PersistedClient | undefined => {
   if (raw === undefined) return undefined;
   let client: unknown;
