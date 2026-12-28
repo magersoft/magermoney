@@ -17,7 +17,7 @@ it('warns about the list, keeps the writes and retries when the list is reopened
   request
     .mockReset()
     .mockImplementationOnce(() => new Promise(() => {}))
-    .mockRejectedValueOnce(new Error('Failed to fetch dynamically imported module'));
+    .mockRejectedValue(new Error('Failed to fetch dynamically imported module'));
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const body = new DOMWrapper(document.body);
   const { wrapper } = await mountAt(
@@ -40,6 +40,11 @@ it('warns about the list, keeps the writes and retries when the list is reopened
     expect(body.get('[role="alert"]').text()).toContain('Список не загрузился');
     expect(body.get('[role="alert"]').text()).toContain('Записи остались на устройстве');
     expect(body.get('[role="alert"]').text()).not.toContain('операцию');
+    await body.get('[data-testid="sheet-fallback-close"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(3);
   } finally {
     wrapper.unmount();
     vi.useRealTimers();
@@ -59,6 +64,7 @@ it.each(['expense', 'transfer', 'inflow'] as const)(
       { props: { open: true } },
     );
     try {
+      expect(request).toHaveBeenCalledTimes(2);
       await body.get(`[data-testid="segment-${kind}"]`).trigger('click');
       await vi.advanceTimersByTimeAsync(9999);
       const sheet = body.get('[data-testid="sheet-fallback"]');
@@ -73,3 +79,28 @@ it.each(['expense', 'transfer', 'inflow'] as const)(
     }
   },
 );
+
+it('does not start speculative imports offline before installation, but a tap still asks', async () => {
+  request.mockReset().mockImplementation(() => new Promise(() => {}));
+  vi.stubGlobal(
+    'navigator',
+    Object.create(navigator, { onLine: { value: false }, serviceWorker: { value: undefined } }),
+  );
+  try {
+    const { wrapper } = await mountAt(
+      QuickActions,
+      '/',
+      apiOf(() => undefined),
+      { props: { open: true } },
+    );
+    try {
+      expect(request).not.toHaveBeenCalled();
+      await new DOMWrapper(document.body).get('[data-testid="segment-transfer"]').trigger('click');
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
