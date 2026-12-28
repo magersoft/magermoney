@@ -63,10 +63,8 @@ export const createGoal =
     if (checked.isErr()) return err(checked.error);
     const ids = [...new Set(input.accountIds ?? [])];
     return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
-      const entered = await enterCurrency(repos, userId, data.currency);
-      if (entered.isErr()) return err(entered.error);
-      if (ids.length === 0) return ok(toGoalDto(await repos.goals.insert(userId, data)));
-      const accounts = await repos.accounts.lock(userId, ids);
+      /* The account first and the currency after it, as everywhere: a change of the account's currency holds them so. */
+      const accounts = ids.length === 0 ? [] : await repos.accounts.lock(userId, ids);
       if (accounts.length !== ids.length) return err(new NotFoundError('account'));
       if (accounts.some((a) => a.archivedAt !== null))
         return err(new ConflictError('account_archived', 'An archived account funds no goal'));
@@ -74,7 +72,10 @@ export const createGoal =
         return err(
           new ConflictError('account_already_linked', 'That account already funds another goal'),
         );
+      const entered = await enterCurrency(repos, userId, data.currency);
+      if (entered.isErr()) return err(entered.error);
       const goal = await repos.goals.insert(userId, data);
+      if (ids.length === 0) return ok(toGoalDto(goal));
       for (const id of ids) await repos.accounts.setGoal(userId, id, goal.id);
       await stampFromSameCurrency({ ...deps, repos })(userId, goal.id);
       return ok(toGoalDto((await repos.goals.findById(userId, goal.id))!));

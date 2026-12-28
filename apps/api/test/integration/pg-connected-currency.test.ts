@@ -350,6 +350,32 @@ describe('the list itself', () => {
     }
   });
 
+  it('is not held by a goal that waits for its account', async () => {
+    // Held, it would close a ring: the removal waits for the goal, the goal for the account, and
+    // whoever has the account and is changing its currency for the removal.
+    const me = await person(CODE);
+    const [account] = await sql<{ id: string }[]>`
+      insert into accounts (user_id, name, bank, country, currency, kind)
+      values (${me}, 'Purse', 'B', 'GE', 'USD', 'cash') returning id`;
+    const door = gate();
+    const edit = heldOpen(door)((repos) => repos.accounts.lock(me, [account!.id]));
+    await door.reached;
+    const goal = createGoal(base)(me, {
+      name: 'Boat',
+      targetAmount: '100',
+      currency: 'USD',
+      accountIds: [account!.id],
+    });
+    const early = await settledWithin(goal, 150);
+    const removal = remove(base.uow, me);
+    const passed = await settledWithin(removal, 2_000);
+    door.open();
+    await edit;
+    expect(codeOf(await goal)).toBe('ok');
+    expect(codeOf(await removal)).toBe('ok');
+    expect({ early, passed }).toEqual({ early: false, passed: true });
+  });
+
   it('is asked again when a deleted goal or asset comes back', async () => {
     const me = await person();
     for (const kind of kinds.filter((k) => k.name === 'goals' || k.name === 'assets')) {

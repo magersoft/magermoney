@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_CURRENCIES } from '@magermoney/domain';
 import type { CurrencyDto } from '@magermoney/contracts';
 import { createApp } from '../src/app.js';
+import { enterCurrency } from '../src/modules/currencies/application/enter-currency.js';
 import { MemoryUserCurrencyRepository } from '../src/modules/currencies/infrastructure/memory-user-currency-repository.js';
 import { testDeps } from './helpers/deps.js';
 import { authed, SECRET, UID } from './helpers/http.js';
@@ -54,4 +55,17 @@ describe('a record in a currency that is not on the person’s list', () => {
     });
     expect((await res.json()).code).toBe('UNKNOWN_CURRENCY');
   });
+});
+
+/** The record is put into euros, and the lari taken off the list, while this write waits for the list. */
+it('asks what the record is in only after the list has answered', async () => {
+  let now = 'GEL';
+  const userCurrencies = {
+    hold: async () => {
+      now = 'EUR';
+      return false;
+    },
+  } as unknown as MemoryUserCurrencyRepository;
+  const entered = await enterCurrency({ userCurrencies }, UID, 'GEL', async () => now);
+  expect(entered._unsafeUnwrapErr().code).toBe('CURRENCY_NOT_CONNECTED');
 });
