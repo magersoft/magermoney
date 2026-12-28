@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { onlineManager } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
-import { revealFirst, useToast } from '@magermoney/ui';
+import { revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import type { WriteOutcome } from '@/shared/api/offline-write';
@@ -84,11 +84,16 @@ async function undoOnce(undo: Recorded['undo']): Promise<{ key: string; done: bo
   }
 }
 
-/** A toast that the next press of any sheet takes away, and another person never meets. */
+/**
+ * A toast that the next press of any sheet takes away, and another person never
+ * meets. One of something `done` goes as soon as the next sheet opens; why
+ * something was not done stays to be read.
+ */
 function useSay(told: (id: string | number) => void) {
   const { toast } = useToast();
-  return (words: () => string, options: Parameters<typeof toast>[1] = {}) => {
+  return (done: boolean, words: () => string, options: Parameters<typeof toast>[1] = {}) => {
     const id = toast(words, options);
+    if (done) untilNextSheet(id);
     takeAway = () => toast.dismiss(id);
     told(id);
     return id;
@@ -118,13 +123,13 @@ export function useRecorded(told: (id: string | number) => void) {
     const stop = onAccountChange(() => void (gone = true));
     let waiting: string | number | undefined;
     const slow = setTimeout(() => {
-      if (!gone) waiting = say(() => t('written.undoing'), { duration: Infinity });
+      if (!gone) waiting = say(true, () => t('written.undoing'), { duration: Infinity });
     }, SLOW);
     const { key, done } = await undoOnce(undo);
     clearTimeout(slow);
     stop();
     if (waiting !== undefined) toast.dismiss(waiting);
-    if (!gone) say(() => t(key), done && left ? { description: left } : {});
+    if (!gone) say(done, () => t(key), done && left ? { description: left } : {});
   }
 
   return function written(record: Recorded): void {
@@ -141,7 +146,7 @@ export function useRecorded(told: (id: string | number) => void) {
       offline();
       forget();
     };
-    const id = say(() => t(parked ? 'offline.saved' : 'written.title'), {
+    const id = say(true, () => t(parked ? 'offline.saved' : 'written.title'), {
       description: what,
       duration: TO_READ,
       onDismiss: stop,
@@ -229,7 +234,7 @@ export function useRecordedInPlace(open: () => boolean, told: (id: string | numb
         return;
       }
       clear();
-      say(() => t(key));
+      say(done, () => t(key));
     },
   };
 }

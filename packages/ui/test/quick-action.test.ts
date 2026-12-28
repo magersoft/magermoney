@@ -14,6 +14,7 @@ import {
 } from '../src/components/ui/alert-dialog';
 import { sheetUp } from '../src/motion/presets';
 import * as ui from '../src/index';
+import { Toaster, untilNextSheet, useToast } from '../src/index';
 import { halfWrite } from './support/half-written';
 
 describe('FieldRow', () => {
@@ -428,6 +429,52 @@ describe('QuickActionSheet', () => {
       await keyboard(0);
       expect(style().getPropertyValue('--sheet-under')).toBe('0px');
       w.unmount();
+    });
+
+    describe('and under a toast', () => {
+      const { toast } = useToast();
+      const frames = () => new Promise((done) => setTimeout(done, 60));
+      let toaster: ReturnType<typeof mount>;
+      beforeEach(() => {
+        toaster = mount(Toaster, { attachTo: document.body });
+        vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+          this: HTMLElement,
+        ) {
+          return this.hasAttribute('data-sonner-toast') ? 100 : 0;
+        });
+      });
+      afterEach(async () => {
+        toast.dismiss();
+        await frames();
+        toaster.unmount();
+        vi.restoreAllMocks();
+      });
+      const said = () =>
+        [...document.querySelectorAll('[data-sonner-toast]:not([data-removed="true"])')].map(
+          (one) => one.textContent,
+        );
+
+      it('gives up its top to one that says what went wrong, and has it back after', async () => {
+        const w = await mountSheet();
+        expect(style().getPropertyValue('--sheet-room')).toBe('92dvh');
+        const id = toast('It failed');
+        await frames();
+        expect(parseFloat(style().getPropertyValue('--sheet-room'))).toBe(innerHeight - 108);
+        toast.dismiss(id);
+        await vi.waitFor(() => expect(style().getPropertyValue('--sheet-room')).toBe('92dvh'));
+        w.unmount();
+      });
+
+      it('takes away what was said of the record before, and leaves a failure', async () => {
+        untilNextSheet(toast('Recorded'));
+        toast('It failed');
+        await frames();
+        expect(said()).toHaveLength(2);
+        const w = await mountSheet();
+        await frames();
+        expect(said()).toEqual(['It failed']);
+        w.unmount();
+      });
     });
 
     it('does not take a pinch for a keyboard', async () => {

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { SystemClock } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
+import { uncovered } from './support/uncovered';
 
 /**
  * What the sheets offer and what they say afterwards (TASK-138), in Chromium and
@@ -419,6 +420,108 @@ for (const [width, height, text, free, name] of [
     if (free === 0) return;
     await notice.click();
     await expect(page.locator('[data-testid^="unsaved-row-"]')).toHaveCount(1);
+  });
+
+/** A toast comes in at the top, and there a sheet on a low window says what it is about. */
+for (const [width, height, text] of [
+  [390, 500, 100],
+  [320, 568, 100],
+  [320, 568, 200],
+] as const)
+  test.describe(`over a sheet, ${width}×${height} and ${text}%`, () => {
+    test.use({ viewport: { width, height } });
+    test.beforeEach(({ page }) =>
+      page.addInitScript((size) => {
+        document.addEventListener('DOMContentLoaded', () => {
+          document.documentElement.style.fontSize = `${size}%`;
+        });
+      }, text),
+    );
+    /* With large text the cursor in the amount has the head of the sheet scrolled away. */
+    const top = (page: Page) => page.locator('[data-slot="quick-action-top"]');
+    const again = async (page: Page) => {
+      await page.getByTestId('quick-add').focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('balance-form')).toBeVisible();
+    };
+    /* Sooner than a toast would have gone by itself. */
+    const soon = { timeout: 1500 };
+
+    test('what was recorded is no longer told once another sheet opens', async ({
+      page,
+      person,
+      whileOffline,
+    }) => {
+      const id = await account(person, 'Alpha', 'USD');
+      const old = await person.api('POST', '/accounts', {
+        name: 'Omega',
+        bank: 'Quick test provider',
+        country: 'PT',
+        currency: 'USD',
+        kind: 'bank_account',
+        openingBalance: {
+          amount: '5',
+          recordedAt: new Date(Date.now() - 60 * 86_400_000).toISOString(),
+        },
+      });
+      const omega = ((await old.json()) as { id: string }).id;
+      await enter(page, person);
+      await save(page, KINDS[0]!, [id]);
+      await expect(toastOf(page)).toContainText('Записано');
+      await again(page);
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      expect(text > 100 || (await uncovered(top(page)))).toBe(true);
+      await page.keyboard.press('Escape');
+
+      await save(page, KINDS[0]!, [id]);
+      await expect(toastOf(page)).toContainText('Записано');
+      await page.getByTestId('old-balances').click();
+      await expect(page.getByTestId('balance-of')).toHaveText('Omega');
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      expect(await uncovered(page.getByTestId('balance-of'))).toBe(true);
+      await page.keyboard.press('Escape');
+
+      await whileOffline(async () => {
+        await save(page, KINDS[0]!, [omega]);
+        await expect(toastOf(page)).toContainText('Сохранено на устройстве');
+        await again(page);
+        await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+        expect(text > 100 || (await uncovered(top(page)))).toBe(true);
+      });
+    });
+
+    test('a refusal stays, whole, and the sheet stands under it', async ({ page, person }) => {
+      const id = await account(person, 'Alpha', 'USD');
+      await account(person, 'Beta', 'USD');
+      await enter(page, person);
+      await page.route(/\/accounts\/[^/]+\/balances$/, (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({
+              status: 500,
+              headers: { 'access-control-allow-origin': '*' },
+              json: { code: 'internal', message: '' },
+            })
+          : route.fallback(),
+      );
+      await open(page, 'balance');
+      await KINDS[0]!.fill(page, [id]);
+      await amountOf(page).fill('150');
+      await confirmOf(page).click();
+      await expect(toastOf(page)).toBeInViewport({ ratio: 1 });
+      const under = async () => {
+        const said = (await toastOf(page).boundingBox())!;
+        const sheet = (await page.locator('[data-slot="quick-action-sheet"]').boundingBox())!;
+        return said.y + said.height <= sheet.y;
+      };
+      await expect.poll(under, { timeout: 1500 }).toBe(true);
+      if (text === 100) await expect(confirmOf(page)).toBeInViewport({ ratio: 1 });
+
+      /* Closed and opened for another one, it is there still: it was a failure. */
+      await page.keyboard.press('Escape');
+      await again(page);
+      await expect(toastOf(page)).toBeVisible();
+      await expect.poll(under, { timeout: 1500 }).toBe(true);
+    });
   });
 
 test('undone from the keyboard, the person is back where they were', async ({ page, person }) => {

@@ -21,7 +21,7 @@ import { doubleTapGuard } from '@/shared/layout/double-tap';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { MAX_REPORTING_CURRENCIES, type CurrencyUsage } from '@magermoney/contracts';
-import { CurrencySelect, RowGroup, Skeleton, useToast } from '@magermoney/ui';
+import { CurrencySelect, RowGroup, Skeleton, untilNextSheet, useToast } from '@magermoney/ui';
 import { PROFILE_KEY, useProfile } from '@/modules/profile';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
@@ -196,7 +196,8 @@ async function applySwitch(
   saving.add(sending);
   try {
     // Kept on the device until there is a connection: the list shows it already.
-    if ((await sending) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
+    if ((await sending) === 'parked')
+      untilNextSheet(toast(t('offline.saved'), { id: PARKED_TOAST }));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'currencies.switchFailed')), { id: FAILED_TOAST });
   } finally {

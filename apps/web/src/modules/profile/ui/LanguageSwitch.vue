@@ -6,7 +6,7 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { SegmentedControl, useToast } from '@magermoney/ui';
+import { SegmentedControl, untilNextSheet, useToast } from '@magermoney/ui';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { LOCALES, type Locale } from '../domain/profile';
 import { useProfile } from '../application/use-profile';
@@ -22,7 +22,8 @@ async function choose(next: string): Promise<void> {
   locale.value = next as Locale;
   if (next === profile.value?.locale) return;
   try {
-    if ((await update({ locale: next as Locale })) === 'parked') toast(t('offline.saved'));
+    if ((await update({ locale: next as Locale })) === 'parked')
+      untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'settings.saveFailed')));
   }

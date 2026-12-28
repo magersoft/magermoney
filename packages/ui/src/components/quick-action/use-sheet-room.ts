@@ -1,4 +1,5 @@
 import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue';
+import { useVueSonner } from 'vue-sonner';
 
 /** What a sheet leaves of the page above it, so that it still reads as one. */
 const ABOVE = 8;
@@ -8,6 +9,23 @@ const SHARE = 0.92;
 const BUTTON_SHARE = 0.4;
 /** In `rem`: with less than this over the keyboard, the name and the kinds share one line. */
 const TIGHT = 26;
+/** A toast takes no more of the sheet than leaves it this: a field and what is typed in it. */
+const LEAST = 200;
+
+/**
+ * How far down the window the toasts reach, 0 with none. By their place and
+ * their height and not by where they are drawn: they are still sliding in.
+ */
+function toastEdge(): number {
+  let edge = 0;
+  for (const one of document.querySelectorAll<HTMLElement>(
+    '[data-sonner-toast]:not([data-removed="true"]):not([data-visible="false"])',
+  )) {
+    const top = one.closest('[data-sonner-toaster]')?.getBoundingClientRect().top ?? 0;
+    edge = Math.max(edge, top + one.offsetHeight);
+  }
+  return edge;
+}
 
 /**
  * Where a sheet at the bottom of the screen has to stand while the keyboard is
@@ -20,6 +38,9 @@ const TIGHT = 26;
  * button would take more than its share of that, it goes back into the flow and
  * the sheet scrolls as one. `keyboard` and `tight` are for what stands over the
  * fields: with the keys up it gives its room to them.
+ *
+ * A toast that comes while the sheet is open, or was a failure and stays, is at
+ * the top of the window. The sheet stands under it: its name is not covered.
  */
 export function useSheetRoom(
   open: () => boolean,
@@ -62,11 +83,15 @@ export function useSheetRoom(
     const moved = covered !== under.value;
     under.value = covered;
     const visible = window.innerHeight - covered - (covered && screen ? screen.offsetTop : 0);
-    const limit = covered ? visible - ABOVE : visible * SHARE;
-    room.value = covered ? limit : undefined;
-    keyboard.value = covered > 0;
+    const most = covered ? visible - ABOVE : visible * SHARE;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    tight.value = covered > 0 && limit < TIGHT * rem;
+    const edge = toastEdge();
+    const limit = edge
+      ? Math.min(most, Math.max(window.innerHeight - covered - edge - ABOVE, LEAST))
+      : most;
+    room.value = covered || limit < most ? limit : undefined;
+    keyboard.value = covered > 0;
+    tight.value = covered > 0 && most < TIGHT * rem;
     const footer = panel()?.querySelector<HTMLElement>('[data-slot="quick-action-footer"]');
     whole.value = (footer?.offsetHeight ?? 0) > limit * BUTTON_SHARE;
     if (!moved) return;
@@ -98,6 +123,12 @@ export function useSheetRoom(
   }
 
   watch(open, (now) => (now ? hold() : release?.()), { immediate: true });
+  /* The toaster draws it a moment after it is raised, and takes it down after it is gone. */
+  const { activeToasts } = useVueSonner();
+  watch(
+    () => activeToasts.value.map((one) => one.id).join(),
+    () => requestAnimationFrame(() => requestAnimationFrame(() => release && measure())),
+  );
   onScopeDispose(() => release?.());
   return { under, room, whole, keyboard, tight };
 }

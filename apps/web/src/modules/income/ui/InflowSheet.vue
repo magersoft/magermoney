@@ -33,6 +33,7 @@ import {
   amountsHidden,
   revealFirst,
   useSheetStart,
+  untilNextSheet,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -536,7 +537,7 @@ async function submit() {
           [props.inflow.accountId, accountId.value].filter((x): x is string => Boolean(x)),
         )) === 'parked'
       )
-        tell = () => toast(t('offline.saved'));
+        tell = () => untilNextSheet(toast(t('offline.saved')));
     } else {
       const from = isNew.value ? newName.value.trim() : (chosenSource.value?.name ?? '');
       const newSource = isNew.value;
@@ -588,7 +589,7 @@ async function del() {
       props.inflow.accountId ? [props.inflow.accountId] : [],
     );
     emit('update:open', false);
-    if (outcome === 'parked') toast(t('offline.deleted'));
+    if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'inflows.failed')));
   }

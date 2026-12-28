@@ -1,6 +1,7 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
+import { uncovered } from './support/uncovered';
 
 /**
  * Balances nobody has updated for long, put right one after another
@@ -164,20 +165,6 @@ test.describe('by touch on a small phone', () => {
       expect(await entries(person, cold.id)).toBe(1);
     });
 });
-
-/** Nothing lies over it: a press in any part of it would be a press on it. */
-const uncovered = (target: Locator) =>
-  target.evaluate((e) => {
-    const { left, right, top, bottom } = e.getBoundingClientRect();
-    const xs = [left + 2, (left + right) / 2, right - 2];
-    const ys = [top + 2, (top + bottom) / 2, bottom - 2];
-    return xs.every((x) =>
-      ys.every((y) => {
-        const hit = document.elementFromPoint(x, y);
-        return hit !== null && (e.contains(hit) || hit.contains(e));
-      }),
-    );
-  });
 
 for (const viewport of [
   { width: 320, height: 568 },

@@ -855,6 +855,27 @@ describe('the record before, while the round goes on', () => {
     expect(toasts().filter((text) => text.includes('Deposit'))).toEqual([]);
   });
 
+  /* A sheet comes up to where toasts are, and that one would lie on the name. */
+  it('is no longer told once the next round opens, and a failure is', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    await save();
+    await close();
+    expect(toasts().filter((text) => text.includes('Cold'))).toHaveLength(1);
+    await begin(DEPOSIT);
+    expect(toasts().filter((text) => text.includes('Cold'))).toEqual([]);
+
+    answer = () => json({ code: 'internal', message: '' }, 500);
+    await amount().setValue('5');
+    await save();
+    const failed = () => toasts().filter((text) => text.includes(ru.accounts.balance.failed));
+    expect(failed()).toHaveLength(1);
+    await close();
+    await begin(CASH);
+    expect(failed()).toHaveLength(1);
+  });
+
   it('says what came of taking it back when the sheet has closed meanwhile', async () => {
     await open();
     await begin(COLD);

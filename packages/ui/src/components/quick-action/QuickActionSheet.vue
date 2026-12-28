@@ -44,6 +44,7 @@ import {
 } from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
 import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
+import { takePassingToasts } from '../../lib/passing-toasts';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import FormField from '../field-row/FormField.vue';
@@ -219,6 +220,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return;
+    takePassingToasts();
     gaveWay.value = false;
     cameBy.value = switching.by;
     switching.by = undefined;

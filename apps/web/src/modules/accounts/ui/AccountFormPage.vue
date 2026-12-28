@@ -40,6 +40,7 @@ import {
   NoteRow,
   SelectRow,
   SwitchRow,
+  untilNextSheet,
   useToast,
   type AccountCardItem,
   type AmountLocale,
@@ -302,7 +303,7 @@ async function submit() {
     if (id) {
       const outcome = await draft.sendTouched(payload(), (touched) => update(id, touched));
       // Kept on the device until there is a connection: the account shows it already.
-      if (outcome === 'parked') toast(t('offline.saved'));
+      if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
       letGo();
       await draft.leave(`/accounts/${id}`);
     } else {

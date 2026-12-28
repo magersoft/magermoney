@@ -72,6 +72,7 @@ import {
   revealFirst,
   Skeleton,
   useSheetStart,
+  untilNextSheet,
   useToast,
   type SegmentedOption,
 } from '@magermoney/ui';
@@ -402,7 +403,7 @@ async function submit() {
       const patch = props.entry.amount === amount.value ? details : input;
       const outcome = await edit(accountId.value, props.entry.id, patch);
       tell = () => {
-        if (outcome === 'parked') toast(t('offline.saved'));
+        if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
       };
     } else {
       const made = await record(id, input);
@@ -486,7 +487,7 @@ async function del() {
   try {
     const outcome = await remove(accountId.value, props.entry.id);
     emit('update:open', false);
-    if (outcome === 'parked') toast(t('offline.deleted'));
+    if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
   }
