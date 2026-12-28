@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
+import { todayIso } from '../src/shared/dates/today.js';
 import QuickActions from '../src/app/QuickActions.vue';
 import ru from '../src/locales/ru.json';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
@@ -193,7 +194,14 @@ describe('a new inflow from a source whose account the saved list does not know'
   const posted = (more: object) => [
     [
       'POST /inflows',
-      { incomeSourceId: SOURCE_ID, amount: '500', currency: 'USD', note: null, ...more },
+      {
+        incomeSourceId: SOURCE_ID,
+        amount: '500',
+        currency: 'USD',
+        receivedOn: todayIso(),
+        note: null,
+        ...more,
+      },
     ],
   ];
 

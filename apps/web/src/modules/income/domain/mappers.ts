@@ -51,5 +51,6 @@ export function toInflow(
         ? Money.of(dto.creditedAmount, currencyOf(accountCurrency, registry))
         : null,
     note: dto.note,
+    ...(dto.createdAt === undefined ? {} : { createdAt: dto.createdAt }),
   };
 }

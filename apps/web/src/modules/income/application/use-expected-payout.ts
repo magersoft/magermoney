@@ -8,9 +8,9 @@ import {
   type Payout,
 } from '@magermoney/domain';
 import { amountsHidden } from '@magermoney/ui';
-import { todayIso } from '@/modules/rates';
 import { useIncomeSources } from './use-income-sources';
 import { useInflows } from './use-inflows';
+import { todayIso } from '@/shared/dates/today';
 
 /**
  * The inflows it takes to tell which payout one of that day is: from the month

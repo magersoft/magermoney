@@ -70,7 +70,7 @@ import {
   type FilterChipItem,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
-import { todayIso, useRefreshRates } from '@/modules/rates';
+import { useRefreshRates } from '@/modules/rates';
 import { TransferSheet, useTransfers } from '@/modules/transfers';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
@@ -108,6 +108,7 @@ import {
 import AccountHero from './AccountHero.vue';
 import PeriodSheet from './PeriodSheet.vue';
 import RecordBalanceSheet from './RecordBalanceSheet.vue';
+import { todayIso } from '@/shared/dates/today';
 
 /** What each slice of the ring, and each row under it, is called. */
 const ORIGIN_KEYS: Record<MovementOrigin, string> = {
@@ -196,8 +197,12 @@ watchEffect(() => {
 onBeforeUnmount(() => (busy.value = false));
 
 /* The month being read, as its first day. The screen opens on the current one. */
-const thisMonth = firstOfMonth(todayIso());
-const month = ref(thisMonth);
+const thisMonth = computed(() => firstOfMonth(todayIso()));
+const month = ref(thisMonth.value);
+/* Left open over the end of a month, the page of now goes on being the page of now. */
+watch(thisMonth, (now, was) => {
+  if (month.value === was) month.value = now;
+});
 /** The slice picked in the ring, which narrows the list under it. */
 const origin = ref<MovementOrigin | null>(null);
 
@@ -211,7 +216,7 @@ const previous = computed(() =>
  * brings its own twelve, so the one being read is always in the relief.
  */
 const year = computed(() => {
-  const recent = accountYear(entries.value, thisMonth);
+  const recent = accountYear(entries.value, thisMonth.value);
   return month.value < recent[0]!.month ? accountYear(entries.value, month.value) : recent;
 });
 /* That a balance had not changed is a fact about its amount: while those are hidden, it is a line like any other. */
@@ -237,7 +242,7 @@ const segments = computed<DonutSegment[]>(() =>
  */
 const chips = computed<FilterChipItem[]>(() => {
   const list: FilterChipItem[] = [];
-  if (month.value !== thisMonth)
+  if (month.value !== thisMonth.value)
     list.push({
       id: 'month',
       label: monthLabel.value,
@@ -340,7 +345,7 @@ const latestManualId = computed(() =>
 const entryOf = (entryId: string) => entries.value.find((e) => e.id === entryId);
 
 function dropChip(chipId: string) {
-  if (chipId === 'month') month.value = thisMonth;
+  if (chipId === 'month') month.value = thisMonth.value;
   else origin.value = null;
 }
 function applyMonth(picked: string) {

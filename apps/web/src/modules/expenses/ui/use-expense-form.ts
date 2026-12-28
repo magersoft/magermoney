@@ -4,10 +4,11 @@ import type { ExpenseDto, ExpenseInput } from '@magermoney/contracts';
 import { Decimal, type ExpensePeriod } from '@magermoney/domain';
 import type { AmountLocale } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
-import { todayIso, useNewRecordCurrency } from '@/modules/rates';
+import { useNewRecordCurrency } from '@/modules/rates';
 import { useDraft, useFormCheck, type Say } from '@/shared/forms';
 import { useExpenseCategories } from '../application/use-expense-categories';
 import { useCreateExpense, useUpdateExpense } from '../application/use-expense-mutations';
+import { todayIso } from '@/shared/dates/today';
 
 /** «Not set»: a native select has no null. */
 export const NO_MONTH = '0';

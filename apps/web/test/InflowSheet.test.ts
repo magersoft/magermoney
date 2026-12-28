@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
+import { todayIso } from '../src/shared/dates/today.js';
 import ru from '../src/locales/ru.json';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
@@ -108,8 +109,8 @@ describe('InflowSheet', () => {
       accountId: EUR_ACC,
       creditedAmount: '98',
     });
-    // Untouched date: the server stamps today.
-    expect(posted).not.toHaveProperty('receivedOn');
+    // Untouched, it is still the day the person saw: the server's own is another one near midnight.
+    expect(posted).toHaveProperty('receivedOn', todayIso());
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);
     wrapper.unmount();
   });
@@ -511,7 +512,13 @@ describe('InflowSheet', () => {
       await confirm().trigger('click');
       await flushPromises();
       expect(postBodies(calls, '/inflows')).toEqual([
-        { incomeSourceId: SOURCE_ID, amount: '500', currency: 'USD', note: null },
+        {
+          incomeSourceId: SOURCE_ID,
+          amount: '500',
+          currency: 'USD',
+          receivedOn: todayIso(),
+          note: null,
+        },
       ]);
     });
 

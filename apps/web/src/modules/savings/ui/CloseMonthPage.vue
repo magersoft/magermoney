@@ -56,7 +56,6 @@ import {
 } from '@magermoney/domain';
 import { Button, Skeleton, amountsHidden, fadeUp, revealFirst, useToast } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
-import { todayIso } from '@/modules/rates';
 import {
   useClosableMonth,
   useCloseMonth,
@@ -84,13 +83,14 @@ import { markJustClosed } from '../application/just-closed';
 import CloseBalancesStep from './CloseBalancesStep.vue';
 import CloseResultStep from './CloseResultStep.vue';
 import CloseSteps, { type CloseStep } from './CloseSteps.vue';
+import { useToday } from '@/shared/dates/today';
 
 const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const dateLocale = computed(() => locale.value as DateLocale);
-const today = todayIso();
+const today = useToday();
 const online = useOnline();
 
 /** Where a closed month and every other one are read: the Итоги segment. */
@@ -109,7 +109,7 @@ const accounts = useAccounts();
 const retaking = computed((): Snapshot | null => {
   const id = retakeId.value;
   if (!id) return null;
-  const latest = retakeableSnapshot(snapshots.snapshots.value, today);
+  const latest = retakeableSnapshot(snapshots.snapshots.value, today.value);
   return latest?.id === id ? latest : null;
 });
 
@@ -283,7 +283,9 @@ usePageTitle(() => {
 });
 
 /** A close can be taken back until the calendar month it was made in is over. */
-const retakeUntil = computed(() => formatDayAndMonth(lastDayOf(monthOf(today)), dateLocale.value));
+const retakeUntil = computed(() =>
+  formatDayAndMonth(lastDayOf(monthOf(today.value)), dateLocale.value),
+);
 
 /* The month's screen opens with the scene; it is fetched while the comment is written. */
 onMounted(() => void prepareEngine());

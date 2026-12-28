@@ -23,13 +23,13 @@ import {
   revealFirst,
 } from '@magermoney/ui';
 import { AppCurrencySelect } from '@/modules/currencies';
-import { todayIso } from '@/modules/rates';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { EntityForm, FormSection, periodRefused, useDeletionEnd, useEdited } from '@/shared/forms';
 import { useDeleteExpense, useUpdateExpense } from '../application/use-expense-mutations';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import ExpenseFields from './ExpenseFields.vue';
 import { useExpenseForm } from './use-expense-form';
+import { todayIso } from '@/shared/dates/today';
 
 const { t } = useI18n();
 const { dtos } = useExpenses();

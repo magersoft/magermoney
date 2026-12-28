@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccountDto } from '@magermoney/contracts';
 import { balanceAge, isOld, oldBalances } from '../src/modules/accounts/application/balance-age.js';
+import { localDay } from '../src/shared/dates/today.js';
 import { acc } from './fixtures/income-mount.js';
 
-const NOW = new Date('2026-12-28T10:00:00.000Z');
+const NOW = '2026-12-28';
 const at = (id: string, declared: string | null | undefined, over: object = {}) =>
   acc(id, 'USD', {
     balanceRecordedAt: declared ?? null,
@@ -55,7 +56,7 @@ describe('how old a balance is', () => {
     ['Europe/Lisbon', '2026-03-28T12:00:00.000Z', '2026-04-27T07:00:00.000Z', 30],
   ])('counts the days of the person’s own calendar: %s', (zone, written, now, days) => {
     vi.stubEnv('TZ', zone);
-    expect(balanceAge(at('a', written), new Date(now))).toBe(days);
+    expect(balanceAge(at('a', written), localDay(now))).toBe(days);
   });
 });
 

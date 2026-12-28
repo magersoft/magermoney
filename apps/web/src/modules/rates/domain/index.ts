@@ -1,9 +1,5 @@
 import { daysBetween, type IsoDate } from '@magermoney/domain';
-
-/** Today in the API's own date format. The rate table is always dated. */
-export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+import { todayIso } from '@/shared/dates/today';
 
 /** Rates this many days old no longer pass for today's: a weekend's silence is normal, more is not. */
 const STALE_AFTER = 2;

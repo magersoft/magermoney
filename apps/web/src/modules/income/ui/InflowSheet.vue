@@ -46,12 +46,7 @@ import {
 } from '@magermoney/ui';
 import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import {
-  todayIso,
-  useDisplayCurrency,
-  useNewRecordCurrency,
-  useRateSuggestion,
-} from '@/modules/rates';
+import { useDisplayCurrency, useNewRecordCurrency, useRateSuggestion } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
@@ -80,6 +75,7 @@ import {
   useDeleteInflow,
   useUpdateInflow,
 } from '../application/use-inflow-mutations';
+import { todayIso, useToday } from '@/shared/dates/today';
 
 const props = withDefaults(
   defineProps<{
@@ -157,7 +153,7 @@ useNewRecordCurrency({
   put: (code) => (newCurrency.value = code),
 });
 const receivedOn = ref(todayIso());
-/** The server's "today" is the truth for an untouched date; the field's default is only what the person sees. */
+/** Until then the day is today's, and turns with it: a sheet may be left open over midnight. */
 const dateTouched = ref(false);
 const dateUnfinished = ref(false);
 const amountInvalid = ref(false);
@@ -214,10 +210,14 @@ watch(amountsHidden, (hidden) => {
 });
 const note = ref('');
 
-const today = todayIso();
+const today = useToday();
+watch(today, (now) => {
+  if (!dateTouched.value && !props.inflow) receivedOn.value = now;
+});
 const currentSources = computed(() =>
   sources.value.filter(
-    (s) => s.activeTo === null || s.activeTo >= today || s.id === props.inflow?.incomeSourceId,
+    (s) =>
+      s.activeTo === null || s.activeTo >= today.value || s.id === props.inflow?.incomeSourceId,
   ),
 );
 const activeAccounts = computed(() =>
@@ -598,7 +598,8 @@ async function submit() {
         amount: amount.value,
         // Said, not left to the source: a parked write may find it in another currency.
         currency: currencyCode.value,
-        ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
+        // The day the person sees: the server's own may be another one near midnight.
+        receivedOn: receivedOn.value,
         ...(accountId.value === NO_ACCOUNT ? {} : { accountId: accountId.value }),
         ...(cross.value ? { creditedAmount: credited.value } : {}),
         ...(usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value }),

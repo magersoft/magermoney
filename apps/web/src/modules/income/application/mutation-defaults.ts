@@ -22,6 +22,7 @@ import { INCOME_SOURCES_KEY } from './use-income-sources';
 import { invalidateAfterInflow } from './invalidate';
 import { editedInflow, inflowShifts } from './optimistic-inflow';
 import { INFLOWS_KEY, matchesInflowParams, type InflowParams } from './use-inflows';
+import { todayIso } from '@/shared/dates/today';
 
 /**
  * Salary lands while a person is on the metro. Recording an inflow therefore
@@ -75,8 +76,6 @@ export interface CreateInflowContext {
   prevInflows: [QueryKey, InflowDto[] | undefined][];
 }
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
-
 /** A note or a rate changes no balance, so nobody waits for the lists to be read again after it. */
 const movesMoney = (input: UpdateInflowInput): boolean =>
   input.amount !== undefined ||
@@ -114,6 +113,8 @@ function optimisticInflow(
     creditedAmount: input.accountId ? (input.creditedAmount ?? input.amount) : null,
     realisedRate: null,
     note: input.note ?? null,
+    // Which side of the last close it is on (`sideOfClose`): Home must not lose it for a missing one.
+    createdAt: new Date().toISOString(),
   };
 }
 

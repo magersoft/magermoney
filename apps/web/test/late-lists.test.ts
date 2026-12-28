@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import type { Component } from 'vue';
+import { todayIso } from '../src/shared/dates/today.js';
 import ru from '../src/locales/ru.json';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
@@ -252,7 +253,14 @@ describe('an inflow whose accounts are late', () => {
     expect(writes).toEqual([
       [
         'POST /inflows',
-        { incomeSourceId: SOURCE_ID, amount: '50', currency: 'USD', accountId: USD, note: null },
+        {
+          incomeSourceId: SOURCE_ID,
+          amount: '50',
+          currency: 'USD',
+          receivedOn: todayIso(),
+          accountId: USD,
+          note: null,
+        },
       ],
     ]);
   });

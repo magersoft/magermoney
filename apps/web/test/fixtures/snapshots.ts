@@ -36,6 +36,7 @@ export const octoberClosed = {
   month: '2026-10',
   kind: 'closed',
   takenOn: '2026-11-11',
+  takenAt: '2026-11-11T12:00:00.000Z',
   plannedOutgoUsd: '1500',
   comment: 'Отпуск',
   balances: [
@@ -55,6 +56,7 @@ export const novemberClosed = {
   id: NOVEMBER_ID,
   month: '2026-11',
   takenOn: '2026-12-08',
+  takenAt: '2026-12-08T12:00:00.000Z',
   comment: 'Ноябрь',
 };
 
@@ -79,6 +81,7 @@ export const inflow = (id: string, receivedOn: string, amount: string, currency 
   amount,
   currency,
   receivedOn,
+  createdAt: `${receivedOn}T10:00:00.000Z`,
   realisedRateToUsd: null,
   accountId: null,
   creditedAmount: null,
