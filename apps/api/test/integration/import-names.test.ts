@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseArgs, runImport } from '../../scripts/import/run.js';
 import { newUser, sql } from './helpers.js';
 
@@ -42,8 +42,14 @@ beforeAll(async () => {
   };
 });
 
+const people: string[] = [];
+afterAll(async () => {
+  await sql`delete from auth.users where id = any(${people})`;
+});
+
 async function user(): Promise<{ id: string; email: string }> {
   const id = await newUser('task042');
+  people.push(id);
   const [row] = await sql<{ email: string }[]>`select email from auth.users where id = ${id}`;
   return { id, email: row!.email };
 }
