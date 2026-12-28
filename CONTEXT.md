@@ -125,7 +125,7 @@ Something owned that has an estimated value but is not Money on an Account, e.g.
 _Avoid_: Purchase, property
 
 **Month close**:
-Fixing a Snapshot for the month just ended, done by hand once that month's money has arrived (usually after the 10th of the next month). A close made in December is November's. A closed month runs from the day after the previous close to the day of this one, so its Inflows and its capital change cover the same days.
+Fixing a Snapshot for the month just ended, done by hand once that month's money has arrived (usually after the 10th of the next month). A close made in December is November's. A closed month runs from the day after the previous close to the day of this one, so its Inflows and its capital change cover the same days. What is recorded on the day of a close after it belongs to the month that goes on: there the order decides, not the date.
 _Avoid_: Month end (the close is not on the last day), draft
 
 **Snapshot**:

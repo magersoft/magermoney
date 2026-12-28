@@ -33,10 +33,32 @@ never spending. Not counted as gone:
 
 - a Transfer between own Accounts. Only the fee within one currency is; what an
   exchange lost is not told apart from the rate, and is left out;
-- money an Account opened since the close already had on it;
+- what an Account opened since the close came with: it starts from its first
+  balance, a debt too, and what went after that has gone;
 - the price of an Asset bought in the period.
 
 An Inflow with no Account is in the balances written on its day or later.
+
+**On the day of the close the order decides, not the date** (`sideOfClose`). The
+API gives the moment a record was made (`createdAt`, `firstBalance`) and the
+moment of the close (`takenAt`); both were in the database already. What moves a
+balance by itself, a Transfer or a credited Inflow, did so the moment it was
+written down, so the two moments decide whatever day it is dated. Anything else
+is as good as its date, and the moments decide for the day of the close alone.
+The month's own result goes by the same rule, so no Inflow is in two months or
+in none. An answer without the moments, from an older API or a saved cache,
+leaves the plan without a fact (`no-order`) and offers nothing to press: the pay
+is most likely written already, and a second record of it is worse than no
+number.
+
+**Balances of different days.** A charge dated between two of them is taken for
+gone as far as a balance written after it shows that much gone. Where the dates
+leave it open, the figure stands and the screen names the Accounts to update
+(`uneven`); where the answer to «is the plan exceeded» itself hangs on it, there
+is no fact (`mixed-days`).
+
+**A pay day is missed from the day after it.** Until then its money may still
+come, and the figure is for today.
 
 **The plan of the period** (`planProgress`) may differ from the Planned monthly
 outgo. A charge counts by its own day, if the Expense was active on it. A yearly
@@ -63,14 +85,20 @@ because less has gone than was due, stays ahead.
 | `late-close`: the period is over                                                          | close the month                          |
 | `old-balances`: a Spending account is old by the app's one rule                           | update the balances                      |
 | `mixed-days`: whether the plan is exceeded hangs on a charge dated between two balances   | update the older ones                    |
-| `unplaced`: an Inflow or a purchase is dated between balances, and no Account is named    | update the balances, or name the Account |
-| `missing-inflow`: a pay day has passed, nothing is recorded, and the balances may hold it | record the Inflow                        |
-| `more-money`: there is more than was recorded                                             | record the Inflow                        |
+| `unplaced`: an Inflow or a purchase is dated between balances, and no Account is named    | update the balances it names             |
+| `missing-inflow`: a pay day has passed, nothing is recorded, and the balances may hold it | record the Inflow, or check the one near |
+| `more-money`: there is more than was recorded                                             | record the Inflow, or check the one near |
+| `no-order`: it is not known what was recorded before the close and what after             | nothing: a newer answer                  |
 | `archived-money`: an Account was archived with money on it                                | move it, or bring the Account back       |
 | `asset-price`: something was bought for a price nobody wrote down                         | write the price                          |
 | `no-rate`: a currency has no rate                                                         | add the rate                             |
 
 Where a doubt does not need a reason of its own, it is settled against Free.
+
+**No way to record one pay twice.** «Record the Inflow» is offered only where the
+source has none that could be the pay. A smaller one, one in another currency or
+one with another date is named, and the way leads to it. A new Inflow still on
+its way, or refused and kept on the device, takes the offer away.
 
 ## Consequences
 
@@ -82,12 +110,14 @@ Where a doubt does not need a reason of its own, it is settled against Free.
   - a charge paid before its day is counted twice until that day comes;
   - an Inflow with no pay day that nobody recorded hides as much spending,
     unless it is more than all of it;
-  - an Inflow recorded after the close with the day of the close or an earlier
-    one belongs to the month before (ADR 0019), and its money reads as unrecorded.
+  - an Inflow with no Account recorded after the close, for money that was in the
+    balance of the close already, is counted by its order: as much reads as gone;
+  - an Inflow put on an Account, or corrected, after the close keeps the moment it
+    was first made, and so does an Asset given the day of the close later on.
 - A balance up to 29 days old still gives a fact. It is a true one for its day,
   so the day has to stand beside the figure.
 - The caller passes every Account with the archived ones, every Transfer since
-  the close, and the Inflows from five days before it.
+  the close, and the Inflows from `PAY_LOOKBACK_DAYS` before it.
 
 ## Considered options
 
