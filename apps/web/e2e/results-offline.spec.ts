@@ -11,7 +11,7 @@ test('opened once, they open the next day without a connection and say from when
   context,
 }) => {
   await openWithMonths(page, person, 1);
-  await page.getByTestId('dash-since-link').click();
+  await page.getByTestId('dash-results').click();
   await expect(page.getByTestId('results-so-far')).toContainText('$');
   await expect(page.getByTestId('results-stored')).toHaveCount(0);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));

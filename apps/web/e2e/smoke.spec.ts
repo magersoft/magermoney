@@ -122,8 +122,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   // The total changes optimistically. Wait for the save before navigating away.
   await expect(inflow).toBeHidden();
 
-  // Home counts it as this month's income, and total capital grew by the credit: 110 -> 1110.
-  await expect(page.getByTestId('dash-stat-income')).toContainText('1 000,00 $');
+  // Total capital grew by the credit: 110 -> 1110.
   await expect(page.getByTestId('capital-total')).toContainText('1 110,00 $');
 
   // And the Account's own balance grew: Beta held 50.

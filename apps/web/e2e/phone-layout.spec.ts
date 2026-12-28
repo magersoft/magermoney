@@ -105,7 +105,7 @@ test('the close is reachable above the pill and every line fits at double text s
 }) => {
   test.setTimeout(90000);
   await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
-  // One old balance with a name long enough for two lines and a stale display rate.
+  // One old balance, which the close asks for, and a stale display rate.
   await page.route(environment.api + '/accounts', async (route) => {
     const response = await route.fetch();
     const json: AccountDto[] = await response.json();
@@ -145,22 +145,16 @@ test('the close is reachable above the pill and every line fits at double text s
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     await page.goto('/');
-    const link = page.getByTestId('dash-close-reminder');
-    await expect(link).toHaveAttribute('data-state', 'ready');
+    const link = page.getByTestId('vessel-action');
+    await expect(page.getByTestId('dash-vessel')).toHaveAttribute('data-reason', /close$/);
     await expect(page.getByTestId('dash-rate-note')).toHaveAttribute('data-stale', 'true');
     await expect(page.getByTestId('dash-rate-note')).toContainText('BTC');
-    await expect(page.getByTestId('old-balances')).toBeVisible();
-    await expect(page.getByTestId('dash-since')).toBeVisible();
+    // Closing the month asks for the old balance itself: one thing to do, one way to it.
+    await expect(page.getByTestId('dash-close-reminder')).toHaveCount(0);
+    await expect(page.getByTestId('old-balances')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
-    expect(
-      await page
-        .getByTestId('old-balances')
-        .locator('span')
-        .first()
-        .evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
-    ).toBeGreaterThanOrEqual(2);
-    const reading = page.getByTestId('history-reading');
-    expect((await reading.boundingBox())!.y).toBeLessThan((await link.boundingBox())!.y);
+    const reasons = page.getByTestId('dash-since');
+    expect((await reasons.boundingBox())!.y).toBeLessThan((await link.boundingBox())!.y);
     await tapClose();
     for (const [path, id] of [
       ['/close', 'close-account-'],
@@ -192,7 +186,7 @@ test('the close is reachable above the pill and every line fits at double text s
   }
 
   async function tapClose() {
-    const link = page.getByTestId('dash-close-reminder');
+    const link = page.getByTestId('vessel-action');
     const point = await link.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const x = r.left + r.width / 2,
@@ -220,7 +214,7 @@ test('the close is reachable above the pill and every line fits at double text s
   }
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
-  await expect(page.getByTestId('dash-close-reminder')).toBeVisible();
+  await expect(page.getByTestId('vessel-action')).toBeVisible();
   await page.route(environment.api + '/accounts/*/balances', (route) =>
     route.request().method() === 'POST'
       ? route.fulfill({
@@ -242,7 +236,6 @@ test('the close is reachable above the pill and every line fits at double text s
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   await expect(page.getByTestId('dash-rate-note')).toHaveAttribute('data-stale', 'true');
   await expect(page.getByTestId('dash-rate-note')).toContainText('BTC');
-  await expect(page.getByTestId('old-balances')).toBeVisible();
   for (const [width, height] of [
     [360, 640],
     [390, 844],
@@ -250,11 +243,11 @@ test('the close is reachable above the pill and every line fits at double text s
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => scrollTo(0, 0));
-    // The page changes the order a frame after the width, so all four are read in one frame.
+    // The same at every width: the total and why, what to do, the vessel, and the rate it is all at.
+    const ids = ['dash-since', 'vessel-action', 'vessel', 'dash-rate-note'];
     const order = () =>
-      page.evaluate(() => {
-        const ids = ['history-reading', 'dash-close-reminder', 'old-balances', 'dash-rate-note'];
-        const boxes = ids.map((id) => {
+      page.evaluate((all) => {
+        const boxes = all.map((id) => {
           const { top, bottom } = document
             .querySelector('[data-testid="' + id + '"]')!
             .getBoundingClientRect();
@@ -265,15 +258,12 @@ test('the close is reachable above the pill and every line fits at double text s
           ids: boxes.map(({ id }) => id),
           apart: boxes.every(({ top }, i) => i === 0 || boxes[i - 1]!.bottom <= top),
         };
-      });
-    const [first, second] =
-      width === 320
-        ? ['dash-close-reminder', 'history-reading']
-        : ['history-reading', 'dash-close-reminder'];
-    await expect
-      .poll(order)
-      .toEqual({ ids: [first, second, 'old-balances', 'dash-rate-note'], apart: true });
+      }, ids);
+    await expect.poll(order).toEqual({ ids, apart: true });
   }
+  // With a notice over the screen as well, 320 px has no room for it above the pill.
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.evaluate(() => scrollTo(0, 0));
   await tapClose();
 });
 
@@ -451,51 +441,63 @@ for (const [fault, source] of [
     },
   );
 
-test('the full Home fits its height budget before the rest of the events open', async ({
-  page,
-  person,
-}) => {
+/**
+ * The demo is the longest Home there is: a month to close, a note on the rate,
+ * six currencies in two rows and three pinned accounts. The usual one keeps
+ * within 1900 px at 390 (docs/design/direction.md, «Раскладка»).
+ */
+test('the full Home fits its height budget', async ({ page, person }) => {
   await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto('/');
-  const rows = page.locator('[data-testid^="dash-upcoming-day-"] [data-slot=transaction-row]');
-  const more = page.getByTestId('dash-upcoming-more');
-  await expect(rows).toHaveCount(4);
-  await expect(more).toBeVisible();
   for (const id of [
-    'dash-close-reminder',
-    'history-currencies',
-    'dash-available',
+    'dash-capital',
+    'vessel-action',
+    'dash-vessel',
+    'dash-rate-note',
+    'dash-calendar',
+    'dash-saved',
     'dash-accounts',
-    'dash-stat-income',
-    'dash-stat-saved',
-    'dash-plan',
   ])
     await expect(page.getByTestId(id)).toBeVisible();
-  for (const [width, budget] of [
-    [390, 1900],
-    [320, 2054],
+  for (const [width, budget, cell] of [
+    [390, 2080, 44],
+    [320, 2290, 34],
   ] as const) {
     await phone(page, width, 100);
-    const sizes = await page.evaluate(() => ({
-      height: document.documentElement.scrollHeight,
-      bottom: parseFloat(getComputedStyle(document.querySelector('main')!).paddingBottom),
-      smallest: Math.min(
-        ...Array.from(document.querySelectorAll('main a, main button'))
-          .filter((el) => el.checkVisibility() && !el.closest('.sr-only'))
-          .map((el) => {
-            const rect = el.getBoundingClientRect();
-            return Math.min(rect.width, rect.height);
+    const sizes = await page.evaluate(() => {
+      const least = (picked: Element[]) =>
+        Math.min(
+          ...picked.flatMap((el) => {
+            const { width: w, height: h } = el.getBoundingClientRect();
+            return [w, h];
           }),
-      ),
-    }));
+        );
+      const targets = Array.from(document.querySelectorAll('main a, main button')).filter(
+        (el) => el.checkVisibility() && !el.closest('.sr-only'),
+      );
+      // Seven days and six months share the width of the card, and 320 px has no more for each.
+      const shared = targets.filter((el) =>
+        el.closest('[data-testid^="dash-day-"], [data-testid="dash-saved"] button'),
+      );
+      // The name of the charges is a word in a line: the area for the finger is its ::before.
+      const jump = document.querySelector('.vessel-jump')!;
+      const area = getComputedStyle(jump, '::before');
+      return {
+        height: document.documentElement.scrollHeight,
+        bottom: parseFloat(getComputedStyle(document.querySelector('main')!).paddingBottom),
+        cells: least(shared),
+        jump: Math.min(parseFloat(area.width), parseFloat(area.height)),
+        smallest: least(targets.filter((el) => el !== jump && !shared.includes(el))),
+      };
+    });
     expect.soft(sizes.height, 'Home at ' + width).toBeLessThanOrEqual(budget);
     expect.soft(sizes.bottom).toBeGreaterThanOrEqual(112);
     expect.soft(sizes.smallest).toBeGreaterThanOrEqual(44);
+    expect.soft(sizes.jump).toBeGreaterThanOrEqual(44);
+    expect.soft(sizes.cells).toBeGreaterThanOrEqual(cell);
   }
-  await more.tap();
-  await expect(rows.nth(4)).toBeVisible();
 });
 
 test('the asset total keeps its fraction at double text on arrival and after resizing', async ({
@@ -544,36 +546,31 @@ test('the asset total keeps its fraction at double text on arrival and after res
   }
 });
 
-test('a single column keeps its year at double text on Home and in first steps', async ({
-  page,
-  person,
-}) => {
+test('a single column keeps its year at double text in first steps', async ({ page, person }) => {
   await person.createAccount('First');
   await page.goto('/sign-in');
   await person.openSession(page);
   const year = new SystemClock().today().slice(0, 4);
   const tick = page.locator('.relief-tick');
-  for (const path of ['/', '/start']) {
-    await page.goto(path);
-    if (path === '/start') await showAccounts(page);
-    for (const width of [320, 390]) {
-      await phone(page, width, 100);
-      await expect(tick).toHaveText(year);
-      await phone(page, width, 200);
-      await expect(tick).toHaveCSS('line-height', '28px');
-      await expect(tick).toHaveText(year);
-      const fits = await tick.evaluate((el) => {
-        const host = el.closest('.relief-host')!.getBoundingClientRect();
-        const rect = el.getBoundingClientRect();
-        return (
-          rect.width > 0 &&
-          rect.left >= host.left &&
-          rect.right <= host.right &&
-          rect.bottom <= host.bottom
-        );
-      });
-      expect(fits).toBe(true);
-    }
+  await page.goto('/start');
+  await showAccounts(page);
+  for (const width of [320, 390]) {
+    await phone(page, width, 100);
+    await expect(tick).toHaveText(year);
+    await phone(page, width, 200);
+    await expect(tick).toHaveCSS('line-height', '28px');
+    await expect(tick).toHaveText(year);
+    const fits = await tick.evaluate((el) => {
+      const host = el.closest('.relief-host')!.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      return (
+        rect.width > 0 &&
+        rect.left >= host.left &&
+        rect.right <= host.right &&
+        rect.bottom <= host.bottom
+      );
+    });
+    expect(fits).toBe(true);
   }
 });
 
@@ -586,7 +583,7 @@ test('relief labels follow enlarged text on all five screens', async ({ page, pe
   await person.openSession(page);
   const ticks = page.locator('.relief-tick');
   for (const path of [
-    '/',
+    '/goals?tab=results',
     '/accounts/' + linked.id,
     '/goals/' + linked.goalId,
     '/results/' + monthBack(2).key,

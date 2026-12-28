@@ -313,13 +313,13 @@ test('the plan, a goal, an asset and a closed month come to the figures worked o
   // Home and Итоги both know the new figure, and the sheet's month has no more than it was given.
   await page.goto('/');
   await holds(page.getByTestId('capital-total'), sum(right, owned));
-  await holds(page.getByTestId('dash-stat-saved'), right.minus('7000'));
-  // The month before kept no rates, so what of the change is saving and what is rates is not told.
-  await page.getByTestId('dash-history').getByTestId('month-prev').click();
-  await holds(page.getByTestId('history-total'), right);
-  await holds(page.getByTestId('dash-since'), right.minus('7000'));
-  await expect(page.getByTestId('history-unsplit-why')).toBeVisible();
+  await holds(page.getByTestId('dash-saved-amount'), right.minus('7000'));
   await page.goto('/goals?tab=results');
+  // The month before kept no rates, so what of the change is saving and what is rates is not told.
+  await page.getByTestId('capital-history').getByTestId('month-prev').click();
+  await holds(page.getByTestId('history-total'), right);
+  await holds(page.getByTestId('history-since'), right.minus('7000'));
+  await expect(page.getByTestId('history-unsplit-why')).toBeVisible();
   const months = page.getByTestId('results-month');
   await expect(months).toHaveCount(2);
   await holds(months.first(), right.minus('7000'));

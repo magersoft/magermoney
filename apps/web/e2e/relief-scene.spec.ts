@@ -4,7 +4,7 @@ import { chunksWith, closed, deviceLock, PIN, setPin } from './support/device-lo
 import { slowFrames } from './support/slow-frames';
 
 /**
- * The scene on Home, in a real browser (docs/design/direction.md, «Рельеф»): one
+ * The scene in Итоги, in a real browser (docs/design/direction.md, «Рельеф»): one
  * WebGL context, no frames at rest, and every figure on the screen whether or
  * not the scene is. A unit test has no WebGL, so what only a browser can answer
  * is asked here.
@@ -112,8 +112,10 @@ test.afterAll(async () => {
 const authKey = () =>
   `sb-${new URL(process.env.E2E_SUPABASE_URL!).hostname.split('.')[0]}-auth-token`;
 
+const RESULTS = '/goals?tab=results';
+
 /** Counts what the page asks of WebGL, from before its first script. */
-async function open(page: Page, { webgl = true, path = '/' } = {}) {
+async function open(page: Page, { webgl = true, path = RESULTS } = {}) {
   await page.addInitScript(
     ([key, value, has]) => {
       localStorage.setItem(key as string, value as string);
@@ -160,9 +162,13 @@ async function open(page: Page, { webgl = true, path = '/' } = {}) {
     [authKey(), JSON.stringify(session), webgl] as const,
   );
   await page.goto(path);
+  if (path === RESULTS) await comeTo(page);
 }
 
 const stage = (page: Page) => page.locator('[data-slot="relief-stage"]');
+/** The relief is the end of Итоги, and it is lit once it is on the screen. */
+const comeTo = (page: Page) =>
+  stage(page).evaluate((element) => element.scrollIntoView({ block: 'center' }));
 const months = (page: Page) => page.locator('input.relief-slider');
 const drawing = (page: Page) => page.locator('.relief-drawing path');
 const probe = (page: Page) =>
@@ -187,9 +193,9 @@ const lookAtFrames = (page: Page) =>
 
 /** The figures a person came for. They never depend on the picture. */
 async function figuresStand(page: Page) {
-  await expect(page.getByTestId('capital-total')).toContainText('10 000');
+  await expect(page.getByTestId('history-total')).toContainText('10 000');
   /* The month before is known only as a total, so the change is one amount in words and no bar. */
-  await expect(page.getByTestId('dash-since')).toContainText('1 000');
+  await expect(page.getByTestId('history-since')).toContainText('1 000');
   await expect(page.getByTestId('history-unsplit-why')).toBeVisible();
 }
 
@@ -243,7 +249,7 @@ test('shows the drawing and every figure without WebGL', async ({ page }) => {
   await months(page).press('ArrowLeft');
   await expect(page.getByTestId('history-total')).toContainText('9 000');
   await page.getByTestId('history-now').click();
-  await expect(page.getByTestId('history-total')).toHaveCount(0);
+  await expect(page.getByTestId('history-total')).toContainText('10 000');
 });
 
 test('goes back to the drawing when the context is lost, and returns with it', async ({ page }) => {
@@ -278,7 +284,8 @@ test('keeps the drawing of a screen opened while the context is away', async ({ 
     extension.loseContext();
     return extension;
   });
-  await page.getByTestId('tab-home').click();
+  await page.goBack();
+  await comeTo(page);
   await figuresStand(page);
   // Long enough for the scene to have been asked for, on screen and idle.
   await page.waitForTimeout(2000);
@@ -305,7 +312,6 @@ test.describe('stops at once', () => {
           document.dispatchEvent(new Event('visibilitychange'));
         }),
     ],
-    ['when amounts are hidden', (page) => page.getByTestId('home-hide-amounts').click()],
     ['when the screen is left', (page) => page.getByTestId('tab-accounts').click()],
     [
       'when motion is reduced',
@@ -337,7 +343,7 @@ test.describe('stops at once', () => {
           },
           [authKey(), other.session] as const,
         );
-        await expect(page.getByTestId('capital-total').getByText('10 000')).toHaveCount(0);
+        await expect(page.getByTestId('history-total').getByText('10 000')).toHaveCount(0);
       },
     ],
   ];
@@ -384,7 +390,9 @@ test.describe('stops at once', () => {
 
   /** The scene is asked for once the page is idle, and the network answers when it likes. */
   test('also when it only arrives behind the lock', async ({ page }) => {
-    const [engine, ...more] = chunksWith('webglcontextrestored');
+    /* The vessel of Home listens for it too; only the relief is drawn by Three.js. */
+    const shaded = new Set(chunksWith('WebGLRenderer'));
+    const [engine, ...more] = chunksWith('webglcontextrestored').filter((c) => shaded.has(c));
     expect(more).toEqual([]);
     let arrive!: () => void;
     const held = new Promise<void>((resolve) => (arrive = resolve));
@@ -458,11 +466,17 @@ test.describe('under a finger', () => {
     await touch('touchEnd');
   };
   const screens = [
-    { name: 'Home', path: () => '/', month: 'history-month' },
-    { name: 'an account', path: () => `/accounts/${accountId}`, month: 'account-year-reading' },
+    /* The relief is the end of the page there, so the finger brings the page down. */
+    { name: 'Итоги', path: () => RESULTS, month: 'history-month', by: 200 },
+    {
+      name: 'an account',
+      path: () => `/accounts/${accountId}`,
+      month: 'account-year-reading',
+      by: -200,
+    },
   ];
 
-  for (const { name, path, month } of screens)
+  for (const { name, path, month, by } of screens)
     test(`scrolls ${name} from the picture without changing the month`, async ({ page }) => {
       await open(page, { path: path() });
       await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
@@ -478,10 +492,13 @@ test.describe('under a finger', () => {
         });
       });
       const box = (await stage(page).boundingBox())!;
-      const y = Math.min(box.y + box.height - 10, 520);
+      const y = by > 0 ? box.y + 60 : Math.min(box.y + box.height - 10, 520);
+      const from = await page.evaluate(() => scrollY);
 
-      await swipe(page, { x: 250, y }, { x: 20, y: -200 });
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(40);
+      await swipe(page, { x: 250, y }, { x: 20, y: by });
+      await expect
+        .poll(async () => ((await page.evaluate(() => scrollY)) - from) * Math.sign(-by))
+        .toBeGreaterThan(40);
       await page.waitForTimeout(300);
       expect(await page.evaluate(() => (window as unknown as { __read: string[] }).__read)).toEqual(
         [],
@@ -489,7 +506,7 @@ test.describe('under a finger', () => {
       expect(await reading.innerText()).toBe(before);
 
       // Along the months it does read: the same finger, turned.
-      await page.evaluate(() => scrollTo(0, 0));
+      await page.evaluate((to) => scrollTo(0, to), from);
       const at = (await stage(page).boundingBox())!;
       await swipe(page, { x: 350, y: at.y + 60 }, { x: -30, y: 6 });
       await expect.poll(() => reading.innerText()).not.toBe(before);
@@ -507,7 +524,7 @@ for (const viewport of [
   test.describe(`at ${viewport.width} px with text twice as large`, () => {
     test.use({ viewport });
 
-    for (const path of ['/', '/accounts', '/close', '/plan?tab=expenses'])
+    for (const path of ['/', RESULTS, '/accounts', '/close', '/plan?tab=expenses'])
       test(`keeps ${path} whole`, async ({ page }) => {
         await page.addInitScript(() =>
           document.addEventListener('DOMContentLoaded', () => {
@@ -516,7 +533,8 @@ for (const viewport of [
         );
         await open(page, { path });
         await expect(page.locator('main h1, main h2').first()).toBeAttached();
-        if (path === '/') await figuresStand(page);
+        if (path === RESULTS) await figuresStand(page);
+        if (path === '/') await expect(page.getByTestId('capital-total')).toContainText('10 000');
 
         const wide = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
