@@ -8,7 +8,6 @@
 
 import type { IconifyJSON } from '@iconify/types';
 import { addCollection } from '@iconify/vue';
-import { toast } from './lib/drop-toasts';
 import subset from './icons/subset.json';
 
 /*
@@ -254,12 +253,6 @@ export {
 } from './motion/presets';
 export type { MotionPreset } from './motion/presets';
 
-/**
- * Toasts. `Toaster` mounts once in the app shell; `useToast()` is how a screen
- * raises one, so callers never import `vue-sonner` directly.
- */
-export function useToast() {
-  return { toast };
-}
+export { TOAST_AUDIENCE_KEY, useToast } from './lib/use-toast';
 export { untilNextSheet } from './lib/passing-toasts';
 export { dropToasts } from './lib/drop-toasts';
