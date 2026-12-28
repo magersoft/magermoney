@@ -50,9 +50,19 @@ the person by itself.
 
 ## What stays outside of it
 
-- The service sees the address of the connection and the `User-Agent` and
-  `Accept-Language` headers of the browser: no code of a page can hold them back.
-  They are not in the report.
+- The service sees the address of the connection and what the browser adds by
+  itself: `Origin`, which is the address of the site without a path,
+  `User-Agent`, `Accept-Language` and, in Chromium, `sec-ch-ua`. No code of a
+  page can hold them back. They are not in the report.
+- The key of the web is public, for it is in a file anybody can load. With it a
+  stranger can send made-up reports past the app and its limits, and use up the
+  month's allowance, which the API shares: until the month ends its failures
+  would not be heard of either. That is so of any such service in a browser, and
+  code cannot close it. «Allowed Domains» of the web project turns away other
+  sites, not a script that names our `Origin`. So a report is a hint and never a
+  proof, silence does not mean that nothing fails, and the API still writes its
+  log. A flooded key is replaced in the service and in Vercel. The key of the API
+  stays on the server.
 - An API that does not start and a function that is killed report nothing
   themselves. The web tells of the answer 5xx.
 - The worker does not report, and neither does a page whose first script did not
