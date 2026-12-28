@@ -76,3 +76,8 @@ jobs:
         run: |
           source "$RUNNER_TEMP/e2e.env"
           bun run --filter @magermoney/web test:e2e:update
+      - name: Test what an error report carries, against a service of the test's own
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/e2e.env"
+          bun run --filter @magermoney/web test:e2e:errors
