@@ -1512,6 +1512,10 @@
     }
   },
   "unsaved": {
+    "loading": "Loading the list",
+    "failed": "The list didn’t load",
+    "slow": "The list is taking longer than usual to load",
+    "kept": "Your entries are still on this device. Reload the page to open the list.",
     "notice": "{n} entry not saved | {n} entries not saved",
     "noticeHint": "Retry, fix or remove",
     "title": "Not saved",
@@ -1561,6 +1565,9 @@
     "reload": "Reload"
   },
   "sheet": {
+    "slow": "The form is taking longer than usual to load",
+    "slowHint": "You can wait, reload the page or choose another operation.",
+    "return": "Return to the form",
     "loading": "Loading the form",
     "failed": "The form didn’t load",
     "hint": "The app was probably updated. Reload or choose another operation.",

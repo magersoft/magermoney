@@ -1,3 +1,4 @@
+import { DashboardPage } from '@/modules/dashboard';
 import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router';
 import { pageReloader } from '@/shared/layout/reload';
 import { isChunkLoadError } from '@/shared/layout/route-fallback';
@@ -18,7 +19,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'home',
-    component: () => import('@/modules/dashboard').then((m) => m.DashboardPage),
+    component: DashboardPage,
     meta: { title: 'dashboard.title', wide: true },
   },
   {

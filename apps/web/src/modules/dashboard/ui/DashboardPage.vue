@@ -9,7 +9,7 @@
  * before payday, where the money is, what the month did, what it will leave
  * and what is coming.
  */
-import { computed } from 'vue';
+import { computed, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
@@ -31,6 +31,21 @@ import UpcomingBlock from './UpcomingBlock.vue';
 const { t } = useI18n();
 const { model, empty, state, rateDate, reminder, history, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
+
+// A rejected import poisons WebKit's module map for this page. Only warm
+// the HTTP cache. The first import belongs to the tap, even after a failure.
+const warming = new AbortController();
+onMounted(() => {
+  const tabs = document.head.querySelector<HTMLMetaElement>('meta[name="tab-files"]');
+  if (!tabs) return;
+  void Promise.allSettled(
+    tabs.content.split(' ').map(async (file) => {
+      const response = await fetch(file, { signal: warming.signal });
+      await response.arrayBuffer();
+    }),
+  );
+});
+onBeforeUnmount(() => warming.abort());
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
 /*

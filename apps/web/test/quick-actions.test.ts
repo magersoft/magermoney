@@ -5,7 +5,7 @@ import { pageReloader } from '../src/shared/layout/reload.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
- * The inflow form is the one lazy segment here; a deploy can take its chunk
+ * The inflow form is a lazy segment here; a deploy can take its chunk
  * away mid-session. Every read of `InflowSheet` stands for one fetch of the
  * chunk: `chunk.fail` says whether it fails the way a browser fails it, and
  * `chunk.loads` counts the fetches, so a test can tell a retry from a cached
@@ -188,6 +188,37 @@ describe('QuickActions', () => {
       await flushPromises();
       return { wrapper: mounted.wrapper as VueWrapper, warn };
     }
+
+    it('asks before losing a typed balance and returns to the intact field', async () => {
+      const reload = vi.spyOn(pageReloader, 'reload').mockResolvedValue(true);
+      const { wrapper } = await mountAt(
+        QuickActions,
+        '/',
+        apiOf(() => undefined),
+        { props: { open: true } },
+      );
+      const field = () => body().get<HTMLInputElement>('[data-slot="quick-action-amount"] input');
+      try {
+        await field().setValue('55');
+        await body().get('[data-testid="segment-transfer"]').trigger('click');
+        await flushPromises();
+        await body().get('[data-testid="segment-inflow"]').trigger('click');
+        await flushPromises();
+        await body().get('[data-testid="route-reload"]').trigger('click');
+        expect(reload).not.toHaveBeenCalled();
+        expect(body().text()).toContain('пропадут');
+        await body().get('[data-testid="return-to-draft"]').trigger('click');
+        await flushPromises();
+        expect(field().element.value).toBe('55');
+        await body().get('[data-testid="segment-inflow"]').trigger('click');
+        await flushPromises();
+        await body().get('[data-testid="route-reload"]').trigger('click');
+        await body().get('[data-testid="confirm-reload"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(1);
+      } finally {
+        wrapper.unmount();
+      }
+    });
 
     /**
      * It used to draw the reload block at the foot of the page, where the "+"

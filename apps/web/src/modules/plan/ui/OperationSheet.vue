@@ -22,28 +22,22 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { provideSheetSwitch, SegmentedControl } from '@magermoney/ui';
 import { RecordBalanceSheet } from '@/modules/accounts';
-import { ExpenseSheet } from '@/modules/expenses';
-import { TransferSheet } from '@/modules/transfers';
 import { retryingImport, useLazyComponent } from '@/shared/layout/lazy-component';
 import SheetFallback from '@/shared/layout/SheetFallback.vue';
 
-/**
- * Lazy, unlike its neighbours: the income barrel is otherwise reached only
- * through routed screens, and a static import here would drag the whole module
- * into the entry chunk for a form most sessions never open.
- *
- * Its fallback is a sheet, not the routed screens' block: that block stood at
- * the foot of the page, ignored `open`, and took the segment with it, so a
- * chunk a deploy took away left the "+" dead until a reload.
- */
-/* Asked again after a failure, it asks under a fresh address: a browser keeps the failed one. */
+// The first tap must open a balance even while Home is still loading.
+// The other forms can share the closable fallback and the segment switch.
 const loadIncome = retryingImport(() => import('@/modules/income'), 'InflowSheet');
-const {
-  component: InflowSheet,
-  state: inflowState,
-  slow: inflowSlow,
-  load: loadInflow,
-} = useLazyComponent(() => loadIncome().then((m) => m.InflowSheet));
+const loadTransfer = retryingImport(() => import('@/modules/transfers'), 'TransferSheet');
+const loadExpense = retryingImport(() => import('@/modules/expenses'), 'ExpenseSheet');
+const sheets = {
+  inflow: useLazyComponent(() => loadIncome().then((m) => m.InflowSheet)),
+  transfer: useLazyComponent(() => loadTransfer().then((m) => m.TransferSheet)),
+  expense: useLazyComponent(() => loadExpense().then((m) => m.ExpenseSheet)),
+};
+const { component: InflowSheet } = sheets.inflow;
+const { component: TransferSheet } = sheets.transfer;
+const { component: ExpenseSheet } = sheets.expense;
 
 const TYPES = ['balance', 'transfer', 'inflow', 'expense'] as const;
 type OperationType = (typeof TYPES)[number];
@@ -62,7 +56,7 @@ function pick(value: string) {
 /** The kinds shown in this opening; each new one starts them all afresh. */
 const seen = ref<ReadonlySet<OperationType>>(new Set());
 const opening = ref(0);
-const { opened } = provideSheetSwitch();
+const { opened, writtenKind } = provideSheetSwitch(() => type.value);
 watch(
   open,
   (now) => {
@@ -70,6 +64,13 @@ watch(
       type.value = props.type;
       opening.value += 1;
       opened();
+      // A speculative import offline before installation poisons WebKit's
+      // module map. The list of refused writes also needs the transfer file.
+      // An explicit choice below always tries, even without a controller.
+      if (navigator.onLine !== false || navigator.serviceWorker?.controller) {
+        sheets.transfer.load();
+        sheets.expense.load();
+      }
     }
     /* Closed, the one on screen is left to give the focus back; the others go with what was typed. */
     seen.value = new Set([type.value]);
@@ -86,18 +87,20 @@ function written(kind: OperationType) {
 }
 watch(type, (now) => (seen.value = new Set([...seen.value, now])));
 
-/*
- * Fetched when the inflow is asked for with the sheet open — never before, and
- * again on every such ask after a failure: closing the fallback and opening the
- * "+" once more is the retry.
- */
+const current = computed(() => (type.value === 'balance' ? undefined : sheets[type.value]));
 watch(
-  () => open.value && type.value === 'inflow',
+  () => open.value && current.value,
   (wanted) => {
-    if (wanted) loadInflow();
+    if (wanted) wanted.load();
   },
   { immediate: true },
 );
+const fallback = computed(() => {
+  const part = current.value;
+  if (part?.state.value === 'failed' || part?.state.value === 'late') return part.state.value;
+  if (part?.slow.value) return 'loading';
+  return undefined;
+});
 </script>
 
 <template>
@@ -113,7 +116,7 @@ watch(
   />
 
   <TransferSheet
-    v-if="seen.has('transfer')"
+    v-if="TransferSheet && seen.has('transfer')"
     :key="`transfer-${opening}`"
     :open="open && type === 'transfer'"
     :types="types"
@@ -124,7 +127,7 @@ watch(
   />
 
   <ExpenseSheet
-    v-if="seen.has('expense')"
+    v-if="ExpenseSheet && seen.has('expense')"
     :key="`expense-${opening}`"
     :open="open && type === 'expense'"
     :types="types"
@@ -151,10 +154,13 @@ watch(
 
   <!-- Nothing for the first moment of a fetch: a chunk already cached must not flash a skeleton. -->
   <SheetFallback
-    v-if="type === 'inflow' && !InflowSheet && (inflowState === 'failed' || inflowSlow)"
+    v-if="fallback"
+    :key="opening + type"
+    :draft="writtenKind()"
     :open="open"
-    :title="t('quick.types.inflow')"
-    :state="inflowState === 'failed' ? 'failed' : 'loading'"
+    :title="t(`quick.types.${type}`)"
+    :state="fallback"
+    @return="pick"
     @update:open="open = $event"
   >
     <SegmentedControl

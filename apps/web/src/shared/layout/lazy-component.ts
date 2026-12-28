@@ -7,6 +7,7 @@ import {
   type Component,
   type Ref,
 } from 'vue';
+import { WAIT_LIMIT_MS } from './start-wait';
 import { isChunkLoadError, LOADING_DELAY_MS } from './route-fallback';
 
 /**
@@ -18,11 +19,11 @@ import { isChunkLoadError, LOADING_DELAY_MS } from './route-fallback';
  * `defineAsyncComponent` hands its error view nothing but the error. So the
  * caller gets the state and draws the fallback itself.
  */
-export type LazyState = 'idle' | 'loading' | 'failed' | 'ready';
+export type LazyState = 'idle' | 'loading' | 'late' | 'failed' | 'ready';
 
-export interface LazyComponent {
+export interface LazyComponent<T = Component> {
   /** The component, once it has arrived. */
-  readonly component: Readonly<Ref<Component | undefined>>;
+  readonly component: Readonly<Ref<T | undefined>>;
   readonly state: Readonly<Ref<LazyState>>;
   /** True once a fetch has taken longer than the delay, until it settles. */
   readonly slow: Readonly<Ref<boolean>>;
@@ -33,16 +34,19 @@ export interface LazyComponent {
   load(): void;
 }
 
-export function useLazyComponent(
-  loader: () => Promise<Component>,
+export function useLazyComponent<T extends object = Component>(
+  loader: () => Promise<T>,
   { delay = LOADING_DELAY_MS }: { delay?: number } = {},
-): LazyComponent {
-  const component = shallowRef<Component>();
+): LazyComponent<T> {
+  const component = shallowRef<T>();
   const state = ref<LazyState>('idle');
   const slow = ref(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let request = 0;
   function settle() {
+    clearTimeout(deadline);
     clearTimeout(timer);
     timer = undefined;
     slow.value = false;
@@ -51,15 +55,21 @@ export function useLazyComponent(
 
   function load() {
     if (state.value === 'loading' || state.value === 'ready') return;
+    // A silent import may still complete. Only a deliberate retry supersedes it.
+    settle();
+    const mine = ++request;
     state.value = 'loading';
+    deadline = setTimeout(() => (state.value = 'late'), WAIT_LIMIT_MS);
     timer = setTimeout(() => (slow.value = true), delay);
     loader().then(
       (loaded) => {
+        if (mine !== request) return;
         settle();
         component.value = markRaw(loaded);
         state.value = 'ready';
       },
       (error: unknown) => {
+        if (mine !== request) return;
         settle();
         state.value = 'failed';
         // A chunk a deploy took away is expected, and the fallback says so. Anything
@@ -85,7 +95,8 @@ function failedChunkUrl(error: unknown): string | undefined {
  * nothing. After a failure that names its address (Chromium and Firefox do,
  * Safari does not), the retry asks for that address with a fresh `t` query:
  * a new entry in the module map, a real request, and on a static host the same
- * file. Where no address is named, the plain import is all there is to try.
+ * file. A silent request and a WebKit failure name no address. For the sheets
+ * the build records it in the page too, so both can be retried on reopening.
  *
  * The address gives the file, not the module: a chunk that several parts import
  * from exports its modules under short names of the build's own. `name` is an
@@ -98,10 +109,17 @@ export function retryingImport<M extends object>(
   name: keyof M,
   byUrl: (url: string) => Promise<unknown> = (url) => import(/* @vite-ignore */ url),
 ): () => Promise<M> {
+  let asked = false;
   let failed: string | undefined;
   let gone: unknown;
   let retries = 0;
   return async () => {
+    const asset =
+      asked &&
+      document.head.querySelector<HTMLMetaElement>(`meta[name="sheet-${String(name)}"]`)?.content;
+    asked = true;
+    if (asset && /^\/assets\/[\w.-]+\.js$/.test(asset))
+      failed = new URL(asset, location.origin).href;
     if (failed) {
       // The clock keeps it apart from a response cached in an earlier visit, the count from a retry in the same millisecond.
       retries += 1;
@@ -110,7 +128,10 @@ export function retryingImport<M extends object>(
       const file = (await byUrl(url.href)) as object;
       for (const part of [file, ...Object.values(file)])
         if (part && typeof part === 'object' && name in part) return part as M;
-      throw gone;
+      // A shared SFC may be its own chunk, outside the barrel (e.g. InflowSheet).
+      for (const part of Object.values(file))
+        if (part?.__name === name) return { [name]: part } as M;
+      throw gone ?? new Error('Failed to fetch dynamically imported module');
     }
     try {
       return await importer();

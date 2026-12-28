@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { mount, type ComponentMountingOptions } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createPinia } from 'pinia';
@@ -154,5 +155,7 @@ export async function mountAt<C extends Component>(
     },
     attachTo: document.body,
   } as ComponentMountingOptions<C>);
+  // A mounted shell may have started loading the quick or repair sheets.
+  await vi.dynamicImportSettled();
   return { wrapper, router };
 }

@@ -187,6 +187,7 @@ async function openApp(form: Form, at: string, unsaved: UnsavedWrite[] = []) {
     },
     attachTo: document.body,
   });
+  await vi.dynamicImportSettled();
   await settle();
   /* Its chunk is read from the disk the first time. */
   await vi.waitFor(() => expect(page().find('main h1').exists()).toBe(true), 4000);

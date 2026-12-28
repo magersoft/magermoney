@@ -36,7 +36,7 @@ const device = vi.hoisted(() => ({
   session: null as DeviceSession | null,
   listener: undefined as ((event: string, session: unknown) => void) | undefined,
 }));
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       signOut: async () => ({ error: null }),

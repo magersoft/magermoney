@@ -12,6 +12,10 @@
         "CORS_ORIGINS",
         "ALLOW_VERCEL_PREVIEWS",
         "NODE_ENV",
+        "VERCEL",
+        "VERCEL_ENV",
+        "VERCEL_GIT_COMMIT_SHA",
+        "REQUIRE_COMMIT_SHA",
         "VITE_SUPABASE_URL",
         "VITE_SUPABASE_ANON_KEY",
         "VITE_API_URL"

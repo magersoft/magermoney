@@ -73,7 +73,7 @@ export function useWritten(): Written {
 
   function note(field: Field) {
     fields.add(field);
-    sheets.written.add(me);
+    sheets.written.set(me, sheets.kind?.());
   }
 
   function onInput(e: Event) {

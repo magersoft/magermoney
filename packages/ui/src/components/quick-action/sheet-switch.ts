@@ -17,16 +17,19 @@ interface SheetSwitch {
   /** Which opening this is, counted; 0 where no kinds are switched. */
   opening: number;
   /** The sheets something is written in and not saved, in this opening (`useWritten`). */
-  written: Set<symbol>;
+  written: Map<symbol, string | undefined>;
+  kind?: () => string;
 }
 
 const SHEET_SWITCH: InjectionKey<SheetSwitch> = Symbol('sheet-switch');
 
 /** For whoever holds the sheets of all kinds: call `opened` as the first of them opens. */
-export function provideSheetSwitch(): { opened: () => void } {
-  const state: SheetSwitch = { by: undefined, opener: null, opening: 0, written: new Set() };
+export function provideSheetSwitch(kind?: () => string) {
+  const state: SheetSwitch = { by: undefined, opener: null, opening: 0, kind, written: new Map() };
   provide(SHEET_SWITCH, state);
   return {
+    /** Return to a form with a draft even after passing through an empty one. */
+    writtenKind: () => [...state.written.values()].at(-1),
     opened() {
       state.by = undefined;
       state.opening += 1;
@@ -40,7 +43,7 @@ export function provideSheetSwitch(): { opened: () => void } {
 export const useSheetSwitch = (): SheetSwitch =>
   inject(
     SHEET_SWITCH,
-    () => ({ by: undefined, opener: null, opening: 0, written: new Set<symbol>() }),
+    () => ({ by: undefined, opener: null, opening: 0, written: new Map() }),
     true,
   );
 

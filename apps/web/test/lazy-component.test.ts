@@ -142,3 +142,48 @@ describe('retryingImport', () => {
     expect(byUrl).not.toHaveBeenCalled();
   });
 });
+
+it('allows a new request after ten seconds and ignores a late obsolete rejection', async () => {
+  vi.useFakeTimers();
+  let fail!: () => void;
+  const loader = vi
+    .fn<() => Promise<Component>>()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(gone());
+        }),
+    )
+    .mockResolvedValue(Form);
+  const part = useLazyComponent(loader);
+  part.load();
+  vi.advanceTimersByTime(9999);
+  expect(part.state.value).toBe('loading');
+  vi.advanceTimersByTime(1);
+  expect(part.state.value).toBe('late');
+  part.load();
+  await flushPromises();
+  fail();
+  await flushPromises();
+  expect(loader).toHaveBeenCalledTimes(2);
+  expect(part.state.value).toBe('ready');
+  expect(part.component.value).toBe(Form);
+});
+
+it('uses the built file on reopening a silent sheet even if the browser reports no URL', async () => {
+  const meta = document.createElement('meta');
+  meta.name = 'sheet-InflowSheet';
+  meta.content = '/assets/inflow-abc.js';
+  document.head.append(meta);
+  try {
+    const importer = vi.fn(() => new Promise<{ InflowSheet: Component }>(() => {}));
+    const byUrl = vi.fn(async () => ({ _: { __name: 'InflowSheet' } }));
+    const load = retryingImport(importer, 'InflowSheet', byUrl);
+    void load();
+    const again = load();
+    expect(byUrl).toHaveBeenCalledWith(expect.stringMatching(/\/assets\/inflow-abc\.js\?t=/));
+    expect((await again).InflowSheet).toEqual({ __name: 'InflowSheet' });
+  } finally {
+    meta.remove();
+  }
+});

@@ -10,7 +10,7 @@ import { acc, json } from './fixtures/income-mount';
 const device = vi.hoisted(() => ({
   session: null as { access_token: string; user: { id: string; email: string } } | null,
 }));
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       getSession: async () => ({ data: { session: device.session }, error: null }),

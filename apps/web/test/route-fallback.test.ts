@@ -158,6 +158,15 @@ describe('isChunkLoadError', () => {
     expect(isChunkLoadError(new TypeError('error loading dynamically imported module'))).toBe(true);
     expect(isChunkLoadError(new TypeError('Importing a module script failed.'))).toBe(true);
   });
+  it('recognises Safari receiving the HTML fallback instead of a module', () => {
+    expect(
+      isChunkLoadError(
+        new TypeError(
+          "'text/html' is not a valid JavaScript MIME type for module script /assets/a.js.",
+        ),
+      ),
+    ).toBe(true);
+  });
   it('leaves every other failure alone', () => {
     expect(isChunkLoadError(new Error('boom'))).toBe(false);
     expect(isChunkLoadError('Failed to fetch dynamically imported module')).toBe(false);

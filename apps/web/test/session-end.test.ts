@@ -22,7 +22,7 @@ const signOut = vi.fn(async () => {
   auth.listener?.('SIGNED_OUT', null);
   return { error: null };
 });
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
   createClient: () => ({
     auth: {
       signOut,

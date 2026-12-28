@@ -1,3 +1,5 @@
+import { chunkFiles } from './chunk-files';
+import { entryBudget } from './entry-budget';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -35,11 +37,39 @@ export default defineConfig(({ command }) => {
   }
 
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          // The quick sheets and Home share dozens of tiny helpers. Avoid a
+          // separate round trip per helper on slow connections. Keep the PIN and
+          // passkey imports independent of that heuristic and of each other.
+          experimentalMinChunkSize: 4_000,
+          onlyExplicitManualChunks: true,
+          manualChunks(id) {
+            // Keep both route imports visible to the router. In a stale tab it
+            // can recover a missing file after a confirmed leave.
+            if (id.endsWith('/modules/plan/index.ts')) return 'plan';
+            if (id.endsWith('/modules/savings/index.ts')) return 'savings';
+            if (id.endsWith('/shared/privacy/use-lock-status.ts')) return 'use-lock-status';
+            if (!id.includes('/modules/device-lock/')) return;
+            if (id.endsWith('/passkeys.ts') || id.endsWith('/webauthn.ts')) return 'passkeys';
+            if (
+              id.endsWith('/index.ts') ||
+              id.endsWith('/device-lock.ts') ||
+              id.endsWith('/web-crypto.ts')
+            )
+              return 'device-lock';
+          },
+        },
+      },
+    },
     plugins: [
       vue(),
       tailwindcss(),
       Icons({ compiler: 'vue3' }),
       stylesHoldNothing(),
+      chunkFiles(),
+      entryBudget(deployment || process.env.VERCEL === '1'),
       VitePWA({
         // Never skip waiting. Even a tab running the old auto-reload code
         // keeps its worker until the last controlled window closes (ADR 0021).
