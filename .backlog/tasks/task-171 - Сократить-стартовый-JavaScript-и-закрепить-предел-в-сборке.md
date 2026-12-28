@@ -1,11 +1,11 @@
 ---
 id: TASK-171
 title: Сократить стартовый JavaScript и закрепить предел в сборке
-status: Done
+status: In Progress
 assignee:
   - codex
 created_date: '2026-12-28T06:21:03Z'
-updated_date: '2026-12-28T07:53:47Z'
+updated_date: '2026-12-28T08:43:46Z'
 labels: []
 dependencies: []
 ordinal: 155000
@@ -31,6 +31,12 @@ ordinal: 155000
 <!-- SECTION:PLAN:BEGIN -->
 Сравнить графы сборки и проверить отказ при превышении. Разделить загрузку, замерить обе версии, проверить офлайн и обновление.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+После независимого ревью воспроизведены зависание листов, потеря суммы при перезагрузке, чужие слова списка и отказ вкладки после фоновой ошибки WebKit. Дополнительно разделяем режимы CI и Vercel.
+<!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
