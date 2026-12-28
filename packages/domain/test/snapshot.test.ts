@@ -12,6 +12,7 @@ import {
   parseMonthKey,
   previewSnapshot,
   retakeableSnapshot,
+  sideOfClose,
   snapshotCapital,
   snapshotTable,
   type Account,
@@ -56,6 +57,21 @@ const legacy = (over: Partial<LegacySnapshot> = {}): LegacySnapshot => ({
 });
 /** A high-precision oracle for sums, independent of Money's 40-digit arithmetic. */
 const Hi = Decimal.clone({ precision: 1_000 });
+
+describe('sideOfClose', () => {
+  const at = '2026-12-11T09:00:00.000Z';
+  const close = { takenOn: '2026-12-11', takenAt: at };
+
+  it('takes what was written at the very moment of the close for a part of it', () => {
+    for (const movesBalance of [true, false]) {
+      const side = (createdAt: string) =>
+        sideOfClose(close, { on: '2026-12-11', createdAt, movesBalance });
+      expect(side('2026-12-11T08:59:59.999Z')).toBe('before');
+      expect(side(at)).toBe('before');
+      expect(side('2026-12-11T09:00:00.001Z')).toBe('after');
+    }
+  });
+});
 
 describe('retakeableSnapshot', () => {
   const legacy = { id: 'legacy', kind: 'legacy' as const, takenOn: null };

@@ -41,7 +41,11 @@ export type NoFactReason =
   /** The period is over and its month is not closed. */
   | { code: 'late-close' }
   | { code: 'old-balances'; accounts: string[] }
-  /** Whether the plan is exceeded depends on charges these Accounts were written down before. */
+  /**
+   * Whether the plan is exceeded depends on charges these Accounts may have been
+   * written down before; with none, on one of today, which only a balance of
+   * tomorrow can tell.
+   */
   | { code: 'mixed-days'; accounts: string[] };
 
 /** The month's plan alone: nothing here says what was spent or what is left. */
@@ -90,14 +94,23 @@ export interface PlanWithFact {
   until: IsoDate;
   /** Within both the plan and the money there is; null when nothing is free. */
   perDay: Money | null;
-  /** What would have gone by `asOf` at the pace of the plan. */
+  /** What would have gone by `expectedOn` at the pace of the plan. */
   expected: Money;
+  /** The day the pace and `status` are for: `asOf`, or the day of the close with older balances. */
+  expectedOn: IsoDate;
   status: 'ok' | 'near' | 'over';
   /**
-   * Accounts written down before a charge that another balance may lack
-   * already: until they are updated it stands both in `outflows` and in `ahead`.
+   * Accounts written down before a charge, or on its day, that the balances may
+   * lack already: until they are updated it stands both in `outflows` and in `ahead`.
    */
   uneven: string[];
+  /** The same of a charge of today and balances of today: no balance written before tomorrow can tell. */
+  dueToday: boolean;
+  /**
+   * Sources whose pay is due today and is not recorded, though a balance written
+   * today may hold it: then `free` is too much by as much.
+   */
+  payToday: string[];
   /** Whether the money is there: for all the plan leaves, for the charges only, or not even for them. */
   cash: 'enough' | 'tight' | 'short' | null;
 }
@@ -128,6 +141,11 @@ function watched(accounts: readonly DatedAccount[]): DatedAccount[] {
   return spending.length ? spending : active;
 }
 
+interface Charge {
+  date: IsoDate;
+  amount: Money;
+}
+
 /** The plan of the period, item by item in the display currency; what has no rate is named. */
 function periodPlan(input: PlanProgressInput, period: PlanPeriod) {
   const { table, display, today } = input;
@@ -139,7 +157,7 @@ function periodPlan(input: PlanProgressInput, period: PlanPeriod) {
     return Money.zero(display);
   };
   const zero = Money.zero(display);
-  const charges: { date: IsoDate; amount: Money }[] = [];
+  const charges: Charge[] = [];
   let yearlyDue = zero;
   let undated = zero;
   let reserve = zero;
@@ -179,8 +197,9 @@ function payAhead(input: PlanProgressInput, from: IsoDate): IsoDate | null {
 }
 
 /**
- * The charges dated between two of the balances, told apart. One is `gone`
- * when no Account written down before it had enough for it, and the ones
+ * The charges from the day of the oldest balance to the day of the newest, told
+ * apart. A balance written on the day of a charge may be from before it. One is
+ * `gone` when no Account written down by then had enough for it, and the ones
  * written since lack at least as much: it is in what has gone already. Of any
  * other nobody can say, and it stays ahead. The latest one is looked at first:
  * the fewest Accounts could have paid it.
@@ -189,9 +208,9 @@ function chargesBetween(
   input: PlanProgressInput,
   p: ReturnType<typeof periodPlan>,
   found: OutflowsFound,
-  span: { spendable: readonly DatedAccount[]; since: IsoDate; newest: IsoDate },
+  span: { spendable: readonly DatedAccount[]; from: IsoDate; newest: IsoDate },
 ) {
-  const { spendable, since, newest } = span;
+  const { spendable, from, newest } = span;
   const zero = Money.zero(input.display);
   const sum = (list: readonly Money[]) => list.reduce(add, zero);
   const could = (a: DatedAccount, amount: Money) => {
@@ -199,37 +218,52 @@ function chargesBetween(
     const away = input.transfers.filter((t) => t.fromAccountId === a.id).map((t) => t.sent);
     return !isBelow(p.worth([a.balance, ...away].reduce(add)), amount);
   };
-  let gone = zero;
+  const gone: Charge[] = [];
   let doubt = zero;
-  const older = new Set<string>();
+  let dueToday = false;
+  const behind = new Set<string>();
   const between = p.charges
-    .filter((o) => o.date > since && o.date <= newest)
+    .filter((o) => o.date >= from && o.date <= newest)
     .sort((a, b) => b.date.localeCompare(a.date));
   for (const o of between) {
-    const [before, after] = [
+    const [older, sameDay, newer] = [
       spendable.filter((a) => a.updatedOn! < o.date),
-      spendable.filter((a) => a.updatedOn! >= o.date),
+      spendable.filter((a) => a.updatedOn! === o.date),
+      spendable.filter((a) => a.updatedOn! > o.date),
     ];
-    const lost = less(sum(after.map((a) => found.lost.get(a.id) ?? zero)), found.bought);
-    if (before.some((a) => could(a, o.amount)) || isBelow(less(lost, gone), o.amount)) {
-      doubt = add(doubt, o.amount);
-      for (const a of before) older.add(a.id);
-    } else gone = add(gone, o.amount);
+    const told = sum([found.bought, ...gone.map((g) => g.amount)]);
+    const lack = (list: readonly DatedAccount[]) =>
+      !isBelow(less(sum(list.map((a) => found.lost.get(a.id) ?? zero)), told), o.amount);
+    const before = [...older, ...sameDay];
+    if (!before.some((a) => could(a, o.amount)) && lack(newer)) {
+      gone.push(o);
+      continue;
+    }
+    // Written that day at the earliest, and lacking less than it costs: surely ahead.
+    if (!older.length && !lack([...sameDay, ...newer])) continue;
+    doubt = add(doubt, o.amount);
+    const late = before.filter((a) => a.updatedOn! < input.today);
+    if (!late.length) dueToday = true;
+    for (const a of late) behind.add(a.id);
   }
-  return { gone, doubt, older: spendable.filter((a) => older.has(a.id)).map((a) => a.id) };
+  return {
+    gone,
+    doubt,
+    dueToday,
+    behind: spendable.filter((a) => behind.has(a.id)).map((a) => a.id),
+  };
 }
 
-/** Every charge after `since` up to `until`, also past the end of the period, with the share of what has no day. */
+/** Every charge from `from` to `until`, also past the end of the period, with the share since `since` of what has no day. */
 function chargesUntil(
   input: PlanProgressInput,
   p: ReturnType<typeof periodPlan>,
-  span: { since: IsoDate; until: IsoDate; days: number },
+  span: { from: IsoDate; since: IsoDate; until: IsoDate; days: number },
 ): Money {
-  const { since, until, days } = span;
+  const { from, since, until, days } = span;
   let sum = spread(p.undated, Math.max(daysBetween(since, until), 0), days);
   for (const e of input.expenses)
-    for (const o of occurrencesBetween(e, addDays(since, 1), until))
-      sum = add(sum, p.worth(o.amount));
+    for (const o of occurrencesBetween(e, from, until)) sum = add(sum, p.worth(o.amount));
   return sum;
 }
 
@@ -253,8 +287,8 @@ function withoutFact(input: PlanProgressInput, why: NoFactReason): PlanWithoutFa
  * what is free, or the plan alone with the reason why there is no fact.
  *
  * - The figures are true for `asOf`, the day of the oldest balance one spends
- *   from. A charge dated later counts as still ahead, unless the balances
- *   show that it has gone (`chargesBetween`).
+ *   from. A charge dated that day or later counts as still ahead, unless the
+ *   balances show that it has gone (`chargesBetween`).
  * - A charge counts by its own day, if the Expense was active on it. Budgets and
  *   Expenses with no day count whole while active today, whenever in the period
  *   they were added: the plan is what the person says it is now.
@@ -302,25 +336,31 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
   }
 
   const newest = written.at(-1)!;
-  const mixed = chargesBetween(input, p, found.value, { spendable, since, newest });
-  const due = add(p.between(takenOn, since), mixed.gone);
+  /** The first day whose charges the oldest balance may be from before. */
+  const from = asOf > takenOn ? asOf : period.from;
+  const mixed = chargesBetween(input, p, found.value, { spendable, from, newest });
+  const sumOf = (list: readonly Charge[]) => list.reduce((sum, o) => add(sum, o.amount), zero);
+  const gone = sumOf(mixed.gone);
+  const due = add(p.between(takenOn, addDays(from, -1)), gone);
   const unpaid = isBelow(outflows, due) ? less(due, outflows) : zero;
 
   const payday = payAhead(input, period.from);
   const until = payday === null ? period.to : payday > today ? addDays(payday, -1) : today;
-  const toCome = less(chargesUntil(input, p, { since, until, days }), mixed.gone);
+  const toCome = less(chargesUntil(input, p, { from, since, until, days }), gone);
   const room = onHand && less(onHand, add(unpaid, toCome));
   if (p.unpriced.size) return withoutFact(input, { code: 'no-rate', currencies: [...p.unpriced] });
 
   const ahead = [spread(p.undated, days - elapsed, days), unpaid].reduce(
     add,
-    less(p.between(since, period.to), mixed.gone),
+    less(p.between(addDays(from, -1), period.to), gone),
   );
   const left = [outflows, ahead, p.reserve].reduce(less, p.plan);
-  const expected = add(due, spread(add(p.undated, p.budgets), elapsed, days));
+  // By the plan a charge is due on its day, whatever the balances say of it.
+  const planned = add(p.between(takenOn, since), sumOf(mixed.gone.filter((o) => o.date > since)));
+  const expected = add(planned, spread(add(p.undated, p.budgets), elapsed, days));
 
   if (left.isNegative() && !add(left, mixed.doubt).isNegative())
-    return withoutFact(input, { code: 'mixed-days', accounts: mixed.older });
+    return withoutFact(input, { code: 'mixed-days', accounts: mixed.behind });
 
   const byCash = room !== null && isBelow(room, left);
   const free = byCash ? room! : left;
@@ -344,7 +384,10 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
     until: byCash ? until : period.to,
     perDay: isFree ? rate : null,
     expected,
-    uneven: mixed.older,
+    expectedOn: since,
+    uneven: mixed.behind,
+    dueToday: mixed.dueToday,
+    payToday: found.value.payToday,
     status: left.isNegative() ? 'over' : isBelow(expected.round(), outflows) ? 'near' : 'ok',
     cash: room && (room.isNegative() ? 'short' : byCash ? 'tight' : 'enough'),
   };

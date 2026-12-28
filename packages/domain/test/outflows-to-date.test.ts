@@ -372,19 +372,26 @@ describe('outflowsToDate', () => {
       expect(run(cross)).toBe('0');
     });
 
-    it('a purchase follows the same order', () => {
+    it('a purchase of that day was made before the close, whenever it was written down', () => {
       const previous = closed({ card: m('12000') });
       const accounts = [account('card', m('2400'))];
-      const car = (createdAt: string) => [asset({ acquiredOn: on, createdAt })];
-      expect(run({ previous, accounts, assets: car(AFTER) })).toBe('600');
-      expect(run({ previous, accounts, assets: car(BEFORE) })).toBe('9600');
+      const car = (over: object) => [asset({ acquiredOn: on, ...over })];
+      // The balances of the close lack its price already, so all that went since is spending.
+      for (const over of [
+        { createdAt: AFTER },
+        { createdAt: BEFORE },
+        {},
+        { createdAt: AFTER, purchasePrice: null },
+      ])
+        expect(run({ previous, accounts, assets: car(over) })).toBe('9600');
+      const next = [asset({ acquiredOn: '2026-12-11', createdAt: AFTER })];
+      expect(run({ previous, accounts, assets: next })).toBe('600');
     });
 
     it('is no fact while nobody can say which came first', () => {
       const unknown = { code: 'no-order' };
       expect(run({ inflows: [salary()] })).toEqual(unknown);
       expect(run({ transfers: [transfer('card', 'x', m('5'), m('5'), on)] })).toEqual(unknown);
-      expect(run({ assets: [asset({ acquiredOn: on })] })).toEqual(unknown);
       const previous = closed({ card: m('2000') }, { takenAt: null });
       expect(run({ previous, inflows: [salary(AFTER)] })).toEqual(unknown);
       const old = account('new', m('-500'), { first: undefined });

@@ -187,6 +187,12 @@ export interface OutflowsFound {
   lost: ReadonlyMap<string, Money>;
   /** What of that was paid for Assets, so it is not in `total`. */
   bought: Money;
+  /**
+   * The sources whose pay day is today, with no Inflow that could be the pay
+   * and a balance written today that may hold it: if it does, `total` is less
+   * than has gone by as much.
+   */
+  payToday: string[];
 }
 
 /**
@@ -206,7 +212,8 @@ export interface OutflowsFound {
  * - the price of an Asset bought in the period.
  *
  * What belongs to the period on the day of the close itself is told by the
- * order the records were written in (`sideOfClose`). Money that did move
+ * order the records were written in (`sideOfClose`), and an Asset of that day
+ * never does. Money that did move
  * without a record reads as spending until the other balance is written down: a
  * doubt is settled against the person's «free», and where that would be a guess
  * the answer is a reason instead of a number.
@@ -224,28 +231,18 @@ export function findOutflows(input: OutflowsInput): Result<OutflowsFound, Outflo
     transfer,
     side: sideOfClose(previous, { ...transfer, movesBalance: true }),
   }));
-  const owned = input.assets.flatMap((asset) =>
-    asset.acquiredOn === null || asset.acquiredOn > today
-      ? []
-      : [
-          {
-            asset,
-            on: asset.acquiredOn,
-            side: sideOfClose(previous, {
-              on: asset.acquiredOn,
-              createdAt: asset.createdAt,
-              movesBalance: false,
-            }),
-          },
-        ],
-  );
   const isNew = (a: DatedAccount) => !a.archived && !was.has(a.id);
   const unordered =
-    [...sided, ...moved, ...owned].some((x) => x.side === 'unknown') ||
+    [...sided, ...moved].some((x) => x.side === 'unknown') ||
     accounts.some((a) => isNew(a) && (a.first === undefined || (a.first && !takenAt)));
   if (unordered) return err({ code: 'no-order' });
 
-  const bought = owned.filter((x) => x.side === 'after');
+  // One of the day of the close was most likely paid for before it, whenever it was
+  // written down: taken for a later one, its price would be free to spend once more.
+  const bought = input.assets.flatMap((asset) => {
+    const on = asset.acquiredOn;
+    return on !== null && on > takenOn && on <= today ? [{ asset, on }] : [];
+  });
   const priceless = bought.filter((x) => x.asset.purchasePrice === null);
   if (priceless.length)
     return err({ code: 'asset-price', assets: priceless.map((x) => x.asset.id) });
@@ -265,7 +262,7 @@ export function findOutflows(input: OutflowsInput): Result<OutflowsFound, Outflo
   const purchases = bought.map(({ asset, on }) => ({
     id: asset.id,
     money: asset.purchasePrice!,
-    ...heldBy(accounts, on, null, since(on)),
+    ...heldBy(accounts, on, null),
   }));
   const unplaced = [...loose, ...purchases].filter((x) => x.held === 'some');
   if (unplaced.length) {
@@ -298,6 +295,21 @@ export function findOutflows(input: OutflowsInput): Result<OutflowsFound, Outflo
       sources: [...new Set(missing.map((x) => x.source))],
       inflows: [...new Set(missing.flatMap((x) => x.maybe))],
     });
+
+  const payToday = input.sources.filter((source) =>
+    owedPayouts({
+      source,
+      inflows: input.inflows,
+      from: takenOn < today ? addDays(takenOn, 1) : today,
+      to: today,
+      today,
+    }).some(
+      (x) =>
+        x.payout.date === today &&
+        !x.maybe.length &&
+        heldBy(accounts, today, source.defaultAccountId, since(today)).held !== 'none',
+    ),
+  );
 
   const gone = new ByCurrency();
   const lost = new Map<string, Money>();
@@ -339,7 +351,12 @@ export function findOutflows(input: OutflowsInput): Result<OutflowsFound, Outflo
           inflows: uncounted(input, [...credits, ...loose.filter((f) => f.held === 'all')]),
         } as const);
       // Less than the display currency can show is nothing, and never a minus zero.
-      return ok({ total: total.isZero() ? Money.zero(display) : total, lost, bought: spent });
+      return ok({
+        total: total.isZero() ? Money.zero(display) : total,
+        lost,
+        bought: spent,
+        payToday: payToday.map((s) => s.id),
+      });
     });
 }
 

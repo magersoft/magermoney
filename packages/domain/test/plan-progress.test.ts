@@ -7,6 +7,8 @@ import {
   type PlanWithoutFact,
 } from '../src/index.js';
 import {
+  AFTER,
+  BEFORE,
   CLOSED_ON,
   TODAY,
   USD,
@@ -229,6 +231,15 @@ describe('balances of different days with a charge between them', () => {
     expect(p.why).toEqual({ code: 'no-rate', currencies: ['BTC'] });
   });
 
+  it('does not take one loss for two charges', () => {
+    // 1200 has gone from the card: enough for either of the two and not for both.
+    const expenses = [...rent, expense('school', m('900'), { billingDay: 22 })];
+    const p = fact(at('300', '1800', { expenses }));
+    expect(n(p.outflows)).toBe('1200');
+    expect(n(p.ahead)).toBe('1000');
+    expect(n(p.left)).toBe('1560');
+  });
+
   it('takes several charges once each, the latest first', () => {
     const expenses = [...rent, expense('school', m('700'), { billingDay: 22 })];
     const both = fact(at('300', '1200', { expenses }));
@@ -236,6 +247,131 @@ describe('balances of different days with a charge between them', () => {
     const one = fact(at('300', '2200', { expenses }));
     expect(n(one.ahead)).toBe('1000');
     expect(one.uneven).toEqual(['cash']);
+  });
+});
+
+describe('a charge of the very day a balance was written', () => {
+  // 5000 at the close, food for 2000 and a rent of 1200: 3200 is planned.
+  const at = (now: string, on = TODAY, day = 28, over: Partial<PlanProgressInput> = {}) => ({
+    snapshots: [closed({ card: m('5000') })],
+    accounts: [card(now, on)],
+    expenses: [expense('rent', m('1200'), { billingDay: day })],
+    budgets: [budget('food', m('2000'))],
+    ...over,
+  });
+
+  it('is still ahead, though as much has gone: the balance may be from before it', () => {
+    const p = fact(at('3500'));
+    expect(n(p.outflows)).toBe('1500');
+    expect(n(p.ahead)).toBe('1200');
+    expect(n(p.left)).toBe('500');
+    expect(n(p.free)).toBe('500');
+    // Nobody can say it before tomorrow, so there is no Account to update.
+    expect(p.dueToday).toBe(true);
+    expect(p.uneven).toEqual([]);
+    // By the plan it is due today all the same: the pace does not cry wolf.
+    expect(p.expected.round().toString()).toBe('2361.29');
+    expect(p.status).toBe('ok');
+  });
+
+  it('is taken from the money on the Accounts too', () => {
+    const p = fact(at('1500', TODAY, 28, { snapshots: [closed({ card: m('2800') })] }));
+    expect(n(p.room)).toBe('300');
+    expect(p.cash).toBe('tight');
+  });
+
+  it('is surely ahead, and nothing to wonder at, when less has gone than it costs', () => {
+    const p = fact(at('4000'));
+    expect(n(p.ahead)).toBe('1200');
+    expect(p.dueToday).toBe(false);
+    expect(fact(at('4000', '2026-12-20', 20)).uneven).toEqual([]);
+  });
+
+  it('of an earlier day is settled by a newer balance, and the Account is named', () => {
+    const p = fact(at('3500', '2026-12-20', 20));
+    expect(n(p.ahead)).toBe('1200');
+    expect(p.uneven).toEqual(['card']);
+    expect(p.dueToday).toBe(false);
+    expect(n(fact(at('3500', '2026-12-21', 20)).ahead)).toBe('0');
+  });
+
+  it('has gone when that balance could not have paid and a newer one lacks it', () => {
+    const cash = account('cash', m('300'), { updatedOn: '2026-12-20' });
+    const p = fact(
+      at('3500', TODAY, 20, {
+        snapshots: [closed({ card: m('5000'), cash: m('300') })],
+        accounts: [card('3500'), cash],
+      }),
+    );
+    expect(n(p.ahead)).toBe('0');
+    expect(n(p.left)).toBe('1700');
+    expect(p.uneven).toEqual([]);
+    // Once in the pace as well: ten days of food and the rent.
+    expect(p.expected.round().toString()).toBe('1845.16');
+  });
+
+  it('leaves no fact when the plan is exceeded only with it', () => {
+    expect(plain(at('2500')).why).toEqual({ code: 'mixed-days', accounts: [] });
+    expect(plain(at('2500', '2026-12-20', 20)).why).toEqual({
+      code: 'mixed-days',
+      accounts: ['card'],
+    });
+    expect(fact(at('1500')).status).toBe('over');
+  });
+});
+
+describe('a pay day that is today', () => {
+  const today = (over: Partial<PlanProgressInput> = {}) =>
+    fact({ sources: [source({ payDays: [28] })], ...over }).payToday;
+
+  it('is named while nothing is recorded and a balance written today may hold the money', () => {
+    expect(today()).toEqual(['salary']);
+    expect(today({ sources: [source()] })).toEqual([]);
+    const gig = source({ id: 'gig', isPrimary: false, payDays: [28] });
+    expect(today({ sources: [source(), gig] })).toEqual(['gig']);
+  });
+
+  it('is not when no balance that could hold it is from today', () => {
+    expect(today({ accounts: [card('1400', '2026-12-27')] })).toEqual([]);
+    const pay = account('pay', m('0'), { isSpending: false, updatedOn: '2026-12-20' });
+    const sources = [source({ payDays: [28], defaultAccountId: 'pay' })];
+    expect(today({ accounts: [card('1400'), pay], sources })).toEqual([]);
+    expect(today({ accounts: [card('1400'), { ...pay, updatedOn: TODAY }], sources })).toEqual([
+      'salary',
+    ]);
+  });
+
+  it('is not once the pay is recorded, or something that may be it', () => {
+    const last = inflow('last', m('3000'), '2026-11-28');
+    const rich = [card('4400')];
+    const paid = inflow('pay', m('3000'), TODAY);
+    expect(today({ accounts: rich, inflows: [last, paid] })).toEqual([]);
+    const like = inflow('like', m('400'), '2026-12-18');
+    expect(today({ accounts: [card('1800')], inflows: [last, like] })).toEqual([]);
+  });
+
+  it('that is also the day of the close counts the balances written after it alone', () => {
+    const at = (updatedAt: string) =>
+      today({
+        today: CLOSED_ON,
+        accounts: [account('card', m('1900'), { updatedOn: CLOSED_ON, updatedAt })],
+        sources: [source({ payDays: [10] })],
+      });
+    expect(at(AFTER)).toEqual(['salary']);
+    expect(at(BEFORE)).toEqual([]);
+  });
+});
+
+describe('the day the pace is for', () => {
+  it('is the one of the balances, never one before the close', () => {
+    expect(fact().expectedOn).toBe(TODAY);
+    const p = fact({ accounts: [card('1880', '2026-12-12')] });
+    expect(p.expectedOn).toBe('2026-12-12');
+    // Two days of food by then, and the state goes by them, not by the eighteenth day.
+    expect(n(p.expected)).toBe('60');
+    expect(p.status).toBe('near');
+    expect(fact({ accounts: [card('1940', '2026-12-12')] }).status).toBe('ok');
+    expect(fact({ accounts: [card('2000', '2026-12-05')] }).expectedOn).toBe(CLOSED_ON);
   });
 });
 
