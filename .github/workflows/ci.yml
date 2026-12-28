@@ -33,10 +33,7 @@ jobs:
           export DATABASE_URL="$DB_URL" SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" SUPABASE_JWT_SECRET="$JWT_SECRET" CRON_SECRET=ci-cron
           bun run --filter @magermoney/api test:integration
   e2e:
-    strategy:
-      fail-fast: false
-      matrix:
-        broken: [e2e, update, build, setup, e2e-hangs]
+    needs: [checks]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -51,19 +48,6 @@ jobs:
       - run: bunx playwright install --with-deps chromium webkit
         working-directory: apps/web
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector > /dev/null
-      - name: Break ${{ matrix.broken }} on purpose
-        working-directory: apps/web
-        run: |
-          case '${{ matrix.broken }}' in
-            e2e) echo "import { test } from './fixtures/local'; test('broken', async ({ page }) => { await page.goto('/sign-in'); throw new Error('on purpose'); });" > e2e/broken.spec.ts
-              sed -i 's/"test:e2e": "playwright test"/"test:e2e": "playwright test broken"/' package.json ;;
-            update) sed -i 's/"test:e2e": "playwright test"/"test:e2e": "echo passed"/' package.json
-              sed -i "s/^  test(title, async.*/&\n    throw new Error('on purpose');/" e2e/pwa-update.spec.ts; grep -c 'on purpose' e2e/pwa-update.spec.ts ;;
-            build) echo 'const broken: number = "on purpose";' >> src/main.ts ;;
-            setup) exit 1 ;;
-            e2e-hangs) sed -i 's/"test:e2e": "playwright test"/"test:e2e": "sleep 600"/' package.json ;;
-          esac
-          git diff --stat
       # A file and not GITHUB_ENV: the values of that one are printed before every step, and this log is public.
       - name: Build the PWA for the runner-local stack
         id: build
@@ -82,7 +66,7 @@ jobs:
           bun run --filter @magermoney/web build
       - name: Test the built PWA against the runner-local stack
         # Shorter than the job, so that a run that hangs still leaves room for the update below.
-        timeout-minutes: ${{ matrix.broken == 'e2e-hangs' && 1 || 35 }}
+        timeout-minutes: 35
         run: |
           source "$RUNNER_TEMP/e2e.env"
           bun run --filter @magermoney/web test:e2e
