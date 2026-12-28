@@ -12,6 +12,11 @@ export const requiredScenarios =
           'pwa-update.spec.ts',
           'a new worker waits for the open draft and the single replay of a parked balance',
         ],
+        [
+          'chromium',
+          'pwa-update.spec.ts',
+          'a write refused after its window and its release are gone shows what the server has',
+        ],
         ...(process.env.E2E_LEGACY_API_CACHE === '1'
           ? [
               [

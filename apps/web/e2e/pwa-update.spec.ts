@@ -209,6 +209,91 @@ for (const manual of [true, false]) {
   });
 }
 
+/*
+ * The window that wrote it is gone, and so is its release. What the old one had on screen
+ * before the write is no longer true, so a refusal must not bring it back either.
+ */
+test('a write refused after its window and its release are gone shows what the server has', async ({
+  page,
+  context,
+  person,
+  environment,
+}) => {
+  const { id, name } = await person.createAccount('Outlived account');
+  const path = `/accounts/${id}`;
+  const balances = `${environment.api}${path}/balances`;
+  const live = '.turbo/task-106/live';
+  const stage = await mkdtemp('.turbo/task-106/switch-');
+  let switched = false;
+  try {
+    await page.goto('/sign-in');
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await person.openSession(page);
+    await page.goto(path);
+    const card = page.getByTestId('account-card');
+    await expect(card).toContainText('734,29');
+    await context.setOffline(true);
+    await page.getByTestId('account-record').click();
+    await page.locator('[data-slot="quick-action-amount"] input').fill('17');
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(card).toContainText('17,00');
+    await expect.poll(async () => (await queue(page))?.count).toBe(1);
+    const first = await queue(page);
+
+    // Elsewhere the balance moves on, and here the write is held on its way while the release changes.
+    await person.api('POST', `${path}/balances`, { amount: '900.41' });
+    let posts = 0;
+    let refuse = false;
+    await context.route(balances, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      posts++;
+      if (!refuse) return; // Never answered: its window closes first.
+      await route.fulfill({
+        status: 409,
+        headers: { 'access-control-allow-origin': '*' },
+        json: { code: 'not_newest', message: 'Refused' },
+      });
+    });
+    await context.setOffline(false);
+    await expect.poll(() => posts).toBe(1);
+    await cp('dist', stage + '/next', { recursive: true });
+    await rename(live, stage + '/previous');
+    switched = true;
+    await rename(stage + '/next', live);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect
+      .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).waiting?.state))
+      .toBe('installed');
+    await page.close();
+    refuse = true;
+
+    const next = await context.newPage();
+    await next.goto(path);
+    const notice = next.getByTestId('unsaved-notice');
+    await expect(notice).toBeVisible({ timeout: 20_000 });
+    expect(posts).toBe(2);
+    expect((await queue(next))?.release).not.toBe(first?.release);
+    const shown = next.getByTestId('account-card');
+    await expect(shown).toContainText('900,41');
+    await expect(shown).not.toContainText(/734,29|17,00/);
+    // It is refused and not lost: the amount is there to be put right.
+    await notice.click();
+    await expect(next.getByTestId('unsaved-sheet')).toContainText('17,00');
+    await expect(next.getByTestId('unsaved-sheet')).toContainText(name);
+    await next.reload();
+    await expect(shown).toContainText('900,41');
+    await expect(notice).toBeVisible();
+    const rows = (await (await person.api('GET', `${path}/balances`)).json()) as unknown[];
+    expect(rows).toHaveLength(2);
+  } finally {
+    if (switched) {
+      await rename(live, stage + '/next');
+      await rename(stage + '/previous', live);
+    }
+    await rm(stage, { recursive: true });
+  }
+});
+
 // For this migration the first build must actually contain the old NetworkFirst rule.
 if (process.env.E2E_LEGACY_API_CACHE === '1') {
   test('a new document refuses the legacy controller even when deletion fails', async ({
