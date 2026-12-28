@@ -1138,6 +1138,13 @@
     }
   },
   "settings": {
+    "groups": {
+      "money": "Money",
+      "appearance": "Appearance",
+      "security": "Security",
+      "data": "Data",
+      "exit": "Sign out"
+    },
     "title": "Settings",
     "profile": {
       "title": "Profile",

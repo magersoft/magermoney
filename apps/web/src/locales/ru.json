@@ -1138,6 +1138,13 @@
     }
   },
   "settings": {
+    "groups": {
+      "money": "Деньги",
+      "appearance": "Вид",
+      "security": "Безопасность",
+      "data": "Данные",
+      "exit": "Выход"
+    },
     "title": "Настройки",
     "profile": {
       "title": "Профиль",
