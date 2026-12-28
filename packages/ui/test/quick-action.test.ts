@@ -433,7 +433,7 @@ describe('QuickActionSheet', () => {
 
     describe('and under a toast', () => {
       const { toast } = useToast();
-      const frames = () => new Promise((done) => setTimeout(done, 60));
+      const frames = () => new Promise((done) => setTimeout(done, 120));
       let toaster: ReturnType<typeof mount>;
       beforeEach(() => {
         toaster = mount(Toaster, { attachTo: document.body });
@@ -473,6 +473,29 @@ describe('QuickActionSheet', () => {
         const w = await mountSheet();
         await frames();
         expect(said()).toEqual(['It failed']);
+        w.unmount();
+      });
+
+      it('stands under a failure that was there before it, and rises once that has gone', async () => {
+        toast('It failed', { duration: 600 });
+        await frames();
+        const w = await mountSheet();
+        await frames();
+        expect(parseFloat(style().getPropertyValue('--sheet-room'))).toBe(innerHeight - 108);
+        await vi.waitFor(() => expect(style().getPropertyValue('--sheet-room')).toBe('92dvh'), {
+          timeout: 3000,
+        });
+        w.unmount();
+      });
+
+      it('is not left low by one that was on its way out as it opened', async () => {
+        untilNextSheet(toast('Recorded'));
+        await frames();
+        const w = await mountSheet();
+        for (let i = 0; i < 10; i++) {
+          expect(style().getPropertyValue('--sheet-room')).toBe('92dvh');
+          await frames();
+        }
         w.unmount();
       });
     });

@@ -11,6 +11,10 @@ const BUTTON_SHARE = 0.4;
 const TIGHT = 26;
 /** A toast takes no more of the sheet than leaves it this: a field and what is typed in it. */
 const LEAST = 200;
+/** In ms: by then a toast is drawn, or marked as leaving. */
+const DRAWN = 80;
+/** In ms: and by then it has left. */
+const LEFT = 400;
 
 /**
  * How far down the window the toasts reach, 0 with none. By their place and
@@ -59,6 +63,8 @@ export function useSheetRoom(
   const tight = ref(false);
   let release: (() => void) | undefined;
   let toShow = false;
+  /** How far down the toasts reach, as `lookAtToasts` last saw it. */
+  let edge = 0;
 
   /*
    * The field being typed in may have ended up behind the button. The motion
@@ -85,7 +91,6 @@ export function useSheetRoom(
     const visible = window.innerHeight - covered - (covered && screen ? screen.offsetTop : 0);
     const most = covered ? visible - ABOVE : visible * SHARE;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const edge = toastEdge();
     const limit = edge
       ? Math.min(most, Math.max(window.innerHeight - covered - edge - ABOVE, LEAST))
       : most;
@@ -122,12 +127,37 @@ export function useSheetRoom(
     });
   }
 
-  watch(open, (now) => (now ? hold() : release?.()), { immediate: true });
-  /* The toaster draws it a moment after it is raised, and takes it down after it is gone. */
+  /*
+   * The toaster draws one a moment after it is raised, and one that is dismissed
+   * stays in the document for as long as it slides away. So the look is taken a
+   * little later, and once more when whatever was leaving has left: measured on
+   * its way out, a toast would keep the sheet low for good. What is there is
+   * asked of the document: the list knows nothing of a toast older than the
+   * sheet, and only tells that something has changed.
+   */
   const { activeToasts } = useVueSonner();
+  let looks: ReturnType<typeof setTimeout>[] = [];
+  function look() {
+    if (!release) return;
+    edge = toastEdge();
+    measure();
+  }
+  function lookAtToasts() {
+    looks.forEach(clearTimeout);
+    looks = [DRAWN, LEFT].map((ms) => setTimeout(look, ms));
+  }
+  onScopeDispose(() => looks.forEach(clearTimeout));
+  watch(activeToasts, lookAtToasts);
+
   watch(
-    () => activeToasts.value.map((one) => one.id).join(),
-    () => requestAnimationFrame(() => requestAnimationFrame(() => release && measure())),
+    open,
+    (now) => {
+      if (!now) return release?.();
+      edge = 0;
+      hold();
+      lookAtToasts();
+    },
+    { immediate: true },
   );
   onScopeDispose(() => release?.());
   return { under, room, whole, keyboard, tight };

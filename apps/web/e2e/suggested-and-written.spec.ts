@@ -444,6 +444,17 @@ for (const [width, height, text] of [
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('balance-form')).toBeVisible();
     };
+    /** As tall as it may be: a toast that has gone gives its place back. */
+    const roomy = (page: Page) =>
+      expect
+        .poll(
+          () =>
+            page
+              .locator('[data-slot="quick-action-sheet"]')
+              .evaluate((e: HTMLElement) => e.style.getPropertyValue('--sheet-room')),
+          { timeout: 1500 },
+        )
+        .toBe('92dvh');
     /* Sooner than a toast would have gone by itself. */
     const soon = { timeout: 1500 };
 
@@ -470,6 +481,7 @@ for (const [width, height, text] of [
       await expect(toastOf(page)).toContainText('Записано');
       await again(page);
       await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      await roomy(page);
       expect(text > 100 || (await uncovered(top(page)))).toBe(true);
       await page.keyboard.press('Escape');
 
@@ -478,6 +490,7 @@ for (const [width, height, text] of [
       await page.getByTestId('old-balances').click();
       await expect(page.getByTestId('balance-of')).toHaveText('Omega');
       await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      await roomy(page);
       expect(await uncovered(page.getByTestId('balance-of'))).toBe(true);
       await page.keyboard.press('Escape');
 
@@ -486,6 +499,7 @@ for (const [width, height, text] of [
         await expect(toastOf(page)).toContainText('Сохранено на устройстве');
         await again(page);
         await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+        await roomy(page);
         expect(text > 100 || (await uncovered(top(page)))).toBe(true);
       });
     });
@@ -521,6 +535,8 @@ for (const [width, height, text] of [
       await again(page);
       await expect(toastOf(page)).toBeVisible();
       await expect.poll(under, { timeout: 1500 }).toBe(true);
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 8000 });
+      await roomy(page);
     });
   });
 
