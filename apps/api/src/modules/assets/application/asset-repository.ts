@@ -14,6 +14,7 @@ export interface AssetRow {
   acquiredOn: string | null; // YYYY-MM-DD
   purchasePrice: string | null;
   archivedAt: string | null; // ISO
+  createdAt: string; // ISO
   /** The latest valuation, joined from the journal. Never a column of its own (ADR 0002). */
   value: string | null;
   valuedOn: string | null; // YYYY-MM-DD
@@ -21,7 +22,7 @@ export interface AssetRow {
 
 export type NewAsset = Omit<
   AssetRow,
-  'id' | 'version' | 'userId' | 'archivedAt' | 'value' | 'valuedOn'
+  'id' | 'version' | 'userId' | 'archivedAt' | 'createdAt' | 'value' | 'valuedOn'
 >;
 export type AssetPatch = Partial<NewAsset> & { archivedAt?: string | null };
 

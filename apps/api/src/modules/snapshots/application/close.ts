@@ -2,6 +2,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { closableMonth, monthKey, parseMonthKey } from '@magermoney/domain';
 import type { CloseMonthInput, SnapshotDto } from '@magermoney/contracts';
 import { ValidationError } from '../../../shared/errors/http.js';
+import { personDay } from '../../../shared/person-day.js';
 import { toSnapshotDto } from './dto.js';
 import { monthAlreadyClosed, monthNotClosable } from './errors.js';
 import { freezeMonth, type SnapshotDeps, type SnapshotFailure } from './freeze.js';
@@ -17,7 +18,7 @@ export const closeMonth =
   async (userId: string, input: CloseMonthInput): Promise<Result<SnapshotDto, SnapshotFailure>> => {
     const month = parseMonthKey(input.month);
     if (!month) return err(new ValidationError('month: must be a month as YYYY-MM'));
-    const today = deps.clock.today();
+    const today = personDay(deps.clock, input.closedOn);
     // One transaction reads and writes everything. Every check runs before the
     // first write: an `err` returned from a unit of work does not roll it back.
     return deps.uow(async (repos) => {

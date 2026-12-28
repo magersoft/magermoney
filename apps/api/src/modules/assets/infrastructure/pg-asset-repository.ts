@@ -14,7 +14,7 @@ import type {
 const SELECT = `
   select a.id, a.xmin::text as version, a.user_id, a.name, a.icon, a.color, a.currency, a.counts_in_total,
          to_char(a.acquired_on, 'YYYY-MM-DD') as acquired_on,
-         a.purchase_price::text as purchase_price, a.archived_at,
+         a.purchase_price::text as purchase_price, a.archived_at, a.created_at,
          latest.value, latest.valued_on
   from assets a
   left join lateral (
@@ -38,8 +38,15 @@ const toColumns = (p: AssetPatch): Record<string, unknown> => {
   return d;
 };
 
-type Raw = Omit<AssetRow, 'archivedAt'> & { archivedAt: Date | null };
-const fromRaw = (r: Raw): AssetRow => ({ ...r, archivedAt: r.archivedAt?.toISOString() ?? null });
+type Raw = Omit<AssetRow, 'archivedAt' | 'createdAt'> & {
+  archivedAt: Date | null;
+  createdAt: Date;
+};
+const fromRaw = (r: Raw): AssetRow => ({
+  ...r,
+  archivedAt: r.archivedAt?.toISOString() ?? null,
+  createdAt: r.createdAt.toISOString(),
+});
 
 export class PgAssetRepository implements AssetRepository {
   constructor(private readonly sql: Sql) {}

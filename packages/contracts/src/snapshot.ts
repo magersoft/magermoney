@@ -32,6 +32,12 @@ export const SnapshotDtoSchema = z
     kind: z.enum(['closed', 'legacy']),
     /** Closed: the day of the close. Legacy: the day the last imported row was written, else null. */
     takenOn: IsoDateSchema.nullable(),
+    /**
+     * Closed: the moment the balances were frozen, by a retake too. Tells what
+     * was recorded that day before the close from what came after it. Null for
+     * legacy, absent from an answer saved on a device before the API sent it.
+     */
+    takenAt: z.iso.datetime().nullable().optional(),
     /** Planned monthly outgo in USD, frozen at the close; null when nothing was planned or the month is legacy. */
     plannedOutgoUsd: DecimalString.nullable(),
     comment: z.string().nullable(),
@@ -44,12 +50,18 @@ export const SnapshotDtoSchema = z
   .openapi('Snapshot');
 export type SnapshotDto = z.infer<typeof SnapshotDtoSchema>;
 
+/**
+ * The day it is where the person is. The server knows only its own, and takes
+ * this one when it is today somewhere on Earth.
+ */
+const closedOn = IsoDateSchema.optional();
+
 /** Closing a month: the server freezes the balances, the rates and the plan of the day itself. */
 export const CloseMonthInputSchema = z
-  .object({ month: MonthKeySchema, comment: comment.nullable().optional() })
+  .object({ month: MonthKeySchema, comment: comment.nullable().optional(), closedOn })
   .openapi('CloseMonthInput');
 export type CloseMonthInput = z.infer<typeof CloseMonthInputSchema>;
 
 /** Retaking the latest closed month: the comment says why, so it is required. */
-export const RetakeInputSchema = z.object({ comment }).openapi('RetakeInput');
+export const RetakeInputSchema = z.object({ comment, closedOn }).openapi('RetakeInput');
 export type RetakeInput = z.infer<typeof RetakeInputSchema>;

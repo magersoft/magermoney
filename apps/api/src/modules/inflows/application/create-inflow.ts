@@ -13,6 +13,7 @@ import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { newestDay } from '../../../shared/person-day.js';
 import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import {
   freshTarget,
@@ -80,7 +81,7 @@ export async function resolveInflow(
     return err(new ValidationError('A rate is more than zero', 'rate_not_positive'));
   const today = deps.clock.today();
   const receivedOn = fields.receivedOn ?? today;
-  if (receivedOn > today)
+  if (receivedOn > newestDay(deps.clock))
     return err(
       new ValidationError('An inflow cannot be dated in the future', 'received_in_future'),
     );

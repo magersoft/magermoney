@@ -9,7 +9,10 @@ import type {
 } from '../application/account-repository.js';
 import type { MemoryBalanceRepository } from './memory-balance-repository.js';
 
-type Stored = Omit<AccountRow, 'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt'>;
+type Stored = Omit<
+  AccountRow,
+  'balance' | 'balanceRecordedAt' | 'balanceDeclaredAt' | 'firstBalance'
+>;
 
 export class MemoryAccountRepository implements AccountRepository {
   public rows: Stored[] = [];
@@ -29,6 +32,7 @@ export class MemoryAccountRepository implements AccountRepository {
       balance: latest?.amount ?? null,
       balanceRecordedAt: latest?.recordedAt ?? null,
       balanceDeclaredAt: declared?.recordedAt ?? null,
+      firstBalance: this.balances.firstDeclared(row.userId, row.id),
     };
   }
   private mine(userId: string) {

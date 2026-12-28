@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { nextVersion } from '../../../shared/edits/memory-version.js';
+import { nextInstant, nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   AssetPatch,
   AssetRepository,
@@ -40,6 +40,7 @@ export class MemoryAssetRepository implements AssetRepository {
       version: nextVersion(),
       userId,
       archivedAt: null,
+      createdAt: nextInstant(),
     };
     this.rows.push(row);
     return this.withValue(row);

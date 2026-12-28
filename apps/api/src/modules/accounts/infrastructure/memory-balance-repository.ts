@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { nextVersion } from '../../../shared/edits/memory-version.js';
+import { nextInstant, nextVersion } from '../../../shared/edits/memory-version.js';
 import {
   newestFirst,
   parseCursor,
@@ -33,6 +33,13 @@ export class MemoryBalanceRepository implements BalanceRepository {
     const rows = await this.listByAccount(userId, accountId, Number.MAX_SAFE_INTEGER);
     return rows.find((r) => r.origin === 'manual') ?? null;
   }
+  /** The first one, by when it was written; joined in the same place. */
+  firstDeclared(userId: string, accountId: string) {
+    const [first] = this.mine(userId)
+      .filter((r) => r.accountId === accountId && r.origin === 'manual')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return first ? { amount: first.amount, createdAt: first.createdAt } : null;
+  }
   async findById(userId: string, id: string) {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
@@ -49,12 +56,8 @@ export class MemoryBalanceRepository implements BalanceRepository {
       id: randomUUID(),
       version: nextVersion(),
       userId,
-      createdAt: new Date().toISOString(),
+      createdAt: nextInstant(),
     };
-    // Ties on createdAt are broken by insertion order in pg too; keep it deterministic here.
-    const last = this.rows.at(-1);
-    if (last && last.createdAt >= row.createdAt)
-      row.createdAt = new Date(new Date(last.createdAt).getTime() + 1).toISOString();
     this.rows.push(row);
     return row;
   }
