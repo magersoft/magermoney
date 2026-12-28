@@ -22,7 +22,7 @@ const lockup = (amount: string) => ({ amount, code, scale, locale: locale.value 
 </script>
 
 <template>
-  <div class="min-w-0 flex-1">
+  <div class="@container min-w-0 flex-1">
     <p class="flex min-h-6 flex-wrap items-baseline justify-between gap-x-3 text-base font-medium">
       <span>{{ formatMonth(month, locale as DateLocale) }}</span>
       <AmountLockup
@@ -37,8 +37,11 @@ const lockup = (amount: string) => ({ amount, code, scale, locale: locale.value 
       <template v-if="blank">
         {{ t('accounts.year.notYet') }}
       </template>
+      <!-- Keep the opening balance on its own line at large text sizes, even
+           when it turns out shorter than the balance standing in for it. -->
       <i18n-t
         v-else
+        :class="isNow && '@max-[8rem]:flex @max-[8rem]:flex-col @max-[8rem]:items-start'"
         :keypath="isNow ? 'accounts.year.began' : 'accounts.year.wentFrom'"
         tag="span"
         scope="global"
