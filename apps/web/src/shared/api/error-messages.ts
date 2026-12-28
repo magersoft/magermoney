@@ -90,6 +90,7 @@ export function errorKeyFor(e: unknown, fallbackKey: string): string {
  */
 export function deleteErrorKeyFor(e: unknown, fallbackKey: string): string {
   if (e instanceof DeletionUnknownError) return 'offline.deleteUnknown';
+  if (e instanceof ApiError && e.code === 'record_changed') return 'errors.deleteChanged';
   return isNetworkFailure(e) ? 'offline.notDeleted' : errorKeyFor(e, fallbackKey);
 }
 

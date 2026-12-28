@@ -62,6 +62,7 @@ export function useUpdateExpense() {
 
 export function useDeleteExpense() {
   return useDeletion(expensesApi(useApi()).remove, {
+    record: 'expenses',
     drop: (qc, id) => dropFromList(qc, EXPENSES_KEY, id),
     lists: [EXPENSES_KEY, EXPENSE_CATEGORIES_KEY],
   });

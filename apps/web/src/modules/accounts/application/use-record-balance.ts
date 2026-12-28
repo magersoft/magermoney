@@ -10,7 +10,7 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
-import { editOver, type SeenRecord } from '@/shared/api/edits';
+import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
@@ -49,9 +49,9 @@ export function useRecordBalance() {
         answeredOrParked(m.mutateAsync({ ownerId: ownerId(), id, input, idempotencyKey }), m),
       ),
     /** Takes back the entry just made, for its owner alone, when the sheet may be long gone. */
-    undoOf: ({ accountId, id: entryId }: BalanceEntryDto) => {
-      const vars: DeleteBalanceVars = { ownerId: ownerId(), accountId, entryId };
-      return () => sendRegistered(qc, DELETE_BALANCE_KEY, vars);
+    undoOf: (made: BalanceEntryDto) => {
+      const vars = deletionOf(ownerId(), made);
+      return () => sendRegistered(qc, DELETE_BALANCE_KEY, vars());
     },
     fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
@@ -89,6 +89,14 @@ export function useEditBalance() {
   };
 }
 
+/** A deletion of the entry as the person sees it, put in order when it is asked for. */
+const deletionOf = (ownerId: string | null, seen: BalanceEntryDto) => (): DeleteBalanceVars => ({
+  ownerId,
+  accountId: seen.accountId,
+  entryId: seen.id,
+  edit: deletionOver(balanceRecord(seen.id), seen),
+});
+
 /** Taking the newest entry back, parked and queued the same way. */
 export function useDeleteBalance() {
   const qc = useQueryClient();
@@ -97,8 +105,8 @@ export function useDeleteBalance() {
   const m = useMutation<void, Error, DeleteBalanceVars>({ mutationKey: DELETE_BALANCE_KEY });
   return {
     /** Resolves `'parked'` when the delete is waiting for a connection, so the sheet can close. */
-    remove: (accountId: string, entryId: string) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), accountId, entryId }), m),
+    remove: (seen: BalanceEntryDto) =>
+      settledOrParked(m.mutateAsync(deletionOf(ownerId(), seen)()), m),
     isPending: pendingUnlessParked(m),
   };
 }

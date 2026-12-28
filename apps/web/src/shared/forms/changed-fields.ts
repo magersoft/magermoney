@@ -45,6 +45,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   amountSent: 'amount',
   amountReceived: 'amount',
   fee: 'amount',
+  balance: 'amount',
   value: 'rate',
   realisedRateToUsd: 'rate',
   taxRate: 'percent',
@@ -108,6 +109,10 @@ const LABELS: Readonly<Record<string, string>> = {
   creditedAmount: 'inflows.credited',
   receivedOn: 'inflows.date',
   realisedRateToUsd: 'inflows.usdRate',
+  balance: 'write.kind.balance',
+  incomeSourceId: 'write.kind.source',
+  fromAccountId: 'transfers.from',
+  toAccountId: 'transfers.to',
   amountSent: 'transfers.sent',
   amountReceived: 'transfers.received',
   fee: 'transfers.fee',
@@ -138,43 +143,27 @@ const feeOf = ({ amountSent, amountReceived }: Fields): string =>
 /** Two names of one field: a category is sent by either. */
 const ALIAS: Readonly<Record<string, string>> = { categoryName: 'categoryId' };
 
-/**
- * The rows of «it was changed elsewhere»: a value beside the person's own, each
- * written as the screens write it. A value nobody can name yet, for its list has
- * not come, is told as another one, and never by its id.
- */
-export function changedRows(
-  { now, mine, fields, again = [] }: Changed,
-  { t, locale, say }: { t: (key: string) => string; locale: DateLocale; say?: Say | undefined },
-): ChangedRow[] {
-  const current = (now ?? {}) as Fields;
-  const own = { ...current, ...mine } as Fields;
-  /* What was sent less what arrived; nobody writes it down by itself. */
-  if (fields.includes('fee')) own.fee = feeOf(own);
-  const labels = new Set<string>();
-  const shown = fields.filter((field) => {
-    const name = ALIAS[field] ?? field;
-    if (labels.has(name)) return false;
-    labels.add(name);
-    /* An amount says its currency itself. */
-    return !(field === 'currency' && fields.some((f) => KINDS[f] === 'amount'));
-  });
-  /* Two amounts that part in the currency as well are told apart by the code, not by a symbol alone. */
-  const showCode = current.currency !== own.currency;
-
-  const valueOf = (field: string, record: Fields): ChangedValue => {
-    const unnamed = { text: t(record === own ? 'form.changed.yours' : 'form.changed.other') };
+interface Reader {
+  t: (key: string) => string;
+  locale: DateLocale;
+  say?: Say | undefined;
+}
+/** Writes a value as the screens write it; `undefined` for one that nobody can name yet. */
+const valuesBy =
+  ({ t, locale, say, showCode }: Reader & { showCode: boolean }) =>
+  (field: string, record: Fields): ChangedValue | undefined => {
     const said = say?.(field, record);
     if (typeof said === 'string') return { text: said };
     const value = said?.value ?? record[field];
     if (value === null || value === undefined || value === '')
-      return field in record ? { text: t('form.changed.none') } : unnamed;
+      return field in record ? { text: t('form.changed.none') } : undefined;
     if (typeof value === 'boolean') return { text: t(`form.changed.${value ? 'yes' : 'no'}`) };
     const text = String(value);
-    switch (KINDS[field]) {
+    /* Whose amount it is only the screen knows; then it is one, whatever the field is elsewhere. */
+    switch (said ? 'amount' : KINDS[field]) {
       case 'amount': {
         const code = said?.code ?? record.currency;
-        if (typeof code !== 'string' || code === '') return unnamed;
+        if (typeof code !== 'string' || code === '') return undefined;
         /* All of it: two amounts rounded to the same number would say nothing. */
         const places = new Decimal(text).decimalPlaces();
         const scale = places > 2 ? { scale: places } : {};
@@ -214,10 +203,40 @@ export function changedRows(
       default:
         if (ANSWERS[field]) return { text: t(`${ANSWERS[field]}.${text}`) };
         /* An id nobody has a name for. */
-        if (/Id$/.test(field)) return unnamed;
+        if (/Id$/.test(field)) return undefined;
         return { text: Array.isArray(value) ? value.join(', ') : text };
     }
   };
+
+/**
+ * The rows of «it was changed elsewhere»: a value beside the person's own, each
+ * written as the screens write it. A value nobody can name yet, for its list has
+ * not come, is told as another one, and never by its id.
+ */
+export function changedRows(
+  { now, mine, fields, again = [] }: Changed,
+  { t, locale, say, deletion = false }: Reader & { deletion?: boolean },
+): ChangedRow[] {
+  const current = (now ?? {}) as Fields;
+  const own = { ...current, ...mine } as Fields;
+  /* What was sent less what arrived; nobody writes it down by itself. */
+  if (fields.includes('fee')) own.fee = feeOf(own);
+  const labels = new Set<string>();
+  const shown = fields.filter((field) => {
+    const name = ALIAS[field] ?? field;
+    if (labels.has(name)) return false;
+    labels.add(name);
+    /* An amount says its currency itself. */
+    return !(field === 'currency' && fields.some((f) => KINDS[f] === 'amount'));
+  });
+  /* Two amounts that part in the currency as well are told apart by the code, not by a symbol alone. */
+  const showCode = current.currency !== own.currency;
+
+  const read = valuesBy({ t, locale, say, showCode });
+  const valueOf = (field: string, record: Fields) =>
+    read(field, record) ?? {
+      text: t(record === own && !deletion ? 'form.changed.yours' : 'form.changed.other'),
+    };
   /* One the person left alone is not theirs, though it has changed: it stays. */
   const stays = (field: string) =>
     now !== null &&
@@ -233,4 +252,38 @@ export function changedRows(
     now: now === null ? { text: t('form.changed.gone') } : valueOf(field, current),
     mine: mineOf(field),
   }));
+}
+
+/** A field of a record that is to be deleted, and what it was when the person first asked. */
+export interface RecordRow {
+  label: string;
+  now: ChangedValue;
+  was?: ChangedValue;
+}
+
+/**
+ * What a record is known by in the question about deleting it: the fields the screen
+ * names, and whatever was changed since the person saw it, with the value it had. What
+ * is empty or cannot be named yet is left out, unless it is what has changed.
+ */
+export function recordRows(
+  record: object,
+  names: readonly string[],
+  changed: Changed | undefined,
+  { labels = {}, ...reader }: Reader & { labels?: Readonly<Record<string, string>> | undefined },
+): RecordRow[] {
+  const now = record as Fields;
+  const old = { ...now, ...changed?.mine } as Fields;
+  const read = valuesBy({ ...reader, showCode: now.currency !== old.currency });
+  const parts = changed?.fields ?? [];
+  const other = { text: reader.t('form.changed.other') };
+  return [...new Set([...names, ...parts])].flatMap((field): RecordRow[] => {
+    /* An amount says its currency itself. */
+    if (field === 'currency' && names.some((name) => KINDS[name] === 'amount')) return [];
+    const label = reader.t(labels[field] ?? labelOf(field));
+    const value = read(field, now);
+    if (parts.includes(field))
+      return [{ label, now: value ?? other, was: read(field, old) ?? other }];
+    return value && now[field] !== null && now[field] !== '' ? [{ label, now: value }] : [];
+  });
 }

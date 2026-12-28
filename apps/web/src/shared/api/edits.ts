@@ -1,6 +1,6 @@
 import { NO_RECORD, RECORD_CHANGED, RECORD_VERSION_HEADER } from '@magermoney/contracts';
 import { onAccountChange } from '@/shared/cache/client-caches';
-import { ApiError, isUnanswered } from './client';
+import { ApiError, isUnanswered, refusalIn, type ApiClient, type ResponseSchema } from './client';
 import { madeNow } from './write-order';
 
 /**
@@ -39,6 +39,8 @@ export interface Press {
   answer?: Fields;
   /** The server would not take it: it changed nothing. */
   refused?: boolean;
+  /** Written over the very record they saw: whatever else the answer says is its work too. */
+  alone?: boolean;
 }
 /** The person's own edits by record, in the order they were made. */
 const presses = new Map<string, Press[]>();
@@ -150,6 +152,7 @@ export async function sendEdit<T extends object, I extends object>(
     for (let round = 1; ; round += 1) {
       try {
         const answer = await write(mine as I, version);
+        press.alone = round === 1 && (version === stamp.base || leftBy(press, version)?.alone);
         press.answer = copy(answer as Fields);
         return answer;
       } catch (error) {
@@ -179,6 +182,62 @@ export async function sendEdit<T extends object, I extends object>(
   }
 }
 
+/**
+ * What to send with a deletion of `seen`, made now: which record the person has decided
+ * about, their own edits of it that are still on the way in it (TASK-175).
+ */
+export const deletionOver = (record: string, seen: SeenRecord): EditStamp | undefined =>
+  editOver(record, seen, {});
+
+/** A record that shows an amount kept beside it goes with that amount, so it says the version of both. */
+const wholeVersion = (of: Fields): string => (of.versionWithAmount ?? of.version) as string;
+
+/**
+ * Sends a deletion of the record the person saw. If it was changed since in anything
+ * they can change, it stays, and they are asked again over what it is now
+ * (`RecordChangedError`, with what they saw in `mine`). A record that is as they saw it
+ * is deleted without a word, whatever its version.
+ */
+export async function sendDeletion<T>(
+  stamp: EditStamp | undefined,
+  send: (version: string | undefined) => Promise<T>,
+): Promise<T> {
+  if (!stamp) return send(undefined);
+  const context = () => contextOf({ stamp, input: {} });
+  let version = wholeVersion(stamp.known[0]!);
+  for (let round = 1; ; round += 1) {
+    try {
+      return await send(version);
+    } catch (error) {
+      const now = changedTo(error);
+      const loaded = now && (await rules().catch(() => undefined));
+      if (!now || !loaded) throw error;
+      const { seen } = context();
+      const fields = loaded.partsSince(context(), now);
+      if (fields.length === 0 && round < ROUNDS) {
+        version = wholeVersion(now);
+        continue;
+      }
+      const mine = Object.fromEntries(fields.map((field) => [field, seen[field]]));
+      throw new RecordChangedError(error as ApiError, now, { mine, rest: {}, fields, again: [] });
+    }
+  }
+}
+
+/**
+ * The request itself. A deletion answers with nothing, and a refusal of one with the
+ * record as it is now, so it is read by that record's own contract.
+ */
+export async function deleteRecord(
+  client: ApiClient,
+  path: string,
+  record: ResponseSchema<object>,
+  version?: string,
+): Promise<void> {
+  const res = await client.fetch(path, { method: 'DELETE', headers: versionHeader(version) });
+  if (!res.ok) throw await refusalIn(res, record);
+}
+
 /** The record as a refusal of this kind has it; `undefined` for any other failure. */
 const changedTo = (error: unknown): Fields | null | undefined =>
   error instanceof ApiError &&
@@ -195,6 +254,10 @@ const before = ({ stamp }: Press): Press[] =>
 const after = (press: Press): Press[] =>
   (presses.get(press.stamp.record) ?? []).filter((p) => p.stamp.at > press.stamp.at && !p.refused);
 
+/** The edit of theirs whose answer had this version. */
+const leftBy = (press: Press, version: string) =>
+  before(press).find((p) => p.answer?.version === version);
+
 /** What an edit is weighed by, besides itself. */
 export interface EditContext {
   record: string;
@@ -203,7 +266,7 @@ export interface EditContext {
   /** As the person had it in front of them, their earlier edits in it. */
   seen: Fields;
   /** Their own earlier edits, with what the server has made of them. */
-  answered: { input: Fields; answer: Fields }[];
+  answered: { input: Fields; answer: Fields; alone?: boolean | undefined }[];
   /** What a later edit of theirs has set to something else: that one stands. */
   passed: ReadonlySet<string>;
 }
@@ -211,7 +274,9 @@ const contextOf = (press: Press): EditContext => ({
   record: press.stamp.record,
   known: press.stamp.known,
   seen: press.stamp.known.at(-1) ?? {},
-  answered: before(press).flatMap(({ input, answer }) => (answer ? [{ input, answer }] : [])),
+  answered: before(press).flatMap(({ input, answer, alone }) =>
+    answer ? [{ input, answer, alone }] : [],
+  ),
   passed: new Set(after(press).flatMap((p) => Object.keys(p.input))),
 });
 

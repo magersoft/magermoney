@@ -8,7 +8,7 @@ let versions = 1000;
 
 /**
  * Records behind an API that compares versions (ADR 0031), by the path they are
- * changed under. `hold` keeps the next request on its way until it is let go, so
+ * changed or deleted under. `hold` keeps the next request on its way until it is let go, so
  * that a later one lands first; `lose` writes it and drops the answer.
  */
 export function versionedServer(rows: Record<string, Row | null>) {
@@ -36,8 +36,15 @@ export function versionedServer(rows: Record<string, Row | null>) {
     const answer = (status: number, of: unknown) => {
       landed.push({ path, body, version, status });
       if (lost) throw new TypeError('Failed to fetch');
-      return json(of, status);
+      return status === 204 ? new Response(null, { status }) : json(of, status);
     };
+    if (init?.method === 'DELETE') {
+      if (!row) return answer(404, { code: 'NOT_FOUND', message: '' });
+      if (version !== null && version !== (row.versionWithAmount ?? row.version))
+        return answer(409, { code: RECORD_CHANGED, message: 'Changed', current: row });
+      records.delete(path);
+      return answer(204, null);
+    }
     if (version !== null && version !== (row?.version ?? NO_RECORD) && !reads)
       return answer(409, { code: RECORD_CHANGED, message: 'Changed', current: row });
     /* A change of nothing is one too, unless it is the repeat of an answered one. */

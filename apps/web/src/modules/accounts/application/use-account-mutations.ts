@@ -94,6 +94,7 @@ export function useArchiveAccount() {
 
 export function useDeleteAccount() {
   return useDeletion(accountsApi(useApi()).remove, {
+    record: 'accounts',
     drop: (qc, id) => dropFromList(qc, ACCOUNTS_KEY, id),
     lists: [ACCOUNTS_KEY],
   });

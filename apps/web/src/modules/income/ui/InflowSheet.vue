@@ -37,7 +37,6 @@ import {
   QuickActionSheet,
   SelectRow,
   amountsHidden,
-  revealFirst,
   useSheetStart,
   untilNextSheet,
   useToast,
@@ -60,10 +59,12 @@ import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
 import {
   ChangedElsewhere,
+  DeleteQuestion,
   SavedBefore,
+  useDeleteQuestion,
   useFormCheck,
-  useWriteHold,
   useRecorded,
+  useWriteHold,
   type Say,
 } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -132,6 +133,7 @@ const registry = useCurrencyRegistry();
 const { create, undoOf, fresh, isPending: creating } = useCreateInflow();
 const { update, isPending: updating } = useUpdateInflow();
 const { remove } = useDeleteInflow();
+const question = useDeleteQuestion<InflowDto>();
 const {
   create: createSource,
   fresh: freshSource,
@@ -549,6 +551,16 @@ function wordsFor(from: string): () => string {
   };
 }
 
+/** What the person has changed of an inflow that is there. */
+const changesOf = (seen: InflowDto) =>
+  inflowChanges(seen, {
+    amount: amount.value,
+    accountId: accountTouched.value ? accountId.value || null : undefined,
+    creditedAmount: cross.value ? credited.value : undefined,
+    receivedOn: dateTouched.value ? receivedOn.value : undefined,
+    realisedRateToUsd: usdRate.value || null,
+    note: note.value.trim() || null,
+  });
 async function submit() {
   /* «One more» comes here past the button, so what holds the button is asked again. */
   if (busy.value || heldBy.value) return;
@@ -570,14 +582,7 @@ async function submit() {
     let tell = () => {};
     if (props.inflow) {
       const seen = asSeen.value ?? props.inflow;
-      const patch = inflowChanges(seen, {
-        amount: amount.value,
-        accountId: accountTouched.value ? accountId.value || null : undefined,
-        creditedAmount: cross.value ? credited.value : undefined,
-        receivedOn: dateTouched.value ? receivedOn.value : undefined,
-        realisedRateToUsd: usdRate.value || null,
-        note: noteValue,
-      });
+      const patch = changesOf(seen);
       if (
         Object.keys(patch).length > 0 &&
         (await update(
@@ -650,6 +655,8 @@ async function enterAgain() {
 }
 /** What an inflow does not say itself: the names of its accounts, and what they are kept in. */
 const says: Say = (field, of) => {
+  if (field === 'incomeSourceId')
+    return sources.value.find((one) => one.id === of.incomeSourceId)?.name;
   if (field !== 'accountId' && field !== 'creditedAmount') return undefined;
   const at = accounts.value.find((a) => a.id === of.accountId);
   if (field === 'accountId')
@@ -659,19 +666,20 @@ const says: Say = (field, of) => {
     : undefined;
 };
 
-async function del() {
-  if (!props.inflow || !revealFirst()) return;
+async function del(inflow: InflowDto) {
   const here = hold.here();
   const answered = hold.wait();
   try {
-    const outcome = await remove(
-      props.inflow.id,
-      props.inflow.accountId ? [props.inflow.accountId] : [],
-    );
+    const outcome = await remove(inflow);
     if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
-    toast(() => t(queuedDeleteErrorKeyFor(e)));
+    if (props.open && here() && question.askAgain(e)) {
+      /* Under the question is the inflow as it is now, unless the person has begun to correct it. */
+      const seen = asSeen.value;
+      if (question.about.value && seen && Object.keys(changesOf(seen)).length === 0)
+        fill(question.about.value, {}, false);
+    } else toast(() => t(queuedDeleteErrorKeyFor(e)));
   } finally {
     answered();
   }
@@ -855,7 +863,7 @@ function openSaved() {
         variant="ghost"
         class="text-destructive min-h-11"
         data-testid="inflow-delete"
-        @click="del"
+        @click="question.ask(asSeen ?? props.inflow)"
       >
         {{ t('inflows.delete') }}
       </Button>
@@ -874,4 +882,16 @@ function openSaved() {
       @theirs="settle($event, $event.rest)"
     />
   </QuickActionSheet>
+
+  <DeleteQuestion
+    :question="question"
+    :title="t('inflows.deleteTitle')"
+    :body="t(question.about.value?.accountId ? 'inflows.deleteBody' : 'inflows.deleteLoose')"
+    :confirm="t('inflows.delete')"
+    :cancel="t('inflows.cancel')"
+    :names="['amount', 'incomeSourceId', 'accountId', 'receivedOn']"
+    :say="says"
+    testid="inflow-delete"
+    @confirm="del"
+  />
 </template>

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type { AccountDto, GoalDto, GoalInput, UpdateGoalInput } from '@magermoney/contracts';
+import type { AccountDto, GoalInput, UpdateGoalInput } from '@magermoney/contracts';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { archiveInList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
@@ -65,16 +65,10 @@ export function useUpdateGoal() {
  */
 export function useArchiveGoal() {
   const api = goalsApi(useApi());
-  const qc = useQueryClient();
   const { remove: archive, isPending } = useDeletion(
-    (id) => {
-      const input = { archivedAt: new Date().toISOString() };
-      const seen = qc.getQueryData<GoalDto[]>(GOALS_KEY)?.find((r) => r.id === id) ?? {};
-      return sendEdit(editOver(`goals/${id}`, seen, input), input, (mine, version) =>
-        api.update(id, mine, version),
-      );
-    },
+    (id, version) => api.update(id, { archivedAt: new Date().toISOString() }, version),
     {
+      record: 'goals',
       drop: (qc, id) => archiveInList(qc, GOALS_KEY, id),
       lists: [GOALS_KEY, ACCOUNTS_KEY],
     },

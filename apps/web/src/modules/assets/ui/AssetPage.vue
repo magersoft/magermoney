@@ -12,28 +12,20 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { formatOwnMoney } from '@/shared/money/format';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import type { AssetDto, ValuationDto } from '@magermoney/contracts';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AmountLockup,
   HeroAmount,
   Button,
   RowGroup,
   Skeleton,
   amountsHidden,
-  revealFirst,
   useToast,
   type AmountLocale,
 } from '@magermoney/ui';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { useDeletionEnd } from '@/shared/forms';
+import { DeleteQuestion, useDeleteQuestion, useDeletionEnd, type Say } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useCurrencies } from '@/modules/currencies';
 import { valuationsKey, ASSETS_KEY, useAssets } from '../application/use-assets';
@@ -54,7 +46,13 @@ const { state, retry, retrying } = useReadRegion({ keys: () => [ASSETS_KEY] });
 const asset = computed(() => assets.value.find((a) => a.id === id.value));
 // Before the first valuation even the purchase price may be absent.
 const currencies = useCurrencies();
-const currency = computed(() => dtos.value.find((a) => a.id === id.value)?.currency ?? '');
+const dto = computed(() => dtos.value.find((a) => a.id === id.value));
+const currency = computed(() => dto.value?.currency ?? '');
+/** The worth is an amount in the money of the asset; a valuation does not say which. */
+const says: Say = (field, of) =>
+  field === 'value' && typeof of.value === 'string'
+    ? { value: of.value, code: typeof of.currency === 'string' ? of.currency : currency.value }
+    : undefined;
 const scale = computed(() => {
   return currencies.value.find((c) => c.code === currency.value)?.scale ?? 2;
 });
@@ -64,11 +62,11 @@ const {
   retry: journalRetry,
   retrying: journalRetrying,
 } = useReadRegion({ keys: () => [valuationsKey(id.value)] });
-const { remove, isPending: dropping } = useDeleteValuation(id.value);
+const { remove, isPending: droppingNow } = useDeleteValuation(id.value);
 const { archive, isPending: deleting } = useArchiveAsset();
 
 const valuing = ref(false);
-const confirmDelete = ref(false);
+const question = useDeleteQuestion<AssetDto>();
 const missing = computed(() => state.value === 'ready' && !asset.value);
 
 useRecordTitle(
@@ -108,29 +106,26 @@ const sincePurchase = computed(() => {
 const deletion = useDeletionEnd('asset', () =>
   router.replace({ name: 'savings', query: { tab: 'assets' } }),
 );
-async function deleteAsset() {
-  if (!revealFirst() || !asset.value) return;
-  const { id } = asset.value;
-  await deletion(() => archive(id), {
+async function deleteAsset(record: AssetDto) {
+  await deletion(() => archive(record), {
     done: () => toast.success(t('assets.deleted')),
     failed(e) {
+      if (question.askAgain(e)) return () => {};
       const said = toast.error(() => t(deleteErrorKeyFor(e, 'assets.deleteFailed')));
       return () => toast.dismiss(said);
     },
   });
 }
 
-/** The valuation the person is asked about; kept while the question closes, so its words do not change on the way. */
-const doomed = ref<{ id: string; valuedOn: string }>();
-const confirmDrop = ref(false);
-function askToDrop(valuation: { id: string; valuedOn: string }) {
-  doomed.value = valuation;
-  confirmDrop.value = revealFirst();
-}
+const dropping = useDeleteQuestion<ValuationDto>();
+const dropTitle = computed(() => {
+  const day = dropping.about.value?.valuedOn;
+  return day ? t('assets.dropTitle', { date: formatDay(day, uiLocale.value) }) : '';
+});
 /** What the asset is worth without it: the newest day counts, so only its going changes anything. */
 const dropBody = computed(() => {
   const [latest, before] = journal.valuations.value;
-  if (doomed.value?.id !== latest?.id) return t('assets.dropOld');
+  if (dropping.about.value?.id !== latest?.id) return t('assets.dropOld');
   return before
     ? t('assets.dropLatest', { date: formatDay(before.valuedOn, uiLocale.value) })
     : t('assets.dropOnly');
@@ -139,13 +134,12 @@ const dropBody = computed(() => {
 const history = useTemplateRef<HTMLElement>('history');
 /* The row goes by itself, and the screen is the asset's. */
 const drop = useDeletionEnd('valuation', () => undefined);
-async function dropValuation() {
-  if (!revealFirst() || !doomed.value) return;
-  const { id } = doomed.value;
-  await drop(() => remove(id), {
+async function dropValuation(record: ValuationDto) {
+  await drop(() => remove(record), {
     /* Its button is gone with the row, and the focus would be with it. */
     done: () => void nextTick(() => history.value?.focus()),
     failed(e) {
+      if (dropping.askAgain(e)) return () => {};
       const said = toast.error(() => t(deleteErrorKeyFor(e, 'assets.dropFailed')));
       return () => toast.dismiss(said);
     },
@@ -253,7 +247,7 @@ async function dropValuation() {
                   :aria-label="
                     t('assets.removeValuation', { date: formatDay(v.valuedOn, uiLocale) })
                   "
-                  @click="askToDrop(v)"
+                  @click="dropping.ask(v)"
                 >
                   {{ t('assets.remove') }}
                 </Button>
@@ -269,65 +263,43 @@ async function dropValuation() {
           class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
           :aria-disabled="deleting || undefined"
           data-testid="asset-delete"
-          @click="confirmDelete = !deleting && revealFirst()"
+          @click="!deleting && question.ask(dto)"
         >
           {{ t('assets.delete') }}
         </Button>
       </div>
 
-      <AlertDialog v-model:open="confirmDelete">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{{ t('assets.deleteTitle', { name: asset.name }) }}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {{
-                t(
-                  asset.countsInTotal && asset.value
-                    ? 'assets.deleteBody'
-                    : 'assets.deleteUncounted',
-                )
-              }}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="asset-delete-cancel">
-              {{ t('assets.cancel') }}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              :disabled="deleting"
-              data-testid="asset-delete-confirm"
-              @click="deleteAsset"
-            >
-              {{ t('assets.delete') }}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteQuestion
+        :question="question"
+        :title="t('assets.deleteTitle', { name: question.about.value?.name ?? asset.name })"
+        :body="
+          t(asset.countsInTotal && asset.value ? 'assets.deleteBody' : 'assets.deleteUncounted')
+        "
+        :confirm="t('assets.delete')"
+        :cancel="t('assets.cancel')"
+        :names="['value', 'valuedOn']"
+        :say="says"
+        :labels="{ value: 'assets.worth' }"
+        destructive
+        :busy="deleting"
+        testid="asset-delete"
+        @confirm="deleteAsset"
+      />
 
-      <AlertDialog v-model:open="confirmDrop">
-        <AlertDialogContent v-if="doomed">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {{ t('assets.dropTitle', { date: formatDay(doomed.valuedOn, uiLocale) }) }}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{{ dropBody }}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="valuation-remove-cancel">
-              {{ t('assets.cancel') }}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              :disabled="dropping"
-              data-testid="valuation-remove-confirm"
-              @click="dropValuation"
-            >
-              {{ t('assets.drop') }}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteQuestion
+        :question="dropping"
+        :title="dropTitle"
+        :body="dropBody"
+        :confirm="t('assets.drop')"
+        :cancel="t('assets.cancel')"
+        :names="['value']"
+        :say="says"
+        :labels="{ value: 'assets.worth' }"
+        destructive
+        :busy="droppingNow"
+        testid="valuation-remove"
+        @confirm="dropValuation"
+      />
 
       <ValuationSheet
         v-model:open="valuing"

@@ -1,6 +1,6 @@
 # 0031 — An edit says which version it changes, and an older one is refused
 
-Status: accepted · 2026-12-28 · TASK-172 · extends 0008 and 0030, leaves 0007 as it is
+Status: accepted · 2026-12-28 · TASK-172, TASK-175, TASK-176 · extends 0008 and 0030, leaves 0007 as it is
 
 ## Context
 
@@ -84,6 +84,38 @@ question is fetched when it is needed, for the start has no room for it; where i
 come, the same line is said and the next press asks for it again. The same goes for
 `edit-conflict.ts`: without it nothing is sent, and nothing is written.
 
+## A deletion says it too
+
+A balance of 200 stood in an open sheet and became 777 on another device. «Delete» then took
+the 777, and nobody had seen it go (TASK-175).
+
+**The server** compares in the same way (`deleteOnce`, beside `editOnce`): the same lock, the same
+header, the same `409 record_changed` with the record in `current`. A record that is not there is
+the use case's `404`, and to the client that is a success: the first try got through, or another
+device was earlier. Without a version the record is deleted as before.
+
+An account and an asset show an amount that is a row of its own, the newest balance or valuation.
+Their own `xmin` does not see it change, so they also carry `versionWithAmount`, both versions in
+one string, and a deletion sends that one. An edit goes on sending `version`: a new balance is no
+reason to refuse a new name. Goals and assets are deleted by an edit of `archivedAt`, so `editOnce`
+takes either. The deletion of an account holds the account before it looks, so that no balance
+slips in between.
+
+**The client** (`sendDeletion`) weighs a refusal by the fields as well, but by all that a person can
+enter, not only by those they touched: a deletion takes the whole record. If everything reads as
+they saw it, or as an earlier edit of theirs left it, the deletion goes again over the new version
+without a word. Otherwise nothing is deleted, and they are asked again.
+
+**One question** (`DeleteQuestion.vue`, `useDeleteQuestion`) names what goes: the amount, the account,
+the date. It is about the record in front of the person, and that is the one sent, not a newer one
+that has reached the list meanwhile. After a refusal the same question opens over the record as it is
+now, with what it was beside whatever has changed, and the next press goes over that version.
+A transfer and an inflow had no question before and have it now: their deletion moves balances and
+cannot be undone. A manual rate still goes with one press, and is asked about only when it was changed.
+
+**The queue** keeps the version with the deletion. One refused after the connection is back stays on
+the list of what was not saved, with the same two values and the answers «Delete» and «Keep it».
+
 ## Why `xmin`
 
 Measured on Postgres 17: 6000 edits of one row over four connections.
@@ -144,8 +176,13 @@ any order. An edit stored by the new web and sent by the old one goes out withou
 - An edit is protected once the app has read the record from the new API. The cache of the
   release before has no versions, and an edit over it goes out as it used to.
 - An edit made by an old app is written over a newer one, as before.
-- Deletes send no version. A late delete is still what the person asked for, though the question
-  does not name the amount that goes (TASK-175).
+- A deletion by an old app, or one that it left waiting on the device, carries no version and is
+  carried out as before.
+- The deletions of a category and of a currency send none: neither has an amount of its own, and the
+  server refuses both while anything uses them.
+- A deletion is asked about after any change a person can make, also of a name or a colour. The
+  question says which one it was. To choose what is worth asking about would be a guess about
+  something that cannot be undone.
 - `PATCH /accounts/order` and `PATCH /expense-categories/{id}` send none either: an order
   is written whole, and the app has no form for a category.
 - Two edits that go through other routes and touch the same row at the same moment, a goal

@@ -77,7 +77,7 @@ async function submit() {
     const made = await expense.save();
     hold.done();
     emit('done');
-    if (made) written({ parked: false, what: wordsFor(made), undo: () => remove(made.id) });
+    if (made) written({ parked: false, what: wordsFor(made), undo: () => remove(made) });
   } catch (e) {
     letGo();
     if (hold.leftWith(e)) return;

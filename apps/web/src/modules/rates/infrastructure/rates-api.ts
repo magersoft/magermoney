@@ -7,12 +7,9 @@ import {
   type RefreshRatesResult,
 } from '@magermoney/contracts';
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
-import { versionHeader } from '@/shared/api/edits';
+import { deleteRecord, versionHeader } from '@/shared/api/edits';
 
 const rateList = listOf(RateDtoSchema);
-
-/** A 204 has no body to validate; this schema only exists to satisfy `parse`. */
-const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
 
 /** `/rates`, for a day. The day defaults to the backend's today. */
 export const ratesApi = (client: ApiClient) => ({
@@ -48,11 +45,11 @@ export const ratesApi = (client: ApiClient) => ({
     ),
 
   /** Drops the override, falling back to the API's own rate for that day. */
-  removeManual: async (base: string, date: string): Promise<void> =>
-    parse(
-      await client.fetch(`/rates/manual?${new URLSearchParams({ base, date })}`, {
-        method: 'DELETE',
-      }),
-      noContent,
+  removeManual: (base: string, date: string, version?: string): Promise<void> =>
+    deleteRecord(
+      client,
+      `/rates/manual?${new URLSearchParams({ base, date })}`,
+      RateDtoSchema,
+      version,
     ),
 });

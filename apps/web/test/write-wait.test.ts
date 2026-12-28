@@ -132,8 +132,10 @@ const WAYS: Record<string, (open: () => boolean, write: () => Promise<void>) => 
     return () => void write().then(hold.take()!, () => undefined);
   },
   'a delete': (_open, write) => {
-    const { remove } = inScope(() => useDeletion(write, { lists: [], drop: () => undefined }));
-    return () => void remove('1').catch(() => undefined);
+    const { remove } = inScope(() =>
+      useDeletion(write, { record: 'goals', lists: [], drop: () => undefined }),
+    );
+    return () => void remove({ id: '1' }).catch(() => undefined);
   },
 };
 
@@ -391,9 +393,13 @@ describe('a record deleted from its own screen', () => {
     const takeBack = vi.fn();
     const failed = vi.fn(() => takeBack);
     const deletion = inScope(() => {
-      const { remove } = useDeletion(() => Promise.reject(silence), { lists: [], drop });
+      const { remove } = useDeletion(() => Promise.reject(silence), {
+        record: 'goals',
+        lists: [],
+        drop,
+      });
       const run = useDeletionEnd('goal', leave);
-      return () => run(() => remove('1'), { failed });
+      return () => run(() => remove({ id: '1' }), { failed });
     });
     await deletion();
     expect(failed).toHaveBeenCalledWith(expect.any(DeletionUnknownError));

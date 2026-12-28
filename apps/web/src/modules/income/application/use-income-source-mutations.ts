@@ -58,6 +58,7 @@ export function useUpdateIncomeSource() {
 export function useDeleteIncomeSource() {
   const api = incomeSourcesApi(useApi());
   return useDeletion(api.remove, {
+    record: 'income-sources',
     drop: (qc, id) => dropFromList(qc, INCOME_SOURCES_KEY, id),
     lists: [INCOME_SOURCES_KEY],
   });

@@ -200,6 +200,36 @@ describe('an unsaved write, as the list tells it', () => {
     });
   });
 
+  it('names a deletion by the record that was changed since, and asks about it', () => {
+    const refused = (key: string, now: object) => ({
+      ...unsaved(
+        [key, 'delete'],
+        { ownerId: OWNER, id: TRANSFER },
+        {
+          status: 409,
+          code: 'record_changed',
+        },
+      ),
+      changed: { now, mine: { amount: '200' }, rest: {}, fields: ['amount'], again: [] },
+    });
+    const transfer = refused('transfers', { fromAccountId: ALFA, toAccountId: WISE });
+    const inflow = refused('inflows', { incomeSourceId: SALARY, amount: '777' });
+    expect(describeUnsaved(transfer, lookups)).toMatchObject({
+      kind: 'transfer-delete',
+      subject: 'Альфа → Wise',
+      reasonKey: 'errors.deleteChanged',
+      changed: { deletion: true, rest: false },
+      canRetry: true,
+      fix: null,
+    });
+    expect(describeUnsaved(inflow, lookups)).toMatchObject({
+      kind: 'inflow-delete',
+      subject: 'Зарплата',
+      changed: { deletion: true },
+      fix: null,
+    });
+  });
+
   it('names a transfer by both accounts, in what was sent', () => {
     const write = unsaved(['transfers', 'create'], {
       ownerId: OWNER,
