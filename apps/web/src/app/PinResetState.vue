@@ -8,7 +8,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@magermoney/ui';
 import { usePinReset } from '@/modules/auth';
-import { pageReloader } from '@/shared/layout/route-fallback';
+import ReloadButton from '@/shared/layout/ReloadButton.vue';
 
 const emit = defineEmits<{ again: [] }>();
 const { t } = useI18n();
@@ -32,13 +32,7 @@ onScopeDispose(() => clearTimeout(timer));
 const shown = computed(() => {
   switch (reset.state.value) {
     case 'working':
-      return slow.value
-        ? {
-            text: t('pinReset.workingSlow'),
-            action: t('pinReset.reload'),
-            run: () => pageReloader.reload(),
-          }
-        : null;
+      return slow.value ? { text: t('pinReset.workingSlow'), reload: true } : null;
     case 'unavailable':
     case 'unreadable':
       return {
@@ -68,8 +62,16 @@ const shown = computed(() => {
     <p role="alert" class="text-sm leading-relaxed">
       {{ shown.text }}
     </p>
+    <ReloadButton
+      v-if="shown.reload"
+      variant="outline"
+      class="h-auto min-h-11 whitespace-normal"
+      data-testid="reset-again"
+    >
+      {{ t('pinReset.reload') }}
+    </ReloadButton>
     <Button
-      v-if="shown.action"
+      v-else-if="shown.action"
       type="button"
       variant="outline"
       class="h-auto min-h-11 whitespace-normal"

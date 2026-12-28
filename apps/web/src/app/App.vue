@@ -23,7 +23,7 @@
  * layout animation; the presets in `@magermoney/ui` animate a `transform`
  * string it lets through, so they answer the setting themselves.
  */
-import { computed, inject, watch } from 'vue';
+import { computed, inject, nextTick, watch } from 'vue';
 import LockScreen from './LockScreen.vue';
 import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
@@ -32,7 +32,7 @@ import { ConfigProvider, Toaster } from '@magermoney/ui';
 import { useDocumentTitle } from '@/shared/layout/document-title';
 import { providePageBar } from '@/shared/layout/page-bar';
 import { useScreenFocus } from '@/shared/layout/screen-focus';
-import { revealApp } from '@/shared/layout/start-wait';
+import { revealApp, settleOpening } from '@/shared/layout/start-wait';
 import { usePrivacy } from '@/shared/privacy';
 import { useTheme } from '@/app/theme';
 import AccountApp from '@/app/AccountApp.vue';
@@ -67,6 +67,12 @@ const something = computed(() =>
     : route.matched.length > 0 && (bare.value || shown.value !== null),
 );
 watch(something, (is) => void (is && revealApp()), { immediate: true, flush: 'post' });
+/** The lock ends the opening itself, once its code is here. Any other screen has by the next tick asked for its own. */
+watch(
+  () => something.value && !closed.value,
+  (open) => void (open && nextTick(settleOpening)),
+  { immediate: true, flush: 'post' },
+);
 
 /*
  * Focus follows the person to each new screen, the bare ones included: here,

@@ -47,6 +47,27 @@ describe('a wait', () => {
     expect(late.value).toBe(true);
   });
 
+  it('has it too once a first screen that waits for nothing is on the page', async () => {
+    const { settleOpening, useLate } = await load();
+    settleOpening();
+    slowStart();
+    expect(effectScope().run(useLate)!.value).toBe(false);
+  });
+
+  it.each(['comes', 'is refused'])('is still of the opening until its part %s', async (end) => {
+    const { opens, settleOpening, useLate } = await load();
+    slowStart();
+    let settle!: () => void;
+    const part = opens(
+      new Promise<void>((resolve, reject) => (settle = end === 'comes' ? resolve : reject)),
+    ).catch(() => undefined);
+    settleOpening();
+    expect(effectScope().run(useLate)!.value).toBe(true);
+    settle();
+    await part;
+    expect(effectScope().run(useLate)!.value).toBe(false);
+  });
+
   it('says nothing once its scope is gone', async () => {
     const { useLate, WAIT_LIMIT_MS } = await load();
     const scope = effectScope();

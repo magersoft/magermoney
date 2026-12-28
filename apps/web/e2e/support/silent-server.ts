@@ -21,8 +21,13 @@ export function firstFiles() {
   return {
     entry: page.match(/src="(\/assets\/[^"]+\.js)"/)![1]!,
     style: page.match(/href="(\/assets\/[^"]+\.css)"/)![1]!,
+    /** The page as text: every file it names is in it. */
+    first: page,
   };
 }
+
+/** An answer that did come, and is no use: refused, cut off, or with nothing in it. */
+export type Broken = 'refused' | 'cut' | 'empty';
 
 /**
  * The built PWA from a server that takes a request and may never answer it:
@@ -35,7 +40,7 @@ export function firstFiles() {
  */
 export async function silentServer(
   api: string,
-  hold: (path: string, nth: number) => Promise<void> | undefined | void,
+  hold: (path: string, nth: number) => Promise<void> | Broken | undefined | void,
 ) {
   const asked = new Map<string, number>();
   const page = readFileSync(join(build, 'index.html'), 'utf8');
@@ -56,6 +61,8 @@ export async function silentServer(
         ),
         body: parts.length ? Buffer.concat(parts) : undefined,
       });
+      // By now the API has done what it was asked for.
+      await hold(url.pathname, 0);
       const type = answer.headers.get('content-type');
       response.writeHead(answer.status, type ? { 'content-type': type } : {});
       return void response.end(Buffer.from(await answer.arrayBuffer()));
@@ -63,11 +70,13 @@ export async function silentServer(
     const path = normalize(url.pathname);
     const nth = (asked.get(path) ?? 0) + 1;
     asked.set(path, nth);
-    await hold(path, nth);
+    const broken = await hold(path, nth);
+    if (broken === 'refused') return void response.writeHead(500).end();
+    if (broken === 'cut') return void request.socket.destroy();
     const file = extname(path) ? join(build, path) : join(build, 'index.html');
     if (!existsSync(file)) return void response.writeHead(404).end();
     const body = readFileSync(file);
-    const etag = `"${createHash('sha1').update(body).digest('hex')}"`;
+    const etag = `"${createHash('sha1').update(body).digest('hex')}${broken ?? ''}"`;
     const headers = {
       'cache-control': 'public, max-age=0, must-revalidate',
       'content-security-policy': `script-src 'self' ${inline.join(' ')}`,
@@ -76,7 +85,7 @@ export async function silentServer(
     };
     if (request.headers['if-none-match'] === etag)
       return void response.writeHead(304, headers).end();
-    response.writeHead(200, headers).end(body);
+    response.writeHead(200, headers).end(broken === 'empty' ? '' : body);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return {

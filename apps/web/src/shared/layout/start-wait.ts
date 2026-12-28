@@ -9,6 +9,8 @@ export const WAIT_LIMIT_MS = 10_000;
 
 /** Until the first screen is there, every wait is a part of one start and shares its clock. */
 let opening = true;
+/** The parts of the first screen that are on their way. */
+let parts = 0;
 
 /** The built page lets nothing wait for its styles but this (`vite.config.ts`). Failed ones are not waited for. */
 export function stylesApplied(): Promise<unknown> {
@@ -28,6 +30,20 @@ export function revealApp(): void {
 /** The first screen is there. What is waited for after this has the whole limit to itself. */
 export function endOpening(): void {
   opening = false;
+}
+
+/** The first screen waits for this too, however it ends. */
+export function opens<T>(part: Promise<T>): Promise<T> {
+  parts++;
+  return part.finally(() => {
+    parts--;
+    endOpening();
+  });
+}
+
+/** The app is on the page: unless a part of it is still to come, nothing is opening any more. */
+export function settleOpening(): void {
+  if (!parts) endOpening();
 }
 
 /** Turns true once the wait that began with this scope has taken too long. */

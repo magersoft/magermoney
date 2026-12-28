@@ -44,7 +44,7 @@ const { UNLOCK_METHODS_KEY } = await import('../src/app/lock-gate.js');
 const { i18n } = await import('../src/app/i18n.js');
 const { PIN_RESET_KEY } = await import('../src/modules/auth/index.js');
 const { PRIVACY_KEY } = await import('../src/shared/privacy');
-const { pageReloader } = await import('../src/shared/layout/route-fallback');
+const { pageReloader } = await import('../src/shared/layout/reload');
 
 const OWNER = '99999999-9999-4999-8999-999999999999';
 const passkey = {
@@ -442,7 +442,7 @@ describe('a PIN typed before its check has loaded', () => {
     expect(page()).toContain(ru.lock.loading);
     expect(page()).not.toContain(ru.lock.slow);
     // An answer that got lost never comes, and an installed app has no reload button of its own.
-    const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+    const reload = vi.spyOn(pageReloader, 'reload').mockResolvedValue(true);
     await press('lock-reload');
     expect(reload).toHaveBeenCalledOnce();
     await press('lock-cancel');
@@ -692,7 +692,7 @@ describe('back from signing in', () => {
   );
 
   it('waits for the PIN to come off, and offers a reload when the device stalls', async () => {
-    const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+    const reload = vi.spyOn(pageReloader, 'reload').mockResolvedValue(true);
     reset.state.value = 'working';
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const opening = open();

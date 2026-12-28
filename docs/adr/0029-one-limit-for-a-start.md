@@ -36,8 +36,26 @@ longer than any one of them.
   mounting. A refused stylesheet is not waited for, as before.
 - **A page that slept has not been waiting.** The clock looks every half a second
   and counts at most three seconds for one look.
-- **The button is a reload.** A new document asks for the file again. It loses
-  nothing: no form is mounted during a start, and the queue is in IndexedDB.
+- **After the first screen every wait is its own.** That screen may wait for
+  nothing, as sign-in and Settings do, so the app itself ends the opening once
+  it is on the page and no part of it is on its way (`settleOpening`, `opens`).
+- **A refused first script is told of at once**, in other words: waiting for it
+  is no use.
+- **The button is a new page that can be had.** `reloadApp` lives in
+  `index.html`, and every Reload button of the app uses it (`useReload`):
+  - What this page did not receive is fetched past the cache first. WebKit keeps
+    a module that came refused, cut off or empty, and does not ask for it again
+    after a plain reload.
+  - Where no worker holds the page, the server has to answer for it first.
+    Otherwise the page stays and says that the server does not answer: the
+    browser's own error is a dead end in an installed app. Under a worker the
+    page is on the device.
+  - Each of these has five seconds. When they pass with no answer for the page,
+    `window.stop()` frees the connections that silent files hold, and it is asked
+    for once more. Not earlier: a write of the queue may be on its way.
+  - One press is one new page at most, and none if the screen has come meanwhile.
+    It loses nothing: no form is mounted during a start, and the queue is in
+    IndexedDB.
 
 ## Why ten seconds
 

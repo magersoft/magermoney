@@ -643,6 +643,22 @@ it('tells of a code that is late without a try, and offers a reload until it com
   expect(document.body.textContent).not.toContain(ru.lock.loading);
 });
 
+it('speaks of the lock alone when that is what could not be read', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await open();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await settle();
+  expect($('lock-reload')).not.toBeNull();
+  device.answers = Promise.reject(new DOMException('Lost', 'UnknownError'));
+  device.answers.catch(() => undefined);
+  await privacy.resume();
+  await settle();
+  expect(privacy.failed.value).toBe(true);
+  expect(document.body.textContent).toContain(ru.privacyUnavailable.title);
+  expect(document.body.textContent).not.toContain(ru.lock.loading);
+  expect($('lock-reload')).toBeNull();
+});
+
 it('does not say that a code is loading once it has failed to', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   await open();

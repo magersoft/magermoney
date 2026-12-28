@@ -20,7 +20,7 @@ import { computed, inject, nextTick, onScopeDispose, ref, useTemplateRef, watch 
 import { useI18n } from 'vue-i18n';
 import { LockKeyhole } from '@lucide/vue';
 import { Button, ConfigProvider } from '@magermoney/ui';
-import { pageReloader } from '@/shared/layout/route-fallback';
+import ReloadButton from '@/shared/layout/ReloadButton.vue';
 import { endOpening, useLate } from '@/shared/layout/start-wait';
 import { usePrivacy } from '@/shared/privacy';
 import CheckProgress from '@/shared/privacy/CheckProgress.vue';
@@ -144,16 +144,12 @@ async function retry() {
                   {{ t('readState.retry') }}
                 </Button>
                 <!-- A file a deploy took away comes back only with a new page. Never by itself: a draft may wait behind the lock. -->
-                <Button
+                <ReloadButton
                   v-if="missing > 1 && !failed"
-                  type="button"
                   variant="outline"
                   class="h-auto min-h-11 max-w-full whitespace-normal"
                   data-testid="lock-reload"
-                  @click="pageReloader.reload()"
-                >
-                  {{ t('route.reload') }}
-                </Button>
+                />
               </div>
             </div>
             <component :is="methods" v-if="methods" />
@@ -162,16 +158,12 @@ async function retry() {
               {{ t('lock.loading') }}
             </p>
             <!-- A lost answer never comes, and an import asked for again waits for the same one. -->
-            <Button
+            <ReloadButton
               v-if="stuck || (waiting && !failed)"
-              type="button"
               variant="outline"
               class="h-auto min-h-11 max-w-full self-start whitespace-normal"
               data-testid="lock-reload"
-              @click="pageReloader.reload()"
-            >
-              {{ t('route.reload') }}
-            </Button>
+            />
           </div>
         </main>
       </div>

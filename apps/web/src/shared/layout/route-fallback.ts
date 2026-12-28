@@ -11,7 +11,8 @@ import {
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { RouteError, RouteLoading } from '@magermoney/ui';
-import { endOpening, useLate } from './start-wait';
+import { useReload } from './reload';
+import { opens, useLate } from './start-wait';
 
 /**
  * A routed screen is a chunk of its own, and after a deploy the chunk a running
@@ -21,34 +22,22 @@ import { endOpening, useLate } from './start-wait';
  * skeleton instead of nothing. One that is too slow may never come: its answer
  * was lost, and importing it again waits for the same one. The skeleton turns
  * into words and the same button, and the screen still opens if it does come.
+ * The button itself is `useReload`.
  */
-
-/**
- * The two ways out of a chunk that did not arrive, behind one object so a test
- * can replace them: `window.location` cannot be spied on in every DOM.
- */
-export const pageReloader = {
-  /** Fetch this same address again — the screen's own Reload button. */
-  reload(): void {
-    window.location.reload();
-  },
-  /** Leave the running app and load the target from the new `index.html`. */
-  assign(url: string): void {
-    window.location.assign(url);
-  },
-};
 
 const LoadingView = defineComponent({
   name: 'RouteLoadingView',
   setup() {
     const { t } = useI18n();
     const late = useLate();
+    const { pending, silent, reload } = useReload();
     return () =>
       late.value
         ? h(RouteError, {
-            title: t('route.slow'),
+            title: t(silent.value ? 'route.silent' : 'route.slow'),
             actionLabel: t('route.reload'),
-            onRetry: () => pageReloader.reload(),
+            pending: pending.value,
+            onRetry: reload,
           })
         : h(RouteLoading, { label: t('route.loading') });
   },
@@ -58,11 +47,13 @@ const ErrorView = defineComponent({
   name: 'RouteErrorView',
   setup() {
     const { t } = useI18n();
+    const { pending, silent, reload } = useReload();
     return () =>
       h(RouteError, {
-        title: t('route.failed'),
+        title: t(silent.value ? 'route.silent' : 'route.failed'),
         actionLabel: t('route.reload'),
-        onRetry: () => pageReloader.reload(),
+        pending: pending.value,
+        onRetry: reload,
       });
   },
 });
@@ -72,7 +63,7 @@ export const LOADING_DELAY_MS = 200;
 
 export function routeComponent(loader: AsyncComponentLoader): Component {
   return defineAsyncComponent({
-    loader: () => loader().finally(endOpening),
+    loader: () => opens(loader()),
     loadingComponent: LoadingView,
     errorComponent: ErrorView,
     delay: LOADING_DELAY_MS,

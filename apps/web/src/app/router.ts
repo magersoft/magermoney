@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router';
-import { isChunkLoadError, pageReloader } from '@/shared/layout/route-fallback';
+import { pageReloader } from '@/shared/layout/reload';
+import { isChunkLoadError } from '@/shared/layout/route-fallback';
 
 /**
  * Pages are reached through each module's public API, so a route never points

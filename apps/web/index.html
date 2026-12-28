@@ -14,6 +14,20 @@
           const theme = localStorage.getItem('theme');
           if (theme === 'dark' || theme === 'light') root.dataset.theme = theme;
         } catch {}
+        // `slow` until something more exact is known: `failed`, `silent`.
+        const say = (kind) => {
+          const note = document.getElementById('slow-start');
+          // The page itself may still be arriving.
+          if (!note && document.readyState === 'loading') return setTimeout(say, 100, kind);
+          const words = (name) =>
+            note
+              .querySelector(`template[lang="${root.lang}"][data-is="${name}"]`)
+              ?.content.cloneNode(true);
+          if (note && !note.querySelector('button')) note.append(words('frame'));
+          note?.querySelector('[role="alert"]').replaceChildren(words(kind));
+          root.dataset.start = 'slow';
+          document.dispatchEvent(new Event('slow-start'));
+        };
         let last = performance.now();
         let spent = last;
         const tick = () => {
@@ -21,18 +35,63 @@
           // A page that slept has not been waiting: one look counts for three seconds at most.
           spent += Math.min(now - last, 3000);
           last = now;
+          if (root.dataset.start) return;
           if (spent < LIMIT) return setTimeout(tick, Math.min(LIMIT - spent, 500));
-          // The page itself may still be arriving.
-          const note = document.getElementById('slow-start');
-          if (!note && document.readyState === 'loading') return setTimeout(tick, 500);
-          const words = note?.querySelector(`template[lang="${root.lang}"]`);
-          if (words) note.append(words.content.cloneNode(true));
-          root.dataset.start = 'slow';
-          document.dispatchEvent(new Event('slow-start'));
+          say('slow');
         };
         tick();
-        document.addEventListener('click', ({ target }) => {
-          if (target.closest?.('#slow-start button')) location.reload();
+
+        // WebKit keeps a module that came broken and does not ask for it again, whatever the new
+        // page does. So what this page has not received is fetched past the cache first. And
+        // where no worker holds the page, the server has to answer for it: otherwise the browser
+        // would leave the person on an error of its own, in an installed app with no way back.
+        const renew = async () => {
+          const signal = AbortSignal.timeout(5000);
+          const ask = (url) => fetch(url, { cache: 'reload', signal });
+          const page = navigator.serviceWorker?.controller || ask(location.href);
+          const files = [
+            ...document.querySelectorAll('script[src], [rel="modulepreload"], [rel="stylesheet"]'),
+          ].map(({ src, href }) => src || href);
+          const lost = new Set(files);
+          const assets = performance.getEntriesByType('resource');
+          for (const { name } of assets)
+            if (name.startsWith(`${location.origin}/assets/`)) lost.add(name);
+          for (const { name, decodedBodySize } of assets) if (decodedBodySize) lost.delete(name);
+          await Promise.allSettled([
+            page,
+            ...[...lost].map((url) => ask(url).then((it) => it.blob())),
+          ]);
+          try {
+            return (await page).ok !== false;
+          } catch {
+            // Browsers name the error differently, the signal says it the same way.
+            return signal.aborted && 'late';
+          }
+        };
+        let going;
+        // Answers `false` when there is no page to go to. `wanted` is asked at the last moment:
+        // what the person was waiting for may have come.
+        window.reloadApp = (wanted = () => true) =>
+          (going ??= (async () => {
+            let there = await renew();
+            if (there === 'late') {
+              // Files that never come may hold every connection there is.
+              window.stop();
+              there = (await renew()) === true;
+            }
+            if (there && wanted()) {
+              location.reload();
+              await new Promise((resolve) => setTimeout(resolve, 5000));
+            }
+            return there;
+          })().finally(() => (going = undefined)));
+        document.addEventListener('click', async ({ target }) => {
+          const button = target.closest?.('#slow-start button');
+          if (!button) return;
+          button.ariaBusy = button.ariaDisabled = 'true';
+          if (!(await window.reloadApp(() => button.isConnected)) && button.isConnected)
+            say('silent');
+          button.ariaBusy = button.ariaDisabled = null;
         });
         // The build marks the styles as not for the screen, so that waiting for them does not
         // keep the page blank. The app waits before it draws (`stylesApplied`).
@@ -41,6 +100,11 @@
         };
         document.addEventListener('load', apply, true);
         document.addEventListener('error', apply, true);
+        // Without its first script the app has nobody else to tell of it.
+        const refuse = ({ target }) => {
+          if (target.type === 'module' && target.src) say('failed');
+        };
+        document.addEventListener('error', refuse, true);
       })();
     </script>
     <style>
@@ -99,6 +163,9 @@
         background: oklch(0.565 0.18 262);
         color: #fff;
       }
+      #slow-start button[aria-busy] {
+        opacity: 0.6;
+      }
       #slow-start button:focus-visible {
         outline: 2px solid var(--start-ring);
         outline-offset: 2px;
@@ -107,27 +174,51 @@
   </head>
   <body>
     <div id="slow-start">
-      <template lang="ru">
-        <div role="alert">
-          <h1>Приложение открывается дольше обычного</h1>
-          <p>
-            Проверьте интернет и подождите, оно откроется само. Если не откроется, обновите
-            страницу. Неотправленные записи останутся на устройстве.
-          </p>
-          <p>Если и это не поможет, закройте другие окна приложения и попробуйте снова.</p>
-        </div>
+      <template lang="ru" data-is="frame">
+        <div role="alert"></div>
         <button type="button">Обновить страницу</button>
       </template>
-      <template lang="en">
-        <div role="alert">
-          <h1>The app is taking longer than usual to open</h1>
-          <p>
-            Check your connection and wait, it will open by itself. If it doesn’t, reload the page.
-            Unsent entries stay on this device.
-          </p>
-          <p>If that doesn’t help either, close the other app windows and try again.</p>
-        </div>
+      <template lang="ru" data-is="slow">
+        <h1>Приложение открывается дольше обычного</h1>
+        <p>
+          Проверьте интернет и подождите, оно откроется само. Если не откроется, обновите страницу.
+          Неотправленные записи останутся на устройстве.
+        </p>
+        <p>Если и это не поможет, закройте другие окна приложения и попробуйте снова.</p>
+      </template>
+      <template lang="ru" data-is="failed">
+        <h1>Приложение не открылось</h1>
+        <p>
+          Не загрузилась часть приложения. Обновите страницу. Неотправленные записи останутся на
+          устройстве.
+        </p>
+      </template>
+      <template lang="ru" data-is="silent">
+        <h1>Сервер не отвечает</h1>
+        <p>
+          Проверьте интернет и обновите страницу ещё раз. Неотправленные записи останутся на
+          устройстве.
+        </p>
+      </template>
+      <template lang="en" data-is="frame">
+        <div role="alert"></div>
         <button type="button">Reload</button>
+      </template>
+      <template lang="en" data-is="slow">
+        <h1>The app is taking longer than usual to open</h1>
+        <p>
+          Check your connection and wait, it will open by itself. If it doesn’t, reload the page.
+          Unsent entries stay on this device.
+        </p>
+        <p>If that doesn’t help either, close the other app windows and try again.</p>
+      </template>
+      <template lang="en" data-is="failed">
+        <h1>The app didn’t open</h1>
+        <p>A part of the app didn’t load. Reload the page. Unsent entries stay on this device.</p>
+      </template>
+      <template lang="en" data-is="silent">
+        <h1>The server isn’t responding</h1>
+        <p>Check your connection and reload the page again. Unsent entries stay on this device.</p>
       </template>
     </div>
     <div id="app"></div>

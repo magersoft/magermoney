@@ -46,10 +46,12 @@ vi.mock('../src/shared/layout/lazy-component.js', async (actual) => {
   };
   return { ...real, retryingImport };
 });
+vi.mock('../src/shared/layout/start-wait.js', { spy: true });
 
 const { default: AppRoot } = await import('../src/app/App.vue');
 const { i18n } = await import('../src/app/i18n.js');
 const { bindPrivacy } = await import('../src/app/privacy.js');
+const { settleOpening } = await import('../src/shared/layout/start-wait.js');
 const { startRouting } = await import('../src/app/start-routing.js');
 const { createDeviceLock } = await import('../src/modules/device-lock/index.js');
 const { UNLOCK_METHODS_KEY, useLockGate } = await import('../src/app/lock-gate.js');
@@ -306,6 +308,25 @@ describe('a cold start', () => {
     pin(A);
     await open();
     expect($('[data-slot="lock-screen"]')!.textContent).not.toMatch(/\d|@|запис/i);
+  });
+});
+
+describe('the opening of the app', () => {
+  it.each(['/settings', '/sign-in'])('is over once %s is on the page', async (at) => {
+    if (at === '/sign-in') device.session = null;
+    vi.mocked(settleOpening).mockClear();
+    await open({ at });
+    expect(router.currentRoute.value.path).toBe(at);
+    expect(settleOpening).toHaveBeenCalled();
+  });
+
+  it('goes on behind the lock, which ends it itself', async () => {
+    pin(A);
+    vi.mocked(settleOpening).mockClear();
+    await open({ at: '/settings' });
+    expect(settleOpening).not.toHaveBeenCalled();
+    await unlock();
+    expect(settleOpening).toHaveBeenCalled();
   });
 });
 
@@ -823,7 +844,7 @@ describe('the session under a closed screen', () => {
 describe('the PIN module that did not load', () => {
   it('says so, tries again, and only offers a reload that would cost the draft', async () => {
     const reload = vi.fn();
-    vi.spyOn(window.location, 'reload').mockImplementation(reload);
+    vi.stubGlobal('reloadApp', reload);
     chunk.missing = true;
     let lock: unknown;
     const Methods = defineComponent({
