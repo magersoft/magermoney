@@ -141,7 +141,7 @@ test('a journal kept by hand adds up in any currency, and what lies under a newe
   await page.locator('[data-testid^="transfer-"]').first().click();
   await field(page).fill('90');
   await page.locator('[data-slot="quick-action-confirm"]').click();
-  await expect(page.getByText('После перевода остатки уже менялись')).toBeVisible();
+  await expect(page.getByText('По одному из счетов есть более поздний остаток')).toBeVisible();
   expect(await balanceOf(person, daily)).toBe(euros.toFixed(2));
   expect(await balanceOf(person, vault)).toBe(dollars.toFixed(2));
 

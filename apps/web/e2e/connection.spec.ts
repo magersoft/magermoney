@@ -7,7 +7,7 @@ test.use({ locale: 'ru-RU' });
 
 const mark = (page: Page) => page.getByTestId('connection');
 const TIME = String.raw`\d\d:\d\d`;
-const LOST = new RegExp(`^Нет сети\\. Данные на ${TIME}$`);
+const LOST = new RegExp(`^Нет связи\\. Данные на ${TIME}$`);
 /** Longer than the pause before the mark shows, and than the one before it goes. */
 const SOON = { timeout: 8000 };
 
@@ -67,7 +67,7 @@ test('every private screen says there is no network, and nothing moves for it', 
     expect(await card.boundingBox()).toEqual(before);
     for (const path of PRIVATE) {
       await go(page, path);
-      await expect(mark(page), path).toHaveText(/^Нет сети\./);
+      await expect(mark(page), path).toHaveText(/^Нет связи\./);
       await expect(mark(page), path).toBeInViewport();
     }
   });
@@ -90,7 +90,7 @@ test('an account never opened before says why it is empty, and fills in once the
     await expect(mark(page)).toHaveText(LOST, SOON);
     await go(page, `/accounts/${fresh.id}`);
     await expect(operations(page)).toContainText('Нет связи с сервером', SOON);
-    await expect(page.getByTestId('account-journal-retry')).toHaveText('Попробовать снова');
+    await expect(page.getByTestId('account-journal-retry')).toHaveText('Повторить');
     // What the device kept of the one seen before is all there.
     await go(page, `/accounts/${seen.id}`);
     await expect(page.getByText('Вручную').first()).toBeVisible();
@@ -246,6 +246,6 @@ test('nothing of it is left behind the lock', async ({ page, person, whileOfflin
     expect(await deviceLock(page, 'lockNow')).toBe('ok');
     await expect(page.locator('[data-slot="lock-screen"]')).toBeVisible();
     await expect(mark(page)).toHaveCount(0);
-    expect(await page.locator('body').innerText()).not.toMatch(/Нет сети|Данные на/);
+    expect(await page.locator('body').innerText()).not.toMatch(/Нет связи|Данные на/);
   });
 });

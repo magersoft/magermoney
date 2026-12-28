@@ -422,6 +422,33 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
+  it('does not claim the inflows are absent when only the rate history is missing', async () => {
+    width(1440);
+    const client = new QueryClient({
+      defaultOptions: { queries: { ...defaultQueryOptions.queries, retry: false } },
+    });
+    const before = await open(year, undefined, RESULTS, client);
+    expect(before.wrapper.find('[data-testid="results-table-waiting"]').exists()).toBe(false);
+    before.wrapper.unmount();
+    const history = ['rates', 'history'];
+    expect(client.getQueriesData({ queryKey: history })).toHaveLength(1);
+    client.removeQueries({ queryKey: history });
+    expect(client.getQueriesData({ queryKey: ['inflows'] })).toHaveLength(1);
+    onlineManager.setOnline(false);
+    const { wrapper } = await open(
+      year,
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+      RESULTS,
+      client,
+    );
+    expect(wrapper.get('[data-testid="results-table-waiting"]').text()).toContain(
+      'На устройстве не хватает данных о поступлениях или курсах',
+    );
+    wrapper.unmount();
+  });
+
   /* From when it is and that there is no network is said once, above every screen (`ConnectionMark`). */
   it('opens offline on another day with what the device kept, and leaves its age to the shell', async () => {
     const online = new QueryClient({ defaultOptions: defaultQueryOptions });
@@ -573,6 +600,52 @@ describe('ResultsSegment', () => {
     await action.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/close');
+    wrapper.unmount();
+  });
+
+  it.each([[], [septemberLegacy]].map((snapshots) => ({ snapshots })))(
+    'offers an account instead of closing with no active accounts ($snapshots.length months)',
+    async ({ snapshots }) => {
+      const { wrapper } = await open({ snapshots, accounts: [] });
+      expect(wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
+      expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить первый счёт');
+      wrapper.unmount();
+    },
+  );
+
+  it('offers another account when only archived ones remain', async () => {
+    const { wrapper } = await open({
+      snapshots: [],
+      accounts: accountsNow.filter((a) => a.archivedAt),
+    });
+    expect(wrapper.find('main a[href="/close"]').exists()).toBe(false);
+    expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить счёт');
+    wrapper.unmount();
+  });
+
+  it.each([false, true])('retries just the missing accounts (history %s)', async (history) => {
+    let failed = true;
+    const { wrapper } = await open({ snapshots: history ? [septemberLegacy] : [] }, (path) =>
+      path === '/accounts' && failed ? json({ code: 'INTERNAL', message: 'boom' }, 500) : undefined,
+    );
+    const error = wrapper.get('[data-testid="results-accounts-error"]');
+    expect(error.text()).toContain('Не удалось загрузить счета');
+    expect(error.get('button').text()).toContain('Повторить');
+    expect(wrapper.find('main a[href="/accounts/new"]').exists()).toBe(false);
+    if (history) expect(wrapper.text()).toContain('сентябр');
+    failed = false;
+    await error.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="results-accounts-error"]').exists()).toBe(false);
+    expect(wrapper.find('main a[href="/close"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('does not guess at the action before the accounts arrive', async () => {
+    const { wrapper } = await open({ snapshots: [] }, (p) =>
+      p === '/accounts' ? new Promise<Response>(() => {}) : undefined,
+    );
+    expect(wrapper.get('[data-testid="results-empty"]').find('a').exists()).toBe(false);
     wrapper.unmount();
   });
 

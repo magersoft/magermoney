@@ -22,6 +22,7 @@ import {
   sentIdOf,
   UnsentRowError,
 } from '../src/shared/api/pending-ids.js';
+import { SilentWriteError } from '../src/shared/api/write-time.js';
 import { invalidateWhenDrained } from '../src/shared/api/write-queue.js';
 
 const KEY = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
@@ -146,7 +147,7 @@ describe('a write waiting in its queue', () => {
 
     void first().mutateAsync();
     let outcome: WriteOutcome | undefined;
-    void settledOrParked(second().mutateAsync(), second().isPaused).then((o) => (outcome = o));
+    void settledOrParked(second().mutateAsync(), second()).then((o) => (outcome = o));
     await flushPromises();
     expect(second().isPaused.value).toBe(true);
     expect(outcome).toBeUndefined();
@@ -154,6 +155,27 @@ describe('a write waiting in its queue', () => {
     gate.resolve();
     await flushPromises();
     expect(outcome).toBe('sent');
+  });
+
+  it('is parked once the server was silent about it, whatever the connection says', async () => {
+    const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+    let write!: ReturnType<typeof useMutation<void, Error, void>>;
+    let busy!: ReturnType<typeof pendingUnlessParked>;
+    const Probe = defineComponent({
+      setup() {
+        write = useMutation<void, Error, void>({
+          retry: 3,
+          mutationFn: () => Promise.reject(new SilentWriteError()),
+        });
+        busy = pendingUnlessParked(write);
+        return () => h('div');
+      },
+    });
+    mount(Probe, { global: { plugins: [[VueQueryPlugin, { queryClient: qc }]] } });
+    const outcome = settledOrParked(write.mutateAsync(), write);
+    expect(await outcome).toBe('parked');
+    expect(write.isPending.value).toBe(true);
+    expect(busy.value).toBe(false);
   });
 
   it('is parked when there is no connection to send it on', async () => {
@@ -164,7 +186,7 @@ describe('a write waiting in its queue', () => {
 
     void first().mutateAsync();
     let outcome: WriteOutcome | undefined;
-    void settledOrParked(second().mutateAsync(), second().isPaused).then((o) => (outcome = o));
+    void settledOrParked(second().mutateAsync(), second()).then((o) => (outcome = o));
     await flushPromises();
 
     expect(outcome).toBe('parked');
@@ -177,7 +199,7 @@ describe('a write waiting in its queue', () => {
 
     void first().mutateAsync();
     let outcome: WriteOutcome | undefined;
-    void settledOrParked(second().mutateAsync(), second().isPaused).then((o) => (outcome = o));
+    void settledOrParked(second().mutateAsync(), second()).then((o) => (outcome = o));
     await flushPromises();
     expect(outcome).toBeUndefined();
 

@@ -13,7 +13,7 @@ import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
-import { octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
+import { budget, octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 import { amountsSwitch, giveWidth, page, stillClock } from './fixtures/hidden-amounts.js';
 
 const toast = vi.fn();
@@ -230,6 +230,7 @@ function mountPage(
     accounts?: unknown[];
     snapshots?: unknown[];
     assets?: unknown[];
+    budgets?: unknown[];
   },
   failsOn?: string,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -252,9 +253,10 @@ function mountPage(
     if (path.startsWith('/income-sources')) return json(data.sources);
     if (path.startsWith('/inflows')) return json(data.inflows);
     if (path === '/expenses') return json(data.expenses);
+    if (path === '/budgets') return json(data.budgets ?? []);
     if (path === '/assets') return json(data.assets ?? []);
     if (path === '/snapshots') return json(data.snapshots ?? []);
-    return json([]); // budgets, expense-categories
+    return json([]); // expense-categories
   });
   const blank = { template: '<div />' };
   const router = createRouter({
@@ -353,7 +355,7 @@ describe('DashboardPage', () => {
     });
     await flushPromises();
     expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
-    // The footnote is part of the figure: a total summed from a dozen currencies without it is a guess.
+    // The total is in USD, but the euro expense is priced on the same screen.
     expect(w.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
     expect(norm(w.get('[data-testid="dash-available"]').text())).toContain('800,00');
     expect(w.get('[data-testid="dash-days"]').text()).toContain('8 дней');
@@ -475,10 +477,15 @@ describe('DashboardPage', () => {
     });
 
     it('offers to close August once its pay has come', async () => {
-      const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [] });
+      const w = mountPage({ sources: [sourceDto], inflows: [inflowDto], expenses: [expenseDto] });
       await flushPromises();
       expect(reminder(w).text()).toContain('Можно закрыть август');
       expect(w.findAll('[data-testid="dash-close-reminder"]')).toHaveLength(1);
+      expect(
+        reminder(w).element.compareDocumentPosition(
+          w.get('[data-testid="dash-rate-note"]').element,
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       /* There is something to do now, so it is above the accounts, with the capital. */
       expect(w.get('[data-testid="dash-history"]').element.contains(reminder(w).element)).toBe(
         true,
@@ -555,6 +562,20 @@ describe('DashboardPage', () => {
         { currency: 'EUR', amount: '0' },
         { currency: 'RUB', amount: '0' },
       ],
+    });
+
+    it('does not date a past plan once saved money replaces the outgo tile', async () => {
+      rateRows = [{ ...rates[0], date: '2026-09-01' }];
+      const w = mountPage({
+        sources: [],
+        inflows: [],
+        expenses: [{ ...expenseDto, activeTo: '2026-08-31' }],
+        snapshots: [sheetMonth('2026-07', '9000', 2), sheetMonth('2026-08', '9500', 3)],
+      });
+      await flushPromises();
+      expect(w.find('[data-testid="dash-stat-saved"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+      w.unmount();
     });
 
     it('turns the second tile into what was put aside last, against the month before, leading to Итоги', async () => {
@@ -721,6 +742,40 @@ describe('DashboardPage', () => {
       const w = await open('600');
       expect(text(w, 'dash-since')).toMatch(/^Стало больше на 198,00 \$.* с 3 сентября$/);
       expect(w.get('[data-testid="dash-since"]').attributes('data-direction')).toBe('more');
+    });
+
+    it.each([
+      ['2026-07', '2026-08-31', 'с 31 августа'],
+      ['2026-08', '2026-09-01', 'с 1 сентября'],
+      ['2026-08', '2026-09-03', 'с 3 сентября'],
+      ['2026-07', '2026-08-12', 'с 12 августа'],
+      ['2026-05', '2026-06-11', 'с 11 июня'],
+      ['2026-08', '2026-09-17', 'с 17 сентября'],
+    ])('dates both the text and the slider from %s taken on %s', async (month, takenOn, since) => {
+      const w = mountPage({
+        sources: [],
+        inflows: [],
+        expenses: [],
+        snapshots: [{ ...august('600'), month, takenOn }],
+      });
+      await flushPromises();
+      expect(text(w, 'dash-since')).toContain(since);
+      expect(slider(w).attributes('aria-valuetext')).toContain(since);
+      w.unmount();
+    });
+
+    it('uses the previous recorded day when stepping back to a closed month', async () => {
+      const w = mountPage({
+        sources: [],
+        inflows: [],
+        expenses: [],
+        snapshots: [{ ...septemberLegacy, month: '2026-06', takenOn: '2026-07-12' }, august('600')],
+      });
+      await flushPromises();
+      await slider(w).setValue('2');
+      expect(text(w, 'dash-since')).toContain('с 12 июля');
+      expect(slider(w).attributes('aria-valuetext')).toContain('с 12 июля');
+      w.unmount();
     });
 
     it('opens Итоги from the change, and the month that is being read from its own', async () => {
@@ -960,7 +1015,7 @@ describe('DashboardPage', () => {
     it('draws nothing when there is nothing to draw', async () => {
       const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
       await flushPromises();
-      expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-accounts-empty"]').exists()).toBe(true);
       expect(w.find('[data-slot="relief-stage"]').exists()).toBe(false);
     });
   });
@@ -968,7 +1023,12 @@ describe('DashboardPage', () => {
   it('is quiet about fresh rates and loud about old ones, and leads to them either way', async () => {
     const open = async (day: string) => {
       vi.setSystemTime(new Date(`${day}T10:00:00Z`));
-      const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [] });
+      const w = mountPage({
+        accounts: [{ ...account, currency: 'EUR' }],
+        sources: [sourceDto],
+        inflows: [],
+        expenses: [],
+      });
       await flushPromises();
       return w.get('[data-testid="dash-rate-note"]');
     };
@@ -979,7 +1039,72 @@ describe('DashboardPage', () => {
 
     const old = await open('2026-09-19');
     expect(old.attributes('data-stale')).toBe('true');
-    expect(old.text()).toContain('Курс устарел: он от 17 сентября');
+    expect(old.text()).toMatch(/EUR.*17 сентября.*устарел/);
+  });
+
+  it.each([
+    { kind: 'income', data: { sources: [euroSourceDto] } },
+    { kind: 'expense', data: { expenses: [{ ...expenseDto, billingDay: null }] } },
+    { kind: 'budget', data: { budgets: [{ ...budget, currency: 'EUR' }] } },
+    { kind: 'upcoming payment', data: { expenses: [{ ...expenseDto, activeFrom: '2026-10-01' }] } },
+  ])('warns once when only $kind needs a stale rate', async ({ data }) => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({ accounts: [], sources: [], inflows: [], expenses: [], ...data });
+    await flushPromises();
+    const notes = w.findAll('a[href="/settings/rates"]');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.text()).toMatch(/EUR.*1 сентября.*устарел/);
+    w.unmount();
+  });
+
+  it('ignores a stale rate used only by an archived account with a balance', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({
+      accounts: [
+        account,
+        {
+          ...account,
+          id: crypto.randomUUID(),
+          currency: 'EUR',
+          archivedAt: '2026-09-01T10:00:00Z',
+        },
+      ],
+      sources: [],
+      inflows: [],
+      expenses: [],
+    });
+    await flushPromises();
+    expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('dates the previous outgo even when the expense ended last month', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({
+      sources: [],
+      inflows: [],
+      expenses: [{ ...expenseDto, activeTo: '2026-08-31' }],
+    });
+    await flushPromises();
+    const tile = w.get('[data-testid="dash-stat-outgo"]');
+    expect(norm(tile.get('[data-slot="stat-tile-note"]').text())).toBe('$ 1 200,00 в августе');
+    expect(w.get('[data-testid="dash-rate-note"]').text()).toMatch(/EUR.*1 сентября.*устарел/);
+    w.unmount();
+  });
+
+  it('ignores a past expense, a distant payment and an account without a balance', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({
+      accounts: [{ ...account, currency: 'EUR', balance: null }],
+      sources: [{ ...euroSourceDto, activeFrom: '2027-01-01', payDays: [1] }],
+      inflows: [],
+      expenses: [{ ...expenseDto, activeTo: '2026-07-01' }],
+    });
+    await flushPromises();
+    expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+    w.unmount();
   });
 
   it('counts the rate of an asset among the days the total rests on', async () => {
@@ -1011,7 +1136,7 @@ describe('DashboardPage', () => {
       assets: [{ ...bitcoin, countsInTotal: false }],
     });
     await flushPromises();
-    expect(without.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
+    expect(without.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
   });
 
   it('leads the month plan with what is left, and says both figures under the rule', async () => {
@@ -1108,16 +1233,53 @@ describe('DashboardPage', () => {
     w.unmount();
   });
 
-  it('leads somewhere from every empty block instead of standing blank', async () => {
+  it('has a single first step before there is anything to show', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
     const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
     await flushPromises();
-    expect(w.find('[data-testid="dash-accounts-empty"]').exists()).toBe(true);
-    expect(w.get('[data-slot="add-account-tile"]').attributes('href')).toBe('/accounts/new');
-    expect(w.get('[data-testid="dash-payday-setup"]').attributes('href')).toBe('/plan?tab=income');
-    expect(w.get('[data-testid="dash-plan-empty"] a').attributes('href')).toBe('/plan?tab=income');
-    expect(w.get('[data-testid="dash-upcoming-empty"] a').attributes('href')).toBe(
-      '/plan?tab=expenses',
-    );
+    expect(w.get('[data-testid="dash-accounts-empty"] a').attributes('href')).toBe('/accounts/new');
+    expect(
+      w
+        .find(
+          '[data-slot="add-account-tile"], [data-testid="capital-total"], [data-testid="dash-rate-note"], a[href^="/plan"]',
+        )
+        .exists(),
+    ).toBe(false);
+    expect(w.find('[data-testid="home-hide-amounts"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it.each([
+    { kind: 'history', data: { snapshots: [{ ...septemberLegacy, month: '2026-07' }] } },
+    { kind: 'receipt', data: { inflows: [inflowDto] } },
+    { kind: 'expense', data: { expenses: [expenseDto] } },
+    { kind: 'budget', data: { budgets: [budget] } },
+    { kind: 'asset', data: { assets: [{ ...bitcoin, currency: 'USD' }] } },
+  ])('keeps the dashboard for a lone $kind without accounts', async ({ data }) => {
+    const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [], ...data });
+    await flushPromises();
+    expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('does not call another account the first after archiving', async () => {
+    const w = mountPage({
+      sources: [],
+      inflows: [],
+      expenses: [],
+      accounts: [{ ...account, archivedAt: '2026-09-02T00:00:00Z' }],
+    });
+    await flushPromises();
+    expect(w.get('a[href="/accounts/new"]').text()).toBe('Добавить счёт');
+    w.unmount();
+  });
+
+  it('keeps an existing plan on Home even before the first account', async () => {
+    const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [], accounts: [] });
+    await flushPromises();
+    expect(w.find('[data-testid="dash-plan-rule"]').exists()).toBe(true);
+    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+    w.unmount();
   });
 
   it('says when a first income starts, and does not ask for one that is there', async () => {

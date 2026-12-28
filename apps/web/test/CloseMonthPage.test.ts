@@ -8,6 +8,7 @@ import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient, onlineManager } from '@tanstack/vue-query';
 import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { lateAnswers } from '../src/shared/api/late-answers.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import ru from '../src/locales/ru.json';
@@ -61,11 +62,23 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  lateAnswers.value = [];
   onlineManager.setOnline(true);
   document.body.innerHTML = '';
 });
 
 describe('CloseMonthPage — the balances', () => {
+  it('offers an account on a direct link when all accounts were archived', async () => {
+    const { wrapper } = await open('/close?step=result', {
+      snapshots: [],
+      accounts: accountsNow.filter((a) => a.archivedAt),
+    });
+    expect(wrapper.find('[data-testid="close-submit"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Все счета в архиве');
+    expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить счёт');
+    wrapper.unmount();
+  });
+
   it('names the month in the top bar and says what happens to it in its own heading', async () => {
     const { wrapper } = await open('/close', november);
     // A phone's bar has room for about ten letters: the month, not the sentence.
@@ -104,7 +117,7 @@ describe('CloseMonthPage — the balances', () => {
     expect(row(ACC_EUR).attributes('data-freshness')).toBe('old');
     expect(row(ACC_USD).attributes('data-freshness')).toBe('checked');
     expect(wrapper.get('[data-testid="close-old-count"]').text()).toBe(
-      '1 остаток давно не обновляли. В итог он войдёт таким, как сейчас.',
+      '1 остаток давно не обновляли. Месяц закроется с этой суммой.',
     );
     wrapper.unmount();
   });
@@ -292,6 +305,9 @@ describe('CloseMonthPage — the result', () => {
     const { wrapper } = await open('/close?step=result', november);
     const figure = (id: string) => digits(wrapper.get(`[data-testid="close-${id}"]`).text());
     expect(figure('then')).toContain('10700');
+    expect(
+      wrapper.get('[data-testid="close-then"]').element.previousElementSibling?.textContent,
+    ).toContain('11 ноября');
     expect(figure('saved')).toContain('625');
     expect(figure('revaluation')).toContain('50');
     expect(figure('now')).toContain('11375');
@@ -310,7 +326,7 @@ describe('CloseMonthPage — the result', () => {
     const { wrapper } = await open('/close?step=result', november);
     expect(wrapper.get('main [data-testid="close-submit"]').text()).toBe('Закрыть ноябрь');
     expect(wrapper.get('[data-testid="close-consequence"]').text()).toBe(
-      'Сохранятся остатки и курсы на сегодня. Переснять месяц можно до 31 декабря.',
+      'Сохранятся остатки и курсы на сегодня. Закрыть месяц заново можно до 31 декабря.',
     );
     wrapper.unmount();
   });
@@ -444,6 +460,36 @@ describe('CloseMonthPage — the result', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['closed', () => json(novemberClosed, 201), undefined],
+    [
+      'refused',
+      () => json({ code: 'month_not_closable', message: 'no' }, 409),
+      { status: 409, code: 'month_not_closable' },
+    ],
+  ])(
+    'tells the app how it ended when it was left before the answer: %s',
+    async (_, say, failure) => {
+      let answer!: (said: Response) => void;
+      const { wrapper, router } = await open('/close?step=result', november, (path, init) =>
+        path === '/snapshots' && init?.method === 'POST'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : undefined,
+      );
+      await wrapper.get('[data-testid="close-submit"]').trigger('click');
+      await flushPromises();
+      await router.push('/');
+      wrapper.unmount();
+      answer(say());
+      await flushPromises();
+      expect(lateAnswers.value).toHaveLength(1);
+      expect(lateAnswers.value[0]).toMatchObject({ kind: 'month', deletes: false });
+      if (failure) expect(lateAnswers.value[0]!.failure).toMatchObject(failure);
+      else expect(lateAnswers.value[0]!.failure).toBeUndefined();
+      expect(router.currentRoute.value.path).toBe('/');
+    },
+  );
+
   it('takes the person to a month closed by a try whose answer was lost', async () => {
     let tries = 0;
     const { wrapper, router } = await open('/close?step=result', november, (path, init) => {
@@ -497,11 +543,11 @@ describe('CloseMonthPage — a retake', () => {
   it('opens the comment with the one the month has, and will not retake without one', async () => {
     const { wrapper } = await open(`/close?retake=${NOVEMBER_ID}&step=result`, retake);
     expect(wrapper.get('[data-testid="page-title"]').text()).toBe('Ноябрь');
-    expect(wrapper.get('h1').text()).toBe('Переснять ноябрь');
+    expect(wrapper.get('h1').text()).toBe('Закрыть ноябрь заново');
     const field = wrapper.get<HTMLTextAreaElement>('[data-testid="close-comment"]');
     expect(field.element.value).toBe('Ноябрь');
     const action = wrapper.get('[data-testid="close-submit"]');
-    expect(action.text()).toBe('Переснять ноябрь');
+    expect(action.text()).toBe('Закрыть ноябрь заново');
     await field.setValue('   ');
     expect(action.attributes('disabled')).toBeDefined();
     wrapper.unmount();
@@ -534,7 +580,9 @@ describe('CloseMonthPage — a retake', () => {
 
   it('says a month that can no longer be retaken cannot be', async () => {
     const { wrapper } = await open(`/close?retake=${OCTOBER_ID}`, retake);
-    expect(wrapper.get('[data-testid="close-not-retakeable"]').text()).toContain('не переснять');
+    expect(wrapper.get('[data-testid="close-not-retakeable"]').text()).toContain(
+      'нельзя закрыть заново',
+    );
     expect(wrapper.find('[data-testid="close-next"]').exists()).toBe(false);
     wrapper.unmount();
   });

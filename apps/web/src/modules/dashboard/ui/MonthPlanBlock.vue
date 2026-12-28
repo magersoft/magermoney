@@ -32,11 +32,14 @@ const names = computed(() => plan.unconvertible.map((r) => r.name).join(', '));
       </RouterLink>
     </div>
 
-    <div v-else class="bg-surface shadow-card flex flex-col gap-2 rounded-xl p-4">
+    <div
+      v-else
+      class="bg-surface shadow-card flex flex-col gap-1 rounded-xl px-4 py-3 md:gap-2 md:py-4"
+    >
       <h2 class="text-sm text-muted-foreground">
         {{ t('dashboard.plan.title') }}
       </h2>
-      <RemainderRule :plan="plan" test-prefix="dash-plan" />
+      <RemainderRule :plan="plan" test-prefix="dash-plan" class="max-md:gap-2" />
       <p
         v-if="plan.unconvertible.length > 0"
         class="text-xs text-muted-foreground"

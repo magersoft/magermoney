@@ -54,7 +54,7 @@ describe('BudgetsSegment', () => {
     /* Its own currency, because it is not the one the screen counts in. */
     expect(wrapper.get(`[data-testid="budget-row-${B}"]`).text()).toContain('USD');
     expect(row.attributes('href')).toBe(`/plan/budgets/${A}/edit`);
-    expect(wrapper.get('[data-testid="budgets-rate-note"]').text()).toContain('Курсы на');
+    expect(wrapper.get('[data-testid="budgets-rate-note"]').text()).toMatch(/EUR.*17 сентября/);
 
     const toggle = wrapper.get('[data-testid="budgets-ended-toggle"]');
     expect(toggle.attributes('aria-expanded')).toBe('false');

@@ -59,13 +59,8 @@ const direction = computed(() => {
 });
 const TONE = { more: 'text-positive', less: 'text-negative', same: '', hidden: '' };
 const when = computed(() => {
-  const m = month.value;
-  if (m.against)
-    return t('dashboard.capital.sinceMonth', {
-      month: formatMonthOf(lastDayOf(m.against), dateLocale.value),
-    });
-  if (m.kind !== 'open') return t('dashboard.capital.inMonth');
-  const before = history[last.value - 1]!;
+  const before = month.value.against;
+  if (!before) return '';
   return before.takenOn
     ? t('dashboard.capital.sinceDay', { date: formatDayAndMonth(before.takenOn, dateLocale.value) })
     : t('dashboard.capital.sinceMonth', {
@@ -197,7 +192,7 @@ const dot = (code: string | null) => {
            neither another month nor hiding the amounts moves what is below. -->
       <div class="flex min-w-0 flex-col gap-3">
         <div
-          class="flex min-w-0 flex-col gap-1"
+          class="history-comparison flex min-w-0 flex-col gap-1"
           :class="hasParts ? 'min-h-49 min-[26rem]:min-h-45' : 'min-h-35 min-[26rem]:min-h-28'"
           data-testid="history-reading"
         >
@@ -308,7 +303,7 @@ const dot = (code: string | null) => {
         :ticks="ticks"
         :label="t('dashboard.capital.history')"
         :says="says"
-        class="-mx-4 h-[220px] md:h-[280px] lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:h-[440px]"
+        class="-mx-4 h-[180px] md:h-[280px] lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:h-[440px]"
         @read="picked = $event"
       >
         <button

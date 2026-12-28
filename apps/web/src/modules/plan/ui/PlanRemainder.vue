@@ -10,48 +10,33 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { daysBetween, monthPlan, type PlanItemRef } from '@magermoney/domain';
+import { daysBetween, type PlanItemRef } from '@magermoney/domain';
 import { Skeleton, amountsHidden } from '@magermoney/ui';
-import { BUDGETS_KEY, useBudgets } from '@/modules/budgets';
-import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
-import { EXPENSES_KEY, useExpenses } from '@/modules/expenses';
-import { INCOME_SOURCES_KEY, useIncomeSources } from '@/modules/income';
-import { ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { BUDGETS_KEY } from '@/modules/budgets';
+import { CURRENCIES_KEY } from '@/modules/currencies';
+import { EXPENSES_KEY } from '@/modules/expenses';
+import { INCOME_SOURCES_KEY } from '@/modules/income';
+import { RateNote, ratesKey, todayIso, type RateGroup } from '@/modules/rates';
 import { useSnapshots } from '@/modules/snapshots';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import RemainderRule from '@/shared/money/RemainderRule.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import type { PlanSummary } from '../application/use-plan-summary';
 
-const { of } = defineProps<{
+const { of, summary, ledgerRates } = defineProps<{
+  summary: PlanSummary | undefined;
+  ledgerRates: RateGroup[];
   /** The ledger it stands in, which names what it could not convert itself. */
   of: PlanItemRef['kind'];
 }>();
 
 const { t } = useI18n();
-const sources = useIncomeSources();
-const expenses = useExpenses();
-const budgets = useBudgets();
-const rates = useRates();
-const registry = useCurrencyRegistry();
-const { current } = useDisplayCurrency();
 const { snapshots } = useSnapshots();
 const today = todayIso();
-
-const plan = computed(() => {
-  const table = rates.table.value;
-  const display = registry.value.get(current.value);
-  if (!table || display.isErr()) return undefined;
-  if (!sources.isLoaded.value || !expenses.isLoaded.value || !budgets.isLoaded.value)
-    return undefined;
-  return monthPlan({
-    sources: sources.sources.value,
-    expenses: expenses.expenses.value,
-    budgets: budgets.budgets.value,
-    table,
-    display: display.value,
-    today,
-  });
-});
+const plan = computed(() => summary?.plan);
+const remainingRates = computed(() =>
+  summary?.notes.filter((group) => !ledgerRates.some((ledger) => ledger.date === group.date)),
+);
 const { state, retry, retrying } = useReadRegion({
   keys: () => [INCOME_SOURCES_KEY, EXPENSES_KEY, BUDGETS_KEY, ratesKey(), CURRENCIES_KEY],
   ready: () => plan.value !== undefined,
@@ -85,6 +70,7 @@ const since = computed(() => {
     />
     <template v-else-if="plan">
       <RemainderRule :plan="plan" test-prefix="plan-remainder" />
+      <RateNote v-for="group in remainingRates" :key="group.date" v-bind="group" />
       <p
         v-if="since !== null"
         class="mt-1 text-sm text-muted-foreground"

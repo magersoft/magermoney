@@ -47,11 +47,11 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { toast } = useToast();
 const online = useOnline();
-const expense = useExpenseForm();
+const expense = useExpenseForm({ open: () => props.open });
 const { form, invalid, errors, scale, amountLocale } = expense;
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
-const hold = useWriteHold(() => props.open);
+const hold = useWriteHold('expense', () => props.open);
 const written = useRecorded(hold.told);
 const { remove } = useDeleteExpense();
 const busy = computed(() => hold.held.value || expense.busy.value);
@@ -80,6 +80,7 @@ async function submit() {
     if (made) written({ parked: false, what: wordsFor(made), undo: () => remove(made.id) });
   } catch (e) {
     letGo();
+    if (hold.leftWith(e)) return;
     if (e instanceof SavedBeforeError) {
       saved.value = e;
       return;

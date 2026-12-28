@@ -47,7 +47,7 @@ import {
   useRateSuggestion,
 } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
@@ -313,7 +313,7 @@ function reset() {
 const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
-const hold = useWriteHold(() => props.open);
+const hold = useWriteHold('inflow', () => props.open);
 const written = useRecorded(hold.told);
 /** The source this receipt has already made: a repeat after the receipt failed must not make another. */
 let made: { id: string; name: string; currency: string } | undefined;
@@ -572,7 +572,8 @@ async function submit() {
     tell();
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError && here()) {
+    if (hold.leftWith(e)) return;
+    if (e instanceof SavedBeforeError) {
       askedOf = refused;
       saved.value = e;
       return;
@@ -583,15 +584,19 @@ async function submit() {
 
 async function del() {
   if (!props.inflow || !revealFirst()) return;
+  const here = hold.here();
+  const answered = hold.wait();
   try {
     const outcome = await remove(
       props.inflow.id,
       props.inflow.accountId ? [props.inflow.accountId] : [],
     );
-    emit('update:open', false);
+    if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
-    toast(() => t(errorKeyFor(e, 'inflows.failed')));
+    toast(() => t(queuedDeleteErrorKeyFor(e)));
+  } finally {
+    answered();
   }
 }
 function openSaved() {

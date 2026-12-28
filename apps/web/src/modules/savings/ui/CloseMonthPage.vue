@@ -27,7 +27,16 @@
  * months list before the screen has moved on, and without the pin the screen
  * would flash "nothing to close" on its way out.
  */
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -58,6 +67,7 @@ import {
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
+import { tellsLate } from '@/shared/api/late-answers';
 import { useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
 import {
@@ -128,16 +138,18 @@ const {
 /** The month a close was refused for because it is already closed. Kept across the refetch that follows. */
 const taken = shallowRef<YearMonth | null>(null);
 
+const noAccounts = computed(
+  () => !accounts.isLoaded.value || accounts.accounts.value.every((a) => a.archivedAt !== null),
+);
+
 type View = 'error' | 'loading' | 'taken' | 'not-retakeable' | 'nothing' | 'first-account' | 'flow';
 const view = computed((): View => {
   if (taken.value) return 'taken';
   if (pinned.value) return 'flow';
   if (hasReadProblem(snapshotsState.value)) return 'error';
   if (snapshotsState.value === 'loading') return 'loading';
+  if (accounts.isLoaded.value && noAccounts.value) return 'first-account';
   if (retakeId.value) return retaking.value ? 'flow' : 'not-retakeable';
-  if (accounts.isLoaded.value && accounts.accounts.value.length === 0) {
-    return 'first-account';
-  }
   return closable.value ? 'flow' : 'nothing';
 });
 
@@ -171,7 +183,10 @@ const trimmed = computed(() => comment.value.trim());
 
 const closeMonth = useCloseMonth();
 const retake = useRetake();
-const hold = useWriteHold();
+const hold = useWriteHold('month');
+/* Left before the answer: it is told where the person is, and does not bring them back. */
+let gone = false;
+onScopeDispose(() => (gone = true));
 const pending = computed(
   () => hold.held.value || closeMonth.isPending.value || retake.isPending.value,
 );
@@ -199,12 +214,15 @@ async function submit() {
   const letGo = hold.take();
   if (!letGo) return;
   pinned.value = m;
+  const tell = tellsLate('month');
   try {
     if (retaking.value) {
       await retake.retake(retaking.value.id, trimmed.value);
+      if (gone) return tell();
       toast.success(t('close.retaken', { month: nameStart(m) }));
     } else {
       await closeMonth.close({ month: m, comment: trimmed.value || null });
+      if (gone) return tell();
       markJustClosed(monthKey(m));
     }
     /* A next screen that did not load is the router's to tell, and not a failed close. */
@@ -213,6 +231,7 @@ async function submit() {
       .catch(() => undefined);
   } catch (e) {
     letGo();
+    if (gone) return tell(e);
     /* Closed by a try whose answer was lost, with the comment it had then. */
     if (e instanceof SavedBeforeError) {
       if (e.same) markJustClosed(monthKey(m));
@@ -238,9 +257,6 @@ usePageTitle(() => {
   return view.value === 'flow' && m ? nameStart(m) : t('close.screenTitle');
 });
 
-const noAccounts = computed(
-  () => !accounts.isLoaded.value || accounts.accounts.value.every((a) => a.archivedAt !== null),
-);
 /** A close can be taken back until the calendar month it was made in is over. */
 const retakeUntil = computed(() => formatDayAndMonth(lastDayOf(monthOf(today)), dateLocale.value));
 
@@ -313,11 +329,27 @@ watch(step, async () => {
       class="mt-6 flex flex-col items-center gap-2 text-center"
     >
       <p class="max-w-xs text-sm text-balance text-muted-foreground">
-        {{ t('readState.firstAccountClose') }}
+        {{
+          t(
+            accounts.accounts.value.length
+              ? 'readState.archivedAccountClose'
+              : 'readState.firstAccountClose',
+          )
+        }}
       </p>
-      <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
+      <Button
+        as-child
+        variant="outline"
+        class="mt-2 h-auto min-h-11 max-w-full text-center whitespace-normal rounded-xl px-4"
+      >
         <RouterLink :to="{ name: 'account-new' }">
-          {{ t('readState.firstAccountAction') }}
+          {{
+            t(
+              accounts.accounts.value.length
+                ? 'accounts.empty.cta'
+                : 'readState.firstAccountAction',
+            )
+          }}
         </RouterLink>
       </Button>
     </div>
@@ -411,7 +443,7 @@ watch(step, async () => {
           <Button
             v-if="step === 'balances'"
             size="lg"
-            class="min-h-12 w-full rounded-xl md:w-72"
+            class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
             :aria-label="t('close.nextAria')"
             :disabled="noAccounts"
             data-testid="close-next"
@@ -429,7 +461,7 @@ watch(step, async () => {
             </p>
             <Button
               size="lg"
-              class="min-h-12 w-full rounded-xl md:w-72"
+              class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
               :disabled="!canSubmit || pending"
               :aria-busy="pending ? 'true' : undefined"
               data-testid="close-submit"

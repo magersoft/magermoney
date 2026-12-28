@@ -122,7 +122,7 @@ describe('the mark of the connection', () => {
     const { text } = await open();
     onlineManager.setOnline(false);
     await pass(SHOW_AFTER);
-    expect(text()).toBe('Нет сети. Данные на 12:40');
+    expect(text()).toBe('Нет связи. Данные на 12:40');
   });
 
   it('never blinks at a short drop', async () => {
@@ -145,7 +145,7 @@ describe('the mark of the connection', () => {
     await pass(HIDE_AFTER - 100);
     onlineManager.setOnline(false);
     await pass(HIDE_AFTER * 2);
-    expect(text()).toContain('Нет сети.');
+    expect(text()).toContain('Нет связи.');
     onlineManager.setOnline(true);
     await pass(HIDE_AFTER);
     expect(text()).toBe('');
@@ -155,7 +155,7 @@ describe('the mark of the connection', () => {
     onlineManager.setOnline(false);
     replies = { accounts: new TypeError('Failed to fetch'), me: new TypeError('Failed to fetch') };
     const { text } = await open();
-    expect(text()).toBe('Нет сети.');
+    expect(text()).toBe('Нет связи.');
   });
 
   it('puts no time on data the server never gave', async () => {
@@ -164,7 +164,7 @@ describe('the mark of the connection', () => {
     const { text } = await open([['accounts']], 'ru', qc);
     onlineManager.setOnline(false);
     await pass(SHOW_AFTER);
-    expect(text()).toBe('Нет сети.');
+    expect(text()).toBe('Нет связи.');
   });
 
   it('tells a silent server from a lost network', async () => {
@@ -397,7 +397,7 @@ describe('the time of a screen', () => {
     const { text } = await open([['goals']]);
     onlineManager.setOnline(false);
     await pass(SHOW_AFTER);
-    expect(text()).toBe('Нет сети.');
+    expect(text()).toBe('Нет связи.');
   });
 
   it('is that of the profile on a screen without money', async () => {
@@ -411,14 +411,14 @@ describe('the time of a screen', () => {
     const { text } = await open();
     onlineManager.setOnline(false);
     await pass(24 * 60 * 60 * 1000);
-    expect(text()).toBe('Нет сети. Данные на 20 декабря, 12:40');
+    expect(text()).toBe('Нет связи. Данные на 20 декабря, 12:40');
   });
 
   it('is written in the language of the reader', async () => {
     const { text } = await open([['accounts']], 'en');
     onlineManager.setOnline(false);
     await pass(24 * 60 * 60 * 1000);
-    expect(text()).toMatch(/^No network\. Data as of Dec 20, 12:40\sPM$/);
+    expect(text()).toMatch(/^No connection\. Data as of Dec 20, 12:40\sPM$/);
   });
 });
 
@@ -442,6 +442,6 @@ it('announces the state once: neither the time nor another screen is read out', 
   replies.goals = [];
   screen.value = [['goals']];
   await listen(5 * 60_000);
-  expect(heard).toEqual(['Нет сети.']);
+  expect(heard).toEqual(['Нет связи.']);
   expect(said()).not.toContain('Данные');
 });

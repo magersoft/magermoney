@@ -16,6 +16,7 @@
  * nothing worked out from the amounts is there: neither offer nor rate.
  */
 import { computed, ref, shallowRef, watch } from 'vue';
+import { accountNames } from './account-names';
 import { useI18n } from 'vue-i18n';
 import { formatDayAndMonth } from '@/shared/dates/format';
 import { formatRate } from '@/shared/money/format';
@@ -42,7 +43,7 @@ import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accoun
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRateSuggestion } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
@@ -97,6 +98,7 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { accounts } = useAccounts();
+const labels = computed(() => accountNames(accounts.value));
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const { create, undoOf, fresh, isPending: creating } = useCreateTransfer();
@@ -105,7 +107,7 @@ const { update, isPending: updating } = useUpdateTransfer();
 const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
-const hold = useWriteHold(() => props.open);
+const hold = useWriteHold('transfer', () => props.open);
 const written = useRecorded(hold.told);
 const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
@@ -248,7 +250,11 @@ function typeSent(value: string) {
   moneyTyped.value = true;
 }
 
-const active = computed(() => accounts.value.filter((a) => a.archivedAt === null));
+const active = computed(() =>
+  accounts.value.filter(
+    (a) => a.archivedAt === null || (props.transfer && (a.id === from.value || a.id === to.value)),
+  ),
+);
 const scaleOf = (code: string | undefined) =>
   currencies.value.find((c) => c.code === code)?.scale ?? 2;
 const cross = computed(() =>
@@ -267,7 +273,7 @@ const accountsUnread = computed(() =>
 const { money, needsCode } = useAccountMoney();
 const label = (a: (typeof accounts.value)[number]) =>
   t('transfers.option', {
-    name: a.name,
+    name: labels.value.get(a.id),
     balance: amountsHidden() ? a.currency : money(a.balance ?? '0', a.currency),
   });
 const fromOptions = computed(() => active.value.map((a) => ({ value: a.id, label: label(a) })));
@@ -399,7 +405,8 @@ async function submit() {
     tell();
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError && here()) {
+    if (hold.leftWith(e)) return;
+    if (e instanceof SavedBeforeError) {
       askedOf = refused;
       saved.value = e;
       return;
@@ -409,12 +416,16 @@ async function submit() {
 }
 async function del() {
   if (!props.transfer || !revealFirst()) return;
+  const here = hold.here();
+  const answered = hold.wait();
   try {
     const outcome = await remove(props.transfer.id);
-    emit('update:open', false);
+    if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
-    toast(messageFor(e));
+    toast(() => t(queuedDeleteErrorKeyFor(e)));
+  } finally {
+    answered();
   }
 }
 function openSaved() {
@@ -459,6 +470,7 @@ function openSaved() {
         required
         :error="goneError(from) ?? errors.from"
         :disabled="Boolean(transfer)"
+        wrap-disabled
         data-testid="transfer-from"
       />
       <SelectRow
@@ -469,6 +481,7 @@ function openSaved() {
         required
         :error="goneError(to) ?? errors.to"
         :disabled="Boolean(transfer)"
+        wrap-disabled
         data-testid="transfer-to"
       />
       <ReadProblem

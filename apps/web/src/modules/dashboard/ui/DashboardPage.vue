@@ -13,7 +13,8 @@ import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
-import { useDisplayCurrency, useRefreshRates } from '@/modules/rates';
+import { OldBalances } from '@/modules/accounts';
+import { RateNote, useDisplayCurrency, useRefreshRates } from '@/modules/rates';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
@@ -28,7 +29,7 @@ import PaydayBlock from './PaydayBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, state, rateDate, reminder, history, retry, retrying } = useDashboard();
+const { model, empty, state, rateDate, reminder, history, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
 
 // After Home has started its reads, fetch the other tabs without mounting
@@ -59,12 +60,12 @@ async function refreshHome() {
 <template>
   <!-- The whole screen is one answer, so the whole screen is what is pulled. -->
   <PullToRefresh :refreshing="refreshing" :busy-label="t('a11y.refreshing')" @refresh="refreshHome">
-    <section class="flex flex-col gap-5 pb-2 md:gap-8 md:pb-8">
+    <section class="flex flex-col gap-3 pb-2 md:gap-8 md:pb-8">
       <h1 class="sr-only">
         {{ t('dashboard.title') }}
       </h1>
 
-      <HomeHeader />
+      <HomeHeader class="max-md:mb-2" />
 
       <div v-if="state === 'failed'" data-testid="dash-error">
         <RouteError
@@ -102,6 +103,8 @@ async function refreshHome() {
         <Skeleton class="h-28 w-full" />
       </div>
 
+      <AccountsStripBlock v-else-if="empty" alone :capital="model.capital" :base-code="current" />
+
       <!--
         The capital and its picture are there with the first frame: they are what
         the screen was opened for. The blocks under them arrive in reading order.
@@ -114,13 +117,25 @@ async function refreshHome() {
               :capital="model.capital"
               :assets="model.assets"
               :owed="model.owed"
-              :rate-date="rateDate"
               :on-accounts="history?.at(-1)?.total ?? null"
             />
           </template>
           <!-- Its money has come: the one thing to do here, so it is in the first screen. -->
           <template #due>
-            <CloseReminderBlock v-if="reminder?.state === 'ready'" :reminder="reminder" />
+            <div class="home-reminders flex min-w-0 flex-col gap-1">
+              <CloseReminderBlock
+                v-if="reminder?.state === 'ready'"
+                class="ready-close mb-1"
+                :reminder="reminder"
+              />
+              <OldBalances />
+              <RateNote
+                v-if="rateDate"
+                :date="rateDate.date"
+                :codes="[rateDate.base]"
+                data-testid="dash-rate-note"
+              />
+            </div>
           </template>
           <template #foot>
             <PaydayBlock
@@ -135,8 +150,8 @@ async function refreshHome() {
           <AccountsStripBlock :capital="model.capital" :base-code="current" />
         </Motion>
         <Motion v-bind="listStagger(2)">
-          <div class="grid grid-cols-[minmax(0,1fr)] gap-5 md:gap-8 lg:grid-cols-2 lg:items-start">
-            <div class="flex min-w-0 flex-col gap-5 md:gap-8">
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-3 md:gap-8 lg:grid-cols-2 lg:items-start">
+            <div class="flex min-w-0 flex-col gap-3 md:gap-8">
               <!-- Waiting is nothing to do yet, so it stays by the month's tiles, which compare against the same month. -->
               <CloseReminderBlock v-if="reminder?.state === 'waiting'" :reminder="reminder" />
               <MonthStatsBlock
@@ -152,3 +167,18 @@ async function refreshHome() {
     </section>
   </PullToRefresh>
 </template>
+
+<style scoped>
+/* The notice takes the last room above the pill. Keep the two warnings
+   after the comparison and move only the action, without duplicating it. */
+@media (height < 40rem) and (width < 64rem) {
+  main:has([data-notice]) .history-comparison + .home-reminders:has(.ready-close) {
+    display: contents;
+  }
+
+  main:has([data-notice]) .history-comparison + .home-reminders > .ready-close {
+    order: -1;
+    margin-bottom: 0;
+  }
+}
+</style>

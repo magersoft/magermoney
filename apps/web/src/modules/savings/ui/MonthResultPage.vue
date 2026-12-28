@@ -283,6 +283,7 @@ usePageAction(() => {
         :left-accounts="left(result)"
         :display-code="displayCode"
         :arrive="justClosed"
+        heading="h2"
         test-prefix="month"
       >
         <template v-if="place >= 0 && change" #picture>

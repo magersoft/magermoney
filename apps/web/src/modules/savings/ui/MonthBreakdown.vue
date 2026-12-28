@@ -33,6 +33,8 @@ import OutflowsAmount from './OutflowsAmount.vue';
 
 const props = withDefaults(
   defineProps<{
+    /** Nested under the step title in the close, directly under the month on its own page. */
+    heading?: 'h2' | 'h3';
     result: MonthResult;
     /** The capital of the month before, in the display currency. */
     before: Money | null;
@@ -58,6 +60,7 @@ const props = withDefaults(
     displayCode: '',
     arrive: false,
     testPrefix: 'close',
+    heading: 'h3',
   },
 );
 
@@ -126,9 +129,9 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
   <div class="@container">
     <div class="flex flex-col gap-5 @4xl:grid @4xl:grid-cols-2 @4xl:items-start @4xl:gap-8">
       <section class="flex flex-col gap-2" :aria-labelledby="id('capital-title')">
-        <h3 :id="id('capital-title')" class="text-base font-medium">
+        <component :is="heading" :id="id('capital-title')" class="text-base font-medium">
           {{ t('close.result.capital') }}
-        </h3>
+        </component>
         <div class="flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
           <dl class="flex flex-col">
             <template v-if="compared && before">
@@ -235,9 +238,9 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
       >
         <!-- The dates drop under the heading where a phone has no room for both on one line. -->
         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <h3 :id="id('flows-title')" class="text-base font-medium">
+          <component :is="heading" :id="id('flows-title')" class="text-base font-medium">
             {{ t('close.result.flows') }}
-          </h3>
+          </component>
           <span v-if="window" class="text-sm text-muted-foreground" :data-testid="id('window')">
             {{ window }}
           </span>

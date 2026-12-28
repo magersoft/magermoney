@@ -69,11 +69,12 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { todayIso, useRefreshRates } from '@/modules/rates';
 import { TransferSheet, useTransfers } from '@/modules/transfers';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { formatMonth, formatMonthIn, formatTime, type DateLocale } from '@/shared/dates/format';
+import { useDeletionEnd } from '@/shared/forms';
 import {
   accountPeriod,
   firstDays,
@@ -353,14 +354,16 @@ async function archive() {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
+const deletion = useDeletionEnd('account', () => router.replace('/accounts'));
 async function del() {
   if (!account.value || !revealFirst()) return;
-  try {
-    await remove(account.value.id);
-    await router.replace('/accounts');
-  } catch (e) {
-    toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
-  }
+  const { id } = account.value;
+  await deletion(() => remove(id), {
+    failed(e) {
+      const said = toast(() => t(deleteErrorKeyFor(e, 'offline.deleteFailed')));
+      return () => toast.dismiss(said);
+    },
+  });
 }
 </script>
 
@@ -443,7 +446,7 @@ async function del() {
             <Button
               ref="recordButton"
               size="lg"
-              class="min-h-11"
+              class="h-auto min-h-11 whitespace-normal"
               data-testid="account-record"
               @click="openRecord()"
             >
@@ -452,7 +455,7 @@ async function del() {
             <Button
               size="lg"
               variant="outline"
-              class="min-h-11"
+              class="h-auto min-h-11 whitespace-normal"
               data-testid="account-transfer"
               @click="transferOpen = true"
             >
@@ -576,11 +579,13 @@ async function del() {
                 <!-- One operation is its own total; two are worth adding up. -->
                 <li
                   v-if="day.movements.length > 1"
-                  class="flex min-h-9 items-center justify-between gap-3 px-2 text-sm text-muted-foreground"
+                  class="flex min-h-9 flex-wrap items-center justify-between gap-x-3 px-[8px] text-sm text-muted-foreground"
                   data-testid="account-day-total"
                 >
                   {{ t('accounts.detail.dayTotal') }}
                   <AmountLockup
+                    wrap
+                    class="ms-auto"
                     :amount="day.subtotal"
                     :code="account.currency"
                     :scale="scale"

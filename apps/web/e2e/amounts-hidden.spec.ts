@@ -302,7 +302,7 @@ test('a cold start of goals, assets and closed months never shows a hidden amoun
     { path: `/goals/${goal}`, holds: page.getByTestId('goal-summary') },
     { path: `/goals/${goal}/edit`, holds: page.getByTestId('goal-form') },
     { path: '/goals?tab=assets', holds: page.getByTestId(`asset-row-${asset}`) },
-    { path: `/assets/${asset}`, holds: page.getByTestId(`asset-row-${asset}`) },
+    { path: `/assets/${asset}`, holds: page.getByTestId('asset-price') },
     { path: `/assets/${asset}/edit`, holds: page.getByTestId('asset-form') },
     { path: '/goals?tab=results', holds: page.getByTestId('results-segment') },
     { path: `/close?retake=${id}`, holds: page.getByTestId(`close-account-${account.id}`) },
@@ -325,7 +325,7 @@ test('another language and going back keep the mask, and a retake waits until th
   await page.goto('/sign-in');
   await person.openSession(page);
   await hideInSettings(page);
-  await page.getByRole('combobox').first().click();
+  await page.getByRole('combobox', { name: 'Язык' }).click();
   // A page load right after the choice would cut its saving short, and open in Russian.
   const saved = page.waitForResponse(
     (r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/me' && r.ok(),
@@ -355,7 +355,7 @@ test('another language and going back keep the mask, and a retake waits until th
   await page.getByTestId('close-next').click();
   await masked(page.getByTestId('close-now'));
   await expect(page.getByTestId('close-comment')).toHaveCount(0);
-  const comments = page.getByRole('button', { name: 'Why retake' });
+  const comments = page.getByRole('button', { name: 'Why are you retaking it?' });
   await comments.click();
   await page.getByTestId('reveal-amounts').getByRole('button').first().click();
   await expect(comments).toBeFocused();

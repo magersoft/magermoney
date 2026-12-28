@@ -22,6 +22,8 @@ import { Money } from '@magermoney/domain';
 import { formatQuote, type MoneyLocale } from '@/shared/money/format';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { conversionRates } from '../application/oldest-rate';
+import { isStaleRate } from '../domain';
 import { useDisplayCurrency } from '../application/use-display-currency';
 import { ratesKey, useRates } from '../application/use-rates';
 import { useManualRate } from '../application/use-manual-rate';
@@ -35,7 +37,7 @@ const { state, retry, retrying, refreshFailed } = useReadRegion({
   keys: () => [ratesKey(), CURRENCIES_KEY],
 });
 const { current } = useDisplayCurrency();
-const { table, date, rows } = useRates();
+const { table, rows } = useRates();
 
 usePageTitle(() => t('rates.title'));
 
@@ -63,27 +65,43 @@ usePageAction(() => ({
 }));
 
 const { remove } = useManualRate();
-const manualBases = computed(
-  () => new Set(rows.value.filter((r) => r.source === 'manual').map((r) => r.base)),
-);
-const manualDate = (base: string) =>
-  rows.value.find((r) => r.base === base && r.source === 'manual')?.date;
-
+const byCode = computed(() => new Map(rows.value.map((r) => [r.base, r])));
 const uiLocale = computed(() => locale.value as MoneyLocale);
 
+/* The display currency itself is quoted in USD, even if USD isn't connected. */
+const oldest = computed(
+  () =>
+    conversionRates(rows.value, [...currencies.value.map((c) => c.code), 'USD'], current.value)[0],
+);
 const rowList = computed(() =>
   currencies.value
-    .filter((c) => c.code !== current.value)
     .map((c) => {
-      const one = table.value?.convert(Money.of('1', toCurrency(c)), current.value);
+      const display = c.code === current.value;
+      const target = display ? 'USD' : current.value;
+      const one = table.value?.convert(Money.of('1', toCurrency(c)), target);
       const price = (spoken: boolean) =>
         one?.isOk() ? formatQuote(one.value, uiLocale.value, { spoken }) : t('rates.noRate');
       const text = price(false);
-      /* A screen reader is told the order of the language, and words in place of bullets. */
       const spoken =
-        one?.isOk() && amountsHidden() ? `${hiddenAmountLabel()}, ${current.value}` : price(true);
-      return { code: c.code, kind: c.kind, text, spoken, manual: manualBases.value.has(c.code) };
-    }),
+        one?.isOk() && amountsHidden() ? `${hiddenAmountLabel()}, ${target}` : price(true);
+      const quote = byCode.value.get(c.code);
+      // USD has no quote of its own. For a cross rate keep both publication days.
+      const dates = [quote, byCode.value.get(target)].flatMap((row) =>
+        row && row.base !== 'USD'
+          ? [{ base: row.base, date: row.date, stale: isStaleRate(row.date) }]
+          : [],
+      );
+      return {
+        code: c.code,
+        kind: c.kind,
+        text,
+        spoken,
+        display,
+        dates,
+        manual: quote?.source === 'manual',
+      };
+    })
+    .sort((a, b) => Number(b.display) - Number(a.display)),
 );
 const open = ref(false);
 const base = ref<string | undefined>();
@@ -95,7 +113,8 @@ function edit(code?: string) {
 async function removeManual(code: string) {
   if (!revealFirst()) return;
   try {
-    await remove(code, manualDate(code) ?? date.value);
+    const quote = byCode.value.get(code);
+    if (quote?.source === 'manual') await remove(code, quote.date);
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'rates.failed')));
   }
@@ -108,12 +127,26 @@ async function removeManual(code: string) {
     <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
       {{ t('rates.title') }}
     </h1>
-    <p v-if="state === 'ready' && rows.length > 0" class="mt-1 text-xs text-muted-foreground">
-      {{ t('rates.asOf', { date: formatDay(date, uiLocale), code: current }) }}
+    <p v-if="state === 'ready' && oldest" class="mt-1 text-xs text-muted-foreground">
+      {{
+        t('rates.asOf', {
+          base: oldest.base,
+          date: formatDay(oldest.date, uiLocale),
+          code: current,
+        })
+      }}
       <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
     </p>
     <p v-else-if="state === 'ready'" class="mt-1 text-xs text-muted-foreground">
-      {{ t('readState.ratesEmpty') }}
+      {{
+        !rows.length
+          ? t('readState.ratesEmpty')
+          : current !== 'USD'
+            ? current + ' · ' + t('rates.noRate')
+            : currencies.every((c) => c.code === current)
+              ? t('rates.unneeded')
+              : t('rates.noRate')
+      }}
     </p>
     <!-- The list is what goes stale, so the list is what is pulled. -->
     <PullToRefresh
@@ -134,16 +167,44 @@ async function removeManual(code: string) {
           v-for="r in rowList"
           :key="r.code"
           :data-testid="`rate-row-${r.code}`"
-          class="flex min-h-12 items-center gap-3 py-2"
+          class="flex min-h-12 flex-wrap items-center gap-x-[12px] py-2"
         >
           <CurrencyIcon :code="r.code" :kind="r.kind" :size="24" />
-          <span class="flex-1 text-sm">{{ t('rates.one', { code: r.code }) }}</span>
+          <span class="min-w-0 grow text-sm wrap-anywhere">
+            {{ t('rates.one', { code: r.code }) }}
+            <span v-if="r.display" class="block text-xs text-muted-foreground">{{
+              t('rates.display')
+            }}</span>
+            <span
+              v-for="day in r.dates"
+              :key="day.base"
+              class="block text-xs"
+              :class="day.stale ? 'text-warning' : 'text-muted-foreground'"
+            >
+              <template v-if="day.base !== r.code || r.dates.length > 1"
+                >{{ day.base }} ·
+              </template>
+              {{ formatDay(day.date, uiLocale)
+              }}<template v-if="day.stale"> · {{ t('rates.old') }}</template>
+            </span>
+          </span>
           <Badge v-if="r.manual" variant="secondary">
             {{ t('rates.manual') }}
           </Badge>
+          <span
+            v-if="r.code === 'USD'"
+            class="ms-auto max-w-full text-end text-[min(var(--text-sm),7vw)] font-medium wrap-anywhere tabular-nums"
+          >
+            <template v-if="r.display">{{ t('rates.identity') }}</template>
+            <template v-else>
+              <span aria-hidden="true">{{ r.text }}</span>
+              <span class="sr-only">{{ r.spoken }}</span>
+            </template>
+          </span>
           <button
+            v-else
             type="button"
-            class="min-h-9 font-mono text-sm tabular-nums pointer-coarse:min-h-11"
+            class="ms-auto min-h-11 max-w-full text-end text-[min(var(--text-sm),7vw)] font-medium wrap-anywhere tabular-nums"
             :aria-label="`${t('rates.one', { code: r.code })} = ${r.spoken}`"
             @click="edit(r.code)"
           >
@@ -163,7 +224,7 @@ async function removeManual(code: string) {
       </ul>
     </PullToRefresh>
     <Button
-      class="mt-6 w-full"
+      class="mt-6 h-auto min-h-11 w-full py-3 whitespace-normal wrap-anywhere"
       variant="outline"
       size="lg"
       data-testid="rates-set-manual"

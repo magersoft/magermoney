@@ -147,6 +147,7 @@ function clear() {
       <!-- The trigger lies over the whole field, so its padding and chevron open the list too. -->
       <ComboboxTrigger
         data-testid="country-trigger"
+        :aria-label="undefined"
         :aria-labelledby="`${labelId} ${valueId}`"
         :aria-invalid="props.error ? 'true' : undefined"
         :aria-describedby="props.error || props.hint ? noteId : undefined"

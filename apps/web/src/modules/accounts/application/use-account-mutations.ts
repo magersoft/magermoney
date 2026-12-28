@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto, CreateAccountInput, UpdateAccountInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
+import { useDeletion } from '@/shared/api/deletion';
 import { useIntent } from '@/shared/api/idempotency';
 import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
 import { refreshed } from '@/shared/api/refreshed';
@@ -50,7 +51,7 @@ export function useUpdateAccount() {
   return {
     /** Resolves `'parked'` when the edit is waiting for a connection, so the screen can say so and move on. */
     update: (id: string, input: UpdateAccountInput) =>
-      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m.isPaused),
+      settledOrParked(m.mutateAsync({ ownerId: ownerId(), id, input }), m),
     /* A parked edit is not pending on anything the person should wait for. */
     isPending: pendingUnlessParked(m),
   };
@@ -71,12 +72,8 @@ export function useArchiveAccount() {
 }
 
 export function useDeleteAccount() {
-  const api = accountsApi(useApi());
-  const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: api.remove,
-    onSuccess: (_answer, id) => dropFromList(qc, ACCOUNTS_KEY, id),
-    onSettled: () => refreshed(qc, ACCOUNTS_KEY),
+  return useDeletion(accountsApi(useApi()).remove, {
+    drop: (qc, id) => dropFromList(qc, ACCOUNTS_KEY, id),
+    lists: [ACCOUNTS_KEY],
   });
-  return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
 }

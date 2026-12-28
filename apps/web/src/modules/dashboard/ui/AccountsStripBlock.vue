@@ -13,18 +13,23 @@
  * fallback is only ever a stand-in, so it ends the moment one star is on.
  *
  * With no accounts at all there is nothing to stand in for, and the strip is
- * the add tile and a line saying what it is for.
+ * a single full-width action.
  */
 import { computed, markRaw } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import { AccountCardStrip, type AccountCardItem, type AmountLocale } from '@magermoney/ui';
+import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
+import { AccountCardStrip, Button, type AccountCardItem, type AmountLocale } from '@magermoney/ui';
 import { useAccountCards, type CapitalSummary } from '@/modules/accounts';
 
 /** How many accounts stand in while none is starred: a strip you take in at a glance. */
 const FALLBACK = 3;
 
-const { capital } = defineProps<{ capital: CapitalSummary; baseCode: string }>();
+const { capital, alone } = defineProps<{
+  capital: CapitalSummary;
+  baseCode: string;
+  alone?: boolean;
+}>();
 
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -51,6 +56,7 @@ const accounts = computed<AccountCardItem[]>(() =>
       <h2 class="text-base font-medium">
         {{ t('dashboard.accounts.title') }}
       </h2>
+      <AmountsToggle v-if="alone" data-testid="home-hide-amounts" />
       <RouterLink
         v-if="all.length > 0"
         :to="{ name: 'accounts' }"
@@ -61,21 +67,29 @@ const accounts = computed<AccountCardItem[]>(() =>
       </RouterLink>
     </div>
 
-    <p
+    <div
       v-if="all.length === 0"
-      class="text-sm text-muted-foreground"
+      class="mt-2 flex max-w-md flex-col gap-3"
       data-testid="dash-accounts-empty"
     >
-      {{ t('dashboard.accounts.empty') }}
-    </p>
+      <Button as-child size="lg" class="min-h-12 w-full whitespace-normal text-center">
+        <RouterLink :to="{ name: 'account-new' }">
+          {{ t(capital.archived.length ? 'accounts.empty.cta' : 'readState.firstAccountAction') }}
+        </RouterLink>
+      </Button>
+      <p class="text-sm text-muted-foreground">
+        {{ t('dashboard.accounts.empty') }}
+      </p>
+    </div>
 
     <AccountCardStrip
+      v-else
       :accounts="accounts"
       :base-code="baseCode"
       :locale="amountLocale"
       :as="link"
       add-href="/accounts/new"
-      :add-label="t(all.length === 0 ? 'readState.firstAccountAction' : 'dashboard.accounts.add')"
+      :add-label="t('dashboard.accounts.add')"
     />
 
     <!--

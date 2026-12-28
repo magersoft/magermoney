@@ -81,6 +81,7 @@ function onKeydown(e: KeyboardEvent, index: number) {
       :key="option.value"
       type="button"
       role="radio"
+      :lang="option.lang"
       :aria-checked="option.value === modelValue ? 'true' : 'false'"
       :tabindex="option.value === modelValue ? 0 : -1"
       :data-value="option.value"

@@ -71,13 +71,13 @@ it.each([2, 5, 11, 12, 13, 14, 21, 22, 101, 111])(
       .toBe('Войдите в тот же аккаунт, и мы их отправим.');
     expect
       .soft(translate('auth.signIn.parkedHint', 'en'))
-      .toBe("Sign in to the same account and we'll send them.");
+      .toBe('Sign in to the same account and we’ll send them.');
     expect
       .soft(translate('settings.signOutConfirm.body', 'ru'))
       .toContain('После выхода их не вернуть.');
     expect
       .soft(translate('settings.signOutConfirm.body', 'en'))
-      .toContain("Once you sign out, they're gone.");
+      .toContain('Once you sign out, they’re gone.');
   },
 );
 

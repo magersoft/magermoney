@@ -26,7 +26,7 @@ async function press(page: Page, id: string | RegExp, inside?: 'button') {
   const it = page.getByTestId(id);
   await (inside ? it.getByRole(inside) : it).click();
 }
-const home = (page: Page) => expect(page.getByTestId('capital-total')).toBeVisible();
+const home = (page: Page) => expect(page.getByTestId('home-hide-amounts')).toBeVisible();
 /** Home has had its answer, and stayed. */
 async function staysHome(page: Page) {
   await home(page);
@@ -216,7 +216,7 @@ test.describe('with the answer held back', () => {
     });
     await page.goto('/');
     await home(page);
-    await page.getByTestId('capital-total').click();
+    await page.getByTestId('dash-accounts-empty').locator('p').click();
     await expect.poll(() => answered).toBe(true);
     await staysHome(page);
   });

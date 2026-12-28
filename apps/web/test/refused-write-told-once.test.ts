@@ -114,7 +114,7 @@ const saved = (path: string) => json(entryFor(path.split('/')[2] ?? ''), 201);
 
 /** What the sheet says when its own write is refused, and when it parks one. */
 const FAILED = 'Не удалось записать. Попробуйте ещё раз.';
-const PARKED = 'Сохранено на устройстве. Отправим, когда появится связь.';
+const PARKED = 'Сохранено на устройстве. Отправим, как только получится.';
 
 /** The account's screen: the balance sheet, open until it closes itself, as the detail page holds it. */
 const BalanceScreen = defineComponent({

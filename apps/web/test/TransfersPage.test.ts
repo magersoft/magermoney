@@ -37,8 +37,17 @@ it('localizes both sides of a transfer without losing the wallet fraction', asyn
     true,
   );
   await flushPromises();
-  const text = wrapper.get(`[data-testid="transfer-${id}"]`).text().replace(/\s/g, ' ');
-  expect(text).toContain('−€ 2 345,67');
-  expect(text).toContain('+BTC 0,12345678');
+  const row = wrapper.get(`[data-testid="transfer-${id}"]`);
+  expect(wrapper.get('time').attributes('datetime')).toBe('2025-03-02');
+  const visible = wrapper.get('time').findAll('[aria-hidden="true"]');
+  expect(visible.map((part) => part.text())).toEqual(['2', 'март', '2025']);
+  expect(visible[1]!.classes()).not.toContain('uppercase');
+  expect(row.attributes('data-slot')).toBe('transaction-row');
+  const parts = (name: string) =>
+    row.findAll(`[data-slot="amount-${name}"]`).map((part) => part.text().replace(/\s/g, ' '));
+  expect(parts('sign')).toEqual(['−', '+']);
+  expect(parts('lead')).toEqual(['€', 'BTC']);
+  expect(parts('integer')).toEqual(['2 345', '0']);
+  expect(parts('fraction')).toEqual([',67', ',12345678']);
   wrapper.unmount();
 });

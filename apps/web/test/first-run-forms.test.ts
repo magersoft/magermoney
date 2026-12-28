@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { onlineManager } from '@tanstack/vue-query';
 import type { AccountDto, GoalDto } from '@magermoney/contracts';
+import { leaks } from '@magermoney/ui/test/leaks';
+import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { acc, json } from './fixtures/income-mount';
 
@@ -20,6 +22,8 @@ vi.mock('@/modules/auth/infrastructure/auth-client', () => ({
 const { $, A, at, aWhile, done, fakeServer, openApp, press, sessionOf, settle, tap } =
   await import('./fixtures/first-run-app');
 
+const { useDisplayCurrency } =
+  await import('../src/modules/rates/application/use-display-currency.js');
 const ID = 'a1111111-1111-4111-8111-111111111111';
 const FORMS = {
   accounts: ['account-form', ru.accounts.form.createTitle],
@@ -89,10 +93,79 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await running.close();
+  localStorage.removeItem('displayCurrency');
   onlineManager.setOnline(true);
 });
 
 describe('a form in the first run', () => {
+  it('switches the open draft, its errors and accessible names without revealing amounts', async () => {
+    server.routes = (path, init) => {
+      if (path !== '/me' || init?.method !== 'PATCH') return undefined;
+      Object.assign(server.me, JSON.parse(String(init.body)));
+      return json(server.me);
+    };
+    await goTo('/start/accounts/new');
+    await there('form-name');
+    const display = useDisplayCurrency();
+    display.set('USD');
+    await type('form-name', 'Alpha');
+    await type('form-opening', '1234,56');
+    expect(leaks(document, ['123456'])).not.toEqual([]);
+    await save();
+    expect(at('account-form')!.textContent).toContain(ru.accounts.form.countryRequired);
+    await running.privacy.saveMask(true);
+    for (const [locale, words, region] of [
+      ['en', en, 'Notifications'],
+      ['ru', ru, 'Уведомления'],
+    ] as const) {
+      await press('segment-' + locale);
+      expect(document.documentElement.lang).toBe(locale);
+      expect(localStorage.getItem('locale')).toBe(locale);
+      expect(at('page-title')?.textContent?.trim()).toBe(words.accounts.form.createTitle);
+      expect(at('account-form')!.textContent).toContain(words.accounts.form.countryRequired);
+      expect(at('form-opening')!.textContent).toContain(words.privacy.hiddenAmount);
+      expect($<HTMLInputElement>('[data-testid="form-name"] input')?.value).toBe('Alpha');
+      expect(leaks(document, ['123456'])).toEqual([]);
+      expect(display.current.value).toBe('USD');
+      expect(at('currency-value')?.textContent?.trim()).toBe('EUR');
+      expect
+        .soft(at('form-spending')?.querySelector('[role=switch]')?.getAttribute('aria-label'))
+        .toBe(words.accounts.form.spending);
+      expect.soft(at('country-trigger')?.getAttribute('aria-label')).toBeNull();
+      expect.soft(at('segment-' + locale)?.lang).toBe(locale);
+      expect
+        .soft($('section[aria-live="polite"]')?.getAttribute('aria-label'))
+        .toBe(region + ' alt+T');
+    }
+    await running.privacy.saveMask(false);
+    await settle();
+    expect(
+      $<HTMLInputElement>('[data-testid="form-opening"] input')?.value.replace(/\s/g, ''),
+    ).toBe('1234,56');
+  });
+
+  it('keeps the queued language notice in the current language while offline', async () => {
+    const { useToast } = await import('@magermoney/ui');
+    const { i18n } = await import('../src/app/i18n.js');
+    const { toast } = useToast();
+    onTestFinished(() => {
+      toast.dismiss();
+    });
+    server.routes = (path, init) => {
+      if (path === '/me' && init?.method === 'PATCH') throw new TypeError('Failed to fetch');
+      return undefined;
+    };
+    onlineManager.setOnline(false);
+    await press('segment-en');
+    await vi.waitFor(() => expect(document.body.textContent).toContain(en.offline.saved), {
+      timeout: 3500,
+    });
+    i18n.global.locale.value = 'ru';
+    await settle();
+    expect(document.body.textContent).toContain(ru.offline.saved);
+    expect(document.body.textContent).not.toContain(en.offline.saved);
+  });
+
   it.each(Object.entries(FORMS))(
     'is the module’s own on the step «%s», says how far it is and has no skip beside it',
     async (step, [form, title]) => {

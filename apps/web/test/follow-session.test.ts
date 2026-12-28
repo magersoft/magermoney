@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, inject, ref, watch, type Ref } from 'vue';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+import { said } from './fixtures/toasts';
 import { flushPromises } from '@vue/test-utils';
 import type { Session } from '../src/modules/auth/application/use-session.js';
 
@@ -261,7 +262,7 @@ describe('when someone else signs in while a screen is open', () => {
     expect(shownHistory).toEqual(['a', null, 'b']);
     // The screen changed under the person, so it says whose it is now.
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith(
+    expect(said(toast)[0]).toBe(
       'Теперь здесь аккаунт b@example.com. Экран прежнего аккаунта закрыли.',
     );
   });

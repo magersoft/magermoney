@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
 import ru from '../src/locales/ru.json';
 import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
@@ -14,13 +15,15 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
 describe('IncomeSourcePage', () => {
   it("shows the source and asks the API for this source's inflows only", async () => {
     const paths: string[] = [];
+    const receipt = { ...inflowDto, receivedOn: '2019-12-01' };
     const { wrapper } = await mountAt(
       IncomeSourcePage,
       `/plan/income/${sourceDto.id}`,
       apiOf((p) => {
         paths.push(p);
         if (p === '/income-sources') return json([sourceDto]);
-        if (p.startsWith('/inflows')) return json([inflowDto]);
+        if (p.startsWith('/inflows'))
+          return json([receipt, { ...receipt, id: crypto.randomUUID() }]);
         return undefined;
       }),
     );
@@ -31,12 +34,23 @@ describe('IncomeSourcePage', () => {
     );
     expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: $ 1 000,00');
     const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
-    expect(row.text().replace(/\s/g, ' ')).toContain('$ 500,00');
-    expect(row.get('[data-amount]').text()).toContain('€');
+    const day = wrapper.get('time');
+    expect(day.attributes('datetime')).toBe(receipt.receivedOn);
+    const visible = day.findAll('[aria-hidden="true"]');
+    expect(visible.map((part) => part.text())).toEqual(['1', 'дек', '2019']);
+    expect(visible[1]!.classes()).not.toContain('uppercase');
+    expect(wrapper.findAll('time')).toHaveLength(1);
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(2);
+    const own = row.get('[data-slot="amount-lockup"]');
+    expect(own.get('[data-slot="amount-lead"]').text()).toBe('$');
+    expect(own.get('.sr-only').text().replace(/\s/g, ' ')).toBe('500,00 $');
+    expect(row.get('[data-slot="amount-integer"]').text()).toBe('500');
+    expect(row.get('[data-slot="amount-fraction"]').text()).toBe(',00');
+    expect(row.get('.money').text()).toContain('€');
     useDisplayCurrency().set('USD');
     await flushPromises();
-    expect(row.find('[data-amount]').exists()).toBe(false);
-    expect(row.text().match(/500,00/g)).toHaveLength(1);
+    expect(row.find('.money').exists()).toBe(false);
+    expect(row.findAll('[data-amount]')).toHaveLength(1);
     useDisplayCurrency().set('EUR');
     expect(paths).toContain(`/inflows?limit=200&sourceId=${sourceDto.id}`);
     wrapper.unmount();
@@ -186,6 +200,62 @@ describe('IncomeSourcePage', () => {
       'Удалить источник нельзя: по нему есть поступления.',
     );
     ended.wrapper.unmount();
+  });
+
+  it('offers no delete while it is not known whether the source has paid', async () => {
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      `/plan/income/${sourceDto.id}`,
+      apiOf((p) => {
+        if (p === '/income-sources') return json([sourceDto]);
+        if (p.startsWith('/inflows')) return json({}, 500);
+        return undefined;
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-title"]').text()).toBe(sourceDto.name);
+    expect(wrapper.find('[data-testid="source-delete"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  /* The question can stand open while what it was asked about changes behind it. */
+  it.each([
+    ['a receipt has come', () => json([inflowDto]), 'refetchQueries', 0],
+    ['the receipts are not known any more', () => json({}, 500), 'resetQueries', 0],
+    ['nothing has changed', () => json([]), 'refetchQueries', 1],
+  ] as const)('asks again at the press itself: %s', async (_why, answer, ask, deletes) => {
+    let inflows = () => json([]);
+    let sent = 0;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      `/plan/income/${sourceDto.id}`,
+      apiOf((p, init) => {
+        if (init?.method === 'DELETE') {
+          sent += 1;
+          return new Response(null, { status: 204 });
+        }
+        if (p === '/income-sources') return json([sourceDto]);
+        if (p.startsWith('/inflows')) return inflows();
+        return undefined;
+      }),
+      {},
+      false,
+      queryClient,
+    );
+    await flushPromises();
+    await wrapper.get('[data-testid="source-delete"]').trigger('click');
+    await flushPromises();
+    inflows = answer;
+    await queryClient[ask]({ predicate: (q) => JSON.stringify(q.queryKey).includes('inflows') });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-delete"]').exists()).toBe(deletes === 1);
+    await new DOMWrapper(document.body)
+      .get('[data-testid="source-delete-confirm"]')
+      .trigger('click');
+    await flushPromises();
+    expect(sent).toBe(deletes);
+    wrapper.unmount();
   });
 
   it('says so when the source is not there, instead of a blank screen', async () => {

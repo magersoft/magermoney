@@ -16,7 +16,7 @@ async function enter(page: Page, person: Person) {
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto('/');
-  await expect(page.getByTestId('capital-total')).toBeVisible();
+  await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
 }
 const plus = (page: Page) => page.getByTestId('quick-add').click();
 async function kind(page: Page, name: (typeof KINDS)[number]) {

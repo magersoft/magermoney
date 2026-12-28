@@ -77,6 +77,7 @@ const { update, isPending: updating } = useUpdateAccount();
 const { edit: refusedEdit, letGo } = useRefusedEdit(() => route.query.unsaved, editingId);
 
 const draft = useDraft(
+  'account',
   {
     name: '',
     bank: '',

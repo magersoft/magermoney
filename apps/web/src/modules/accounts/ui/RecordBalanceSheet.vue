@@ -78,7 +78,7 @@ import {
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { ApiError } from '@/shared/api/client';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
@@ -248,7 +248,7 @@ const { record, undoOf, fresh, isPending: recording } = useRecordBalance();
 const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
-const hold = useWriteHold(() => props.open);
+const hold = useWriteHold('balance', () => props.open);
 const written = useRecorded(hold.told);
 /** In a round: the record before, told in the sheet itself. */
 const last = useRecordedInPlace(() => props.open, hold.told);
@@ -428,12 +428,13 @@ async function submit() {
     tell();
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError && here()) {
+    if (hold.leftWith(e)) return;
+    if (e instanceof SavedBeforeError) {
       askedOf = refused;
       saved.value = e;
       return;
     }
-    if (e instanceof ApiError && DATE_CODES.has(e.code) && here()) dateRefusal.value = e;
+    if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
     else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
@@ -484,12 +485,16 @@ function skip() {
 }
 async function del() {
   if (!props.entry || !revealFirst()) return;
+  const here = hold.here();
+  const answered = hold.wait();
   try {
     const outcome = await remove(accountId.value, props.entry.id);
-    emit('update:open', false);
+    if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
-    toast(() => t(errorKeyFor(e, 'accounts.balance.failed')));
+    toast(() => t(queuedDeleteErrorKeyFor(e)));
+  } finally {
+    answered();
   }
 }
 function openSaved() {

@@ -1,5 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import type { Session } from '@supabase/supabase-js';
+import { watchBrowser } from '../support/browser-death';
 import { closedScreens } from '../support/closed-screen';
 import { client, createTrackedLocalUser, signIn, storageState } from '../support/demo-user';
 import { localEnvironment } from '../support/environment';
@@ -79,6 +80,7 @@ export const test = base.extend<
     whileOffline: (run: () => Promise<void>) => Promise<void>;
     followMagicLink: (link: string) => Promise<void>;
     privateErrors: void;
+    browserDeath: void;
   },
   { environment: Environment }
 >({
@@ -106,6 +108,14 @@ export const test = base.extend<
           delete error.cause;
         }
       }
+    },
+    { auto: true },
+  ],
+  browserDeath: [
+    async ({ browser }, use, info) => {
+      const stop = watchBrowser(browser, info.annotations);
+      await use();
+      stop();
     },
     { auto: true },
   ],

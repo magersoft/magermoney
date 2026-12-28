@@ -34,7 +34,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   });
   expect(error === null).toBe(true);
   await page.goto('/');
-  await expect(page.getByTestId('capital-total')).toBeVisible();
+  await expect(page.getByTestId('dash-accounts-empty')).toBeVisible();
 
   // New profiles default to EUR (spec §1); switch to USD so the totals
   // checked below can be compared against the accounts' own currency

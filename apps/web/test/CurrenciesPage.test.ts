@@ -342,7 +342,7 @@ describe('CurrenciesPage', () => {
     await vi.waitFor(() =>
       expect(document.activeElement?.getAttribute('data-testid')).toBe('currency-more-COP'),
     );
-    expect(w.get('[data-testid="currencies-said"]').text()).toBe('EUR is off the list');
+    expect(w.get('[data-testid="currencies-said"]').text()).toBe('Removed EUR from the list');
     w.unmount();
   });
 });
@@ -397,7 +397,7 @@ describe('CurrenciesPage, the display switch', () => {
 
     expect(w.get('[data-testid="switch-count"]').text()).toBe('5 of 5');
     expect(w.get('[data-testid="switch-toggle-KPW"]').attributes('disabled')).toBeDefined();
-    expect(w.text()).toContain('Untick one to tick another.');
+    expect(w.text()).toContain('Deselect one to choose another.');
     w.unmount();
   });
 
@@ -541,7 +541,7 @@ describe('CurrenciesPage, the display switch', () => {
     expect(w.find('[data-testid="main-note-EUR"]').exists()).toBe(true);
     expect(w.get('[data-testid="switch-toggle-KPW"]').attributes('disabled')).toBeUndefined();
     expect(w.get('[data-testid="currencies-said"]').text()).toBe(
-      'USD is off the list. Main currency now: EUR',
+      'Removed USD from the list. Default currency: EUR',
     );
 
     await choose(w, 'KZT', 'switch-up-KZT');
@@ -593,9 +593,9 @@ describe('CurrenciesPage, the display switch', () => {
     await flushPromises();
     const said = () => w.get('[data-testid="currencies-said"]').text();
     await choose(w, 'EUR', 'switch-main-EUR');
-    await vi.waitFor(() => expect(said()).toBe('Main currency now: EUR'));
+    await vi.waitFor(() => expect(said()).toBe('Default currency: EUR'));
     await w.get('[data-testid="switch-toggle-EUR"]').setValue(false);
-    await vi.waitFor(() => expect(said()).toBe('Main currency now: USD'));
+    await vi.waitFor(() => expect(said()).toBe('Default currency: USD'));
     w.unmount();
   });
 
@@ -672,7 +672,7 @@ describe('CurrenciesPage, the display switch', () => {
     const w = mountPage(async () => json([]), CONNECTED, ['USD', 'EUR']);
     await flushPromises();
 
-    expect(w.get('[data-testid="main-note-USD"]').text()).toBe('main currency');
+    expect(w.get('[data-testid="main-note-USD"]').text()).toBe('default currency');
     expect(w.find('[data-testid="main-note-EUR"]').exists()).toBe(false);
     await openMenu(w, 'USD');
     expect(inMenu('switch-main-USD')).toBeNull();
@@ -755,7 +755,7 @@ describe('CurrenciesPage, the display switch', () => {
       if (init?.method !== undefined && init.method !== 'GET') throw new NotSentError();
       return json(path === '/currencies' ? CATALOGUE : CONNECTED);
     };
-    const notSaved = "No connection, so nothing was saved. Try again when you're back online.";
+    const notSaved = 'No connection, so nothing was saved. Try again when you’re back online.';
 
     it('says a currency was not added', async () => {
       const w = mountPage(offlineFetch, CONNECTED, ['USD'], true);

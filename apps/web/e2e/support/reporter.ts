@@ -6,6 +6,7 @@ import type {
   TestResult,
   TestStep,
 } from '@playwright/test/reporter';
+import { BROWSER_DEATH } from './browser-death';
 import { CLOSED_SCREEN } from './closed-screen';
 import { requiredScenarios } from './required-scenarios';
 import { stepTimes } from './step-times';
@@ -37,6 +38,10 @@ export default class LocalReporter implements Reporter {
     console.log(
       `${result.status} [${project}] ${relative(process.cwd(), location.file)}:${location.line}`,
     );
+
+    // Said of a test that passed too: it only got by without the page.
+    for (const { type, description } of result.annotations)
+      if (type === BROWSER_DEATH) console.log(`  browser process died: ${description}`);
 
     if (result.status !== 'passed' || result.retry !== 0 || test.expectedStatus !== 'passed') {
       this.invalid = true;

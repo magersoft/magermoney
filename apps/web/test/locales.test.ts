@@ -164,3 +164,108 @@ describe('locale messages', () => {
     ).toEqual(['en:status empty']);
   });
 });
+
+describe('the same terms on the screen and in its accessible names', () => {
+  it.each([ru, en])('names the display currency consistently', (words) => {
+    const display = words.settings.display.label;
+    expect(words.a11y.displayCurrency).toBe(display);
+    expect(words.rates.display).toBe(display);
+    expect(words.rates.asOf).toContain(display);
+    expect(words.currencies.main).not.toBe(display);
+  });
+
+  it.each([
+    [ru, 'На счетах', 'Записать перевод'],
+    [en, 'In accounts', 'Record transfer'],
+  ] as const)(
+    'uses the account total across screens and records an existing transfer',
+    (words, total, transfer) => {
+      expect.soft(words.accounts.total).toBe(total);
+      expect.soft(words.dashboard.capital.onAccounts).toBe(total);
+      expect.soft(words.close.result.capital).toBe(total);
+      expect.soft(words.results.table.capital).toBe(total);
+      expect.soft(words.transfers.save).toBe(transfer);
+    },
+  );
+
+  it('does not present a stored quote as a live API response', () => {
+    for (const words of [ru, en]) expect.soft(words.rates.hint).not.toContain('API');
+  });
+});
+
+describe('retrying a read across screens', () => {
+  it.each([ru, en])(
+    'keeps the retry action and the object of a failed read consistent',
+    (words) => {
+      const { accounts, assets, budgets, close, dashboard, expenses, firstRun, goals, results } =
+        words;
+      for (const screen of [
+        accounts,
+        assets,
+        budgets,
+        close,
+        dashboard,
+        expenses,
+        goals,
+        results,
+      ]) {
+        expect.soft(screen.error.retry).toBe(words.readState.retry);
+      }
+      for (const retry of [
+        accounts.offline.retry,
+        accounts.detail.journalRetry,
+        dashboard.offline.retry,
+      ]) {
+        expect.soft(retry).toBe(words.readState.retry);
+      }
+      expect.soft(firstRun.accounts.failed).toBe(accounts.error.title);
+      expect.soft(firstRun.goal.failed).toBe(goals.error.title);
+      expect.soft(firstRun.budget.failed).toBe(budgets.error.title);
+    },
+  );
+});
+
+describe('reviewed interface vocabulary', () => {
+  it('uses typographic apostrophes and short negatives in English', () => {
+    const issues = [...leaves(en)]
+      .filter(([, text]) =>
+        /'|\b(?:cannot|(?:could|can|did|do|does|was|were|is|are|will|has|had|have) not)\b/i.test(
+          text.replaceAll("{'@'}", '@'),
+        ),
+      )
+      .map(([key]) => key);
+    expect(issues).toEqual([]);
+  });
+
+  it('uses the same words for choices, linked accounts and connectivity', () => {
+    expect(
+      [...leaves(en).values()].filter((text) =>
+        /\b(?:pick|the sheet|no network|you’re offline|device unlock)\b/i.test(text),
+      ),
+    ).toEqual([]);
+    expect(en.pinReset.retry).toBe(en.readState.retry);
+    expect(en.pinReset.notRemoved).toContain('“Retry”');
+    expect(en.firstRun.unconfirmed.retry).toBe(en.readState.retry);
+    expect(en.lock.keyUnsupported).toContain('right now');
+    expect(en.privacy.settingHint).toContain('this device only');
+    expect(ru.privacy.settingHint).toContain('только на этом устройстве');
+    expect(ru.connection.offline).toBe('Нет связи.');
+    expect(
+      [...leaves(ru).values()].filter((text) => /пересн|пересъ|финансиру|переоценить/i.test(text)),
+    ).toEqual([]);
+    expect(ru.close.retake).toBe('Закрыть заново');
+    expect(ru.goals.funding).toBe('Привязанные счета');
+  });
+
+  it('allows for a partial cache when calculating a closed month offline', () => {
+    expect(en.results.offline.body).toContain('Some data for these dates is missing');
+    expect(en.results.table.waiting).toContain('inflows or exchange rates');
+  });
+
+  it('names every reason an account may have to be archived instead', () => {
+    for (const phrase of ['перевод', 'поступлен', 'закрыт'])
+      expect(ru.accounts.detail.deleteBody).toContain(phrase);
+    for (const phrase of ['transfer', 'inflow', 'closed month'])
+      expect(en.accounts.detail.deleteBody).toContain(phrase);
+  });
+});

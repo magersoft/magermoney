@@ -134,6 +134,12 @@ const over = computed(
 );
 const empty = computed(() => !hidden.value && arcs.value.length === 0);
 
+// The caption may include two balances in plain text. Keep the currency,
+// decimal separator and precision intact when a large balance needs two lines.
+const captionParts = computed(() =>
+  props.caption?.split(props.locale === 'ru' ? /(?<=\d\u00a0)(?=\d{3})/ : /(?<=\d,)(?=\d{3})/),
+);
+
 const money = (amount: string) =>
   plainAmount(
     formatAmountLockup(amount, { code: props.code, locale: props.locale, scale: props.scale }),
@@ -255,12 +261,13 @@ const ARROW =
           class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-[14cqw] text-center"
         >
           <AmountLockup
+            wrap
             :amount="props.amount"
             :code="props.code"
             :scale="props.scale"
             :locale="props.locale"
             :variant="props.variant"
-            class="text-[min(var(--text-lg),10cqw)]"
+            class="text-center text-[min(var(--text-lg),10cqw)]"
           />
           <span
             v-if="props.period"
@@ -289,7 +296,9 @@ const ARROW =
       data-slot="donut-caption"
       class="text-muted-foreground text-sm"
     >
-      {{ props.caption }}
+      <template v-for="(part, index) in captionParts" :key="index">
+        <wbr v-if="index" />{{ part }}
+      </template>
     </p>
 
     <!-- Red is a second way of saying this, never the only one. -->

@@ -26,7 +26,7 @@ for (const failure of ['stall', 'denied'] as const) {
     const warning = page.getByRole('alert');
     await expect(warning).toBeVisible({ timeout: 6000 });
     await expect(warning).toContainText(
-      english ? 'New entries cannot be saved offline' : 'Без сети новые записи не сохраняются',
+      english ? 'New entries can’t be saved offline' : 'Без сети новые записи не сохраняются',
     );
     await expect(warning).toContainText(
       english
