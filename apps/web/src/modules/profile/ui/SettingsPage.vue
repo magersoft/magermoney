@@ -33,6 +33,7 @@ import {
   SelectValue,
   Skeleton,
   Switch,
+  untilNextSheet,
   useToast,
 } from '@magermoney/ui';
 import { useSession } from '@/modules/auth';
@@ -91,7 +92,8 @@ async function save(input: Parameters<typeof update>[0]): Promise<void> {
   saving.value = true;
   try {
     // Kept on the device until there is a connection: the screen shows it already.
-    if ((await update(input)) === 'parked') toast(t('offline.saved'), { id: PARKED_TOAST });
+    if ((await update(input)) === 'parked')
+      untilNextSheet(toast(t('offline.saved'), { id: PARKED_TOAST }));
   } catch (e) {
     toast.error(e instanceof ApiError ? e.message : t('settings.saveFailed'));
   } finally {

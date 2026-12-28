@@ -1,5 +1,5 @@
 /** Two taps closer than this are one gesture. */
-const DOUBLE_TAP_MS = 350;
+export const DOUBLE_TAP_MS = 350;
 
 /**
  * Lets a tap go when it lands on something else than the one before it did, a

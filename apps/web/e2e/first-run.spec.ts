@@ -396,6 +396,9 @@ test('a connection lost over a form keeps what is typed, and a reload over it go
   await page.locator('[data-testid="goal-target"] input').fill('1500');
   await press(page, 'form-submit');
   await expect(page).toHaveURL(at('goal'));
+  // The answer is written, so a reload has nothing to ask again and nothing to write again.
+  await page.reload();
+  await staysHome(page);
   const goals = (await (await person.api('GET', '/goals')).json()) as { name: string }[];
   expect(goals.map((g) => g.name)).toEqual(['Отпуск']);
 

@@ -3,7 +3,7 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
-import { pageReloader } from '../src/shared/layout/route-fallback.js';
+import { pageReloader } from '../src/shared/layout/reload.js';
 import { installChunkReload, routes } from '../src/app/router.js';
 
 const byName = (name: string) => routes.find((r) => r.name === name);

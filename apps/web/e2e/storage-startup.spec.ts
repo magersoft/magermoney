@@ -191,8 +191,13 @@ for (const step of ['open', 'commit', 'locks'] as const) {
       }, step);
       await page.goto(path);
       await expect(page.locator('html')).toHaveAttribute('data-held', step);
+      // Each answer of the storage gives the next step its own time, so the exact words
+      // may come late on a busy machine. By the limit of a start there is a button anyway.
       const retry = page.getByRole('button', { name: 'Повторить' });
-      await expect(retry).toBeVisible({ timeout: 8000 });
+      const reload = page.getByRole('button', { name: 'Обновить страницу' });
+      await expect(retry.or(reload)).toBeVisible({ timeout: 12_000 });
+      await expect(retry).toBeVisible({ timeout: 20_000 });
+      await expect(reload).toHaveCount(0);
       await expect(record).toHaveCount(0);
       expect(await counts()).toEqual([1, 1]);
       // Nothing that keeps another tab from the queue. The lock on a worker that is

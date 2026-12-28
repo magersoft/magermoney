@@ -89,6 +89,12 @@ test('with every window closed and no network, the PIN and the passkey both open
     {
       const { cdp, authenticatorId } = device;
       await cdp.send('WebAuthn.addCredential', { authenticatorId, credential: key });
+      // The key is there, and the device has not recognised the person: it does not open.
+      await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+      expect(await deviceLock(page, 'passkey')).not.toBe('ok');
+      await closed(page);
+      expect(await seen(page)).toEqual([]);
+      await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true });
       expect(await deviceLock(page, 'passkey')).toBe('ok');
       await expect(card).toContainText(AMOUNT);
       expect(await deviceLock(page, 'lockNow')).toBe('ok');

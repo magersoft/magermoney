@@ -109,6 +109,22 @@ describe('CloseMonthPage — the balances', () => {
     wrapper.unmount();
   });
 
+  /* One rule with the line on Home: a transfer moves the balance, and nobody has looked at it then. */
+  it('does not take a transfer for an update of the balance', async () => {
+    const moved = accountsNow.map((a) =>
+      a.id === ACC_USD
+        ? { ...a, balanceDeclaredAt: '2026-10-15T09:00:00.000Z' }
+        : { ...a, balanceDeclaredAt: a.balanceRecordedAt },
+    );
+    const { wrapper } = await open('/close', november, (path) =>
+      path === '/accounts' ? json(moved) : undefined,
+    );
+    const row = wrapper.get(`[data-testid="close-account-${ACC_USD}"]`);
+    expect(row.attributes('data-freshness')).toBe('old');
+    expect(row.text()).toContain('61 день назад');
+    wrapper.unmount();
+  });
+
   it('exposes the action, account, age and exact balance in each button name', async () => {
     const { wrapper } = await open('/close', november);
     const rows = wrapper.findAll('[data-testid^="close-account-"]');

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import QuickActions from '../src/app/QuickActions.vue';
-import { pageReloader } from '../src/shared/layout/route-fallback.js';
+import { pageReloader } from '../src/shared/layout/reload.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
@@ -271,7 +271,7 @@ describe('QuickActions', () => {
     });
 
     it('reloads the page from the sheet, which is what brings the new chunk', async () => {
-      const reload = vi.spyOn(pageReloader, 'reload').mockImplementation(() => undefined);
+      const reload = vi.spyOn(pageReloader, 'reload').mockResolvedValue(true);
       const { wrapper } = await openOnInflow();
       await body()
         .get('[data-testid="sheet-fallback"] [data-testid="route-reload"]')

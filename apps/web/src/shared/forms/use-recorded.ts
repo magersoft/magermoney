@@ -1,6 +1,7 @@
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { onlineManager } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
-import { revealFirst, useToast } from '@magermoney/ui';
+import { revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import type { WriteOutcome } from '@/shared/api/offline-write';
@@ -73,6 +74,32 @@ export interface Recorded {
   left?: (() => string) | undefined;
 }
 
+/** Takes the record back and says what came of it. */
+async function undoOnce(undo: Recorded['undo']): Promise<{ key: string; done: boolean }> {
+  try {
+    const outcome = (await undo?.()) as WriteOutcome | undefined;
+    return { key: outcome === 'parked' ? 'offline.deleted' : 'written.undone', done: true };
+  } catch (e) {
+    return { key: undoErrorKey(e), done: false };
+  }
+}
+
+/**
+ * A toast that the next press of any sheet takes away, and another person never
+ * meets. One of something `done` goes as soon as the next sheet opens; why
+ * something was not done stays to be read.
+ */
+function useSay(told: (id: string | number) => void) {
+  const { toast } = useToast();
+  return (done: boolean, words: () => string, options: Parameters<typeof toast>[1] = {}) => {
+    const id = toast(words, options);
+    if (done) untilNextSheet(id);
+    takeAway = () => toast.dismiss(id);
+    told(id);
+    return id;
+  };
+}
+
 /**
  * What a sheet says once a new record is written and it has closed (Q-7): what
  * went where, and a way to take it back at once. It is told apart by what became
@@ -88,13 +115,7 @@ export interface Recorded {
 export function useRecorded(told: (id: string | number) => void) {
   const { t } = useI18n();
   const { toast } = useToast();
-
-  function say(words: () => string, options: Parameters<typeof toast>[1] = {}) {
-    const id = toast(words, options);
-    takeAway = () => toast.dismiss(id);
-    told(id);
-    return id;
-  }
+  const say = useSay(told);
 
   async function takeBack({ undo, left }: Recorded): Promise<void> {
     /* Another person may be here by the time the answer is. */
@@ -102,21 +123,13 @@ export function useRecorded(told: (id: string | number) => void) {
     const stop = onAccountChange(() => void (gone = true));
     let waiting: string | number | undefined;
     const slow = setTimeout(() => {
-      if (!gone) waiting = say(() => t('written.undoing'), { duration: Infinity });
+      if (!gone) waiting = say(true, () => t('written.undoing'), { duration: Infinity });
     }, SLOW);
-    let words: () => string;
-    let more: (() => string) | undefined;
-    try {
-      const outcome = (await undo?.()) as WriteOutcome | undefined;
-      words = () => t(outcome === 'parked' ? 'offline.deleted' : 'written.undone');
-      more = left;
-    } catch (e) {
-      words = () => t(undoErrorKey(e));
-    }
+    const { key, done } = await undoOnce(undo);
     clearTimeout(slow);
     stop();
     if (waiting !== undefined) toast.dismiss(waiting);
-    if (!gone) say(words, more && { description: more });
+    if (!gone) say(done, () => t(key), done && left ? { description: left } : {});
   }
 
   return function written(record: Recorded): void {
@@ -133,7 +146,7 @@ export function useRecorded(told: (id: string | number) => void) {
       offline();
       forget();
     };
-    const id = say(() => t(parked ? 'offline.saved' : 'written.title'), {
+    const id = say(true, () => t(parked ? 'offline.saved' : 'written.title'), {
       description: what,
       duration: TO_READ,
       onDismiss: stop,
@@ -158,3 +171,71 @@ export function useRecorded(told: (id: string | number) => void) {
     });
   };
 }
+
+/**
+ * The same for a sheet that stays open for the next record. There a toast would
+ * lie over what is asked now, name another account than the sheet does, and not
+ * take a press under an open dialog. So the record before stands in the sheet
+ * (`RecordedLine`) until the next one takes its place, and is told in a toast
+ * only when the sheet closes.
+ */
+export function useRecordedInPlace(open: () => boolean, told: (id: string | number) => void) {
+  const { t } = useI18n();
+  const written = useRecorded(told);
+  const say = useSay(told);
+  const last = shallowRef<Recorded>();
+  /** What came of taking it back; empty until it was tried. */
+  const outcome = shallowRef<string>();
+  const undoing = shallowRef(false);
+  let undone: (() => void) | undefined;
+
+  function clear() {
+    last.value = undefined;
+    outcome.value = undefined;
+    undone = undefined;
+  }
+  watch(open, (now) => {
+    /* One that is being taken back is told of when the answer is here. */
+    if (now || undoing.value) return;
+    if (last.value && outcome.value === undefined) written(last.value);
+    clear();
+  });
+  /* What waited for a connection is on its way as soon as there is one. */
+  onScopeDispose(
+    onlineManager.subscribe((online) => {
+      if (online && last.value?.parked) clear();
+    }),
+  );
+
+  return {
+    last: computed(() => last.value),
+    outcome: computed(() => outcome.value),
+    undoing: computed(() => undoing.value),
+    /** `then` is called once the record is taken back. */
+    tell(record: Recorded, then?: () => void): void {
+      clear();
+      last.value = record;
+      undone = then;
+    },
+    async undo(): Promise<void> {
+      const record = last.value;
+      if (!record?.undo || undoing.value || outcome.value !== undefined || !revealFirst()) return;
+      let gone = false;
+      const stop = onAccountChange(() => void (gone = true));
+      const then = undone;
+      undoing.value = true;
+      const { key, done } = await undoOnce(record.undo);
+      undoing.value = false;
+      stop();
+      if (gone) return;
+      if (done) then?.();
+      if (open()) {
+        outcome.value = key;
+        return;
+      }
+      clear();
+      say(done, () => t(key));
+    },
+  };
+}
+export type RecordedInPlace = ReturnType<typeof useRecordedInPlace>;
