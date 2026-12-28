@@ -31,6 +31,7 @@ vi.mock('../src/shared/layout/lazy-component.js', async (actual) => {
   };
   return { ...real, retryingImport };
 });
+vi.mock('../src/shared/layout/start-wait.js', { spy: true });
 /** The device's storage, slow for as long as a test wants. */
 const device = {
   answers: undefined as Promise<void> | undefined,
@@ -46,6 +47,7 @@ vi.mock('../src/modules/device-lock/infrastructure/webauthn.js', async (actual) 
 }));
 
 const { default: LockScreen } = await import('../src/app/LockScreen.vue');
+const { endOpening } = await import('../src/shared/layout/start-wait.js');
 const { default: UnlockMethods } = await import('../src/app/UnlockMethods.vue');
 const { UNLOCK_METHODS_KEY } = await import('../src/app/lock-gate.js');
 const { i18n } = await import('../src/app/i18n.js');
@@ -69,6 +71,7 @@ let store: ReturnType<typeof privacyDevice>;
 let privacy: Privacy;
 let session: { owner: string; sessionId: string } | null;
 let arrive!: () => void;
+let refuse!: (error: Error) => void;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.querySelector<T>(`[data-testid="${id}"]`);
@@ -95,7 +98,7 @@ async function enrolled(owner: string, pin: string) {
 
 /** The closed screen of A, with the file of the check not here yet. */
 async function open() {
-  held.arrives = new Promise((resolve) => (arrive = resolve));
+  held.arrives = new Promise((resolve, reject) => ((arrive = resolve), (refuse = reject)));
   privacy = createPrivacy(
     store.storage,
     () => undefined,
@@ -190,6 +193,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.mocked(endOpening).mockClear();
 });
 
 describe.each(ways)('a %s that waits for its code', (_, ask) => {
@@ -606,4 +610,46 @@ describe('the device’s own question that waits for the person', () => {
     later(ms);
     await answer();
   });
+});
+
+it('tells of a code that is late without a try, and offers a reload until it comes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await open();
+  await vi.advanceTimersByTimeAsync(9_999);
+  await settle();
+  expect($('lock-reload')).toBeNull();
+  await vi.advanceTimersByTimeAsync(1);
+  await settle();
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(ru.lock.loading);
+  expect($('lock-reload')).not.toBeNull();
+  expect(field()).not.toBeNull();
+
+  // A try under way has a line of its own, and there is one of everything.
+  field()!.value = PIN;
+  field()!.dispatchEvent(new Event('input'));
+  await vi.advanceTimersByTimeAsync(5000);
+  await settle();
+  expect(document.body.textContent!.split(ru.lock.loading)).toHaveLength(2);
+  expect(document.querySelectorAll('[data-testid="lock-reload"]')).toHaveLength(1);
+  $('lock-cancel')!.click();
+  await settle();
+
+  // The start is over with the first answer, whatever it is.
+  expect(endOpening).not.toHaveBeenCalled();
+  arrive();
+  await settle();
+  expect(endOpening).toHaveBeenCalled();
+  expect($('lock-reload')).toBeNull();
+  expect(document.body.textContent).not.toContain(ru.lock.loading);
+});
+
+it('does not say that a code is loading once it has failed to', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await open();
+  await vi.advanceTimersByTimeAsync(10_000);
+  refuse(new TypeError('Failed to fetch'));
+  await settle();
+  expect(document.body.textContent).toContain(ru.lock.unavailable);
+  expect(document.body.textContent).not.toContain(ru.lock.loading);
+  expect($('lock-retry')).not.toBeNull();
 });

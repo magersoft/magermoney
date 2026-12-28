@@ -282,75 +282,109 @@ test('behind the lock a lost file is told of over the closed screen, and nothing
   );
 });
 
-test('an unsent write outlives the lost file and goes out once', async ({
+for (const { what, file, sent } of [
+  { what: 'the first script', file: entry, sent: 0 },
+  // By then the queue is already going out, with nothing on the screen but the message.
+  { what: 'a screen’s module', file: '/assets/use-lock-status-', sent: 1 },
+])
+  test(`an unsent write outlives ${what} lost on its way and goes out once`, async ({
+    browser,
+    person,
+    environment,
+  }) => {
+    test.setTimeout(90_000);
+    const account = await person.createAccount('Silent queue');
+    const balances = `/accounts/${account.id}/balances`;
+    const rows = async () => (await (await person.api('GET', balances)).json()).length as number;
+    const initial = await rows();
+    let lose = false;
+    await start(
+      { browser, person, api: environment.api },
+      {
+        hold: (asked) => (lose && asked.startsWith(file) ? never : undefined),
+        run: async (page) => {
+          const context = page.context();
+          await open(page, '/accounts/' + account.id);
+          await page.getByTestId('account-record').click();
+          const sheet = page.getByTestId('balance-form');
+          await sheet.locator('[data-slot="quick-action-amount"] input').fill('17');
+          await context.setOffline(true);
+          await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+          await sheet.locator('[data-slot="quick-action-confirm"]').click();
+          await expect(sheet).toBeHidden();
+          await expect
+            .poll(() =>
+              page.evaluate(
+                () =>
+                  new Promise<number>((resolve) => {
+                    const request = indexedDB.open('keyval-store');
+                    request.onsuccess = () => {
+                      const read = request.result
+                        .transaction('keyval')
+                        .objectStore('keyval')
+                        .get('REACT_QUERY_OFFLINE_CACHE');
+                      read.onsuccess = () => {
+                        request.result.close();
+                        resolve(JSON.parse(read.result).clientState.mutations.length);
+                      };
+                    };
+                  }),
+              ),
+            )
+            .toBe(1);
+          await page.goto('about:blank');
+          await context.setOffline(false);
+
+          let posts = 0;
+          page.on('request', (request) => {
+            if (request.method() === 'POST' && request.url().endsWith(balances)) posts++;
+          });
+          lose = true;
+          await open(page, '/settings');
+          await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
+          expect(await rows()).toBe(initial + sent);
+          // Pressed while the server is still silent, and again once it answers.
+          await reload(page).click();
+          await expect(reload(page)).toBeHidden();
+          await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
+          lose = false;
+          await reload(page).click();
+          await expect(page.getByRole('heading', { name: 'Настройки', level: 1 })).toBeVisible();
+          await expect.poll(rows).toBe(initial + 1);
+          await page.reload();
+          await expect(page.getByRole('heading', { name: 'Настройки', level: 1 })).toBeVisible();
+          await page.waitForTimeout(1500);
+          expect(await rows()).toBe(initial + 1);
+          expect(posts).toBe(1);
+        },
+      },
+    );
+  });
+
+test('with its files on the device the app opens from a silent server as before', async ({
   browser,
   person,
   environment,
 }) => {
-  test.setTimeout(90_000);
-  const account = await person.createAccount('Silent queue');
-  const balances = `/accounts/${account.id}/balances`;
-  const rows = async () => (await (await person.api('GET', balances)).json()).length as number;
-  const initial = await rows();
-  let lose = false;
+  test.setTimeout(60_000);
+  let silent = false;
   await start(
     { browser, person, api: environment.api },
     {
-      hold: (asked) => (lose && asked === entry ? never : undefined),
+      worker: true,
+      hold: () => (silent ? never : undefined),
       run: async (page) => {
-        const context = page.context();
-        await open(page, '/accounts/' + account.id);
-        await page.getByTestId('account-record').click();
-        const sheet = page.getByTestId('balance-form');
-        await sheet.locator('[data-slot="quick-action-amount"] input').fill('17');
-        await context.setOffline(true);
-        await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
-        await sheet.locator('[data-slot="quick-action-confirm"]').click();
-        await expect(sheet).toBeHidden();
+        await open(page, '/settings');
         await expect
-          .poll(() =>
-            page.evaluate(
-              () =>
-                new Promise<number>((resolve) => {
-                  const request = indexedDB.open('keyval-store');
-                  request.onsuccess = () => {
-                    const read = request.result
-                      .transaction('keyval')
-                      .objectStore('keyval')
-                      .get('REACT_QUERY_OFFLINE_CACHE');
-                    read.onsuccess = () => {
-                      request.result.close();
-                      resolve(JSON.parse(read.result).clientState.mutations.length);
-                    };
-                  };
-                }),
-            ),
-          )
-          .toBe(1);
+          .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {
+            timeout: 30_000,
+          })
+          .toBe(true);
+        silent = true;
         await page.goto('about:blank');
-        await context.setOffline(false);
-
-        let posts = 0;
-        page.on('request', (request) => {
-          if (request.method() === 'POST' && request.url().endsWith(balances)) posts++;
-        });
-        lose = true;
-        await open(page, '/accounts/' + account.id);
-        await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
-        expect(await rows()).toBe(initial);
-        // Pressed while the server is still silent, and again once it answers.
-        await reload(page).click();
-        await expect(reload(page)).toBeHidden();
-        await expect(reload(page)).toBeVisible({ timeout: LIMIT + SLACK });
-        lose = false;
-        await reload(page).click();
-        await expect(page.getByTestId('account-record')).toBeVisible();
-        await expect.poll(rows).toBe(initial + 1);
-        await page.reload();
-        await expect(page.getByTestId('account-record')).toBeVisible();
-        await page.waitForTimeout(1500);
-        expect(await rows()).toBe(initial + 1);
-        expect(posts).toBe(1);
+        await open(page, '/accounts');
+        await expect(page.getByRole('heading', { name: 'Счета', level: 1 })).toBeVisible();
+        await expect(note(page)).toHaveCount(0);
       },
     },
   );

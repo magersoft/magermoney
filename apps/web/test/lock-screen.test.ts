@@ -169,6 +169,7 @@ async function open({ at = '/accounts', methods, takeResetId }: Opening = {}) {
       page('/settings', 'settings'),
       page('/plan', 'plan'),
       page('/goals', 'goals'),
+      { path: '/gone', component: () => Promise.reject(new Error('gone')) },
       { path: '/plan/budgets/new', name: 'budget-new', component: BudgetFormPage },
       {
         path: '/sign-in',
@@ -185,7 +186,9 @@ async function open({ at = '/accounts', methods, takeResetId }: Opening = {}) {
   privacy = bindPrivacy(session, store.storage);
   app.provide(PRIVACY_KEY, privacy);
   if (methods) app.provide(UNLOCK_METHODS_KEY, methods);
-  await startRouting(app, router, session, privacy.closed, takeResetId);
+  const routing = startRouting(app, router, session, privacy.closed, takeResetId);
+  // As `main.ts` does: the app is mounted whether or not the first screen came.
+  await (at === '/gone' ? routing.catch(() => undefined) : routing);
   const host = document.createElement('div');
   host.id = 'app';
   document.body.append(host);
@@ -986,5 +989,52 @@ describe('a check that hangs', () => {
     expect($('#pin')).toBe(before);
     await settle();
     expect($('#pin')).toBe(before);
+  });
+});
+
+describe('the page’s own word about a slow start', () => {
+  const note = () => document.getElementById('slow-start');
+  beforeEach(() => {
+    const el = document.createElement('div');
+    el.id = 'slow-start';
+    document.body.append(el);
+  });
+  afterEach(() => note()?.remove());
+
+  it('stays until the device has said whether there is a lock, then gives way to the screen', async () => {
+    let answer!: () => void;
+    const { get } = store.storage;
+    store.storage.get = async (owner) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return get(owner);
+    };
+    await open();
+    expect($('h1')).toBeNull();
+    expect(note()).not.toBeNull();
+    answer();
+    await vi.waitFor(() => expect($('h1')).not.toBeNull());
+    expect(note()).toBeNull();
+  });
+
+  it('gives way to the closed screen', async () => {
+    pin(A);
+    await open();
+    expect($('[data-slot="lock-screen"] h1')).not.toBeNull();
+    expect(note()).toBeNull();
+  });
+
+  it('stays when the first screen did not come at all, until there is one', async () => {
+    await open({ at: '/gone' });
+    expect(note()).not.toBeNull();
+    await router.push('/plan');
+    await settle();
+    expect(note()).toBeNull();
+  });
+
+  it('gives way to sign-in', async () => {
+    device.session = null;
+    await open();
+    expect(document.body.textContent).toContain('sign-in');
+    expect(note()).toBeNull();
   });
 });
