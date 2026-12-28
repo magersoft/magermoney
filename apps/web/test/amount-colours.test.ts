@@ -14,7 +14,7 @@ import TransfersPage from '../src/modules/transfers/ui/TransfersPage.vue';
 import { UnsavedNotice } from '../src/modules/unsaved/index.js';
 import { OWNER_KEY } from '../src/shared/api/use-api.js';
 import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
-import { json, mountAt } from './fixtures/income-mount.js';
+import { acc, json, mountAt } from './fixtures/income-mount.js';
 import { amountsSwitch, giveWidth, settled, stillClock } from './fixtures/hidden-amounts.js';
 import {
   ACC_EUR,
@@ -67,6 +67,7 @@ async function open(
   at: string,
   client?: QueryClient,
   expenses: object[] = [expense],
+  accounts?: object[],
 ) {
   resetDisplayCurrency();
   const entry = (id: string, amount: string, at: string, over = {}) => ({
@@ -99,6 +100,7 @@ async function open(
       ],
       inflows: [inflow(CAME, '2026-12-03', '2000'), inflow(PAID, '2026-11-20', '3000')],
       expenses,
+      ...(accounts ? { accounts } : {}),
     },
     (path) => {
       if (path.startsWith(`/accounts/${ACC_USD}/balances`))
@@ -199,6 +201,19 @@ function refused() {
 const Account = { render: () => h(AccountDetailPage, { accountId: ACC_USD }) };
 const SCREENS: Record<string, () => Promise<unknown>> = {
   Home: () => open(DashboardPage, '/'),
+  /* 9000 $ and 1000 € lay there on 8 December, so 100 $ of the 125 $ planned have gone, and the
+     125 $ of the rent are still ahead. */
+  'Home with fresh balances': () => {
+    const fresh = '2026-12-15T08:00:00.000Z';
+    return open(DashboardPage, '/', undefined, undefined, [
+      acc(ACC_USD, 'USD', { balance: '8900', balanceRecordedAt: fresh }),
+      acc(ACC_EUR, 'EUR', { balance: '1000', balanceRecordedAt: fresh }),
+    ]);
+  },
+  'a day of the calendar': async () => {
+    await open(DashboardPage, '/');
+    await press('dash-day-2027-01-05');
+  },
   'the income of the Plan': () => open(PlanPage, '/plan'),
   'the expenses of the Plan': () => open(PlanPage, '/plan?tab=expenses'),
   'the categories on a phone': async () => {
@@ -229,16 +244,23 @@ const written = (row: string) => `${id(`unsaved-row-${row}`)} span.font-mono`;
 /** The screen, the amount on it, where it stands, and how it is written there. */
 const AMOUNTS: [string, string, string, string[]][] = [
   ['Home', 'all the money', id('capital-total'), ['$11375 ink']],
-  ['Home', 'what was put aside', id('reason-saved'), ['+$1125 positive']],
-  ['Home', 'rates that moved nothing', id('reason-rates'), ['$0 ink']],
-  ['Home', 'the income of the month', id('dash-stat-income'), ['+$2000 inflow']],
-  ['Home', 'the change of last month', id('dash-stat-saved'), ['−$500 negative']],
-  ['Home', 'what is left of the month', id('dash-plan-rule') + ' p', ['$2875 ink']],
-  ['Home', 'the plan it is left of', id('dash-plan-caption'), ['−$125 outflow', '+$3000 inflow']],
   [
     'Home',
-    'a payday and a charge ahead',
-    id('dash-upcoming-day-2027-01-05'),
+    'what was put aside, and rates that moved nothing',
+    id('dash-since'),
+    ['+$1125 positive', '$0 ink'],
+  ],
+  ['Home', 'what the plan leaves free', id('vessel-headline'), ['$0 ink']],
+  ['Home', 'what goes to the charges', id('vessel-charges'), ['$125 ink']],
+  ['Home with fresh balances', 'what is missing', id('vessel-headline'), ['$100 ink']],
+  ['Home with fresh balances', 'what has gone', id('vessel-gone'), ['−$100 outflow']],
+  ['Home with fresh balances', 'the plan it is of', id('vessel-plan'), ['$125 ink']],
+  ['Home', 'the next payday', id('dash-payday'), ['+$3000 inflow']],
+  ['Home', 'the change of last month', id('dash-saved-amount'), ['−$500 negative']],
+  [
+    'a day of the calendar',
+    'a payday and a charge',
+    id('dash-day'),
     ['+$3000 inflow', '−€100 outflow'],
   ],
   ['the income of the Plan', 'the month', id('income-net'), ['+$3000 inflow']],
