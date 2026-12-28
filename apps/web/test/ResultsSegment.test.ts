@@ -576,6 +576,52 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
+  it.each([[], [septemberLegacy]].map((snapshots) => ({ snapshots })))(
+    'offers an account instead of closing with no active accounts ($snapshots.length months)',
+    async ({ snapshots }) => {
+      const { wrapper } = await open({ snapshots, accounts: [] });
+      expect(wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
+      expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить первый счёт');
+      wrapper.unmount();
+    },
+  );
+
+  it('offers another account when only archived ones remain', async () => {
+    const { wrapper } = await open({
+      snapshots: [],
+      accounts: accountsNow.filter((a) => a.archivedAt),
+    });
+    expect(wrapper.find('main a[href="/close"]').exists()).toBe(false);
+    expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить счёт');
+    wrapper.unmount();
+  });
+
+  it.each([false, true])('retries just the missing accounts (history %s)', async (history) => {
+    let failed = true;
+    const { wrapper } = await open({ snapshots: history ? [septemberLegacy] : [] }, (path) =>
+      path === '/accounts' && failed ? json({ code: 'INTERNAL', message: 'boom' }, 500) : undefined,
+    );
+    const error = wrapper.get('[data-testid="results-accounts-error"]');
+    expect(error.text()).toContain('Не получилось загрузить счета');
+    expect(error.get('button').text()).toContain('Повторить');
+    expect(wrapper.find('main a[href="/accounts/new"]').exists()).toBe(false);
+    if (history) expect(wrapper.text()).toContain('сентябр');
+    failed = false;
+    await error.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="results-accounts-error"]').exists()).toBe(false);
+    expect(wrapper.find('main a[href="/close"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('does not guess at the action before the accounts arrive', async () => {
+    const { wrapper } = await open({ snapshots: [] }, (p) =>
+      p === '/accounts' ? new Promise<Response>(() => {}) : undefined,
+    );
+    expect(wrapper.get('[data-testid="results-empty"]').find('a').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('invites the first close while there are no months', async () => {
     const { wrapper } = await open({ snapshots: [] });
     const empty = wrapper.get('[data-testid="results-empty"]');

@@ -59,13 +59,8 @@ const direction = computed(() => {
 });
 const TONE = { more: 'text-positive', less: 'text-negative', same: '', hidden: '' };
 const when = computed(() => {
-  const m = month.value;
-  if (m.against)
-    return t('dashboard.capital.sinceMonth', {
-      month: formatMonthOf(lastDayOf(m.against), dateLocale.value),
-    });
-  if (m.kind !== 'open') return t('dashboard.capital.inMonth');
-  const before = history[last.value - 1]!;
+  const before = month.value.against;
+  if (!before) return '';
   return before.takenOn
     ? t('dashboard.capital.sinceDay', { date: formatDayAndMonth(before.takenOn, dateLocale.value) })
     : t('dashboard.capital.sinceMonth', {

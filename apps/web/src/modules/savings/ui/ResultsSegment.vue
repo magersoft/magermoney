@@ -20,13 +20,15 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import { firstDayOf, monthKey, parseMonthKey } from '@magermoney/domain';
 import { AmountFigure, Button, RouteError, Skeleton, amountsHidden } from '@magermoney/ui';
+import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import { useClosableMonth, useSavingsHistory, useSnapshots } from '@/modules/snapshots';
 import { formatMonthName, formatMonthNameStart, type DateLocale } from '@/shared/dates/format';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import type { MoneyLocale } from '@/shared/money/format';
-import { useReadRegion } from '@/shared/query/screen-state';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { scaleLabel } from '@/shared/relief';
 import { resultsView } from '../application/results-view';
 import { savedScale } from '../application/saved-scale';
@@ -99,11 +101,25 @@ const barsTitle = computed(() =>
 const listTitle = computed(() =>
   view.value ? t('results.list.months', { year: view.value.year }) : '',
 );
-const close = computed(() => {
+const { accounts, isLoaded: accountsLoaded } = useAccounts();
+const {
+  state: accountsState,
+  retry: accountsRetry,
+  retrying: accountsRetrying,
+} = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
+const action = computed(() => {
+  if (!accountsLoaded.value) return null;
+  if (!accounts.value.some((a) => a.archivedAt === null))
+    return {
+      route: 'account-new',
+      label: t(accounts.value.length ? 'accounts.empty.cta' : 'readState.firstAccountAction'),
+      why: '',
+    };
   if (!closable.value) return null;
   const day = firstDayOf(closable.value);
   const dates = locale.value as DateLocale;
   return {
+    route: 'close-month',
     label: t('close.title', { month: formatMonthName(day, dates) }),
     why: t('results.closeWhy', { month: formatMonthNameStart(day, dates) }),
   };
@@ -126,6 +142,14 @@ function openYear(year: number) {
 
 <template>
   <section class="flex flex-col gap-5" data-testid="results-segment">
+    <ReadProblem
+      v-if="state === 'ready' && hasReadProblem(accountsState)"
+      data-testid="results-accounts-error"
+      :state="accountsState"
+      :title="t('accounts.error.title')"
+      :pending="accountsRetrying"
+      @retry="accountsRetry"
+    />
     <StoredNote
       v-if="state === 'ready'"
       :saved-at="storedAt"
@@ -161,12 +185,15 @@ function openYear(year: number) {
       <p class="text-base font-semibold">
         {{ t('results.empty.title') }}
       </p>
-      <p class="max-w-prose text-sm text-muted-foreground">
+      <p v-if="action?.route === 'close-month'" class="max-w-prose text-sm text-muted-foreground">
         {{ t('results.empty.body') }}
       </p>
-      <Button v-if="close" as-child class="mt-2 min-h-11 rounded-xl px-4">
-        <RouterLink :to="{ name: 'close-month' }" data-testid="results-close">
-          {{ close.label }}
+      <Button v-if="action" as-child class="mt-2 min-h-11 rounded-xl px-4">
+        <RouterLink
+          :to="{ name: action.route }"
+          :data-testid="action.route === 'close-month' ? 'results-close' : 'results-add-account'"
+        >
+          {{ action.label }}
         </RouterLink>
       </Button>
     </div>
@@ -186,13 +213,18 @@ function openYear(year: number) {
         <ResultsSummary :view="view" />
 
         <!-- Once a month, and the year goes no further without it: over the picture, in the first screen of any phone. -->
-        <div v-if="close" class="flex flex-col gap-2 lg:items-start">
-          <p class="text-sm" data-testid="results-close-why">
-            {{ close.why }}
+        <div v-if="action" class="flex flex-col gap-2 lg:items-start">
+          <p v-if="action.why" class="text-sm" data-testid="results-close-why">
+            {{ action.why }}
           </p>
           <Button as-child class="min-h-11 rounded-xl px-4">
-            <RouterLink :to="{ name: 'close-month' }" data-testid="results-close">
-              {{ close.label }}
+            <RouterLink
+              :to="{ name: action.route }"
+              :data-testid="
+                action.route === 'close-month' ? 'results-close' : 'results-add-account'
+              "
+            >
+              {{ action.label }}
             </RouterLink>
           </Button>
         </div>

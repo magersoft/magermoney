@@ -5,6 +5,9 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import ru from '../src/locales/ru.json';
 
+vi.mock('@/modules/plan/application/use-plan-summary', () => ({
+  usePlanSummary: () => undefined,
+}));
 vi.mock('@/modules/income', () => ({
   IncomeSegment: { template: '<div data-testid="seg-income" />' },
 }));

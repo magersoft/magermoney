@@ -14,7 +14,8 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import {
-  oldestRate,
+  conversionRates,
+  type RateDay,
   todayIso,
   useDisplayCurrency,
   useRateHistory,
@@ -27,6 +28,7 @@ import {
   useSnapshots,
   type CapitalMonth,
 } from '@/modules/snapshots';
+import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
@@ -43,8 +45,9 @@ export function useDashboard(): {
   state: ComputedRef<ScreenState>;
   retry: () => Promise<void>;
   retrying: ComputedRef<boolean>;
-  /** The day of the oldest rate the total rests on. */
-  rateDate: ComputedRef<string>;
+  empty: ComputedRef<boolean>;
+  /** The day of the oldest rate used anywhere on Home. */
+  rateDate: ComputedRef<RateDay | undefined>;
   /** The money on the accounts, month by month up to now; null while a list is on its way. */
   history: ComputedRef<CapitalMonth[] | null>;
   /**
@@ -154,15 +157,40 @@ export function useDashboard(): {
       rateHistory.refetch();
     },
     ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
+    // No figure, sign or balance determines what the person sees under the mask.
+    empty: computed(
+      () =>
+        accounts.accounts.value.length === 0 &&
+        assets.assets.value.length === 0 &&
+        sources.sources.value.length === 0 &&
+        expenses.expenses.value.length === 0 &&
+        budgets.budgets.value.length === 0 &&
+        inflows.inflows.value.length === 0 &&
+        snapshots.snapshots.value.length === 0,
+    ),
     rateDate: computed(
       () =>
-        oldestRate(rates.rows.value, [
+        conversionRates(
+          rates.rows.value,
+          [
+            ...accounts.accounts.value
+              .filter((a) => a.archivedAt === null && a.balance !== null)
+              .map((a) => a.currency),
+            ...assets.assets.value.flatMap((a) =>
+              a.countsInTotal && !a.archived && a.value ? [a.value.currency.code] : [],
+            ),
+            ...planCurrencies(
+              sources.sources.value,
+              expenses.expenses.value,
+              budgets.budgets.value,
+              today,
+            ),
+            ...(model.value?.upcoming.flatMap((day) =>
+              day.events.map((e) => e.amount.currency.code),
+            ) ?? []),
+          ],
           current.value,
-          ...accounts.accounts.value.filter((a) => a.archivedAt === null).map((a) => a.currency),
-          ...assets.assets.value.flatMap((a) =>
-            a.countsInTotal && !a.archived && a.value ? [a.value.currency.code] : [],
-          ),
-        ]) ?? capital.rateDate.value,
+        )[0],
     ),
     history: capitalMonths,
     /*

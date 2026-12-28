@@ -18,6 +18,7 @@
     "currencies": "Could not load currencies",
     "currenciesEmpty": "No connected currencies yet",
     "firstAccountAction": "Add your first account",
+    "archivedAccountClose": "All accounts are archived. Add an account to close the month.",
     "firstAccountClose": "Add your first account to close the month."
   },
   "app": {
@@ -186,7 +187,7 @@
       "title": "Accounts",
       "all": "All",
       "add": "New account",
-      "empty": "No accounts yet",
+      "empty": "Enter the currency and balance of your account to see your total here.",
       "unpinned": "Showing the first three accounts. Pick your own with the star on an account."
     },
     "stats": {
@@ -212,7 +213,6 @@
       "onAccounts": "On accounts",
       "onAccountsIn": "On accounts, {month}",
       "toNow": "Now",
-      "inMonth": "over the month",
       "first": "The first month on record",
       "gap": "No record for this month",
       "foreign": "This month is recorded in dollars, euros and roubles only",
@@ -613,7 +613,6 @@
     "valuedOn": "Valued {date}",
     "neverValued": "Not valued yet",
     "notCounted": "not in “Total money”",
-    "rateDate": "At {date}'s rates",
     "unconvertible": "No rate today for: {names}",
     "empty": {
       "title": "No assets yet",
@@ -683,7 +682,6 @@
     "period": "Since {from}",
     "periodEnded": "{from} to {to}",
     "netTotal": "Net per month",
-    "rateDate": "Rates for {date}",
     "unconvertible": "No rate for: {names}. Left out of the total.",
     "groups": {
       "scheduled": "On a schedule",
@@ -749,7 +747,6 @@
     "unconvertible": "No rate for: {names}. Left out of the total.",
     "emptyMonthBody": "Nothing is charged this month.",
     "emptyNow": "No expense is active now.",
-    "rateDate": "Rates for {date}",
     "firstCharge": "first charge {date}",
     "notCounted": "Not in the total yet, starts {date}",
     "startsCharged": "Starts and is charged {date}",
@@ -840,7 +837,6 @@
     "unconvertible": "No rate for: {names}. Left out of the total.",
     "categories": "Budget categories",
     "noLimits": "No limits yet",
-    "rateDate": "Rates for {date}",
     "endedOn": "Ended {date}",
     "palette": {
       "groceries": "Groceries",
@@ -1332,7 +1328,13 @@
       "open": "Open rates"
     },
     "title": "Rates",
-    "asOf": "Rates for {date}, in {code}",
+    "asOf": "Oldest rate: {base} from {date}. Display currency: {code}.",
+    "outdated": "The {code} rate from {date} is out of date",
+    "outdatedGroup": "The {code} rates from {date} are out of date",
+    "display": "Display currency",
+    "old": "Out of date",
+    "unneeded": "No conversion needed",
+    "identity": "No conversion",
     "manual": "manual",
     "one": "1 {code}",
     "setManual": "Set a rate manually",
@@ -1351,7 +1353,7 @@
     "refresh": "Update",
     "refreshAria": "Update the rates",
     "refreshing": "Updating the rates",
-    "alreadyFresh": "These are already the latest rates.",
+    "alreadyFresh": "No new rates available.",
     "refreshFailed": "Could not fetch the rates. Try again in a moment."
   },
   "transfers": {

@@ -66,7 +66,7 @@ async function enter(page: Page, person: Person) {
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto('/');
-  await expect(page.getByTestId('capital-total')).toBeVisible();
+  await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
 }
 async function open(page: Page, name: Kind['name']) {
   await page.getByTestId('quick-add').focus();
