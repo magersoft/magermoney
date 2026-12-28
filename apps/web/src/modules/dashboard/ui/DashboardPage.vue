@@ -124,9 +124,10 @@ async function refreshHome() {
           <Skeleton class="h-6 w-32" />
           <Skeleton class="h-14 w-72 max-w-full" />
           <Skeleton class="h-10 w-56" />
-          <Skeleton class="h-[27rem] w-full rounded-2xl" />
+          <Skeleton class="h-5 w-44" />
+          <Skeleton class="h-[31rem] w-full rounded-2xl" />
         </div>
-        <Skeleton class="h-[27rem] w-full rounded-2xl" />
+        <Skeleton class="h-[28rem] w-full rounded-2xl" />
       </div>
 
       <HomeStart v-else-if="empty" />
@@ -153,6 +154,7 @@ async function refreshHome() {
             <OldBalances v-if="why !== 'old-balances'" />
             <RateNote
               v-if="rateDate"
+              class="pointer-coarse:-my-2"
               :date="rateDate.date"
               :codes="[rateDate.base]"
               data-testid="dash-rate-note"

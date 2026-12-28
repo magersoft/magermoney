@@ -14,8 +14,8 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { usePreferredReducedMotion } from '@vueuse/core';
 import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon, ReceiptIcon } from '@lucide/vue';
-import { AmountLockup, type AmountLocale } from '@magermoney/ui';
-import { formatNearDay, formatMonthShort, type DateLocale } from '@/shared/dates/format';
+import { AmountLockup, HeroAmount, type AmountLocale } from '@magermoney/ui';
+import { formatNearDay, formatNearDayShort, type DateLocale } from '@/shared/dates/format';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
 import type { CalendarDay, Payday } from '../application/build-dashboard';
 
@@ -85,7 +85,7 @@ defineExpose({
           ? { 'data-testid': 'dash-payday' }
           : { to: { name: 'plan', query: { tab: 'income' } }, 'data-testid': 'dash-payday-setup' }
       "
-      class="flex items-center gap-4 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+      class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span class="payday-dial">
         <span
@@ -100,7 +100,8 @@ defineExpose({
         <span v-if="payday" aria-hidden="true" class="payday-days">{{ payday.days }}</span>
         <CalendarPlusIcon v-else aria-hidden="true" class="size-6 text-accent-foreground" />
       </span>
-      <span v-if="payday" class="flex min-w-0 flex-1 flex-col">
+      <!-- Under the dial where the amount has no room beside it. -->
+      <span v-if="payday" class="flex min-w-0 flex-[1_1_min-content] flex-col">
         <h2 class="text-base font-medium" data-testid="dash-days">
           {{
             payday.days === 0
@@ -108,9 +109,10 @@ defineExpose({
               : t('dashboard.payday.days', { n: payday.days }, payday.days)
           }}
         </h2>
-        <AmountLockup
+        <HeroAmount
+          inline
           variant="in"
-          class="text-xl"
+          class="[--hero-size:1.75rem]"
           :amount="payday.amount.round().toString()"
           :code="payday.amount.currency.code"
           :scale="payday.amount.currency.scale"
@@ -162,16 +164,18 @@ defineExpose({
         :data-kind="kindOf(d)"
         @click="picked = d.date"
       >
-        <BanknoteIcon v-if="kindOf(d) === 'payout'" aria-hidden="true" class="size-4 text-inflow" />
+        <BanknoteIcon
+          v-if="kindOf(d) === 'payout'"
+          aria-hidden="true"
+          class="calendar-icon text-inflow"
+        />
         <ReceiptIcon
           v-else-if="kindOf(d) === 'expense'"
           aria-hidden="true"
-          class="size-4 text-outflow"
+          class="calendar-icon text-outflow"
         />
         <span>{{
-          dayNumber(d.date) === 1
-            ? `1\u00a0${formatMonthShort(d.date, dateLocale)}`
-            : dayNumber(d.date)
+          dayNumber(d.date) === 1 ? formatNearDayShort(d.date, dateLocale) : dayNumber(d.date)
         }}</span>
       </button>
     </div>
@@ -266,6 +270,10 @@ defineExpose({
   font-size: min(0.75rem, 18px);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
+}
+.calendar-icon {
+  width: min(1rem, 20px);
+  height: min(1rem, 20px);
 }
 .calendar-day:disabled {
   opacity: 0.6;

@@ -265,14 +265,24 @@ const low = computed(() => Math.min(view.charges, view.level));
   flex-wrap: wrap;
   align-items: center;
   column-gap: 0.5rem;
+  position: relative;
+  padding-inline-start: 20px;
 }
+/* Beside the first line of the name, however many it takes. */
 .vessel-swatch {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(0.625rem - 6px);
   width: 12px;
   height: 12px;
   border-radius: 4px;
   background: var(--swatch);
 }
+.vessel-label:has(.vessel-jump) .vessel-swatch {
+  top: 16px;
+}
 .vessel-swatch-today {
+  top: calc(0.625rem - 1px);
   height: 0;
   border-top: 3px dashed var(--swatch);
   border-radius: 0;
@@ -315,6 +325,7 @@ const low = computed(() => Math.min(view.charges, view.level));
     inset-inline: 0;
     top: 0;
     display: block;
+    padding: 0;
     line-height: 1.25rem;
     white-space: nowrap;
     transform: translateY(var(--label-top));

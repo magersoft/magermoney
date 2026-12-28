@@ -157,7 +157,7 @@ const words = (i: number) => {
 .saved-bars {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--count), minmax(0, 72px));
+  grid-template-columns: repeat(var(--count), minmax(0, 96px));
   gap: 8px;
 }
 </style>

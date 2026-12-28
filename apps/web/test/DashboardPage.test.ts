@@ -374,7 +374,7 @@ describe('DashboardPage', () => {
       const card = w.get('[data-testid="dash-vessel"]');
       expect(card.attributes('data-state')).toBe('ok');
       expect(at(w, 'capital-total')).toContain('950,00');
-      expect(card.get('h2').text()).toBe('Свободно до 10 октября');
+      expect(norm(card.get('h2').text())).toBe('Свободно до 10 октября');
       /* 810 planned, 50 gone, 500 of rent ahead. */
       expect(at(w, 'vessel-free')).toContain('260,00');
       expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
@@ -389,7 +389,7 @@ describe('DashboardPage', () => {
     it('tells an exceeded plan in words, a picture and what is missing', async () => {
       const w = await open({ ...month, accounts: [{ ...account, balance: '600' }] });
       expect(w.get('[data-testid="dash-vessel"]').attributes('data-state')).toBe('over');
-      expect(w.get('[data-testid="dash-vessel"] h2').text()).toBe('Не хватает до 10 октября');
+      expect(norm(w.get('[data-testid="dash-vessel"] h2').text())).toBe('Не хватает до 10 октября');
       expect(at(w, 'vessel-state')).toBe('План превышен');
       expect(w.find('[data-testid="vessel-state"] svg').exists()).toBe(true);
       /* The figure itself stays ink: the colour of an expense is not the colour of this. */
@@ -419,7 +419,7 @@ describe('DashboardPage', () => {
           { ...augustClosed, balances: [{ ...augustClosed.balances[0]!, amount: '450' }] },
         ],
       });
-      expect(w.get('[data-testid="dash-vessel"] h2').text()).toBe(
+      expect(norm(w.get('[data-testid="dash-vessel"] h2').text())).toBe(
         'Не хватает на списания до 10 октября',
       );
       expect(at(w, 'vessel-state')).toBe('Мало на счетах');
@@ -458,7 +458,9 @@ describe('DashboardPage', () => {
       const w = await open({ ...month, sources: [sourceDto], inflows: [], snapshots: [] });
       expect(reason(w)).toBe('no-close');
       expect(at(w, 'vessel-state')).toBe('План, без факта');
-      expect(w.get('[data-testid="dash-vessel"] h2').text()).toBe('Свободно по плану на месяц');
+      expect(norm(w.get('[data-testid="dash-vessel"] h2').text())).toBe(
+        'Свободно по плану на месяц',
+      );
       expect(at(w, 'vessel-free')).toContain('310,00');
       const action = w.get('[data-testid="vessel-action"]');
       expect(action.text()).toContain('Закрыть август');
@@ -536,7 +538,7 @@ describe('DashboardPage', () => {
       expect(at(w, 'dash-payday')).toContain('+$1 500,00');
       expect(at(w, 'dash-day')).toMatch(/^25 сентября ?Job.*\+\$1 500,00/);
       const second = w.get('[data-testid="dash-day-2026-10-02"]');
-      expect(second.attributes('aria-label')).toBe('2 октября, Rent');
+      expect(norm(second.attributes('aria-label')!)).toBe('2 октября, Rent');
       await second.trigger('click');
       expect(second.attributes('aria-pressed')).toBe('true');
       expect(at(w, 'dash-day')).toMatch(/^2 октября ?Rent.*−\$500,00/);

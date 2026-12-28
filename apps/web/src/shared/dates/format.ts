@@ -112,13 +112,18 @@ export function formatMonthShort(day: string, locale: DateLocale): string {
     .replace('.', '');
 }
 
-/** «10 января», "Jan 10": a day a few weeks off at the most, whose year says nothing. */
+/**
+ * «10 января», "Jan 10": a day a few weeks off at the most, whose year says
+ * nothing. The number and the month stay on one line.
+ */
 export const formatNearDay = (day: string, locale: DateLocale): string =>
   new Intl.DateTimeFormat(intl(locale), {
     day: 'numeric',
     month: locale === 'ru' ? 'long' : 'short',
     timeZone: 'UTC',
-  }).format(new Date(day));
+  })
+    .format(new Date(day))
+    .replace(' ', '\u00a0');
 
 /** «10 янв», "Jan 10": the same day at the end of a scale. */
 export const formatNearDayShort = (day: string, locale: DateLocale): string =>
