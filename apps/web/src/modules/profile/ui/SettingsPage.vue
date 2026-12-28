@@ -330,7 +330,7 @@ async function signOut(): Promise<void> {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem v-for="l in LOCALES" :key="l" :value="l">
+                      <SelectItem v-for="l in LOCALES" :key="l" :value="l" :lang="l">
                         {{ t(`settings.language.${l}`) }}
                       </SelectItem>
                     </SelectContent>

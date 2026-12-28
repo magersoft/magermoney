@@ -83,10 +83,11 @@ function sessionOf(userId: string): DeviceSession {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+let nextLocale = 'ru';
 const profileOf = (id: string) => ({
   id,
   displayName: id === A ? 'Анна' : 'Борис',
-  locale: 'ru',
+  locale: id === B ? nextLocale : 'ru',
   defaultCurrency: 'USD',
   reportingCurrencies: ['USD', 'EUR'],
   onboardingCompletedAt: '2026-01-01T00:00:00.000Z',
@@ -188,6 +189,7 @@ let app: App | undefined;
 let host: HTMLElement | undefined;
 
 beforeEach(() => {
+  nextLocale = 'ru';
   vi.stubGlobal('fetch', server);
   onlineManager.setOnline(true);
   requests = [];
@@ -443,6 +445,28 @@ describe('a write A left waiting on the device', () => {
     await vi.waitFor(() => expect(text('[data-testid="list"]')).toBe('Карта Бориса · 100'));
     return qc;
   }
+
+  it('reads both notices in the new profile language, including the dismiss button', async () => {
+    nextLocale = 'en';
+    const { qc } = await openAsA();
+    onlineManager.setOnline(false);
+    await parkOne(qc);
+    onlineManager.setOnline(true);
+    await become(B);
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe('en'));
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-sonner-toast]')).toHaveLength(2),
+    );
+    const messages = [...document.querySelectorAll('[data-sonner-toast]')].map(
+      (el) => el.textContent,
+    );
+    expect(messages.some((m) => m?.startsWith('Now signed in as'))).toBe(true);
+    expect(
+      messages.some(
+        (m) => m?.startsWith('1 entry from the previous account') && m.endsWith('Close'),
+      ),
+    ).toBe(true);
+  });
 
   it('is not told to a third person', async () => {
     await takenByB();

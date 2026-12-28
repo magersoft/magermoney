@@ -1245,6 +1245,7 @@
     "record": "Record"
   },
   "a11y": {
+    "notifications": "Notifications",
     "primaryNav": "Main navigation",
     "skipToContent": "Skip to content",
     "displayCurrency": "Display currency",

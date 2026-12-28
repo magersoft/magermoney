@@ -2,4 +2,5 @@
 export interface SegmentedOption {
   value: string;
   label: string;
+  lang?: string;
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onlineManager } from '@tanstack/vue-query';
 import type { AccountDto, GoalDto } from '@magermoney/contracts';
+import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { acc, json } from './fixtures/income-mount';
 
@@ -93,6 +94,37 @@ afterEach(async () => {
 });
 
 describe('a form in the first run', () => {
+  it('switches the open draft, its errors and accessible names without revealing amounts', async () => {
+    server.routes = (path, init) => {
+      if (path !== '/me' || init?.method !== 'PATCH') return undefined;
+      Object.assign(server.me, JSON.parse(String(init.body)));
+      return json(server.me);
+    };
+    await goTo('/start/accounts/new');
+    await there('form-name');
+    await type('form-name', 'Alpha');
+    await save();
+    expect(at('account-form')!.textContent).toContain(ru.accounts.form.countryRequired);
+    await running.privacy.saveMask(true);
+    for (const [locale, words, region] of [
+      ['en', en, 'Notifications'],
+      ['ru', ru, 'Уведомления'],
+    ] as const) {
+      await press('segment-' + locale);
+      expect(document.documentElement.lang).toBe(locale);
+      expect(localStorage.getItem('locale')).toBe(locale);
+      expect(at('page-title')?.textContent?.trim()).toBe(words.accounts.form.createTitle);
+      expect(at('account-form')!.textContent).toContain(words.accounts.form.countryRequired);
+      expect(at('form-opening')!.textContent).toContain(words.privacy.hiddenAmount);
+      expect($<HTMLInputElement>('[data-testid="form-name"] input')?.value).toBe('Alpha');
+      expect.soft(at('country-trigger')?.getAttribute('aria-label')).toBeNull();
+      expect.soft(at('segment-' + locale)?.lang).toBe(locale);
+      expect
+        .soft($('section[aria-live="polite"]')?.getAttribute('aria-label'))
+        .toBe(region + ' alt+T');
+    }
+  });
+
   it.each(Object.entries(FORMS))(
     'is the module’s own on the step «%s», says how far it is and has no skip beside it',
     async (step, [form, title]) => {

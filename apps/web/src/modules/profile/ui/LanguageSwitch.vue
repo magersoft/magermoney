@@ -15,7 +15,7 @@ const { t, locale } = useI18n({ useScope: 'global' });
 const { toast } = useToast();
 const { profile, update } = useProfile();
 const options = computed(() =>
-  LOCALES.map((l) => ({ value: l, label: t(`settings.language.${l}`) })),
+  LOCALES.map((l) => ({ value: l, lang: l, label: t(`settings.language.${l}`) })),
 );
 
 async function choose(next: string): Promise<void> {

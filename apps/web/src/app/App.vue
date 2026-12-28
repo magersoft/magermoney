@@ -26,6 +26,7 @@
 import { computed, inject, nextTick, watch } from 'vue';
 import LockScreen from './LockScreen.vue';
 import UpdateNotice from './UpdateNotice.vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
 import { ConfigProvider, Toaster } from '@magermoney/ui';
@@ -47,6 +48,7 @@ import { usePrivateLayer } from '@/app/private-layer';
  */
 useTheme();
 const route = useRoute();
+const { t } = useI18n();
 
 const privacy = usePrivacy();
 const shown = inject(SHOWN_ACCOUNT_KEY, null);
@@ -147,6 +149,7 @@ const TOAST_TOP =
       <Teleport :to="layer">
         <Toaster
           position="top-center"
+          :container-aria-label="t('a11y.notifications')"
           :offset="{ top: TOAST_TOP }"
           :mobile-offset="{ top: TOAST_TOP }"
         />

@@ -120,7 +120,7 @@ export function followSession(
           if (shut && user?.id === now) return;
           queueMicrotask(() => stop());
           if (user?.id === now)
-            toast(email ? t('auth.switched', { email }) : t('auth.switchedNoEmail'));
+            toast(() => (email ? t('auth.switched', { email }) : t('auth.switchedNoEmail')));
         },
         { immediate: true },
       );

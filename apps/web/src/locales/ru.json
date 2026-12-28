@@ -1245,6 +1245,7 @@
     "record": "Записать"
   },
   "a11y": {
+    "notifications": "Уведомления",
     "primaryNav": "Основная навигация",
     "skipToContent": "Перейти к содержимому",
     "displayCurrency": "Валюта отображения",
