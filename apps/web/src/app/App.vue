@@ -32,6 +32,7 @@ import { ConfigProvider, Toaster } from '@magermoney/ui';
 import { useDocumentTitle } from '@/shared/layout/document-title';
 import { providePageBar } from '@/shared/layout/page-bar';
 import { useScreenFocus } from '@/shared/layout/screen-focus';
+import { revealApp } from '@/shared/layout/start-wait';
 import { usePrivacy } from '@/shared/privacy';
 import { useTheme } from '@/app/theme';
 import AccountApp from '@/app/AccountApp.vue';
@@ -54,6 +55,18 @@ if (!shown) throw new Error('No shown account provided. Did startRouting run?');
 const bare = computed(() => Boolean(route.meta.public));
 /** Sign-in and the auth callback hold nothing of an account, and stay in reach. */
 const closed = computed(() => !bare.value && privacy.closed.value);
+
+/*
+ * Mounted is not yet something to look at: the device may still be asked whether
+ * there is a lock, and a screen whose module failed twice leaves no route. Until
+ * then the page's own word about a slow start is what the person has.
+ */
+const something = computed(() =>
+  closed.value
+    ? privacy.enabled.value || privacy.failed.value
+    : route.matched.length > 0 && (bare.value || shown.value !== null),
+);
+watch(something, (is) => void (is && revealApp()), { immediate: true, flush: 'post' });
 
 /*
  * Focus follows the person to each new screen, the bare ones included: here,

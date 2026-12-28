@@ -4,8 +4,135 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Magermoney</title>
+    <!-- The clock and the words of a start that takes too long. They need no file of the app (ADR 0029). -->
+    <script>
+      (() => {
+        const LIMIT = 10000;
+        const root = document.documentElement;
+        try {
+          if (localStorage.getItem('locale') === 'en') root.lang = 'en';
+          const theme = localStorage.getItem('theme');
+          if (theme === 'dark' || theme === 'light') root.dataset.theme = theme;
+        } catch {}
+        let last = performance.now();
+        let spent = last;
+        const tick = () => {
+          const now = performance.now();
+          // A page that slept has not been waiting: one look counts for three seconds at most.
+          spent += Math.min(now - last, 3000);
+          last = now;
+          if (spent < LIMIT) return setTimeout(tick, Math.min(LIMIT - spent, 500));
+          root.dataset.start = 'slow';
+          document.dispatchEvent(new Event('slow-start'));
+        };
+        tick();
+        document.addEventListener('click', ({ target }) => {
+          if (target.closest?.('#slow-start button')) location.reload();
+        });
+        // The build marks the styles as not for the screen, so that waiting for them does not
+        // keep the page blank. The app waits before it draws (`stylesApplied`).
+        const apply = ({ target }) => {
+          if (target.rel === 'stylesheet') target.media = 'all';
+        };
+        document.addEventListener('load', apply, true);
+        document.addEventListener('error', apply, true);
+      })();
+    </script>
+    <style>
+      :root {
+        --start-paper: oklch(0.979 0.006 265);
+        --start-ink: oklch(0.254 0.026 284);
+        --start-ring: oklch(0.56 0.18 262);
+        background: var(--start-paper);
+      }
+      :root[data-theme='dark'] {
+        --start-paper: oklch(0.231 0.019 285);
+        --start-ink: oklch(0.96 0.004 265);
+        --start-ring: oklch(0.694 0.16 262);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          --start-paper: oklch(0.231 0.019 285);
+          --start-ink: oklch(0.96 0.004 265);
+          --start-ring: oklch(0.694 0.16 262);
+        }
+      }
+      #slow-start {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        overflow-y: auto;
+        padding: calc(env(safe-area-inset-top) + 2.5rem) 1rem 2.5rem;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+        background: var(--start-paper);
+        color: var(--start-ink);
+      }
+      [data-start='slow'] #slow-start {
+        display: block;
+      }
+      #slow-start > div {
+        max-width: 22rem;
+        margin: auto;
+      }
+      #slow-start h1 {
+        margin: 0;
+        font-size: 1.25rem;
+        line-height: 1.4;
+        font-weight: 600;
+      }
+      #slow-start p {
+        margin: 0.75rem 0 0;
+      }
+      #slow-start button {
+        margin-top: 1.25rem;
+        min-height: 2.75rem;
+        padding: 0.5rem 0.75rem;
+        border: 0;
+        border-radius: 0.75rem;
+        font:
+          500 0.875rem/1.25 system-ui,
+          sans-serif;
+        background: oklch(0.565 0.18 262);
+        color: #fff;
+      }
+      #slow-start button:focus-visible {
+        outline: 2px solid var(--start-ring);
+        outline-offset: 2px;
+      }
+      html[lang='en'] #slow-start [lang='ru'],
+      html:not([lang='en']) #slow-start [lang='en'] {
+        display: none;
+      }
+    </style>
   </head>
   <body>
+    <div id="slow-start">
+      <div lang="ru">
+        <div role="alert">
+          <h1>Приложение открывается дольше обычного</h1>
+          <p>
+            Проверьте интернет и подождите, оно откроется само. Если не откроется, обновите
+            страницу. Неотправленные записи останутся на устройстве.
+          </p>
+          <p>Если и это не поможет, закройте другие окна приложения и попробуйте снова.</p>
+        </div>
+        <button type="button">Обновить страницу</button>
+      </div>
+      <div lang="en">
+        <div role="alert">
+          <h1>The app is taking longer than usual to open</h1>
+          <p>
+            Check your connection and wait, it will open by itself. If it doesn’t, reload the page.
+            Unsent entries stay on this device.
+          </p>
+          <p>If that doesn’t help either, close the other app windows and try again.</p>
+        </div>
+        <button type="button">Reload</button>
+      </div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/app/main.ts"></script>
   </body>

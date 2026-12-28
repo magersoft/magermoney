@@ -21,6 +21,7 @@ import { useI18n } from 'vue-i18n';
 import { LockKeyhole } from '@lucide/vue';
 import { Button, ConfigProvider } from '@magermoney/ui';
 import { pageReloader } from '@/shared/layout/route-fallback';
+import { endOpening, useLate } from '@/shared/layout/start-wait';
 import { usePrivacy } from '@/shared/privacy';
 import CheckProgress from '@/shared/privacy/CheckProgress.vue';
 import { provideLockGate, UNLOCK_METHODS_KEY } from './lock-gate';
@@ -34,6 +35,16 @@ const failed = computed(() => privacy.failed.value);
 const known = computed(() => privacy.enabled.value || failed.value);
 /** Verified already, and being read again: it opens by itself in a moment. */
 const shut = computed(() => known.value && privacy.locked.value);
+/** The PIN can be typed before its code is here, but the person is told without having to try. */
+const late = useLate();
+const waiting = computed(() => !loaded.value && !missing.value && late.value);
+/** A check that waits for the code says the same in its own line. */
+const stuck = computed(() => busy.value && slow.value && !loaded.value && missing.value < 2);
+watch(
+  () => loaded.value || missing.value > 0 || failed.value,
+  (settled) => void (settled && endOpening()),
+  { immediate: true },
+);
 const heading = useTemplateRef<HTMLElement>('heading');
 const retrying = ref(false);
 
@@ -147,9 +158,12 @@ async function retry() {
             </div>
             <component :is="methods" v-if="methods" />
             <CheckProgress v-if="busy" :slow="slow" :loading="!loaded" @cancel="giveUp" />
+            <p v-if="waiting && !failed && !stuck" role="status" class="text-sm leading-relaxed">
+              {{ t('lock.loading') }}
+            </p>
             <!-- A lost answer never comes, and an import asked for again waits for the same one. -->
             <Button
-              v-if="busy && slow && !loaded && missing < 2"
+              v-if="stuck || (waiting && !failed)"
               type="button"
               variant="outline"
               class="h-auto min-h-11 max-w-full self-start whitespace-normal"

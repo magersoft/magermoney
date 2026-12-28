@@ -11,13 +11,16 @@ import {
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { RouteError, RouteLoading } from '@magermoney/ui';
+import { endOpening, useLate } from './start-wait';
 
 /**
  * A routed screen is a chunk of its own, and after a deploy the chunk a running
  * tab asks for no longer exists. Without a fallback the content area just stays
  * blank. Every module barrel wraps its pages in `routeComponent`, so a missing
  * chunk becomes a sentence and a Reload button, and a slow one becomes a
- * skeleton instead of nothing.
+ * skeleton instead of nothing. One that is too slow may never come: its answer
+ * was lost, and importing it again waits for the same one. The skeleton turns
+ * into words and the same button, and the screen still opens if it does come.
  */
 
 /**
@@ -39,7 +42,15 @@ const LoadingView = defineComponent({
   name: 'RouteLoadingView',
   setup() {
     const { t } = useI18n();
-    return () => h(RouteLoading, { label: t('route.loading') });
+    const late = useLate();
+    return () =>
+      late.value
+        ? h(RouteError, {
+            title: t('route.slow'),
+            actionLabel: t('route.reload'),
+            onRetry: () => pageReloader.reload(),
+          })
+        : h(RouteLoading, { label: t('route.loading') });
   },
 });
 
@@ -61,7 +72,7 @@ export const LOADING_DELAY_MS = 200;
 
 export function routeComponent(loader: AsyncComponentLoader): Component {
   return defineAsyncComponent({
-    loader,
+    loader: () => loader().finally(endOpening),
     loadingComponent: LoadingView,
     errorComponent: ErrorView,
     delay: LOADING_DELAY_MS,

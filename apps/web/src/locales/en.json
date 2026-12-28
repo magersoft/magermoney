@@ -1495,6 +1495,7 @@
   },
   "route": {
     "loading": "Loading the screen",
+    "slow": "This screen is taking longer than usual to load. Check your connection and wait, it will open by itself. If it doesn’t, reload the page.",
     "failed": "This screen did not load. An update has most likely shipped.",
     "reload": "Reload"
   },

@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@magermoney/ui';
+import { revealApp } from '@/shared/layout/start-wait';
 import { useTheme } from './theme';
 
 useTheme();
 const { t } = useI18n();
+onMounted(revealApp);
 // A fresh window context also drops any partially hydrated in-memory cache.
 const retry = () => window.location.reload();
 </script>
