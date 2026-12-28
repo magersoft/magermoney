@@ -37,16 +37,26 @@ onAccountChange(() => {
 
 /**
  * The toast goes away with the button that was pressed in it. From the keyboard
- * the person goes back to where they were: the toaster remembers it, and gives
- * the focus there as it loses it. Never to nowhere: the name of the screen else.
+ * the person goes back to where they were before they came to it, or to the name
+ * of the screen: never to nowhere.
  */
-function goBackFrom(event: MouseEvent) {
-  if (event.detail !== 0) return;
-  (event.currentTarget as HTMLElement | null)?.blur();
-  if (document.activeElement !== document.body) return;
-  const screen = document.querySelector('main');
-  const name = screen?.querySelector('h1') ?? screen;
-  if (name) focusQuietly(name);
+function rememberPlace() {
+  let place: HTMLElement | undefined;
+  const come = ({ target }: FocusEvent) => {
+    if (target instanceof HTMLElement && !target.closest('[data-sonner-toaster]')) place = target;
+  };
+  document.addEventListener('focusin', come);
+  return {
+    forget: () => document.removeEventListener('focusin', come),
+    goBack(event: MouseEvent) {
+      if (event.detail !== 0) return;
+      if (place?.isConnected) place.focus({ preventScroll: true });
+      if (place && document.activeElement === place) return;
+      const screen = document.querySelector('main');
+      const name = screen?.querySelector('h1') ?? screen;
+      if (name) focusQuietly(name);
+    },
+  };
 }
 
 export interface Recorded {
@@ -113,11 +123,16 @@ export function useRecorded(told: (id: string | number) => void) {
     const { parked, what, undo } = record;
     let undone = false;
     /* «We will send it once there is a connection» is over as soon as there is one. */
-    const stop = parked
+    const offline = parked
       ? onlineManager.subscribe((online) => {
           if (online) toast.dismiss(id);
         })
       : () => {};
+    const { forget, goBack } = rememberPlace();
+    const stop = () => {
+      offline();
+      forget();
+    };
     const id = say(() => t(parked ? 'offline.saved' : 'written.title'), {
       description: what,
       duration: TO_READ,
@@ -132,7 +147,7 @@ export function useRecorded(told: (id: string | number) => void) {
                 if (!revealFirst()) return event.preventDefault();
                 if (undone) return;
                 undone = true;
-                goBackFrom(event);
+                goBack(event);
                 void takeBack(record);
               },
             },

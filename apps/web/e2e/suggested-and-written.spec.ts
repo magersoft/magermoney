@@ -420,3 +420,14 @@ for (const [width, height, text, free] of [
     await notice.click();
     await expect(page.locator('[data-testid^="unsaved-row-"]')).toHaveCount(1);
   });
+
+test('undone from the keyboard, the person is back where they were', async ({ page, person }) => {
+  const ids = [await account(person, 'Alpha', 'USD'), await account(person, 'Beta', 'USD')];
+  await enter(page, person);
+  await save(page, KINDS[0]!, ids);
+  await expect(page.getByTestId('quick-add')).toBeFocused();
+  await undoOf(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(toastOf(page).last()).toContainText('Запись отменена');
+  await expect(page.getByTestId('quick-add')).toBeFocused();
+});
