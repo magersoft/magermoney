@@ -148,6 +148,8 @@ export function useRecorded(told: (id: string | number) => void) {
                 if (undone) return;
                 undone = true;
                 goBack(event);
+                /* The toaster does not call the pressed one dismissed. */
+                stop();
                 void takeBack(record);
               },
             },
