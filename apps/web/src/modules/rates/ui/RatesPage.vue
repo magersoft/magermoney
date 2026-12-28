@@ -85,16 +85,19 @@ const rowList = computed(() =>
       const spoken =
         one?.isOk() && amountsHidden() ? `${hiddenAmountLabel()}, ${target}` : price(true);
       const quote = byCode.value.get(c.code);
-      // The USD row is the inverse of the display rate, with no override of its own.
-      const date = c.code === 'USD' ? byCode.value.get(target)?.date : quote?.date;
+      // USD has no quote of its own. For a cross rate keep both publication days.
+      const dates = [quote, byCode.value.get(target)].flatMap((row) =>
+        row && row.base !== 'USD'
+          ? [{ base: row.base, date: row.date, stale: isStaleRate(row.date) }]
+          : [],
+      );
       return {
         code: c.code,
         kind: c.kind,
         text,
         spoken,
         display,
-        date,
-        stale: date && isStaleRate(date),
+        dates,
         manual: quote?.source === 'manual',
       };
     })
@@ -135,7 +138,11 @@ async function removeManual(code: string) {
       <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
     </p>
     <p v-else-if="state === 'ready'" class="mt-1 text-xs text-muted-foreground">
-      {{ t('readState.ratesEmpty') }}
+      {{
+        rows.length && current !== 'USD'
+          ? current + ' · ' + t('rates.noRate')
+          : t('readState.ratesEmpty')
+      }}
     </p>
     <!-- The list is what goes stale, so the list is what is pulled. -->
     <PullToRefresh
@@ -165,12 +172,16 @@ async function removeManual(code: string) {
               t('rates.display')
             }}</span>
             <span
-              v-if="r.date"
+              v-for="day in r.dates"
+              :key="day.base"
               class="block text-xs"
-              :class="r.stale ? 'text-warning' : 'text-muted-foreground'"
+              :class="day.stale ? 'text-warning' : 'text-muted-foreground'"
             >
-              {{ formatDay(r.date, uiLocale)
-              }}<template v-if="r.stale"> · {{ t('rates.old') }}</template>
+              <template v-if="day.base !== r.code || r.dates.length > 1"
+                >{{ day.base }} ·
+              </template>
+              {{ formatDay(day.date, uiLocale)
+              }}<template v-if="day.stale"> · {{ t('rates.old') }}</template>
             </span>
           </span>
           <Badge v-if="r.manual" variant="secondary">

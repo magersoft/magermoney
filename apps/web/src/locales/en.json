@@ -1321,7 +1321,7 @@
       "open": "Open rates"
     },
     "title": "Rates",
-    "asOf": "Oldest rate: {base} from {date}. Prices in {code}.",
+    "asOf": "Oldest rate: {base} from {date}. Display currency: {code}.",
     "outdated": "The {code} rate from {date} is out of date",
     "dated": "{code} rate from {date}",
     "display": "Display currency",

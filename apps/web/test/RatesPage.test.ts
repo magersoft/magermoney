@@ -108,7 +108,8 @@ describe('RatesPage', () => {
         expect(euro.text()).toMatch(/Display currency.*Sep 1\b.*out of date/i);
         expect(euro.get('button').attributes('aria-label')).toBe('1 EUR = $1.16');
         expect(w.get('[data-testid="rate-row-KZT"]').text()).toContain('Sep 16');
-        expect(w.get('[data-testid="rate-row-USD"]').text()).toContain('Sep 1');
+        expect(w.get('[data-testid="rate-row-USD"]').text()).toMatch(/EUR.*Sep 1\b/);
+        expect(w.get('[data-testid="rate-row-KZT"]').text()).toMatch(/EUR.*Sep 1\b/);
         expect(w.text()).not.toContain('ANG');
       } finally {
         w.unmount();
