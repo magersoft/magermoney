@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
 import { expectUncovered } from './support/uncovered';
@@ -6,7 +6,9 @@ import { expectUncovered } from './support/uncovered';
 /**
  * Balances nobody has updated for long, put right one after another
  * (TASK-158), in Chromium and WebKit: by touch on a small phone, by the
- * keyboard alone, without a network and across the device lock.
+ * keyboard alone, without a network and across the device lock. What happens to
+ * an account in the archive and to fast taps, and how a balance that had not
+ * changed is told afterwards, is TASK-166.
  */
 
 const line = (page: Page) => page.getByTestId('old-balances');
@@ -17,6 +19,12 @@ const confirmOf = (page: Page) => page.locator('[data-slot="quick-action-confirm
 const whose = (page: Page) => page.getByTestId('balance-of');
 /** Longer than a press lets the second tap of a double one go. */
 const breath = (page: Page) => page.waitForTimeout(450);
+/** It has come all the way in, however long the machine takes for that. */
+const isStill = (sheet: Element) =>
+  sheet.getAnimations().length === 0 && new DOMMatrix(getComputedStyle(sheet).transform).isIdentity;
+/** While its sheet still comes in, 44 px may read as 43.99998 in WebKit: the edges are rounded, not the height. */
+const heightOf = async (target: Locator) =>
+  Math.round((await target.boundingBox())!.height * 100) / 100;
 
 async function writtenDaysAgo(person: Person, name: string, amount: string, days: number) {
   const recordedAt = new Date(Date.now() - days * 86_400_000).toISOString();
@@ -71,12 +79,8 @@ test.describe('by touch on a small phone', () => {
     await expect(whose(page)).toHaveText('Cold');
     await expect(amountOf(page)).toBeFocused();
     await breath(page);
-    /* Two taps in a row are one answer: the second would be about the next account. */
-    const unchanged = (await page.getByTestId('balance-unchanged').boundingBox())!;
-    const at = [unchanged.x + unchanged.width / 2, unchanged.y + unchanged.height / 2] as const;
-    await page.touchscreen.tap(...at);
+    await page.getByTestId('balance-unchanged').tap();
     await expect(whose(page)).toHaveText('Deposit');
-    await page.touchscreen.tap(...at);
     await expect(amountOf(page)).toBeFocused();
 
     await page.keyboard.type('250');
@@ -108,6 +112,153 @@ test.describe('by touch on a small phone', () => {
     await expect(line(page)).toHaveCount(0);
   });
 
+  /*
+   * The page's clock stands still but for what is passed here, so the taps are
+   * 100 ms apart for the app however slow the machine is.
+   */
+  test('a series of taps in one place answers for one account', async ({ page, person }) => {
+    const { cold, deposit, cash } = await three(person);
+    await page.clock.install();
+    await enter(page, person);
+    await line(page).tap();
+    await page.getByTestId(`old-balance-${cold.id}`).tap();
+    await expect(whose(page)).toHaveText('Cold');
+    await expect(amountOf(page)).toBeFocused();
+    /* The sheet has stopped coming in, so this is where its button stays. */
+    await expect.poll(() => sheetOf(page).evaluate(isStill)).toBe(true);
+    const button = page.getByTestId('balance-unchanged');
+    const box = (await button.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const tap = () => page.touchscreen.tap(x, y);
+    const underFinger = () =>
+      page.evaluate(
+        (at) =>
+          document.elementFromPoint(at.x, at.y)?.closest('button')?.getAttribute('data-testid'),
+        { x, y },
+      );
+    /** What the server answers comes in real time; the page's own timers get a tick at a look. */
+    const shows = (name: string) =>
+      expect
+        .poll(async () => (await page.clock.runFor(1), whose(page).textContent()), {
+          intervals: [50],
+        })
+        .toBe(name);
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      const path = new URL(r.url()).pathname;
+      if (/\/balances$/.test(path) && r.method() === 'POST')
+        asked.push(`write ${path.split('/')[2]}`);
+      else if (path === '/accounts' && r.method() === 'GET') asked.push('check');
+    });
+    const writes = () => asked.filter((a) => a.startsWith('write'));
+
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await tap();
+    await shows('Deposit');
+    await page.clock.runFor(10);
+    asked.length = 0;
+    for (let i = 0; i < 8; i++) {
+      await page.clock.runFor(100);
+      await tap();
+    }
+    await page.clock.runFor(1);
+    expect(await underFinger()).toBe('balance-unchanged');
+    expect(asked).toEqual([]);
+    await expect(whose(page)).toHaveText('Deposit');
+
+    /* A tap by itself is an answer again, after no more than a double one ever waited for. */
+    await page.clock.runFor(350);
+    await tap();
+    await shows('Cash');
+    expect(writes()).toEqual([`write ${deposit.id}`]);
+    expect([
+      await entries(person, cold.id),
+      await entries(person, deposit.id),
+      await entries(person, cash.id),
+    ]).toEqual([2, 2, 1]);
+  });
+
+  test('an account that goes to the archive meanwhile takes nothing and is passed over', async ({
+    page,
+    person,
+  }) => {
+    const { cold, deposit, cash } = await three(person);
+    const why = 'Этот счёт уже в архиве';
+    await enter(page, person);
+    await line(page).tap();
+    await page.getByTestId(`old-balance-${cold.id}`).tap();
+    await breath(page);
+    await person.api('POST', `/accounts/${cold.id}/archive`);
+    await page.getByTestId('balance-unchanged').tap();
+    await expect(sheetOf(page)).toContainText(why);
+    await expect(whose(page)).toHaveText('Cold');
+    await expect(page.getByTestId('balance-unchanged')).toHaveAttribute('aria-disabled', 'true');
+    await expect(confirmOf(page)).toBeDisabled();
+    await expectUncovered(page.getByTestId('balance-skip'));
+    await page.getByTestId('balance-skip').tap();
+    await expect(whose(page)).toHaveText('Deposit');
+    await expect(sheetOf(page)).not.toContainText(why);
+
+    /* An amount that was typed is refused by the server, which is who knows. */
+    await expect(amountOf(page)).toBeFocused();
+    await page.keyboard.type('250');
+    await person.api('POST', `/accounts/${deposit.id}/archive`);
+    await confirmOf(page).tap();
+    await expect(sheetOf(page)).toContainText(why);
+    await expect(whose(page)).toHaveText('Deposit');
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+    await breath(page);
+    await page.getByTestId('balance-skip').tap();
+    await expect(whose(page)).toHaveText('Cash');
+    await breath(page);
+    await page.getByTestId('balance-unchanged').tap();
+    await expect(sheetOf(page)).toBeHidden();
+    expect([
+      await entries(person, cold.id),
+      await entries(person, deposit.id),
+      await entries(person, cash.id),
+    ]).toEqual([1, 1, 2]);
+  });
+
+  test('a balance that had not changed is told as confirmed, and can be taken back', async ({
+    page,
+    person,
+  }) => {
+    const { cold } = await three(person);
+    await person.api('POST', `/accounts/${cold.id}/balances`, { amount: '100' });
+    await enter(page, person);
+    /* The last of the two is made the way a person makes it. */
+    await page.goto(`/accounts/${cold.id}`);
+    await page.getByTestId('account-record').tap();
+    await expect(amountOf(page)).toBeFocused();
+    await page.keyboard.type('100');
+    await confirmOf(page).tap();
+    await expect(sheetOf(page)).toBeHidden();
+    const row = page.locator('[data-slot="transaction-row"]');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('Остаток подтверждён');
+    await expect(row).toContainText('2 раза');
+    await expect(row.locator('[data-slot="amount-lockup"]')).toHaveCount(0);
+
+    const takeBack = async () => {
+      await row.tap();
+      await page.getByTestId('balance-delete').tap();
+      await page.getByTestId('balance-delete-confirm').tap();
+      await expect(sheetOf(page)).toBeHidden();
+    };
+    await takeBack();
+    await expect(row).not.toContainText('2 раза');
+    await expect(row).toContainText('Остаток подтверждён');
+    expect(await entries(person, cold.id)).toBe(2);
+    await takeBack();
+    await expect(row).toHaveCount(0);
+    expect(await entries(person, cold.id)).toBe(1);
+    /* The age is of the balance that is left, 90 days old. */
+    await page.goto('/');
+    await line(page).tap();
+    await expect(page.getByTestId(`old-balance-${cold.id}`)).toContainText('90 дней назад');
+  });
+
   for (const text of [100, 200])
     test(`nothing is cut and everything can be pressed with the text at ${text} %`, async ({
       page,
@@ -132,7 +283,7 @@ test.describe('by touch on a small phone', () => {
           return over.length + Number(document.documentElement.scrollWidth > innerWidth);
         });
       expect(await wide()).toBe(0);
-      expect((await line(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await heightOf(line(page))).toBeGreaterThanOrEqual(44);
       await line(page).tap();
       expect(await wide()).toBe(0);
       await page.getByTestId(`old-balance-${cold.id}`).tap();
@@ -147,7 +298,7 @@ test.describe('by touch on a small phone', () => {
         await button.scrollIntoViewIfNeeded();
         await button.click({ trial: true });
         const box = (await button.boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(await heightOf(button)).toBeGreaterThanOrEqual(44);
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(320);
       }
@@ -325,6 +476,44 @@ test('without a network the round goes on, and the balances leave once there is 
   });
   await expect.poll(() => saved(person), { timeout: 20_000 }).toMatchObject({ Deposit: 222 });
   await expect.poll(() => entries(person, cold.id)).toBe(2);
+});
+
+test('a balance written before the archive leaves the device, and one after it is kept and told', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  const { cold, deposit } = await three(person);
+  await enter(page, person);
+  await line(page).click();
+  await whileOffline(async () => {
+    await page.getByTestId(`old-balance-${cold.id}`).click();
+    await expect(amountOf(page)).toBeFocused();
+    await page.keyboard.type('111');
+    await person.api('POST', `/accounts/${deposit.id}/archive`);
+    await confirmOf(page).click();
+    await expect(whose(page)).toHaveText('Deposit', { timeout: 15_000 });
+    await person.api('POST', `/accounts/${cold.id}/archive`);
+    /* The device has not heard of either. */
+    await page.keyboard.type('222');
+    await confirmOf(page).click();
+    await expect(whose(page)).toHaveText('Cash', { timeout: 15_000 });
+    await page.keyboard.press('Escape');
+  });
+  await expect.poll(() => saved(person), { timeout: 20_000 }).toMatchObject({ Cold: 111 });
+  await expect(page.getByTestId('unsaved-notice')).toBeVisible({ timeout: 20_000 });
+  expect(await saved(person)).toMatchObject({ Deposit: 200 });
+  await page.getByTestId('unsaved-notice').click();
+  const kept = page.getByTestId('unsaved-sheet').getByRole('listitem');
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText('Deposit');
+  await expect(kept).toContainText('Счёт уже в архиве');
+
+  /* Back from the archive, it takes what was kept. */
+  await person.api('POST', `/accounts/${deposit.id}/unarchive`);
+  await kept.locator('[data-testid^="unsaved-retry-"]').click();
+  await expect.poll(() => saved(person), { timeout: 20_000 }).toMatchObject({ Deposit: 222 });
+  await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
 });
 
 test('the lock closes over a round, and it is there again at the same account', async ({

@@ -38,6 +38,13 @@ describe('TransactionRow', () => {
     w.unmount();
   });
 
+  it('has no figure at all for something that moved no money', () => {
+    const w = mountRow({ amount: undefined });
+    expect(w.find('[data-slot="amount-lockup"]').exists()).toBe(false);
+    expect(w.get('[data-slot="transaction-row-time"]').text()).toBe('14:32');
+    w.unmount();
+  });
+
   it('repeats the currency code when the screen carries more than one glyph', () => {
     const w = mountRow({ showCode: true });
     expect(w.get('[data-slot="amount-code"]').text()).toBe('RUB');

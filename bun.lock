@@ -28,6 +28,8 @@
         "@hono/zod-openapi": "^1.6.3",
         "@magermoney/contracts": "workspace:*",
         "@magermoney/domain": "workspace:*",
+        "@magermoney/error-report": "workspace:*",
+        "@vercel/functions": "3.4.0",
         "decimal.js": "^10.6.0",
         "hono": "^4.13.7",
         "jose": "^6.2.12",
@@ -54,6 +56,7 @@
         "@lucide/vue": "^1.45.0",
         "@magermoney/contracts": "workspace:*",
         "@magermoney/domain": "workspace:*",
+        "@magermoney/error-report": "workspace:*",
         "@magermoney/ui": "workspace:*",
         "@supabase/supabase-js": "^2.116.0",
         "@tanstack/query-persist-client-core": "^5.102.8",
@@ -118,6 +121,18 @@
         "@magermoney/config": "workspace:*",
         "@vitest/coverage-v8": "^5.0.0",
         "fast-check": "^4.10.0",
+        "vitest": "^5.0.0",
+      },
+    },
+    "packages/error-report": {
+      "name": "@magermoney/error-report",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sentry/core": "11.29.0",
+      },
+      "devDependencies": {
+        "@magermoney/config": "workspace:*",
+        "@types/node": "^24.0.0",
         "vitest": "^5.0.0",
       },
     },
@@ -522,6 +537,8 @@
 
     "@magermoney/domain": ["@magermoney/domain@workspace:packages/domain"],
 
+    "@magermoney/error-report": ["@magermoney/error-report@workspace:packages/error-report"],
+
     "@magermoney/ui": ["@magermoney/ui@workspace:packages/ui"],
 
     "@magermoney/web": ["@magermoney/web@workspace:apps/web"],
@@ -605,6 +622,10 @@
     "@rollup/rollup-win32-x64-gnu": ["@rollup/rollup-win32-x64-gnu@4.63.1", "", { "os": "win32", "cpu": "x64" }, "sha512-RgroPfMmKlD1RzSDxvwgcPiy2HNQKoYV7OmwIXDsk73uKW5t6B/V8KIy27SMv/FNXFo/oSBtWc9J0X7t91ezZg=="],
 
     "@rollup/rollup-win32-x64-msvc": ["@rollup/rollup-win32-x64-msvc@4.63.1", "", { "os": "win32", "cpu": "x64" }, "sha512-at8QVep6S3h5Y6gSbdGU06bRY5WJkf6WUduM9YtvYMbYhB1MOFfUgc6kehitQXzOtMSaT70q7f9ydPhpqu821w=="],
+
+    "@sentry/conventions": ["@sentry/conventions@0.38.0", "", {}, "sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw=="],
+
+    "@sentry/core": ["@sentry/core@11.29.0", "", { "dependencies": { "@sentry/conventions": "^0.38.0" } }, "sha512-+jenCtqbdbBlX8Zhb9TF4ysq3nfUoSj8+afgK3SNqkUY5rlrQcPAHFYlwNCy6+mrheIIlbwMgDa0G3zoQ7xAhQ=="],
 
     "@supabase/auth-js": ["@supabase/auth-js@2.116.0", "", { "dependencies": { "tslib": "2.8.1" } }, "sha512-Cmosty12gyKGK9N3bQb+lMmuAFev5nmUzaR1AsmZHqKOAGzqX1VQzmp49CNPwOx/pw0H9Qqk4rs9yhwTlKpfDg=="],
 
@@ -775,6 +796,10 @@
     "@unrs/resolver-binding-win32-x64-msvc": ["@unrs/resolver-binding-win32-x64-msvc@1.12.2", "", { "os": "win32", "cpu": "x64" }, "sha512-nAB74NfSNKknqQ1RrYj6uz8FcXEomu/MATJZxh/x+BArzN2U3JbOYC0APYzUIGhVY3m5hRxA8VPNdPBoG8txlA=="],
 
     "@vercel/config": ["@vercel/config@0.7.0", "", { "dependencies": { "@vercel/routing-utils": "6.5.0", "pretty-cache-header": "^1.0.0", "zod": "^3.22.0" }, "bin": { "config": "dist/cli.js" } }, "sha512-aWwF0zTnkfgn0t9/7inwyEjyY781thrgFe0PTaVwdyy0vmxZB+FF44EYIKKmUyIF6hv7HqgOSU7T0KZRnQZPWA=="],
+
+    "@vercel/functions": ["@vercel/functions@3.4.0", "", { "dependencies": { "@vercel/oidc": "3.1.0" }, "peerDependencies": { "@aws-sdk/credential-provider-web-identity": "*" }, "optionalPeers": ["@aws-sdk/credential-provider-web-identity"] }, "sha512-lKWDWEhFcpt/zL3ueWqII8W5BY73MC5WUuZyudditbbya6mP8jCLQEuXBxJetpEKgnEn+5xCyK962rw4v1RSVA=="],
+
+    "@vercel/oidc": ["@vercel/oidc@3.1.0", "", {}, "sha512-Fw28YZpRnA3cAHHDlkt7xQHiJ0fcL+NRcIqsocZQUSmbzeIKRpwttJjik5ZGanXP+vlA4SbTg+AbA3bP363l+w=="],
 
     "@vercel/routing-utils": ["@vercel/routing-utils@6.5.0", "", { "dependencies": { "path-to-regexp": "6.1.0", "path-to-regexp-updated": "npm:path-to-regexp@6.3.0" }, "optionalDependencies": { "ajv": "^6.12.3" } }, "sha512-2PXgATJyJYEaIuDEhljZ+sfOfJEsBl6OEzD+jHhy6NAb0k2mHdbTjcK3zTBNnYq0nebrXpq5ZGiwOxBFoUwB3A=="],
 

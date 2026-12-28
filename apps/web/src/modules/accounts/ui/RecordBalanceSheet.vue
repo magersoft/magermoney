@@ -38,7 +38,8 @@
  * same amount. What is written does not close it but gives way to the `next`
  * account, in the same field, so a phone keeps its keys up. The record before is
  * told at the foot of the sheet, where it can be undone: a toast would lie over
- * the name of the account that is asked about now.
+ * the name of the account that is asked about now. An account that goes to the
+ * archive meanwhile takes no balance from it: the round is over the active ones.
  */
 import {
   computed,
@@ -92,7 +93,7 @@ import {
   type Recorded,
 } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
-import { DOUBLE_TAP_MS } from '@/shared/layout/double-tap';
+import { DOUBLE_TAP_MS, usePressBegan } from '@/shared/layout/double-tap';
 import { useReadRegion } from '@/shared/query/screen-state';
 import { balanceChange, sameBalance } from '../application/balance-change';
 import { useAccountMoney } from '../application/use-account-money';
@@ -102,7 +103,7 @@ import {
   useEditBalance,
   useRecordBalance,
 } from '../application/use-record-balance';
-import { useBalanceNow } from '../application/use-balance-now';
+import { useAccountsAnswer, useBalanceNow } from '../application/use-balance-now';
 import { useUpdatedWords } from '../application/use-updated-words';
 import AccountPick from './AccountPick.vue';
 
@@ -167,8 +168,19 @@ const unread = computed(
 const nowhere = computed(
   () => choosing.value && accountsState.value === 'ready' && active.value.length === 0,
 );
+/**
+ * A round is about active accounts, and so is a balance that was refused for that
+ * and is put right here. On the screen of an archived account its balance is still
+ * written: there the person sees where it is.
+ */
+const onlyActive = computed(() => props.round || props.draft?.activeAt !== undefined);
+/** The server said that it is in the archive, and the list here does not know yet: its next answer decides. */
+const refusedArchived = ref(false);
+useAccountsAnswer(() => (refusedArchived.value = false));
 /** What no press can mend: nowhere to write it to. */
 const heldBy = computed(() => {
+  if (onlyActive.value && (account.value?.archivedAt || refusedArchived.value))
+    return t(props.round ? 'accounts.old.archived' : 'errors.accountArchivedMeanwhile');
   if (nowhere.value) return t('accounts.balance.noAccounts');
   if (unread.value) return t('accounts.balance.accountsProblem');
   return gone.value && !choosing.value ? t('accounts.balance.accountGone') : undefined;
@@ -260,9 +272,11 @@ const announced = ref('');
  * A round changes what stands in the sheet by itself, and so does an answer with
  * another balance. A tap that was on its way by then was meant for what stood
  * here before, and «it has not changed» would be said of a number nobody read.
+ * Nor is a series of taps that began before then an answer, however long it goes on.
  */
 let changedAt = Number.NEGATIVE_INFINITY;
-const tooSoon = () => props.round && performance.now() - changedAt < DOUBLE_TAP_MS;
+const pressBegan = usePressBegan(() => props.round && props.open);
+const tooSoon = () => props.round && pressBegan() - changedAt < DOUBLE_TAP_MS;
 /**
  * «It has not changed» is said of the balance on the screen, so it is written
  * only while the server has the same one: another device may have written a newer
@@ -296,6 +310,7 @@ function start() {
   dateTouched.value = draft?.recordedAt !== undefined;
   draftAt.value = draft?.recordedAt;
   dateRefusal.value = undefined;
+  refusedArchived.value = false;
   picked.value = '';
   listOpen.value = true;
   forget();
@@ -365,6 +380,7 @@ const busy = computed(
 const confirmDelete = ref(false);
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
+const ARCHIVED = 'account_archived_meanwhile';
 
 /** What a new balance is told by once it is written; the sheet may be open for another one by then. */
 function wordsFor(value: string): () => string {
@@ -392,6 +408,12 @@ async function submit() {
       : {}),
     note: note.value.trim() || null,
   };
+  /*
+   * Only a new balance is asked about the archive, an entry that is there is corrected.
+   * One that is put right keeps its moment: its first try may be saved, and a repeat
+   * of it must be the same request.
+   */
+  const activeAt = props.draft?.activeAt ?? (props.round ? new Date().toISOString() : undefined);
   try {
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
@@ -406,7 +428,7 @@ async function submit() {
         if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
       };
     } else {
-      const made = await record(id, input);
+      const made = await record(id, activeAt ? { ...input, activeAt } : input);
       const recorded: Recorded =
         made === 'parked' ? { parked: true, what } : { parked: false, what, undo: undoOf(made) };
       /* Told in the sheet for as long as it is open, and in a toast once the round is over. */
@@ -435,6 +457,7 @@ async function submit() {
       return;
     }
     if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
+    else if (e instanceof ApiError && e.code === ARCHIVED) refusedArchived.value = true;
     else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
@@ -443,7 +466,7 @@ async function submit() {
  * a network there is nobody to ask, and it is parked like any other balance.
  */
 async function unchanged() {
-  if (busy.value || checking.value || tooSoon() || !revealFirst()) return;
+  if (busy.value || heldBy.value || checking.value || tooSoon() || !revealFirst()) return;
   const seen = before.value;
   if (seen === null) return;
   if (onlineManager.isOnline() && !(await stillThere(seen))) return;
@@ -457,7 +480,8 @@ async function stillThere(seen: string): Promise<boolean> {
   try {
     const now = await balanceNow(accountId.value);
     if (checking.value !== mine) return false;
-    /* An account that is gone is told of by the button. */
+    /* An account that is gone or in the archive is told of by the button. */
+    if (now?.archivedAt) return false;
     if (now && !sameBalance(seen, now.balance)) checked.value = 'moved';
     return now !== undefined && checked.value === undefined;
   } catch {
@@ -587,9 +611,10 @@ function openSaved() {
           type="button"
           variant="outline"
           class="text-ink h-auto min-h-11 rounded-full px-3 whitespace-normal"
+          :class="heldBy && 'opacity-50'"
           :aria-label="t('accounts.old.unchangedLabel')"
           :disabled="busy"
-          :aria-disabled="checking ? 'true' : undefined"
+          :aria-disabled="checking || heldBy ? 'true' : undefined"
           :aria-busy="checking ? 'true' : undefined"
           data-testid="balance-unchanged"
           @mousedown.prevent

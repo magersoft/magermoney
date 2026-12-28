@@ -9,6 +9,7 @@
       "@magermoney/domain": ["packages/domain/src/index.ts"],
       "@magermoney/contracts": ["packages/contracts/src/index.ts"],
       "@magermoney/ui": ["packages/ui/src/index.ts"],
+      "@magermoney/error-report": ["packages/error-report/src/index.ts"],
       "@/*": ["apps/web/src/*"]
     }
   },

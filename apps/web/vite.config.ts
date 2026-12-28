@@ -109,7 +109,11 @@ export default defineConfig(({ command }) => {
         },
       }),
     ],
-    define: { __APP_VERSION__: JSON.stringify(sha || 'local') },
+    define: {
+      __APP_VERSION__: JSON.stringify(sha || 'local'),
+      /** Named in error reports: `production`, `preview`, or `local` outside Vercel. */
+      __APP_ENVIRONMENT__: JSON.stringify(process.env.VERCEL_ENV?.trim() || 'local'),
+    },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     server: { port: 5173 },
   };

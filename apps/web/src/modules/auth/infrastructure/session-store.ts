@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { onScopeDispose, ref, watch } from 'vue';
 import type { SessionUser } from '../domain/session';
 import { tokenClaims } from '@/shared/api/token-claims';
+import { caught } from '@/shared/errors/caught';
 import type { PrivacySession } from '@/shared/privacy';
 import { clearClientCaches } from '@/shared/cache/client-caches';
 import { onSignOutElsewhere } from './sign-out-channel';
@@ -159,7 +160,8 @@ export const useSessionStore = defineStore('session', () => {
           void clearClientCaches(false);
         });
         await read();
-      } catch {
+      } catch (error) {
+        caught(error, 'Could not restore the session');
         console.error('Could not restore the session; starting signed out');
         adopt(null);
       }
