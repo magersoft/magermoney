@@ -59,7 +59,12 @@ export function useExpectedPayout(
     if (amountsHidden() || !read.value || !wanted) return null;
     const source = sources.sources.value.find((s) => s.id === wanted.sourceId);
     return source
-      ? expectedPayout({ source, inflows: inflows.inflows.value, on: wanted.on })
+      ? expectedPayout({
+          source,
+          inflows: inflows.inflows.value,
+          since: payoutWindow(wanted.on, todayIso()).from,
+          on: wanted.on,
+        })
       : null;
   });
 }

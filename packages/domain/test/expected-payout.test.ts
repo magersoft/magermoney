@@ -4,7 +4,10 @@ import {
   CurrencyRegistry,
   Decimal,
   Money,
+  PAYOUT_EARLY_DAYS,
+  addDays,
   expectedPayout,
+  firstOfMonth,
   nextPayday,
   payoutsBetween,
   type IncomeSource,
@@ -41,9 +44,17 @@ const got = (receivedOn: string, amount = '819', over: Partial<Inflow> = {}): In
   note: null,
   ...over,
 });
+/** The list the app reads for a day: from the first of the month before. */
+const listFrom = (on: string) => firstOfMonth(addDays(firstOfMonth(on), -1));
 /** The payout offered to an inflow of that day, as «date amount». */
 const offer = (on: string, inflows: Inflow[] = [], over: Partial<IncomeSource> = {}) => {
-  const payout = expectedPayout({ source: source(over), inflows, on });
+  const since = listFrom(on);
+  const payout = expectedPayout({
+    source: source(over),
+    inflows: inflows.filter((i) => i.receivedOn >= since),
+    since,
+    on,
+  });
   return payout && `${payout.date} ${payout.amount.toString()}`;
 };
 
@@ -66,14 +77,18 @@ describe('expectedPayout', () => {
     expect(offer('2026-12-10', [], { activeTo: '2026-06-01' })).toBeNull();
   });
 
-  it('is the next one for a source that has not paid yet, however far it is', () => {
-    expect(offer('2026-12-28', [], { activeFrom: '2026-12-28' })).toBe('2027-01-10 819');
+  it('is nothing while the pay day is further than a few days ahead', () => {
+    const fresh = { activeFrom: '2026-12-28' };
+    expect(offer('2026-12-28', [], fresh)).toBeNull();
+    expect(offer('2027-01-04', [], fresh)).toBeNull();
+    expect(offer('2027-01-05', [], fresh)).toBe('2027-01-10 819');
   });
 
   describe('pay that is recorded', () => {
-    it('is not offered again: the next one is', () => {
-      expect(offer('2026-12-10', [got('2026-12-10')])).toBe('2026-12-25 819.01');
-      expect(offer('2026-12-25', [got('2026-12-10'), got('2026-12-25')])).toBe('2027-01-10 819');
+    it('is not offered again, nor is the next one weeks before its day', () => {
+      expect(offer('2026-12-10', [got('2026-12-10')])).toBeNull();
+      expect(offer('2026-12-25', [got('2026-12-10'), got('2026-12-25')])).toBeNull();
+      expect(offer('2026-12-20', [got('2026-12-10')])).toBe('2026-12-25 819.01');
     });
 
     it('belongs to the source it came from', () => {
@@ -84,15 +99,15 @@ describe('expectedPayout', () => {
 
     it('counts whatever it was: less than planned, more, or in another currency', () => {
       for (const amount of ['1', '700', '5000'])
-        expect(offer('2026-12-12', [got('2026-12-10', amount)])).toBe('2026-12-25 819.01');
-      expect(offer('2026-12-12', [got('2026-12-10', '1', { amount: Money.of('900', USD) })])).toBe(
-        '2026-12-25 819.01',
-      );
+        expect(offer('2026-12-12', [got('2026-12-10', amount)])).toBeNull();
+      expect(
+        offer('2026-12-12', [got('2026-12-10', '1', { amount: Money.of('900', USD) })]),
+      ).toBeNull();
     });
 
     it('counts in any order it was written down', () => {
       const both = [got('2026-12-25'), got('2026-12-10')];
-      expect(offer('2026-12-26', both)).toBe('2027-01-10 819');
+      expect(offer('2026-12-26', both)).toBeNull();
       /* The later one first: the earlier is still owed to whoever goes back to its day. */
       expect(offer('2026-12-10', [got('2026-12-25')])).toBe('2026-12-10 819');
     });
@@ -100,8 +115,8 @@ describe('expectedPayout', () => {
 
   it('does not depend on the order of the list', () => {
     const list = [got('2026-12-25', '819.01'), got('2026-12-25', '50'), got('2026-12-10')];
-    const there = offer('2027-01-10', list);
-    expect(offer('2027-01-10', [...list].reverse())).toBe(there);
+    expect(offer('2027-01-10', list)).toBe('2027-01-10 819');
+    expect(offer('2027-01-10', [...list].reverse())).toBe('2027-01-10 819');
   });
 
   describe('pay that is late', () => {
@@ -113,8 +128,42 @@ describe('expectedPayout', () => {
 
     it('counts for the day it was owed', () => {
       const late = [got('2026-12-16')];
-      expect(offer('2026-12-16', late)).toBe('2026-12-25 819.01');
+      expect(offer('2026-12-16', late)).toBeNull();
       expect(offer('2026-12-25', late)).toBe('2026-12-25 819.01');
+    });
+
+    it('is offered once a month too, where the one before is recorded', () => {
+      const monthly = { payDays: [25] };
+      const before = [got('2026-11-25', '1638.01')];
+      for (const day of ['25', '26', '27', '28', '29', '30', '31'])
+        expect(offer(`2026-12-${day}`, before, monthly)).toBe('2026-12-25 1638.01');
+      const both = [...before, got('2026-12-28', '1638.01')];
+      expect(offer('2026-12-28', both, monthly)).toBeNull();
+      expect(offer('2027-01-25', both, monthly)).toBe('2027-01-25 1638.01');
+    });
+
+    it('is offered every month of the year, on any day of it, late or not', () => {
+      const missed: string[] = [];
+      for (const days of [[1], [5], [25], [28], [29], [30], [31], [10, 25], [5, 20]])
+        for (const late of [0, 2, 6]) {
+          const s = source({ payDays: days });
+          const year = payoutsBetween(s, '2026-11-01', '2028-03-31');
+          const received = year.map((p) => got(addDays(p.date, late), p.amount.amount.toString()));
+          year.slice(3).forEach((payout, i) => {
+            for (let lag = 0; lag <= 6; lag++) {
+              const on = addDays(payout.date, lag);
+              const known = received.slice(0, i + 3).filter((r) => r.receivedOn <= on);
+              const next = offer(on, known, { payDays: days });
+              if (next !== `${payout.date} ${payout.amount.toString()}`)
+                missed.push(`${days} +${late}: ${payout.date} +${lag} → ${next}`);
+              if (
+                offer(on, [...known, got(on, payout.amount.amount.toString())], { payDays: days })
+              )
+                missed.push(`${days} +${late}: ${payout.date} +${lag} twice`);
+            }
+          });
+        }
+      expect(missed).toEqual([]);
     });
   });
 
@@ -122,8 +171,8 @@ describe('expectedPayout', () => {
     it('is offered, and counts for its day', () => {
       expect(offer('2026-12-21', [got('2026-12-10')])).toBe('2026-12-25 819.01');
       const early = [got('2026-12-10'), got('2026-12-21')];
-      expect(offer('2026-12-21', early)).toBe('2027-01-10 819');
-      expect(offer('2026-12-25', early)).toBe('2027-01-10 819');
+      expect(offer('2026-12-21', early)).toBeNull();
+      expect(offer('2026-12-25', early)).toBeNull();
     });
 
     it('is not offered on its day when it came weeks before', () => {
@@ -132,6 +181,16 @@ describe('expectedPayout', () => {
         expect(offer(day, before)).toBeNull();
       /* The one after it is not touched. */
       expect(offer('2027-01-25', before)).toBe('2027-01-25 819.01');
+    });
+
+    it('is not offered late when it came early and the list begins after the one before', () => {
+      const monthly = { payDays: [25] };
+      /* The list of 1 December begins on 1 November: of 25 October it cannot tell. */
+      expect(offer('2026-12-01', [got('2026-11-17', '1638.01')], monthly)).toBeNull();
+      expect(offer('2026-12-01', [got('2026-11-17', '50')], monthly)).toBe('2026-11-25 1638.01');
+      expect(offer('2026-12-01', [got('2026-11-02', '1638.01')], monthly)).toBe(
+        '2026-11-25 1638.01',
+      );
     });
 
     it('is not mistaken for by something small that came in between', () => {
@@ -145,8 +204,8 @@ describe('expectedPayout', () => {
   describe('pay that comes in parts', () => {
     it('is recorded with its first part, and the rest is part of it', () => {
       const parts = [got('2026-12-10', '300'), got('2026-12-14', '519')];
-      expect(offer('2026-12-11', parts.slice(0, 1))).toBe('2026-12-25 819.01');
-      expect(offer('2026-12-14', parts)).toBe('2026-12-25 819.01');
+      expect(offer('2026-12-11', parts.slice(0, 1))).toBeNull();
+      expect(offer('2026-12-14', parts)).toBeNull();
       expect(offer('2026-12-25', parts)).toBe('2026-12-25 819.01');
     });
   });
@@ -156,8 +215,15 @@ describe('expectedPayout', () => {
       const last = { payDays: [31] };
       expect(offer('2027-02-28', [], last)).toBe('2027-02-28 1638.01');
       expect(offer('2027-03-01', [], last)).toBe('2027-02-28 1638.01');
-      expect(offer('2027-03-01', [got('2027-02-28', '1638.01')], last)).toBe('2027-03-31 1638.01');
-      expect(offer('2027-03-01', [got('2027-03-01', '1638.01')], last)).toBe('2027-03-31 1638.01');
+      expect(offer('2027-03-01', [got('2027-02-28', '1638.01')], last)).toBeNull();
+      expect(offer('2027-03-01', [got('2027-03-01', '1638.01')], last)).toBeNull();
+    });
+
+    it('is not offered from before the list begins', () => {
+      /* The last pay of a job that ended; whether it is recorded the list does not say. */
+      const over = { payDays: [31], activeTo: '2027-02-15' };
+      expect(offer('2027-03-01', [], over)).toBeNull();
+      expect(offer('2027-02-20', [], over)).toBe('2027-01-31 1638.01');
     });
 
     it('is two payouts where two pay days fall on one', () => {
@@ -165,7 +231,7 @@ describe('expectedPayout', () => {
       expect(offer('2027-02-28', [], both)).toBe('2027-02-28 819');
       const one = [got('2027-02-28')];
       expect(offer('2027-02-28', one, both)).toBe('2027-02-28 819.01');
-      expect(offer('2027-02-28', [...one, got('2027-02-28')], both)).toBe('2027-03-30 819');
+      expect(offer('2027-02-28', [...one, got('2027-02-28')], both)).toBeNull();
     });
 
     it('is told apart from one two days later', () => {
@@ -174,17 +240,15 @@ describe('expectedPayout', () => {
       expect(offer('2026-12-12', [got('2026-12-10')], close)).toBe('2026-12-12 819.01');
       /* Both came on the second day. */
       expect(offer('2026-12-12', [got('2026-12-12')], close)).toBe('2026-12-10 819');
-      expect(offer('2026-12-12', [got('2026-12-12'), got('2026-12-12')], close)).toBe(
-        '2027-01-10 819',
-      );
+      expect(offer('2026-12-12', [got('2026-12-12'), got('2026-12-12')], close)).toBeNull();
     });
   });
 
   describe('after the schedule has changed', () => {
     it('does not offer again what came on the old days', () => {
       const old = [got('2026-12-10'), got('2026-12-25')];
-      expect(offer('2026-12-28', old, { payDays: [5, 20] })).toBe('2027-01-05 819');
-      expect(offer('2026-12-28', old, { payDays: [15] })).toBe('2027-01-15 1638.01');
+      expect(offer('2026-12-28', old, { payDays: [5, 20] })).toBeNull();
+      expect(offer('2026-12-28', old, { payDays: [15] })).toBeNull();
     });
 
     it('goes by the new days and the new pay', () => {
@@ -209,13 +273,19 @@ describe('expectedPayout', () => {
           const s = source({ payDays: days });
           /* Written down as it came: nothing is dated after the new one. */
           const inflows = before.filter((d) => d <= on).map((d) => got(d));
-          const first = expectedPayout({ source: s, inflows, on });
+          const since = listFrom('2026-09-01');
+          const first = expectedPayout({ source: s, inflows, since, on });
           fc.pre(first !== null);
           const taken = got(on, first!.amount.toString());
           const again = new Date(Date.parse(on) + later * 86_400_000).toISOString().slice(0, 10);
           const same = payoutsBetween(s, first!.date, first!.date).length;
           fc.pre(same === 1);
-          const next = expectedPayout({ source: s, inflows: [...inflows, taken], on: again });
+          const next = expectedPayout({
+            source: s,
+            inflows: [...inflows, taken],
+            since,
+            on: again,
+          });
           expect(next?.date).not.toBe(first!.date);
         },
       ),
@@ -223,13 +293,15 @@ describe('expectedPayout', () => {
     );
   });
 
-  it('offers only what the plan expects, and the next pay day when nothing is behind', () => {
+  it('offers only what the plan expects, a few days ahead when nothing is behind', () => {
     fc.assert(
       fc.property(day, payDays, (on, days) => {
         const s = source({ payDays: days, activeFrom: on });
-        const payout = expectedPayout({ source: s, inflows: [], on });
-        expect(payout?.date).toBe(nextPayday([s], on));
-        expect(payoutsBetween(s, payout!.date, payout!.date)).toContainEqual(payout);
+        const payout = expectedPayout({ source: s, inflows: [], since: listFrom(on), on });
+        const next = nextPayday([s], on)!;
+        const near = next <= addDays(on, PAYOUT_EARLY_DAYS);
+        expect(payout?.date).toBe(near ? next : undefined);
+        if (near) expect(payoutsBetween(s, next, next)).toContainEqual(payout);
       }),
     );
   });

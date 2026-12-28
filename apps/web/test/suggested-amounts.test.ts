@@ -186,10 +186,20 @@ describe('the payout of the day (Q-4)', () => {
     expect(button('inflow-payout').exists()).toBe(true);
   });
 
-  it('that is recorded is not offered again: the next one is', async () => {
+  it('that is recorded is not offered again, nor the next one weeks ahead', async () => {
     server.inflows = [got('2026-12-25'), got('2026-12-10')];
     await open(InflowSheet);
+    expect(offer('inflow-payout').exists()).toBe(false);
+    await input('inflow-date').setValue('2027-01-05');
+    await settle();
     expect(words('inflow-payout')).toContain('10 января');
+  });
+
+  it('that is late is offered to who is paid once a month', async () => {
+    server.sources = [{ ...salary, payDays: [25] }];
+    server.inflows = [got('2026-11-25')];
+    await open(InflowSheet);
+    expect(words('inflow-payout')).toContain('25 декабря');
   });
 
   it('is not made up for a source without pay days', async () => {
@@ -243,7 +253,7 @@ describe('the payout of the day (Q-4)', () => {
       expect(offer('inflow-payout').exists()).toBe(false);
       answer.resolve();
       await settle();
-      expect(words('inflow-payout')).toContain('10 января');
+      expect(offer('inflow-payout').exists()).toBe(false);
     });
 
     it('waits for the sources too: the schedule may be another by now', async () => {
