@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
+import { focusField, revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import { onQueueMoving, type WriteOutcome } from '@/shared/api/offline-write';
@@ -30,7 +30,9 @@ function undoErrorKey(e: unknown): string {
 
 /** What is on the screen names one person's accounts and amounts: nobody else may meet it. */
 let takeAway: (() => void) | undefined;
+let account = 0;
 onAccountChange(() => {
+  account += 1;
   takeAway?.();
   takeAway = undefined;
 });
@@ -50,7 +52,7 @@ function rememberPlace() {
     forget: () => document.removeEventListener('focusin', come),
     goBack(event: MouseEvent) {
       if (event.detail !== 0) return;
-      if (place?.isConnected) place.focus({ preventScroll: true });
+      if (place?.isConnected) focusField(place);
       if (place && document.activeElement === place) return;
       const screen = document.querySelector('main');
       const name = screen?.querySelector('h1') ?? screen;
@@ -115,6 +117,7 @@ export function useRecorded(told: (id: string | number) => void) {
   const { t } = useI18n();
   const { toast } = useToast();
   const say = useSay(told);
+  const from = account;
 
   async function takeBack({ undo, left }: Recorded): Promise<void> {
     /* Another person may be here by the time the answer is. */
@@ -132,6 +135,8 @@ export function useRecorded(told: (id: string | number) => void) {
   }
 
   return function written(record: Recorded): void {
+    /* The answer may come once the screen is somebody else's. */
+    if (from !== account) return;
     const { parked, what, undo } = record;
     let undone = false;
     /* «We will send it as soon as we can» is over once it is on its way. */

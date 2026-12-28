@@ -92,7 +92,10 @@ Added during the work, not by the owner:
   was A's, and B must not be able to save it.
 - For a moment between the two apps nothing is shown.
 - A write A sent just before the switch may still be saved, in A's account,
-  under A's token. Nothing on screen tells either of them.
+  under A's token. Nothing on screen tells either of them. That holds for general
+  words too («not enough money», «could not be saved»): `useToast` gives a screen a
+  toast that is silent once anybody but the person it was built for is signed in
+  (`TOAST_AUDIENCE_KEY`, which `startRouting` provides).
 - A sign-in tab that was reloaded no longer knows whose lapse opened it. If B
   signs in from another tab, that one still goes to A's address and shows B's
   data there, or "not found" for one of A's ids.

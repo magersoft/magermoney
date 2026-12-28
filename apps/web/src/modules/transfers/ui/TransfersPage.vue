@@ -54,7 +54,7 @@ function side(id: string, amount: string) {
     scale: currencies.value.find((c) => c.code === code)?.scale ?? 2,
     showCode: !!code && showCode.value(code),
     locale: uiLocale.value,
-    variant: 'change' as const,
+    variant: 'transfer' as const,
   };
 }
 const open = ref(false);

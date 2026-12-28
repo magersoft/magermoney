@@ -9,7 +9,7 @@ import { formatOwnMoney } from '@/shared/money/format';
 import { useRoute, useRouter } from 'vue-router';
 import type { IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
-import { Badge, Button, Skeleton, revealFirst, useToast } from '@magermoney/ui';
+import { AmountLockup, Badge, Button, Skeleton, revealFirst, useToast } from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
@@ -140,11 +140,16 @@ async function del(record: IncomeSourceDto) {
           {{ t('income.primary') }}
         </Badge>
       </div>
-      <p
-        class="mt-4 text-[32px] font-semibold leading-[1.1] tabular-nums"
-        data-testid="source-net-monthly"
-      >
-        {{ formatOwnMoney(net, uiLocale) }}
+      <p class="mt-4 text-[32px] leading-[1.1]" data-testid="source-net-monthly">
+        <AmountLockup
+          wrap
+          variant="in"
+          class="text-start"
+          :amount="net.toString()"
+          :code="net.currency.code"
+          :scale="net.currency.scale"
+          :locale="uiLocale"
+        />
       </p>
       <p class="text-sm text-muted-foreground">
         {{ t('income.perMonth') }}

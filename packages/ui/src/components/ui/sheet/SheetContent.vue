@@ -11,7 +11,10 @@ import {
   injectDialogRootContext,
   useForwardPropsEmits,
 } from 'reka-ui';
+import { byTouch, focusName } from '../../../lib/cursor';
 import { cn } from '../../../lib/utils';
+import { useWayBack } from '../../../lib/way-back';
+import { useSheetSwitch } from '../../quick-action/sheet-switch';
 import { useSwipeDismiss } from '../../swipe-dismiss/use-swipe-dismiss';
 import { useWritten } from '../../swipe-dismiss/use-written';
 import SheetOverlay from './SheetOverlay.vue';
@@ -53,6 +56,19 @@ const swipe = useSwipeDismiss(() => dialog.onOpenChange(false), {
   written: written.any,
   disabled: () => props.side !== 'bottom',
 });
+
+/* By touch a sheet opens on its name: the first thing in it may be a field, and that would bring the keyboard up. */
+const { remember, goBack } = useWayBack();
+const switching = useSheetSwitch();
+function arrive(event: Event) {
+  remember();
+  /* It stands in for a form that is late. The keyboard went down meanwhile and is not to come back by itself. */
+  if (switching.by === 'typing') switching.by = 'touch';
+  if (!byTouch() || event.defaultPrevented) return;
+  const panel = event.target as HTMLElement;
+  if (focusName(panel.querySelector<HTMLElement>('[data-slot="sheet-title"]')))
+    event.preventDefault();
+}
 </script>
 
 <template>
@@ -70,6 +86,8 @@ const swipe = useSwipeDismiss(() => dialog.onOpenChange(false), {
       v-bind="{ ...$attrs, ...forwarded }"
       v-on="{ ...swipe, ...written.on }"
       @interact-outside="written.hold"
+      @open-auto-focus="arrive"
+      @close-auto-focus="goBack"
     >
       <!-- The grip says the sheet can be dragged; the gesture works from anywhere but a field. -->
       <div

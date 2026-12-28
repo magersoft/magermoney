@@ -22,7 +22,12 @@ import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
 import AmountFigure from '../amount-figure/AmountFigure.vue';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
-import { formatAmountLockup, plainAmount, type AmountLocale } from '../amount-lockup/format-amount';
+import {
+  formatAmountLockup,
+  plainAmount,
+  type AmountLocale,
+  type AmountVariant,
+} from '../amount-lockup/format-amount';
 import DonutLegend from './DonutLegend.vue';
 import {
   DONUT_CIRCUMFERENCE,
@@ -43,7 +48,7 @@ const props = withDefaults(
     /** The period total, set in the gap of the ring. */
     amount: string;
     /** The figure in the gap is itself a change, so it carries a sign and the colour of one. */
-    variant?: 'balance' | 'change';
+    variant?: AmountVariant;
     code: string;
     scale?: number;
     locale?: AmountLocale;

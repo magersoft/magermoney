@@ -252,7 +252,7 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                 {{ t('close.result.inflows') }}
               </dt>
               <dd class="ms-auto" :data-testid="id('inflows')">
-                <AmountLockup v-bind="lockup(result.inflows)" class="text-base text-ink" />
+                <AmountLockup v-bind="lockup(result.inflows)" variant="in" class="text-base" />
               </dd>
             </div>
             <div v-if="result.outflows" class="flex flex-col gap-0.5 px-2 py-2">
@@ -269,10 +269,8 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                   {{ planLabel }}
                 </dt>
                 <dd v-if="result.plannedOutgo" class="ms-auto" :data-testid="id('plan')">
-                  <AmountLockup
-                    v-bind="lockup(result.plannedOutgo)"
-                    class="text-xs text-muted-foreground"
-                  />
+                  <!-- The plan of a month that is over is a measure for what left above it: none of it went. -->
+                  <AmountLockup v-bind="lockup(result.plannedOutgo)" class="text-xs text-ink" />
                 </dd>
                 <dd v-else class="ms-auto text-xs text-muted-foreground" :data-testid="id('plan')">
                   {{

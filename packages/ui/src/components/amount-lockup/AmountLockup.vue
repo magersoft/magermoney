@@ -13,13 +13,20 @@
  * `data-amount` is what makes the digits tabular (`styles/index.css`), so an
  * amount of the same length does not shift as it updates.
  *
- * Balances are ink; only a change is coloured (`variant="change"`), which is
- * also the only case that shows a plus.
+ * What lies is ink. What comes, leaves or changes is coloured, always with its
+ * sign, and `variant` says which it is (`AmountVariant`). Hidden, every one of
+ * them is the same ink mask: a colour would tell the sign.
  */
 import { computed } from 'vue';
 import { amountsHidden } from '../../lib/amount-privacy';
 import { cn } from '../../lib/utils';
-import { formatAmountLockup, spokenAmount, type AmountLocale } from './format-amount';
+import {
+  formatAmountLockup,
+  signOf,
+  spokenAmount,
+  type AmountLocale,
+  type AmountVariant,
+} from './format-amount';
 
 const props = withDefaults(
   defineProps<{
@@ -34,7 +41,7 @@ const props = withDefaults(
     showCode?: boolean;
     /** A narrow row may break only at a thousands separator. */
     wrap?: boolean;
-    variant?: 'balance' | 'change';
+    variant?: AmountVariant;
     class?: string;
   }>(),
   {
@@ -55,13 +62,22 @@ const parts = computed(() =>
     symbol: props.symbol,
     scale: props.scale,
     showCode: props.showCode,
-    signed: props.variant === 'change',
+    ...signOf(props.variant),
   }),
 );
 
 const tone = computed(() => {
-  if (props.variant !== 'change' || !parts.value.sign) return '';
-  return parts.value.sign === '+' ? 'text-positive' : 'text-negative';
+  const { sign } = parts.value;
+  switch (props.variant) {
+    case 'change':
+      return sign && (sign === '+' ? 'text-positive' : 'text-negative');
+    /* Set in a grey sentence, a hidden one is ink there too. */
+    case 'in':
+    case 'out':
+      return !sign ? 'text-ink' : sign === '+' ? 'text-inflow' : 'text-outflow';
+    default:
+      return '';
+  }
 });
 
 /* Mono caps with the tracking the small labels use, at the fraction's size. */

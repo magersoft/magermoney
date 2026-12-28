@@ -1,4 +1,5 @@
 import { inject, provide, watch, type InjectionKey } from 'vue';
+import { cameFrom } from '../../lib/cursor';
 
 /**
  * What one sheet tells the next when the kind of operation is changed in it.
@@ -10,8 +11,11 @@ import { inject, provide, watch, type InjectionKey } from 'vue';
  * back to is as it was left.
  */
 interface SheetSwitch {
-  /** How the kind was changed; `undefined` for a sheet that is really opening. */
-  by: 'keys' | 'touch' | undefined;
+  /**
+   * How the kind was changed: by the arrows, by a press, or by a press while the
+   * cursor was in a field. `undefined` for a sheet that is really opening.
+   */
+  by: 'keys' | 'touch' | 'typing' | undefined;
   /** What had the focus before the first sheet took it. */
   opener: HTMLElement | null;
   /** Which opening this is, counted; 0 where no kinds are switched. */
@@ -34,7 +38,7 @@ export function provideSheetSwitch(kind?: () => string) {
       state.by = undefined;
       state.opening += 1;
       state.written.clear();
-      state.opener = document.activeElement as HTMLElement | null;
+      state.opener = cameFrom();
     },
   };
 }

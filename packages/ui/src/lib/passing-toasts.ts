@@ -1,4 +1,4 @@
-import { toast } from 'vue-sonner';
+import { toast } from './drop-toasts';
 
 /*
  * What a toast says of a record that is done is over once the person starts on

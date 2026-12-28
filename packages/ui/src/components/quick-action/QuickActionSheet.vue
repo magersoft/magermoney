@@ -2,8 +2,9 @@
 /**
  * The pattern worth the most in the whole reference (slide 13): the central
  * plus opens a sheet in which the kind of operation is a switch, the amount is
- * the largest thing and already has the cursor, everything else is a row, and
- * the button that finishes it stands at the bottom.
+ * the largest thing, everything else is a row, and the button that finishes it
+ * stands at the bottom. With a mouse the cursor waits in the amount; by touch it
+ * goes where the person taps, and the keyboard with it (`lib/cursor.ts`).
  *
  * Two things the reference never had to solve are here. A currency sits beside
  * the amount, because Moni is single-currency and this ledger is not — a number
@@ -43,15 +44,17 @@ import {
   type HTMLAttributes,
 } from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
+import { byTouch, focusField, focusName, mayPutCursor, typing } from '../../lib/cursor';
 import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
 import { takePassingToasts } from '../../lib/passing-toasts';
 import { cn } from '../../lib/utils';
+import { useWayBack } from '../../lib/way-back';
 import { Button } from '../ui/button';
 import FormField from '../field-row/FormField.vue';
 import { FIELD_CONTROL } from '../field-row/shell';
 import MoneyInput from '../money-input/MoneyInput.vue';
-import SegmentedControl from '../segmented-control/SegmentedControl.vue';
-import type { SegmentedOption } from '../segmented-control/types';
+import KindPicker from '../kind-picker/KindPicker.vue';
+import type { KindOption } from '../kind-picker/types';
 import { formatAmountLockup, type AmountLocale } from '../amount-lockup/format-amount';
 import { fade, sheetUp } from '../../motion/presets';
 import QuickAmountGrid from './QuickAmountGrid.vue';
@@ -82,7 +85,7 @@ const props = withDefaults(
      * control, and the code is the control's to show.
      */
     code: string;
-    /** What stands in the place of the currency until it is known: «в валюте счёта». */
+    /** What the amount is counted in until the currency is known, said with its label: «в валюте счёта». */
     codeHint?: string | undefined;
     /** The sign of this currency is another's on the screen too: the code follows. */
     showCode?: boolean;
@@ -91,7 +94,7 @@ const props = withDefaults(
     /** A balance below zero is real on a credit card; an amount spent never is. */
     allowNegative?: boolean;
     /** Расход / Доход / Перевод. Left out, the segment is not shown. */
-    types?: readonly SegmentedOption[];
+    types?: readonly KindOption[];
     type?: string;
     typeLabel?: string;
     /** Exact decimal strings worth one tap. */
@@ -202,7 +205,11 @@ const amountField = () =>
     '[data-slot="quick-action-amount"] :is(input, [data-slot="hidden-field"])',
   );
 function focusAmount() {
-  amountField()?.focus();
+  focusField(amountField());
+}
+/** For what happens by itself or by a press elsewhere: the cursor goes on to the amount, or stays put. */
+function resumeAmount() {
+  if (mayPutCursor()) focusAmount();
 }
 
 const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, panel);
@@ -213,7 +220,7 @@ const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, p
  * and how the person made it.
  */
 const switching = useSheetSwitch();
-const cameBy = shallowRef<'keys' | 'touch'>();
+const cameBy = shallowRef<'keys' | 'touch' | 'typing'>();
 /** Not closing but giving way to the next kind: that sheet takes the focus itself. */
 const gaveWay = ref(false);
 /** The kinds say what is written, so in a tight place they stand in for the name. */
@@ -233,27 +240,30 @@ const byKeys = ref(false);
 function changeType(type: string) {
   if (type === props.type) return;
   gaveWay.value = true;
-  switching.by = byKeys.value ? 'keys' : 'touch';
+  switching.by = byKeys.value ? 'keys' : typing() ? 'typing' : 'touch';
   emit('update:type', type);
 }
 
 /*
- * The cursor is in the amount from the start, and a phone brings its keys up
- * with it: that is a tap less on every operation (Q-3). Only somebody moving
- * along the kinds with the arrows stays on the kinds.
+ * Where the focus goes as the sheet comes. Somebody moving along the kinds with
+ * the arrows stays on the kinds. With a mouse the cursor is in the amount. By
+ * touch it is on the sheet's name, and the keyboard comes when a field is
+ * tapped; only one that was up when the kind was changed stays up.
  */
+const { remember, goBack } = useWayBack(() => switching.opener);
 function takeFocus(event: Event) {
+  remember();
   event.preventDefault();
   if (cameBy.value === 'keys')
     panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
-  else focusAmount();
+  else if (cameBy.value === 'typing') amountField()?.focus();
+  else if (mayPutCursor()) focusAmount();
+  else focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
   emit('shown');
 }
 function giveFocusBack(event: Event) {
   if (gaveWay.value) return event.preventDefault();
-  if (!switching.opener?.isConnected) return;
-  event.preventDefault();
-  switching.opener.focus();
+  goBack(event);
 }
 
 /* The quick amounts go when amounts are hidden; a finger or a Tab left on one of them goes to the amount beside it. */
@@ -280,9 +290,9 @@ function startOver() {
   written.forget();
   panel()?.scrollTo(0, 0);
   panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
-  focusAmount();
+  resumeAmount();
 }
-defineExpose({ focusAmount, startOver });
+defineExpose({ resumeAmount, startOver });
 </script>
 
 <template>
@@ -341,6 +351,7 @@ defineExpose({ focusAmount, startOver });
           :data-whole="whole ? '' : undefined"
           :data-keyboard="keyboard ? '' : undefined"
           :data-tight="inLine ? '' : undefined"
+          :data-kinds="props.types.length > 0 ? '' : undefined"
           :style="{
             '--sheet-under': `${under}px`,
             '--sheet-room': room === undefined ? '92dvh' : `${room}px`,
@@ -348,7 +359,10 @@ defineExpose({ focusAmount, startOver });
           :class="
             cn(
               'group/sheet bg-surface-raised text-ink fixed inset-x-0 bottom-(--sheet-under) z-50 mx-auto w-full max-w-lg',
-              'flex max-h-(--sheet-room) flex-col overflow-hidden rounded-t-2xl',
+              /* `clip` and not `hidden`: a field brought into view may scroll the body, never the panel round it. */
+              'flex max-h-(--sheet-room) flex-col overflow-clip rounded-t-2xl',
+              /* With kinds in it, one height for all of them: a change moves neither the sheet nor its button. */
+              'data-kinds:h-[min(var(--sheet-room),48rem)]',
               'data-whole:block data-whole:scroll-py-4 data-whole:overflow-y-auto data-whole:overscroll-contain',
               props.class,
             )
@@ -369,21 +383,24 @@ defineExpose({ focusAmount, startOver });
             />
             <!--
               The kind first: it says what the amount below is. It is part of
-              writing the operation down, not a menu in front of it. On a small
-              phone with the keys up the kinds are one line that moves sideways,
-              with the way out at its end: the fields need the room. A press on a
-              kind leaves the cursor where it is, or the keys would go down under
-              the finger and the kind with them.
+              writing the operation down, not a menu in front of it. What a kind
+              has to say about itself goes under them: above, it would push them
+              from under the finger that is going through them. On a small phone
+              with the keys up the way out stands at the end of their row: the
+              fields need the room. A press on a kind leaves the cursor where it
+              is, or the keys would go down under the finger and the kind with
+              them.
             -->
             <div
               data-slot="quick-action-top"
-              class="flex flex-col gap-4 group-data-tight/sheet:flex-row group-data-tight/sheet:flex-wrap group-data-tight/sheet:items-center group-data-tight/sheet:gap-2"
+              class="flex flex-col gap-4 group-data-tight/sheet:flex-row group-data-tight/sheet:flex-wrap group-data-tight/sheet:items-center group-data-tight/sheet:gap-1"
             >
               <header
                 class="-mb-3 flex items-start justify-between gap-3 group-data-tight/sheet:order-1 group-data-tight/sheet:mb-0 group-data-tight/sheet:pt-2"
               >
                 <DialogTitle
-                  class="min-w-0 text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
+                  data-slot="quick-action-title"
+                  class="min-w-0 outline-none text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
                 >
                   {{ props.title }}
                 </DialogTitle>
@@ -397,6 +414,18 @@ defineExpose({ focusAmount, startOver });
                   <XIcon aria-hidden="true" class="size-5" />
                 </button>
               </header>
+              <KindPicker
+                v-if="props.types.length > 0"
+                class="group-data-tight/sheet:min-w-0 group-data-tight/sheet:flex-1"
+                :model-value="props.type"
+                :options="props.types"
+                :aria-label="props.typeLabel"
+                @mousedown.prevent
+                @keydown.capture="byKeys = true"
+                @pointerdown.capture="byKeys = false"
+                @update:model-value="changeType"
+              />
+
               <DialogDescription
                 v-if="props.description"
                 class="text-muted-foreground text-sm group-data-tight/sheet:order-2 group-data-tight/sheet:basis-full"
@@ -406,20 +435,6 @@ defineExpose({ focusAmount, startOver });
                   {{ props.description }}
                 </slot>
               </DialogDescription>
-
-              <SegmentedControl
-                v-if="props.types.length > 0"
-                :wrap="!inLine"
-                :scroll="inLine"
-                class="group-data-tight/sheet:min-w-0 group-data-tight/sheet:flex-1"
-                :model-value="props.type"
-                :options="[...props.types]"
-                :aria-label="props.typeLabel"
-                @mousedown.prevent
-                @keydown.capture="byKeys = true"
-                @pointerdown.capture="byKeys = false"
-                @update:model-value="changeType"
-              />
             </div>
 
             <!--
@@ -435,7 +450,11 @@ defineExpose({ focusAmount, startOver });
               :error="amountError"
             >
               <template #label>
-                <span v-if="props.code || props.codeHint" class="sr-only"
+                <!-- The unit until there is a currency: a part of the question, not a second thing in an empty field. -->
+                <span
+                  v-if="props.code || props.codeHint"
+                  :class="props.code && 'sr-only'"
+                  :data-slot="props.code ? undefined : 'amount-code-hint'"
                   >, {{ props.code || props.codeHint }}</span
                 >
               </template>
@@ -505,13 +524,6 @@ defineExpose({ focusAmount, startOver });
                       class="text-muted-foreground shrink-0 font-mono text-sm font-medium tracking-[0.06em]"
                       >{{ marks.code }}</span
                     >
-                    <span
-                      v-else-if="!props.code && props.codeHint"
-                      data-slot="amount-code-hint"
-                      aria-hidden="true"
-                      class="text-muted-foreground max-w-full text-sm"
-                      >{{ props.codeHint }}</span
-                    >
                   </span>
                 </span>
               </template>
@@ -557,6 +569,10 @@ defineExpose({ focusAmount, startOver });
             </p>
             <slot name="above" />
             <!--
+              A finger on it leaves the cursor in its field: a phone would take
+              the keys down under the press, and the button would go from under
+              the finger with them.
+
               The button the sheet exists for is a 48px target, never the 32px
               default. Another way on, where there is one, stands before it and
               goes over it when the two do not fit.
@@ -570,6 +586,7 @@ defineExpose({ focusAmount, startOver });
                 :disabled="props.busy || Boolean(props.heldBy)"
                 :aria-busy="props.busy ? 'true' : undefined"
                 :aria-describedby="props.heldBy ? heldId : undefined"
+                @mousedown="byTouch() && $event.preventDefault()"
                 @click="press"
               >
                 <LoaderCircleIcon

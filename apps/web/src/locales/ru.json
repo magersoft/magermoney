@@ -1428,6 +1428,7 @@
   "quick": {
     "open": "Добавить",
     "type": "Что записываем",
+    "expenseShort": "Расход",
     "types": {
       "balance": "Остаток",
       "transfer": "Перевод",

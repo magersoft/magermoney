@@ -116,10 +116,9 @@ function onKeydown(event: KeyboardEvent) {
   <div
     data-field-shell
     data-testid="balance-account-list"
-    class="border-input bg-surface text-ink flex flex-col rounded-lg border"
-    :class="props.error && 'border-destructive'"
+    class="text-ink flex flex-col rounded-lg"
   >
-    <div class="flex flex-col gap-0.5 px-[12px] pt-2 pb-1">
+    <div class="flex flex-col gap-0.5 pt-2 pb-1">
       <span :id="`${uid}-label`" class="text-muted-foreground text-xs">{{
         t('accounts.balance.pick')
       }}</span>
@@ -140,7 +139,7 @@ function onKeydown(event: KeyboardEvent) {
       :aria-activedescendant="active && optionId(active)"
       :aria-invalid="props.error ? 'true' : undefined"
       aria-required="true"
-      class="group/list focus-visible:outline-ring rounded-lg p-1 outline-offset-[-1px] focus-visible:outline-2"
+      class="group/list focus-visible:outline-ring -mx-[8px] rounded-lg focus-visible:outline-2"
       @mousedown.prevent
       @keydown="onKeydown"
     >

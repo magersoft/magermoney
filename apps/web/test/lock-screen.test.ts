@@ -1,11 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick, ref, watch, type App, type Component } from 'vue';
+import {
+  createApp,
+  defineComponent,
+  effectScope,
+  h,
+  nextTick,
+  ref,
+  watch,
+  type App,
+  type Component,
+} from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, onBeforeRouteLeave, type Router } from 'vue-router';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises } from '@vue/test-utils';
 import { MoneyInput, Sheet, SheetContent, SheetTitle, useToast } from '@magermoney/ui';
 import { PRIVACY_KEY, type PrivacyRecord } from '@/shared/privacy';
+import { TELL_AFTER } from '@/shared/api/read-time';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { privacyDevice } from './fixtures/privacy-tab';
 import { testBinding } from './fixtures/privacy';
@@ -632,6 +644,116 @@ describe('what comes while the screen is closed', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('Прочитайте потом'));
     expect(document.body.textContent).toContain('Ещё одно');
     expect(document.body.textContent).not.toContain('Записали 734');
+  });
+
+  /** Every message that is in the document at some point from now on, however short. */
+  function watchMessages() {
+    const met = new Set<string>();
+    const look = () => {
+      for (const one of document.querySelectorAll('[data-sonner-toast]'))
+        met.add(one.textContent ?? '');
+    };
+    const observer = new MutationObserver(look);
+    observer.observe(document, { subtree: true, childList: true, characterData: true });
+    look();
+    return async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      look();
+      observer.disconnect();
+      return [...met];
+    };
+  }
+  const messages = () =>
+    [...document.querySelectorAll('[data-sonner-toast]')].map((one) => one.textContent);
+
+  it.each([
+    ['with a PIN typed at once', async () => void (await privacy.lockNow()), unlock],
+    ['with the page hidden for a moment', () => turn('hidden'), () => turn('visible')],
+  ])('brings no passing message back %s', async (_how, shut, back) => {
+    pin(A);
+    await open();
+    await unlock();
+    const { toast } = useToast();
+    const over = vi.fn();
+    toast('Записали 734', { onDismiss: over });
+    const leaving = toast('Удалили 12');
+    await settle();
+    expect(messages()).toHaveLength(2);
+    // On its way out when the screen closes: it must not finish leaving on the page that is back.
+    toast.dismiss(leaving);
+    await shut();
+    const met = watchMessages();
+    await back();
+    toast('Новое');
+    expect(await met()).toEqual(['Новое']);
+    expect(over).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the message that waits in its place, whatever goes beside it', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    const { toast } = useToast();
+    toast('Прочитайте потом', { duration: Infinity });
+    await settle();
+    const before = $('[data-sonner-toast]');
+    await privacy.lockNow();
+    await unlock();
+    // The very same one: not drawn, slid in or read out again.
+    expect($('[data-sonner-toast]')).toBe(before);
+
+    toast('Записали 734');
+    await settle();
+    await privacy.lockNow();
+    const met = watchMessages();
+    await unlock();
+    expect(messages()).toEqual(['Прочитайте потом']);
+    expect(await met()).toEqual(['Прочитайте потом']);
+    expect(messages()).toEqual(['Прочитайте потом']);
+  });
+
+  it('does not bring back a waiting message that was over behind the lock', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    const { toast } = useToast();
+    const over = toast('Ждём ответа', { duration: Infinity });
+    toast('Прочитайте потом', { duration: Infinity });
+    await settle();
+    await privacy.lockNow();
+    await settle();
+    toast.dismiss(over);
+    const met = watchMessages();
+    await unlock();
+    expect(await met()).toEqual(['Прочитайте потом']);
+  });
+
+  it('goes on telling of a save without an answer, however soon the lock opens', async () => {
+    pin(A);
+    await open();
+    await unlock();
+    vi.useFakeTimers();
+    const wait = effectScope();
+    wait.run(() => useWriteWait().begin());
+    await vi.advanceTimersByTimeAsync(TELL_AFTER + 1000);
+    vi.useRealTimers();
+    await settle();
+    const told = () => messages().filter((one) => one?.startsWith(ru.write.waitTitle));
+    expect(told()).toHaveLength(1);
+
+    // Frames are slow: the one that is told again must not leave with the one before it.
+    const frame = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((draw) => Number(setTimeout(() => draw(0), 60)));
+    await privacy.lockNow();
+    await settle();
+    await unlock();
+    // The frames the dismissed one needs to leave, and then some.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(told()).toHaveLength(1);
+    frame.mockRestore();
+    wait.stop();
+    await vi.waitFor(() => expect(told()).toEqual([]));
   });
 
   it.each([

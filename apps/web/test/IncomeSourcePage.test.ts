@@ -29,9 +29,8 @@ describe('IncomeSourcePage', () => {
     );
     await flushPromises();
     expect(wrapper.get('[data-testid="source-title"]').text()).toBe('Salary');
-    expect(wrapper.get('[data-testid="source-net-monthly"]').text().replace(/\s/g, ' ')).toBe(
-      '$ 765,00',
-    );
+    const net = wrapper.get('[data-testid="source-net-monthly"]');
+    expect(net.get('.sr-only').text().replace(/\s/g, ' ')).toBe('+765,00 $');
     expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: $ 1 000,00');
     const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
     const day = wrapper.get('time');
@@ -43,7 +42,7 @@ describe('IncomeSourcePage', () => {
     expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(2);
     const own = row.get('[data-slot="amount-lockup"]');
     expect(own.get('[data-slot="amount-lead"]').text()).toBe('$');
-    expect(own.get('.sr-only').text().replace(/\s/g, ' ')).toBe('500,00 $');
+    expect(own.get('.sr-only').text().replace(/\s/g, ' ')).toBe('+500,00 $');
     expect(row.get('[data-slot="amount-integer"]').text()).toBe('500');
     expect(row.get('[data-slot="amount-fraction"]').text()).toBe(',00');
     expect(row.get('.money').text()).toContain('€');

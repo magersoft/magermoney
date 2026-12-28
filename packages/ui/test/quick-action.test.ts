@@ -1,6 +1,6 @@
 import { nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import FieldRow from '../src/components/field-row/FieldRow.vue';
 import QuickAmountGrid from '../src/components/quick-action/QuickAmountGrid.vue';
 import QuickActionSheet from '../src/components/quick-action/QuickActionSheet.vue';
@@ -16,6 +16,9 @@ import { sheetUp } from '../src/motion/presets';
 import * as ui from '../src/index';
 import { Toaster, untilNextSheet, useToast } from '../src/index';
 import { halfWrite } from './support/half-written';
+
+/* A test that fails never comes to its `unmount`, and its sheet would be the one the next test finds. */
+enableAutoUnmount(afterEach);
 
 describe('FieldRow', () => {
   const mountField = (props: Record<string, unknown> = {}) =>
@@ -256,7 +259,7 @@ describe('QuickActionSheet', () => {
     expect(sheet).toBeTruthy();
     expect(sheet.className).toContain('bottom-(--sheet-under)');
     expect(sheet.querySelector('[data-slot="money-input"]')).toBeTruthy();
-    expect(sheet.querySelector('[data-slot="segmented-control"]')).toBeTruthy();
+    expect(sheet.querySelector('[data-slot="kind-picker"]')).toBeTruthy();
     expect(sheet.querySelector('[data-test="fields"]')).toBeTruthy();
     expect(sheet.querySelector('[data-slot="quick-action-footer"] button')!.textContent).toContain(
       'Добавить',
@@ -416,7 +419,10 @@ describe('QuickActionSheet', () => {
       room.scale = 1;
       vi.stubGlobal('visualViewport', room);
     });
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
 
     it('stands on it, no taller than what is left of the screen', async () => {
       const w = await mountSheet();
@@ -447,56 +453,78 @@ describe('QuickActionSheet', () => {
         toast.dismiss();
         await frames();
         toaster.unmount();
-        vi.restoreAllMocks();
       });
       const said = () =>
         [...document.querySelectorAll('[data-sonner-toast]:not([data-removed="true"])')].map(
           (one) => one.textContent,
         );
+      /* Waited for and not slept for: the sheet looks at the toasts by frames, and those can be slow. */
+      const drawn = (...toasts: string[]) =>
+        vi.waitFor(() => expect(said().sort()).toEqual(toasts), { timeout: 3000 });
+      const roomIs = (room: string) =>
+        vi.waitFor(() => expect(style().getPropertyValue('--sheet-room')).toBe(room), {
+          timeout: 3000,
+        });
+      const underToast = `${innerHeight - 108}px`;
 
       it('gives up its top to one that says what went wrong, and has it back after', async () => {
         const w = await mountSheet();
         expect(style().getPropertyValue('--sheet-room')).toBe('92dvh');
         const id = toast('It failed');
-        await frames();
-        expect(parseFloat(style().getPropertyValue('--sheet-room'))).toBe(innerHeight - 108);
+        await roomIs(underToast);
         toast.dismiss(id);
-        await vi.waitFor(() => expect(style().getPropertyValue('--sheet-room')).toBe('92dvh'));
+        await roomIs('92dvh');
         w.unmount();
       });
 
       it('takes away what was said of the record before, and leaves a failure', async () => {
         untilNextSheet(toast('Recorded'));
         toast('It failed');
-        await frames();
-        expect(said()).toHaveLength(2);
+        await drawn('It failed', 'Recorded');
         const w = await mountSheet();
-        await frames();
-        expect(said()).toEqual(['It failed']);
+        await drawn('It failed');
         w.unmount();
       });
 
       it('stands under a failure that was there before it, and rises once that has gone', async () => {
         toast('It failed', { duration: 600 });
-        await frames();
+        await drawn('It failed');
+        /* Under the pointer its time stands still, so it cannot go before it has been seen. */
+        const toasts = document.querySelector('[data-sonner-toaster]')!;
+        toasts.dispatchEvent(new MouseEvent('mouseenter'));
         const w = await mountSheet();
-        await frames();
-        expect(parseFloat(style().getPropertyValue('--sheet-room'))).toBe(innerHeight - 108);
-        await vi.waitFor(() => expect(style().getPropertyValue('--sheet-room')).toBe('92dvh'), {
-          timeout: 3000,
-        });
+        await roomIs(underToast);
+        toasts.dispatchEvent(new MouseEvent('mouseleave'));
+        await roomIs('92dvh');
         w.unmount();
       });
 
       it('is not left low by one that was on its way out as it opened', async () => {
         untilNextSheet(toast('Recorded'));
-        await frames();
+        await drawn('Recorded');
         const w = await mountSheet();
         for (let i = 0; i < 10; i++) {
           expect(style().getPropertyValue('--sheet-room')).toBe('92dvh');
           await frames();
         }
         w.unmount();
+      });
+
+      /* The toaster marks one as leaving in a frame, and a busy machine is slow with those. */
+      it('nor lowered for a moment where frames are slow', async () => {
+        untilNextSheet(toast('Recorded'));
+        await drawn('Recorded');
+        vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) =>
+          setTimeout(() => then(performance.now()), 200),
+        );
+        const w = await mountSheet();
+        const rooms = new Set<string>();
+        for (let i = 0; i < 45; i++) {
+          rooms.add(style().getPropertyValue('--sheet-room'));
+          await new Promise((done) => setTimeout(done, 20));
+        }
+        w.unmount();
+        expect([...rooms]).toEqual(['92dvh']);
       });
     });
 
@@ -509,11 +537,11 @@ describe('QuickActionSheet', () => {
     });
 
     it('scrolls as one, button and all, where the button would take half of it', async () => {
-      const tall = vi
-        .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
-        .mockImplementation(function (this: HTMLElement) {
-          return this.dataset.slot === 'quick-action-footer' ? 120 : 0;
-        });
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.dataset.slot === 'quick-action-footer' ? 120 : 0;
+      });
       const w = await mountSheet();
       const whole = () => panel()!.getAttribute('data-whole');
       expect(whole()).toBeNull();
@@ -522,7 +550,6 @@ describe('QuickActionSheet', () => {
       await keyboard(0);
       expect(whole()).toBeNull();
       w.unmount();
-      tall.mockRestore();
     });
   });
 
@@ -563,7 +590,8 @@ describe('QuickActionSheet', () => {
     await nextTick();
     const hint = () => panel()!.querySelector('[data-slot="amount-code-hint"]');
     const label = () => panel()!.querySelector('[data-slot="quick-action-amount"] label')!;
-    expect(hint()?.textContent).toBe('в валюте счёта');
+    expect(hint()?.textContent).toContain('в валюте счёта');
+    expect(label().contains(hint())).toBe(true);
     expect(label().textContent).toContain('в валюте счёта');
     const input = panel()!.querySelector('[data-slot="money-input"]')!;
     const watcher = new MutationObserver(() => {});
@@ -597,12 +625,15 @@ describe('QuickActionSheet', () => {
     w.unmount();
   });
 
-  it('writes the kinds out in full, two in a row', async () => {
-    const w = await mountSheet();
-    const kinds = panel()!.querySelector('[data-slot="segmented-control"]')!;
-    expect(kinds.className).toContain('grid');
-    for (const kind of kinds.querySelectorAll('[role="radio"]'))
-      expect(kind.className).not.toContain('truncate');
+  /* The kinds stay where they are: what one of them has to say goes under them, not over (TASK-178). */
+  it('keeps the kinds above the words of a kind, and the sheet at one height for all', async () => {
+    const w = await mountSheet({ description: 'Для того, что повторяется' });
+    const kinds = panel()!.querySelector('[data-slot="kind-picker"]')!;
+    const words = document.getElementById(panel()!.getAttribute('aria-describedby')!)!;
+    expect(kinds.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((panel() as HTMLElement).dataset.kinds).toBe('');
+    await w.setProps({ types: [] });
+    expect((panel() as HTMLElement).dataset.kinds).toBeUndefined();
     w.unmount();
   });
 
