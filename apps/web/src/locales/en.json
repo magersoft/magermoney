@@ -1211,7 +1211,7 @@
       "lapsedTitle": "Sign in again",
       "lapsedSubtitle": "Your session ended. Once you're back in, we'll take you to where you were.",
       "googleFailed": "Couldn’t sign in with Google. Try again or request a link by email.",
-      "linkFailed": "Couldn’t send the link. Check your email address and try again, or sign in with Google.",
+      "linkFailed": "Couldn’t send the link. Try again later, or sign in with Google.",
       "google": "Continue with Google",
       "or": "or",
       "emailLabel": "Email",
@@ -1229,7 +1229,10 @@
       "reset": "Once you sign in to the same account, the PIN on this device is removed.",
       "keepPin": "Keep the PIN",
       "pinKept": "The PIN stays as it was.",
-      "sentSameBrowser": "Open it in this same browser. If your mail opens another browser instead of the app, come back here and use Google."
+      "sentSameBrowser": "Open it in this same browser. If your mail opens another browser instead of the app, come back here and use Google.",
+      "invalidEmail": "Couldn’t send the link. Check your email address and try again, or sign in with Google.",
+      "linkLimited": "Too many requests. Wait a little and try again, or sign in with Google.",
+      "linkOffline": "No connection. Check your internet and try again."
     },
     "callback": {
       "working": "Signing you in",

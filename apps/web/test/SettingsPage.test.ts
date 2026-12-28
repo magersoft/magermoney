@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { routerKey } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import { AVATAR_COLORS } from '@magermoney/domain';
-import { Select } from '@magermoney/ui';
+import { Select, SelectItem } from '@magermoney/ui';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -434,6 +434,12 @@ describe('SettingsPage', () => {
         .findAllComponents(Select)
         .find((s) => s.find('[aria-labelledby="language-label"]').exists());
       if (!language) throw new Error('no language switch on the screen');
+      for (const locale of ['ru', 'en']) {
+        const option = language
+          .findAllComponents(SelectItem)
+          .find((item) => item.props('value') === locale);
+        expect(option?.vm.$attrs.lang).toBe(locale);
+      }
       language.vm.$emit('update:modelValue', 'ru');
       await flushPromises();
 

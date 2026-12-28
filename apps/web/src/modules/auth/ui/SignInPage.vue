@@ -52,7 +52,33 @@ const resetId = computed(() =>
 const email = ref('');
 const pending = ref(false);
 const sent = ref(false);
-const error = ref<'google' | 'email' | null>(null);
+function linkFailure(reason: Error) {
+  const code = 'code' in reason ? reason.code : undefined;
+  const status = 'status' in reason ? reason.status : undefined;
+  if (status === 429 || code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit')
+    return 'limited';
+  if (status === 0) return 'offline';
+  if (code === 'email_address_invalid') return 'email';
+  return 'failed';
+}
+
+const error = ref<ReturnType<typeof linkFailure> | 'google' | null>(null);
+const errorMessage = computed(() => {
+  switch (error.value) {
+    case 'google':
+      return t('auth.signIn.googleFailed');
+    case 'email':
+      return t('auth.signIn.invalidEmail');
+    case 'limited':
+      return t('auth.signIn.linkLimited');
+    case 'offline':
+      return t('auth.signIn.linkOffline');
+    case 'failed':
+      return t('auth.signIn.linkFailed');
+    default:
+      return '';
+  }
+});
 
 /** The person came for a forgotten PIN and may think better of it. */
 const pinReset = inject(PIN_RESET_KEY, null);
@@ -75,18 +101,16 @@ async function sendLink(): Promise<void> {
   if (!canSend.value) return;
   pending.value = true;
   error.value = null;
-  const result = await session.signInWithMagicLink(
-    email.value.trim(),
-    redirect.value,
-    resetId.value,
-  );
+  const address = email.value.trim();
+  const result = await session.signInWithMagicLink(address, redirect.value, resetId.value);
   pending.value = false;
   result.match(
     () => {
       sent.value = true;
     },
-    () => {
-      error.value = 'email';
+    (reason) => {
+      const failure = linkFailure(reason);
+      if (failure !== 'email' || email.value.trim() === address) error.value = failure;
     },
   );
 }
@@ -220,6 +244,7 @@ async function google(): Promise<void> {
           :placeholder="t('auth.signIn.emailPlaceholder')"
           :aria-invalid="error === 'email' ? true : undefined"
           :aria-describedby="error === 'email' ? 'email-error' : undefined"
+          @input="error === 'email' && (error = null)"
         />
         <p
           v-if="error"
@@ -227,7 +252,7 @@ async function google(): Promise<void> {
           role="alert"
           class="text-sm text-destructive"
         >
-          {{ error === 'google' ? t('auth.signIn.googleFailed') : t('auth.signIn.linkFailed') }}
+          {{ errorMessage }}
         </p>
         <Button type="submit" class="mt-2 h-11 w-full" :disabled="!canSend">
           {{ pending ? t('auth.signIn.sending') : t('auth.signIn.send') }}

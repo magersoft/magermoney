@@ -118,6 +118,40 @@ describe('SignInPage', () => {
     },
   );
 
+  describe.each(['ru', 'en'] as const)('email link errors in %s', (locale) => {
+    it.each([
+      ['over_email_send_rate_limit', 429, 'слишком часто', 'Too many requests'],
+      ['over_request_rate_limit', 429, 'слишком часто', 'Too many requests'],
+      [undefined, 429, 'слишком часто', 'Too many requests'],
+      [undefined, 0, 'Нет связи', 'No connection'],
+      ['unexpected_failure', 500, 'Попробуйте позже', 'Try again later'],
+      ['signup_disabled', 422, 'Попробуйте позже', 'Try again later'],
+      ['email_address_invalid', 400, 'Проверьте адрес', 'Check your email address'],
+    ] as const)(
+      'maps %s (%i) without leaking provider details',
+      async (code, status, russian, english) => {
+        const w = await mountSignInPage(locale);
+        const diagnostic = Object.assign(new Error('Provider diagnostic'), { code, status });
+        signInWithMagicLink.mockResolvedValueOnce(err(diagnostic));
+        const field = w.get('#email');
+        await field.setValue('test@example.org');
+        await w.get('form').trigger('submit');
+        await flushPromises();
+        const alert = w.get('[role=alert]');
+        expect(alert.text()).toContain(locale === 'ru' ? russian : english);
+        expect(w.text()).not.toContain(diagnostic.message);
+        const invalid = code === 'email_address_invalid';
+        expect(field.attributes('aria-invalid')).toBe(invalid ? 'true' : undefined);
+        expect(field.attributes('aria-describedby')).toBe(invalid ? 'email-error' : undefined);
+        if (invalid) {
+          expect(alert.attributes('id')).toBe('email-error');
+          await field.setValue('another@example.org');
+          expect(field.attributes('aria-invalid')).toBeUndefined();
+        }
+      },
+    );
+  });
+
   it('renders the escaped email placeholder as a plain, unbroken address', async () => {
     const wrapper = await mountSignInPage();
 

@@ -59,8 +59,9 @@ describe('the manual rate sheet', () => {
     const fetch = apiOf((path) =>
       path === '/rates'
         ? json([
-            { base: 'RUB', quote: 'USD', value: '0.01', date: '2002-03-04', source: 'api' },
+            { base: 'EUR', quote: 'USD', value: '0.95', date: '2001-01-01', source: 'api' },
             { base: 'EUR', quote: 'USD', value: '1.25', date: '2001-01-02', source: 'manual' },
+            { base: 'RUB', quote: 'USD', value: '0.01', date: '2002-03-04', source: 'api' },
           ])
         : undefined,
     );
