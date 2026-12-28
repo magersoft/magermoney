@@ -50,7 +50,9 @@ watch([open, state], ([open, state]) => {
 });
 function closed(event: Event) {
   event.preventDefault();
-  goBack();
+  /* The answer may come before it is gone, and the screen has put the focus where to go on. */
+  const at = document.activeElement;
+  if (at === null || at === document.body || at.closest('[role="alertdialog"]')) goBack();
 }
 </script>
 

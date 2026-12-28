@@ -127,3 +127,24 @@ it('says why when it was the record that had changed', async () => {
   await flushPromises();
   expect(said()).toEqual([ru.errors.deleteChanged]);
 });
+
+it.each(['the screen', 'nobody'])(
+  'leaves the focus where %s has put it while it was closing',
+  async (by) => {
+    fetchFile.mockImplementation((load) => load());
+    document.body.innerHTML = '<main><h1>Trip</h1><h2 tabindex="-1">History</h2></main>';
+    const asker = document.createElement('button');
+    document.querySelector('main')!.append(asker);
+    const history = document.querySelector('h2')!;
+    const question = open(() => {
+      if (by === 'the screen') void Promise.resolve().then(() => history.focus());
+    });
+    asker.focus();
+    question.ask(goal);
+    await vi.waitFor(() => expect(asked()).toBe(true));
+    document.querySelector<HTMLElement>('[data-testid="goal-delete-confirm"]')!.click();
+    await vi.waitFor(() => expect(asked()).toBe(false));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(document.activeElement).toBe(by === 'the screen' ? history : asker);
+  },
+);
