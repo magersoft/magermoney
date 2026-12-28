@@ -24,6 +24,7 @@ describe('PUT /rates/manual', () => {
       value: '0.011855',
       date: '2026-09-10',
       source: 'manual',
+      version: expect.any(String),
     });
     expect(rates.rows[0]?.userId).toBe(uid);
   });

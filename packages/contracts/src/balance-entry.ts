@@ -1,11 +1,13 @@
 import { z } from '@hono/zod-openapi';
 import { DecimalString } from './common.js';
+import { versioned } from './edit.js';
 
 export const BalanceEntryOriginSchema = z.enum(['manual', 'transfer', 'inflow']);
 
 export const BalanceEntryDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     accountId: z.uuid(),
     amount: DecimalString,
     recordedAt: z.iso.datetime(),

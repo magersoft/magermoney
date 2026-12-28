@@ -1,4 +1,6 @@
 export interface IncomeSourceRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   name: string;
@@ -15,7 +17,7 @@ export interface IncomeSourceRow {
   activeTo: string | null; // YYYY-MM-DD
   defaultAccountId: string | null;
 }
-export type NewIncomeSource = Omit<IncomeSourceRow, 'id' | 'userId'>;
+export type NewIncomeSource = Omit<IncomeSourceRow, 'id' | 'version' | 'userId'>;
 
 export interface IncomeSourceRepository {
   /** Primary source first, then by name. */

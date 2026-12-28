@@ -1,6 +1,7 @@
 import { z } from '@hono/zod-openapi';
 import { ACCOUNT_COLORWAYS, ACCOUNT_KINDS, CARD_TYPES, holdsCardNumber } from '@magermoney/domain';
 import { CurrencyCodeSchema, DecimalString, IsoDateSchema } from './common.js';
+import { versioned } from './edit.js';
 
 export const AccountKindSchema = z.enum(ACCOUNT_KINDS);
 export const CardTypeSchema = z.enum(CARD_TYPES);
@@ -10,6 +11,7 @@ export const IdParamSchema = z.object({ id: z.uuid() });
 export const AccountDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     name: z.string(),
     bank: z.string(),
     country: z.string(),

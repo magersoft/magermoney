@@ -8,9 +8,11 @@ import {
   UpdateValuationInputSchema,
   ValuationDtoSchema,
   ValuationInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
@@ -20,6 +22,7 @@ import {
   updateAsset,
   type AssetDeps,
 } from '../application/assets.js';
+import { toAssetDto, toValuationDto } from '../application/dto.js';
 import {
   addValuation,
   deleteValuation,
@@ -73,14 +76,26 @@ export function assetRoutes(deps: AppDeps) {
       method: 'patch',
       path: '/assets/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema, body: body(UpdateAssetInputSchema) },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        body: body(UpdateAssetInputSchema),
+      },
       responses: { 200: json(AssetDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateAsset(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `assets/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.assets.findById(c.var.userId, id);
+          return row && toAssetDto(row);
+        },
+        asks: input,
+        run: (tx) => updateAsset({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({
@@ -136,14 +151,26 @@ export function assetRoutes(deps: AppDeps) {
       method: 'patch',
       path: '/valuations/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema, body: body(UpdateValuationInputSchema) },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        body: body(UpdateValuationInputSchema),
+      },
       responses: { 200: json(ValuationDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateValuation(vc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `valuations/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.valuations.findById(c.var.userId, id);
+          return row && toValuationDto(row);
+        },
+        asks: input,
+        run: (tx) => updateValuation({ ...vc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

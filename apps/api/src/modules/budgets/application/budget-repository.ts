@@ -1,4 +1,6 @@
 export interface BudgetRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   name: string;
@@ -8,7 +10,7 @@ export interface BudgetRow {
   activeFrom: string; // YYYY-MM-DD
   activeTo: string | null; // YYYY-MM-DD
 }
-export type NewBudget = Omit<BudgetRow, 'id' | 'userId'>;
+export type NewBudget = Omit<BudgetRow, 'id' | 'version' | 'userId'>;
 export type BudgetPatch = Partial<NewBudget>;
 
 export interface BudgetRepository {

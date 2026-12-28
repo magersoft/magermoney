@@ -15,3 +15,4 @@ export * from './goal.js';
 export * from './asset.js';
 export * from './idempotency.js';
 export * from './snapshot.js';
+export * from './edit.js';

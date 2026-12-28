@@ -5,11 +5,14 @@ import {
   IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateGoalInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
+import { toGoalDto } from '../application/dto.js';
 import {
   createGoal,
   deleteGoal,
@@ -80,14 +83,26 @@ export function goalRoutes(deps: AppDeps) {
       method: 'patch',
       path: '/goals/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema, body: body(UpdateGoalInputSchema) },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        body: body(UpdateGoalInputSchema),
+      },
       responses: { 200: json(GoalDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateGoal(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `goals/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.goals.findById(c.var.userId, id);
+          return row && toGoalDto(row);
+        },
+        asks: input,
+        run: (tx) => updateGoal({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

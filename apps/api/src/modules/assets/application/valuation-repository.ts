@@ -1,4 +1,6 @@
 export interface ValuationRow {
+  /** Which state of the row this is; the repository says it (ADR 0031). */
+  version?: string | undefined;
   id: string;
   userId: string;
   assetId: string;
@@ -6,7 +8,7 @@ export interface ValuationRow {
   valuedOn: string; // YYYY-MM-DD
 }
 
-export type NewValuation = Omit<ValuationRow, 'id' | 'userId'>;
+export type NewValuation = Omit<ValuationRow, 'id' | 'version' | 'userId'>;
 export type ValuationPatch = Partial<Omit<NewValuation, 'assetId'>>;
 
 export interface ValuationRepository {

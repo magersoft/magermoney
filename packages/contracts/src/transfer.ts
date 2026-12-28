@@ -1,10 +1,12 @@
 import { z } from '@hono/zod-openapi';
 import { DecimalString } from './common.js';
 import { CursorQuerySchema } from './balance-entry.js';
+import { versioned } from './edit.js';
 
 export const TransferDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     fromAccountId: z.uuid(),
     toAccountId: z.uuid(),
     amountSent: DecimalString,

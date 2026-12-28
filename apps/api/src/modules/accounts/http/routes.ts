@@ -11,14 +11,17 @@ import {
   ReorderAccountsInputSchema,
   UpdateAccountInputSchema,
   UpdateBalanceInputSchema,
+  RecordVersionHeaderSchema,
 } from '@magermoney/contracts';
 import type { Context } from 'hono';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { editOnce } from '../../../shared/edits/edit-once.js';
 import { toHttpError, type AppError } from '../../../shared/errors/http.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { setAccountArchived } from '../application/archive-account.js';
 import { createAccount, type AccountDeps } from '../application/create-account.js';
+import { toAccountDto, toBalanceDto } from '../application/dto.js';
 import { deleteAccount } from '../application/delete-account.js';
 import { deleteBalance } from '../application/delete-balance.js';
 import { editBalance } from '../application/edit-balance.js';
@@ -114,16 +117,25 @@ export function accountRoutes(deps: AppDeps) {
       path: '/accounts/{id}',
       security: [{ bearer: [] }],
       request: {
+        headers: RecordVersionHeaderSchema,
         params: IdParamSchema,
         body: { content: { 'application/json': { schema: UpdateAccountInputSchema } } },
       },
       responses: { 200: json(AccountDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await updateAccount(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `accounts/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.accounts.findById(c.var.userId, id);
+          return row && toAccountDto(row);
+        },
+        asks: input,
+        run: (tx) => updateAccount({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
 
   for (const [action, archived] of [
@@ -135,14 +147,21 @@ export function accountRoutes(deps: AppDeps) {
         method: 'post',
         path: `/accounts/{id}/${action}`,
         security: [{ bearer: [] }],
-        request: { params: IdParamSchema },
+        request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
         responses: { 200: json(AccountDtoSchema, action), ...ERRORS },
       }),
-      async (c) =>
-        (await setAccountArchived(uc)(c.var.userId, c.req.valid('param').id, archived)).match(
-          (dto) => c.json(dto, 200),
-          (e) => fail(c, e),
-        ),
+      async (c) => {
+        const { id } = c.req.valid('param');
+        return editOnce(c, deps, {
+          record: `accounts/${id}`,
+          read: async ({ repos }) => {
+            const row = await repos.accounts.findById(c.var.userId, id);
+            return row && toAccountDto(row);
+          },
+          asks: { archivedAt: archived ? 'now' : null },
+          run: (tx) => setAccountArchived({ ...uc, ...tx })(c.var.userId, id, archived),
+        });
+      },
     );
   }
 
@@ -201,16 +220,25 @@ export function accountRoutes(deps: AppDeps) {
       path: '/balances/{id}',
       security: [{ bearer: [] }],
       request: {
+        headers: RecordVersionHeaderSchema,
         params: IdParamSchema,
         body: { content: { 'application/json': { schema: UpdateBalanceInputSchema } } },
       },
       responses: { 200: json(BalanceEntryDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (await editBalance(uc)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `balances/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.balances.findById(c.var.userId, id);
+          return row && toBalanceDto(row);
+        },
+        asks: input,
+        run: (tx) => editBalance({ ...uc, ...tx })(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({

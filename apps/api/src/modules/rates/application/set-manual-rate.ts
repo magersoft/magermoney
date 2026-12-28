@@ -12,11 +12,13 @@ export const setManualRate =
     await repo.upsertMany([
       { base: input.base, value: input.value, date: input.date, source: 'manual', userId },
     ]);
+    const written = await repo.manualOn(userId, input.base, input.date);
     return ok({
       base: input.base,
       quote: 'USD',
       value: input.value,
       date: input.date,
       source: 'manual',
+      version: written?.version,
     });
   };

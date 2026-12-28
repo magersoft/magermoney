@@ -39,7 +39,7 @@ export class ConflictError extends Error {
     readonly code: string,
     message: string,
     /** What the screen needs besides the code to say what is in the way. */
-    readonly details: Pick<ErrorDto, 'usage'> = {},
+    readonly details: Pick<ErrorDto, 'usage' | 'current'> = {},
   ) {
     super(message);
   }
