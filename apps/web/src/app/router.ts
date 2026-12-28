@@ -157,7 +157,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/settings',
     name: 'settings',
     component: () => import('@/modules/profile').then((m) => m.SettingsPage),
-    meta: { title: 'settings.title' },
+    meta: { title: 'settings.title', wide: true },
   },
   {
     path: '/settings/currencies',

@@ -28,7 +28,7 @@ export interface CapitalMonth {
    * total; `open` is now; `gap` has no Snapshot at all.
    */
   kind: 'closed' | 'legacy' | 'open' | 'gap';
-  /** The day of the close; null for a month from the sheet, for a gap and for now. */
+  /** The day of the close; null for an undated sheet row, a gap or now. */
   takenOn: IsoDate | null;
   /** Null for a gap, and for a month the display currency cannot show. */
   total: Money | null;
@@ -40,8 +40,8 @@ export interface CapitalMonth {
   change: Money | null;
   /** What was put aside and what the rates did; they add up to `change`. Null where nobody can tell them apart. */
   parts: { saved: Money; rates: Money } | null;
-  /** The month it is measured against, when that is not the one right before. */
-  against: YearMonth | null;
+  /** The same previous snapshot as in monthResult, even across gaps. */
+  against: Pick<Snapshot, 'month' | 'takenOn'> | null;
   /** Something had no rate and is left out. */
   incomplete: boolean;
 }
@@ -82,10 +82,8 @@ export function capitalHistory(input: {
   const months: CapitalMonth[] = [];
   all.forEach((current, i) => {
     const previous = all[i - 1] ?? null;
-    let skipped: YearMonth | null = null;
     if (previous) {
       let m = addMonths(previous.month, 1);
-      if (compareMonths(m, current.month) < 0) skipped = previous.month;
       for (; compareMonths(m, current.month) < 0; m = addMonths(m, 1)) months.push(gap(m));
     }
     const result = monthResult({ previous, current, inflows: [], history, display, registry });
@@ -100,7 +98,7 @@ export function capitalHistory(input: {
       ...heldIn(current, display, registry),
       change: saved && (revaluation ? saved.add(revaluation)._unsafeUnwrap() : saved),
       parts: saved && revaluation ? { saved, rates: revaluation } : null,
-      against: skipped,
+      against: previous && { month: previous.month, takenOn: previous.takenOn },
       incomplete: result.unconvertible.accounts.length > 0,
     });
   });

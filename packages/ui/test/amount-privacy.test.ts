@@ -77,6 +77,14 @@ describe('the mask', () => {
     hidden.value = false;
     expect(spokenAmount(formatAmountLockup(A, usd))).toBe('$1,234,567.89');
   });
+
+  it.each(['USD', 'CAD', 'BTC'])(
+    'names the hidden currency %s once, even with a shared sign',
+    (code) => {
+      const w = mount(AmountLockup, { props: { amount: A, code, showCode: true } });
+      expect(w.get('.sr-only').text()).toBe('Amount hidden, ' + code);
+    },
+  );
 });
 
 describe('what hides itself', () => {

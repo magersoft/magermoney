@@ -2,10 +2,8 @@
 /**
  * One owned thing and every opinion anyone has had about what it is worth.
  *
- * The journal is the point of this screen: a single current value hides that
- * the car was worth 30 000 last September and 28 000 the January before, and
- * that difference is the only thing that makes the number trustworthy. The
- * latest row is the value everywhere else in the app; the rest is why.
+ * The latest valuation leads. Its date and inclusion in totals stay beside
+ * it, with the older values below for comparison.
  */
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { PlusIcon } from '@lucide/vue';
@@ -24,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AmountLockup,
+  HeroAmount,
   Button,
   RowGroup,
   Skeleton,
@@ -40,7 +39,6 @@ import { useCurrencies } from '@/modules/currencies';
 import { valuationsKey, ASSETS_KEY, useAssets } from '../application/use-assets';
 import { useArchiveAsset, useDeleteValuation } from '../application/use-asset-mutations';
 import { useValuations } from '../application/use-valuations';
-import AssetRow from './AssetRow.vue';
 import ValuationSheet from './ValuationSheet.vue';
 
 const route = useRoute();
@@ -180,31 +178,31 @@ async function dropValuation() {
     </p>
 
     <template v-else-if="asset">
-      <div class="bg-surface shadow-card rounded-xl">
-        <AssetRow :asset="asset" />
-      </div>
-
-      <!--
-        What it has done since it was bought. Only shown when both numbers
-        exist: a change against a price nobody recorded is not a change.
-      -->
-      <p
-        v-if="sincePurchase"
-        class="text-muted-foreground px-1 text-sm"
-        data-testid="asset-since-purchase"
-      >
-        {{ sincePurchase }}
-      </p>
-
-      <div class="flex flex-wrap gap-3">
+      <div class="flex flex-col gap-1">
+        <HeroAmount
+          v-if="asset.value"
+          :amount="asset.value.toString()"
+          :code="asset.value.currency.code"
+          :scale="asset.value.currency.scale"
+          :locale="amountLocale"
+          data-testid="asset-price"
+        />
+        <p class="text-sm text-muted-foreground">
+          {{
+            asset.valuedOn
+              ? t('assets.valuedOn', { date: formatDay(asset.valuedOn, uiLocale) })
+              : t('assets.neverValued')
+          }}
+          <span v-if="!asset.countsInTotal"> · {{ t('assets.notCounted') }}</span>
+        </p>
+        <p v-if="sincePurchase" class="text-sm wrap-anywhere" data-testid="asset-since-purchase">
+          {{ sincePurchase }}
+        </p>
         <Button
-          class="min-h-11 rounded-xl px-4"
-          data-testid="asset-revalue-open"
-          @click="valuing = true"
+          as-child
+          variant="ghost"
+          class="-ms-3 h-auto min-h-11 max-w-full self-start whitespace-normal"
         >
-          {{ t('assets.revalue') }}
-        </Button>
-        <Button as-child variant="ghost" class="min-h-11 rounded-xl px-4">
           <RouterLink :to="{ name: 'asset-edit', params: { id } }" data-testid="asset-edit-link">
             {{ t('assets.edit') }}
           </RouterLink>
@@ -212,7 +210,7 @@ async function dropValuation() {
       </div>
 
       <section class="flex flex-col gap-2">
-        <h2 ref="history" tabindex="-1" class="px-1 text-sm font-medium outline-none">
+        <h2 ref="history" tabindex="-1" class="text-base font-medium outline-none">
           {{ t('assets.journal') }}
         </h2>
 

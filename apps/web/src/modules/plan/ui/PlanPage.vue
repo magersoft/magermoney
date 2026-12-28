@@ -23,6 +23,7 @@ import { BudgetsSegment } from '@/modules/budgets';
 import { ExpensesSegment } from '@/modules/expenses';
 import { IncomeSegment } from '@/modules/income';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePlanSummary } from '../application/use-plan-summary';
 import PlanRemainder from './PlanRemainder.vue';
 
 const TABS = ['income', 'expenses', 'budgets'] as const;
@@ -34,6 +35,7 @@ const ADD_ROUTE: Record<Tab, string> = {
 };
 const PANEL_ID = 'plan-panel';
 
+const summary = usePlanSummary();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
@@ -77,7 +79,7 @@ usePageAction(() =>
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 pb-8">
+  <section class="@container/plan flex flex-col gap-4 pb-8">
     <!-- The bar carries this on a phone, and there it takes no line; a wide window's bar carries the links. -->
     <header class="pt-1 max-md:sr-only">
       <h1 class="text-2xl font-semibold tracking-[-0.01em]">
@@ -86,6 +88,7 @@ usePageAction(() =>
     </header>
 
     <TabBar
+      class="flex-wrap @max-[18rem]/plan:*:w-full @max-[18rem]/plan:*:whitespace-normal"
       :model-value="tab"
       :tabs="tabs"
       :panel-id="PANEL_ID"
@@ -110,19 +113,27 @@ usePageAction(() =>
       :data-testid="`plan-segment-${tab}`"
       v-bind="fadeUp"
     >
-      <IncomeSegment v-if="tab === 'income'" @empty="empty = $event">
-        <template #remainder>
-          <PlanRemainder of="source" />
+      <IncomeSegment
+        v-if="tab === 'income'"
+        :plan-rates="summary?.notes ?? []"
+        @empty="empty = $event"
+      >
+        <template #remainder="{ ledgerRates }">
+          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="source" />
         </template>
       </IncomeSegment>
-      <ExpensesSegment v-else-if="tab === 'expenses'" @empty="empty = $event">
-        <template #remainder>
-          <PlanRemainder of="expense" />
+      <ExpensesSegment
+        v-else-if="tab === 'expenses'"
+        :plan-rates="summary?.notes ?? []"
+        @empty="empty = $event"
+      >
+        <template #remainder="{ ledgerRates }">
+          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="expense" />
         </template>
       </ExpensesSegment>
-      <BudgetsSegment v-else @empty="empty = $event">
-        <template #remainder>
-          <PlanRemainder of="budget" />
+      <BudgetsSegment v-else :plan-rates="summary?.notes ?? []" @empty="empty = $event">
+        <template #remainder="{ ledgerRates }">
+          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="budget" />
         </template>
       </BudgetsSegment>
     </Motion>

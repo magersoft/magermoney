@@ -1,0 +1,428 @@
+import { journalEdges } from './support/journal-edges';
+import { SystemClock } from '@magermoney/domain';
+import { expect, test } from './fixtures/local';
+import { client, fillDemo } from './support/demo-user';
+import type { AccountDto, BudgetDto, IncomeSourceDto, RateDto } from '@magermoney/contracts';
+
+test.use({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+
+/** A page can fit and still hide half a name behind an ellipsis. Measure
+ * every line against the viewport, its control and each clipping ancestor.
+ * Return counts only, never the text of the person's rows. */
+function lines() {
+  const page = document.querySelector('main')!;
+  const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let checked = 0;
+  let clipped = 0;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const element = node.parentElement!;
+    if (
+      !node.textContent?.trim() ||
+      element.closest('svg, .sr-only, .max-md\\:sr-only') ||
+      !element.checkVisibility()
+    )
+      continue;
+    let left = 0;
+    let right = innerWidth;
+    for (let box: HTMLElement | null = element; box; box = box.parentElement) {
+      if (box.dataset.slot === 'donut-centre') {
+        // The horizontal padding reserves the ring itself.
+        const rect = box.getBoundingClientRect();
+        left = Math.max(left, rect.left + parseFloat(getComputedStyle(box).paddingLeft));
+        right = Math.min(right, rect.right - parseFloat(getComputedStyle(box).paddingRight));
+      }
+      if (
+        getComputedStyle(box).overflowX === 'visible' &&
+        !box.matches('a, button, li, [data-amount], .shadow-card')
+      )
+        continue;
+      const rect = box.getBoundingClientRect();
+      left = Math.max(left, rect.left);
+      right = Math.min(right, rect.right);
+    }
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (!rect.width) continue;
+      checked++;
+      if (rect.left < left - 1 || rect.right > right + 1) clipped++;
+    }
+  }
+  // A line break may move a group of digits, never the sign, currency or fraction alone.
+  let detached = 0;
+  for (const amount of page.querySelectorAll('[data-slot=amount-lockup]')) {
+    if (!amount.checkVisibility()) continue;
+    const integer = amount.querySelector('[data-slot=amount-integer]')!;
+    const rows = Array.from(integer.getClientRects()).filter((rect) => rect.width > 0);
+    for (const slot of ['sign', 'lead', 'fraction', 'code']) {
+      const part = amount.querySelector('[data-slot=amount-' + slot + ']');
+      if (!part) continue;
+      const box = part.getBoundingClientRect();
+      const digits = slot === 'lead' || slot === 'sign' ? rows[0] : rows.at(-1);
+      if (!digits || !box.width || box.top >= digits.bottom || box.bottom <= digits.top) detached++;
+    }
+  }
+  return { checked, clipped, detached };
+}
+
+test('the close is reachable above the pill and every line fits at double text size', async ({
+  page,
+  person,
+  environment,
+  whileOffline,
+}) => {
+  test.setTimeout(90000);
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  // One old balance with a name long enough for two lines and a stale display rate.
+  await page.route(environment.api + '/accounts', async (route) => {
+    const response = await route.fetch();
+    const json: AccountDto[] = await response.json();
+    const today = new SystemClock().today();
+    for (const account of json) {
+      account.balanceDeclaredAt = today + 'T09:00:00Z';
+      // Only a budget needs BTC, the first of the four quotes from the same day.
+      if (account.currency === 'BTC') account.archivedAt = '2020-01-01T10:00:00Z';
+    }
+    json[0] = {
+      ...json[0]!,
+      name: 'Накопительный счёт на отпуск',
+      balanceDeclaredAt: '2020-01-01T10:00:00Z',
+    };
+    await route.fulfill({ response, json });
+  });
+  await page.route(environment.api + '/budgets', async (route) => {
+    const response = await route.fetch();
+    const json: BudgetDto[] = await response.json();
+    Object.assign(json[0]!, { currency: 'BTC', monthlyLimit: '0.0001' });
+    json[1]!.currency = 'KZT';
+    await route.fulfill({ response, json });
+  });
+  await page.route(environment.api + '/rates', async (route) => {
+    const response = await route.fetch();
+    const json: RateDto[] = await response.json();
+    await route.fulfill({ response, json: json.map((rate) => ({ ...rate, date: '2020-01-01' })) });
+  });
+  // Independent of whether today is before the first scheduled payout.
+  await page.route(environment.api + '/income-sources', async (route) => {
+    const response = await route.fetch();
+    const json: IncomeSourceDto[] = await response.json();
+    await route.fulfill({ response, json: json.map((source) => ({ ...source, payDays: [] })) });
+  });
+  await page.goto('/');
+  await person.openSession(page);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await page.goto('/');
+    const link = page.getByTestId('dash-close-reminder');
+    await expect(link).toHaveAttribute('data-state', 'ready');
+    await expect(page.getByTestId('dash-rate-note')).toHaveAttribute('data-stale', 'true');
+    await expect(page.getByTestId('dash-rate-note')).toContainText('BTC');
+    await expect(page.getByTestId('old-balances')).toBeVisible();
+    await expect(page.getByTestId('dash-since')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+      await page
+        .getByTestId('old-balances')
+        .locator('span')
+        .first()
+        .evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+    ).toBeGreaterThanOrEqual(2);
+    const reading = page.getByTestId('history-reading');
+    expect((await reading.boundingBox())!.y).toBeLessThan((await link.boundingBox())!.y);
+    await tapClose();
+    for (const [path, id] of [
+      ['/close', 'close-account-'],
+      ['/close', 'close-submit'],
+      ['/settings/rates', 'rate-row-KZT'],
+      ['/transfers', 'transfer-'],
+      ['/plan', 'source-row-'],
+      ['/plan?tab=expenses', 'expense-row-'],
+      ['/plan?tab=budgets', 'budget-row-'],
+    ] as const) {
+      await page.goto(path);
+      if (id === 'close-submit') await page.getByTestId('close-next').click();
+      await expect(page.locator(`[data-testid^="${id}"]`).first()).toBeVisible();
+      if (path.startsWith('/plan')) {
+        const note = page.locator('main a[href="/settings/rates"][data-stale=true]');
+        await expect(note).toHaveCount(1);
+        await expect(note).toContainText('BTC, EUR, KZT, RUB');
+      }
+      if (path === '/settings/rates') {
+        for (const code of ['BTC', 'EUR', 'KZT', 'RUB'])
+          await expect(page.getByTestId('rate-row-' + code)).toBeVisible();
+        await expect(page.getByTestId('rate-row-KZT')).toContainText('EUR');
+      }
+      await page.evaluate(async () => {
+        document.documentElement.style.fontSize = '200%';
+        await document.fonts.ready;
+      });
+      const report = await page.evaluate(lines);
+      expect(report.checked).toBeGreaterThan(5);
+      expect.soft(report.clipped, id).toBe(0);
+    }
+  }
+
+  async function tapClose() {
+    const link = page.getByTestId('dash-close-reminder');
+    const point = await link.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2,
+        y = r.top + r.height / 2;
+      const upperEdge = Math.min(
+        ...['quick-add', 'nav-pill'].map(
+          (id) => document.querySelector('[data-testid="' + id + '"]')!.getBoundingClientRect().top,
+        ),
+      );
+      return {
+        x,
+        y,
+        hit:
+          r.top >= 0 &&
+          r.bottom <= upperEdge &&
+          r.left >= 0 &&
+          r.right <= innerWidth &&
+          scrollY === 0 &&
+          el.contains(document.elementFromPoint(x, y)),
+      };
+    });
+    expect(point.hit).toBe(true);
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(page.getByTestId('close-next')).toBeVisible();
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await expect(page.getByTestId('dash-close-reminder')).toBeVisible();
+  await page.route(environment.api + '/accounts/*/balances', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 409,
+          headers: { 'access-control-allow-origin': '*' },
+          json: { code: 'refused', message: '' },
+        })
+      : route.fallback(),
+  );
+  await whileOffline(async () => {
+    await page.getByTestId('quick-add').press('Enter');
+    await page.getByTestId('segment-balance').click();
+    await page.locator('[data-testid^="balance-pick-"]').last().click();
+    await page.locator('[data-slot=quick-action-amount] input').fill('151');
+    await page.locator('[data-slot=quick-action-confirm]').click();
+    await expect(page.locator('[data-slot=quick-action-confirm]')).toHaveCount(0);
+  });
+  await expect(page.getByTestId('unsaved-notice')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  await expect(page.getByTestId('dash-rate-note')).toHaveAttribute('data-stale', 'true');
+  await expect(page.getByTestId('dash-rate-note')).toContainText('BTC');
+  await expect(page.getByTestId('old-balances')).toBeVisible();
+  for (const [width, height] of [
+    [360, 640],
+    [390, 844],
+    [320, 568],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    const reading = (await page.getByTestId('history-reading').boundingBox())!;
+    const link = (await page.getByTestId('dash-close-reminder').boundingBox())!;
+    const old = (await page.getByTestId('old-balances').boundingBox())!;
+    const rate = (await page.getByTestId('dash-rate-note').boundingBox())!;
+    expect(Math.max(reading.y + reading.height, link.y + link.height)).toBeLessThanOrEqual(old.y);
+    expect(old.y + old.height).toBeLessThanOrEqual(rate.y);
+    expect
+      .soft(
+        width === 320 ? link.y + link.height <= reading.y : reading.y + reading.height <= link.y,
+      )
+      .toBe(true);
+  }
+  await tapClose();
+});
+
+test('large journal amounts, both names and the whole action fit their own cards', async ({
+  page,
+  person,
+  environment,
+}) => {
+  test.setTimeout(60000);
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+  const sources: IncomeSourceDto[] = await (await person.api('GET', '/income-sources')).json();
+  const path = '/plan/income/' + sources.find((s) => s.isPrimary)!.id;
+  const { state, rub, btc, long } = await journalEdges(page, environment.api, accounts);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  for (const [url, selector] of [
+    ['/transfers', '[data-slot=transaction-row]'],
+    [path, '[data-testid^=inflow-row-]'],
+    ['/close', '[data-testid="close-account-' + btc + '"]'],
+    ['/accounts', '[data-testid=account-row-own]'],
+    ['/accounts/' + rub, '[data-testid=account-day-total]'],
+    [path, '[data-testid=source-delete]'],
+  ] as const) {
+    const empty = selector.includes('source-delete');
+    if (empty) state.inflows = 'empty';
+    await page.goto(url);
+    const row = page.locator(selector).first();
+    await expect(row).toBeVisible();
+    if (!empty) await expect(row.locator('[data-slot=amount-integer]').first()).toBeVisible();
+    if (url === path && !empty) {
+      await expect(row.locator('.money')).toContainText('€');
+      await expect(row).toHaveAccessibleName(/\$/);
+    }
+    const transfers = url === '/transfers';
+    if (transfers || url === '/close')
+      await expect(row.locator('[data-slot=amount-fraction]').first()).toHaveText(',12345678');
+    if (transfers) {
+      await expect(row).toHaveAccessibleName(new RegExp(long + ' → Долгосрочный вклад'));
+      await expect(row.locator('[data-slot=amount-sign]')).toHaveText(['−', '+']);
+      await expect(row.locator('[data-slot=amount-lead]')).toHaveText(['BTC', '¥']);
+      await expect(row.locator('[data-slot=amount-fraction]')).toHaveCount(1);
+      await expect(row.locator('[data-slot=amount-integer]')).toHaveText([
+        '123 456 789',
+        '1 234 567 890 123',
+      ]);
+    }
+    for (const width of transfers ? [320, 390, 1440] : [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const size of transfers ? [100, 200] : [200]) {
+        await page.evaluate((zoom) => {
+          document.documentElement.style.fontSize = zoom + '%';
+        }, size);
+        // The account can finish mounting after the viewport changes. Wait for
+        // the requested type size and the new container widths, including on WebKit.
+        await expect
+          .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+          .toBe(size === 200 ? '32px' : '16px');
+        await page.evaluate(() => document.fonts.ready);
+        await expect
+          .poll(() => page.evaluate(lines), { message: selector + ' ' + width + ' ' + size })
+          .toMatchObject({
+            checked: expect.any(Number),
+            clipped: 0,
+            detached: 0,
+          });
+        expect((await page.evaluate(lines)).checked).toBeGreaterThan(2);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+        if (empty) expect.soft((await row.boundingBox())!.width).toBeLessThanOrEqual(width);
+      }
+    }
+    if (transfers) {
+      const same = page.locator(selector).nth(1);
+      await expect
+        .soft(same)
+        .toHaveAccessibleName(/Гранит.*1234.*→.*Гранит.*5678/, { timeout: 500 });
+      await expect
+        .soft(page.locator(selector).nth(2))
+        .toHaveAccessibleName(/Гранит.*→.*Лазурь/, { timeout: 500 });
+      await same.press('Enter');
+      await expect(page.getByTestId('transfer-form')).toBeVisible();
+      await expect
+        .soft(page.getByTestId('transfer-from').locator('[aria-hidden=true]').first())
+        .toContainText(/Гранит.*1234/, { timeout: 500 });
+      await expect
+        .soft(page.getByTestId('transfer-to').locator('[aria-hidden=true]').first())
+        .toContainText(/Гранит.*5678/, { timeout: 500 });
+    }
+  }
+});
+
+test('the account legend keeps both JPY amounts and labels inside their buttons at 200%', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+  const { yen } = await journalEdges(page, environment.api, accounts);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/accounts/' + yen);
+  const chips = page.locator('[data-slot=donut-legend-chip]');
+  await expect(chips).toHaveCount(2);
+  await expect(chips).toContainText(['Поступление', 'Перевод']);
+  await expect(chips.locator('[data-slot=amount-lead]')).toHaveText(['¥', '¥']);
+  await expect(chips.locator('[data-slot=amount-integer]')).toHaveText([
+    '2 345 678 901 234',
+    '1 111 111 011 111',
+  ]);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(chips.first().locator('[data-slot=amount-integer]')).toHaveCSS(
+      'font-size',
+      '28px',
+    );
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+    const report = await page.evaluate(lines);
+    expect(report.checked).toBeGreaterThan(5);
+    expect.soft(report.clipped, 'legend ' + width).toBe(0);
+    expect.soft(report.detached, 'legend ' + width).toBe(0);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
+test('settings returns to the selected group and the link used to leave it', async ({
+  page,
+  person,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/settings');
+  for (const [group, link] of [
+    ['money', 'currencies'],
+    ['security', 'lock'],
+  ] as const) {
+    const button = page.locator('[aria-controls=settings-' + group + ']');
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-current', 'true');
+    const target = page.getByTestId('settings-' + link);
+    await target.click();
+    await page.waitForURL('**/settings/' + link);
+    if (group === 'security') await page.getByTestId('nav-back').click();
+    else await page.goBack();
+    await expect(page.getByTestId('settings-avatar')).toBeAttached();
+    await expect.soft(button).toHaveAttribute('aria-current', 'true', { timeout: 1500 });
+    await expect.soft(target).toBeFocused({ timeout: 1500 });
+  }
+});
+
+for (const [fault, source] of [
+  ['failed', false],
+  ['missing', true],
+  ['inflows', true],
+] as const)
+  test(
+    'the journal explains a missing list and retries: ' + fault,
+    async ({ page, person, environment }) => {
+      await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+      const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+      const sources: IncomeSourceDto[] = await (await person.api('GET', '/income-sources')).json();
+      const path = '/plan/income/' + sources.find((s) => s.isPrimary)!.id;
+      const { state } = await journalEdges(page, environment.api, accounts);
+      await page.goto('/sign-in');
+      await person.openSession(page);
+      const url = source ? path : '/transfers';
+      if (fault === 'inflows') state.inflows = 'failed';
+      else state.accounts = fault;
+      await page.goto(url);
+      const retry = page.getByRole('button', { name: 'Повторить' });
+      await expect(retry).toBeVisible({ timeout: 10000 });
+      if (fault === 'inflows') await expect(page.getByTestId('source-delete')).toHaveCount(0);
+      else await expect(page.getByText('Счета не загрузились')).toBeVisible();
+      state.accounts = 'ok';
+      state.inflows = 'ok';
+      await retry.click();
+      await expect(page.locator('[data-slot=transaction-row]').first()).toContainText(
+        'Долгосрочный вклад',
+      );
+      await expect(retry).toHaveCount(0);
+    },
+  );

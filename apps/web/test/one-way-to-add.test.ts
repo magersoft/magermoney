@@ -5,7 +5,7 @@ import PlanPage from '../src/modules/plan/ui/PlanPage.vue';
 import SavingsPage from '../src/modules/savings/ui/SavingsPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { sourceDto } from './fixtures/income.js';
-import { apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 import { novemberClosed } from './fixtures/snapshots.js';
 
 /**
@@ -146,6 +146,92 @@ describe('one way to add on the open screen', () => {
 });
 
 describe('what the plan leaves', () => {
+  it('dates the remainder when only a different ledger needs conversion', async () => {
+    await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/income-sources': [sourceDto] });
+    expect(norm('expenses-rate-note')).toBeUndefined();
+    expect(norm('plan-remainder')).toMatch(/EUR.*17 сентября.*устарел/);
+  });
+
+  const limits = (currency: string, index: number) => ({
+    ...period,
+    id: uuid(index + 1),
+    name: currency,
+    icon: null,
+    monthlyLimit: '10',
+    currency,
+  });
+  const bases = ['RUB', 'KZT', 'EUR', 'GBP'];
+  const quoted = (dates: string[]) => ({
+    ...FILLED,
+    '/me/currencies': ['USD', ...bases].map(cur),
+    '/income-sources': [sourceDto],
+    '/budgets': bases.map(limits),
+    '/rates': bases.map((base, i) => ({
+      base,
+      quote: 'USD',
+      value: '1.2',
+      date: dates[i] ?? dates[0],
+      source: 'api',
+    })),
+  });
+
+  it.each(['income', 'budgets', 'expenses'])(
+    'groups one old day across %s and the remainder',
+    async (tab) => {
+      await open(PlanPage, '/plan?tab=' + tab, quoted(['2026-12-25']));
+      const notes = w!.findAll('main a[href="/settings/rates"]');
+      expect(notes).toHaveLength(1);
+      const note = notes[0]!;
+      expect(note.text()).toMatch(/Курсы EUR, GBP, KZT, RUB от 25 декабря устарели/);
+      expect(note.attributes('data-stale')).toBe('true');
+      expect(note.findAll('svg')).toHaveLength(2);
+      expect(
+        w!
+          .get('main')
+          .text()
+          .match(/25 декабря/g),
+      ).toHaveLength(1);
+    },
+  );
+
+  it('dates the ledger and only the other stale days on the remainder', async () => {
+    await open(PlanPage, '/plan', quoted(['2026-12-24', '2026-12-23', '2026-12-25', '2026-12-27']));
+    expect(norm('income-rate-note')).toMatch(/EUR.*25 декабря/);
+    expect(norm('plan-remainder')).toMatch(/KZT.*23 декабря.*RUB.*24 декабря/);
+    expect(norm('plan-remainder')).not.toMatch(/25 декабря|27 декабря|GBP/);
+  });
+
+  it('names no currency and never repeats a shared fresh day', async () => {
+    await open(PlanPage, '/plan', quoted(['2026-12-26']));
+    expect(norm('income-rate-note')).toContain('По курсу на 26 декабря');
+    expect(norm('income-rate-note')).not.toMatch(/EUR|GBP|KZT|RUB/);
+    expect(norm('plan-remainder')).not.toContain('26 декабря');
+  });
+
+  it('dates a limit even if neither income nor expenses need conversion', async () => {
+    await open(PlanPage, '/plan', { ...FILLED, '/budgets': [limits('USD', 0)] });
+    expect(norm('income-rate-note')).toBeUndefined();
+    expect(norm('plan-remainder')).toMatch(/EUR.*17 сентября.*устарел/);
+  });
+
+  it.each(['/expenses', '/budgets', '/income-sources'])(
+    'ignores an ended item in %s',
+    async (path) => {
+      const ended = {
+        ...(FILLED[path]![0] as object),
+        currency: 'USD',
+        activeTo: '2025-01-01',
+        activeFrom: '2020-01-01',
+      };
+      await open(PlanPage, path === '/income-sources' ? '/plan?tab=expenses' : '/plan', {
+        ...FILLED,
+        [path]: [ended],
+      });
+      expect(norm('plan-remainder')).toBeDefined();
+      expect(norm('plan-remainder')).not.toContain('17 сентября');
+    },
+  );
+
   it('is one figure on all three ledgers: the income less the expenses and the limits', async () => {
     const said: (string | undefined)[] = [];
     for (const at of ['/plan', '/plan?tab=expenses', '/plan?tab=budgets']) {

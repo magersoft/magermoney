@@ -96,10 +96,11 @@ describe('the capital month by month', () => {
     expect(amount(october.total)).toBe('1480');
   });
 
-  it('names the month a change is counted from when the one before is missing', () => {
+  it('keeps the previous snapshot date even across gaps', () => {
     const months = ask();
-    expect(months[3]!.against).toEqual({ year: 2026, month: 8 });
-    expect(months[4]!.against).toBeNull();
+    expect(months[3]!.against).toEqual({ month: { year: 2026, month: 8 }, takenOn: null });
+    expect(months[4]!.against?.takenOn).toBe('2026-11-12');
+    expect(months[0]!.against).toBeNull();
   });
 
   it('splits a change between two closes, and the two parts add up to it', () => {

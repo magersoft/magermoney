@@ -16,6 +16,7 @@
  * nothing worked out from the amounts is there: neither offer nor rate.
  */
 import { computed, ref, shallowRef, watch } from 'vue';
+import { accountNames } from './account-names';
 import { useI18n } from 'vue-i18n';
 import { formatDayAndMonth } from '@/shared/dates/format';
 import { formatRate } from '@/shared/money/format';
@@ -97,6 +98,7 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const { accounts } = useAccounts();
+const labels = computed(() => accountNames(accounts.value));
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const { create, undoOf, fresh, isPending: creating } = useCreateTransfer();
@@ -248,7 +250,11 @@ function typeSent(value: string) {
   moneyTyped.value = true;
 }
 
-const active = computed(() => accounts.value.filter((a) => a.archivedAt === null));
+const active = computed(() =>
+  accounts.value.filter(
+    (a) => a.archivedAt === null || (props.transfer && (a.id === from.value || a.id === to.value)),
+  ),
+);
 const scaleOf = (code: string | undefined) =>
   currencies.value.find((c) => c.code === code)?.scale ?? 2;
 const cross = computed(() =>
@@ -267,7 +273,7 @@ const accountsUnread = computed(() =>
 const { money, needsCode } = useAccountMoney();
 const label = (a: (typeof accounts.value)[number]) =>
   t('transfers.option', {
-    name: a.name,
+    name: labels.value.get(a.id),
     balance: amountsHidden() ? a.currency : money(a.balance ?? '0', a.currency),
   });
 const fromOptions = computed(() => active.value.map((a) => ({ value: a.id, label: label(a) })));
@@ -464,6 +470,7 @@ function openSaved() {
         required
         :error="goneError(from) ?? errors.from"
         :disabled="Boolean(transfer)"
+        wrap-disabled
         data-testid="transfer-from"
       />
       <SelectRow
@@ -474,6 +481,7 @@ function openSaved() {
         required
         :error="goneError(to) ?? errors.to"
         :disabled="Boolean(transfer)"
+        wrap-disabled
         data-testid="transfer-to"
       />
       <ReadProblem

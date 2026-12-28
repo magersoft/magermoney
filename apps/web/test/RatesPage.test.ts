@@ -54,16 +54,18 @@ function mountRatesPage(
   /** The app's own policy, for what happens with no connection. */
   offline = false,
   rows = rates,
+  display = profile.defaultCurrency,
+  connected?: CurrencyDto[],
 ) {
   const queryClient = new QueryClient({
     defaultOptions: offline
       ? { ...defaultQueryOptions, queries: { retry: false } }
       : { queries: { retry: false }, mutations: { retry: false } },
   });
-  queryClient.setQueryData(['me'], profile);
+  queryClient.setQueryData(['me'], { ...profile, defaultCurrency: display });
   queryClient.setQueryData(
     ['currencies', 'connected'],
-    [
+    connected ?? [
       currency('USD'),
       currency('EUR'),
       currency('KZT'),
@@ -85,6 +87,57 @@ function mountRatesPage(
 }
 
 describe('RatesPage', () => {
+  it('distinguishes no conversion, no rates and a missing display rate', async () => {
+    const fail = async () => new Response(null, { status: 500 });
+    const usd = mountRatesPage(fail, false, rates, 'USD', [currency('USD')]);
+    await flushPromises();
+    expect(usd.get('h1 + p').text()).toContain('No conversion needed');
+    expect(usd.text()).not.toContain('No exchange rates yet');
+    usd.unmount();
+
+    const empty = mountRatesPage(fail, false, []);
+    await flushPromises();
+    expect(empty.get('h1 + p').text()).toContain('No exchange rates yet');
+    empty.unmount();
+
+    const missing = mountRatesPage(fail, false, [rates[0]!], 'EUR');
+    await flushPromises();
+    expect(missing.get('h1 + p').text()).toMatch(/EUR.*no rate/i);
+    missing.unmount();
+  });
+
+  it.each([false, true])(
+    'dates connected rates including the display currency offline (reverse %s)',
+    async (reverse) => {
+      const rows = [
+        { ...rates[0]!, base: 'ANG', date: '2025-01-01' },
+        { ...rates[0]!, date: '2026-09-16' },
+        { ...rates[1]!, date: '2026-09-01' },
+      ];
+      onlineManager.setOnline(false);
+      const w = mountRatesPage(
+        async () => new Response(null, { status: 500 }),
+        true,
+        reverse ? rows.reverse() : rows,
+        'EUR',
+      );
+      try {
+        await flushPromises();
+        expect(w.get('h1 + p').text()).toMatch(/EUR.*Sep 1\b/);
+        const euro = w.get('[data-testid="rate-row-EUR"]');
+        expect(euro.text()).toMatch(/Display currency.*Sep 1\b.*out of date/i);
+        expect(euro.get('button').attributes('aria-label')).toBe('1 EUR = $1.16');
+        expect(w.get('[data-testid="rate-row-KZT"]').text()).toContain('Sep 16');
+        expect(w.get('[data-testid="rate-row-USD"]').text()).toMatch(/EUR.*Sep 1\b/);
+        expect(w.get('[data-testid="rate-row-KZT"]').text()).toMatch(/EUR.*Sep 1\b/);
+        expect(w.text()).not.toContain('ANG');
+      } finally {
+        w.unmount();
+        onlineManager.setOnline(true);
+      }
+    },
+  );
+
   it.each([
     ['0.' + '0'.repeat(17) + '1', '$\u00a00.' + '0'.repeat(17) + '1'],
     ['0.' + '0'.repeat(18) + '1', 'USD\u00a01e-19'],
@@ -138,7 +191,7 @@ describe('RatesPage', () => {
       if (init?.method === 'DELETE') return new Response(null, { status: 204 });
       return new Response(null, { status: 500 });
     };
-    const w = mountRatesPage(fetch);
+    const w = mountRatesPage(fetch, false, [{ ...rates[0]!, date: '2026-09-01' }, rates[1]!]);
     await flushPromises();
 
     const tiny = w.get('[data-testid="rate-row-KZT"] button');
@@ -207,7 +260,7 @@ describe('RatesPage', () => {
     await pull(w);
     await flushPromises();
 
-    expect(toast).toHaveBeenCalledWith('These are already the latest rates.');
+    expect(toast).toHaveBeenCalledWith('No new rates available.');
     w.unmount();
   });
 

@@ -424,6 +424,7 @@ async function refreshAccounts() {
             <AmountLockup
               v-if="section.total && (section.written || amountsHidden())"
               data-testid="account-provider-total"
+              wrap
               class="ms-auto text-sm font-medium text-muted-foreground"
               :amount="section.total.round().toString()"
               :code="section.total.currency.code"

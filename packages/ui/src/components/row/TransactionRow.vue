@@ -24,6 +24,8 @@ import type { AmountLocale } from '../amount-lockup/format-amount';
 interface Props extends PrimitiveProps {
   /** What it was: «Пятёрочка». */
   title: string;
+  /** Both parties of a transfer must be readable at every width. */
+  wrapTitle?: boolean;
   /** Which category it fell into. Optional — a transfer has none. */
   category?: string;
   /** The exact decimal string, as stored. */
@@ -45,6 +47,7 @@ interface Props extends PrimitiveProps {
 const props = withDefaults(defineProps<Props>(), {
   as: 'div',
   category: undefined,
+  wrapTitle: false,
   scale: 2,
   locale: 'en',
   showCode: false,
@@ -69,7 +72,7 @@ const linkAttrs = computed(() => {
     v-bind="linkAttrs"
     :class="
       cn(
-        'text-ink flex min-h-14 w-full items-center text-start gap-x-3 rounded-lg px-2 py-2',
+        'text-ink flex min-h-14 w-full items-center text-start gap-x-[12px] rounded-lg px-[8px] py-2',
         'duration-fast ease-out-quart transition-colors outline-offset-[-2px]',
         props.href && 'hover:bg-surface-sunken/60',
         'focus-visible:outline-ring focus-visible:outline-2 motion-reduce:transition-none',
@@ -86,19 +89,26 @@ const linkAttrs = computed(() => {
       <slot name="icon" />
     </span>
 
+    <span v-if="$slots.date" class="sr-only"><slot name="date" /></span>
+
     <!-- The title gives when the row is too narrow, and in enlarged text the amount goes under it. On a phone, or
          in large text on any window, the name and what is said under it take more lines instead of losing their end. -->
-    <span class="@container flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+    <span class="@container flex min-w-0 flex-1 flex-wrap items-center gap-x-[12px]">
       <span class="flex min-w-0 flex-[1_1_4rem] flex-col">
         <span
           data-slot="transaction-row-title"
-          class="truncate text-sm font-medium hyphens-auto @max-[20rem]:break-words @max-[20rem]:whitespace-normal"
+          class="text-sm font-medium hyphens-auto"
+          :class="
+            props.wrapTitle
+              ? 'wrap-anywhere whitespace-normal'
+              : 'truncate @max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal'
+          "
           >{{ props.title }}</span
         >
         <span
           v-if="props.category"
           data-slot="transaction-row-category"
-          class="text-muted-foreground truncate text-xs hyphens-auto @max-[20rem]:break-words @max-[20rem]:whitespace-normal"
+          class="text-muted-foreground truncate text-xs hyphens-auto @max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal"
           >{{ props.category }}</span
         >
       </span>
@@ -107,15 +117,19 @@ const linkAttrs = computed(() => {
         data-slot="transaction-row-amount"
         class="ms-auto flex max-w-full shrink-0 flex-col items-end gap-0.5"
       >
-        <AmountLockup
-          :amount="props.amount"
-          :code="props.code"
-          :scale="props.scale"
-          :locale="props.locale"
-          :show-code="props.showCode"
-          :variant="props.variant"
-          class="text-[min(var(--text-sm),7vw)]"
-        />
+        <slot name="amount">
+          <AmountLockup
+            wrap
+            :amount="props.amount"
+            :code="props.code"
+            :scale="props.scale"
+            :locale="props.locale"
+            :show-code="props.showCode"
+            :variant="props.variant"
+            class="text-sm"
+          />
+        </slot>
+        <slot name="secondary" />
         <span
           v-if="props.time"
           data-slot="transaction-row-time"

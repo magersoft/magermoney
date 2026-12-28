@@ -98,10 +98,10 @@ function record(id: string) {
     </p>
 
     <RowGroup v-else :aria-label="t('close.balances.heading')">
-      <li v-for="row in rows" :key="row.account.id" class="min-w-0">
+      <li v-for="row in rows" :key="row.account.id" class="@container min-w-0">
         <button
           type="button"
-          class="flex min-h-14 w-full items-center gap-[12px] rounded-lg px-[12px] py-2 text-start outline-offset-[-2px] transition-colors duration-fast ease-out-quart hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none"
+          class="flex min-h-14 w-full items-center gap-x-[12px] @max-[14rem]:flex-wrap rounded-lg px-[12px] py-2 text-start outline-offset-[-2px] transition-colors duration-fast ease-out-quart hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none"
           :data-testid="`close-account-${row.account.id}`"
           :data-freshness="row.freshness"
           @click="record(row.account.id)"
@@ -116,9 +116,11 @@ function record(id: string) {
           </span>
           <!-- With text twice as large the balance goes under the name; the icons and
                the gaps are in px, so all the width that is left is the text's. -->
-          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-            <span class="flex min-w-0 grow basis-20 flex-col">
-              <span class="truncate text-sm font-medium text-ink">{{ row.account.name }}</span>
+          <span
+            class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[12px] @max-[14rem]:contents"
+          >
+            <span class="flex min-w-0 grow basis-[7rem] flex-col wrap-anywhere hyphens-auto">
+              <span class="text-sm font-medium text-ink">{{ row.account.name }}</span>
               <span
                 class="text-xs"
                 :class="
@@ -130,11 +132,12 @@ function record(id: string) {
               </span>
             </span>
             <AmountLockup
+              wrap
               :amount="row.account.balance ?? '0'"
               :code="row.account.currency"
               :scale="scaleOf(row.account.currency)"
               :locale="amountLocale"
-              class="max-w-full text-[min(var(--text-sm),7vw)] text-ink [&>span]:flex-wrap"
+              class="ms-auto max-w-full text-sm text-ink @max-[14rem]:order-last @max-[14rem]:basis-full @max-[14rem]:justify-end"
             />
           </span>
           <span class="sr-only">{{ t('close.balances.record') }}</span>

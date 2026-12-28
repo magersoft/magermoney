@@ -15,7 +15,7 @@ import { useI18n } from 'vue-i18n';
 import { formatDay } from '@/shared/dates/format';
 import { Money, type Currency } from '@magermoney/domain';
 import { toCurrency, useCurrencies } from '@/modules/currencies';
-import { amountsHidden, hiddenAmountLabel } from '@magermoney/ui';
+import { AmountLockup, amountsHidden, hiddenAmountLabel } from '@magermoney/ui';
 import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
 import { useConvertToDisplay } from '../application/convert-to-display';
 
@@ -23,6 +23,7 @@ const props = defineProps<{
   /** A decimal string. Never a number: amounts are exact end to end (ADR 0001). */
   amount: string;
   currency: string;
+  wrap?: boolean;
 }>();
 
 const { t, locale } = useI18n();
@@ -62,6 +63,16 @@ const shown = computed(() =>
     }}</span>
     <span class="sr-only">{{ hiddenAmountLabel() }}, {{ current }}</span>
   </span>
+  <AmountLockup
+    v-else-if="props.wrap && converted.isOk()"
+    wrap
+    show-code
+    class="money"
+    :amount="converted.value.toString()"
+    :code="current"
+    :scale="converted.value.currency.scale"
+    :locale="locale as MoneyLocale"
+  />
   <span v-else class="money inline-flex items-baseline gap-1.5">
     <Transition mode="out-in" name="money">
       <span

@@ -48,20 +48,31 @@ jobs:
       - run: bunx playwright install --with-deps chromium webkit
         working-directory: apps/web
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector > /dev/null
-      - name: Test the built PWA against the runner-local stack
-        env:
-          E2E_BASE_URL: http://127.0.0.1:5197
-          E2E_API_URL: http://127.0.0.1:3197
-          E2E_EMAIL_PREFIX: ci-e2e-
-          LOG_LEVEL: silent
+      # A file and not GITHUB_ENV: the values of that one are printed before every step, and this log is public.
+      - name: Build the PWA for the runner-local stack
+        id: build
         run: |
+          set -u
           eval "$(supabase status -o env)"
-          export DATABASE_URL="$DB_URL" SUPABASE_URL="$API_URL" SUPABASE_JWT_SECRET="$JWT_SECRET"
-          export CORS_ORIGINS="$E2E_BASE_URL" CRON_SECRET=local-e2e
-          export E2E_SUPABASE_URL="$API_URL" E2E_SUPABASE_ANON_KEY="$ANON_KEY"
-          export E2E_SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
-          export VITE_API_URL="$E2E_API_URL" VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_ANON_KEY="$ANON_KEY"
-
+          cat > "$RUNNER_TEMP/e2e.env" <<EOF
+          export E2E_BASE_URL=http://127.0.0.1:5197 E2E_API_URL=http://127.0.0.1:3197
+          export E2E_EMAIL_PREFIX=ci-e2e- LOG_LEVEL=silent CRON_SECRET=local-e2e CORS_ORIGINS=http://127.0.0.1:5197
+          export DATABASE_URL='$DB_URL' SUPABASE_URL='$API_URL' SUPABASE_JWT_SECRET='$JWT_SECRET'
+          export E2E_SUPABASE_URL='$API_URL' E2E_SUPABASE_ANON_KEY='$ANON_KEY'
+          export E2E_SUPABASE_SERVICE_ROLE_KEY='$SERVICE_ROLE_KEY'
+          export VITE_API_URL=http://127.0.0.1:3197 VITE_SUPABASE_URL='$API_URL' VITE_SUPABASE_ANON_KEY='$ANON_KEY'
+          EOF
+          source "$RUNNER_TEMP/e2e.env"
           bun run --filter @magermoney/web build
+      - name: Test the built PWA against the runner-local stack
+        # Shorter than the job, so that a run that hangs still leaves room for the update below.
+        timeout-minutes: 35
+        run: |
+          source "$RUNNER_TEMP/e2e.env"
           bun run --filter @magermoney/web test:e2e
+      - name: Test the update of an installed PWA
+        # What protects unsent writes is checked whatever else has failed, but not without a build.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/e2e.env"
           bun run --filter @magermoney/web test:e2e:update
