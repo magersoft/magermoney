@@ -303,7 +303,7 @@ const dot = (code: string | null) => {
         :ticks="ticks"
         :label="t('dashboard.capital.history')"
         :says="says"
-        class="-mx-4 h-[220px] md:h-[280px] lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:h-[440px]"
+        class="-mx-4 h-[180px] md:h-[280px] lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:h-[440px]"
         @read="picked = $event"
       >
         <button

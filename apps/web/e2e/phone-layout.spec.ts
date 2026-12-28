@@ -474,7 +474,10 @@ test('the full Home fits its height budget before the rest of the events open', 
       smallest: Math.min(
         ...Array.from(document.querySelectorAll('main a, main button'))
           .filter((el) => el.checkVisibility() && !el.closest('.sr-only'))
-          .map((el) => Math.min(el.clientWidth, el.clientHeight)),
+          .map((el) => {
+            const rect = el.getBoundingClientRect();
+            return Math.min(rect.width, rect.height);
+          }),
       ),
     }));
     expect.soft(sizes.height, 'Home at ' + width).toBeLessThanOrEqual(budget);

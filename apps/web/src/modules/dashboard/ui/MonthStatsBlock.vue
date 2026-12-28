@@ -84,6 +84,7 @@ const link = markRaw(RouterLink);
     <!-- Side by side while a whole amount fits, one under the other in enlarged text. -->
     <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-3">
       <StatTile
+        class="max-md:py-3"
         data-testid="dash-stat-income"
         :as="link"
         href="/plan?tab=income"
@@ -97,6 +98,7 @@ const link = markRaw(RouterLink);
 
       <StatTile
         v-if="stats.saved"
+        class="max-md:py-3"
         data-testid="dash-stat-saved"
         :as="link"
         href="/goals?tab=results"
@@ -111,6 +113,7 @@ const link = markRaw(RouterLink);
 
       <StatTile
         v-else
+        class="max-md:py-3"
         data-testid="dash-stat-outgo"
         :as="link"
         href="/plan?tab=expenses"

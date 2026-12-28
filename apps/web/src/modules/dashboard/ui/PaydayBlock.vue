@@ -22,7 +22,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
   <dl
     v-if="days !== null && perDay && available"
     data-testid="dash-available"
-    class="flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl bg-surface p-4 shadow-card"
+    class="flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl bg-surface px-4 py-3 shadow-card md:py-4"
   >
     <dt class="w-full text-sm text-muted-foreground" data-testid="dash-days">
       {{ days === 0 ? t('dashboard.payday.today') : t('dashboard.payday.days', { n: days }, days) }}
