@@ -160,7 +160,7 @@ describe('useSwipeDismiss', () => {
       dismissed = vi.fn<() => void>();
       w = mount(Form, { props: { onDismiss: dismissed }, attachTo: document.body });
       await nextTick();
-      /* Vue passes over an event that is no later than its listener. */
+      /* Vue passes over an event that is no later than its listener, and the clock stands still here. */
       vi.advanceTimersByTime(1);
       // A tall sheet, 120px is what closes it, and the finger is far from its top.
       find('#sheet').getBoundingClientRect = () => new DOMRect(0, -300, 390, 700);
@@ -236,6 +236,7 @@ describe('useSwipeDismiss', () => {
       });
 
       it('counts an amount that a button has put in', () => {
+        find('#fill').dispatchEvent(new Event('pointerdown', { bubbles: true }));
         find('#fill').click();
         vi.runAllTimers();
         slowly('#gap', 400);
@@ -244,7 +245,7 @@ describe('useSwipeDismiss', () => {
 
       it('does not count what stood there before anyone wrote', () => {
         find('#around input').value = '500';
-        slowly('#gap', 0);
+        find('#gap').dispatchEvent(new Event('pointerdown', { bubbles: true }));
         find('#gap').click();
         vi.runAllTimers();
         slowly('#gap', 150);

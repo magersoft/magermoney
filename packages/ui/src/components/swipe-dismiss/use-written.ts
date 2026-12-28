@@ -40,8 +40,10 @@ export interface Written {
   /** For the sheet itself, in its template: `v-on="written.on"`. */
   on: {
     input: (e: Event) => void;
-    clickCapture: (e: Event) => void;
+    pointerdown: (e: Event) => void;
+    keydown: (e: Event) => void;
     focusin: (e: Event) => void;
+    click: (e: Event) => void;
   };
   any: () => boolean;
   /** For `@interact-outside`: the sheet stays while there is something to lose, and shows its cross. */
@@ -54,13 +56,15 @@ export function useWritten(): Written {
   /** The fields of the sheet on the screen; it is a new element at every opening. */
   const fields = new Set<Field>();
   let sheet: HTMLElement | null = null;
+  /** What the fields said before the press that is being made. */
+  let before = new Map<Field, string>();
 
   function look(e: Event) {
     const now = e.currentTarget as HTMLElement;
     if (now === sheet) return;
     sheet = now;
     fields.clear();
-    /* Where kinds are switched it only came back, and what was written in it is there. */
+    /* An opening begins with the focus coming in. Where kinds are switched it only came back, and what was written in it is there. */
     if (!sheets.opening) sheets.written.delete(me);
   }
   const keptIn = (within: HTMLElement) => [...within.querySelectorAll<Field>(KEPT)];
@@ -81,12 +85,22 @@ export function useWritten(): Written {
     if (!fields.size && !left) sheets.written.delete(me);
   }
 
+  /*
+   * Before the click and not in its capture phase: Vue then compares the event with
+   * the device's clock for every listener below, and a clock set back while the
+   * sheet is open would leave its buttons dead.
+   */
+  function remember(e: Event) {
+    look(e);
+    before = new Map(keptIn(sheet!).map((field) => [field, field.value]));
+  }
+
   /** An amount put in by a button is as much of a loss as a typed one. */
   function onClick(e: Event) {
     look(e);
-    const before = new Map(keptIn(sheet!).map((field) => [field, field.value]));
+    const was = before;
     setTimeout(() => {
-      for (const [field, value] of before) if (field.value && field.value !== value) note(field);
+      for (const [field, value] of was) if (field.value && field.value !== value) note(field);
     });
   }
 
@@ -97,12 +111,17 @@ export function useWritten(): Written {
       el.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
-  /* Outside «+» nothing tells one opening from the next but the element, and that one is gone. */
-  const any = () => sheets.written.size > 0 && (sheets.opening > 0 || Boolean(sheet?.isConnected));
+  const any = () => sheets.written.size > 0;
   onScopeDispose(() => sheets.written.delete(me));
 
   return {
-    on: { input: onInput, clickCapture: onClick, focusin: look },
+    on: {
+      input: onInput,
+      pointerdown: remember,
+      keydown: remember,
+      focusin: remember,
+      click: onClick,
+    },
     any,
     hold: (e) => {
       if (!any()) return;
