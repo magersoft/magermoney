@@ -100,8 +100,20 @@ for (const { what, at, lists, button, fill } of SCREENS)
     expect(writes).toBe(Object.values(lists).reduce((a, b) => a + b));
   });
 
-/** The server writes the record and the page never hears of it: every try but the last. */
+/**
+ * The server writes the record and the page never hears of it: every try but the last.
+ * The tries are all made; only the pauses between them, 1, 2 and 4 seconds, are cut short.
+ */
 async function loseAnswers(page: Page, api: string, path: string) {
+  await page.evaluate(() => {
+    const later = window.setTimeout;
+    let pause = 1000;
+    window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) => {
+      if (ms !== pause) return later(run, ms, ...rest);
+      pause = pause === 4000 ? 1000 : pause * 2;
+      return later(run, 50, ...rest);
+    }) as typeof setTimeout;
+  });
   let lost = 0;
   const keys = new Set<string | undefined>();
   let deaf = true;
