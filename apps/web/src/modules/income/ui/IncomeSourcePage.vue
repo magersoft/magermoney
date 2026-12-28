@@ -211,7 +211,7 @@ async function del() {
       {{ t('income.source.noInflows') }}
     </p>
     <ul v-else class="mt-2 flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
-      <DayRail v-for="[day, rows] in receipts" :key="day" :day="day">
+      <DayRail v-for="[day, rows] in receipts" :key="day" :day="day" show-year>
         <li v-for="i in rows" :key="i.id">
           <InflowRow :inflow="i" :account-name="accountName(i.accountId)" @select="openSheet" />
         </li>

@@ -74,7 +74,7 @@ function edit(tr: TransferDto) {
       {{ t('transfers.empty') }}
     </p>
     <ul v-else class="mt-4 flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
-      <DayRail v-for="[day, rows] in days" :key="day" :day="day">
+      <DayRail v-for="[day, rows] in days" :key="day" :day="day" show-year>
         <li v-for="tr in rows" :key="tr.id">
           <TransactionRow
             as="button"

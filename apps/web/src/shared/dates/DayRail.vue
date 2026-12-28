@@ -9,7 +9,11 @@ import { useI18n } from 'vue-i18n';
 import type { IsoDate } from '@magermoney/domain';
 import { formatDayAndMonth, type DateLocale } from './format';
 
-const { day } = defineProps<{ day: IsoDate }>();
+const { day, showYear } = defineProps<{
+  day: IsoDate;
+  /** A journal can span years, unlike the rows of a selected month. */
+  showYear?: boolean;
+}>();
 
 const { locale } = useI18n();
 const parts = computed(() => {
@@ -33,9 +37,12 @@ const parts = computed(() => {
       <span class="sr-only">{{ parts.full }}</span>
       <span aria-hidden="true" class="text-lg font-medium tabular-nums">{{ parts.day }}</span>
       <span aria-hidden="true" class="text-xs text-muted-foreground">{{ parts.month }}</span>
-      <span v-if="parts.year" aria-hidden="true" class="text-xs text-muted-foreground">{{
-        parts.year
-      }}</span>
+      <span
+        v-if="showYear && parts.year"
+        aria-hidden="true"
+        class="text-xs text-muted-foreground"
+        >{{ parts.year }}</span
+      >
     </time>
     <ul class="min-w-0 basis-full @[14rem]:flex-1">
       <slot />
