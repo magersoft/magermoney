@@ -30,6 +30,8 @@ export interface Asset {
   acquiredOn: IsoDate | null;
   purchasePrice: Money | null;
   archived: boolean;
+  /** When it was written down, ISO; absent from an answer that does not say it. */
+  createdAt?: string | undefined;
 }
 
 /** An Asset carrying a value: what `assetsTotal` is allowed to add up. */

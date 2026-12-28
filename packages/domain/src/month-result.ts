@@ -8,6 +8,7 @@ import { inflowValue, type RateHistory } from './rate-history.js';
 import type { RateTable } from './rate-table.js';
 import {
   closeWindow,
+  sideOfInflow,
   snapshotCapital,
   snapshotTable,
   type ClosedSnapshot,
@@ -106,6 +107,17 @@ function split(previous: ClosedSnapshot, current: ClosedSnapshot, input: MonthIn
   };
 }
 
+/**
+ * Whether an Inflow came between two closes. By its day, and by the order it
+ * was written down in where that says more (`sideOfClose`), so what the plan
+ * counts as this period's is this month's when it is closed.
+ */
+function isWithin(inflow: Inflow, previous: Snapshot, current: ClosedSnapshot): boolean {
+  if (sideOfInflow(current, inflow) === 'after') return false;
+  if (previous.kind === 'closed') return sideOfInflow(previous, inflow) === 'after';
+  return inflow.receivedOn >= closeWindow(previous, current.month, current.takenOn).from;
+}
+
 /** The window's Inflows at their own days' rates, and the frozen plan at the closing rates. */
 function flows(previous: Snapshot, current: ClosedSnapshot, input: MonthInput) {
   const { display, history, registry } = input;
@@ -113,7 +125,7 @@ function flows(previous: Snapshot, current: ClosedSnapshot, input: MonthInput) {
   const received: Decimal[] = [];
   const unconvertible: string[] = [];
   for (const inflow of input.inflows) {
-    if (inflow.receivedOn < window.from || inflow.receivedOn > window.to) continue;
+    if (!isWithin(inflow, previous, current)) continue;
     const value = inflowValue(inflow, history, display);
     if (value.isOk()) received.push(value.value.amount);
     else unconvertible.push(inflow.id);

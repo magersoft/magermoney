@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { outflowsToDate, type OutflowsInput } from '../src/index.js';
+import { outflowsToDate, type Money, type OutflowsInput } from '../src/index.js';
 import {
+  AFTER,
+  BEFORE,
   TODAY,
   USD,
   account,
@@ -153,7 +155,7 @@ describe('outflowsToDate', () => {
       expect(
         run({
           inflows: [
-            inflow('before', m('3000'), '2026-12-10'),
+            inflow('before', m('3000'), '2026-12-09'),
             inflow('after', m('3000'), '2026-12-29'),
           ],
         }),
@@ -163,7 +165,11 @@ describe('outflowsToDate', () => {
     it('not recorded yet is no fact: its pay day has passed and the balances may hold it', () => {
       const sources = [source({ payDays: [20] })];
       const accounts = [account('card', m('1000'))];
-      expect(run({ accounts, sources })).toEqual({ code: 'missing-inflow', sources: ['salary'] });
+      expect(run({ accounts, sources })).toEqual({
+        code: 'missing-inflow',
+        sources: ['salary'],
+        inflows: [],
+      });
       expect(
         run({
           accounts,
@@ -192,7 +198,10 @@ describe('outflowsToDate', () => {
     });
 
     it('from a source with no pay days shows itself only when there is more money than was recorded', () => {
-      expect(run({ accounts: [account('card', m('2500'))] })).toEqual({ code: 'more-money' });
+      expect(run({ accounts: [account('card', m('2500'))] })).toEqual({
+        code: 'more-money',
+        inflows: [],
+      });
     });
   });
 
@@ -267,7 +276,7 @@ describe('outflowsToDate', () => {
     it('valued anew, or bought in another period, changes nothing', () => {
       const assets = [
         asset({ acquiredOn: null, value: m('50000'), valuedOn: TODAY }),
-        asset({ acquiredOn: '2026-12-10' }),
+        asset({ acquiredOn: '2026-12-09' }),
         asset({ acquiredOn: '2026-12-29' }),
       ];
       expect(run({ assets })).toBe('600');
@@ -290,6 +299,203 @@ describe('outflowsToDate', () => {
           assets: [asset()],
         }),
       ).toEqual({ code: 'unplaced', inflows: [], assets: ['car'] });
+    });
+  });
+
+  describe('on the day of the close', () => {
+    const on = '2026-12-10';
+    const at = (createdAt: string) => ({ createdAt });
+    const salary = (createdAt?: string) => ({
+      ...credited('pay', m('3000'), on, 'card'),
+      createdAt,
+    });
+
+    it('an Inflow credited after the close is money of this period, so it hides no spending', () => {
+      const inflows = [salary(AFTER)];
+      expect(run({ accounts: [account('card', m('2000'))], inflows })).toBe('3000');
+      expect(run({ accounts: [account('card', m('4400'))], inflows })).toBe('600');
+      expect(run({ accounts: [account('card', m('5000'))], inflows })).toBe('0');
+    });
+
+    it('an Inflow recorded before the close was in the balances of it', () => {
+      expect(run({ inflows: [salary(BEFORE)] })).toBe('600');
+      const loose = { ...inflow('pay', m('3000'), on), ...at(BEFORE) };
+      expect(run({ inflows: [loose] })).toBe('600');
+    });
+
+    it('a credit counts from the moment it was written, whatever day it is dated', () => {
+      const late = { ...credited('pay', m('3000'), '2026-12-08', 'card'), ...at(AFTER) };
+      expect(run({ accounts: [account('card', m('4400'))], inflows: [late] })).toBe('600');
+    });
+
+    it('an Inflow without an Account is in the balances written after the close, and only in them', () => {
+      const loose = { ...inflow('pay', m('3000'), on), ...at(AFTER) };
+      const later = [account('card', m('4400'))];
+      const evening = [
+        account('card', m('4400'), { updatedOn: on, updatedAt: '2026-12-10T19:00:00.000Z' }),
+      ];
+      const morning = [account('card', m('2000'), { updatedOn: on, updatedAt: BEFORE })];
+      expect(run({ accounts: later, inflows: [loose] })).toBe('600');
+      expect(run({ accounts: evening, inflows: [loose] })).toBe('600');
+      expect(run({ accounts: morning, inflows: [loose] })).toBe('0');
+    });
+
+    it('a Transfer follows the same order', () => {
+      const previous = closed({ card: m('2000'), savings: m('5000') });
+      const moved = (createdAt: string) => [
+        transfer('card', 'savings', m('500'), m('500'), on, createdAt),
+      ];
+      expect(
+        run({
+          previous,
+          accounts: [account('card', m('900')), savings(m('5500'))],
+          transfers: moved(AFTER),
+        }),
+      ).toBe('600');
+      expect(
+        run({
+          previous,
+          accounts: [account('card', m('1400')), savings()],
+          transfers: moved(BEFORE),
+        }),
+      ).toBe('600');
+      const cross = {
+        previous: closed({ card: m('2000'), euro: m('0', 'EUR') }),
+        accounts: [account('card', m('1000')), account('euro', m('780', 'EUR'))],
+        transfers: [transfer('card', 'euro', m('1000'), m('780', 'EUR'), on, AFTER)],
+      };
+      expect(run(cross)).toBe('0');
+    });
+
+    it('a purchase follows the same order', () => {
+      const previous = closed({ card: m('12000') });
+      const accounts = [account('card', m('2400'))];
+      const car = (createdAt: string) => [asset({ acquiredOn: on, createdAt })];
+      expect(run({ previous, accounts, assets: car(AFTER) })).toBe('600');
+      expect(run({ previous, accounts, assets: car(BEFORE) })).toBe('9600');
+    });
+
+    it('is no fact while nobody can say which came first', () => {
+      const unknown = { code: 'no-order' };
+      expect(run({ inflows: [salary()] })).toEqual(unknown);
+      expect(run({ transfers: [transfer('card', 'x', m('5'), m('5'), on)] })).toEqual(unknown);
+      expect(run({ assets: [asset({ acquiredOn: on })] })).toEqual(unknown);
+      const previous = closed({ card: m('2000') }, { takenAt: null });
+      expect(run({ previous, inflows: [salary(AFTER)] })).toEqual(unknown);
+      const old = account('new', m('-500'), { first: undefined });
+      expect(run({ accounts: [account('card', m('1400')), old] })).toEqual(unknown);
+    });
+
+    it('more money than recorded names the Inflows it may be, which are recorded already', () => {
+      const extra = [account('card', m('4400'))];
+      const near = { ...inflow('near', m('3000'), '2026-12-08'), ...at(BEFORE) };
+      const far = { ...inflow('far', m('3000'), '2026-11-20'), ...at('2026-11-20T09:00:00.000Z') };
+      const told = { ...inflow('told', m('3000'), '2026-11-20'), ...at(AFTER) };
+      const counted = inflow('counted', m('100'), '2026-12-20');
+      expect(run({ accounts: extra, inflows: [near, far, told, counted] })).toEqual({
+        code: 'more-money',
+        inflows: ['near', 'told'],
+      });
+      const unheld = inflow('unheld', m('3000'), '2026-12-20');
+      expect(
+        run({
+          accounts: [account('card', m('4400'), { updatedOn: '2026-12-19' })],
+          inflows: [unheld],
+        }),
+      ).toEqual({ code: 'more-money', inflows: ['unheld'] });
+    });
+  });
+
+  describe('an Account opened since the close', () => {
+    const card = account('card', m('2000'));
+    const opened = (balance: Money, first: Money | null, at = '2026-12-15T09:00:00.000Z') =>
+      account('new', balance, { first: first && { amount: first, at } });
+
+    it('comes with its first balance, a debt too, and what goes after it is spending', () => {
+      expect(run({ accounts: [card, opened(m('-1500'), m('-1500'))] })).toBe('0');
+      expect(run({ accounts: [card, opened(m('-1700'), m('-1500'))] })).toBe('200');
+      expect(run({ accounts: [card, opened(m('400'), m('1000'))] })).toBe('600');
+    });
+
+    it('with money moved in before its first balance is not credited with that money twice', () => {
+      const into = [
+        transfer('card', 'new', m('500'), m('500'), '2026-12-14', '2026-12-14T09:00:00.000Z'),
+      ];
+      const paid = account('card', m('1500'));
+      expect(run({ accounts: [paid, opened(m('480'), m('480'))], transfers: into })).toBe('20');
+      expect(run({ accounts: [paid, opened(m('700'), m('700'))], transfers: into })).toBe('0');
+      const pay = {
+        ...credited('pay', m('500'), '2026-12-14', 'new'),
+        createdAt: '2026-12-14T09:00:00.000Z',
+      };
+      expect(run({ accounts: [card, opened(m('480'), m('480'))], inflows: [pay] })).toBe('20');
+      const after = [{ ...into[0]!, createdAt: '2026-12-16T09:00:00.000Z' }];
+      expect(run({ accounts: [paid, opened(m('600'), m('100'))], transfers: after })).toBe('0');
+    });
+
+    it('that nobody wrote a balance for has only what the records put on it', () => {
+      const into = [transfer('card', 'new', m('500'))];
+      expect(
+        run({ accounts: [account('card', m('1500')), opened(m('500'), null)], transfers: into }),
+      ).toBe('0');
+    });
+
+    it('is told from one brought back from the archive, which keeps what is on it', () => {
+      const old = '2026-03-01T09:00:00.000Z';
+      const back = (balance: string, updatedAt: string) =>
+        account('back', m(balance), { first: { amount: m('70'), at: old }, updatedAt });
+      expect(run({ accounts: [card, back('-500', old)] })).toBe('0');
+      expect(run({ accounts: [card, back('900', AFTER)] })).toBe('0');
+      expect(run({ accounts: [card, back('-500', AFTER)] })).toBe('500');
+    });
+  });
+
+  describe('a pay day', () => {
+    const accounts = [account('card', m('1400'))];
+
+    it('is missed from the next day on: today its money may still come', () => {
+      expect(run({ accounts, sources: [source({ payDays: [28] })] })).toBe('600');
+      expect(run({ accounts, sources: [source({ payDays: [27] })] })).toMatchObject({
+        code: 'missing-inflow',
+      });
+    });
+
+    it('is met by pay that came long before it, when it is about as much', () => {
+      const early = (amount: string, code = 'USD', on = '2026-12-14') => [
+        inflow('last', m('3000'), '2026-11-22'),
+        inflow('early', m(amount, code), on),
+      ];
+      const sources = [source({ payDays: [22] })];
+      const rich = [account('card', m('4400'))];
+      expect(run({ accounts: rich, sources, inflows: early('2900') })).toBe('500');
+      // A bonus or another currency may be the pay or not: it is named and not counted for it.
+      const unsure = { code: 'missing-inflow', sources: ['salary'], inflows: ['early'] };
+      expect(run({ accounts: rich, sources, inflows: early('400') })).toEqual(unsure);
+      expect(run({ accounts: rich, sources, inflows: early('2900', 'EUR') })).toEqual(unsure);
+      // It may as well be last month's, late, when that one is not on record.
+      expect(run({ accounts: rich, sources, inflows: early('2900').slice(1) })).toEqual(unsure);
+    });
+
+    it('that is the first of its source looks two weeks back for pay that came early', () => {
+      const sources = [source({ payDays: [27], activeFrom: '2026-12-11' })];
+      const rich = [account('card', m('4400'))];
+      const came = (on: string) => ({
+        sources,
+        accounts: rich,
+        inflows: [inflow('early', m('3000'), on)],
+      });
+      expect(run(came('2026-12-14'))).toBe('600');
+      expect(run(came('2026-12-12'))).toMatchObject({ code: 'missing-inflow', inflows: [] });
+    });
+
+    it('is not met by the pay of the one before it', () => {
+      const inflows = [inflow('fifth', m('1500'), '2026-12-11')];
+      const sources = [source({ payDays: [11, 24] })];
+      expect(run({ accounts: [account('card', m('2900'))], sources, inflows })).toEqual({
+        code: 'missing-inflow',
+        sources: ['salary'],
+        inflows: [],
+      });
     });
   });
 });

@@ -3,7 +3,7 @@ import { err, ok, type Result } from 'neverthrow';
 import type { Account } from './account.js';
 import type { Asset } from './asset.js';
 import { addDays } from './calendar.js';
-import { payoutsWithoutInflow } from './close-reminder.js';
+import { PAYOUT_EARLY_DAYS, owedPayouts } from './close-reminder.js';
 import type { Currency } from './currency.js';
 import { exact } from './exact.js';
 import type { IncomeSource } from './income-source.js';
@@ -11,11 +11,19 @@ import type { Inflow } from './inflow.js';
 import { Money } from './money.js';
 import type { IsoDate } from './rate.js';
 import type { RateTable } from './rate-table.js';
-import type { ClosedSnapshot } from './snapshot.js';
+import { sideOfClose, sideOfInflow, type ClosedSnapshot } from './snapshot.js';
 
-/** An Account with the day its owner last wrote its balance down; null when they never have. */
+/** An Account with when its owner wrote its balance down. */
 export interface DatedAccount extends Account {
+  /** The day of the latest balance they wrote; null when they never have. */
   updatedOn: IsoDate | null;
+  /** The moment of it, ISO. */
+  updatedAt?: string | null | undefined;
+  /**
+   * The first balance they ever wrote and the moment they did, ISO; null when
+   * they never have, absent from an answer that does not say it.
+   */
+  first?: { amount: Money; at: string } | null | undefined;
 }
 
 /** A Transfer as far as the two balances know it: what left one Account and what reached the other. */
@@ -25,6 +33,8 @@ export interface OwnTransfer {
   sent: Money;
   received: Money;
   on: IsoDate;
+  /** When it was written down, ISO; absent from an answer that does not say it. */
+  createdAt?: string | undefined;
 }
 
 /** Why the records do not say what has gone. Every one names what the person can put right. */
@@ -35,10 +45,19 @@ export type OutflowsUnknown =
   | { code: 'asset-price'; assets: string[] }
   /** Dated between the days the balances were written: they may hold it or not. */
   | { code: 'unplaced'; inflows: string[]; assets: string[] }
-  /** Their pay day has passed, no Inflow is recorded, and the balances may hold the money. */
-  | { code: 'missing-inflow'; sources: string[] }
-  /** More money than was recorded, which only an Inflow nobody wrote down can bring. */
-  | { code: 'more-money' }
+  /**
+   * Their pay day has passed, no Inflow is recorded for it, and the balances may
+   * hold the money. `inflows` are recorded ones that may be this very pay:
+   * asking for it again would write it down twice.
+   */
+  | { code: 'missing-inflow'; sources: string[]; inflows: string[] }
+  /**
+   * More money than was recorded, which only an Inflow nobody wrote down can
+   * bring, or one of `inflows`, recorded and dated out of the period.
+   */
+  | { code: 'more-money'; inflows: string[] }
+  /** Dated the day of the close, or new since, and the answers do not say which came first. */
+  | { code: 'no-order' }
   | { code: 'no-rate'; currencies: string[] };
 
 export interface OutflowsInput {
@@ -48,7 +67,7 @@ export interface OutflowsInput {
   accounts: readonly DatedAccount[];
   /** Every Transfer since the close. */
   transfers: readonly OwnTransfer[];
-  /** Every Inflow since `PAYOUT_EARLY_DAYS` before the close: pay may come ahead of its day. */
+  /** Every Inflow since `PAY_LOOKBACK_DAYS` before the close: which pay day one is for shows beside the last. */
   inflows: readonly Inflow[];
   sources: readonly IncomeSource[];
   assets: readonly Asset[];
@@ -82,14 +101,23 @@ class ByCurrency {
 
 /**
  * Whether the balances hold money that moved on `day`. An Account written down
- * on that day or later does. `accountId` is where the money is known to go;
- * without it all the active Accounts have to agree.
+ * on that day or later does; `after` is the close on that very day the money
+ * came after, so a balance written before it does not. `accountId` is where the
+ * money is known to go; without it all the active Accounts have to agree.
  */
-function heldBy(accounts: readonly DatedAccount[], day: IsoDate, accountId: string | null) {
+function heldBy(
+  accounts: readonly DatedAccount[],
+  day: IsoDate,
+  accountId: string | null,
+  after?: string | null,
+) {
   const active = accounts.filter((a) => !a.archived);
   const named = active.filter((a) => a.id === accountId);
   const among = named.length ? named : active;
-  const holding = among.filter((a) => a.updatedOn !== null && a.updatedOn >= day).length;
+  const holding = among.filter((a) => {
+    if (a.updatedOn === null || a.updatedOn < day) return false;
+    return !(after && a.updatedOn === day && a.updatedAt && a.updatedAt <= after);
+  }).length;
   if (holding === 0) return 'none';
   return holding === among.length ? 'all' : 'some';
 }
@@ -105,7 +133,57 @@ function recordedOn(id: string, credits: readonly Inflow[], transfers: readonly 
   return sum;
 }
 
+/** What an Account that was not in the close had of its own, before the records of the period. */
+function startOf(
+  a: DatedAccount,
+  recorded: Decimal,
+  period: {
+    takenAt: string | null | undefined;
+    credits: readonly Inflow[];
+    transfers: readonly OwnTransfer[];
+  },
+): Decimal {
+  const { first, updatedAt } = a;
+  const { takenAt } = period;
+  const nothing = exact(0);
+  if (first && takenAt && first.at > takenAt) {
+    const earlier = (x: { createdAt?: string | undefined }) =>
+      x.createdAt !== undefined && x.createdAt < first.at;
+    const credits = period.credits.filter((f) => f.accountId === a.id && earlier(f));
+    const transfers = period.transfers.filter(
+      (t) => [t.fromAccountId, t.toAccountId].includes(a.id) && earlier(t),
+    );
+    const came = exact(first.amount.amount).minus(recordedOn(a.id, credits, transfers));
+    // Less than the records had put on it by then is spending, and not a debt it came with.
+    return came.isNegative() && credits.length + transfers.length > 0 ? nothing : came;
+  }
+  const own = exact(a.balance.amount).minus(recorded);
+  // Brought back from the archive and not written down since: it has what it had.
+  if (first && takenAt && updatedAt && updatedAt < takenAt) return own;
+  return own.isPositive() ? own : nothing;
+}
+
+/** Recorded near the close or since it, and not in the figure: each may be the money there is more of. */
+function uncounted(input: OutflowsInput, counted: readonly { id: string }[]): string[] {
+  const { takenOn, takenAt } = input.previous;
+  const ids = new Set(counted.map((f) => f.id));
+  const near = addDays(takenOn, -PAYOUT_EARLY_DAYS);
+  return input.inflows
+    .filter((f) => !ids.has(f.id))
+    .filter((f) => f.receivedOn >= near || (takenAt && f.createdAt && f.createdAt > takenAt))
+    .map((f) => f.id);
+}
+
 const landed = (f: Inflow): Money => f.creditedAmount ?? f.amount;
+
+/** What has gone, in the display currency. */
+export interface OutflowsFound {
+  total: Money;
+  /** By Account: what each lacks of what it had and what was recorded on it. */
+  lost: ReadonlyMap<string, Money>;
+  /** What of that was paid for Assets, so it is not in `total`. */
+  bought: Money;
+}
 
 /**
  * What has gone since the last Month close, or the reason nobody can say. The
@@ -120,66 +198,120 @@ const landed = (f: Inflow): Money => f.creditedAmount ?? f.amount;
  *
  * - a Transfer between own Accounts, whatever it lost in the exchange; only the
  *   fee of one within a currency does;
- * - what an Account opened since the close already had on it;
+ * - what an Account opened since the close came with, a debt too;
  * - the price of an Asset bought in the period.
  *
- * Money that did move without a record reads as spending until the other
- * balance is written down: a doubt is settled against the person's «free», and
- * where that would be a guess the answer is a reason instead of a number.
+ * What belongs to the period on the day of the close itself is told by the
+ * order the records were written in (`sideOfClose`). Money that did move
+ * without a record reads as spending until the other balance is written down: a
+ * doubt is settled against the person's «free», and where that would be a guess
+ * the answer is a reason instead of a number.
  */
-export function outflowsToDate(input: OutflowsInput): Result<Money, OutflowsUnknown> {
+export function findOutflows(input: OutflowsInput): Result<OutflowsFound, OutflowsUnknown> {
   const { previous, accounts, table, display, today } = input;
-  const from = addDays(previous.takenOn, 1);
-  const inPeriod = (day: IsoDate) => day >= from && day <= today;
+  const { takenOn, takenAt } = previous;
   const was = new Map(previous.balances.map((b) => [b.accountId, b.amount]));
 
   const left = accounts.filter((a) => a.archived && was.has(a.id) && !a.balance.isZero());
   if (left.length) return err({ code: 'archived-money', accounts: left.map((a) => a.id) });
 
-  const bought = input.assets.filter((a) => a.acquiredOn !== null && inPeriod(a.acquiredOn));
-  const priceless = bought.filter((a) => a.purchasePrice === null);
-  if (priceless.length) return err({ code: 'asset-price', assets: priceless.map((a) => a.id) });
+  const sided = input.inflows.map((inflow) => ({ inflow, side: sideOfInflow(previous, inflow) }));
+  const moved = input.transfers.map((transfer) => ({
+    transfer,
+    side: sideOfClose(previous, { ...transfer, movesBalance: true }),
+  }));
+  const owned = input.assets.flatMap((asset) =>
+    asset.acquiredOn === null || asset.acquiredOn > today
+      ? []
+      : [
+          {
+            asset,
+            on: asset.acquiredOn,
+            side: sideOfClose(previous, {
+              on: asset.acquiredOn,
+              createdAt: asset.createdAt,
+              movesBalance: false,
+            }),
+          },
+        ],
+  );
+  const isNew = (a: DatedAccount) => !a.archived && !was.has(a.id);
+  const unordered =
+    [...sided, ...moved, ...owned].some((x) => x.side === 'unknown') ||
+    accounts.some((a) => isNew(a) && (a.first === undefined || (a.first && !takenAt)));
+  if (unordered) return err({ code: 'no-order' });
 
-  const inflows = input.inflows.filter((f) => inPeriod(f.receivedOn));
-  const transfers = input.transfers.filter((t) => inPeriod(t.on));
+  const bought = owned.filter((x) => x.side === 'after');
+  const priceless = bought.filter((x) => x.asset.purchasePrice === null);
+  if (priceless.length)
+    return err({ code: 'asset-price', assets: priceless.map((x) => x.asset.id) });
+
+  const inflows = sided.filter((x) => x.side === 'after').map((x) => x.inflow);
+  const transfers = moved.filter((x) => x.side === 'after').map((x) => x.transfer);
   const credits = inflows.filter((f) => f.accountId !== null);
   const account = new Map(input.sources.map((s) => [s.id, s.defaultAccountId]));
+  const since = (day: IsoDate) => (day === takenOn ? takenAt : null);
   const loose = inflows
-    .filter((f) => f.accountId === null)
+    .filter((f) => f.accountId === null && f.receivedOn <= today)
     .map((f) => ({
       id: f.id,
       money: f.amount,
-      held: heldBy(accounts, f.receivedOn, account.get(f.incomeSourceId) ?? null),
+      held: heldBy(
+        accounts,
+        f.receivedOn,
+        account.get(f.incomeSourceId) ?? null,
+        since(f.receivedOn),
+      ),
     }));
-  const purchases = bought.map((a) => ({
-    id: a.id,
-    money: a.purchasePrice!,
-    held: heldBy(accounts, a.acquiredOn!, null),
+  const purchases = bought.map(({ asset, on }) => ({
+    id: asset.id,
+    money: asset.purchasePrice!,
+    held: heldBy(accounts, on, null, since(on)),
   }));
   const unplaced = (list: { id: string; held: string }[]) =>
     list.filter((x) => x.held === 'some').map((x) => x.id);
   const nowhere = { inflows: unplaced(loose), assets: unplaced(purchases) };
   if (nowhere.inflows.length || nowhere.assets.length) return err({ code: 'unplaced', ...nowhere });
 
-  const missing = input.sources.filter((source) =>
-    payoutsWithoutInflow({ source, inflows: input.inflows, from, to: today, today }).some(
-      (p) => heldBy(accounts, p.date, source.defaultAccountId) !== 'none',
-    ),
+  // A pay day is over the day after it: until then its money may still come.
+  const missing = input.sources.flatMap((source) =>
+    owedPayouts({
+      source,
+      inflows: input.inflows,
+      from: addDays(takenOn, 1),
+      to: addDays(today, -1),
+      today,
+    })
+      .filter((x) => heldBy(accounts, x.payout.date, source.defaultAccountId) !== 'none')
+      .map((x) => ({ source: source.id, maybe: x.maybe })),
   );
-  if (missing.length) return err({ code: 'missing-inflow', sources: missing.map((s) => s.id) });
+  if (missing.length)
+    return err({
+      code: 'missing-inflow',
+      sources: [...new Set(missing.map((x) => x.source))],
+      inflows: [...new Set(missing.flatMap((x) => x.maybe))],
+    });
 
   const gone = new ByCurrency();
+  const lost = new Map<string, Money>();
   for (const a of accounts) {
-    const before = was.get(a.id);
     const recorded = recordedOn(a.id, credits, transfers);
-    // An Account new to the period came with whatever its records do not explain.
-    const own = exact(a.balance.amount).minus(recorded);
-    gone.add(before ?? Money.of(own.isPositive() ? own : 0, a.balance.currency));
+    const { currency } = a.balance;
+    const start =
+      was.get(a.id) ?? Money.of(startOf(a, recorded, { takenAt, credits, transfers }), currency);
+    const loss = exact(start.amount).plus(recorded).minus(a.balance.amount);
+    gone.add(start);
     gone.add(a.balance, -1);
+    table.convert(Money.of(loss, currency), display.code).map((value) => lost.set(a.id, value));
   }
   for (const f of credits) gone.add(landed(f));
   for (const f of loose) if (f.held === 'all') gone.add(f.money);
-  for (const p of purchases) if (p.held === 'all') gone.add(p.money, -1);
+  const spentOn = new ByCurrency();
+  for (const p of purchases)
+    if (p.held === 'all') {
+      gone.add(p.money, -1);
+      spentOn.add(p.money);
+    }
   // Within a currency the two sides meet by themselves and leave the fee.
   for (const t of transfers) {
     if (t.sent.currency.code === t.received.currency.code) continue;
@@ -187,13 +319,22 @@ export function outflowsToDate(input: OutflowsInput): Result<Money, OutflowsUnkn
     gone.add(t.sent, -1);
   }
 
+  const noRate = (currencies: string[]): OutflowsUnknown => ({ code: 'no-rate', currencies });
   return gone
     .convert(table, display)
-    .mapErr((currencies): OutflowsUnknown => ({ code: 'no-rate', currencies }))
-    .andThen((sum) => {
+    .andThen((sum) => spentOn.convert(table, display).map((spent) => ({ sum, spent })))
+    .mapErr(noRate)
+    .andThen(({ sum, spent }) => {
       const total = sum.round();
+      if (total.isNegative() && !total.isZero())
+        return err({
+          code: 'more-money',
+          inflows: uncounted(input, [...credits, ...loose.filter((f) => f.held === 'all')]),
+        } as const);
       // Less than the display currency can show is nothing, and never a minus zero.
-      if (total.isZero()) return ok(Money.zero(display));
-      return total.isNegative() ? err({ code: 'more-money' } as const) : ok(total);
+      return ok({ total: total.isZero() ? Money.zero(display) : total, lost, bought: spent });
     });
 }
+
+export const outflowsToDate = (input: OutflowsInput): Result<Money, OutflowsUnknown> =>
+  findOutflows(input).map((found) => found.total);

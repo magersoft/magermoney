@@ -11,6 +11,7 @@ import {
   TODAY,
   USD,
   account,
+  asset,
   budget,
   closed,
   expense,
@@ -19,6 +20,7 @@ import {
   m,
   source,
   tableOf,
+  transfer,
 } from './support/plan.js';
 
 /**
@@ -142,14 +144,98 @@ describe('planProgress with a fact', () => {
   });
 
   it('calls no month over the plan on days it cannot order', () => {
-    const accounts = [card('300'), account('cash', m('0'), { updatedOn: '2026-12-14' })];
-    const late = [expense('rent', m('1000'), { billingDay: 20 })];
-    expect(plain({ accounts, expenses: late }).why).toEqual({
-      code: 'mixed-days',
-      accounts: ['cash'],
+    const cash = account('cash', m('1500'), { updatedOn: '2026-12-14' });
+    const at = (now: string) => ({
+      snapshots: [closed({ card: m('2000'), cash: m('1500') })],
+      accounts: [card(now), cash],
+      expenses: [expense('rent', m('1000'), { billingDay: 20 })],
     });
-    expect(fact({ accounts: [card('0'), accounts[1]!], expenses: late }).status).toBe('over');
-    expect(fact({ accounts: [card('1200'), accounts[1]!], expenses: late }).status).toBe('near');
+    expect(plain(at('300')).why).toEqual({ code: 'mixed-days', accounts: ['cash'] });
+    expect(fact(at('0')).status).toBe('over');
+    expect(fact(at('1200')).status).toBe('near');
+  });
+});
+
+describe('balances of different days with a charge between them', () => {
+  // The rent of the 20th: the card was written down after it and lacks it, the cash before it.
+  const rent = [expense('rent', m('1000'), { billingDay: 20 })];
+  const old = { updatedOn: '2026-12-14' };
+  const at = (cash: string, now: string, over: Partial<PlanProgressInput> = {}) => ({
+    snapshots: [closed({ card: m('3000'), cash: m(cash) })],
+    accounts: [card(now), account('cash', m(cash), old)],
+    expenses: rent,
+    budgets: [budget('food', m('1860'))],
+    ...over,
+  });
+
+  it('counts it once when the older one has not enough for it', () => {
+    const p = fact(at('300', '1900'));
+    expect(n(p.outflows)).toBe('1100');
+    expect(n(p.ahead)).toBe('0');
+    expect(n(p.left)).toBe('1760');
+    // 4 days of food and the rent itself.
+    expect(n(p.expected)).toBe('1240');
+    expect(n(p.room)).toBe('2200');
+    expect(p.status).toBe('ok');
+    expect(p.uneven).toEqual([]);
+  });
+
+  it('keeps it ahead, and names the older Account, when either could have paid', () => {
+    const p = fact(at('3000', '1900'));
+    expect(n(p.ahead)).toBe('1000');
+    expect(n(p.left)).toBe('760');
+    expect(p.uneven).toEqual(['cash']);
+  });
+
+  it('keeps it ahead when the newer one does not lack so much', () => {
+    const p = fact(at('300', '2500'));
+    expect(n(p.outflows)).toBe('500');
+    expect(n(p.ahead)).toBe('1000');
+    expect(p.uneven).toEqual(['cash']);
+  });
+
+  it('does not take the price of a purchase for it', () => {
+    const p = fact(
+      at('300', '1900', {
+        assets: [asset({ acquiredOn: '2026-12-12', purchasePrice: m('1000') })],
+      }),
+    );
+    expect(n(p.outflows)).toBe('100');
+    expect(p.uneven).toEqual(['cash']);
+  });
+
+  it('allows for what an older one could pay: a credit card, or money since moved away', () => {
+    const credit = account('credit', m('0'), { ...old, cardType: 'credit' });
+    const over = { snapshots: [closed({ card: m('3000'), credit: m('0') })] };
+    expect(fact({ ...at('0', '1950'), ...over, accounts: [card('1950'), credit] }).uneven).toEqual([
+      'credit',
+    ]);
+    const moved = at('1200', '3000', {
+      accounts: [card('3000'), account('cash', m('100'), old)],
+      transfers: [transfer('cash', 'card', m('1100'), m('1100'), '2026-12-22')],
+    });
+    expect(n(fact(moved).outflows)).toBe('1100');
+    expect(fact(moved).uneven).toEqual(['cash']);
+  });
+
+  it('has no word on what an Account in a currency without a rate lacks', () => {
+    const wallet = (amount: string) => account('wallet', m(amount, 'BTC'));
+    const p = plain(
+      at('300', '1900', {
+        snapshots: [closed({ card: m('3000'), cash: m('300'), wallet: m('1', 'BTC') })],
+        accounts: [card('1900'), account('cash', m('300'), old), wallet('1')],
+      }),
+    );
+    expect(p.why).toEqual({ code: 'no-rate', currencies: ['BTC'] });
+  });
+
+  it('takes several charges once each, the latest first', () => {
+    const expenses = [...rent, expense('school', m('700'), { billingDay: 22 })];
+    const both = fact(at('300', '1200', { expenses }));
+    expect(n(both.ahead)).toBe('0');
+    const one = fact(at('300', '2200', { expenses }));
+    expect(n(one.ahead)).toBe('1000');
+    expect(one.uneven).toEqual(['cash']);
   });
 });
 
@@ -182,6 +268,16 @@ describe('a yearly payment', () => {
   it('with no day is only ever put aside', () => {
     expect(n(fact(yearly({ billingMonth: null })).reserve)).toBe('100');
     expect(n(fact(yearly({ billingDay: null })).reserve)).toBe('100');
+  });
+});
+
+describe('the plan of the Plan screen', () => {
+  it('stands beside the one of the period, which counts charges by their days', () => {
+    expect(n(fact().usual)).toBe('1990');
+    const begun = expense('net', m('400'), { billingDay: 15, activeFrom: '2026-12-20' });
+    const p = fact({ expenses: [...base.expenses, begun] });
+    expect(n(p.plan)).toBe('1990');
+    expect(n(p.usual)).toBe('2390');
   });
 });
 
@@ -281,6 +377,36 @@ describe('the money there is', () => {
     expect(n(today.room)).toBe('1400');
   });
 
+  it('on the pay day itself has to last the day out, and never names a day that is over', () => {
+    const p = fact({
+      snapshots: [closed({ card: m('500') })],
+      accounts: [card('300', '2026-12-27')],
+      sources: [source({ payDays: [28] })],
+      expenses: [expense('club', m('50'), { billingDay: 28 })],
+    });
+    expect(n(p.room)).toBe('250');
+    expect(n(p.free)).toBe('250');
+    expect(p.until).toBe(TODAY);
+    expect(n(p.perDay)).toBe('52.14');
+  });
+
+  it('is told nothing by the pay day of today, whose money may still come', () => {
+    const p = fact({ sources: [source({ payDays: [28] })] });
+    expect(n(p.outflows)).toBe('600');
+    expect(p.until).toBe('2027-01-10');
+  });
+
+  it('is less what was due and has not gone through', () => {
+    // The rent of the 15th is due, and 20 has gone: the money for it is on the card and is not free.
+    const p = fact({
+      snapshots: [closed({ card: m('1100') })],
+      accounts: [card('1080')],
+      expenses: [expense('rent', m('1000'), { billingDay: 15 })],
+    });
+    expect(n(p.room)).toBe('100');
+    expect(n(p.free)).toBe('100');
+  });
+
   it('looks past the end of the period when the pay day is after it', () => {
     const today = '2027-01-10';
     const p = fact({
@@ -354,7 +480,7 @@ describe('planProgress without a fact', () => {
   });
 
   it('passes on why nobody can say what has gone', () => {
-    expect(plain({ accounts: [card('2100')] }).why).toEqual({ code: 'more-money' });
+    expect(plain({ accounts: [card('2100')] }).why).toEqual({ code: 'more-money', inflows: [] });
   });
 
   it('a currency without a rate in the plan or on a spending Account', () => {

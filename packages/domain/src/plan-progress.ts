@@ -1,13 +1,14 @@
 import { isActiveOn } from './active-period.js';
 import type { Budget } from './budget.js';
 import { addDays, addMonthsToDay, daysBetween, type YearMonth } from './calendar.js';
-import { payoutsWithoutInflow } from './close-reminder.js';
+import { owedPayouts } from './close-reminder.js';
 import { monthlyAmount, occurrencesBetween, type Expense } from './expense.js';
 import { PAYDAY_LOOKAHEAD_DAYS, perDay } from './income-source.js';
 import { Money } from './money.js';
 import {
-  outflowsToDate,
+  findOutflows,
   type DatedAccount,
+  type OutflowsFound,
   type OutflowsInput,
   type OutflowsUnknown,
 } from './outflows-to-date.js';
@@ -67,7 +68,9 @@ export interface PlanWithFact {
   closable: YearMonth | null;
   /** What the period costs: its dated charges in full, the rest of the plan by the month. */
   plan: Money;
-  /** Yearly payments charged in the period, in full inside `plan`: why it is over the usual month. */
+  /** Planned monthly outgo, as the Plan screen has it. */
+  usual: Money;
+  /** Yearly payments charged in the period, in full inside `plan`. */
   yearlyDue: Money;
   outflows: Money;
   /** Still to be charged before the period ends. */
@@ -80,13 +83,21 @@ export interface PlanWithFact {
   room: Money | null;
   /** The smaller of `left` and `room`: the one figure that may be called free. */
   free: Money;
-  /** The day `free` has to last to: the end of the period, or the day before the pay day when `room` sets it. */
+  /**
+   * The day `free` has to last to, today at the earliest: the end of the
+   * period, or the day before the pay day when `room` sets it.
+   */
   until: IsoDate;
   /** Within both the plan and the money there is; null when nothing is free. */
   perDay: Money | null;
   /** What would have gone by `asOf` at the pace of the plan. */
   expected: Money;
   status: 'ok' | 'near' | 'over';
+  /**
+   * Accounts written down before a charge that another balance may lack
+   * already: until they are updated it stands both in `outflows` and in `ahead`.
+   */
+  uneven: string[];
   /** Whether the money is there: for all the plan leaves, for the charges only, or not even for them. */
   cash: 'enough' | 'tight' | 'short' | null;
 }
@@ -152,7 +163,7 @@ function periodPlan(input: PlanProgressInput, period: PlanPeriod) {
     add,
     between(addDays(period.from, -1), period.to),
   );
-  return { plan, yearlyDue, undated, reserve, budgets, between, worth, unpriced };
+  return { charges, plan, yearlyDue, undated, reserve, budgets, between, worth, unpriced };
 }
 
 /** The first pay day of the primary source, today or later, that nothing was recorded for yet. */
@@ -161,10 +172,51 @@ function payAhead(input: PlanProgressInput, from: IsoDate): IsoDate | null {
   const source = input.sources.find((s) => s.isPrimary);
   if (!source) return null;
   const to = addDays(today, PAYDAY_LOOKAHEAD_DAYS);
-  const next = payoutsWithoutInflow({ source, inflows, from, to, today }).find(
-    (p) => p.date >= today,
+  const next = owedPayouts({ source, inflows, from, to, today }).find(
+    (x) => x.payout.date >= today,
   );
-  return next?.date ?? null;
+  return next?.payout.date ?? null;
+}
+
+/**
+ * The charges dated between two of the balances, told apart. One is `gone`
+ * when no Account written down before it had enough for it, and the ones
+ * written since lack at least as much: it is in what has gone already. Of any
+ * other nobody can say, and it stays ahead. The latest one is looked at first:
+ * the fewest Accounts could have paid it.
+ */
+function chargesBetween(
+  input: PlanProgressInput,
+  p: ReturnType<typeof periodPlan>,
+  found: OutflowsFound,
+  span: { spendable: readonly DatedAccount[]; since: IsoDate; newest: IsoDate },
+) {
+  const { spendable, since, newest } = span;
+  const zero = Money.zero(input.display);
+  const sum = (list: readonly Money[]) => list.reduce(add, zero);
+  const could = (a: DatedAccount, amount: Money) => {
+    if (a.cardType === 'credit' || a.balance.isNegative()) return true;
+    const away = input.transfers.filter((t) => t.fromAccountId === a.id).map((t) => t.sent);
+    return !isBelow(p.worth([a.balance, ...away].reduce(add)), amount);
+  };
+  let gone = zero;
+  let doubt = zero;
+  const older = new Set<string>();
+  const between = p.charges
+    .filter((o) => o.date > since && o.date <= newest)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  for (const o of between) {
+    const [before, after] = [
+      spendable.filter((a) => a.updatedOn! < o.date),
+      spendable.filter((a) => a.updatedOn! >= o.date),
+    ];
+    const lost = less(sum(after.map((a) => found.lost.get(a.id) ?? zero)), found.bought);
+    if (before.some((a) => could(a, o.amount)) || isBelow(less(lost, gone), o.amount)) {
+      doubt = add(doubt, o.amount);
+      for (const a of before) older.add(a.id);
+    } else gone = add(gone, o.amount);
+  }
+  return { gone, doubt, older: spendable.filter((a) => older.has(a.id)).map((a) => a.id) };
 }
 
 /** Every charge after `since` up to `until`, also past the end of the period, with the share of what has no day. */
@@ -201,8 +253,8 @@ function withoutFact(input: PlanProgressInput, why: NoFactReason): PlanWithoutFa
  * what is free, or the plan alone with the reason why there is no fact.
  *
  * - The figures are true for `asOf`, the day of the oldest balance one spends
- *   from. A charge dated later counts as still ahead, although a balance
- *   written since may lack it already.
+ *   from. A charge dated later counts as still ahead, unless the balances
+ *   show that it has gone (`chargesBetween`).
  * - A charge counts by its own day, if the Expense was active on it. Budgets and
  *   Expenses with no day count whole while active today, whenever in the period
  *   they were added: the plan is what the person says it is now.
@@ -230,9 +282,9 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
   if (old.length || !spendable.length)
     return withoutFact(input, { code: 'old-balances', accounts: old });
 
-  const gone = outflowsToDate({ ...input, previous });
-  if (gone.isErr()) return withoutFact(input, gone.error);
-  const outflows = gone.value;
+  const found = findOutflows({ ...input, previous });
+  if (found.isErr()) return withoutFact(input, found.error);
+  const outflows = found.value.total;
 
   const written = spendable.map((a) => a.updatedOn!).sort();
   const asOf = written[0]!;
@@ -249,28 +301,26 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
     for (const a of spendable) if (!a.balance.isZero()) onHand = add(onHand, p.worth(a.balance));
   }
 
-  const due = p.between(takenOn, since);
+  const newest = written.at(-1)!;
+  const mixed = chargesBetween(input, p, found.value, { spendable, since, newest });
+  const due = add(p.between(takenOn, since), mixed.gone);
   const unpaid = isBelow(outflows, due) ? less(due, outflows) : zero;
 
   const payday = payAhead(input, period.from);
-  const until = payday ? addDays(payday, -1) : period.to;
-  const room = onHand && less(onHand, add(unpaid, chargesUntil(input, p, { since, until, days })));
+  const until = payday === null ? period.to : payday > today ? addDays(payday, -1) : today;
+  const toCome = less(chargesUntil(input, p, { since, until, days }), mixed.gone);
+  const room = onHand && less(onHand, add(unpaid, toCome));
   if (p.unpriced.size) return withoutFact(input, { code: 'no-rate', currencies: [...p.unpriced] });
 
   const ahead = [spread(p.undated, days - elapsed, days), unpaid].reduce(
     add,
-    p.between(since, period.to),
+    less(p.between(since, period.to), mixed.gone),
   );
   const left = [outflows, ahead, p.reserve].reduce(less, p.plan);
   const expected = add(due, spread(add(p.undated, p.budgets), elapsed, days));
 
-  const newest = written.at(-1)!;
-  const inDoubt = p.between(since, newest);
-  if (left.isNegative() && !add(left, inDoubt).isNegative())
-    return withoutFact(input, {
-      code: 'mixed-days',
-      accounts: spendable.filter((a) => a.updatedOn! < newest).map((a) => a.id),
-    });
+  if (left.isNegative() && !add(left, mixed.doubt).isNegative())
+    return withoutFact(input, { code: 'mixed-days', accounts: mixed.older });
 
   const byCash = room !== null && isBelow(room, left);
   const free = byCash ? room! : left;
@@ -283,6 +333,7 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
     asOf,
     closable: closableMonth(snapshots, today),
     plan: p.plan,
+    usual: withoutFact(input, { code: 'no-close' }).plan,
     yearlyDue: p.yearlyDue,
     outflows,
     ahead,
@@ -293,6 +344,7 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
     until: byCash ? until : period.to,
     perDay: isFree ? rate : null,
     expected,
+    uneven: mixed.older,
     status: left.isNegative() ? 'over' : isBelow(expected.round(), outflows) ? 'near' : 'ok',
     cash: room && (room.isNegative() ? 'short' : byCash ? 'tight' : 'enough'),
   };

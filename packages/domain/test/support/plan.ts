@@ -21,6 +21,10 @@ export const c = (code: string) => reg.get(code)._unsafeUnwrap();
 export const USD = c('USD');
 export const m = (amount: string, code = 'USD') => Money.of(amount, c(code));
 export const CLOSED_ON = '2026-12-10';
+/** The moment of the close, and one before and one after it on the same day. */
+export const CLOSED_AT = '2026-12-10T09:00:00.000Z';
+export const BEFORE = '2026-12-10T07:00:00.000Z';
+export const AFTER = '2026-12-10T18:00:00.000Z';
 export const TODAY = '2026-12-28';
 
 const rate = (base: string, value: string): Rate => ({
@@ -50,6 +54,7 @@ export const account = (
   archived: false,
   balance,
   updatedOn: TODAY,
+  first: null,
   ...over,
 });
 
@@ -61,6 +66,7 @@ export const closed = (
   month: { year: 2026, month: 11 },
   kind: 'closed',
   takenOn: CLOSED_ON,
+  takenAt: CLOSED_AT,
   balances: Object.entries(balances).map(([accountId, amount]) => ({ accountId, amount })),
   rates: [],
   plannedOutgoUsd: null,
@@ -115,7 +121,8 @@ export const transfer = (
   sent: Money,
   received = sent,
   on = '2026-12-15',
-): OwnTransfer => ({ fromAccountId, toAccountId, sent, received, on });
+  createdAt?: string,
+): OwnTransfer => ({ fromAccountId, toAccountId, sent, received, on, createdAt });
 
 export const asset = (over: Partial<Asset> = {}): Asset => ({
   id: 'car',
