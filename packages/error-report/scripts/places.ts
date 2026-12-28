@@ -1,5 +1,6 @@
 import { SourceMap, type SourceMapPayload } from 'node:module';
 import { dirname, relative, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 
 /** A place in the code as it was built, as a report names it. */
 export interface Place {
@@ -54,6 +55,10 @@ export function placesIn(text: string): {
     ),
   };
 }
+
+/** Of the values of a deployment those the web build reads. The rest of its file is secrets. */
+export const buildValues = (file: string): NodeJS.Dict<string> =>
+  Object.fromEntries(Object.entries(parseEnv(file)).filter(([name]) => name.startsWith('VITE_')));
 
 export interface Source {
   /** From the root of the repository. */

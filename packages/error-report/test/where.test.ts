@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { placesIn, sourceOf } from '../scripts/places.js';
+import { buildValues, placesIn, sourceOf } from '../scripts/places.js';
 
 const SHA = '9640ed9914b9c4f3b4b9c1a2d3e4f5a6b7c8d9e0';
 
@@ -47,6 +47,18 @@ it('reads a stack copied from the page of the service as well', () => {
 it('finds no place where there is none', () => {
   expect(placesIn('nothing of the kind').places).toEqual([]);
   expect(placesIn('{"exception":{"values":[{}]}}').places).toEqual([]);
+});
+
+it('takes from the file of the deployment what the web build reads, and no secret', () => {
+  const file = `VITE_API_URL="https://api.example.org"
+DATABASE_URL=postgresql://zoya:tajny@db/ledger
+CRON_SECRET=tajny
+NOT_VITE_=tajny
+VITE_SUPABASE_ANON_KEY=public`;
+  expect(buildValues(file)).toEqual({
+    VITE_API_URL: 'https://api.example.org',
+    VITE_SUPABASE_ANON_KEY: 'public',
+  });
 });
 
 it('names the source with its line, and shows the line', () => {

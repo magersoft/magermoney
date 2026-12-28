@@ -3,7 +3,8 @@
  *
  *   bun run where event.json                    an event, as the service gives it in JSON
  *   bun run where stack.txt --release <sha>     a stack copied from its page
- *   … --env-file <file>                         the VITE_* values of the deployment, for web
+ *   … --env-file <file>                         the VITE_* values of the deployment, for web;
+ *                                               nothing else of the file is read
  *   … --environment production                  VERCEL_ENV of the deployment, if the event has none
  *
  * No source maps are ever uploaded: they are made here. The commit is taken out of
@@ -15,9 +16,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseArgs, parseEnv } from 'node:util';
+import { parseArgs } from 'node:util';
 import type { SourceMapPayload } from 'node:module';
-import { placesIn, sourceOf } from './places';
+import { buildValues, placesIn, sourceOf } from './places';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -46,7 +47,6 @@ process.on('SIGINT', () => process.exit(130));
 
 const env: NodeJS.ProcessEnv = {
   ...process.env,
-  ...(values['env-file'] ? parseEnv(readFileSync(values['env-file'], 'utf8')) : {}),
   VERCEL_GIT_COMMIT_SHA: release,
   VERCEL_ENV: values.environment ?? report.environment ?? 'production',
   HUSKY: '0',
@@ -70,7 +70,13 @@ const built = {
   web: join(root, 'apps/web/dist'),
   api: join(root, 'apps/api/.vercel/output/functions/api.func'),
 };
-if (web) run('bunx', ['vite', 'build', '--sourcemap', 'hidden'], join(root, 'apps/web'));
+if (web)
+  run(
+    'bunx',
+    ['vite', 'build', '--sourcemap', 'hidden'],
+    join(root, 'apps/web'),
+    values['env-file'] ? buildValues(readFileSync(values['env-file'], 'utf8')) : {},
+  );
 if (api)
   run('bun', ['run', 'scripts/build-vercel.ts'], join(root, 'apps/api'), { ERROR_MAPS: '1' });
 
