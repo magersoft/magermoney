@@ -28,6 +28,8 @@ const props = withDefaults(
     hint?: string | undefined;
     error?: string | undefined;
     disabled?: boolean;
+    /** A fixed choice may need several lines to identify it. */
+    wrapDisabled?: boolean;
     class?: HTMLAttributes['class'];
   }>(),
   {
@@ -37,6 +39,7 @@ const props = withDefaults(
     hint: undefined,
     error: undefined,
     disabled: false,
+    wrapDisabled: false,
     class: '',
   },
 );
@@ -58,11 +61,22 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
     <template #default="{ control }">
       <!-- The chevron lies over the select, not beside it, so a press on it opens the list too. -->
       <span class="relative flex items-center">
+        <span
+          v-if="props.disabled && props.wrapDisabled"
+          aria-hidden="true"
+          class="min-w-0 text-base font-medium wrap-anywhere"
+        >
+          {{ props.options.find((o) => o.value === props.modelValue)?.label ?? props.placeholder }}
+        </span>
         <select
           v-bind="control"
           data-slot="select-row-select"
           :value="props.modelValue"
-          :class="cn(FIELD_CONTROL, 'appearance-none truncate pr-6')"
+          :class="
+            props.disabled && props.wrapDisabled
+              ? 'sr-only'
+              : cn(FIELD_CONTROL, 'appearance-none truncate pr-6')
+          "
           @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
         >
           <option v-if="props.placeholder" value="" disabled>

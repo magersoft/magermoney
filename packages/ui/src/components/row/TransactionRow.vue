@@ -24,6 +24,8 @@ import type { AmountLocale } from '../amount-lockup/format-amount';
 interface Props extends PrimitiveProps {
   /** What it was: «Пятёрочка». */
   title: string;
+  /** Both parties of a transfer must be readable at every width. */
+  wrapTitle?: boolean;
   /** Which category it fell into. Optional — a transfer has none. */
   category?: string;
   /** The exact decimal string, as stored. */
@@ -45,6 +47,7 @@ interface Props extends PrimitiveProps {
 const props = withDefaults(defineProps<Props>(), {
   as: 'div',
   category: undefined,
+  wrapTitle: false,
   scale: 2,
   locale: 'en',
   showCode: false,
@@ -94,7 +97,12 @@ const linkAttrs = computed(() => {
       <span class="flex min-w-0 flex-[1_1_4rem] flex-col">
         <span
           data-slot="transaction-row-title"
-          class="truncate text-sm font-medium hyphens-auto @max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal"
+          class="text-sm font-medium hyphens-auto"
+          :class="
+            props.wrapTitle
+              ? 'wrap-anywhere whitespace-normal'
+              : 'truncate @max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal'
+          "
           >{{ props.title }}</span
         >
         <span

@@ -255,10 +255,10 @@ test('large journal amounts, both names and the whole action fit their own cards
       await same.press('Enter');
       await expect(page.getByTestId('transfer-form')).toBeVisible();
       await expect
-        .soft(page.getByTestId('transfer-from'))
+        .soft(page.getByTestId('transfer-from').locator('[aria-hidden=true]').first())
         .toContainText(/Гранит.*1234/, { timeout: 500 });
       await expect
-        .soft(page.getByTestId('transfer-to'))
+        .soft(page.getByTestId('transfer-to').locator('[aria-hidden=true]').first())
         .toContainText(/Гранит.*5678/, { timeout: 500 });
     }
   }

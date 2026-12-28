@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Every transfer, newest first; tap one to change or remove it while it still can be. */
 import { computed, ref } from 'vue';
+import { accountNames } from './account-names';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -26,6 +27,7 @@ const accountId = computed(() =>
 const { transfers } = useTransfers(accountId);
 const { state, retry, retrying } = useReadRegion({ keys: () => [transfersKey(accountId.value)] });
 const { accounts } = useAccounts();
+const names = computed(() => accountNames(accounts.value));
 const {
   unknown,
   problem: accountProblem,
@@ -35,7 +37,7 @@ const {
   () => transfers.value.flatMap((tr) => [tr.fromAccountId, tr.toAccountId]),
   () => true,
 );
-const nameOf = (id: string) => accounts.value.find((a) => a.id === id)?.name ?? '…';
+const nameOf = (id: string) => names.value.get(id) ?? '…';
 const codeOf = (id: string) => accounts.value.find((a) => a.id === id)?.currency ?? '';
 const currencies = useCurrencies();
 const { current } = useDisplayCurrency();
@@ -94,6 +96,7 @@ function edit(tr: TransferDto) {
         <li v-for="tr in rows" :key="tr.id">
           <TransactionRow
             as="button"
+            wrap-title
             type="button"
             :title="
               t('transfers.row', { from: nameOf(tr.fromAccountId), to: nameOf(tr.toAccountId) })
