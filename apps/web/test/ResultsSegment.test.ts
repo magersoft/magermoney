@@ -602,7 +602,7 @@ describe('ResultsSegment', () => {
       path === '/accounts' && failed ? json({ code: 'INTERNAL', message: 'boom' }, 500) : undefined,
     );
     const error = wrapper.get('[data-testid="results-accounts-error"]');
-    expect(error.text()).toContain('Не получилось загрузить счета');
+    expect(error.text()).toContain('Не удалось загрузить счета');
     expect(error.get('button').text()).toContain('Повторить');
     expect(wrapper.find('main a[href="/accounts/new"]').exists()).toBe(false);
     if (history) expect(wrapper.text()).toContain('сентябр');

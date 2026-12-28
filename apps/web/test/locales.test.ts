@@ -192,3 +192,35 @@ describe('the same terms on the screen and in its accessible names', () => {
     for (const words of [ru, en]) expect.soft(words.rates.hint).not.toContain('API');
   });
 });
+
+describe('retrying a read across screens', () => {
+  it.each([ru, en])(
+    'keeps the retry action and the object of a failed read consistent',
+    (words) => {
+      const { accounts, assets, budgets, close, dashboard, expenses, firstRun, goals, results } =
+        words;
+      for (const screen of [
+        accounts,
+        assets,
+        budgets,
+        close,
+        dashboard,
+        expenses,
+        goals,
+        results,
+      ]) {
+        expect.soft(screen.error.retry).toBe(words.readState.retry);
+      }
+      for (const retry of [
+        accounts.offline.retry,
+        accounts.detail.journalRetry,
+        dashboard.offline.retry,
+      ]) {
+        expect.soft(retry).toBe(words.readState.retry);
+      }
+      expect.soft(firstRun.accounts.failed).toBe(accounts.error.title);
+      expect.soft(firstRun.goal.failed).toBe(goals.error.title);
+      expect.soft(firstRun.budget.failed).toBe(budgets.error.title);
+    },
+  );
+});

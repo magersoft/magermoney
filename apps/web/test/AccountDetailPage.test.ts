@@ -312,7 +312,7 @@ describe('AccountDetailPage', () => {
 
     const error = wrapper.get('[data-testid="account-journal-error"]');
     expect(error.attributes('role')).toBe('alert');
-    expect(error.text()).toContain('Не получилось загрузить операции');
+    expect(error.text()).toContain('Не удалось загрузить операции');
     expect(error.find('[data-testid="account-journal-retry"]').exists()).toBe(true);
 
     expect(wrapper.find('[data-testid="account-card"]').exists()).toBe(true);

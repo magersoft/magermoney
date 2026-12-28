@@ -113,7 +113,7 @@
       "more": "Add another account",
       "skip": "No account for now",
       "list": "Your accounts",
-      "failed": "Couldn’t load accounts"
+      "failed": "Could not load accounts"
     },
     "income": {
       "title": "Where does your money come from?",
@@ -122,7 +122,7 @@
       "more": "Add another source",
       "skip": "No income for now",
       "list": "Your income",
-      "failed": "Couldn’t load income"
+      "failed": "Could not load income"
     },
     "goal": {
       "title": "What are you saving for?",
@@ -131,7 +131,7 @@
       "more": "Add another goal",
       "skip": "No goal for now",
       "list": "Your goals",
-      "failed": "Couldn’t load goals",
+      "failed": "Could not load goals",
       "funding": "Available accounts: {names}",
       "noAccounts": "There are no accounts to link yet.",
       "addAccount": "Add account"
@@ -143,7 +143,7 @@
       "more": "Add another budget",
       "skip": "No budget for now",
       "list": "Your budgets",
-      "failed": "Couldn’t load budgets"
+      "failed": "Could not load budgets"
     },
     "ready": {
       "title": "All set",
@@ -255,12 +255,12 @@
     },
     "error": {
       "title": "Could not load the home screen",
-      "retry": "Try again"
+      "retry": "Retry"
     },
     "offline": {
       "title": "No connection",
       "body": "Home needs the internet to load. Not everything is saved on this device yet.",
-      "retry": "Try again"
+      "retry": "Retry"
     },
     "missing": {
       "title": "Cannot add up the totals",
@@ -392,8 +392,8 @@
       "body": "Only the latest closed month can be retaken, and only until the month it was closed in is over."
     },
     "error": {
-      "title": "Couldn't load what the close needs",
-      "retry": "Try again"
+      "title": "Could not load the data needed to close the month",
+      "retry": "Retry"
     },
     "consequence": "Today's balances and rates will be saved. You can retake the month until {until}.",
     "consequenceRetake": "This will replace the month's earlier result."
@@ -408,8 +408,8 @@
     "closedOn": "On {date}",
     "comment": "Comment",
     "error": {
-      "title": "Couldn't load the month",
-      "retry": "Try again"
+      "title": "Could not load this month’s results",
+      "retry": "Retry"
     },
     "title": "Results",
     "summary": {
@@ -446,7 +446,7 @@
       "body": "Close a month once all its money has arrived. The first one is the starting point; results begin with the second."
     },
     "segmentError": {
-      "title": "Couldn't load the results"
+      "title": "Could not load results"
     },
     "segmentOffline": {
       "body": "This device doesn’t have your results yet. Open them when you’re back online."
@@ -553,8 +553,8 @@
       "body": "A goal is an amount you are heading for: a holiday, a buffer, a car. Link accounts to it and you will see when you get there."
     },
     "error": {
-      "title": "Goals didn't load",
-      "retry": "Try again"
+      "title": "Could not load goals",
+      "retry": "Retry"
     },
     "edit": "Edit",
     "editNamed": "Edit the goal {name}",
@@ -619,8 +619,8 @@
       "body": "An asset is a thing worth money: a car, a watch, a laptop. Write it down and re-value it now and then."
     },
     "error": {
-      "title": "Assets didn't load",
-      "retry": "Try again"
+      "title": "Could not load assets",
+      "retry": "Retry"
     },
     "edit": "Edit",
     "revalue": "Re-value",
@@ -774,7 +774,7 @@
     },
     "error": {
       "title": "Could not load expenses",
-      "retry": "Try again"
+      "retry": "Retry"
     },
     "period": {
       "monthly": "Monthly",
@@ -858,7 +858,7 @@
     },
     "error": {
       "title": "Could not load budgets",
-      "retry": "Try again"
+      "retry": "Retry"
     },
     "form": {
       "createTitle": "New budget",
@@ -940,13 +940,13 @@
       "cta": "Add an account"
     },
     "error": {
-      "title": "Could not load your accounts",
-      "retry": "Try again"
+      "title": "Could not load accounts",
+      "retry": "Retry"
     },
     "offline": {
       "title": "No connection",
       "body": "Your accounts need the internet to load. Not everything is saved on this device yet.",
-      "retry": "Try again"
+      "retry": "Retry"
     },
     "missing": {
       "title": "Cannot add up the total",
@@ -1013,7 +1013,7 @@
       "noHistoryBody": "Record the current balance to start the account history.",
       "journalFailed": "Could not load operations",
       "journalFailedBody": "We need the account history to calculate the monthly total.",
-      "journalRetry": "Try again",
+      "journalRetry": "Retry",
       "recordedAt": "Date",
       "change": "How the balance changed",
       "balances": "From {from} to {to}",

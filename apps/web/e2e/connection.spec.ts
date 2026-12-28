@@ -90,7 +90,7 @@ test('an account never opened before says why it is empty, and fills in once the
     await expect(mark(page)).toHaveText(LOST, SOON);
     await go(page, `/accounts/${fresh.id}`);
     await expect(operations(page)).toContainText('Нет связи с сервером', SOON);
-    await expect(page.getByTestId('account-journal-retry')).toHaveText('Попробовать снова');
+    await expect(page.getByTestId('account-journal-retry')).toHaveText('Повторить');
     // What the device kept of the one seen before is all there.
     await go(page, `/accounts/${seen.id}`);
     await expect(page.getByText('Вручную').first()).toBeVisible();
