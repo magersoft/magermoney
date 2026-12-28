@@ -283,6 +283,7 @@ describe('outflowsToDate', () => {
         asset({ acquiredOn: null, value: m('50000'), valuedOn: TODAY }),
         asset({ acquiredOn: '2026-12-09' }),
         asset({ acquiredOn: '2026-12-29' }),
+        asset({ acquiredOn: '2026-12-29', purchasePrice: null }),
       ];
       expect(run({ assets })).toBe('600');
     });

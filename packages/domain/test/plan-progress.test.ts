@@ -310,6 +310,20 @@ describe('a charge of the very day a balance was written', () => {
     expect(p.expected.round().toString()).toBe('1845.16');
   });
 
+  it('is not told by what an Account lacks that was written down on that very day', () => {
+    // Too poor for the rent by then, and as much has gone from it: before the rent or with it.
+    const poor = account('cash', m('300'), { updatedOn: '2026-12-20' });
+    const p = fact(
+      at('5000', TODAY, 20, {
+        snapshots: [closed({ card: m('5000'), cash: m('1500') })],
+        accounts: [card('5000'), poor],
+      }),
+    );
+    expect(n(p.outflows)).toBe('1200');
+    expect(n(p.ahead)).toBe('1200');
+    expect(p.uneven).toEqual(['cash']);
+  });
+
   it('leaves no fact when the plan is exceeded only with it', () => {
     expect(plain(at('2500')).why).toEqual({ code: 'mixed-days', accounts: [] });
     expect(plain(at('2500', '2026-12-20', 20)).why).toEqual({
