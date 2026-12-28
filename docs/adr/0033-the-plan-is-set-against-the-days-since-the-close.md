@@ -45,20 +45,36 @@ moment of the close (`takenAt`); both were in the database already. What moves a
 balance by itself, a Transfer or a credited Inflow, did so the moment it was
 written down, so the two moments decide whatever day it is dated. Anything else
 is as good as its date, and the moments decide for the day of the close alone.
+An Asset is the exception: one dated the day of the close was bought before it,
+whenever it was written down. People close the month and write a purchase down in
+the evening, and by then its price is out of the balances of the close; taken for
+a later one, that price would be Free once more. If it was bought after the close
+after all, as much reads as gone and Free is too small.
+
 The month's own result goes by the same rule, so no Inflow is in two months or
 in none. An answer without the moments, from an older API or a saved cache,
 leaves the plan without a fact (`no-order`) and offers nothing to press: the pay
 is most likely written already, and a second record of it is worse than no
 number.
 
-**Balances of different days.** A charge dated between two of them is taken for
-gone as far as a balance written after it shows that much gone. Where the dates
-leave it open, the figure stands and the screen names the Accounts to update
-(`uneven`); where the answer to «is the plan exceeded» itself hangs on it, there
-is no fact (`mixed-days`).
+**A charge is ahead until the balances show it gone.** One dated before the
+oldest balance has gone. One dated between two balances, or on the very day of
+one, is taken for gone only when no Account written down by that day could have
+paid it and the balances written after it lack that much. A balance has a day and
+a charge has no hour: a rent of today and a balance of this morning say nothing
+of each other, and calling the rent gone would make it Free. Where this leaves a
+doubt, the figure stands and the screen names the Accounts to update (`uneven`),
+or says that a charge of today counts as ahead (`dueToday`): no balance written
+today can settle that one. Where the answer to «is the plan exceeded» itself
+hangs on it, there is no fact (`mixed-days`). In the pace such a charge is due on
+its day all the same: that is what the plan says.
 
 **A pay day is missed from the day after it.** Until then its money may still
-come, and the figure is for today.
+come, and the figure is for today. But a balance written today may hold it
+already: people look at the balance first and record the pay after. So on a pay
+day with nothing recorded that could be the pay, and a balance of today, the fact
+stands with a line under Free and a way to record the Inflow (`payToday`), and
+nothing is called on plan.
 
 **The plan of the period** (`planProgress`) may differ from the Planned monthly
 outgo. A charge counts by its own day, if the Expense was active on it. A yearly
@@ -69,8 +85,9 @@ to all of it: the app keeps no earlier version, and the plan is what the person
 says it is now.
 
 **The figures are true for a day**, the one of the oldest balance among the
-Spending accounts. The pace is compared on that day, and a charge dated after it
-is still ahead.
+Spending accounts. The pace and the state are compared on that day and said with
+it (`expectedOn`): «by 12 December», never «by today». A charge dated after it is
+still ahead.
 
 **Free is never more than there is.** It is the smaller of what the plan leaves
 and what the Spending accounts have over the charges before the next pay day.
@@ -84,7 +101,7 @@ because less has gone than was due, stays ahead.
 | `no-close`: no month closed in the app; one from the sheet has no balances                | close the month                          |
 | `late-close`: the period is over                                                          | close the month                          |
 | `old-balances`: a Spending account is old by the app's one rule                           | update the balances                      |
-| `mixed-days`: whether the plan is exceeded hangs on a charge dated between two balances   | update the older ones                    |
+| `mixed-days`: whether the plan is exceeded hangs on a charge the balances do not settle   | update them; for one of today, tomorrow  |
 | `unplaced`: an Inflow or a purchase is dated between balances, and no Account is named    | update the balances it names             |
 | `missing-inflow`: a pay day has passed, nothing is recorded, and the balances may hold it | record the Inflow, or check the one near |
 | `more-money`: there is more than was recorded                                             | record the Inflow, or check the one near |
@@ -113,7 +130,21 @@ its way, or refused and kept on the device, takes the offer away.
   - an Inflow with no Account recorded after the close, for money that was in the
     balance of the close already, is counted by its order: as much reads as gone;
   - an Inflow put on an Account, or corrected, after the close keeps the moment it
-    was first made, and so does an Asset given the day of the close later on.
+    was first made;
+  - pay that came before its pay day and was not recorded hides as much spending
+    until the day after that pay day;
+  - an Account opened with too small a first balance, or with zero, and corrected
+    upwards later hides as much spending as the correction adds;
+  - a card added without a balance, whose debt is first written down after the
+    purchases, is taken to have come with all of that debt;
+  - a bonus almost as large as the pay, near its day, is taken for the pay, and
+    then nobody is asked for the real one.
+- An Inflow recorded offline needs nothing of its own. With an Account, the server
+  moves the balance when it is sent, so the moment it was sent is the right one.
+  Without an Account, the delay can only move it from before the close to after
+  it, and then more reads as gone and Free is smaller. That takes a second device
+  or a race of seconds: the queue goes out as the connection returns, and a month
+  cannot be closed without one.
 - A balance up to 29 days old still gives a fact. It is a true one for its day,
   so the day has to stand beside the figure.
 - The caller passes every Account with the archived ones, every Transfer since

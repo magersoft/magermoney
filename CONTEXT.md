@@ -100,7 +100,7 @@ What has gone from the Accounts since the last Month close: what they held then,
 _Avoid_: Spent (nobody records spending)
 
 **Free**:
-What may still be spent before the Plan period ends: the smaller of what the plan leaves and what the Spending accounts hold over the charges before the next pay day. On screen «Свободно». Never money that has not come yet.
+What may still be spent before the Plan period ends: the smaller of what the plan leaves and what the Spending accounts hold over the charges before the next pay day. On screen «Свободно». Never money that has not come yet, and a charge counts as not gone until the balances show it: a doubt makes it smaller, not larger.
 _Avoid_: Remainder (that is net income minus the plan), available until payday (that is the balance itself, with nothing taken off)
 
 **Plan without fact**:
