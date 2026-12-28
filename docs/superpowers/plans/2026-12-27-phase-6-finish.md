@@ -219,32 +219,39 @@ the first frame after they change its width:
 - `:237`: Home changes the order of the reading and the close link a frame after the
   width. The test measures four elements in four calls and can hit the gap.
 
-With three workers `:237` failed 11 times of 12. Waiting for the settled state
-passed 20 of 20 over both scenarios. With a layout broken on purpose both scenarios still fail. The
-change is not in this candidate. A new candidate needs a new run.
+Both are now measured in one frame and waited for. The same file had a worse
+fault that no run showed. With less motion each change of style runs as a
+transition a frame long (`index.css`), so in WebKit the checks at 200 % read the
+page before the larger type was applied. A fault visible only at 200 % passed
+the old test and fails the new one. The file now turns transitions off.
+
+After the change the whole file passed 56 of 56 in WebKit on Linux with three
+workers, and 56 of 56 on a Mac in both engines. Broken on purpose, the width of the
+page, the order on Home and the rows at 200 % each fail. No clipped text was found
+at 200 %. Only the test file changed. The change makes a new candidate, and the
+result of its own run is recorded in TASK-129.
 
 ### Checklist of §7
 
 "Proven" means proven without production. Production was not opened for this task.
 
-| §7                             | Status                    | Evidence on this revision                                                                                                                                                                                                                                                                                       | What is missing                                                                                                                         |
-| ------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Revision and checks         | **Not passed**            | Commit `a28b91d9`. TASK-106 is done. The tables above, e2e red. TASK-123, 165 and 168 record an independent review. Previous revision, web and API: `bb365d42`.                                                                                                                                                 | A green e2e run. Checks on a phone. A named person who decides on a rollback. TASK-169 and TASK-173 record no independent review.       |
-| 2. Vercel projects             | Partly proven             | `apps/web/vercel.ts`: `REQUIRE_COMMIT_SHA=1`, SPA fallback, `no-cache` for `sw.js`; `app-version.test.ts` refuses a build without a commit. `apps/api/vercel.ts`: `build:vercel`, rewrite to `/api`, two Rates schedules and no Month close job. Both projects built previews of this commit.                   | Root directories and the last runs of both schedules were not read in Vercel.                                                           |
-| 3. Variables and sign-in       | Not verified              | No new variable since `bb365d42`. The web sources and build contain no service key. RP id is the host name of the page (`webauthn.ts`).                                                                                                                                                                         | Values, isolation of preview from production, the Auth redirect allowlist and the Google callback. Only the owner can read them.        |
-| 4. Schema, old clients, backup | Proven, except the backup | `supabase/` does not differ from `bb365d42`. RLS and ownership suites passed in the integration job. The API does not change, so an old client meets the same server. `release-carry-over.test.ts` and `parked-writes.test.ts` read a stored queue; the rehearsal below used a real `bb365d42` build.           | **Blocking gap.** No dated backup and no restore rehearsal, Auth identities included. Nothing in the repository or the tasks shows one. |
-| 5. Order and checks after      | Prepared, not carried out | Only the web changes. `turbo-ignore` with `bb365d42` as the previous release skips the API and builds the web.                                                                                                                                                                                                  | Everything after a deployment. **Gap:** error monitoring does not exist, TASK-149 is To Do.                                             |
-| 6. Rollback                    | Rehearsed locally         | Built `bb365d42` and candidate exchanged under an installed app, 16 of 16 scenarios in each engine: five kinds of unsent writes, a write let go of under ADR 0030, two windows with a draft, PIN both ways. The lock and mask code (`shared/privacy`) is the same in both, so the old web keeps honouring them. | A rollback in Vercel brings back the existing `bb365d42` build, not a new build id. A phone was not used.                               |
+| §7                             | Status                    | Evidence on this revision                                                                                                                                                                                                                                                                                       | What is missing                                                                                                                                            |
+| ------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Revision and checks         | **Not passed**            | Commit `a28b91d9`. TASK-106 is done. The tables above, e2e red. TASK-123, 165 and 168 record an independent review. Previous revision, web and API: `bb365d42`.                                                                                                                                                 | A green e2e run. Checks on a phone. A named person who decides on a rollback. TASK-169 and TASK-173 record no independent review.                          |
+| 2. Vercel projects             | Partly proven             | `apps/web/vercel.ts`: `REQUIRE_COMMIT_SHA=1`, SPA fallback, `no-cache` for `sw.js`; `app-version.test.ts` refuses a build without a commit. `apps/api/vercel.ts`: `build:vercel`, rewrite to `/api`, two Rates schedules and no Month close job. Both projects built previews of this commit.                   | Root directories and the last runs of both schedules were not read in Vercel.                                                                              |
+| 3. Variables and sign-in       | Not verified              | No new variable since `bb365d42`. The web sources and build contain no service key. RP id is the host name of the page (`webauthn.ts`).                                                                                                                                                                         | Values, isolation of preview from production, the Auth redirect allowlist and the Google callback. They are read in the dashboards, not in the repository. |
+| 4. Schema, old clients, backup | Proven, except the backup | `supabase/` does not differ from `bb365d42`. RLS and ownership suites passed in the integration job. The API does not change, so an old client meets the same server. `release-carry-over.test.ts` and `parked-writes.test.ts` read a stored queue; the rehearsal below used a real `bb365d42` build.           | **Blocking gap.** No dated backup and no restore rehearsal, Auth identities included. Nothing in the repository or the tasks shows one.                    |
+| 5. Order and checks after      | Prepared, not carried out | Only the web changes. `turbo-ignore` with `bb365d42` as the previous release skips the API and builds the web.                                                                                                                                                                                                  | Everything after a deployment. **Gap:** error monitoring does not exist, TASK-149 is To Do.                                                                |
+| 6. Rollback                    | Rehearsed locally         | Built `bb365d42` and candidate exchanged under an installed app, 16 of 16 scenarios in each engine: five kinds of unsent writes, a write let go of under ADR 0030, two windows with a draft, PIN both ways. The lock and mask code (`shared/privacy`) is the same in both, so the old web keeps honouring them. | A rollback in Vercel brings back the existing `bb365d42` build, not a new build id. A phone was not used.                                                  |
 
 ### Open gaps
 
-1. The e2e run is red because of the two tests above.
+1. The e2e run of `a28b91d9` is red because of the two tests above.
 2. No check on a real phone: installed PWA, passkey, app switching, VoiceOver.
-   The owner has a list of ten.
 3. No dated backup with a restore rehearsal. This release changes no schema and
    no API, so it does not touch stored data by itself.
 4. No error monitoring (TASK-149).
 5. Production settings of §7.3 were not read, and no one is named as accountable
    for a rollback.
 
-The owner may release with these open. That is a decision, not evidence.
+Releasing with these open is a decision, not evidence.
