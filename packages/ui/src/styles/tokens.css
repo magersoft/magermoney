@@ -141,6 +141,13 @@
    */
   --mm-light-inflow: oklch(0.505 0.102 171);
   --mm-light-outflow: oklch(0.53 0.14 18);
+  /* A day of the calendar with money coming in or going out, and the picture on it. */
+  --mm-light-inflow-cell: oklch(0.9 0.06 171);
+  --mm-light-inflow-cell-fg: oklch(0.4 0.09 171);
+  --mm-light-outflow-cell: oklch(0.925 0.045 20);
+  --mm-light-outflow-cell-fg: oklch(0.48 0.16 20);
+  /* The card of the vessel: lit from above, as the glass in it is. */
+  --mm-light-card-lit: linear-gradient(oklch(1 0 0), oklch(0.985 0.008 265));
   --mm-light-warning: oklch(0.558 0.116 75);
   /*
    * The plan is exceeded. Not an error and not one more expense, so it is
@@ -238,6 +245,11 @@
   --mm-dark-destructive: oklch(0.8 0.114 25);
   --mm-dark-inflow: oklch(0.68 0.116 171);
   --mm-dark-outflow: oklch(0.72 0.13 20);
+  --mm-dark-inflow-cell: oklch(0.4 0.085 171);
+  --mm-dark-inflow-cell-fg: oklch(0.9 0.12 171);
+  --mm-dark-outflow-cell: oklch(0.36 0.08 20);
+  --mm-dark-outflow-cell-fg: oklch(0.86 0.1 20);
+  --mm-dark-card-lit: linear-gradient(oklch(0.3 0.028 268), oklch(0.262 0.022 285));
   --mm-dark-warning: oklch(0.696 0.13 75);
   --mm-dark-over: oklch(0.65 0.21 5);
   --mm-dark-glass-line: oklch(0.9 0.02 270);
@@ -347,6 +359,11 @@
   --mm-destructive: var(--mm-light-destructive);
   --mm-inflow: var(--mm-light-inflow);
   --mm-outflow: var(--mm-light-outflow);
+  --mm-inflow-cell: var(--mm-light-inflow-cell);
+  --mm-inflow-cell-fg: var(--mm-light-inflow-cell-fg);
+  --mm-outflow-cell: var(--mm-light-outflow-cell);
+  --mm-outflow-cell-fg: var(--mm-light-outflow-cell-fg);
+  --mm-card-lit: var(--mm-light-card-lit);
   --mm-warning: var(--mm-light-warning);
   --mm-over: var(--mm-light-over);
   --mm-glass-line: var(--mm-light-glass-line);
@@ -392,6 +409,11 @@
     --mm-destructive: var(--mm-dark-destructive);
     --mm-inflow: var(--mm-dark-inflow);
     --mm-outflow: var(--mm-dark-outflow);
+    --mm-inflow-cell: var(--mm-dark-inflow-cell);
+    --mm-inflow-cell-fg: var(--mm-dark-inflow-cell-fg);
+    --mm-outflow-cell: var(--mm-dark-outflow-cell);
+    --mm-outflow-cell-fg: var(--mm-dark-outflow-cell-fg);
+    --mm-card-lit: var(--mm-dark-card-lit);
     --mm-warning: var(--mm-dark-warning);
     --mm-over: var(--mm-dark-over);
     --mm-glass-line: var(--mm-dark-glass-line);
@@ -433,6 +455,11 @@
   --mm-destructive: var(--mm-dark-destructive);
   --mm-inflow: var(--mm-dark-inflow);
   --mm-outflow: var(--mm-dark-outflow);
+  --mm-inflow-cell: var(--mm-dark-inflow-cell);
+  --mm-inflow-cell-fg: var(--mm-dark-inflow-cell-fg);
+  --mm-outflow-cell: var(--mm-dark-outflow-cell);
+  --mm-outflow-cell-fg: var(--mm-dark-outflow-cell-fg);
+  --mm-card-lit: var(--mm-dark-card-lit);
   --mm-warning: var(--mm-dark-warning);
   --mm-over: var(--mm-dark-over);
   --mm-glass-line: var(--mm-dark-glass-line);

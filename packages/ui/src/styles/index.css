@@ -56,6 +56,10 @@
   --color-negative-fg: var(--mm-negative-fg);
   --color-inflow: var(--mm-inflow);
   --color-outflow: var(--mm-outflow);
+  --color-inflow-cell: var(--mm-inflow-cell);
+  --color-inflow-cell-fg: var(--mm-inflow-cell-fg);
+  --color-outflow-cell: var(--mm-outflow-cell);
+  --color-outflow-cell-fg: var(--mm-outflow-cell-fg);
   --color-warning: var(--mm-warning);
   /* The plan exceeded, and the vessel on Home: the glass, what is in it, the state in words. */
   --color-over: var(--mm-over);

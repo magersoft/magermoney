@@ -111,3 +111,20 @@ describe('raw colours', () => {
     expect(found).toEqual([]);
   });
 });
+
+describe('a day of the calendar with money on it', () => {
+  it.each(ways.flatMap((way) => themes.map((theme) => [way, theme] as const)))(
+    'money %s: the date and the picture are read on the cell, and the cell is seen, in %s',
+    (way, theme) => {
+      const name = way === 'in' ? 'inflow-cell' : 'outflow-cell';
+      const cell = of(theme, name);
+      expect(contrast(pixel(of(theme, 'ink')), pixel(cell))).toBeGreaterThanOrEqual(7);
+      expect(contrast(pixel(of(theme, `${name}-fg`)), pixel(cell))).toBeGreaterThanOrEqual(4.5);
+      expect(apart(cell, surfaces(theme).card[0]![0])).toBeGreaterThan(0.08);
+    },
+  );
+
+  it.each(themes)('coming and going are two colours, in %s', (theme) => {
+    expect(apart(of(theme, 'inflow-cell'), of(theme, 'outflow-cell'))).toBeGreaterThan(0.08);
+  });
+});
