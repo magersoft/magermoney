@@ -284,6 +284,21 @@ describe('a form left before the answer', () => {
     expect(lateAnswer.value).toBeUndefined();
   });
 
+  it('leaves it to the sheet when it is one', async () => {
+    const open = ref(true);
+    const draft = inScope(() => useDraft({ name: '' }, [], () => open.value));
+    let end!: () => void;
+    const sent = draft.send(() => new Promise<void>((resolve) => (end = resolve)));
+    await pass(TELL_AFTER + 1000);
+    expect(waitedLong.value).toBe(true);
+    open.value = false;
+    expect(waitedLong.value).toBe(false);
+    mounted.pop()!.unmount();
+    end();
+    await sent;
+    expect(lateAnswer.value).toBeUndefined();
+  });
+
   it('says nothing of a form that is still there', async () => {
     const draft = inScope(() => useDraft({ name: '' }));
     await draft.send(async () => undefined);

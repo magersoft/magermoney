@@ -70,6 +70,7 @@ export default defineConfig({
               '**/new-record-currency.spec.ts',
               '**/currency-off-list.spec.ts',
               '**/repeated-writes.spec.ts',
+              '**/long-writes.spec.ts',
               '**/suggested-and-written.spec.ts',
               '**/quick-forms.spec.ts',
               '**/small-sheets.spec.ts',

@@ -47,7 +47,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { toast } = useToast();
 const online = useOnline();
-const expense = useExpenseForm();
+const expense = useExpenseForm({ open: () => props.open });
 const { form, invalid, errors, scale, amountLocale } = expense;
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();

@@ -29,11 +29,16 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * `EntityForm` takes the draft and asks before it is left behind; a save that
  * went through leaves by `leave`, which does not ask.
  */
-export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[][] = []) {
+export function useDraft<T extends object>(
+  blank: T,
+  linked: readonly (keyof T)[][] = [],
+  /** The sheet it is written on. Closed, it has nobody waiting in front of it, and it says itself what came of the save. */
+  open?: () => boolean,
+) {
   type Field = keyof T;
   const router = useRouter();
   const elsewhere = useAfterSave();
-  const wait = useWriteWait();
+  const wait = useWriteWait(open);
   const state = reactive(copy(blank)) as T;
   /** The record as it is now, under what is written over it. */
   const under = reactive(copy(blank)) as T;
@@ -140,10 +145,10 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     const tell = tellsLate();
     try {
       const outcome = await write();
-      if (gone && outcome !== 'parked') tell();
+      if (gone && !open && outcome !== 'parked') tell();
       return outcome;
     } catch (error) {
-      if (gone) tell(error);
+      if (gone && !open) tell(error);
       sending.value = false;
       unanswered.value = isUnanswered(error);
       throw error;
@@ -190,6 +195,8 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     fillFrom,
     unsaved,
     held: computed(() => sending.value || saved.value),
+    /** The person is not here any more. What the form says of a save, the app has said for it. */
+    left: () => gone,
     maybeSaved: computed(() => sending.value || unanswered.value),
     touched,
     changed,

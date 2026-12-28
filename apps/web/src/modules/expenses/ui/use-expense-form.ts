@@ -21,13 +21,18 @@ export const NO_MONTH = '0';
  * id, anything else sends `categoryName` and the API creates it in the same
  * transaction. That is why the field suggests rather than restricts.
  */
-export function useExpenseForm(edited?: {
-  id: ComputedRef<string | null>;
-  record: ComputedRef<ExpenseDto | undefined>;
-}) {
+export function useExpenseForm({
+  open,
+  ...edited
+}: {
+  id?: ComputedRef<string | null>;
+  record?: ComputedRef<ExpenseDto | undefined>;
+  /** Of the sheet, when it is one. */
+  open?: () => boolean;
+} = {}) {
   /** By the address, not by the record: one that was deleted is not a new one. */
-  const editingId = () => edited?.id.value ?? null;
-  const existing = () => edited?.record.value;
+  const editingId = () => edited.id?.value ?? null;
+  const existing = () => edited.record?.value;
   const { t, locale } = useI18n();
   const currencies = useCurrencies();
   const { categories } = useExpenseCategories();
@@ -51,6 +56,7 @@ export function useExpenseForm(edited?: {
       ['amount', 'currency'],
       ['period', 'billingDay', 'billingMonth'],
     ],
+    open,
   );
   const { form, invalid } = draft;
   draft.fillFrom(existing, (e) => ({

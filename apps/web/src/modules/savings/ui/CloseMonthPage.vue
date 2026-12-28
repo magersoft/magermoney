@@ -27,7 +27,16 @@
  * months list before the screen has moved on, and without the pin the screen
  * would flash "nothing to close" on its way out.
  */
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -58,6 +67,7 @@ import {
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
+import { tellsLate } from '@/shared/api/late-answers';
 import { useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
 import {
@@ -172,6 +182,9 @@ const trimmed = computed(() => comment.value.trim());
 const closeMonth = useCloseMonth();
 const retake = useRetake();
 const hold = useWriteHold();
+/* Left before the answer: it is told where the person is, and does not bring them back. */
+let gone = false;
+onScopeDispose(() => (gone = true));
 const pending = computed(
   () => hold.held.value || closeMonth.isPending.value || retake.isPending.value,
 );
@@ -199,12 +212,15 @@ async function submit() {
   const letGo = hold.take();
   if (!letGo) return;
   pinned.value = m;
+  const tell = tellsLate();
   try {
     if (retaking.value) {
       await retake.retake(retaking.value.id, trimmed.value);
+      if (gone) return tell();
       toast.success(t('close.retaken', { month: nameStart(m) }));
     } else {
       await closeMonth.close({ month: m, comment: trimmed.value || null });
+      if (gone) return tell();
       markJustClosed(monthKey(m));
     }
     /* A next screen that did not load is the router's to tell, and not a failed close. */
@@ -213,6 +229,7 @@ async function submit() {
       .catch(() => undefined);
   } catch (e) {
     letGo();
+    if (gone) return tell(e);
     /* Closed by a try whose answer was lost, with the comment it had then. */
     if (e instanceof SavedBeforeError) {
       if (e.same) markJustClosed(monthKey(m));
