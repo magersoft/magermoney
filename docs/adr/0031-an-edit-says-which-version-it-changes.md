@@ -23,8 +23,13 @@ touched the field, not the newest in the cache.
 `apps/api/src/shared/edits`). It takes a lock on the person and the record first
 (`pg_advisory_xact_lock`), then reads the record, compares, and runs the use case in the
 same unit of work. The lock is the first one taken, so it cannot form a cycle with the
-row locks of Accounts and Transfers, whose order stays as it was. An edit without a
-version takes it too.
+row locks that follow. An edit without a version takes it too.
+
+**The row locks have one order**: the Accounts by id, then the Currency, then the Goal. Whatever
+changes more than one Account takes them first (`accounts.lock`, `accounts.lockAll`), also
+where a single statement or a foreign key does the change: the order of the list, a Goal that goes
+to the archive or is deleted. Postgres takes the rows of one statement in an order of its own, and
+that was a deadlock and a `500` for a transfer made at that moment (TASK-176).
 
 **Three outcomes when the version is another one:**
 

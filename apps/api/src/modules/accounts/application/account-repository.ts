@@ -57,8 +57,17 @@ export interface OpeningBalance {
 export interface AccountRepository {
   list(userId: string): Promise<AccountRow[]>;
   findById(userId: string, id: string): Promise<AccountRow | null>;
-  /** Row locks for the duration of the unit of work (`for update` in pg). Returns the rows found. */
+  /**
+   * Row locks for the duration of the unit of work (`for update` in pg). Returns the rows found.
+   *
+   * Whatever changes more than one account calls this, or `lockAll`, before its first
+   * write: both take the rows by id. A statement that changes several rows takes them in
+   * an order of its own, and two orders are a deadlock. After the accounts come the
+   * currency and the goal (ADR 0031).
+   */
   lock(userId: string, ids: string[]): Promise<AccountRow[]>;
+  /** The same for all of the person's accounts, where which of them change is only known inside. */
+  lockAll(userId: string): Promise<void>;
   create(userId: string, data: NewAccount, opening?: OpeningBalance): Promise<AccountRow>;
   update(userId: string, id: string, patch: AccountPatch): Promise<AccountRow | null>;
   setArchived(userId: string, id: string, archivedAt: string | null): Promise<AccountRow | null>;

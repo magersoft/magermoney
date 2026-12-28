@@ -84,6 +84,9 @@ export class PgAccountRepository implements AccountRepository {
     >`${this.sql.unsafe(SELECT)} where a.user_id = ${userId} and a.id in ${this.sql(ids)}`;
     return rows.map(fromRaw);
   }
+  async lockAll(userId: string) {
+    await this.sql`select id from accounts where user_id = ${userId} order by id for update`;
+  }
   async create(userId: string, data: NewAccount, opening?: OpeningBalance) {
     const [created] = await this.sql<
       { id: string }[]

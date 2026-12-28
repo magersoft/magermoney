@@ -124,6 +124,7 @@ export const updateGoal =
 
     const isArchiving = patch.archivedAt != null && current.archivedAt === null;
     return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
+      if (isArchiving) await repos.accounts.lockAll(userId);
       if (patch.currency !== undefined || patch.archivedAt === null) {
         const entered = await enterCurrency(
           repos,
@@ -188,8 +189,17 @@ export const stampFromSameCurrency =
     await stampAchieved(deps)(userId, goalId, funded);
   };
 
-/** Deleting a goal releases its accounts: the foreign key nulls `goal_id`. */
+/**
+ * Deleting a goal releases its accounts: the foreign key nulls `goal_id`. That changes them
+ * as any other write does, so they are held first; an account on its way to this goal waits,
+ * and finds that there is none.
+ */
 export const deleteGoal =
   (deps: GoalDeps) =>
-  async (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
-    (await deps.repos.goals.delete(userId, id)) ? ok(undefined) : err(new NotFoundError('goal'));
+  (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
+    deps.uow(async (repos) => {
+      await repos.accounts.lockAll(userId);
+      return (await repos.goals.delete(userId, id))
+        ? ok(undefined)
+        : err(new NotFoundError('goal'));
+    });

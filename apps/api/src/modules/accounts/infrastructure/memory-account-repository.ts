@@ -48,6 +48,7 @@ export class MemoryAccountRepository implements AccountRepository {
     const rows = this.mine(userId).filter((r) => ids.includes(r.id));
     return Promise.all(rows.map((r) => this.withBalance(r)));
   }
+  async lockAll() {}
   async create(userId: string, data: NewAccount, opening?: OpeningBalance) {
     const row: Stored = {
       ...data,
