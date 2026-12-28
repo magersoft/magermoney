@@ -5,7 +5,10 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [vue()],
-  define: { __APP_VERSION__: JSON.stringify('test') },
+  define: {
+    __APP_VERSION__: JSON.stringify('test'),
+    __APP_ENVIRONMENT__: JSON.stringify('test'),
+  },
   resolve: {
     alias: {
       'virtual:pwa-register': fileURLToPath(new URL('./test/fixtures/pwa.ts', import.meta.url)),

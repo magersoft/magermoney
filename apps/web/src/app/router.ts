@@ -225,7 +225,7 @@ export const router = createRouter({
 });
 
 /** The path a full page load was already spent on, kept across that load. */
-const RELOAD_MARKER = 'mm:chunk-reload';
+export const RELOAD_MARKER = 'mm:chunk-reload';
 
 /**
  * Records that this path is about to cost a full page load, and answers whether

@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import type { DehydratedState, Mutation, QueryClient } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
+import { caught } from '../errors/caught';
 import { answerVersions, mergeAnswers } from './answer-cache';
 import { CACHE_OWNER_KEY } from './cache-owner';
 import { PENDING_IDS_KEY } from './pending-ids';
@@ -350,17 +351,20 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * than failing the restore or the save of everything else. Anything that is
  * not a cache at all is `undefined`, and the next save writes over it.
  */
+/** Writes that had not gone out may have been in it, and nobody else can tell. */
+const damaged = (): undefined => caught(new Error(), 'The stored cache is damaged') as undefined;
+
 const parse = (raw: string | undefined): PersistedClient | undefined => {
   if (raw === undefined) return undefined;
   let client: unknown;
   try {
     client = JSON.parse(raw);
   } catch {
-    return undefined;
+    return damaged();
   }
   const state = isObject(client) ? client.clientState : undefined;
   if (!isObject(state) || !Array.isArray(state.mutations) || !Array.isArray(state.queries))
-    return undefined;
+    return damaged();
   return {
     ...(client as PersistedClient),
     clientState: {
@@ -690,6 +694,7 @@ export function sharedWithOtherTabs(
         } catch (error) {
           for (const kind of changes) affected.add(kind);
           saved.value = false;
+          caught(error, 'Could not save the cache on the device');
           console.error(
             'Could not save the cache on the device',
             error instanceof Error ? error.name : 'unknown',
