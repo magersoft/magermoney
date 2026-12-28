@@ -70,6 +70,7 @@ export default defineConfig({
               '**/currency-off-list.spec.ts',
               '**/repeated-writes.spec.ts',
               '**/quick-forms.spec.ts',
+              '**/old-balances.spec.ts',
               '**/small-sheets.spec.ts',
               '**/device-lock.spec.ts',
               '**/device-lock-return.spec.ts',

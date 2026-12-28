@@ -401,6 +401,7 @@ function openSaved() {
     :close-label="t('accounts.balance.close')"
     :busy="busy"
     :held-by="heldBy"
+    :enter-saves="props.round"
     data-testid="balance-form"
     @update:open="emit('update:open', $event)"
     @update:type="emit('update:type', $event)"

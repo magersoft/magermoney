@@ -284,6 +284,17 @@ describe('the round', () => {
     expect(amount().element.value).toBe('');
   });
 
+  it('writes on Enter, as fast as a person with a keyboard types', async () => {
+    await open();
+    await begin(COLD);
+    await amount().setValue('5');
+    clock += 1000;
+    await amount().trigger('keydown', { key: 'Enter' });
+    await settle();
+    expect(sent.map((s) => s.id)).toEqual([COLD]);
+    expect(whose()).toBe('Deposit');
+  });
+
   it('offers it only while nothing else is being said', async () => {
     await open();
     await begin(COLD);
