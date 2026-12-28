@@ -67,3 +67,18 @@ it('writes the death into the log of a failed test and of one that got by withou
   }
   expect(ended('failed', []).join()).not.toContain('died');
 });
+
+it('reports only the lost file kind and replay counts on failure', () => {
+  const type = 'balance-replay';
+  const description = 'module, POSTs 2, keys 1, bodies 1';
+  const annotations = [
+    { type, description },
+    { type, description: description + ' secret' },
+    { type, description: 'https://x, POSTs 1, keys 1, bodies 1' },
+  ];
+  const output = ended('failed', annotations);
+  expect(output).toContain('  balance replay: ' + description);
+  expect(output.join()).not.toMatch(/secret|https/);
+  vi.restoreAllMocks();
+  expect(ended('passed', annotations).join()).not.toContain('balance replay');
+});
