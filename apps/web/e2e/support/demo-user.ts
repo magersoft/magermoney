@@ -118,7 +118,7 @@ async function insert(
   if (error) throw new DemoError(`Could not seed ${table}`);
 }
 
-async function fill(admin: SupabaseClient, session: Session): Promise<void> {
+export async function fillDemo(admin: SupabaseClient, session: Session): Promise<void> {
   const userId = session.user.id;
   const data = demoData(new SystemClock().today());
   const api = async <T = { id: string }>(
@@ -437,7 +437,7 @@ async function createDemoUser(admin: SupabaseClient, empty: boolean): Promise<vo
     id = user.id;
     writeUserRecord(dir, id);
     const session = await signIn(admin, id, user.email);
-    if (!empty) await fill(admin, session);
+    if (!empty) await fillDemo(admin, session);
     saveState(dir, session);
   } catch (error) {
     if (id) {

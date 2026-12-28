@@ -84,6 +84,7 @@ export default defineConfig({
               '**/goals.spec.ts',
               '**/results.spec.ts',
               '**/plan.spec.ts',
+              '**/phone-layout.spec.ts',
               '**/top-bar.spec.ts',
               '**/currencies.spec.ts',
               '**/first-run.spec.ts',

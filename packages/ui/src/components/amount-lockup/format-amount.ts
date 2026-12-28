@@ -149,8 +149,9 @@ export function plainAmount(parts: AmountLockupParts): string {
  * The same for a name only a screen reader gets (`aria-label`): a hidden amount
  * is said in words, since a reader spells the mask as four bullets.
  */
-export function spokenAmount(parts: AmountLockupParts): string {
+export function spokenAmount(parts: AmountLockupParts, hiddenCode?: string): string {
   if (parts.integer !== AMOUNT_MASK) return plainAmount(parts);
+  if (hiddenCode) return `${hiddenAmountLabel()}, ${hiddenCode}`;
   return [hiddenAmountLabel(), parts.lead.text, parts.code].filter(Boolean).join(', ');
 }
 

@@ -66,6 +66,17 @@ afterEach(() => {
 });
 
 describe('CloseMonthPage — the balances', () => {
+  it('offers an account on a direct link when all accounts were archived', async () => {
+    const { wrapper } = await open('/close?step=result', {
+      snapshots: [],
+      accounts: accountsNow.filter((a) => a.archivedAt),
+    });
+    expect(wrapper.find('[data-testid="close-submit"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Все счета в архиве');
+    expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить счёт');
+    wrapper.unmount();
+  });
+
   it('names the month in the top bar and says what happens to it in its own heading', async () => {
     const { wrapper } = await open('/close', november);
     // A phone's bar has room for about ten letters: the month, not the sentence.
@@ -292,6 +303,9 @@ describe('CloseMonthPage — the result', () => {
     const { wrapper } = await open('/close?step=result', november);
     const figure = (id: string) => digits(wrapper.get(`[data-testid="close-${id}"]`).text());
     expect(figure('then')).toContain('10700');
+    expect(
+      wrapper.get('[data-testid="close-then"]').element.previousElementSibling?.textContent,
+    ).toContain('11 ноября');
     expect(figure('saved')).toContain('625');
     expect(figure('revaluation')).toContain('50');
     expect(figure('now')).toContain('11375');

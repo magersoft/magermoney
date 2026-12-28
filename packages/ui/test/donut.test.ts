@@ -105,6 +105,18 @@ describe('layoutDonut', () => {
 });
 
 describe('DonutChart, as a breakdown', () => {
+  it.each([
+    ['ru', 'BTC\u00a01\u00a0234,567'],
+    ['en', 'BTC\u00a01,234.567'],
+  ])('breaks a %s caption at thousands only, even with three decimal places', (locale, caption) => {
+    const w = mountDonut({ locale, caption });
+    const line = w.get('[data-slot="donut-caption"]');
+    expect(line.element.textContent).toBe(caption);
+    expect(line.findAll('wbr')).toHaveLength(1);
+    expect(line.get('wbr').element.nextSibling?.textContent).toBe(caption.slice(6));
+    w.unmount();
+  });
+
   it('draws an arc per segment and sets the period total in the middle', () => {
     const w = mountDonut();
     const arcs = w.findAll('[data-slot="donut-arc"]');

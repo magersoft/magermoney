@@ -121,7 +121,7 @@ describe('deleting an asset', () => {
 
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.fullPath).toBe(`/assets/${ID}`);
-    expect(wrapper.find(`[data-testid="asset-row-${ID}"]`).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="asset-price"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -173,10 +173,17 @@ describe('deleting on the screen of an asset', () => {
   };
 
   it('begins with a safe action and ends with the delete', async () => {
-    const { wrapper } = await open();
+    const { wrapper } = await mountAsset();
+    await settle();
     const buttons = wrapper.findAll('button').map((b) => b.attributes('data-testid'));
-    expect(buttons[0]).toBe('asset-revalue-open');
-    expect(buttons.at(-1)).toBe('asset-delete');
+    expect(buttons.filter((id) => id?.startsWith('asset-revalue'))).toEqual(['asset-revalue']);
+    expect(
+      wrapper.get('[data-testid="asset-price"]').find('[data-slot="amount-integer"]').exists(),
+    ).toBe(true);
+    expect(wrapper.findAll('main a, main button')[0]?.attributes('data-testid')).toBe(
+      'asset-edit-link',
+    );
+    expect(wrapper.findAll('main button').at(-1)?.attributes('data-testid')).toBe('asset-delete');
     wrapper.unmount();
   });
 

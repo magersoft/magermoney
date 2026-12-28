@@ -40,7 +40,15 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
-import { ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import {
+  RateNote,
+  rateNotes,
+  type RateGroup,
+  ratesKey,
+  todayIso,
+  useDisplayCurrency,
+  useRates,
+} from '@/modules/rates';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { formatDay, formatMonthName, type DateLocale } from '@/shared/dates/format';
 import { groupExpenses } from '../application/expense-groups';
@@ -52,7 +60,8 @@ import ExpenseRow from './ExpenseRow.vue';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();
-defineSlots<{ remainder?: () => unknown }>();
+const { planRates = [] } = defineProps<{ planRates?: RateGroup[] }>();
+defineSlots<{ remainder?: (props: { ledgerRates: RateGroup[] }) => unknown }>();
 
 const { t, locale } = useI18n();
 const { dtos, isLoaded } = useExpenses();
@@ -90,6 +99,15 @@ const model = computed(() =>
     month.value,
   ),
 );
+const ledgerRates = computed(() =>
+  rateNotes(
+    rates.rows.value,
+    model.value?.groups.flatMap((g) => g.rows.map((r) => r.monthly.currency.code)) ?? [],
+    current.value,
+    isNow.value ? planRates : undefined,
+  ),
+);
+
 /* A failed list also answers with no rows, and "no expenses yet" would be a lie
  * about the plan rather than about the request. */
 const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
@@ -285,9 +303,14 @@ const STEP =
                 class="text-ink"
               />
             </p>
-            <p class="text-xs" data-testid="expenses-rate-note">
-              {{ t('expenses.rateDate', { date: formatDay(rates.date.value, uiLocale) }) }}
-              <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
+            <RateNote
+              v-for="group in ledgerRates"
+              :key="group.date"
+              v-bind="group"
+              data-testid="expenses-rate-note"
+            />
+            <p v-if="refreshFailed" role="status" class="text-xs text-muted-foreground">
+              {{ t('readState.refreshFailed') }}
             </p>
           </div>
           <p
@@ -302,7 +325,7 @@ const STEP =
           </p>
         </div>
 
-        <slot v-if="isNow" name="remainder" />
+        <slot v-if="isNow" name="remainder" :ledger-rates="ledgerRates" />
         <div v-else>
           <Button
             variant="outline"

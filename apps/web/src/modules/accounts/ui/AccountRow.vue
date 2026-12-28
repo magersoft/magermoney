@@ -64,7 +64,7 @@ const lockup = (money: Money) => ({
     :to="`/accounts/${row.id}`"
     :data-testid="`account-row-${row.id}`"
     :aria-current="open ? 'true' : undefined"
-    class="hover:bg-muted aria-[current=true]:bg-accent flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-lg p-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
+    class="hover:bg-muted aria-[current=true]:bg-accent flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-lg px-[8px] py-2 transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-ring"
   >
     <!-- As wide as its longest word at least: the amounts go under it before a name is cut in the middle. -->
     <span class="flex w-min max-w-full min-w-0 shrink-0 grow basis-auto items-start gap-3">
@@ -88,6 +88,7 @@ const lockup = (money: Money) => ({
     <span class="ms-auto flex max-w-full flex-col items-end text-end">
       <AmountLockup
         v-if="written"
+        wrap
         v-bind="lockup(row.balance)"
         class="text-base leading-6"
         data-testid="account-row-own"
@@ -98,9 +99,14 @@ const lockup = (money: Money) => ({
       <span
         v-if="written && row.converted !== undefined"
         data-testid="account-row-converted"
-        class="text-sm text-muted-foreground"
+        class="max-w-full text-sm text-muted-foreground"
       >
-        <AmountLockup v-if="row.converted" v-bind="lockup(row.converted)" class="font-medium" />
+        <AmountLockup
+          v-if="row.converted"
+          wrap
+          v-bind="lockup(row.converted)"
+          class="font-medium"
+        />
         <template v-else>{{ t('accounts.noRate') }}</template>
       </span>
     </span>

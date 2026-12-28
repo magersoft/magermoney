@@ -128,16 +128,18 @@ const {
 /** The month a close was refused for because it is already closed. Kept across the refetch that follows. */
 const taken = shallowRef<YearMonth | null>(null);
 
+const noAccounts = computed(
+  () => !accounts.isLoaded.value || accounts.accounts.value.every((a) => a.archivedAt !== null),
+);
+
 type View = 'error' | 'loading' | 'taken' | 'not-retakeable' | 'nothing' | 'first-account' | 'flow';
 const view = computed((): View => {
   if (taken.value) return 'taken';
   if (pinned.value) return 'flow';
   if (hasReadProblem(snapshotsState.value)) return 'error';
   if (snapshotsState.value === 'loading') return 'loading';
+  if (accounts.isLoaded.value && noAccounts.value) return 'first-account';
   if (retakeId.value) return retaking.value ? 'flow' : 'not-retakeable';
-  if (accounts.isLoaded.value && accounts.accounts.value.length === 0) {
-    return 'first-account';
-  }
   return closable.value ? 'flow' : 'nothing';
 });
 
@@ -238,9 +240,6 @@ usePageTitle(() => {
   return view.value === 'flow' && m ? nameStart(m) : t('close.screenTitle');
 });
 
-const noAccounts = computed(
-  () => !accounts.isLoaded.value || accounts.accounts.value.every((a) => a.archivedAt !== null),
-);
 /** A close can be taken back until the calendar month it was made in is over. */
 const retakeUntil = computed(() => formatDayAndMonth(lastDayOf(monthOf(today)), dateLocale.value));
 
@@ -313,11 +312,23 @@ watch(step, async () => {
       class="mt-6 flex flex-col items-center gap-2 text-center"
     >
       <p class="max-w-xs text-sm text-balance text-muted-foreground">
-        {{ t('readState.firstAccountClose') }}
+        {{
+          t(
+            accounts.accounts.value.length
+              ? 'readState.archivedAccountClose'
+              : 'readState.firstAccountClose',
+          )
+        }}
       </p>
       <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
         <RouterLink :to="{ name: 'account-new' }">
-          {{ t('readState.firstAccountAction') }}
+          {{
+            t(
+              accounts.accounts.value.length
+                ? 'accounts.empty.cta'
+                : 'readState.firstAccountAction',
+            )
+          }}
         </RouterLink>
       </Button>
     </div>
@@ -411,7 +422,7 @@ watch(step, async () => {
           <Button
             v-if="step === 'balances'"
             size="lg"
-            class="min-h-12 w-full rounded-xl md:w-72"
+            class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
             :aria-label="t('close.nextAria')"
             :disabled="noAccounts"
             data-testid="close-next"
@@ -429,7 +440,7 @@ watch(step, async () => {
             </p>
             <Button
               size="lg"
-              class="min-h-12 w-full rounded-xl md:w-72"
+              class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
               :disabled="!canSubmit || pending"
               :aria-busy="pending ? 'true' : undefined"
               data-testid="close-submit"

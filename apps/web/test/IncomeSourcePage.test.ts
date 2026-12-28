@@ -14,13 +14,15 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
 describe('IncomeSourcePage', () => {
   it("shows the source and asks the API for this source's inflows only", async () => {
     const paths: string[] = [];
+    const receipt = { ...inflowDto, receivedOn: '2019-12-01' };
     const { wrapper } = await mountAt(
       IncomeSourcePage,
       `/plan/income/${sourceDto.id}`,
       apiOf((p) => {
         paths.push(p);
         if (p === '/income-sources') return json([sourceDto]);
-        if (p.startsWith('/inflows')) return json([inflowDto]);
+        if (p.startsWith('/inflows'))
+          return json([receipt, { ...receipt, id: crypto.randomUUID() }]);
         return undefined;
       }),
     );
@@ -31,12 +33,23 @@ describe('IncomeSourcePage', () => {
     );
     expect(wrapper.text().replace(/\s/g, ' ')).toContain('До налогов: $ 1 000,00');
     const row = wrapper.get(`[data-testid="inflow-row-${inflowDto.id}"]`);
-    expect(row.text().replace(/\s/g, ' ')).toContain('$ 500,00');
-    expect(row.get('[data-amount]').text()).toContain('€');
+    const day = wrapper.get('time');
+    expect(day.attributes('datetime')).toBe(receipt.receivedOn);
+    const visible = day.findAll('[aria-hidden="true"]');
+    expect(visible.map((part) => part.text())).toEqual(['1', 'дек', '2019']);
+    expect(visible[1]!.classes()).not.toContain('uppercase');
+    expect(wrapper.findAll('time')).toHaveLength(1);
+    expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(2);
+    const own = row.get('[data-slot="amount-lockup"]');
+    expect(own.get('[data-slot="amount-lead"]').text()).toBe('$');
+    expect(own.get('.sr-only').text().replace(/\s/g, ' ')).toBe('500,00 $');
+    expect(row.get('[data-slot="amount-integer"]').text()).toBe('500');
+    expect(row.get('[data-slot="amount-fraction"]').text()).toBe(',00');
+    expect(row.get('.money').text()).toContain('€');
     useDisplayCurrency().set('USD');
     await flushPromises();
-    expect(row.find('[data-amount]').exists()).toBe(false);
-    expect(row.text().match(/500,00/g)).toHaveLength(1);
+    expect(row.find('.money').exists()).toBe(false);
+    expect(row.findAll('[data-amount]')).toHaveLength(1);
     useDisplayCurrency().set('EUR');
     expect(paths).toContain(`/inflows?limit=200&sourceId=${sourceDto.id}`);
     wrapper.unmount();

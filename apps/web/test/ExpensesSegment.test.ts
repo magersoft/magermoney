@@ -124,6 +124,13 @@ describe('ExpensesSegment', () => {
     w.get(`[data-testid="${id}"]`).text().replace(/\s/g, ' ');
   const FOOD = '55555555-5555-4555-8555-555555555555';
 
+  it('dates the foreign expense in the total', async () => {
+    const w = mountSegment([exp(A, { currency: 'EUR' })]);
+    await flushPromises();
+    expect(text(w, 'expenses-rate-note')).toMatch(/EUR.*17 сентября/);
+    w.unmount();
+  });
+
   it('shows a row per expense live this month, the planned total and the essential total', async () => {
     const w = mountSegment([
       exp(A, { isEssential: true }),
@@ -140,7 +147,7 @@ describe('ExpensesSegment', () => {
     expect(w.get(`[data-testid="expense-row-${A}"]`).attributes('href')).toBe(
       `/plan/expenses/${A}/edit`,
     );
-    expect(text(w, 'expenses-rate-note')).toContain('Курсы на');
+    expect(w.find('[data-testid=expenses-rate-note]').exists()).toBe(false);
 
     const toggle = w.get('button[aria-controls="ended-expenses"]');
     expect(toggle.attributes('aria-expanded')).toBe('false');

@@ -23,8 +23,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { useDisplayCurrency, useRates } from '@/modules/rates';
-import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { RateNote, conversionRates, useDisplayCurrency, useRates } from '@/modules/rates';
 import { ASSETS_KEY, useAssets } from '../application/use-assets';
 import AssetRow from './AssetRow.vue';
 
@@ -39,9 +38,16 @@ const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 
 const amountLocale = computed(() => locale.value as AmountLocale);
-const uiLocale = computed(() => locale.value as DateLocale);
 
 const listed = computed(() => assets.value.filter((a) => !a.archived));
+const oldest = computed(
+  () =>
+    conversionRates(
+      rates.rows.value,
+      listed.value.flatMap((a) => (a.countsInTotal && a.value ? [a.value.currency.code] : [])),
+      current.value,
+    )[0],
+);
 const isEmpty = computed(() => state.value === 'ready' && listed.value.length === 0);
 watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 
@@ -121,9 +127,14 @@ const total = computed(() => {
             class="text-base"
           />
         </div>
-        <p class="text-muted-foreground px-2 text-xs" data-testid="assets-rate-note">
-          {{ t('assets.rateDate', { date: formatDay(rates.date.value, uiLocale) }) }}
-          <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
+        <RateNote
+          v-if="oldest"
+          :date="oldest.date"
+          :codes="[oldest.base]"
+          data-testid="assets-rate-note"
+        />
+        <p v-if="refreshFailed" role="status" class="text-muted-foreground px-2 text-xs">
+          {{ t('readState.refreshFailed') }}
         </p>
         <p
           v-if="total.unconvertible.length > 0"

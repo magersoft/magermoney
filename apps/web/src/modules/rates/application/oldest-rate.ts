@@ -17,3 +17,25 @@ export function oldestRate(
   }
   return oldest;
 }
+
+export interface RateDay {
+  base: string;
+  date: IsoDate;
+}
+
+/** Only conversions that can be priced use a rate. USD is the fixed quote. */
+export function conversionRates(
+  rows: readonly RateDay[],
+  codes: readonly string[],
+  display: string,
+): RateDay[] {
+  const available = new Set(rows.map((r) => r.base));
+  available.add('USD');
+  if (!available.has(display)) return [];
+  const used = new Set(codes.filter((code) => code !== display && available.has(code)));
+  if (!used.size) return [];
+  used.add(display);
+  return rows
+    .filter((r) => r.base !== 'USD' && used.has(r.base))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.base.localeCompare(b.base));
+}

@@ -85,6 +85,22 @@ describe('SettingsPage', () => {
     await flushPromises();
 
     /* Reka's trigger shows the bound value; the translated item list is portalled. */
+    expect(
+      w
+        .findAll('h2 + [data-slot="row-group"]')
+        .map(
+          (group) =>
+            group.find('input, button, a').attributes('data-testid') ??
+            group.find('button').attributes('aria-labelledby'),
+        ),
+    ).toEqual([
+      'settings-avatar',
+      'settings-currencies',
+      'theme-label',
+      'settings-hide-amounts',
+      'settings-first-run',
+      'settings-sign-out',
+    ]);
     expect(w.get('[aria-labelledby="theme-label"]').text()).toBe('system');
 
     set('dark');
@@ -95,6 +111,19 @@ describe('SettingsPage', () => {
 
     set('system');
     applyTheme('system');
+  });
+
+  it('selects one wide group at a time', async () => {
+    const w = mountSettings();
+    await flushPromises();
+    for (const id of ['money', 'security', 'profile']) {
+      const button = w.get('[aria-controls="settings-' + id + '"]');
+      await button.trigger('click');
+      expect(button.attributes('aria-current')).toBe('true');
+      expect(w.get('#settings-' + id).classes()).not.toContain('lg:hidden');
+      expect(w.findAll('section.lg\\:hidden')).toHaveLength(5);
+    }
+    w.unmount();
   });
 
   it('is where the rates screen and the first steps are reached from', async () => {
