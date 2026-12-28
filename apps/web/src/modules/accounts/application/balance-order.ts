@@ -1,6 +1,6 @@
 import type { AccountDto } from '@magermoney/contracts';
 import type { IsoDate } from '@magermoney/domain';
-import { localDay } from './account-period';
+import { localDay } from './local-day';
 import { declaredAt, writtenAt } from './balance-age';
 
 /**

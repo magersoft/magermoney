@@ -27,7 +27,7 @@ export {
   useDeleteBalance,
 } from './application/use-record-balance';
 export { useAccountBalances, useBalanceJournals } from './application/use-account-balances';
-export { localDay } from './application/account-period';
+export { localDay } from './application/local-day';
 export { oldestFirst } from './application/journal-order';
 export { balanceAge, declaredAt, OLD_AFTER } from './application/balance-age';
 export {

@@ -27,7 +27,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
-import { localDay } from '../application/account-period';
+import { localDay } from '../application/local-day';
 import { balanceOrder } from '../application/balance-order';
 import { useAccountMoney } from '../application/use-account-money';
 import { useUpdatedWords } from '../application/use-updated-words';

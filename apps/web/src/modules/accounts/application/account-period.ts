@@ -17,6 +17,7 @@
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import { Decimal, firstOfMonth, lastOfMonth, type IsoDate } from '@magermoney/domain';
 import { newestFirst } from './journal-order';
+import { localDay } from './local-day';
 
 export type MovementOrigin = BalanceEntryDto['origin'];
 
@@ -79,13 +80,6 @@ export interface AccountPeriod {
   count: number;
   /** How many kinds of movement there were, by the same count: it says nothing of their size. */
   kinds: number;
-}
-
-/** The local day an instant fell on, as the calendar string the rest of the app speaks. */
-export function localDay(iso: string): IsoDate {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /**

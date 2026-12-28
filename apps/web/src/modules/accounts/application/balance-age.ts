@@ -1,6 +1,6 @@
 import type { AccountDto } from '@magermoney/contracts';
 import { daysBetween } from '@magermoney/domain';
-import { localDay } from './account-period';
+import { localDay } from './local-day';
 
 /**
  * A balance written down this many days ago is old. One number for the whole
