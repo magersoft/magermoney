@@ -18,7 +18,13 @@
 import { computed, type HTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import AmountLockup from './AmountLockup.vue';
-import { amountEms, formatAmountLockup, type AmountLocale } from './format-amount';
+import {
+  amountEms,
+  formatAmountLockup,
+  signOf,
+  type AmountLocale,
+  type AmountVariant,
+} from './format-amount';
 
 const props = withDefaults(
   defineProps<{
@@ -28,7 +34,7 @@ const props = withDefaults(
     locale?: AmountLocale;
     /** Repeats the code after the number, when the sign is shared on screen. */
     showCode?: boolean;
-    variant?: 'balance' | 'change';
+    variant?: AmountVariant;
     inline?: boolean;
     class?: HTMLAttributes['class'];
   }>(),
@@ -41,7 +47,7 @@ const ems = computed(() =>
       scale: props.scale,
       locale: props.locale,
       showCode: props.showCode,
-      signed: props.variant === 'change',
+      ...signOf(props.variant),
     }),
   ),
 );

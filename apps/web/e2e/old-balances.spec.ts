@@ -77,12 +77,14 @@ test.describe('by touch on a small phone', () => {
     await page.getByTestId(`old-balance-${cold.id}`).tap();
 
     await expect(whose(page)).toHaveText('Cold');
-    await expect(amountOf(page)).toBeFocused();
+    /* The keyboard waits for a tap on the field, on each account that is answered without one. */
+    await expect(amountOf(page)).not.toBeFocused();
     await breath(page);
     await page.getByTestId('balance-unchanged').tap();
     await expect(whose(page)).toHaveText('Deposit');
-    await expect(amountOf(page)).toBeFocused();
+    await expect(amountOf(page)).not.toBeFocused();
 
+    await amountOf(page).tap();
     await page.keyboard.type('250');
     await breath(page);
     await expect(page.getByTestId('balance-change')).toContainText('50');
@@ -332,7 +334,7 @@ for (const viewport of [
       await enter(page, person);
       await line(page).tap();
       await page.getByTestId(`old-balance-${cold.id}`).tap();
-      await expect(amountOf(page)).toBeFocused();
+      await amountOf(page).tap();
       await page.keyboard.type('110');
       await confirmOf(page).tap();
       await expect(whose(page)).toHaveText('Deposit');

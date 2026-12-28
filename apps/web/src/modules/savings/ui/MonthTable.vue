@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { ChevronRightIcon } from '@lucide/vue';
 import { monthKey, type Money } from '@magermoney/domain';
-import { AmountLockup } from '@magermoney/ui';
+import { AmountLockup, type AmountVariant } from '@magermoney/ui';
 import { useMonthResults } from '@/modules/snapshots';
 import { useOnline } from '@/shared/api/online';
 import type { MonthRow } from '../application/results-view';
@@ -45,9 +45,14 @@ const lines = computed(() =>
   rows.map((row) => {
     const key = monthKey(row.month);
     const whole = flows.value.get(key);
-    const cells: { id: string; amount: Money | null; change?: boolean; coming?: boolean }[] = [
-      { id: 'rates', amount: row.revaluation, change: true },
-      { id: 'inflows', amount: whole?.inflows ?? null, coming: isLoading.value },
+    const cells: {
+      id: string;
+      amount: Money | null;
+      variant?: AmountVariant;
+      coming?: boolean;
+    }[] = [
+      { id: 'rates', amount: row.revaluation, variant: 'change' },
+      { id: 'inflows', amount: whole?.inflows ?? null, variant: 'in', coming: isLoading.value },
       { id: 'outflows', amount: whole?.outflows ?? null, coming: isLoading.value },
       { id: 'capital', amount: row.capital },
     ];
@@ -133,7 +138,7 @@ const HEAD =
               <AmountLockup
                 v-else-if="cell.amount"
                 v-bind="lockup(cell.amount, locale)"
-                :variant="cell.change ? 'change' : 'balance'"
+                :variant="cell.variant"
                 class="font-medium"
               />
               <span v-else-if="cell.coming" aria-hidden="true" class="text-muted-foreground"

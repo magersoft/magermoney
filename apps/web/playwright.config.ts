@@ -80,6 +80,8 @@ const config = defineConfig({
               '**/long-writes.spec.ts',
               '**/suggested-and-written.spec.ts',
               '**/quick-forms.spec.ts',
+              '**/keyboard-by-touch.spec.ts',
+              '**/kinds-in-the-sheet.spec.ts',
               '**/old-balances.spec.ts',
               '**/small-sheets.spec.ts',
               '**/device-lock.spec.ts',

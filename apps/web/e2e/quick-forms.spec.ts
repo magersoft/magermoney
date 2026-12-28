@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
+import { withKeyboard } from './support/phone-keyboard';
 
 /**
  * What the "+" opens (TASK-137), in Chromium and WebKit: a balance written down
@@ -468,7 +469,8 @@ test('whoever comes to write a dinner down is told where it goes before anything
   await person.createAccount('Only');
   await enter(page, person);
   await plus(page);
-  await expect(page.getByTestId('segment-expense')).toHaveText('Регулярный расход');
+  await expect(page.getByTestId('segment-expense')).toHaveText('Расход');
+  await expect(page.getByTestId('segment-expense')).toHaveAccessibleName('Регулярный расход');
   await kind(page, 'expense');
   const sheet = page.getByRole('dialog', { name: 'Новый регулярный расход' });
   await expect(sheet).toHaveAccessibleDescription(/разовые покупки.*остаток/);
@@ -479,25 +481,6 @@ test('whoever comes to write a dinner down is told where it goes before anything
   await expect(sheetOf(page)).toBeHidden();
   expect(await (await person.api('GET', '/expenses')).json()).toEqual([]);
 });
-
-/** A phone's keyboard: it covers the page from below and tells only `visualViewport`. */
-async function withKeyboard(page: Page, height: number) {
-  await page.addInitScript((covered) => {
-    const typing = () => document.activeElement?.matches('input:not([type="datetime-local"])');
-    const viewport = Object.defineProperties(new EventTarget(), {
-      scale: { value: 1 },
-      offsetTop: { value: 0 },
-      offsetLeft: { value: 0 },
-      width: { get: () => innerWidth },
-      height: { get: () => innerHeight - (typing() ? covered : 0) },
-    });
-    Object.defineProperty(window, 'visualViewport', { value: viewport });
-    for (const name of ['focusin', 'focusout'])
-      document.addEventListener(name, () =>
-        setTimeout(() => viewport.dispatchEvent(new Event('resize'))),
-      );
-  }, height);
-}
 
 for (const [width, height, keys] of [
   [320, 568, 230],
@@ -669,7 +652,7 @@ for (const [width, height, keys, least] of [
     browser,
     person,
   }) => {
-    /* A finger's kinds are 44px high, a mouse's 36: it is the finger that has the keys. */
+    /* It is a finger that has the keys. */
     const context = await browser.newContext({
       viewport: { width, height },
       hasTouch: true,
@@ -682,7 +665,9 @@ for (const [width, height, keys, least] of [
       await person.createAccount(name);
     await enter(page, person);
     await plus(page);
-    await expect(amountOf(page)).toBeFocused();
+    /* Playwright scrolls to what it is about to tap, and a sheet still coming up is off the screen for it. */
+    await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    await amountOf(page).tap();
     await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
     await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     const seen = () =>
@@ -709,7 +694,7 @@ for (const [width, height, keys, least] of [
     await expect.poll(async () => (await seen()).rows).toBeGreaterThanOrEqual(least);
     expect((await seen()).rest).toEqual([]);
 
-    /* On one line the kinds move sideways: the chosen one is never the one past the edge. */
+    /* All four are in sight in their row beside the way out. */
     for (const name of ['inflow', 'expense', 'transfer', 'balance'] as const) {
       await kind(page, name);
       await expect(amountOf(page)).toBeFocused();

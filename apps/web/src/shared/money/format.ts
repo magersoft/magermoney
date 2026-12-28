@@ -30,6 +30,8 @@ export interface FormatMoneyOptions {
   symbol?: string | null;
   showCode?: boolean;
   signed?: boolean;
+  /** Money that comes or goes: the sign is what it does (`AmountVariant`). */
+  flow?: 'in' | 'out';
   /**
    * For what is heard and never seen, an `aria-label`: the order of the
    * language («15 000 $»), and a hidden amount in words, not in bullets.
@@ -59,6 +61,7 @@ export function formatMoney(
     locale,
     scale,
     signed: opts.signed,
+    flow: opts.flow,
     showCode: opts.showCode,
     symbol: iso ? (opts.symbol ?? undefined) : null,
   });
@@ -108,7 +111,7 @@ export function formatRate(rate: Decimal, locale: MoneyLocale, realised = false)
 export function formatOwnMoney(
   money: Money,
   locale: MoneyLocale,
-  opts: Pick<FormatMoneyOptions, 'spoken'> = {},
+  opts: Pick<FormatMoneyOptions, 'spoken' | 'flow'> = {},
 ): string {
   return formatMoney(money.toString(), money.currency.code, locale, { ...money.currency, ...opts });
 }

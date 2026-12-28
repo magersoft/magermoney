@@ -119,7 +119,10 @@ describe('a press on an empty quick form', () => {
 /** «Записать ужин»: there are no one-off purchases here (ADR 0019), and the form has to say so (Q-2). */
 describe('the expense in the "+"', () => {
   it('is called a regular one everywhere before it is saved', async () => {
-    expect(body().get('[data-testid="segment-expense"]').text()).toBe('Регулярный расход');
+    /* In the row there is room for one word; a screen reader has the whole name there too. */
+    const segment = body().get('[data-testid="segment-expense"]');
+    expect(segment.text()).toBe('Расход');
+    expect(segment.attributes('aria-label')).toBe('Регулярный расход');
     await go('expense');
     const sheet = body().get('[data-testid="expense-form"]');
     expect(sheet.get('h2').text()).toBe('Новый регулярный расход');

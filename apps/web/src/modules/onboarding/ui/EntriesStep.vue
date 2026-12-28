@@ -77,6 +77,7 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
                 v-if="entry.amount"
                 wrap
                 class="ms-auto text-base @max-[16rem]:order-last @max-[16rem]:basis-full @max-[16rem]:justify-end"
+                :variant="step === 'income' ? 'in' : 'balance'"
                 :amount="entry.amount.round().toString()"
                 :code="entry.amount.currency.code"
                 :scale="entry.amount.currency.scale"

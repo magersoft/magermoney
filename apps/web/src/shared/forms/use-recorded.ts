@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
+import { focusField, revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import { onQueueMoving, type WriteOutcome } from '@/shared/api/offline-write';
@@ -50,7 +50,7 @@ function rememberPlace() {
     forget: () => document.removeEventListener('focusin', come),
     goBack(event: MouseEvent) {
       if (event.detail !== 0) return;
-      if (place?.isConnected) place.focus({ preventScroll: true });
+      if (place?.isConnected) focusField(place);
       if (place && document.activeElement === place) return;
       const screen = document.querySelector('main');
       const name = screen?.querySelector('h1') ?? screen;

@@ -15,7 +15,7 @@
 import type { HTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import AmountLockup from '../amount-lockup/AmountLockup.vue';
-import type { AmountLocale } from '../amount-lockup/format-amount';
+import type { AmountLocale, AmountVariant } from '../amount-lockup/format-amount';
 
 const props = withDefaults(
   defineProps<{
@@ -28,7 +28,7 @@ const props = withDefaults(
     locale?: AmountLocale;
     showCode?: boolean;
     /** A group of changes subtotals to a change: signed, and coloured like one. */
-    variant?: 'balance' | 'change';
+    variant?: AmountVariant;
     /** The accessible name of the list, when the title is not next to it. */
     ariaLabel?: string;
     class?: HTMLAttributes['class'];

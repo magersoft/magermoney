@@ -79,7 +79,7 @@ const lockup = (m: Money) => ({
       :label="says"
     />
     <p
-      class="min-h-[2lh] text-[min(var(--text-sm),7.5vw)] text-muted-foreground @xs:min-h-0"
+      class="min-h-[2lh] text-[min(var(--text-sm),7.5vw)] text-muted-foreground @sm:min-h-0"
       :data-testid="`${testPrefix}-caption`"
     >
       <template v-if="noIncome">
@@ -87,10 +87,10 @@ const lockup = (m: Money) => ({
       </template>
       <i18n-t v-else keypath="plan.remainder.caption" scope="global">
         <template #outgo>
-          <AmountLockup v-bind="lockup(plan.plannedOutgo)" class="text-ink" />
+          <AmountLockup v-bind="lockup(plan.plannedOutgo)" variant="out" />
         </template>
         <template #income>
-          <AmountLockup v-bind="lockup(plan.netIncome)" class="text-ink" />
+          <AmountLockup v-bind="lockup(plan.netIncome)" variant="in" />
         </template>
       </i18n-t>
     </p>

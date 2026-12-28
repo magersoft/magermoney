@@ -4,7 +4,8 @@ import AmountLockup from '../src/components/amount-lockup/AmountLockup.vue';
 import { contrast, eightBit, formPlacements, paint, srgb, surfaces, tint } from './support/paint';
 
 /**
- * A change is the one amount the app colours, and it is read where it stands:
+ * A change is coloured, and it is read where it stands (money that moves has its
+ * own colours, `flow-amount-contrast.test.ts`):
  * a day's subtotal on the page canvas, a movement on the card that lists it,
  * the change a new balance makes on the sheet that records it. So the colour
  * is taken from what `AmountLockup` renders — the class it picks for a sign —

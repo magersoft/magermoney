@@ -190,7 +190,7 @@ const list = useTemplateRef<InstanceType<typeof AccountPick>>('list');
 function pick(id: string) {
   picked.value = id;
   listOpen.value = false;
-  sheet.value?.focusAmount();
+  sheet.value?.resumeAmount();
 }
 async function pickAnother() {
   listOpen.value = true;
@@ -502,7 +502,7 @@ function undoLast(event: MouseEvent) {
   giveUpCheck();
   void last.undo();
   /* The button goes; from the keyboard the person is left in the amount. */
-  if (event.detail === 0) sheet.value?.focusAmount();
+  if (event.detail === 0) sheet.value?.resumeAmount();
 }
 function skip() {
   if (!busy.value && !tooSoon()) emit('next');

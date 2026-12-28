@@ -32,7 +32,23 @@ export interface AmountLockupOptions {
   showCode?: boolean;
   /** A change, not a balance: a positive value gets an explicit plus. */
   signed?: boolean;
+  /** Money on its way in or out, stored without a sign: the plus or the minus is what it does. */
+  flow?: 'in' | 'out' | undefined;
 }
+
+/**
+ * What an amount is, and so its sign and colour (docs/design/direction.md, «Цвет»).
+ *
+ * - `balance`: what lies somewhere. Ink, no sign but its own minus.
+ * - `change`: how much more or less it became. Signed, green or red.
+ * - `in`, `out`: money that came or left, or will. A plus in green, a minus in red.
+ * - `transfer`: moved between the person's own accounts. Signed, and ink: nothing came or left.
+ */
+export type AmountVariant = 'balance' | 'change' | 'in' | 'out' | 'transfer';
+
+/** The part of a variant that is in the text. */
+export const signOf = (variant: AmountVariant): Pick<AmountLockupOptions, 'signed' | 'flow'> =>
+  variant === 'in' || variant === 'out' ? { flow: variant } : { signed: variant !== 'balance' };
 
 export interface AmountLockupParts {
   locale: AmountLocale;
@@ -124,10 +140,10 @@ export function formatAmountLockup(
 
   // A change smaller than the last displayed digit has no sign or colour.
   const zero = !/[1-9]/.test(integer + fraction);
-  const negative = parts.some((part) => part.type === 'minusSign');
+  const negative = parts.some((part) => part.type === 'minusSign') !== (options.flow === 'out');
   return {
     locale,
-    sign: zero ? '' : negative ? MINUS : options.signed ? '+' : '',
+    sign: zero ? '' : negative ? MINUS : options.signed || options.flow ? '+' : '',
     lead,
     integer,
     fraction: fraction || null,

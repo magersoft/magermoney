@@ -65,6 +65,7 @@ import {
   untilNextSheet,
   useToast,
   type AmountLocale,
+  type AmountVariant,
   type DonutSegment,
   type FilterChipItem,
 } from '@magermoney/ui';
@@ -324,6 +325,13 @@ function naming(m: AccountMovement): { title: string; category?: string } {
   if (other) return { title: other, category: note ?? from };
   return note ? { title: note, category: from } : { title: from };
 }
+
+/** A transfer is still the person's own money, so it is ink; what came in is green as on every screen. */
+const variantOf = ({ origin }: AccountMovement): AmountVariant =>
+  origin === 'inflow' ? 'in' : origin === 'transfer' ? 'transfer' : 'change';
+/** A day of transfers alone adds up to one more transfer. */
+const totalOf = (movements: AccountMovement[]): AmountVariant =>
+  movements.every((m) => m.origin === 'transfer') ? 'transfer' : 'change';
 
 /** Newest first, so the head of the journal is the entry that may still be edited. */
 const latestManualId = computed(() =>
@@ -616,7 +624,7 @@ async function del() {
                     :code="account.currency"
                     :scale="scale"
                     :locale="amountLocale"
-                    variant="change"
+                    :variant="totalOf(day.movements)"
                   />
                 </li>
                 <li v-for="m in day.movements" :key="m.id">
@@ -634,7 +642,7 @@ async function del() {
                     :code="account.currency"
                     :scale="scale"
                     :locale="amountLocale"
-                    variant="change"
+                    :variant="variantOf(m)"
                     :time="formatTime(m.recordedAt, uiLocale)"
                     :data-testid="`balance-entry-${m.id}`"
                     @click="m.id === latestManualId && openRecord(entryOf(m.id))"
@@ -678,6 +686,7 @@ async function del() {
                 data-testid="account-incoming"
                 :label="t('accounts.detail.incoming')"
                 :amount="period.incoming"
+                variant="in"
                 :code="account.currency"
                 :scale="scale"
                 :locale="amountLocale"
@@ -687,6 +696,7 @@ async function del() {
                 data-testid="account-outgoing"
                 :label="t('accounts.detail.outgoing')"
                 :amount="period.outgoing"
+                variant="out"
                 :code="account.currency"
                 :scale="scale"
                 :locale="amountLocale"
