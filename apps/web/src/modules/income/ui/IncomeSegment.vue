@@ -33,7 +33,15 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
-import { useRateCaption, ratesKey, todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import {
+  RateNote,
+  rateNotes,
+  type RateGroup,
+  ratesKey,
+  todayIso,
+  useDisplayCurrency,
+  useRates,
+} from '@/modules/rates';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
 import { groupIncome } from '../application/income-groups';
@@ -41,7 +49,8 @@ import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();
-defineSlots<{ remainder?: (props: { rateCaption: string }) => unknown }>();
+const { planRates } = defineProps<{ planRates?: RateGroup[] }>();
+defineSlots<{ remainder?: (props: { ledgerRates: RateGroup[] }) => unknown }>();
 
 const { t, locale } = useI18n();
 const { dtos, isLoaded } = useIncomeSources();
@@ -55,10 +64,13 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const model = computed(() =>
   groupIncome(dtos.value, rates.table.value, registry.value, current.value, todayIso()),
 );
-const rateCaption = useRateCaption(
-  () => rates.rows.value,
-  () => model.value?.groups.flatMap((g) => g.rows.map((r) => r.net.currency.code)) ?? [],
-  () => current.value,
+const ledgerRates = computed(() =>
+  rateNotes(
+    rates.rows.value,
+    model.value?.groups.flatMap((g) => g.rows.map((r) => r.net.currency.code)) ?? [],
+    current.value,
+    planRates,
+  ),
 );
 
 const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
@@ -124,21 +136,20 @@ const schedule = (payDays: number[]) => {
             :scale="model.net.currency.scale"
             :locale="amountLocale"
           />
-          <p
-            v-if="rateCaption || refreshFailed"
-            class="mt-1 text-xs text-muted-foreground"
+          <RateNote
+            v-for="group in ledgerRates"
+            :key="group.date"
+            v-bind="group"
             data-testid="income-rate-note"
-          >
-            {{ rateCaption }}
-            <span v-if="refreshFailed" role="status"
-              >{{ rateCaption ? '· ' : '' }}{{ t('readState.refreshFailed') }}</span
-            >
+          />
+          <p v-if="refreshFailed" role="status" class="text-xs text-muted-foreground">
+            {{ t('readState.refreshFailed') }}
           </p>
           <p v-if="model.unconvertible.length > 0" class="mt-1 text-xs text-muted-foreground">
             {{ t('income.unconvertible', { names: unconvertibleNames }) }}
           </p>
         </div>
-        <slot name="remainder" :rate-caption="rateCaption" />
+        <slot name="remainder" :ledger-rates="ledgerRates" />
       </div>
 
       <div class="flex min-w-0 flex-col gap-5">

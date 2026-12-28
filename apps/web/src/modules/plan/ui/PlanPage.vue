@@ -23,6 +23,7 @@ import { BudgetsSegment } from '@/modules/budgets';
 import { ExpensesSegment } from '@/modules/expenses';
 import { IncomeSegment } from '@/modules/income';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePlanSummary } from '../application/use-plan-summary';
 import PlanRemainder from './PlanRemainder.vue';
 
 const TABS = ['income', 'expenses', 'budgets'] as const;
@@ -34,6 +35,7 @@ const ADD_ROUTE: Record<Tab, string> = {
 };
 const PANEL_ID = 'plan-panel';
 
+const summary = usePlanSummary();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
@@ -110,19 +112,23 @@ usePageAction(() =>
       :data-testid="`plan-segment-${tab}`"
       v-bind="fadeUp"
     >
-      <IncomeSegment v-if="tab === 'income'" @empty="empty = $event">
-        <template #remainder="{ rateCaption }">
-          <PlanRemainder :ledger-caption="rateCaption" of="source" />
+      <IncomeSegment v-if="tab === 'income'" :plan-rates="summary?.notes" @empty="empty = $event">
+        <template #remainder="{ ledgerRates }">
+          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="source" />
         </template>
       </IncomeSegment>
-      <ExpensesSegment v-else-if="tab === 'expenses'" @empty="empty = $event">
-        <template #remainder="{ rateCaption }">
-          <PlanRemainder :ledger-caption="rateCaption" of="expense" />
+      <ExpensesSegment
+        v-else-if="tab === 'expenses'"
+        :plan-rates="summary?.notes"
+        @empty="empty = $event"
+      >
+        <template #remainder="{ ledgerRates }">
+          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="expense" />
         </template>
       </ExpensesSegment>
-      <BudgetsSegment v-else @empty="empty = $event">
-        <template #remainder="{ rateCaption }">
-          <PlanRemainder :ledger-caption="rateCaption" of="budget" />
+      <BudgetsSegment v-else :plan-rates="summary?.notes" @empty="empty = $event">
+        <template #remainder="{ ledgerRates }">
+          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="budget" />
         </template>
       </BudgetsSegment>
     </Motion>

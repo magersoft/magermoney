@@ -1323,7 +1323,7 @@
     "title": "Rates",
     "asOf": "Oldest rate: {base} from {date}. Display currency: {code}.",
     "outdated": "The {code} rate from {date} is out of date",
-    "dated": "{code} rate from {date}",
+    "outdatedGroup": "The {code} rates from {date} are out of date",
     "display": "Display currency",
     "old": "Out of date",
     "unneeded": "No conversion needed",

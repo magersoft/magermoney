@@ -110,7 +110,7 @@ const debts = computed(() =>
     <RateNote
       v-if="rateDate"
       :date="rateDate.date"
-      :code="rateDate.base"
+      :codes="[rateDate.base]"
       class="pointer-coarse:-my-1.5"
       data-testid="dash-rate-note"
     />

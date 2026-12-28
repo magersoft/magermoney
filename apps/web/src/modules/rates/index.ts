@@ -7,7 +7,7 @@ import { routeComponent } from '@/shared/layout/route-fallback';
  */
 export { todayIso } from './domain';
 export { useRates } from './application/use-rates';
-export { useRateCaption } from './ui/use-rate-caption';
+export { rateNotes, type RateGroup } from './application/rate-notes';
 export { oldestRate, conversionRates, type RateDay } from './application/oldest-rate';
 export { useRateSuggestion, type RateSuggestion } from './application/use-rate-suggestion';
 export { useRateHistory } from './application/use-rate-history';

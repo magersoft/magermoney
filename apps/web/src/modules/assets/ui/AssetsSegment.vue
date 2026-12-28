@@ -130,7 +130,7 @@ const total = computed(() => {
         <RateNote
           v-if="oldest"
           :date="oldest.date"
-          :code="oldest.base"
+          :codes="[oldest.base]"
           data-testid="assets-rate-note"
         />
         <p v-if="refreshFailed" role="status" class="text-muted-foreground px-2 text-xs">

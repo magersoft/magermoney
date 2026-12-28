@@ -1323,7 +1323,7 @@
     "title": "Курсы",
     "asOf": "Самый старый курс — {base} от {date}. Валюта показа — {code}.",
     "outdated": "Курс {code} от {date} устарел",
-    "dated": "Курс {code} от {date}",
+    "outdatedGroup": "Курсы {code} от {date} устарели",
     "display": "Валюта показа",
     "old": "Устарел",
     "unneeded": "Пересчёт не нужен",
