@@ -15,7 +15,7 @@ defineProps<{
 </script>
 
 <template>
-  <!-- With large text the words take the room of the two pictures. -->
+  <!-- Where it is narrow the words take the room of the arrow, with large text of both pictures. -->
   <component
     :is="to ? RouterLink : 'button'"
     v-bind="to ? { to } : { type: 'button', disabled }"
@@ -26,6 +26,6 @@ defineProps<{
       <span class="block text-base font-medium">{{ label }}</span>
       <span v-if="sub" class="block text-sm">{{ sub }}</span>
     </span>
-    <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 @max-[9rem]/action:hidden" />
+    <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 @max-[15rem]/action:hidden" />
   </component>
 </template>

@@ -76,7 +76,7 @@
       },
       "uneven": "It’s unclear whether charges have gone through, so more may be free. Update: {names}",
       "usual": "The month’s plan is {amount}. Only charges from {from} to {to} are counted here",
-      "todayOn": "planned by {date}",
+      "todayOn": "planned by {date}",
       "onHand": "In the accounts",
       "perDay": "{amount} a day until {date}",
       "payToday": {
