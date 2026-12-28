@@ -32,6 +32,7 @@ import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar
 import DayRail from '@/shared/dates/DayRail.vue';
 import { byDay } from '@/shared/dates/by-day';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { useDeletionEnd } from '@/shared/forms';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
@@ -122,14 +123,18 @@ async function end() {
     toast(() => t(errorKeyFor(e, 'income.source.failed')));
   }
 }
+const deletion = useDeletionEnd('source', () =>
+  router.replace({ path: '/plan', query: { tab: 'income' } }),
+);
 async function del() {
   if (!revealFirst() || !dto.value || inflowState.value !== 'ready' || inflows.value.length) return;
-  try {
-    await remove(dto.value.id);
-    await router.replace({ path: '/plan', query: { tab: 'income' } });
-  } catch (e) {
-    toast(() => t(deleteErrorKeyFor(e, 'income.source.deleteFailed')));
-  }
+  const { id } = dto.value;
+  await deletion(() => remove(id), {
+    failed(e) {
+      const said = toast(() => t(deleteErrorKeyFor(e, 'income.source.deleteFailed')));
+      return () => toast.dismiss(said);
+    },
+  });
 }
 </script>
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
 import ru from '../src/locales/ru.json';
 import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
@@ -199,6 +200,62 @@ describe('IncomeSourcePage', () => {
       'Удалить источник нельзя: по нему есть поступления.',
     );
     ended.wrapper.unmount();
+  });
+
+  it('offers no delete while it is not known whether the source has paid', async () => {
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      `/plan/income/${sourceDto.id}`,
+      apiOf((p) => {
+        if (p === '/income-sources') return json([sourceDto]);
+        if (p.startsWith('/inflows')) return json({}, 500);
+        return undefined;
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-title"]').text()).toBe(sourceDto.name);
+    expect(wrapper.find('[data-testid="source-delete"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  /* The question can stand open while what it was asked about changes behind it. */
+  it.each([
+    ['a receipt has come', () => json([inflowDto]), 'refetchQueries', 0],
+    ['the receipts are not known any more', () => json({}, 500), 'resetQueries', 0],
+    ['nothing has changed', () => json([]), 'refetchQueries', 1],
+  ] as const)('asks again at the press itself: %s', async (_why, answer, ask, deletes) => {
+    let inflows = () => json([]);
+    let sent = 0;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      `/plan/income/${sourceDto.id}`,
+      apiOf((p, init) => {
+        if (init?.method === 'DELETE') {
+          sent += 1;
+          return new Response(null, { status: 204 });
+        }
+        if (p === '/income-sources') return json([sourceDto]);
+        if (p.startsWith('/inflows')) return inflows();
+        return undefined;
+      }),
+      {},
+      false,
+      queryClient,
+    );
+    await flushPromises();
+    await wrapper.get('[data-testid="source-delete"]').trigger('click');
+    await flushPromises();
+    inflows = answer;
+    await queryClient[ask]({ predicate: (q) => JSON.stringify(q.queryKey).includes('inflows') });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-delete"]').exists()).toBe(deletes === 1);
+    await new DOMWrapper(document.body)
+      .get('[data-testid="source-delete-confirm"]')
+      .trigger('click');
+    await flushPromises();
+    expect(sent).toBe(deletes);
+    wrapper.unmount();
   });
 
   it('says so when the source is not there, instead of a blank screen', async () => {

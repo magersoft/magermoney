@@ -1470,18 +1470,57 @@
     "accountArchived": "That account is in the archive. Choose another one."
   },
   "offline": {
-    "saved": "Saved on this device. It will be sent when you are back online.",
-    "deleted": "Deleted on this device. It will be sent when you are back online.",
+    "saved": "Saved on this device. We’ll send it as soon as we can.",
+    "deleted": "Deleted on this device. We’ll send it as soon as we can.",
     "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
     "unanswered": "The server didn't answer, but your changes may have been saved. Try again: nothing will be saved twice.",
     "notDeleted": "No connection. Nothing was deleted, it's still here.",
-    "deleteUnknown": "No answer came back, so we don't know if it was deleted. Check when you're back online."
+    "deleteUnknown": "No answer came back, so we don't know if it was deleted. Check when you're back online.",
+    "deleteFailed": "Couldn’t delete it. Try again."
+  },
+  "write": {
+    "waitTitle": "The server hasn’t answered yet",
+    "waitBody": "We’re waiting for it. Don’t close the app, and don’t press again.",
+    "many": "The server answered about earlier entries",
+    "saved": "{what}: changes saved",
+    "notSaved": "{what}: changes not saved",
+    "savedEarlier": "{what}: saved with the earlier details",
+    "unknown": "{what}: no answer from the server",
+    "overtook": "{what}: check what’s saved",
+    "deleted": "{what}: deleted",
+    "notDeleted": "{what}: not deleted",
+    "why": {
+      "refused": "The server didn’t accept it. Check the details and enter them again.",
+      "failed": "Something went wrong on the server. Enter your changes again a bit later.",
+      "notSent": "There was no connection. Enter your changes again when you’re back online.",
+      "unknown": "Your changes may have been saved. Check before you enter them again.",
+      "overtook": "The server has only now answered about an earlier edit. It may have arrived after the newer one and replaced it. Check the amount and the other details.",
+      "deleteRefused": "The server refused to delete it.",
+      "deleteFailed": "Something went wrong on the server. Delete it a bit later."
+    },
+    "kind": {
+      "account": "Account",
+      "asset": "Asset",
+      "balance": "Balance",
+      "budget": "Budget",
+      "currency": "Currency",
+      "expense": "Expense",
+      "goal": "Goal",
+      "inflow": "Inflow",
+      "month": "Month close",
+      "profile": "Settings",
+      "rate": "Rate",
+      "record": "Entry",
+      "source": "Income source",
+      "transfer": "Transfer",
+      "valuation": "Asset value"
+    }
   },
   "unsaved": {
     "notice": "{n} entry not saved | {n} entries not saved",
     "noticeHint": "Retry, fix or remove",
     "title": "Not saved",
-    "description": "You made these offline, and the server refused them later.",
+    "description": "The server hasn’t confirmed these entries. Each one says why.",
     "kind": {
       "balanceRecord": "New balance",
       "balanceEdit": "Balance correction",
@@ -1506,7 +1545,7 @@
       "notFound": "Its account, source or entry was deleted.",
       "unreplayable": "This version of the app can't send it. Enter it again.",
       "unsentRow": "It corrects an entry that wasn't saved either.",
-      "network": "The server didn't answer. Retry when your connection is better.",
+      "network": "The server didn’t answer, but it may have saved it already. Look for it in your operations before you remove it.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
       "ownerChanged": "Another account was used on this device while it waited. The server may have saved it already. Look for it in your operations before you retry.",
       "savedOtherwise": "It's already saved, with different details. Find it in your operations and, if it's right there, remove it here.",
@@ -1517,7 +1556,7 @@
       "fix": "Fix",
       "dismiss": "Remove"
     },
-    "refusedAgain": "Refused again. {reason}"
+    "refusedAgain": "That didn’t work either. {reason}"
   },
   "route": {
     "loading": "Loading the screen",
@@ -1942,7 +1981,7 @@
     "leaveTitle": "Leave without saving?",
     "leaveBody": "What you entered will not be saved.",
     "leaveSendingTitle": "Leave before it is saved?",
-    "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
+    "leaveSendingBody": "What you entered is on its way. Once the server answers, we’ll say whether it was saved.",
     "savedBefore": {
       "title": "This is already saved",
       "changed": "The answer to your first try got lost, but it was saved, with the earlier values.",

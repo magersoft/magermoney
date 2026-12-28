@@ -42,6 +42,7 @@ const {
 } = useEdited(ASSETS_KEY, (id) => dtos.value.find((a) => a.id === id && a.archivedAt === null));
 
 const draft = useDraft(
+  'asset',
   {
     name: '',
     icon: null as string | null,
@@ -102,7 +103,8 @@ async function submit() {
       ? await draft.sendTouched(input, (touched) => update(id, touched))
       : await draft.send(() => create(input));
     /* Nothing touched, nothing written: nothing to say. */
-    if (saved) toast.success(id ? t('assets.form.saved') : t('assets.form.created'));
+    if (saved && !draft.left())
+      toast.success(id ? t('assets.form.saved') : t('assets.form.created'));
     await draft.leave({ name: 'asset', params: { id: saved?.id ?? id } });
   } catch (e) {
     failure.value = e;

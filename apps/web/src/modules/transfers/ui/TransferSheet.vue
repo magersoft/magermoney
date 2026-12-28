@@ -43,7 +43,7 @@ import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accoun
 import { useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
 import { useRateSuggestion } from '@/modules/rates';
 import { ApiError } from '@/shared/api/client';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { errorKeyFor, queuedDeleteErrorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
@@ -107,7 +107,7 @@ const { update, isPending: updating } = useUpdateTransfer();
 const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
-const hold = useWriteHold(() => props.open);
+const hold = useWriteHold('transfer', () => props.open);
 const written = useRecorded(hold.told);
 const busy = computed(() => hold.held.value || creating.value || updating.value);
 const { remove } = useDeleteTransfer();
@@ -405,7 +405,8 @@ async function submit() {
     tell();
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError && here()) {
+    if (hold.leftWith(e)) return;
+    if (e instanceof SavedBeforeError) {
       askedOf = refused;
       saved.value = e;
       return;
@@ -415,12 +416,16 @@ async function submit() {
 }
 async function del() {
   if (!props.transfer || !revealFirst()) return;
+  const here = hold.here();
+  const answered = hold.wait();
   try {
     const outcome = await remove(props.transfer.id);
-    emit('update:open', false);
+    if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
-    toast(messageFor(e));
+    toast(() => t(queuedDeleteErrorKeyFor(e)));
+  } finally {
+    answered();
   }
 }
 function openSaved() {

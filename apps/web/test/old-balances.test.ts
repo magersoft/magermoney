@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { queueStuck } from '../src/shared/api/offline-write.js';
+import { SilentWriteError } from '../src/shared/api/write-time.js';
 import { onlineManager, QueryClient } from '@tanstack/vue-query';
 import { bindAmountPrivacy, Toaster } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
@@ -908,6 +910,22 @@ describe('the record before, while the round goes on', () => {
     onlineManager.setOnline(true);
     await vi.waitFor(() => expect(past().text()).toBe(ru.accounts.old.leave));
   }, 15_000);
+
+  it('no longer says that it waits once a server that was silent has taken it', async () => {
+    await open({ offline: true });
+    await begin(COLD);
+    answer = () => {
+      queueStuck.value = true;
+      throw new SilentWriteError();
+    };
+    await amount().setValue('5');
+    await save();
+    await vi.waitFor(() => expect(whose()).toBe('Deposit'));
+    expect(past().text()).toContain(ru.written.lastParked);
+    queueStuck.value = false;
+    await settle();
+    expect(past().text()).toBe(ru.accounts.old.leave);
+  });
 
   it('names no amount while amounts are hidden, and asks before it is taken back', async () => {
     await open();

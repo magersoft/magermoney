@@ -69,11 +69,12 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { todayIso, useRefreshRates } from '@/modules/rates';
 import { TransferSheet, useTransfers } from '@/modules/transfers';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { formatMonth, formatMonthIn, formatTime, type DateLocale } from '@/shared/dates/format';
+import { useDeletionEnd } from '@/shared/forms';
 import {
   accountPeriod,
   firstDays,
@@ -353,14 +354,16 @@ async function archive() {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }
 }
+const deletion = useDeletionEnd('account', () => router.replace('/accounts'));
 async function del() {
   if (!account.value || !revealFirst()) return;
-  try {
-    await remove(account.value.id);
-    await router.replace('/accounts');
-  } catch (e) {
-    toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
-  }
+  const { id } = account.value;
+  await deletion(() => remove(id), {
+    failed(e) {
+      const said = toast(() => t(deleteErrorKeyFor(e, 'offline.deleteFailed')));
+      return () => toast.dismiss(said);
+    },
+  });
 }
 </script>
 

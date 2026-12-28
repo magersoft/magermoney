@@ -34,7 +34,7 @@ const { add, fresh, isPending } = useAddValuation(props.assetId);
 const online = useOnline();
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
-const hold = useWriteHold(() => props.open);
+const hold = useWriteHold('valuation', () => props.open);
 const busy = computed(() => hold.held.value || isPending.value);
 /** The days the tries before this one were for: one of them is saved. */
 const triedDays = new Set<string>();
@@ -86,12 +86,13 @@ async function submit() {
     if (here()) emit('update:open', false);
   } catch (e) {
     letGo();
-    if (e instanceof SavedBeforeError && here()) {
+    if (hold.leftWith(e)) return;
+    if (e instanceof SavedBeforeError) {
       oneADay.value = e.same || triedDays.has(day);
       saved.value = e;
       return;
     }
-    if (here()) triedDays.add(day);
+    triedDays.add(day);
     hold.told(toast.error(() => t(errorKeyFor(e, 'assets.valueFailed'))));
   }
 }

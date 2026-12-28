@@ -1,10 +1,9 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
-import { onlineManager } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { revealFirst, untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
-import type { WriteOutcome } from '@/shared/api/offline-write';
+import { onQueueMoving, type WriteOutcome } from '@/shared/api/offline-write';
 import { onAccountChange } from '@/shared/cache/client-caches';
 import { focusQuietly } from '@/shared/layout/screen-focus';
 
@@ -135,12 +134,8 @@ export function useRecorded(told: (id: string | number) => void) {
   return function written(record: Recorded): void {
     const { parked, what, undo } = record;
     let undone = false;
-    /* «We will send it once there is a connection» is over as soon as there is one. */
-    const offline = parked
-      ? onlineManager.subscribe((online) => {
-          if (online) toast.dismiss(id);
-        })
-      : () => {};
+    /* «We will send it as soon as we can» is over once it is on its way. */
+    const offline = parked ? onQueueMoving(() => toast.dismiss(id)) : () => {};
     const { forget, goBack } = rememberPlace();
     const stop = () => {
       offline();
@@ -200,10 +195,10 @@ export function useRecordedInPlace(open: () => boolean, told: (id: string | numb
     if (last.value && outcome.value === undefined) written(last.value);
     clear();
   });
-  /* What waited for a connection is on its way as soon as there is one. */
+  /* What waited for a connection, or for a silent server, waits no more. */
   onScopeDispose(
-    onlineManager.subscribe((online) => {
-      if (online && last.value?.parked) clear();
+    onQueueMoving(() => {
+      if (last.value?.parked) clear();
     }),
   );
 

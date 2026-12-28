@@ -59,7 +59,10 @@ Added during review, not by the owner:
   also send them again under the new account.
 - Put right is not offered when the refusal was `network`. The server may
   have written the row and only the answer was lost. Retry sends the same
-  request under the same key and settles it, with nothing to ask.
+  request under the same key and settles it, with nothing to ask. The card says
+  that the write may be saved already, and to look before it is removed; the list
+  as a whole says that the server has not confirmed these, and neither that there
+  was no connection nor that all were refused (TASK-165).
 - A write put right with the answer lost may be saved with other values than the
   list holds. Retry is then refused with `idempotency_key_reused`, and the card
   says that it is saved, differently (TASK-152).

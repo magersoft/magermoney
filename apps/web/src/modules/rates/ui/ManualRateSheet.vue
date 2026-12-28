@@ -19,7 +19,7 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const { set, isPending } = useManualRate();
-const hold = useWriteHold(() => props.open);
+const hold = useWriteHold('rate', () => props.open);
 const busy = computed(() => hold.held.value || isPending.value);
 const online = useOnline();
 /** Decimal places a rate may be typed with. */
@@ -99,6 +99,7 @@ async function submit() {
     emit('update:open', false);
   } catch (e) {
     letGo();
+    if (hold.leftWith(e)) return;
     hold.told(toast(() => t(errorKeyFor(e, 'rates.failed'))));
   }
 }

@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { QueryClient, onlineManager } from '@tanstack/vue-query';
 import ru from '../src/locales/ru.json';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { waitedLong } from '../src/shared/api/use-write-wait.js';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
@@ -127,6 +128,24 @@ describe('linking accounts from the goal screen', () => {
       'финансируют другие',
     );
     expect(document.querySelector('[data-testid="link-no-accounts"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('is told of as a long wait while an account is being linked', async () => {
+    const fetch = apiOf((p, init) => {
+      if (init?.method === 'PATCH') return new Promise<Response>(() => undefined);
+      if (p === '/goals') return json([goalDto(GOAL_ID, 'Машина')]);
+      return p === '/accounts' ? json([acc(ACC_A, 'USD', { goalId: null })]) : undefined;
+    });
+    const { wrapper } = await mountAt(GoalPage, `/goals/${GOAL_ID}`, fetch, {}, true);
+    await flushPromises();
+    await wrapper.get('[data-testid="goal-link-open"]').trigger('click');
+    await flushPromises();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    document.querySelector<HTMLElement>(`[data-testid="link-account-${ACC_A}"]`)!.click();
+    vi.advanceTimersByTime(13_000);
+    expect(waitedLong.value).toBe(true);
+    vi.useRealTimers();
     wrapper.unmount();
   });
 

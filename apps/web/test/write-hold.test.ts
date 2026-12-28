@@ -12,7 +12,7 @@ function holdOf() {
   let hold!: ReturnType<typeof useWriteHold>;
   mount({
     setup() {
-      hold = useWriteHold(() => open.value);
+      hold = useWriteHold('goal', () => open.value);
       return () => null;
     },
   });

@@ -23,6 +23,7 @@ import { provideFirstRun } from '@/modules/onboarding';
 import { UnsavedNotice } from '@/modules/unsaved';
 import QuickActions from '@/app/QuickActions.vue';
 import { followShellReads, ScreenReads } from '@/app/screen-reads';
+import { useWriteWords } from '@/app/write-words';
 
 const route = useRoute();
 const { t } = useI18n();
@@ -52,6 +53,9 @@ useProfileLanguage();
  * person, and the step they are on goes with their app.
  */
 provideFirstRun();
+
+/* That a write has no answer yet, and how it ended once its form has stopped waiting. */
+useWriteWords();
 
 /**
  * The person sits in the bar's left corner on the screens with no way back —

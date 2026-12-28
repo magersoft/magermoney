@@ -1,6 +1,8 @@
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue';
 import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { isUnanswered } from '@/shared/api/client';
+import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import { useAfterSave } from './after-save';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -12,7 +14,7 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * somebody saved from another device. A field that was touched is the person's,
  * and nothing that arrives later writes over it.
  *
- *   const draft = useDraft({ name: '', amount: '', currency: '' }, [['amount', 'currency']]);
+ *   const draft = useDraft('goal', { name: '', amount: '', currency: '' }, [['amount', 'currency']]);
  *   const { form } = draft;
  *   draft.fillFrom(record, (r) => ({ name: r.name, amount: r.amount, currency: r.currency }));
  *
@@ -27,10 +29,17 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * `EntityForm` takes the draft and asks before it is left behind; a save that
  * went through leaves by `leave`, which does not ask.
  */
-export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[][] = []) {
+export function useDraft<T extends object>(
+  kind: WriteKind,
+  blank: T,
+  linked: readonly (keyof T)[][] = [],
+  /** The sheet it is written on. Closed, it has nobody waiting in front of it, and it says itself what came of the save. */
+  open?: () => boolean,
+) {
   type Field = keyof T;
   const router = useRouter();
   const elsewhere = useAfterSave();
+  const wait = useWriteWait(open);
   const state = reactive(copy(blank)) as T;
   /** The record as it is now, under what is written over it. */
   const under = reactive(copy(blank)) as T;
@@ -116,21 +125,36 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
   const changed = (field: Field): boolean =>
     JSON.stringify(state[field]) !== JSON.stringify(under[field]);
 
+  /* The person may have gone before the answer came; it must not bring them back. */
+  let gone = false;
+  let going = false;
+  onScopeDispose(() => (gone = true));
+
   /**
    * Every save goes through here: while it is on its way nothing in the form
    * moves. One that went through stays `sending` until the form is gone: in the
    * moment before the next screen comes a second press would write a second record.
+   *
+   * Left before the answer, the form has nowhere to show it, and the app does. Not
+   * of a write kept on the device: the queue has a list of its own.
    */
   async function send<R>(write: () => Promise<R>): Promise<R> {
     held = true;
     sending.value = true;
     unanswered.value = false;
+    const answered = wait.begin();
+    const tell = tellsLate(kind);
     try {
-      return await write();
+      const outcome = await write();
+      if (gone && !open && outcome !== 'parked') tell();
+      return outcome;
     } catch (error) {
+      if (gone && !open) tell(error);
       sending.value = false;
       unanswered.value = isUnanswered(error);
       throw error;
+    } finally {
+      answered();
     }
   }
 
@@ -147,11 +171,6 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     ) as Partial<I>;
     return Object.keys(mine).length === 0 ? undefined : send(() => write(mine));
   }
-
-  /* The person may have gone before the answer came; it must not bring them back. */
-  let gone = false;
-  let going = false;
-  onScopeDispose(() => (gone = true));
 
   /**
    * Where a save that went through takes the person, unless the screen around the
@@ -177,6 +196,8 @@ export function useDraft<T extends object>(blank: T, linked: readonly (keyof T)[
     fillFrom,
     unsaved,
     held: computed(() => sending.value || saved.value),
+    /** The person is not here any more. What the form says of a save, the app has said for it. */
+    left: () => gone,
     maybeSaved: computed(() => sending.value || unanswered.value),
     touched,
     changed,

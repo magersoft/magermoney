@@ -10,6 +10,7 @@ import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import AppShell from '../src/shared/layout/AppShell.vue';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
+import { waitedLong } from '../src/shared/api/use-write-wait.js';
 import { UNSAVED_KEY, unsavedWrites, type UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
 import { formatMoney } from '../src/shared/money/format.js';
 import { UnsavedNotice } from '../src/modules/unsaved/index.js';
@@ -70,7 +71,7 @@ const entryDto = {
   note: null,
 };
 /** The account list, and whatever a test answers to the balance it sends. */
-const server = (balanceAnswer: () => Response = () => json(entryDto, 201)) =>
+const server = (balanceAnswer: () => Response | Promise<Response> = () => json(entryDto, 201)) =>
   vi.fn(
     apiOf((path, init) => {
       if (path === `/accounts/${RUB_ACC}/balances` && init?.method === 'POST')
@@ -424,6 +425,19 @@ describe('the notice of writes that were not saved', () => {
 
     expect(balancePosts(fetch)).toEqual([{ key: KEY, body: balanceInput }]);
     expect(plaque().exists()).toBe(false);
+  });
+
+  it('is told of as a long wait while a write is sent again', async () => {
+    await openApp(
+      [balance],
+      server(() => new Promise<Response>(() => undefined)),
+    );
+    await openList();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    await action('w-balance', 'retry').trigger('click');
+    vi.advanceTimersByTime(13_000);
+    expect(waitedLong.value).toBe(true);
+    vi.useRealTimers();
   });
 
   it('says once that a balance’s account is gone, and says it again when it is refused again', async () => {

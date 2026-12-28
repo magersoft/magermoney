@@ -1,6 +1,8 @@
 import { onlineManager } from '@tanstack/vue-query';
 import { readInTime, type ReadWatch } from './read-time';
 import { tokenClaims } from './token-claims';
+import { isDeletion, kindOf, tellLate, undoes } from './late-answers';
+import { answerInTime, SilentWriteError } from './write-time';
 
 /**
  * The HTTP transport. It knows about tokens and JSON bodies and nothing else —
@@ -137,6 +139,14 @@ function shellOnly(worker: ServiceWorker): Promise<boolean> {
  *
  * `watchRead` is asked for every read as it is made, and told if that one waits
  * too long (`read-time.ts`).
+ *
+ * A write is waited for no longer than `write-time.ts` says, and heard all the
+ * same: how a screen's own write ended after that is told by `tellLate`. Not when it
+ * has been sent again, for that try has the outcome, and the queue always sends again.
+ *
+ * Except a change of a record that newer values were sent over since. A change
+ * carries no key and the server keeps no version, so whichever lands last stays, and
+ * the older one may have landed last. That is told of any write, the queue's too.
  */
 export function createApiClient(
   base: string,
@@ -146,6 +156,8 @@ export function createApiClient(
 ): ApiClient {
   /** The writes that went out and got no answer: each may have been saved. */
   const unanswered = new Set<string>();
+  /** Each write on its way, and the bodies of the tries that went after it. */
+  const onWay = new Map<string, Set<{ later: unknown[] }>>();
   return {
     fetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
       const read = (init.method ?? 'GET').toUpperCase() === 'GET';
@@ -178,11 +190,38 @@ export function createApiClient(
     const request = { ...init, headers, cache: 'no-store' } as const;
     if (read) return fetch(`${base}${path}`, request);
 
-    const id = writeId((init.method ?? 'GET').toUpperCase(), path, headers);
+    const method = (init.method ?? 'GET').toUpperCase();
+    const id = writeId(method, path, headers);
     // Asked before it goes: a connection that drops under a request may have carried it.
     const online = onlineManager.isOnline();
+    const mine = { later: [] as unknown[] };
+    const tries = onWay.get(id) ?? new Set();
+    onWay.set(id, tries);
+    for (const { later } of tries) later.push(init.body);
+    tries.add(mine);
+    const over = () => {
+      tries.delete(mine);
+      if (tries.size === 0 && onWay.get(id) === tries) onWay.delete(id);
+    };
+    const about = { kind: kindOf(path), deletes: isDeletion(method, init.body) };
+    /** Says so if it was written over newer values. */
+    const overtook = (answer: Response): boolean => {
+      if (!answer.ok || headers.has(IDEMPOTENCY_KEY_HEADER)) return false;
+      if (!undoes(method, init.body, mine.later)) return false;
+      if ((owner === undefined ? following : owner) === signedIn())
+        tellLate({ ...about, overtook: true, record: path });
+      return true;
+    };
     try {
-      const answer = await fetch(`${base}${path}`, request);
+      const answer = await answerInTime(fetch(`${base}${path}`, request), async (late) => {
+        over();
+        if (overtook(late) || mine.later.length > 0) return;
+        const failure = await refusalOf(late, method);
+        if (owner === undefined && following === signedIn() && !isUnanswered(failure))
+          tellLate({ ...about, failure });
+      });
+      over();
+      overtook(answer);
       unanswered.delete(id);
       if (asked.has(id) && answer.headers.get(IDEMPOTENT_REPLAYED_HEADER) === 'true')
         throw new ApiError(
@@ -195,6 +234,7 @@ export function createApiClient(
         );
       return answer;
     } catch (error) {
+      if (!(error instanceof SilentWriteError)) over();
       if (!isNetworkFailure(error)) throw error;
       if (online) unanswered.add(id);
       else if (!unanswered.has(id)) throw new NotSentError(error);
@@ -281,27 +321,32 @@ const RefusalSchema = ErrorDtoSchema.extend({
   saved: SavedBeforeSchema.optional().catch(undefined),
 });
 
+/** What the server says no with. */
+async function refusalIn(res: Response): Promise<ApiError> {
+  const parsed = RefusalSchema.safeParse(await res.json().catch(() => null));
+  return parsed.success
+    ? new ApiError(
+        res.status,
+        parsed.data.code,
+        parsed.data.message,
+        parsed.data.field,
+        parsed.data.usage,
+        parsed.data.saved,
+      )
+    : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
+}
+/** Whether a write was refused, for whoever does not need what it answered. A record that is gone is deleted. */
+const refusalOf = async (res: Response, method?: string): Promise<ApiError | undefined> =>
+  res.ok || (method === 'DELETE' && res.status === 404) ? undefined : refusalIn(res);
+
 /**
  * The single door every response comes through. A body that does not match the
  * contract is a failure here rather than a stray `undefined` three layers up.
  */
 export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promise<T> {
+  if (!res.ok) throw await refusalIn(res);
+
   const body: unknown = await res.json().catch(() => null);
-
-  if (!res.ok) {
-    const parsed = RefusalSchema.safeParse(body);
-    throw parsed.success
-      ? new ApiError(
-          res.status,
-          parsed.data.code,
-          parsed.data.message,
-          parsed.data.field,
-          parsed.data.usage,
-          parsed.data.saved,
-        )
-      : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
-  }
-
   const parsed = schema.safeParse(body);
   if (!parsed.success) throw new ApiError(res.status, 'MALFORMED_RESPONSE', parsed.error.message);
   return parsed.data;

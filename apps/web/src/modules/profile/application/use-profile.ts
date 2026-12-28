@@ -45,7 +45,7 @@ export function useProfile() {
      * that cannot answer until the network is back.
      */
     update: (input: UpdateProfileInput): Promise<WriteOutcome> =>
-      settledOrParked(mutation.mutateAsync({ ownerId: ownerId(), input }), mutation.isPaused),
+      settledOrParked(mutation.mutateAsync({ ownerId: ownerId(), input }), mutation),
     /** Reads it again, after something else on the server changed it. */
     refresh: () => refreshProfile(qc),
     /** True while the write is parked offline, waiting for a connection. */

@@ -25,7 +25,7 @@ import {
 import { AppCurrencySelect } from '@/modules/currencies';
 import { todayIso } from '@/modules/rates';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
-import { EntityForm, FormSection, periodRefused, useEdited } from '@/shared/forms';
+import { EntityForm, FormSection, periodRefused, useDeletionEnd, useEdited } from '@/shared/forms';
 import { useDeleteExpense, useUpdateExpense } from '../application/use-expense-mutations';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import ExpenseFields from './ExpenseFields.vue';
@@ -58,12 +58,13 @@ const problem = computed(() => {
     : t(errorKeyFor(failure.value, 'expenses.form.saveFailed'));
 });
 const screen = useTemplateRef('screen');
+const EXPENSES = { name: 'plan', query: { tab: 'expenses' } };
 async function run(action: () => Promise<unknown>) {
   failure.value = undefined;
   failedToDelete.value = false;
   try {
     await action();
-    await expense.draft.leave({ name: 'plan', query: { tab: 'expenses' } });
+    await expense.draft.leave(EXPENSES);
   } catch (e) {
     if (await periodRefused(e, expense.draft, expense.check)) void screen.value?.toInvalid();
     else failure.value = e;
@@ -83,16 +84,21 @@ function endToday() {
 const confirmDelete = ref(false);
 /** Deleted from here: the screen is on its way out and does not say «not found» first. */
 const deleted = ref(false);
+const deletion = useDeletionEnd('expense', () => expense.draft.leave(EXPENSES));
 /* Asked again at the answer: amounts may have been hidden while the question stood open. */
 function del() {
   if (!revealFirst()) return;
-  void run(async () => {
-    deleted.value = true;
-    await remove(editingId.value!).catch((e: unknown) => {
+  failure.value = undefined;
+  deleted.value = true;
+  void deletion(() => remove(editingId.value!), {
+    failed(e) {
       deleted.value = false;
       failedToDelete.value = true;
-      throw e;
-    });
+      failure.value = e;
+      return () => {
+        if (failure.value === e) failure.value = undefined;
+      };
+    },
   });
 }
 </script>

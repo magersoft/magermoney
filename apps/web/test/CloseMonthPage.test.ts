@@ -8,6 +8,7 @@ import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient, onlineManager } from '@tanstack/vue-query';
 import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { lateAnswers } from '../src/shared/api/late-answers.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import ru from '../src/locales/ru.json';
@@ -61,6 +62,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  lateAnswers.value = [];
   onlineManager.setOnline(true);
   document.body.innerHTML = '';
 });
@@ -457,6 +459,36 @@ describe('CloseMonthPage — the result', () => {
     expect(notice.get('a').attributes('href')).toBe('/goals?tab=results');
     wrapper.unmount();
   });
+
+  it.each([
+    ['closed', () => json(novemberClosed, 201), undefined],
+    [
+      'refused',
+      () => json({ code: 'month_not_closable', message: 'no' }, 409),
+      { status: 409, code: 'month_not_closable' },
+    ],
+  ])(
+    'tells the app how it ended when it was left before the answer: %s',
+    async (_, say, failure) => {
+      let answer!: (said: Response) => void;
+      const { wrapper, router } = await open('/close?step=result', november, (path, init) =>
+        path === '/snapshots' && init?.method === 'POST'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : undefined,
+      );
+      await wrapper.get('[data-testid="close-submit"]').trigger('click');
+      await flushPromises();
+      await router.push('/');
+      wrapper.unmount();
+      answer(say());
+      await flushPromises();
+      expect(lateAnswers.value).toHaveLength(1);
+      expect(lateAnswers.value[0]).toMatchObject({ kind: 'month', deletes: false });
+      if (failure) expect(lateAnswers.value[0]!.failure).toMatchObject(failure);
+      else expect(lateAnswers.value[0]!.failure).toBeUndefined();
+      expect(router.currentRoute.value.path).toBe('/');
+    },
+  );
 
   it('takes the person to a month closed by a try whose answer was lost', async () => {
     let tries = 0;

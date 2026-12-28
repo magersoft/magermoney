@@ -3,6 +3,7 @@ import {
   getCurrentScope,
   onScopeDispose,
   ref,
+  shallowRef,
   watch,
   type ComputedRef,
   type Ref,
@@ -14,6 +15,7 @@ import {
   type QueryClient,
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure, isSessionLost } from './client';
+import { isSilentWrite } from './write-time';
 
 /** One offline failure pauses; the few retries after that are for a flaky connection, not for a busy server. */
 const MUTATION_RETRIES = 3;
@@ -34,10 +36,16 @@ export function retryLostRequest(failureCount: number, error: unknown): boolean 
  * while there is a connection to send it on. With none, or with no session, it
  * fails there and then rather than waiting: waiting is a pause, a paused write
  * is stored, and after a restart it has nothing to send it (ADR 0012, and see
- * `PARKED_OFFLINE`).
+ * `PARKED_OFFLINE`). One the server was silent about is not sent again by itself
+ * either: its form has waited long enough, and the next press is the person's.
  */
 export function retryWhileOnline(failureCount: number, error: unknown): boolean {
-  return isNetworkFailure(error) && failureCount < MUTATION_RETRIES && onlineManager.isOnline();
+  return (
+    isNetworkFailure(error) &&
+    !isSilentWrite(error) &&
+    failureCount < MUTATION_RETRIES &&
+    onlineManager.isOnline()
+  );
 }
 
 /**
@@ -81,6 +89,55 @@ export function markListed(error: unknown): void {
 const isListed = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && listed.has(error);
 
+/** What is seen of a write from outside: TanStack's own refs, or `followWrite` for one with no screen. */
+export interface WriteState {
+  isPaused: Readonly<Ref<boolean>>;
+  /** What became of its last try. */
+  failureReason: Readonly<Ref<unknown>>;
+}
+
+/**
+ * There is a connection, and the queue stands still all the same: the server is
+ * silent about the write at its head, or another tab's. The ones behind it are not
+ * going anywhere, so they are kept on the device as with no connection.
+ * `watchUnsavedWrites` keeps it.
+ */
+export const queueStuck = shallowRef(false);
+
+/** Calls whenever what was kept on the device is on its way again. Returns what stops it. */
+export function onQueueMoving(call: () => void): () => void {
+  const look = () => {
+    if (onlineManager.isOnline() && !queueStuck.value) call();
+  };
+  const stopOnline = onlineManager.subscribe(look);
+  const stopStuck = watch(queueStuck, look, { flush: 'sync' });
+  return () => {
+    stopOnline();
+    stopStuck();
+  };
+}
+
+/** Kept on the device, and nobody waits for it. */
+const isParked = (write: WriteState, online: boolean): boolean =>
+  (write.isPaused.value && (!online || queueStuck.value)) ||
+  isSilentWrite(write.failureReason.value);
+
+/** For a write sent with no screen behind it; `update` when the cache says that it has moved. */
+export function followWrite(mutation: {
+  state: { isPaused: boolean; failureReason: unknown };
+}): WriteState & { update(): void } {
+  const isPaused = ref(false);
+  const failureReason = shallowRef<unknown>();
+  return {
+    isPaused,
+    failureReason,
+    update() {
+      isPaused.value = mutation.state.isPaused;
+      failureReason.value = mutation.state.failureReason;
+    },
+  };
+}
+
 /**
  * A mutation paused with no network never settles — its promise waits for the
  * connection, which can be hours. A form awaiting that promise would stay open
@@ -99,24 +156,25 @@ const isListed = (error: unknown): boolean =>
  * ahead answers; the form waits for it. Only a paused write with no connection
  * to send it on is parked — including one that was waiting in the queue when
  * the connection dropped, which is why the network is watched as well.
+ *
+ * A server that stays silent is no connection either (`write-time.ts`): the write
+ * is kept on the device and sent again under its key, and nobody waits for it, nor
+ * for the ones behind it (`queueStuck`).
  */
-export function answeredOrParked<T>(
-  settled: Promise<T>,
-  isPaused: Ref<boolean>,
-): Promise<T | 'parked'> {
+export function answeredOrParked<T>(settled: Promise<T>, write: WriteState): Promise<T | 'parked'> {
   return new Promise<T | 'parked'>((resolve, reject) => {
     const online = ref(onlineManager.isOnline());
     const unsubscribe = onlineManager.subscribe((isOnline) => {
       online.value = isOnline;
     });
-    const parked = computed(() => isPaused.value && !online.value);
+    const parked = computed(() => isParked(write, online.value));
     const park = () => {
       finish();
       resolve('parked');
     };
     // Not `immediate`: a callback run during `watch` itself could not stop it yet.
-    const stop = watch(parked, (isParked) => {
-      if (isParked) park();
+    const stop = watch(parked, (now) => {
+      if (now) park();
     });
     function finish() {
       stop();
@@ -142,11 +200,11 @@ export function answeredOrParked<T>(
 /** The same, for whoever has no use for the answer itself. */
 export const settledOrParked = (
   settled: Promise<unknown>,
-  isPaused: Ref<boolean>,
+  write: WriteState,
 ): Promise<WriteOutcome> =>
   answeredOrParked(
     settled.then(() => 'sent' as const),
-    isPaused,
+    write,
   );
 
 /**
@@ -162,12 +220,11 @@ export function sendRegistered(
 ): Promise<WriteOutcome> {
   const cache = qc.getMutationCache();
   const mutation = cache.build<unknown, Error, unknown, unknown>(qc, { mutationKey });
-  const isPaused = ref(false);
+  const write = followWrite(mutation);
   const stop = cache.subscribe((event) => {
-    if (event.type === 'updated' && event.mutation === mutation)
-      isPaused.value = mutation.state.isPaused;
+    if (event.type === 'updated' && event.mutation === mutation) write.update();
   });
-  return settledOrParked(mutation.execute(variables), isPaused).finally(stop);
+  return settledOrParked(mutation.execute(variables), write).finally(stop);
 }
 
 /** The connection as TanStack sees it, as a ref that follows it for as long as the caller's scope lives. */
@@ -184,14 +241,14 @@ function useOnline(): Ref<boolean> {
  * Whether the person should wait for a write — what a form's busy button
  * shows. A parked write is not waited on: the sheet has closed and said so. A
  * write queued behind another one with the connection up is: it goes out in a
- * moment, and a second tap meanwhile would send it twice. Call it in `setup`.
+ * moment, and a second tap meanwhile would send it twice. Unless the queue stands
+ * still (`queueStuck`). Call it in `setup`.
  */
-export function pendingUnlessParked(m: {
-  isPending: Ref<boolean>;
-  isPaused: Ref<boolean>;
-}): ComputedRef<boolean> {
+export function pendingUnlessParked(
+  m: WriteState & { isPending: Ref<boolean> },
+): ComputedRef<boolean> {
   const online = useOnline();
-  return computed(() => m.isPending.value && !(m.isPaused.value && !online.value));
+  return computed(() => m.isPending.value && !isParked(m, online.value));
 }
 
 /**

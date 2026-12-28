@@ -38,6 +38,7 @@ import {
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
+import { useDeletionEnd } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { useGoalProgress } from '../application/use-goal-progress';
@@ -115,15 +116,17 @@ const deleteBody = computed(() =>
     : t('goals.deleteAccounts', { n: linked.value.length }, linked.value.length),
 );
 
+const deletion = useDeletionEnd('goal', () => router.replace({ name: 'savings' }));
 async function deleteGoal() {
   if (!revealFirst() || !goal.value) return;
-  try {
-    await archive(goal.value.id);
-    toast.success(t('goals.deleted'));
-    await router.replace({ name: 'savings' });
-  } catch (e) {
-    toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
-  }
+  const { id } = goal.value;
+  await deletion(() => archive(id), {
+    done: () => toast.success(t('goals.deleted')),
+    failed(e) {
+      const said = toast.error(() => t(deleteErrorKeyFor(e, 'goals.deleteFailed')));
+      return () => toast.dismiss(said);
+    },
+  });
 }
 </script>
 

@@ -91,6 +91,10 @@ export function deleteErrorKeyFor(e: unknown, fallbackKey: string): string {
   return isNetworkFailure(e) ? 'offline.notDeleted' : errorKeyFor(e, fallbackKey);
 }
 
+/** The same for a delete of the queue. With no connection it waits, so one that failed without an answer had left. */
+export const queuedDeleteErrorKeyFor = (e: unknown): string =>
+  isUnanswered(e) ? 'offline.deleteUnknown' : deleteErrorKeyFor(e, 'offline.deleteFailed');
+
 /**
  * The same, for a failure kept by its code alone (a write refused while nobody
  * was watching). While amounts are hidden a refusal over them names no reason.

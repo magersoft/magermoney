@@ -40,6 +40,7 @@ const {
 } = useEdited(GOALS_KEY, (id) => dtos.value.find((g) => g.id === id && g.archivedAt === null));
 
 const draft = useDraft(
+  'goal',
   {
     name: '',
     icon: null as string | null,
@@ -148,7 +149,7 @@ async function submit() {
       ? await draft.sendTouched(input, (touched) => update(id, touched))
       : await draft.send(() => create({ ...input, accountIds: [...form.accountIds] }));
     /* Nothing touched, nothing written: nothing to say. */
-    if (saved) toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
+    if (saved && !draft.left()) toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
     await draft.leave({ name: 'goal', params: { id: saved?.id ?? id } });
   } catch (e) {
     /* The field names the account that is not there; «try again» beside it would be no help. */

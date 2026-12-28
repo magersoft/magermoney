@@ -27,11 +27,12 @@ import {
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { todayIso, useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
-import { errorKeyFor } from '@/shared/api/error-messages';
+import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import {
   EntityForm,
   FormSection,
   periodRefused,
+  useDeletionEnd,
   useDraft,
   useEdited,
   useFormCheck,
@@ -65,6 +66,7 @@ const confirmDelete = ref(false);
 const deleted = ref(false);
 
 const draft = useDraft(
+  'budget',
   {
     name: '',
     monthlyLimit: '',
@@ -120,11 +122,20 @@ const back = () => draft.leave({ name: 'plan', query: { tab: 'budgets' } });
 
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
+/** What is not deleted is told in other words than what is not saved. */
+const failedToDelete = ref(false);
+const problem = computed(() => {
+  if (!failure.value) return undefined;
+  return failedToDelete.value
+    ? t(deleteErrorKeyFor(failure.value, 'offline.deleteFailed'))
+    : t(errorKeyFor(failure.value, 'budgets.form.saveFailed'));
+});
 const screen = useTemplateRef('screen');
 /* Only a save turns the button, and `EntityForm` sees to it; anything under way holds them all. */
 const busy = computed(() => draft.held.value || updating.value || removing.value);
 async function run(action: () => Promise<unknown>) {
   failure.value = undefined;
+  failedToDelete.value = false;
   try {
     await action();
     await back();
@@ -162,15 +173,21 @@ function endToday() {
   if (!revealFirst()) return;
   void run(() => update(editingId.value!, { activeTo: todayIso() }));
 }
+const deletion = useDeletionEnd('budget', back);
 /* Asked again at the answer: amounts may have been hidden while the question stood open. */
 function del() {
   if (!revealFirst()) return;
-  void run(async () => {
-    deleted.value = true;
-    await remove(editingId.value!).catch((e: unknown) => {
+  failure.value = undefined;
+  deleted.value = true;
+  void deletion(() => remove(editingId.value!), {
+    failed(e) {
       deleted.value = false;
-      throw e;
-    });
+      failedToDelete.value = true;
+      failure.value = e;
+      return () => {
+        if (failure.value === e) failure.value = undefined;
+      };
+    },
   });
 }
 </script>
@@ -181,7 +198,7 @@ function del() {
     :title="editingId ? t('budgets.form.editTitle') : t('budgets.form.createTitle')"
     :submit-label="editingId ? t('budgets.form.save') : t('budgets.form.create')"
     :draft="draft"
-    :error="failure ? t(errorKeyFor(failure, 'budgets.form.saveFailed')) : undefined"
+    :error="problem"
     :failure="failure"
     :saved-at="(id) => `/plan/budgets/${id}/edit`"
     :state="deleted ? 'ready' : state"

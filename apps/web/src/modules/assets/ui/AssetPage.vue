@@ -33,6 +33,7 @@ import {
 } from '@magermoney/ui';
 import { deleteErrorKeyFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { useDeletionEnd } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useCurrencies } from '@/modules/currencies';
 import { valuationsKey, ASSETS_KEY, useAssets } from '../application/use-assets';
@@ -104,15 +105,19 @@ const sincePurchase = computed(() => {
  * Deleting is archiving underneath: the asset and its journal keep their rows,
  * and every list and total leaves them out from then on.
  */
+const deletion = useDeletionEnd('asset', () =>
+  router.replace({ name: 'savings', query: { tab: 'assets' } }),
+);
 async function deleteAsset() {
   if (!revealFirst() || !asset.value) return;
-  try {
-    await archive(asset.value.id);
-    toast.success(t('assets.deleted'));
-    await router.replace({ name: 'savings', query: { tab: 'assets' } });
-  } catch (e) {
-    toast.error(() => t(deleteErrorKeyFor(e, 'assets.deleteFailed')));
-  }
+  const { id } = asset.value;
+  await deletion(() => archive(id), {
+    done: () => toast.success(t('assets.deleted')),
+    failed(e) {
+      const said = toast.error(() => t(deleteErrorKeyFor(e, 'assets.deleteFailed')));
+      return () => toast.dismiss(said);
+    },
+  });
 }
 
 /** The valuation the person is asked about; kept while the question closes, so its words do not change on the way. */
@@ -132,16 +137,19 @@ const dropBody = computed(() => {
 });
 
 const history = useTemplateRef<HTMLElement>('history');
+/* The row goes by itself, and the screen is the asset's. */
+const drop = useDeletionEnd('valuation', () => undefined);
 async function dropValuation() {
   if (!revealFirst() || !doomed.value) return;
-  try {
-    await remove(doomed.value.id);
+  const { id } = doomed.value;
+  await drop(() => remove(id), {
     /* Its button is gone with the row, and the focus would be with it. */
-    await nextTick();
-    history.value?.focus();
-  } catch (e) {
-    toast.error(() => t(deleteErrorKeyFor(e, 'assets.dropFailed')));
-  }
+    done: () => void nextTick(() => history.value?.focus()),
+    failed(e) {
+      const said = toast.error(() => t(deleteErrorKeyFor(e, 'assets.dropFailed')));
+      return () => toast.dismiss(said);
+    },
+  });
 }
 </script>
 
