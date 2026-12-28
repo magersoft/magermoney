@@ -257,7 +257,7 @@ describe('asking again', () => {
     expect(text()).toBe('');
   });
 
-  it('goes on trying to renew what is old, once a minute, and only what is old', async () => {
+  it('goes on trying to renew what is old, less and less often, and only what is old', async () => {
     replies.goals = [];
     const { text, qc } = await open([['accounts'], ['goals']]);
     replies.accounts = new Error('500');
@@ -267,9 +267,10 @@ describe('asking again', () => {
     await pass(0);
     asked = [];
     await pass(5 * 60_000);
-    expect(asked).toEqual(Array(5).fill('accounts'));
+    /* A minute after the person’s own read, and two after that. */
+    expect(asked).toEqual(Array(2).fill('accounts'));
     replies.accounts = ['a'];
-    await pass(60_000 + 2 * HIDE_AFTER);
+    await pass(3 * 60_000 + 2 * HIDE_AFTER);
     expect(text()).toBe('');
     asked = [];
     await pass(5 * 60_000);

@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorDtoSchema } from '@magermoney/contracts';
 import {
   ApiError,
-  NoAnswerError,
   OwnerNotSignedInError,
-  READ_LIMIT,
   createApiClient,
   isNetworkFailure,
   isSessionLost,
@@ -12,6 +10,7 @@ import {
   parse,
   sendAs,
 } from '../src/shared/api/client.js';
+import { GIVE_UP_AFTER, NoAnswerError, TELL_AFTER } from '../src/shared/api/read-time.js';
 
 /**
  * A write names the account that made it, and the token comes from the session
@@ -249,9 +248,19 @@ describe('a read the server takes and does not answer', () => {
     );
   function asking(fetch: ReturnType<typeof answersAfter>) {
     vi.stubGlobal('fetch', fetch);
-    const client = createApiClient('http://api.test', async () => null);
+    const said: string[] = [];
+    const client = createApiClient(
+      'http://api.test',
+      async () => null,
+      undefined,
+      () => ({
+        wanted: () => true,
+        late: () => said.push('late'),
+        heard: () => said.push('heard'),
+      }),
+    );
     return (init?: RequestInit, path = '/accounts') => {
-      const read = { ended: undefined as unknown };
+      const read = { ended: undefined as unknown, said };
       client.fetch(path, init).then(
         (res) => (read.ended = res.status),
         (error: unknown) => (read.ended = error),
@@ -263,21 +272,68 @@ describe('a read the server takes and does not answer', () => {
   /** As long as a timer can be. */
   const NEVER = 2 ** 31 - 1;
 
-  it('ends as a lost request, and is not left hanging', async () => {
+  it('is told of in twelve seconds, and given up in a minute', async () => {
     const server = answersAfter(NEVER);
     const read = asking(server)();
-    await pass(READ_LIMIT - 1);
+    await pass(TELL_AFTER - 1);
+    expect(read.said).toEqual([]);
+    await pass(1);
+    expect(read.said).toEqual(['late']);
+    await pass(GIVE_UP_AFTER - TELL_AFTER - 1);
+    expect(server.mock.calls[0]![1].signal!.aborted).toBe(false);
     expect(read.ended).toBeUndefined();
     await pass(1);
     expect(read.ended).toBeInstanceOf(NoAnswerError);
     expect(isNetworkFailure(read.ended)).toBe(true);
     expect(server.mock.calls[0]![1].signal!.aborted).toBe(true);
+    expect(read.said).toEqual(['late']);
+    expect(server).toHaveBeenCalledTimes(1);
   });
 
-  it('ends so too when the answer stops half way', async () => {
-    const half = new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('[')) });
-    const read = asking(vi.fn(async () => new Response(half)) as never)();
-    await pass(READ_LIMIT);
+  it('is heard if the answer comes after all, from the same request', async () => {
+    const server = answersAfter(GIVE_UP_AFTER - 1);
+    const read = asking(server)();
+    await pass(GIVE_UP_AFTER - 1);
+    expect(read.ended).toBe(200);
+    expect(read.said).toEqual(['late', 'heard']);
+    expect(server).toHaveBeenCalledTimes(1);
+  });
+
+  /** A body that comes a piece at a time; after `stops` pieces no more of it does. */
+  const flowing = (pieces: number, every: number, stops = Infinity) =>
+    vi.fn((_url: string, init: RequestInit) => {
+      let sent = 0;
+      const body = new ReadableStream({
+        async pull(out) {
+          await new Promise((next) => setTimeout(next, sent < stops ? every : NEVER));
+          if (init.signal?.aborted) return;
+          out.enqueue(new TextEncoder().encode('1'));
+          if (++sent === pieces) out.close();
+        },
+      });
+      return Promise.resolve(new Response(body));
+    });
+
+  it('takes as long as it takes once the answer flows', async () => {
+    const server = flowing(40, 3000);
+    const read = asking(server as never)();
+    await pass(119_000);
+    expect(read.ended).toBeUndefined();
+    await pass(1500);
+    expect(read.ended).toBe(200);
+    expect(read.said).toEqual([]);
+    expect(server).toHaveBeenCalledTimes(1);
+  });
+
+  it('is given up when the answer stops half way', async () => {
+    const read = asking(flowing(40, 3000, 5) as never)();
+    await pass(15_000 + TELL_AFTER - 100);
+    expect(read.said).toEqual([]);
+    await pass(200);
+    expect(read.said).toEqual(['late']);
+    await pass(GIVE_UP_AFTER - TELL_AFTER - 300);
+    expect(read.ended).toBeUndefined();
+    await pass(300);
     expect(read.ended).toBeInstanceOf(NoAnswerError);
   });
 
@@ -287,9 +343,18 @@ describe('a read the server takes and does not answer', () => {
     const client = createApiClient('http://api.test', () => new Promise(() => undefined));
     const ended = vi.fn();
     client.fetch('/accounts').catch(ended);
-    await pass(READ_LIMIT);
+    await pass(GIVE_UP_AFTER);
     expect(ended).toHaveBeenCalledWith(expect.any(NoAnswerError));
     expect(server).not.toHaveBeenCalled();
+  });
+
+  it('goes on being told of on time when the clock is put back', async () => {
+    const read = asking(answersAfter(NEVER))();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await pass(TELL_AFTER);
+    expect(read.said).toEqual(['late']);
+    await pass(GIVE_UP_AFTER);
+    expect(read.ended).toBeInstanceOf(NoAnswerError);
   });
 
   it.each(['POST', 'PATCH', 'PUT', 'DELETE'])('never gives up a %s', async (method) => {
@@ -297,48 +362,9 @@ describe('a read the server takes and does not answer', () => {
     const write = asking(server)({ method, body: '{}' });
     await pass(179_000);
     expect(write.ended).toBeUndefined();
+    expect(write.said).toEqual([]);
     expect(server.mock.calls[0]![1].signal ?? null).toBeNull();
     await pass(1000);
     expect(write.ended).toBe(200);
-  });
-
-  it('waits longer the next time, so a slow server is heard and not asked for ever', async () => {
-    const server = answersAfter(READ_LIMIT * 1.7);
-    const ask = asking(server);
-    const first = ask();
-    await pass(READ_LIMIT);
-    expect(first.ended).toBeInstanceOf(NoAnswerError);
-    /* What the first attempt taught holds for the reads after the answer too. */
-    for (let i = 0; i < 3; i++) {
-      const next = ask();
-      await pass(READ_LIMIT * 1.7);
-      expect(next.ended).toBe(200);
-    }
-    /* Another address has its own pace. */
-    const other = ask({}, '/goals');
-    await pass(READ_LIMIT);
-    expect(other.ended).toBeInstanceOf(NoAnswerError);
-  });
-
-  it('is back to the usual wait once the server is quick again, and never waits past a minute', async () => {
-    let ms = NEVER;
-    const ask = asking(
-      vi.fn((url: string, init: RequestInit) => answersAfter(ms)(url, init)) as never,
-    );
-    for (const limit of [READ_LIMIT, READ_LIMIT * 2, READ_LIMIT * 4, 60_000, 60_000]) {
-      const read = ask();
-      await pass(limit - 1);
-      expect(read.ended).toBeUndefined();
-      await pass(1);
-      expect(read.ended).toBeInstanceOf(NoAnswerError);
-    }
-    ms = 100;
-    const quick = ask();
-    await pass(100);
-    expect(quick.ended).toBe(200);
-    ms = NEVER;
-    const read = ask();
-    await pass(READ_LIMIT);
-    expect(read.ended).toBeInstanceOf(NoAnswerError);
   });
 });

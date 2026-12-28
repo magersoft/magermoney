@@ -33,6 +33,7 @@ import {
 } from '@/modules/auth';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
+import { watchReads } from '@/shared/api/connection';
 import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/fonts';
@@ -81,7 +82,12 @@ const ownerId = () => session.user.value?.id ?? null;
 // Local reading requires a matching claim already on disk. A fresh token
 // lets the normal claim and replay run, including when connectivity returns.
 const sendingOwner = () => (auth.localOnly ? null : ownerId());
-const api = createApiClient(import.meta.env.VITE_API_URL, session.getAccessToken, ownerId);
+const api = createApiClient(
+  import.meta.env.VITE_API_URL,
+  session.getAccessToken,
+  ownerId,
+  watchReads(queryClient),
+);
 
 app.provide(API_KEY, api);
 app.provide(OWNER_KEY, ownerId);

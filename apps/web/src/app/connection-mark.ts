@@ -34,6 +34,8 @@ export const OLD_AFTER = 60 * 60 * 1000;
 /** A screen's reads go and come in a few steps: wait for the last of them. */
 const SETTLE = 150;
 const MINUTE = 60_000;
+/** Between two tries to renew what is old: a server that refuses is asked less and less. */
+const OLD_EVERY = [1, 2, 5, 15].map((minutes) => minutes * MINUTE);
 
 /** No money in it: a rate says its own age, and the rest is bookkeeping or the profile. */
 const APART = new Set<unknown>(
@@ -111,6 +113,9 @@ export function useConnectionMark(): {
   /* At once too: the server may have been silent before this app was built. */
   watch([state, at], follow, { immediate: true });
 
+  /** How many times in a row what is old was asked for in vain. */
+  let misses = 0;
+
   /*
    * Nothing tells the app that the server is back, or that an open screen has
    * grown old, so it asks by itself for as long as somebody looks at it: not in
@@ -122,32 +127,59 @@ export function useConnectionMark(): {
    */
   const away = shallowRef(false);
   onDeactivated(() => (away.value = true));
+  /** Somebody is back, which is reason enough to try again without a long pause. */
+  const back = () => {
+    misses = 0;
+    look();
+  };
   onActivated(() => {
     away.value = false;
-    look();
+    back();
   });
   const hidden = shallowRef(document.hidden);
   const turned = () => {
     hidden.value = document.hidden;
-    if (!hidden.value) look();
+    if (!hidden.value) back();
   };
   document.addEventListener('visibilitychange', turned);
   onScopeDispose(() => document.removeEventListener('visibilitychange', turned));
 
-  const isOld = (query: Query) => Date.now() - (receivedAt(client, query) ?? 0) > OLD_AFTER;
-  const calm = { cancelRefetch: false };
+  const isOld = (query: Query) =>
+    query.isActive() && Date.now() - (receivedAt(client, query) ?? 0) > OLD_AFTER;
+  /*
+   * One request each: the next try is this one's retry. One that is on its way
+   * already is waited for, or a server slower than the pace would never be heard.
+   */
+  let own = false;
+  const askOnce = async (queries: Query[]) => {
+    own = true;
+    const answers = queries
+      .filter((query) => !query.isDisabled())
+      .map((query) => {
+        const { options } = query;
+        const answer = query.fetch({ ...options, retry: false }, { cancelRefetch: false });
+        /* The attempt has taken what it needs, and the next one may be a person's. */
+        query.setOptions(options);
+        return answer;
+      });
+    own = false;
+    await Promise.allSettled(answers);
+  };
   const asks = {
     unreachable: {
       first: ASK_FIRST,
-      every: ASK_EVERY,
+      every: () => ASK_EVERY,
       last: -Infinity,
-      ask: () => client.refetchQueries({ queryKey: PROFILE_KEY }, calm),
+      ask: () => askOnce(cache.findAll({ queryKey: PROFILE_KEY })),
     },
     old: {
       first: 0,
-      every: MINUTE,
+      every: () => OLD_EVERY[Math.min(Math.max(misses, 1), OLD_EVERY.length) - 1]!,
       last: -Infinity,
-      ask: () => client.refetchQueries({ type: 'active', predicate: isOld }, calm),
+      ask: async () => {
+        await askOnce(cache.findAll({ predicate: isOld }));
+        misses = cache.findAll({ predicate: isOld }).length ? misses + 1 : 0;
+      },
     },
   };
   let asking: ReturnType<typeof setTimeout> | undefined;
@@ -156,21 +188,41 @@ export function useConnectionMark(): {
    * being answered. Never later than that pace: the clock can be put back.
    */
   const askNext = (is: keyof typeof asks) => {
-    const { first, every, last, ask } = asks[is];
+    clearTimeout(asking);
+    const { first, last, ask } = asks[is];
+    const every = asks[is].every();
     const wait = Math.min(every, Math.max(first, last + every - Date.now()));
-    asking = setTimeout(() => {
+    const mine = setTimeout(async () => {
       asks[is].last = Date.now();
-      void ask();
-      askNext(is);
+      await ask();
+      if (asking === mine) askNext(is);
     }, wait);
+    asking = mine;
   };
+  /*
+   * Whatever else is read is read for a person: they opened a screen, pressed
+   * «Повторить» or came back. That is a try too, and the pauses start over.
+   */
+  const startOver = () => {
+    misses = 1;
+    asks.old.last = Date.now();
+    if (state.value === 'old' && !away.value && !hidden.value) askNext('old');
+  };
+  onScopeDispose(
+    cache.subscribe((event) => {
+      if (event.type === 'updated' && event.action.type === 'fetch' && !own) startOver();
+    }),
+  );
   watch(
     [state, () => away.value || hidden.value] as const,
     ([is, idle], [was]) => {
       clearTimeout(asking);
+      asking = undefined;
+      /* What was read before it grew old is no try to renew it. */
+      if (is === 'old' && was !== 'old' && Date.now() - asks.old.last > OLD_EVERY[0]!) misses = 0;
       if (!idle && (is === 'unreachable' || is === 'old')) askNext(is);
       if (is !== 'unreachable' && was === 'unreachable')
-        void client.refetchQueries({ type: 'active', stale: true }, calm);
+        void client.refetchQueries({ type: 'active', stale: true }, { cancelRefetch: false });
     },
     { immediate: true },
   );

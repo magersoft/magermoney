@@ -1,3 +1,4 @@
+import { readInTime, type ReadWatch } from './read-time';
 import { tokenClaims } from './token-claims';
 
 /**
@@ -86,62 +87,6 @@ function shellOnly(worker: ServiceWorker): Promise<boolean> {
 }
 
 /**
- * How long a read may go without an answer. Several times what the API takes
- * to start from cold (seconds: one bundle, one query for the currencies), and
- * short enough for the person to be told within fifteen seconds, the second
- * try of `connection-mark.ts` included.
- */
-export const READ_LIMIT = 12_000;
-/** And at the very most, for a server that has shown itself to be slow. */
-const READ_LIMIT_MAX = 60_000;
-
-/** The server took a read and did not answer it in time. As good as lost: it is asked again. */
-export class NoAnswerError extends TypeError {
-  constructor() {
-    super('The server did not answer in time');
-    this.name = 'NoAnswerError';
-  }
-}
-
-/**
- * Ends each read in time, and only reads: what became of a write that is given
- * up nobody knows. A read asked again at the same limit would never hear a
- * server that is slower than that, so an address that ran out of time gets
- * twice as long, and then twice what it really takes.
- */
-function readsInTime() {
-  const limits = new Map<string, number>();
-  return async (path: string, send: (signal: AbortSignal) => Promise<Response>) => {
-    const limit = limits.get(path) ?? READ_LIMIT;
-    const from = Date.now();
-    const given = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        limits.set(path, Math.min(limit * 2, READ_LIMIT_MAX));
-        reject(new NoAnswerError());
-        given.abort();
-      }, limit);
-    });
-    /* An answer is there once all of it is: the body can stop half way too. */
-    const whole = async () => {
-      const res = await send(given.signal);
-      await res.clone().arrayBuffer();
-      return res;
-    };
-    try {
-      const res = await Promise.race([whole(), late]);
-      const enough = Math.min((Date.now() - from) * 2, READ_LIMIT_MAX);
-      if (enough > READ_LIMIT) limits.set(path, enough);
-      else limits.delete(path);
-      return res;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-}
-
-/**
  * `signedIn` is who the tab follows. A request that names no owner — a read, or
  * a screen's own write — goes as that person, as the tab saw it when the
  * request was made: reading the token can move the tab to whoever the device
@@ -149,18 +94,21 @@ function readsInTime() {
  * next. With no token at all it goes as it always did: it cannot carry anyone
  * else's account, and offline its network failure is what tells the screen so.
  * Made while the tab followed nobody, it goes with whatever token there is.
+ *
+ * `watchRead` is asked for every read as it is made, and told if that one waits
+ * too long (`read-time.ts`).
  */
 export function createApiClient(
   base: string,
   getToken: GetToken,
   signedIn: () => string | null = () => null,
+  watchRead?: () => ReadWatch,
 ): ApiClient {
-  const inTime = readsInTime();
   return {
     fetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
       const read = (init.method ?? 'GET').toUpperCase() === 'GET';
       return read
-        ? inTime(path, (signal) => send(path, { signal, ...init }, true))
+        ? readInTime((signal) => send(path, { signal, ...init }, true), watchRead?.())
         : send(path, init, false);
     },
   };

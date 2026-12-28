@@ -1,10 +1,16 @@
-import { onlineManager, type Query, type QueryClient } from '@tanstack/vue-query';
-import { computed, shallowRef, type ComputedRef } from 'vue';
+import {
+  onlineManager,
+  type Query,
+  type QueryClient,
+  type QueryPersister,
+} from '@tanstack/vue-query';
+import { computed, shallowReactive, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import { ApiError, isNetworkFailure } from './client';
+import type { ReadWatch } from './read-time';
 
 /**
  * `offline`: the device says it has no network, and nothing has come since. `unreachable`: it has one, and
- * the last request got no answer all the same.
+ * the last request got no answer all the same, or has been waiting for one too long.
  */
 export type Connection = 'online' | 'offline' | 'unreachable';
 
@@ -21,19 +27,30 @@ export type Received = Readonly<Record<string, number>>;
 const isSilence = (error: unknown): boolean =>
   isNetworkFailure(error) || (error instanceof ApiError && [502, 503, 504].includes(error.status));
 
-const known = new WeakMap<QueryClient, ComputedRef<Connection>>();
+interface Followed {
+  connection: ComputedRef<Connection>;
+  online: ShallowRef<boolean>;
+  silent: ShallowRef<boolean>;
+  /** The queries whose request is on its way and has waited too long. */
+  late: Set<Query>;
+}
+const known = new WeakMap<QueryClient, Followed>();
 
 /**
  * The connection as this client's own requests show it, followed from the
  * first call on. The app's client is followed from the start (`app/query.ts`),
  * so that no answer comes unnoticed.
  */
-export function connectionOf(client: QueryClient): ComputedRef<Connection> {
+export const connectionOf = (client: QueryClient): ComputedRef<Connection> =>
+  follow(client).connection;
+
+function follow(client: QueryClient): Followed {
   const before = known.get(client);
   if (before) return before;
 
   const online = shallowRef(onlineManager.isOnline());
   const silent = shallowRef(false);
+  const late = shallowReactive(new Set<Query>());
   onlineManager.subscribe((now) => {
     online.value = now;
     /* What failed without a network says nothing of the server. */
@@ -45,8 +62,10 @@ export function connectionOf(client: QueryClient): ComputedRef<Connection> {
   const cache = client.getQueryCache();
   const askedOffline = new WeakSet<Query>();
   cache.subscribe((event) => {
+    if (event.type === 'removed') late.delete(event.query);
     if (event.type !== 'updated') return;
     const { action, query } = event;
+    if (action.type === 'failed' || query.state.fetchStatus === 'idle') late.delete(query);
     if (action.type === 'fetch') {
       if (online.value) askedOffline.delete(query);
       else askedOffline.add(query);
@@ -71,8 +90,55 @@ export function connectionOf(client: QueryClient): ComputedRef<Connection> {
   const connection = computed<Connection>(() =>
     !online.value ? 'offline' : silent.value ? 'unreachable' : 'online',
   );
-  known.set(client, connection);
-  return connection;
+  const followed = { connection, online, silent, late };
+  known.set(client, followed);
+  return followed;
+}
+
+/** Its request is on its way, and has been for too long without a word of the server. */
+export const isLate = (client: QueryClient, query: Query): boolean =>
+  follow(client).late.has(query);
+
+/**
+ * Whose request is being made. The transport knows no queries, and TanStack no
+ * requests, but each attempt calls its query's `queryFn` through here, and that
+ * calls the transport before it waits for anything.
+ */
+let asking: Query | undefined;
+/** The `persister` of every query, which is TanStack's word for what stands around `queryFn`. It keeps nothing. */
+export const tellWhoAsks: QueryPersister = (read, context, query) => {
+  asking = query;
+  try {
+    return read(context);
+  } finally {
+    asking = undefined;
+  }
+};
+
+/** For `createApiClient`: a read that waits too long is known here without being ended. */
+export function watchReads(client: QueryClient): () => ReadWatch {
+  const { online, silent, late } = follow(client);
+  return () => {
+    const query = asking;
+    /* One that signed out or was cancelled since says nothing: its request may still hang. */
+    const wanted = () =>
+      query !== undefined &&
+      query.state.fetchStatus !== 'idle' &&
+      client.getQueryCache().get(query.queryHash) === query;
+    return {
+      wanted,
+      late() {
+        if (!wanted()) return;
+        late.add(query!);
+        silent.value = online.value;
+      },
+      heard() {
+        if (!wanted()) return;
+        late.delete(query!);
+        silent.value = false;
+      },
+    };
+  };
 }
 
 /** When the server gave this answer. `null` when it is not known: no date is better than a guess. */

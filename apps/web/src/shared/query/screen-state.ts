@@ -1,7 +1,8 @@
 import { computed, onScopeDispose, shallowRef } from 'vue';
 import { useQueryClient, type Query, type QueryKey } from '@tanstack/vue-query';
 import { isNetworkFailure } from '@/shared/api/client';
-import { connectionOf } from '@/shared/api/connection';
+import { connectionOf, isLate } from '@/shared/api/connection';
+import { TELL_AFTER } from '@/shared/api/read-time';
 
 export type ScreenState = 'ready' | 'loading' | 'failed' | 'offline' | 'missing';
 export type RequestError = 'none' | 'network' | 'server';
@@ -10,6 +11,8 @@ export interface ScreenSignals {
   ready: boolean;
   failed: boolean;
   fetching: boolean;
+  /** It is still being asked for, and the server has been silent for too long. */
+  late?: boolean;
   paused: boolean;
   error: RequestError;
 }
@@ -19,6 +22,7 @@ export function screenState(s: ScreenSignals): ScreenState {
   if (s.ready) return 'ready';
   if (s.failed || (!s.fetching && s.error !== 'none'))
     return s.error === 'network' ? 'offline' : 'failed';
+  if (s.late) return 'offline';
   if (s.fetching) return 'loading';
   return s.paused ? 'offline' : 'missing';
 }
@@ -81,6 +85,7 @@ export function useReadRegion(options: {
       fetching:
         client.isRestoring?.value === true ||
         pending.some((q) => q.state.fetchStatus === 'fetching'),
+      late: pending.some((q) => isLate(client, q)),
       paused: pending.some((q) => q.state.fetchStatus === 'paused'),
       error,
     });
@@ -96,12 +101,22 @@ export function useReadRegion(options: {
       reads.value.some((q) => q.state.data !== undefined && q.state.status === 'error'),
   );
 
+  /*
+   * What is still on its way is waited for and not asked twice. The button is
+   * back once the server has been silent long enough to say so again, and a
+   * little later, for the new requests to be late by then.
+   */
   async function retry() {
     if (retrying.value) return;
     retryState.value = state.value;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await client.refetchQueries(filters());
+      await Promise.race([
+        client.refetchQueries(filters(), { cancelRefetch: false }),
+        new Promise((enough) => (timer = setTimeout(enough, TELL_AFTER + 500))),
+      ]);
     } finally {
+      clearTimeout(timer);
       retryState.value = undefined;
     }
   }
