@@ -3,7 +3,7 @@ import { SystemClock } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
 import { expectRecordingDismissed } from './support/toasts';
-import { uncovered } from './support/uncovered';
+import { expectUncovered } from './support/uncovered';
 
 /**
  * What the sheets offer and what they say afterwards (TASK-138), in Chromium and
@@ -67,7 +67,8 @@ async function enter(page: Page, person: Person) {
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto('/');
-  await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
+  // Allow the built app its normal startup window on a cold profile.
+  await expect(page.getByTestId('home-hide-amounts')).toBeVisible({ timeout: 10_000 });
 }
 async function open(page: Page, name: Kind['name']) {
   await page.getByTestId('quick-add').focus();
@@ -481,7 +482,7 @@ for (const [width, height, text] of [
       await again(page);
       await expectRecordingDismissed(page);
       await roomy(page);
-      expect(text > 100 || (await uncovered(top(page)))).toBe(true);
+      if (text <= 100) await expectUncovered(top(page));
       await page.keyboard.press('Escape');
 
       await save(page, KINDS[0]!, [id]);
@@ -490,7 +491,7 @@ for (const [width, height, text] of [
       await expect(page.getByTestId('balance-of')).toHaveText('Omega');
       await expectRecordingDismissed(page);
       await roomy(page);
-      expect(await uncovered(page.getByTestId('balance-of'))).toBe(true);
+      await expectUncovered(page.getByTestId('balance-of'));
       await page.keyboard.press('Escape');
 
       await whileOffline(async () => {
@@ -499,7 +500,7 @@ for (const [width, height, text] of [
         await again(page);
         await expectRecordingDismissed(page);
         await roomy(page);
-        expect(text > 100 || (await uncovered(top(page)))).toBe(true);
+        if (text <= 100) await expectUncovered(top(page));
       });
     });
 

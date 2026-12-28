@@ -58,8 +58,8 @@ test('a cold start and a reload show nothing of the account before the PIN', asy
   // The watcher does notice what each screen holds, or its silence later proves nothing.
   for (const path of paths) {
     await page.goto(path);
-    await page.waitForLoadState('networkidle');
-    expect(await seen(page), path).toEqual(expect.arrayContaining(['shell', 'text', 'title']));
+    // A quiet network does not mean the screen has reached the document.
+    await expect.poll(() => seen(page)).toEqual(expect.arrayContaining(['shell', 'text', 'title']));
   }
   await page.goto(paths[0]!);
   await expect(page.locator('canvas')).toBeAttached();
