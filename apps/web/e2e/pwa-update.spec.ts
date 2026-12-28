@@ -1,4 +1,7 @@
+import { once } from 'node:events';
 import { cp, mkdtemp, rename, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
 import { createClient } from '@supabase/supabase-js';
@@ -246,6 +249,11 @@ test('a write refused after its window and its release are gone shows what the s
   person,
   environment,
 }) => {
+  // Hears a request and never answers. One held by the route instead is let through to the
+  // API when its window closes, and then the write is saved after all.
+  const silence = createServer(() => {}).listen(0, '127.0.0.1');
+  await once(silence, 'listening');
+  const nowhere = `http://127.0.0.1:${(silence.address() as AddressInfo).port}/`;
   const { id, name } = await person.createAccount('Outlived account');
   const path = `/accounts/${id}`;
   const balances = `${environment.api}${path}/balances`;
@@ -276,7 +284,7 @@ test('a write refused after its window and its release are gone shows what the s
     await context.route(balances, async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
       posts++;
-      if (!gone) return; // Never answered: its window closes first.
+      if (!gone) return route.continue({ url: nowhere }); // Its window closes first.
       await refused;
       await route.fulfill({
         status: 409,
@@ -294,10 +302,12 @@ test('a write refused after its window and its release are gone shows what the s
     await expect
       .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).waiting?.state))
       .toBe('installed');
+    const next = await context.newPage();
+    const worker = await waitingWorker(next);
     await page.close();
     gone = true;
+    await worker.activated();
 
-    const next = await context.newPage();
     // Not even for the moment between the refusal and the next answer.
     await next.addInitScript(() => {
       new MutationObserver(() => {
@@ -329,6 +339,8 @@ test('a write refused after its window and its release are gone shows what the s
     const rows = (await (await person.api('GET', `${path}/balances`)).json()) as unknown[];
     expect(rows).toHaveLength(2);
   } finally {
+    silence.closeAllConnections();
+    silence.close();
     if (switched) {
       await rename(live, stage + '/next');
       await rename(stage + '/previous', live);
