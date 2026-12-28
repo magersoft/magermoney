@@ -112,13 +112,18 @@ test.describe('with the server gone', () => {
     person,
   }) => {
     const account = await person.createAccount('По ссылке');
-    await page.route(/\/accounts(\/|$)/, (route) =>
-      route.request().resourceType() === 'document' ? route.fallback() : route.abort(),
-    );
-    await open(page, person, `/accounts/${account.id}`);
     const problem = page.locator('main [role="alert"]').first();
+    // A background retry can otherwise fill the screen and take away the
+    // button before Playwright has pressed it. Restore service on a real retry.
+    const retrying = problem.getByRole('button', { name: 'Повторяем…' });
+    let restored = false;
+    await page.route(/\/accounts(\/|$)/, async (route) => {
+      if (route.request().resourceType() === 'document') return route.fallback();
+      restored ||= await retrying.isVisible();
+      return restored ? route.fallback() : route.abort();
+    });
+    await open(page, person, `/accounts/${account.id}`);
     await expect(problem).toContainText('Нет связи с сервером', SOON);
-    await page.unroute(/\/accounts(\/|$)/);
     await problem.getByRole('button', { name: 'Повторить' }).click();
     await expect(page.getByTestId('account-card')).toBeVisible(SOON);
     await expect(page.getByText('Вручную').first()).toBeVisible(SOON);

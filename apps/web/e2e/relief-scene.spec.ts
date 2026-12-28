@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { chunksWith, closed, deviceLock, PIN, setPin } from './support/device-lock';
+import { slowFrames } from './support/slow-frames';
 
 /**
  * The scene on Home, in a real browser (docs/design/direction.md, «Рельеф»): one
@@ -8,6 +9,8 @@ import { chunksWith, closed, deviceLock, PIN, setPin } from './support/device-lo
  * not the scene is. A unit test has no WebGL, so what only a browser can answer
  * is asked here.
  */
+test.beforeEach(({ context }) => slowFrames(context));
+
 const EMAIL_PREFIX = process.env.E2E_EMAIL_PREFIX ?? 'e2e-';
 const EMAIL_DOMAIN = '@magermoney.test';
 
@@ -304,7 +307,24 @@ test.describe('stops at once', () => {
     ],
     ['when amounts are hidden', (page) => page.getByTestId('home-hide-amounts').click()],
     ['when the screen is left', (page) => page.getByTestId('tab-accounts').click()],
-    ['when motion is reduced', (page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+    [
+      'when motion is reduced',
+      async (page) => {
+        // Chromium can acknowledge the command well before the document
+        // gets the change. Time the stop from the signal the app can act on.
+        const media = await page.evaluateHandle(() => ({
+          changed: new Promise<boolean>((resolve) =>
+            matchMedia('(prefers-reduced-motion: reduce)').addEventListener(
+              'change',
+              (event) => resolve(event.matches),
+              { once: true },
+            ),
+          ),
+        }));
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        expect(await media.evaluate(({ changed }) => changed)).toBe(true);
+      },
+    ],
     [
       'when another person signs in',
       async (page) => {
@@ -331,7 +351,7 @@ test.describe('stops at once', () => {
   });
 
   for (const [name, stop] of ways)
-    test(name, async ({ page }) => {
+    test(name, { tag: '@frame-rate' }, async ({ page }) => {
       await open(page);
       await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
       const before = (await probe(page)).draws;

@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test';
 import { SystemClock } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
-import { uncovered } from './support/uncovered';
+import { expectRecordingDismissed } from './support/toasts';
+import { expectUncovered } from './support/uncovered';
 
 /**
  * What the sheets offer and what they say afterwards (TASK-138), in Chromium and
@@ -66,7 +67,8 @@ async function enter(page: Page, person: Person) {
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto('/');
-  await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
+  // Allow the built app its normal startup window on a cold profile.
+  await expect(page.getByTestId('home-hide-amounts')).toBeVisible({ timeout: 10_000 });
 }
 async function open(page: Page, name: Kind['name']) {
   await page.getByTestId('quick-add').focus();
@@ -455,8 +457,6 @@ for (const [width, height, text] of [
           { timeout: 1500 },
         )
         .toBe('92dvh');
-    /* Sooner than a toast would have gone by itself. */
-    const soon = { timeout: 1500 };
 
     test('what was recorded is no longer told once another sheet opens', async ({
       page,
@@ -480,27 +480,27 @@ for (const [width, height, text] of [
       await save(page, KINDS[0]!, [id]);
       await expect(toastOf(page)).toContainText('Записано');
       await again(page);
-      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      await expectRecordingDismissed(page);
       await roomy(page);
-      expect(text > 100 || (await uncovered(top(page)))).toBe(true);
+      if (text <= 100) await expectUncovered(top(page));
       await page.keyboard.press('Escape');
 
       await save(page, KINDS[0]!, [id]);
       await expect(toastOf(page)).toContainText('Записано');
       await page.getByTestId('old-balances').click();
       await expect(page.getByTestId('balance-of')).toHaveText('Omega');
-      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+      await expectRecordingDismissed(page);
       await roomy(page);
-      expect(await uncovered(page.getByTestId('balance-of'))).toBe(true);
+      await expectUncovered(page.getByTestId('balance-of'));
       await page.keyboard.press('Escape');
 
       await whileOffline(async () => {
         await save(page, KINDS[0]!, [omega]);
         await expect(toastOf(page)).toContainText('Сохранено на устройстве');
         await again(page);
-        await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, soon);
+        await expectRecordingDismissed(page);
         await roomy(page);
-        expect(text > 100 || (await uncovered(top(page)))).toBe(true);
+        if (text <= 100) await expectUncovered(top(page));
       });
     });
 

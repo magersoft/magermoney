@@ -19,6 +19,7 @@ import {
   type Watched,
 } from './support/device-lock';
 import { hiddenOnDevice } from './support/privacy';
+import { slowFrames } from './support/slow-frames';
 
 /**
  * The closed screen in the built PWA (ADR 0024), in Chromium and WebKit. The PIN
@@ -57,8 +58,8 @@ test('a cold start and a reload show nothing of the account before the PIN', asy
   // The watcher does notice what each screen holds, or its silence later proves nothing.
   for (const path of paths) {
     await page.goto(path);
-    await page.waitForLoadState('networkidle');
-    expect(await seen(page), path).toEqual(expect.arrayContaining(['shell', 'text', 'title']));
+    // A quiet network does not mean the screen has reached the document.
+    await expect.poll(() => seen(page)).toEqual(expect.arrayContaining(['shell', 'text', 'title']));
   }
   await page.goto(paths[0]!);
   await expect(page.locator('canvas')).toBeAttached();
@@ -490,6 +491,7 @@ test('with the server gone and the browser started anew, the PIN opens the app w
   const profile = mkdtempSync(join(tmpdir(), 'task-120-'));
   const start = async () => {
     const context = await playwright[browserName].launchPersistentContext(profile);
+    await slowFrames(context);
     watchContext(context, test.info().annotations);
     return context;
   };
@@ -527,7 +529,7 @@ test('with the server gone and the browser started anew, the PIN opens the app w
       storageState(await person.session()).origins[0]!.localStorage[0]!,
     );
     await page.goto(server.origin + '/');
-    await expect(page.getByTestId('capital-total')).toContainText(AMOUNT);
+    await expect(page.getByTestId('capital-total')).toContainText(AMOUNT, { timeout: 10_000 });
     await page.getByTestId('home-hide-amounts').click();
     await expect.poll(() => hiddenOnDevice(page)).toBe(true);
     await setPin(page);

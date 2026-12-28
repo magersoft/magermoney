@@ -1,7 +1,7 @@
-import type { Locator } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 
 /** Nothing lies over it: a press in any part of it would be a press on it. */
-export const uncovered = (target: Locator) =>
+const uncovered = (target: Locator) =>
   target.evaluate((e) => {
     const { left, right, top, bottom } = e.getBoundingClientRect();
     const xs = [left + 2, (left + right) / 2, right - 2];
@@ -13,3 +13,8 @@ export const uncovered = (target: Locator) =>
       }),
     );
   });
+
+/** The next sheet can already have its title while its contents are moving.
+ * Every point must be clear in the same sample, before a toast can expire. */
+export const expectUncovered = (target: Locator) =>
+  expect.poll(() => uncovered(target), { timeout: 1500 }).toBe(true);

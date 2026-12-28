@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
 import { storageState } from './support/demo-user';
 import { closed, deviceLock, lockScreen, PIN, seen, setPin, watch } from './support/device-lock';
+import { slowFrames } from './support/slow-frames';
 
 /** Chromium alone has a stand-in for the key a device keeps. The rest is in `device-lock.spec.ts`. */
 
@@ -37,11 +38,14 @@ test('with every window closed and no network, the PIN and the passkey both open
   const origin = environment.web.replace('//127.0.0.1:', '//localhost:');
   const url = `${origin}/accounts/${account.id}`;
   const profile = mkdtempSync(join(tmpdir(), 'task-120-'));
-  const start = (offline: boolean) =>
-    playwright.chromium.launchPersistentContext(profile, {
+  const start = async (offline: boolean) => {
+    const context = await playwright.chromium.launchPersistentContext(profile, {
       offline,
       viewport: { width: 390, height: 844 },
     });
+    await slowFrames(context);
+    return context;
+  };
   let context = await start(false);
   try {
     let page = context.pages()[0] ?? (await context.newPage());

@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
 import { client, createTrackedLocalUser, signIn, storageState } from './support/demo-user';
 import { chunksWith, closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
-import { letterTo } from './support/mailbox';
+import { letterTo, requestLetter } from './support/mailbox';
 
 /**
  * The lock's own buttons and fields in the built PWA, with nothing but a
@@ -147,13 +147,7 @@ test('"Forgot PIN" warns before it leaves, and given up on either side it leaves
   await page.waitForURL((url) => url.pathname === '/sign-in');
   expect(new URL(page.url()).searchParams.has('reset')).toBe(true);
   // Also from the page that waits for a letter: the way to ask for another one comes back.
-  await page.locator('#email').fill(person.email);
-  // Auth sends one letter a second to a person, and the session of this test took one.
-  await expect(async () => {
-    await page.locator('form button[type="submit"]').click({ timeout: 1000 });
-    await expect(page.locator('#email')).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
-  const letter = await letterTo(environment.auth, person.email);
+  const letter = await requestLetter(page, environment.auth, person.email);
   await press(page, page.getByTestId('keep-pin'));
   await expect(page.locator('#email')).toBeVisible();
   await expect(page.getByTestId('pin-kept')).toBeVisible();
