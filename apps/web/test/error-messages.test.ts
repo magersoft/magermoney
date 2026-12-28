@@ -59,6 +59,15 @@ describe('errorKeyFor — an account a closed month holds', () => {
   });
 });
 
+describe('errorKeyFor — a currency taken off the list elsewhere', () => {
+  it('says what to do about it, in both locales', () => {
+    const key = errorKeyFor(new ApiError(400, 'CURRENCY_NOT_CONNECTED', 'x'), 'fallback');
+    expect(key).toBe('errors.currencyNotConnected');
+    expect((ru.errors as Record<string, string>).currencyNotConnected).toMatch(/настройках/);
+    expect((en.errors as Record<string, string>).currencyNotConnected).toMatch(/settings/);
+  });
+});
+
 describe('errorKeyFor — no connection', () => {
   it('says nothing was saved only of a request that never left the device', () => {
     const key = errorKeyFor(new NotSentError(), 'fallback');

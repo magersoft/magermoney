@@ -9,6 +9,7 @@ import {
   SystemClock,
 } from '@magermoney/domain';
 import type { Sql } from '../../src/shared/db/client.js';
+import { PgUserCurrencyRepository } from '../../src/modules/currencies/infrastructure/pg-user-currency-repository.js';
 import { PgAccountRepository } from '../../src/modules/accounts/infrastructure/pg-account-repository.js';
 import { PgRateRepository } from '../../src/modules/rates/infrastructure/pg-rate-repository.js';
 import { PgSnapshotRepository } from '../../src/modules/snapshots/infrastructure/pg-snapshot-repository.js';
@@ -755,6 +756,16 @@ export async function runImport(
   try {
     await sql.begin(async (tx) => {
       const t = tx as unknown as Sql;
+      // Records are only kept in the person's own currencies (ADR 0006), so what the
+      // sheet is in goes on the list first.
+      const list = new PgUserCurrencyRepository(t);
+      const written = [accounts, plan.sources, plan.inflows, plan.expenses, plan.budgets].flatMap(
+        (records) => records.map((r) => r.currency),
+      );
+      for (const code of [...new Set(written)].sort()) {
+        await list.connect(userId, code);
+        await list.hold(userId, code);
+      }
       const accountRepo = new PgAccountRepository(t);
       const existing = await accountRepo.list(userId);
       const kept: string[] = [];

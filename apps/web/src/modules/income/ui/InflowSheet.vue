@@ -15,7 +15,7 @@
  */
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatRate } from '@/shared/money/format';
+import { formatMoney, formatRate } from '@/shared/money/format';
 import { Motion } from 'motion-v';
 import type { CreateInflowInput, IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
@@ -45,6 +45,7 @@ import type { DateLocale } from '@/shared/dates/format';
 import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
+import { useAmountCurrency, type AmountSaid } from '../application/use-amount-currency';
 import { useIncomeSources } from '../application/use-income-sources';
 import {
   useCreateIncomeSource,
@@ -121,6 +122,7 @@ const newCurrency = ref('');
 const currencyPicked = ref(false);
 const amount = ref('');
 const amountTyped = ref(false);
+const said = shallowRef<AmountSaid>({ code: '' });
 useNewRecordCurrency({
   taken: () =>
     !props.open || (newCurrency.value !== '' && (currencyPicked.value || amountTyped.value)),
@@ -277,6 +279,7 @@ function reset() {
   toggled.value = undefined;
   filled.value = Boolean(i?.realisedRateToUsd || i?.note);
   note.value = i?.note ?? '';
+  said.value = { code: props.draft?.currency ?? '' };
 }
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
@@ -316,6 +319,25 @@ watch([sources, accounts], () => {
 const isNew = computed(() => source.value === NEW_SOURCE);
 const currencyCode = computed(() =>
   isNew.value ? newCurrency.value : (props.inflow?.currency ?? chosenSource.value?.currency ?? ''),
+);
+const former = useAmountCurrency(said, {
+  amount,
+  source,
+  code: currencyCode,
+  carries: (picked) => isNew.value || (picked && amountTyped.value),
+  changed: () => (credited.value = usdRate.value = ''),
+});
+/** Worded where it is shown: the amount itself never leaves the mask. */
+const amountWas = computed(
+  () =>
+    former.value &&
+    t('inflows.amountWas', {
+      was: formatMoney(former.value.amount, former.value.code, uiLocale.value, {
+        ...currencyOf(former.value.code),
+        showCode: true,
+      }),
+      code: currencyCode.value,
+    }),
 );
 const account = computed(() => accounts.value.find((a) => a.id === accountId.value));
 /**
@@ -483,6 +505,8 @@ async function submit() {
         (await create({
           incomeSourceId,
           amount: amount.value,
+          // Said, not left to the source: a parked write may find it in another currency.
+          currency: currencyCode.value,
           ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
           ...(accountId.value === NO_ACCOUNT ? {} : { accountId: accountId.value }),
           ...(cross.value ? { creditedAmount: credited.value } : {}),
@@ -530,7 +554,7 @@ function openSaved() {
     :title="inflow ? t('inflows.editTitle') : t('inflows.title')"
     :amount="amount"
     :amount-label="t('inflows.amount')"
-    :amount-error="errors.amount ?? errors.currency"
+    :amount-error="amountWas ?? errors.amount ?? errors.currency"
     :amount-invalid-text="t('money.checkAmount', { scale: scaleOf(currencyCode) })"
     :code="currencyCode"
     :show-code="needsCode(currencyCode)"

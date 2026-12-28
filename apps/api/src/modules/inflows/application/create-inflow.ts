@@ -13,6 +13,7 @@ import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import {
   freshTarget,
   planCredit,
@@ -131,6 +132,8 @@ export const createInflow =
         if (planned.isErr()) return err(planned.error);
         plan = planned.value;
       }
+      const entered = await enterCurrency(repos, userId, data.currency);
+      if (entered.isErr()) return err(entered.error);
       const row = await repos.inflows.insert(userId, {
         ...data,
         accountId: plan?.accountId ?? null,

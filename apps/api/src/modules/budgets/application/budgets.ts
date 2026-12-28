@@ -2,11 +2,15 @@ import { err, ok, type Result } from 'neverthrow';
 import { UnknownCurrencyError, type Clock, type CurrencyLookup } from '@magermoney/domain';
 import type { BudgetDto, BudgetInput, UpdateBudgetInput } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
+import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import type { BudgetPatch, NewBudget } from './budget-repository.js';
 import { toBudgetDto } from './dto.js';
 
 export interface BudgetDeps {
+  /** The currency is held while the budget is written in it. */
+  uow: UnitOfWork<Repos>;
   repos: Pick<Repos, 'budgets'>;
   registry: CurrencyLookup;
   clock: Clock;
@@ -43,7 +47,11 @@ export const createBudget =
     };
     const checked = checkShape(deps, data);
     if (checked.isErr()) return err(checked.error);
-    return ok(toBudgetDto(await deps.repos.budgets.insert(userId, data)));
+    return deps.uow(async (repos) =>
+      (await enterCurrency(repos, userId, data.currency)).asyncMap(async () =>
+        toBudgetDto(await repos.budgets.insert(userId, data)),
+      ),
+    );
   };
 
 export const updateBudget =
@@ -64,8 +72,19 @@ export const updateBudget =
     if (input.activeTo !== undefined) patch.activeTo = input.activeTo;
     const checked = checkShape(deps, { ...current, ...patch });
     if (checked.isErr()) return err(checked.error);
-    const row = await deps.repos.budgets.update(userId, id, patch);
-    return row ? ok(toBudgetDto(row)) : err(new NotFoundError('budget'));
+    return deps.uow(async (repos): Promise<Result<BudgetDto, BudgetFailure>> => {
+      if (patch.currency !== undefined) {
+        const entered = await enterCurrency(
+          repos,
+          userId,
+          patch.currency,
+          async () => (await repos.budgets.findById(userId, id))?.currency,
+        );
+        if (entered.isErr()) return err(entered.error);
+      }
+      const row = await repos.budgets.update(userId, id, patch);
+      return row ? ok(toBudgetDto(row)) : err(new NotFoundError('budget'));
+    });
   };
 
 /**

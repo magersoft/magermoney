@@ -4,6 +4,7 @@ import type { GoalDto, GoalInput, UpdateGoalInput } from '@magermoney/contracts'
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import type { GoalPatch, NewGoal } from './goal-repository.js';
 import { toGoalDto } from './dto.js';
 
@@ -61,9 +62,9 @@ export const createGoal =
     const checked = checkShape(deps, data);
     if (checked.isErr()) return err(checked.error);
     const ids = [...new Set(input.accountIds ?? [])];
-    if (ids.length === 0) return ok(toGoalDto(await deps.repos.goals.insert(userId, data)));
     return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
-      const accounts = await repos.accounts.lock(userId, ids);
+      /* The account first and the currency after it, as everywhere: a change of the account's currency holds them so. */
+      const accounts = ids.length === 0 ? [] : await repos.accounts.lock(userId, ids);
       if (accounts.length !== ids.length) return err(new NotFoundError('account'));
       if (accounts.some((a) => a.archivedAt !== null))
         return err(new ConflictError('account_archived', 'An archived account funds no goal'));
@@ -71,7 +72,10 @@ export const createGoal =
         return err(
           new ConflictError('account_already_linked', 'That account already funds another goal'),
         );
+      const entered = await enterCurrency(repos, userId, data.currency);
+      if (entered.isErr()) return err(entered.error);
       const goal = await repos.goals.insert(userId, data);
+      if (ids.length === 0) return ok(toGoalDto(goal));
       for (const id of ids) await repos.accounts.setGoal(userId, id, goal.id);
       await stampFromSameCurrency({ ...deps, repos })(userId, goal.id);
       return ok(toGoalDto((await repos.goals.findById(userId, goal.id))!));
@@ -119,16 +123,25 @@ export const updateGoal =
     if (aimsElsewhere && patch.achievedAt === undefined) patch.achievedAt = null;
 
     const isArchiving = patch.archivedAt != null && current.archivedAt === null;
-    if (!isArchiving) {
-      const row = await deps.repos.goals.update(userId, id, patch);
+    return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
+      if (patch.currency !== undefined || patch.archivedAt === null) {
+        const entered = await enterCurrency(
+          repos,
+          userId,
+          patch.currency ?? current.currency,
+          async () => {
+            const now = await repos.goals.findById(userId, id);
+            // A deleted goal does not hold its currency, so one that comes back enters it anew.
+            const returns = patch.archivedAt === null && now?.archivedAt !== null;
+            return returns ? null : now?.currency;
+          },
+        );
+        if (entered.isErr()) return err(entered.error);
+      }
+      const row = await repos.goals.update(userId, id, patch);
+      if (isArchiving) await repos.accounts.clearGoal(userId, id);
       return row ? ok(toGoalDto(row)) : err(new NotFoundError('goal'));
-    }
-    const row = await deps.uow(async (repos) => {
-      const updated = await repos.goals.update(userId, id, patch);
-      await repos.accounts.clearGoal(userId, id);
-      return updated;
     });
-    return row ? ok(toGoalDto(row)) : err(new NotFoundError('goal'));
   };
 
 /**
