@@ -20,7 +20,10 @@ const ARCHIVED = '55555555-5555-4555-8555-555555555555';
 const NOW = new Date('2026-12-27T12:00:00.000Z');
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
 
-type Row = ReturnType<typeof acc> & { balanceDeclaredAt?: string | null };
+type Row = Omit<ReturnType<typeof acc>, 'archivedAt'> & {
+  archivedAt: string | null;
+  balanceDeclaredAt?: string | null;
+};
 const row = (id: string, name: string, balance: string | null, days: number | null, over = {}) =>
   acc(id, 'EUR', {
     name,
@@ -90,7 +93,7 @@ const settle = async () => {
   await flushPromises();
 };
 /** A press a person makes: some time after what is under the finger has changed. */
-const press = async (target: DOMWrapper<Element>) => {
+const press = async (target: Pick<DOMWrapper<Element>, 'trigger'>) => {
   clock += 1000;
   await target.trigger('click');
   await settle();
