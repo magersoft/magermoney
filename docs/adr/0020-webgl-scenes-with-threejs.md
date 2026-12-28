@@ -141,8 +141,11 @@ through the first usable screen separately, since it includes dynamic imports,
 parsing, layout and API answers.
 
 Every production build checks the final Rollup output in
-`apps/web/entry-budget.ts`. On failure the build prints positive changes
-against `entry-modules.json`. These are **rendered lengths before minification**
+`apps/web/entry-budget.ts`. An overrun fails CI and local builds. Vercel
+prints a warning so an urgent deployment can proceed. The deployment
+command sets `REQUIRE_COMMIT_SHA=1` even with system variables disabled.
+Both modes print positive changes against `entry-modules.json`.
+These are **rendered lengths before minification**
 by package and app module. They locate growth. They cannot be added up to
 estimate a gzip size. To inspect the current breakdown run
 `ENTRY_REPORT=1 bun run build` in `apps/web`. Refresh the reference only after
@@ -191,14 +194,34 @@ different streams even at the same compression level.
 
 The Dashboard route now takes the async component directly. This removes
 a preliminary trip for the barrel while leaving the page itself lazy.
-Once Home has mounted and started its reads, it warms the three other tab
-imports without mounting a second screen or starting its reads. Rollup can
-merge small shared chunks up to a 4,000-byte target (before minification).
+After Home starts its reads, it fetches the other three tab files into
+the HTTP cache. The first import waits for the tap. WebKit remembers a
+failed speculative import for the lifetime of the document. An HTTP
+cache that requires revalidation can still make a request on the tap.
+
+Rollup can merge shared chunks up to 4,000 bytes before minification.
 Without grouping there were 154 precache entries, up from 114. At a 20,000
-target the lock slipped back into the entry. The final build has 74 entries,
-keeps the PIN and passkey separate and fails if the device-lock module
-reappears in startup JS. The small lock-status helper stays a separate
+target the lock slipped back into the entry. The build before review had
+74 entries. The PIN and passkey stay separate. The build fails if the
+device-lock module reappears in startup JS. The small lock-status helper stays a separate
 dependency of Settings, exercised by the lost-file tests of ADR 0029.
+
+### After review, 2026-12-28
+
+With local main through `a28b91d9`, the entry and static imports measured
+390,656 bytes before the fixes (build ID `65e34b36`) and 391,810 bytes after
+them (local build, 75 precache entries). The latter is the current reference
+in `entry-modules.json`. The timing and historical comparisons below describe
+the implementation before review, with speculative imports on Home.
+
+The build lists the hashed tab and sheet URLs in inert HTML metadata.
+After ten seconds a sheet offers the same reload as a screen (ADR 0029).
+The original request can still finish. Reopening asks for a fresh URL so
+a pending request or a failure without an error URL can be retried.
+A failed dependency can still require a page reload. Before installation
+we avoid importing the transfer and expense forms speculatively while
+offline, since the transfer file is also needed to repair refused writes.
+Reloading with a draft requires confirmation and offers a way back to it.
 
 ### Reproduce the comparison
 
@@ -247,8 +270,7 @@ The historical production builds use the short revisions in the table.
 The browser comparison uses the 9ceba68b build and TASK-171 with the
 local build identifier.
 
-Selected Rollup rendered lengths, in characters. The complete reference is
-in `apps/web/entry-modules.json`.
+Selected Rollup rendered lengths before review, in characters.
 
 | Package or module      | 9e6a9d1 | 9ceba68b | TASK-171 |
 | ---------------------- | ------: | -------: | -------: |
