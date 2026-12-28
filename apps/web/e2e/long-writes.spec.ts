@@ -342,6 +342,8 @@ test('behind the lock nothing is said, and the outcome waits for it to open', as
   await pass(page, LET_GO + 1000);
   server.answer();
   await page.waitForTimeout(1000);
+  // Longer than words that nobody has seen would have stayed.
+  await pass(page, 15_000);
   expect(await seen(page)).toEqual([]);
   await expect.poll(() => deviceLock(page, 'unlock', PIN)).toBe('ok');
   await expect(lockScreen(page)).toHaveCount(0);
