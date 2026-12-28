@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/vue-query';
 import { readInTime, type ReadWatch } from './read-time';
 import { tokenClaims } from './token-claims';
 
@@ -7,7 +8,15 @@ import { tokenClaims } from './token-claims';
  * free of app config and of any module's subject matter.
  */
 
-import { CurrencyUsageSchema, ErrorDtoSchema, type CurrencyUsage } from '@magermoney/contracts';
+import {
+  CurrencyUsageSchema,
+  ErrorDtoSchema,
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
+  SavedBeforeSchema,
+  type CurrencyUsage,
+  type SavedBefore,
+} from '@magermoney/contracts';
 
 export type GetToken = () => Promise<string | null>;
 
@@ -38,6 +47,37 @@ export class OwnerNotSignedInError extends Error {
     super('The account that made this write is not signed in on this device');
     this.name = 'OwnerNotSignedInError';
   }
+}
+
+/**
+ * A write that stayed on the device: there was no connection to send it on, and
+ * no earlier try of the same write may have arrived either. Only then is it true
+ * that nothing was saved. A network failure all the same, for whoever retries.
+ */
+export class NotSentError extends TypeError {
+  constructor(cause?: unknown) {
+    super('There was no connection to send this write on', { cause });
+    this.name = 'NotSentError';
+  }
+}
+
+/** The same write sent again: a create by its key, anything else by what it writes to. */
+const writeId = (method: string, path: string, headers: Headers): string =>
+  headers.get(IDEMPOTENCY_KEY_HEADER) ?? `${method} ${path}`;
+
+/** The keys whose stored answer has to be told from a new one. */
+const asked = new Set<string>();
+
+/**
+ * From now until it is called off, a write under this key that was saved before
+ * fails with `idempotency_key_reused` and the record it made, even when it is the
+ * same request: the server answers that one from what it keeps, as if it had
+ * written it just now. Kept beside the write and not in it: one parked on the
+ * device goes out later with nobody there to be told, and is then simply saved.
+ */
+export function askWhetherSaved(key: string): () => void {
+  asked.add(key);
+  return () => void asked.delete(key);
 }
 
 /**
@@ -104,6 +144,8 @@ export function createApiClient(
   signedIn: () => string | null = () => null,
   watchRead?: () => ReadWatch,
 ): ApiClient {
+  /** The writes that went out and got no answer: each may have been saved. */
+  const unanswered = new Set<string>();
   return {
     fetch(path: string, init: ApiRequestInit = {}): Promise<Response> {
       const read = (init.method ?? 'GET').toUpperCase() === 'GET';
@@ -133,7 +175,31 @@ export function createApiClient(
     const headers = new Headers(init.headers);
     if (token) headers.set('authorization', `Bearer ${token}`);
     if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
-    return fetch(`${base}${path}`, { ...init, headers, cache: 'no-store' });
+    const request = { ...init, headers, cache: 'no-store' } as const;
+    if (read) return fetch(`${base}${path}`, request);
+
+    const id = writeId((init.method ?? 'GET').toUpperCase(), path, headers);
+    // Asked before it goes: a connection that drops under a request may have carried it.
+    const online = onlineManager.isOnline();
+    try {
+      const answer = await fetch(`${base}${path}`, request);
+      unanswered.delete(id);
+      if (asked.has(id) && answer.headers.get(IDEMPOTENT_REPLAYED_HEADER) === 'true')
+        throw new ApiError(
+          answer.status,
+          'idempotency_key_reused',
+          'This was saved by an earlier try',
+          undefined,
+          undefined,
+          SavedBeforeSchema.safeParse(await answer.json().catch(() => null)).data,
+        );
+      return answer;
+    } catch (error) {
+      if (!isNetworkFailure(error)) throw error;
+      if (online) unanswered.add(id);
+      else if (!unanswered.has(id)) throw new NotSentError(error);
+      throw error;
+    }
   }
 }
 
@@ -151,6 +217,8 @@ export class ApiError extends Error {
     readonly field?: string,
     /** The records still holding the currency a `CURRENCY_IN_USE` refusal is about. */
     readonly usage?: CurrencyUsage,
+    /** The record an `idempotency_key_reused` refusal is about: the first try made it. */
+    readonly saved?: SavedBefore,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -158,14 +226,31 @@ export class ApiError extends Error {
 }
 
 /**
- * True when the request never reached the API: `fetch` rejects with a
- * `TypeError` when the device is offline, the DNS fails or the connection
- * drops. An `ApiError` is the opposite — the server answered, and answering
+ * True when no answer came: `fetch` rejects with a `TypeError` when the device
+ * is offline, the DNS fails or the connection drops, before the request arrived
+ * or after. An `ApiError` is the opposite — the server answered, and answering
  * twice would not change its mind — so only the former is worth retrying.
  */
 export function isNetworkFailure(error: unknown): boolean {
   if (error instanceof ApiError) return false;
   return error instanceof TypeError;
+}
+
+/**
+ * True when nobody here knows what became of a write: it left the device and no
+ * answer of the API's came back. The connection broke, something on the way
+ * answered in its place (a page that is not the API's words, hence `UNKNOWN`,
+ * whatever its status), the answer broke off half-way, or an earlier try is still
+ * being written. It may well be saved.
+ */
+export function isUnanswered(error: unknown): boolean {
+  if (!(error instanceof ApiError))
+    return isNetworkFailure(error) && !(error instanceof NotSentError);
+  return (
+    error.code === 'MALFORMED_RESPONSE' ||
+    error.code === 'idempotency_key_in_progress' ||
+    error.code === 'UNKNOWN'
+  );
 }
 
 /**
@@ -187,12 +272,13 @@ export interface ResponseSchema<T> {
 }
 
 /*
- * What a refusal says is its code; `usage` only adds to it. The server may be
+ * What a refusal says is its code; `usage` and `saved` only add to it. The server may be
  * older than the page and count fewer places, and then the detail is dropped
  * and the refusal stays the one it is.
  */
 const RefusalSchema = ErrorDtoSchema.extend({
   usage: CurrencyUsageSchema.optional().catch(undefined),
+  saved: SavedBeforeSchema.optional().catch(undefined),
 });
 
 /**
@@ -211,6 +297,7 @@ export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promis
           parsed.data.message,
           parsed.data.field,
           parsed.data.usage,
+          parsed.data.saved,
         )
       : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
   }

@@ -466,11 +466,12 @@ describe('with no connection', () => {
     if (at === form.edit) await type(form.name, 'Моё');
     else await form.fresh.fill();
     await submit(form);
-    await vi.waitFor(() => expect(alert().text()).toBe(ru.offline.notSaved), { timeout: 3000 });
+    /* It had left the device by then, so nobody here knows whether it was saved. */
+    await vi.waitFor(() => expect(alert().text()).toBe(ru.offline.unanswered), { timeout: 3000 });
     expect(button().attributes('aria-busy')).toBeUndefined();
-    /* Said once: the reason beside the button would only repeat it. */
-    expect(why().text()).toBe('');
-    expect(button().attributes('aria-describedby')).toBe(alert().attributes('id'));
+    /* And why the repeat has to wait stands beside the button. */
+    expect(why().text()).toBe(ru.form.offline);
+    expect(button().attributes('aria-describedby')).toBe(why().attributes('id'));
     expect(valueOf(form.name)).toBe('Моё');
   });
 
@@ -496,6 +497,149 @@ describe('with no connection', () => {
       timeout: 3000,
     });
     expect(writes).toHaveLength(1);
+  });
+});
+
+/*
+ * TASK-152. A save goes out once, however often the button is pressed: before the
+ * answer, and after it while the next screen is still on its way.
+ */
+describe('pressed again', () => {
+  const button = () => page().get('[data-testid="form-submit"]');
+  const pressNow = (form: Form) =>
+    page()
+      .get(`[data-testid="${form.form}"]`)
+      .element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  const SAVES = [
+    ...FORMS.map((form) => ({ what: `new: ${form.thing}`, form, at: form.fresh.path })),
+    ...FORMS.map((form) => ({ what: `changed: ${form.thing}`, form, at: form.edit })),
+  ];
+
+  it.each(SAVES)('writes once — $what', async ({ form, at }) => {
+    const { writes, router } = await open(form, at);
+    if (at === form.edit) await type(form.name, 'Моё');
+    else await form.fresh!.fill();
+    let arrive = () => {};
+    router.beforeEach(() => new Promise<boolean>((done) => (arrive = () => done(true))));
+
+    pressNow(form);
+    pressNow(form);
+    for (let i = 0; i < 4; i++) {
+      await settle();
+      pressNow(form);
+    }
+    expect(writes).toHaveLength(1);
+    expect(router.currentRoute.value.path).toBe(at);
+    expect(button().attributes('disabled')).toBeDefined();
+    expect(button().attributes('aria-busy')).toBe('true');
+
+    arrive();
+    await settle();
+    expect(router.currentRoute.value.path).not.toBe(at);
+    expect(writes).toHaveLength(1);
+  });
+
+  it('does not say a save failed when it is the next screen that did not come', async () => {
+    const form = FORMS.find((f) => f.list === '/goals')!;
+    const { writes, router } = await open(form, form.fresh.path);
+    router.beforeEach(() => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    await form.fresh.fill();
+    await submit(form);
+    pressNow(form);
+    await settle();
+    expect(alert().exists()).toBe(false);
+    expect(writes).toHaveLength(1);
+  });
+});
+
+describe('an answer that never came', () => {
+  it.each(FORMS)(
+    'is not called «nothing saved», and the repeat keeps its key — $thing',
+    async (form) => {
+      const keys: (string | null)[] = [];
+      const { router } = await open(form, form.fresh.path, {
+        routes: (_path, init) => {
+          if (!init?.method || init.method === 'GET') return undefined;
+          keys.push(new Headers(init.headers).get('idempotency-key'));
+          if (keys.length === 1) throw new TypeError('Failed to fetch');
+          return undefined;
+        },
+      });
+      await form.fresh.fill();
+      await submit(form);
+      expect(alert().text()).toBe(ru.offline.unanswered);
+
+      /* Leaving now, it is not true either that what was typed will not be saved. */
+      void router.push('/');
+      await settle();
+      expect(page().get('[role="alertdialog"]').text()).toContain(ru.form.leaveSendingBody);
+      await page().get('[data-testid="form-stay"]').trigger('click');
+      await settle();
+
+      await submit(form);
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual([keys[0], keys[0]]);
+      expect(router.currentRoute.value.path).not.toBe(form.fresh.path);
+    },
+  );
+});
+
+describe('changed after an answer that never came', () => {
+  const SAVED = '99999999-9999-4999-8999-999999999999';
+  /** A server that has written the first try and remembers its key. */
+  async function lostThenChanged(form: (typeof FORMS)[number]) {
+    const keys: (string | null)[] = [];
+    const { router } = await open(form, form.fresh.path, {
+      routes: (_path, init) => {
+        if (!init?.method || init.method === 'GET') return undefined;
+        const key = new Headers(init.headers).get('idempotency-key');
+        keys.push(key);
+        if (keys.length === 1) throw new TypeError('Failed to fetch');
+        return key === keys[0]
+          ? json({ code: 'idempotency_key_reused', message: '', saved: { id: SAVED } }, 422)
+          : undefined;
+      },
+    });
+    await form.fresh.fill();
+    await submit(form);
+    await type(form.name, 'Другое');
+    await submit(form);
+    return { router, keys };
+  }
+  const question = () => page().find('[data-testid="saved-before"]');
+
+  it.each(FORMS)('asks, and never writes a second one by itself — $thing', async (form) => {
+    const { router, keys } = await lostThenChanged(form);
+    expect(question().text()).toContain(ru.form.savedBefore.title);
+    await page().get('[data-testid="saved-before-back"]').trigger('click');
+    await settle();
+    expect(question().exists()).toBe(false);
+    expect(valueOf(form.name)).toBe('Другое');
+    expect(alert().text()).toBe(ru.errors.idempotencyKeyReused);
+
+    await submit(form);
+    expect(question().exists()).toBe(true);
+    expect(new Set(keys).size).toBe(1);
+    expect(router.currentRoute.value.path).toBe(form.fresh.path);
+  });
+
+  it.each(FORMS)('opens the one that is saved — $thing', async (form) => {
+    const { router, keys } = await lostThenChanged(form);
+    await page().get('[data-testid="saved-before-open"]').trigger('click');
+    await settle();
+    expect(router.currentRoute.value.path).toBe(form.edit.replace(ID, SAVED));
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it.each(FORMS)('writes one more when the person says so — $thing', async (form) => {
+    const { router, keys } = await lostThenChanged(form);
+    await page().get('[data-testid="saved-before-another"]').trigger('click');
+    await settle();
+    expect(new Set(keys).size).toBe(2);
+    expect(keys).toHaveLength(3);
+    expect(router.currentRoute.value.path).not.toBe(form.fresh.path);
   });
 });
 

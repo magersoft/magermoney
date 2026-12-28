@@ -7,7 +7,7 @@
  */
 
 import { amountsHidden } from '@magermoney/ui';
-import { ApiError, isNetworkFailure } from './client';
+import { ApiError, isNetworkFailure, isUnanswered, NotSentError } from './client';
 import { DeletionUnknownError } from './deletion';
 
 /** Codes from `apps/api/src/shared/errors` and `packages/domain`, in the order the spec lists them. */
@@ -51,6 +51,7 @@ const KEY_BY_CODE: Record<string, string> = {
   CURRENCY_IN_USE: 'errors.currencyInUse',
   LAST_CURRENCY: 'errors.lastCurrency',
   snapshot_not_retakeable: 'errors.snapshotNotRetakeable',
+  valuation_exists: 'assets.valuationOneADay',
 };
 
 /** Refusals that say how one amount compares with another. */
@@ -65,13 +66,16 @@ const ABOUT_AMOUNTS = new Set([
  * The i18n key for a failure, or `fallbackKey` when it is not one the UI has
  * words for. A request that never left the device saved nothing, and says so:
  * a write with no place in the offline queue fails that way at once with no
- * connection, while its form is still open on what was typed.
+ * connection, while its form is still open on what was typed. One that went out
+ * and got no answer may have been saved, and says that instead: a repeat is safe,
+ * a create goes out under the key it had (`intentKey`).
  *
  * The answer changes when amounts are hidden, so keep the failure and ask where
  * the words are shown: `toast(() => t(errorKeyFor(e, …)))`, or a `computed`.
  */
 export function errorKeyFor(e: unknown, fallbackKey: string): string {
-  if (isNetworkFailure(e)) return 'offline.notSaved';
+  if (e instanceof NotSentError) return 'offline.notSaved';
+  if (isUnanswered(e)) return 'offline.unanswered';
   if (!(e instanceof ApiError)) return fallbackKey;
   return errorKeyForCode(e.code, fallbackKey);
 }

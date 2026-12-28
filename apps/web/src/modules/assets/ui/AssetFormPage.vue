@@ -117,6 +117,8 @@ async function submit() {
     :draft="draft"
     :busy="isPending"
     :error="failure ? t(errorKeyFor(failure, 'assets.form.saveFailed')) : undefined"
+    :failure="failure"
+    :saved-at="(id) => `/assets/${id}/edit`"
     :state="state"
     :retrying="retrying"
     :problem="t('assets.error.title')"

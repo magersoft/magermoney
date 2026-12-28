@@ -15,6 +15,19 @@ export const CurrencyCodeSchema = z
   .max(10)
   .regex(/^[A-Z0-9]+$/)
   .openapi({ example: 'EUR' });
+/**
+ * The record an `Idempotency-Key` has already made: which one it is and where to
+ * find it, and nothing of what is in it.
+ */
+export const SavedBeforeSchema = z.object({
+  id: z.uuid(),
+  /** Of a balance or an inflow. */
+  accountId: z.uuid().nullable().optional(),
+  /** Of an inflow. */
+  incomeSourceId: z.uuid().optional(),
+});
+export type SavedBefore = z.infer<typeof SavedBeforeSchema>;
+
 export const ErrorDtoSchema = z
   .object({
     code: z.string(),
@@ -23,6 +36,8 @@ export const ErrorDtoSchema = z
     field: z.string().optional(),
     /** With `CURRENCY_IN_USE`: the records that still hold the currency. */
     usage: CurrencyUsageSchema.optional(),
+    /** With `idempotency_key_reused`: the record the key has already made. */
+    saved: SavedBeforeSchema.optional(),
   })
   .openapi('Error');
 export type ErrorDto = z.infer<typeof ErrorDtoSchema>;

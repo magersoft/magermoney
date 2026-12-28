@@ -631,6 +631,7 @@
     "worthPositive": "The valuation has to be above zero",
     "valuedOnLabel": "As of",
     "valuationSaved": "Valuation recorded",
+    "valuationOneADay": "There can be one valuation a day: delete the saved one and record it again, or pick another day.",
     "journal": "Valuation history",
     "journalEmpty": "No valuations yet.",
     "remove": "Delete",
@@ -879,7 +880,7 @@
       "deleteTitle": "Delete this budget?",
       "deleteBody": "It leaves the month plan.",
       "cancel": "Cancel",
-      "saveFailed": "Could not save",
+      "saveFailed": "Couldn't save. Try again.",
       "notFound": "This budget is gone. It was probably deleted.",
       "nameRequired": "Name the category",
       "limitRequired": "Enter a limit above zero"
@@ -1447,6 +1448,7 @@
     "saved": "Saved on this device. It will be sent when you are back online.",
     "deleted": "Deleted on this device. It will be sent when you are back online.",
     "notSaved": "No connection, so nothing was saved. Try again when you're back online.",
+    "unanswered": "The server didn't answer, but your changes may have been saved. Try again: nothing will be saved twice.",
     "notDeleted": "No connection. Nothing was deleted, it's still here.",
     "deleteUnknown": "No answer came back, so we don't know if it was deleted. Check when you're back online."
   },
@@ -1481,6 +1483,7 @@
       "network": "The server didn't answer. Retry when your connection is better.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",
       "ownerChanged": "Another account was used on this device while it waited. The server may have saved it already. Look for it in your operations before you retry.",
+      "savedOtherwise": "It's already saved, with different details. Find it in your operations and, if it's right there, remove it here.",
       "refused": "The server refused it."
     },
     "action": {
@@ -1912,6 +1915,17 @@
     "leaveBody": "What you entered will not be saved.",
     "leaveSendingTitle": "Leave before it is saved?",
     "leaveSendingBody": "What you entered is on its way. If it cannot be saved, you will not find out.",
+    "savedBefore": {
+      "title": "This is already saved",
+      "changed": "The answer to your first try got lost, but it was saved, with the earlier values.",
+      "same": "The answer to your last try got lost, but it was saved, with the same values. Nothing was saved a second time.",
+      "fix": "Open that entry and fix it, or create one more with the new values.",
+      "find": "Find that entry and fix it, or create one more with the new values.",
+      "twin": "If this is another entry, create one more.",
+      "open": "Open the saved one",
+      "another": "Create one more",
+      "back": "Go back"
+    },
     "leave": "Leave",
     "stay": "Stay",
     "accountCurrency": "in the account's currency",

@@ -136,6 +136,24 @@ describe('what a key does not cover', () => {
     expect(await balanceOf(app, acc.id)).toBe('250');
   });
 
+  /* The person changed the amount after a lost answer: the app can take them to what was saved. */
+  it('names the record the key has already made, and nothing of what is in it', async () => {
+    const { app, account, source } = await setup();
+    const acc = await account('Main', '100');
+    const { id: incomeSourceId } = await source();
+    const body = { incomeSourceId, amount: '500', accountId: acc.id };
+    const first = await (await send(app, '/inflows', body, KEY)).json();
+
+    const reused = await send(app, '/inflows', { ...body, amount: '600' }, KEY);
+
+    expect(reused.status).toBe(422);
+    expect((await reused.json()).saved).toEqual({
+      id: first.id,
+      incomeSourceId,
+      accountId: acc.id,
+    });
+  });
+
   it('refuses the same key on another endpoint', async () => {
     const { app, account } = await setup();
     const a = await account('A', '100');

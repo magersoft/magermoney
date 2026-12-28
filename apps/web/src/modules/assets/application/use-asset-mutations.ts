@@ -7,7 +7,7 @@ import type {
 } from '@magermoney/contracts';
 import { archiveInList, dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { assetsApi } from '../infrastructure/assets-api';
@@ -22,10 +22,10 @@ export function useCreateAsset() {
     onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset),
     onSettled: () => refreshed(qc, ASSETS_KEY),
   });
-  const intent = intentKey();
+  const intent = useIntent<AssetInput>('asset');
   return {
-    create: (input: AssetInput) =>
-      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    create: (typed: AssetInput) =>
+      intent.send(typed, (idempotencyKey, input) => m.mutateAsync({ input, idempotencyKey })),
     isPending: m.isPending,
   };
 }
@@ -74,10 +74,11 @@ export function useAddValuation(assetId: string) {
       api.addValuation(assetId, input, idempotencyKey),
     onSettled: invalidateBoth(qc, assetId),
   });
-  const intent = intentKey();
+  const intent = useIntent<ValuationInput>(`valuation ${assetId}`);
   return {
-    add: (input: ValuationInput) =>
-      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    add: (typed: ValuationInput) =>
+      intent.send(typed, (idempotencyKey, input) => m.mutateAsync({ input, idempotencyKey })),
+    fresh: intent.fresh,
     isPending: m.isPending,
   };
 }

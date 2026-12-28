@@ -49,7 +49,7 @@ const { t, locale } = useI18n();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const { dtos } = useBudgets();
-const { create, isPending: creating } = useCreateBudget();
+const { create } = useCreateBudget();
 const { update, isPending: updating } = useUpdateBudget();
 const { remove, isPending: removing } = useDeleteBudget();
 
@@ -121,25 +121,20 @@ const back = () => draft.leave({ name: 'plan', query: { tab: 'budgets' } });
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
 const screen = useTemplateRef('screen');
-/* Only a save turns the button; anything under way holds them all. */
-const saving = ref(false);
-const busy = computed(() => saving.value || creating.value || updating.value || removing.value);
-/** Whether it went through, and the person is on the way out of here. */
-async function run(action: () => Promise<unknown>): Promise<boolean> {
+/* Only a save turns the button, and `EntityForm` sees to it; anything under way holds them all. */
+const busy = computed(() => draft.held.value || updating.value || removing.value);
+async function run(action: () => Promise<unknown>) {
   failure.value = undefined;
   try {
     await action();
     await back();
-    return true;
   } catch (e) {
     if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
     else failure.value = e;
-    return false;
   }
 }
 async function submit() {
   if (busy.value || !check()) return;
-  saving.value = true;
   const input = {
     name: form.name.trim(),
     monthlyLimit: form.monthlyLimit,
@@ -148,8 +143,7 @@ async function submit() {
     activeTo: form.activeTo || null,
   };
   const id = editingId.value;
-  /* Held until the form is gone: a press on the way out would write a second budget. */
-  saving.value = await run(() =>
+  await run(() =>
     id !== null
       ? draft.sendTouched(input, (touched) => update(id, touched))
       : draft.send(() =>
@@ -187,8 +181,9 @@ function del() {
     :title="editingId ? t('budgets.form.editTitle') : t('budgets.form.createTitle')"
     :submit-label="editingId ? t('budgets.form.save') : t('budgets.form.create')"
     :draft="draft"
-    :busy="saving"
     :error="failure ? t(errorKeyFor(failure, 'budgets.form.saveFailed')) : undefined"
+    :failure="failure"
+    :saved-at="(id) => `/plan/budgets/${id}/edit`"
     :state="deleted ? 'ready' : state"
     :retrying="retrying"
     :problem="t('budgets.error.title')"

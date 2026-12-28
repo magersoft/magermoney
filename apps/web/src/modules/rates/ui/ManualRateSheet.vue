@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { InputRow, QuickActionSheet, amountsHidden, useSheetStart, useToast } from '@magermoney/ui';
 import { Decimal } from '@magermoney/domain';
 import { AppCurrencySelect } from '@/modules/currencies';
-import { useFormCheck } from '@/shared/forms';
+import { useFormCheck, useWriteHold } from '@/shared/forms';
 import { formatRate, type MoneyLocale } from '@/shared/money/format';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
@@ -19,6 +19,8 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 const { t, locale } = useI18n();
 const { toast } = useToast();
 const { set, isPending } = useManualRate();
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || isPending.value);
 const online = useOnline();
 /** Decimal places a rate may be typed with. */
 const SCALE = 10;
@@ -88,12 +90,16 @@ function judge(now: boolean) {
   if (now) typed.value = true;
 }
 async function submit() {
-  if (!check() || isPending.value) return;
+  if (busy.value || !check()) return;
+  const letGo = hold.take();
+  if (!letGo) return;
   try {
     await set({ base: base.value, date: date.value, value: value.value });
+    hold.done();
     emit('update:open', false);
   } catch (e) {
-    toast(() => t(errorKeyFor(e, 'rates.failed')));
+    letGo();
+    hold.told(toast(() => t(errorKeyFor(e, 'rates.failed'))));
   }
 }
 </script>
@@ -112,7 +118,7 @@ async function submit() {
     :locale="uiLocale"
     :confirm-label="t('rates.save')"
     :close-label="t('sheet.close')"
-    :busy="isPending"
+    :busy="busy"
     :held-by="online ? undefined : t('form.offline')"
     enter-saves
     data-testid="manual-rate-sheet"

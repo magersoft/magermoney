@@ -59,7 +59,9 @@ export function onAccountChange(cleanup: Cleanup): () => void {
 async function run(cleanups: Iterable<SignOutCleanup>, here = false): Promise<void> {
   for (const cleanup of cleanups) {
     try {
-      await cleanup(here);
+      /* One that is done at once does not put the rest off: the next screen is on its way already. */
+      const pending = cleanup(here);
+      if (pending) await pending;
     } catch (error) {
       console.error('Failed to clear a client cache', error);
     }

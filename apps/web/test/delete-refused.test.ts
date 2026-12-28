@@ -169,7 +169,7 @@ describe.each(DELETES)('%s that could not be deleted', (_what, screen, at, butto
 
   it('says it was not deleted when the server refuses, and not that a list did not load', async () => {
     const { wrapper, router, open, sent } = await press(() =>
-      json({ error: { code: 'internal', message: 'boom' } }, 500),
+      json({ code: 'INTERNAL', message: 'boom' }, 500),
     );
     await confirm();
 
@@ -231,6 +231,7 @@ describe.each(DELETES)('%s that could not be deleted', (_what, screen, at, butto
       (nth) => (nth === 1 ? lost() : json({}, 500)),
     ],
     ['something on the way gave up waiting', 4, () => json({}, 504)],
+    ['something failed in place of the API', 4, () => json({}, 500)],
   ])('says it does not know when %s', async (_why, attempts, answer) => {
     const { wrapper, router, open, sent } = await press(answer);
     if (attempts === 2) {

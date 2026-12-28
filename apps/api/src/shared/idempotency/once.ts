@@ -27,8 +27,8 @@ export type Once<T, E> =
   | { kind: 'ran'; result: Result<T, E> }
   /** The key had answered before: this is that answer, nothing was written. */
   | { kind: 'replayed'; response: StoredResponse }
-  /** The key belongs to a different request (another body or endpoint). */
-  | { kind: 'reused' }
+  /** The key belongs to a different request (another body or endpoint), which this is the answer to. */
+  | { kind: 'reused'; response: StoredResponse | null }
   /** The key is taken by a request that has not finished. */
   | { kind: 'in_progress' };
 
@@ -81,7 +81,8 @@ export function once<T, E>(
       const found = await store.find(req.userId, req.key);
       // Gone between the two statements: only a first request giving the key back does that.
       if (!found) return { kind: 'in_progress' };
-      if (found.fingerprint !== req.fingerprint) return { kind: 'reused' };
+      if (found.fingerprint !== req.fingerprint)
+        return { kind: 'reused', response: found.response };
       if (!found.response) return { kind: 'in_progress' };
       return { kind: 'replayed', response: found.response };
     }

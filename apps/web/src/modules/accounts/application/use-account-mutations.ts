@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto, CreateAccountInput, UpdateAccountInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
@@ -27,10 +27,10 @@ export function useCreateAccount() {
     onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account),
     onSettled: () => refreshed(qc, ACCOUNTS_KEY),
   });
-  const intent = intentKey();
+  const intent = useIntent<CreateAccountInput>('account');
   return {
-    create: (input: CreateAccountInput) =>
-      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    create: (typed: CreateAccountInput) =>
+      intent.send(typed, (idempotencyKey, input) => m.mutateAsync({ input, idempotencyKey })),
     isPending: m.isPending,
   };
 }

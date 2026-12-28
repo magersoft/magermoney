@@ -29,15 +29,15 @@ const KEY = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
 const ID = '11111111-1111-4111-8111-111111111111';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** A client that records every POST and answers it with a body no schema accepts: only the request matters here. */
+/** A client that records every POST and refuses it: only the request matters here. */
 function recording() {
   const posts: { path: string; key: string | null }[] = [];
   const client: ApiClient = {
     fetch: async (path, init) => {
       if (init?.method === 'POST')
         posts.push({ path, key: new Headers(init.headers).get('idempotency-key') });
-      return new Response(JSON.stringify({}), {
-        status: 201,
+      return new Response(JSON.stringify({ code: 'refused', message: 'no' }), {
+        status: 400,
         headers: { 'content-type': 'application/json' },
       });
     },

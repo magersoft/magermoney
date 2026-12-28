@@ -58,12 +58,15 @@ Decided by the owner on 2026-12-03:
   rates" instead of spinning until the network is back.
 - A registered write now carries its own retry, so a client's `retry` default
   no longer reaches it (tests that turn retries off see it retry once).
-- A request that reached the server but lost its answer as the connection
-  went is also reported as not saved. Trying again is still safe: a create
-  goes out under the same key and gets its first answer, and an edit writes
-  the same values again. A delete sent again may come back 404.
+- "Nothing was saved" is said only of a write that never left the device
+  (`NotSentError`): it was made with no connection, and no earlier try of it
+  went unanswered. A request that went out and got no answer may have been
+  saved, and since TASK-152 the form says that instead (`isUnanswered`).
+  Trying again is safe: a create goes out under the same key and gets its first
+  answer, an edit writes the same values again, and a delete that finds nothing
+  counts as done.
 - `isNetworkFailure` matches any `TypeError`, so a client bug that throws one
-  also reads as "no connection".
+  also reads as a write that got no answer.
 - `SessionMutationCache` (ADR 0011) held any write that started while nobody
   was signed in, registered or not. Since ADR 0015 it holds only queue writes,
   and the screen goes to sign-in.

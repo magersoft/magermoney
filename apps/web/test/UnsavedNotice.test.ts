@@ -369,7 +369,7 @@ describe('the notice of writes that were not saved', () => {
     expect(action('w-balance', 'retry').attributes('disabled')).toBeUndefined();
   });
 
-  it('puts a balance right in its own form, as a new write, and lets the refused one go', async () => {
+  it('puts a balance right in its own form, under the key it had, and lets the refused one go', async () => {
     const fetch = server();
     const { qc } = await openApp([balance], fetch);
     await openList();
@@ -384,7 +384,7 @@ describe('the notice of writes that were not saved', () => {
 
     const [sent] = balancePosts(fetch);
     expect(sent?.body).toEqual(balanceInput);
-    expect(sent?.key).not.toBe(KEY);
+    expect(sent?.key).toBe(KEY);
   });
 
   it('opens a refused edit of an account in the account’s own form', async () => {

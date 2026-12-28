@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { IncomeSourceInput, UpdateIncomeSourceInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
-import { intentKey } from '@/shared/api/idempotency';
+import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { incomeSourcesApi } from '../infrastructure/income-sources-api';
@@ -22,10 +22,11 @@ export function useCreateIncomeSource() {
     onSuccess: (source) => putInList(qc, INCOME_SOURCES_KEY, source),
     onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
   });
-  const intent = intentKey();
+  const intent = useIntent<IncomeSourceInput>('income-source');
   return {
-    create: (input: IncomeSourceInput) =>
-      intent.send((idempotencyKey) => m.mutateAsync({ input, idempotencyKey })),
+    create: (typed: IncomeSourceInput) =>
+      intent.send(typed, (idempotencyKey, input) => m.mutateAsync({ input, idempotencyKey })),
+    fresh: intent.fresh,
     isPending: m.isPending,
   };
 }

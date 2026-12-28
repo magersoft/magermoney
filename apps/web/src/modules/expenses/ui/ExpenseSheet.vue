@@ -7,6 +7,7 @@
  * month's plan (Q-2). The same expense as an entity of the plan, new or being changed, is a
  * screen — `ExpenseFormPage` — and both write it through `useExpenseForm`.
  */
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   DayOfMonthPicker,
@@ -18,6 +19,8 @@ import {
 import { AppCurrencySelect } from '@/modules/currencies';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import { SavedBefore, useWriteHold } from '@/shared/forms';
 import ExpenseFields from './ExpenseFields.vue';
 import { useExpenseForm } from './use-expense-form';
 
@@ -41,17 +44,33 @@ const { t } = useI18n();
 const { toast } = useToast();
 const online = useOnline();
 const expense = useExpenseForm();
-const { form, invalid, errors, scale, amountLocale, busy } = expense;
+const { form, invalid, errors, scale, amountLocale } = expense;
+/** The first try is saved with other values: `SavedBefore` asks what to do about it. */
+const saved = shallowRef<SavedBeforeError>();
+const hold = useWriteHold(() => props.open);
+const busy = computed(() => hold.held.value || expense.busy.value);
 
 async function submit() {
-  if (!expense.check()) return;
+  if (busy.value || !expense.check()) return;
+  const letGo = hold.take();
+  if (!letGo) return;
+  saved.value = undefined;
   try {
     await expense.save();
+    hold.done();
     emit('done');
   } catch (e) {
+    letGo();
+    if (e instanceof SavedBeforeError) {
+      saved.value = e;
+      return;
+    }
     /* The sheet stays open: a failed save must leave what was typed where it is. */
-    toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed')));
+    hold.told(toast(() => t(errorKeyFor(e, 'expenses.form.saveFailed'))));
   }
+}
+function openSaved() {
+  emit('done');
 }
 </script>
 
@@ -118,5 +137,12 @@ async function submit() {
         @update:model-value="(v) => (form.billingDay = Array.isArray(v) ? null : v)"
       />
     </fieldset>
+
+    <SavedBefore
+      :failure="saved"
+      :to="(made) => `/plan/expenses/${made.id}/edit`"
+      @open="openSaved"
+      @another="submit"
+    />
   </QuickActionSheet>
 </template>
