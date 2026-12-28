@@ -53,7 +53,7 @@ function fixed() {
 </script>
 
 <template>
-  <div role="status" data-testid="unsaved-status">
+  <div role="status" :data-notice="count > 0 ? '' : undefined" data-testid="unsaved-status">
     <button
       v-if="count > 0"
       type="button"
@@ -76,7 +76,11 @@ function fixed() {
     </button>
   </div>
 
-  <UnsavedSheet v-if="listMounted" v-model:open="listOpen" @fix="putRight" />
+  <UnsavedSheet v-if="listMounted" v-model:open="listOpen" @fix="putRight">
+    <template #update>
+      <slot name="update" />
+    </template>
+  </UnsavedSheet>
 
   <RecordBalanceSheet
     v-if="fixing?.fix.form === 'balance'"

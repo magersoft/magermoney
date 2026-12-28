@@ -32,6 +32,13 @@
     }
   }
 
+  /* The line on the connection stands under the bar too. */
+  html:has([data-mark]) {
+    scroll-padding-top: calc(
+      var(--top-bar, calc(env(safe-area-inset-top) + 3.5em + 1px)) + 1.5em + 8px
+    );
+  }
+
   main h1[tabindex='-1']:focus {
     outline: none;
   }

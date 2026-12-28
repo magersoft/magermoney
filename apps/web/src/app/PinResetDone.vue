@@ -28,10 +28,10 @@ function set() {
 </script>
 
 <template>
-  <!-- On a phone an account's card reaches up under the notice, so it keeps further off. -->
   <div
     v-if="reset?.state.value === 'done' && !enabled"
-    class="mb-8 flex flex-wrap items-center justify-between gap-x-2 rounded-xl bg-surface py-1 ps-4 pe-2 text-sm shadow-card md:mb-4"
+    class="mb-4 flex flex-wrap items-center justify-between gap-x-2 rounded-xl bg-surface py-1 ps-4 pe-2 text-sm shadow-card"
+    data-notice
     data-testid="reset-done"
   >
     <p role="status" class="py-2">
