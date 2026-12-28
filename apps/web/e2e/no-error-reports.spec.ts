@@ -28,6 +28,8 @@ test('without an address of the error service nothing of it is in the app', asyn
 
   await person.createAccount('First');
   await page.goto('/sign-in');
+  // Left while it loads, Safari cuts its files off and the app says so in the console.
+  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
   await person.openSession(page);
   await page.goto('/');
   for (const [tab, screen] of [
