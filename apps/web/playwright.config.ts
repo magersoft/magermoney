@@ -62,6 +62,7 @@ export default defineConfig({
             testMatch: [
               '**/pwa-webkit.spec.ts',
               '**/pwa-slow-install.spec.ts',
+              '**/startup-chunks.spec.ts',
               '**/storage-startup.spec.ts',
               '**/silent-start.spec.ts',
               '**/stale-tab.spec.ts',
