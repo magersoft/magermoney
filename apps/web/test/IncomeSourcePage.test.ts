@@ -36,6 +36,9 @@ describe('IncomeSourcePage', () => {
     expect(day.attributes('datetime')).toBe(inflowDto.receivedOn);
     expect(wrapper.findAll('time')).toHaveLength(1);
     expect(wrapper.findAll('[data-slot="transaction-row"]')).toHaveLength(2);
+    const own = row.get('[data-slot="amount-lockup"]');
+    expect(own.get('[data-slot="amount-lead"]').text()).toBe('$');
+    expect(own.get('.sr-only').text().replace(/\s/g, ' ')).toBe('500,00 $');
     expect(row.get('[data-slot="amount-integer"]').text()).toBe('500');
     expect(row.get('[data-slot="amount-fraction"]').text()).toBe(',00');
     expect(row.get('.money').text()).toContain('€');

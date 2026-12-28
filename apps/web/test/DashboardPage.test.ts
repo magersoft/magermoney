@@ -479,6 +479,11 @@ describe('DashboardPage', () => {
       await flushPromises();
       expect(reminder(w).text()).toContain('Можно закрыть август');
       expect(w.findAll('[data-testid="dash-close-reminder"]')).toHaveLength(1);
+      expect(
+        reminder(w).element.compareDocumentPosition(
+          w.get('[data-testid="dash-rate-note"]').element,
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       /* There is something to do now, so it is above the accounts, with the capital. */
       expect(w.get('[data-testid="dash-history"]').element.contains(reminder(w).element)).toBe(
         true,

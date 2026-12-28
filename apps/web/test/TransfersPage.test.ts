@@ -39,6 +39,9 @@ it('localizes both sides of a transfer without losing the wallet fraction', asyn
   await flushPromises();
   const row = wrapper.get(`[data-testid="transfer-${id}"]`);
   expect(wrapper.get('time').attributes('datetime')).toBe('2025-03-02');
+  const visible = wrapper.get('time').findAll('[aria-hidden="true"]');
+  expect(visible.map((part) => part.text())).toEqual(['2', 'март', '2025']);
+  expect(visible[1]!.classes()).not.toContain('uppercase');
   expect(row.attributes('data-slot')).toBe('transaction-row');
   const parts = (name: string) =>
     row.findAll(`[data-slot="amount-${name}"]`).map((part) => part.text().replace(/\s/g, ' '));

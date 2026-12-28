@@ -1,3 +1,4 @@
+import { journalEdges } from './support/journal-edges';
 import { SystemClock } from '@magermoney/domain';
 import { expect, test } from './fixtures/local';
 import { client, fillDemo } from './support/demo-user';
@@ -8,8 +9,8 @@ test.use({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
 /** A page can fit and still hide half a name behind an ellipsis. Measure
  * every line against the viewport, its control and each clipping ancestor.
  * Return counts only, never the text of the person's rows. */
-function lines() {
-  const page = document.querySelector('main')!;
+function lines(selector = 'main') {
+  const page = document.querySelector(selector)!;
   const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   let checked = 0;
@@ -28,7 +29,7 @@ function lines() {
     for (let box: HTMLElement | null = element; box; box = box.parentElement) {
       if (
         getComputedStyle(box).overflowX === 'visible' &&
-        !box.matches('a, button, li, [data-amount]')
+        !box.matches('a, button, li, [data-amount], .shadow-card')
       )
         continue;
       const rect = box.getBoundingClientRect();
@@ -49,6 +50,7 @@ test('the close is reachable above the pill and every line fits at double text s
   page,
   person,
   environment,
+  whileOffline,
 }) => {
   test.setTimeout(90000);
   await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
@@ -94,15 +96,9 @@ test('the close is reachable above the pill and every line fits at double text s
         .first()
         .evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
     ).toBeGreaterThanOrEqual(2);
-    const point = await link.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const x = r.left + r.width / 2,
-        y = r.top + r.height / 2;
-      return { x, y, hit: scrollY === 0 && el.contains(document.elementFromPoint(x, y)) };
-    });
-    expect(point.hit).toBe(true);
-    await page.touchscreen.tap(point.x, point.y);
-    await expect(page.getByTestId('close-next')).toBeVisible();
+    const reading = page.getByTestId('history-reading');
+    expect((await reading.boundingBox())!.y).toBeLessThan((await link.boundingBox())!.y);
+    await tapClose();
     for (const [path, id] of [
       ['/close', 'close-account-'],
       ['/close', 'close-submit'],
@@ -119,9 +115,210 @@ test('the close is reachable above the pill and every line fits at double text s
         document.documentElement.style.fontSize = '200%';
         await document.fonts.ready;
       });
-      const report = await page.evaluate(lines);
+      const report = await page.evaluate(lines, 'main');
       expect(report.checked).toBeGreaterThan(5);
       expect.soft(report.clipped, id).toBe(0);
     }
   }
+
+  async function tapClose() {
+    const link = page.getByTestId('dash-close-reminder');
+    const point = await link.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2,
+        y = r.top + r.height / 2;
+      const upperEdge = Math.min(
+        ...['quick-add', 'nav-pill'].map(
+          (id) => document.querySelector('[data-testid="' + id + '"]')!.getBoundingClientRect().top,
+        ),
+      );
+      return {
+        x,
+        y,
+        hit:
+          r.top >= 0 &&
+          r.bottom <= upperEdge &&
+          r.left >= 0 &&
+          r.right <= innerWidth &&
+          scrollY === 0 &&
+          el.contains(document.elementFromPoint(x, y)),
+      };
+    });
+    expect(point.hit).toBe(true);
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(page.getByTestId('close-next')).toBeVisible();
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await expect(page.getByTestId('dash-close-reminder')).toBeVisible();
+  await page.route(environment.api + '/accounts/*/balances', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 409,
+          headers: { 'access-control-allow-origin': '*' },
+          json: { code: 'refused', message: '' },
+        })
+      : route.fallback(),
+  );
+  await whileOffline(async () => {
+    await page.getByTestId('quick-add').press('Enter');
+    await page.getByTestId('segment-balance').click();
+    await page.locator('[data-testid^="balance-pick-"]').last().click();
+    await page.locator('[data-slot=quick-action-amount] input').fill('151');
+    await page.locator('[data-slot=quick-action-confirm]').click();
+    await expect(page.locator('[data-slot=quick-action-confirm]')).toHaveCount(0);
+  });
+  await expect(page.getByTestId('unsaved-notice')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  await expect(page.getByTestId('dash-rate-note')).toHaveAttribute('data-stale', 'true');
+  await expect(page.getByTestId('old-balances')).toBeVisible();
+  for (const [width, height] of [
+    [360, 640],
+    [390, 844],
+    [320, 568],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    const reading = (await page.getByTestId('history-reading').boundingBox())!;
+    const link = (await page.getByTestId('dash-close-reminder').boundingBox())!;
+    expect
+      .soft(
+        width === 320 ? link.y + link.height <= reading.y : reading.y + reading.height <= link.y,
+      )
+      .toBe(true);
+  }
+  await tapClose();
 });
+
+test('large journal amounts, both names and the whole action fit their own cards', async ({
+  page,
+  person,
+  environment,
+}) => {
+  test.setTimeout(60000);
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+  const sources: IncomeSourceDto[] = await (await person.api('GET', '/income-sources')).json();
+  const path = '/plan/income/' + sources.find((s) => s.isPrimary)!.id;
+  const { state, rub, btc, long } = await journalEdges(page, environment.api, accounts);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  for (const [url, selector] of [
+    ['/transfers', '[data-slot=transaction-row]'],
+    [path, '[data-testid^=inflow-row-]'],
+    ['/close', '[data-testid="close-account-' + btc + '"]'],
+    ['/accounts/' + rub, '[data-testid=account-day-total]'],
+    [path, '[data-testid=source-delete]'],
+  ] as const) {
+    const empty = selector.includes('source-delete');
+    if (empty) state.inflows = 'empty';
+    await page.goto(url);
+    const row = page.locator(selector).first();
+    await expect(row).toBeVisible();
+    if (!empty) await expect(row.locator('[data-slot=amount-integer]').first()).toBeVisible();
+    if (url === path && !empty) {
+      await expect(row.locator('.money')).toContainText('€');
+      await expect(row).toHaveAccessibleName(/\$/);
+    }
+    const transfers = url === '/transfers';
+    if (transfers || url === '/close')
+      await expect(row.locator('[data-slot=amount-fraction]').first()).toHaveText(',12345678');
+    if (transfers) {
+      await expect(row).toHaveAccessibleName(new RegExp(long + ' → Долгосрочный вклад'));
+      await expect(row.locator('[data-slot=amount-sign]')).toHaveText(['−', '+']);
+      await expect(row.locator('[data-slot=amount-lead]')).toHaveText(['BTC', '¥']);
+    }
+    for (const width of transfers ? [320, 390, 1440] : [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const size of transfers ? [100, 200] : [200]) {
+        await page.evaluate(async (zoom) => {
+          document.documentElement.style.fontSize = zoom + '%';
+          await document.fonts.ready;
+        }, size);
+        const report = await page.evaluate(
+          lines,
+          selector.includes('account-day-total') ? selector : 'main',
+        );
+        expect.soft(report.checked).toBeGreaterThan(2);
+        expect.soft(report.clipped, selector + ' ' + width + ' ' + size).toBe(0);
+        if (empty) expect.soft((await row.boundingBox())!.width).toBeLessThanOrEqual(width);
+      }
+    }
+    if (transfers) {
+      const same = page.locator(selector).nth(1);
+      await expect
+        .soft(same)
+        .toHaveAccessibleName(/Гранит.*1234.*→.*Гранит.*5678/, { timeout: 500 });
+      await expect
+        .soft(page.locator(selector).nth(2))
+        .toHaveAccessibleName(/Гранит.*→.*Лазурь/, { timeout: 500 });
+      await same.press('Enter');
+      await expect(page.getByTestId('transfer-form')).toBeVisible();
+      await expect
+        .soft(page.getByTestId('transfer-from'))
+        .toContainText(/Гранит.*1234/, { timeout: 500 });
+      await expect
+        .soft(page.getByTestId('transfer-to'))
+        .toContainText(/Гранит.*5678/, { timeout: 500 });
+    }
+  }
+});
+
+test('settings returns to the selected group and the link used to leave it', async ({
+  page,
+  person,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/settings');
+  for (const [group, link] of [
+    ['money', 'currencies'],
+    ['security', 'lock'],
+  ] as const) {
+    const button = page.locator('[aria-controls=settings-' + group + ']');
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-current', 'true');
+    const target = page.getByTestId('settings-' + link);
+    await target.click();
+    await page.waitForURL('**/settings/' + link);
+    if (group === 'security') await page.getByTestId('nav-back').click();
+    else await page.goBack();
+    await expect(page.getByTestId('settings-avatar')).toBeAttached();
+    await expect.soft(button).toHaveAttribute('aria-current', 'true', { timeout: 1500 });
+    await expect.soft(target).toBeFocused({ timeout: 1500 });
+  }
+});
+
+for (const [fault, source] of [
+  ['failed', false],
+  ['missing', true],
+  ['inflows', true],
+] as const)
+  test(
+    'the journal explains a missing list and retries: ' + fault,
+    async ({ page, person, environment }) => {
+      await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+      const accounts: AccountDto[] = await (await person.api('GET', '/accounts')).json();
+      const sources: IncomeSourceDto[] = await (await person.api('GET', '/income-sources')).json();
+      const path = '/plan/income/' + sources.find((s) => s.isPrimary)!.id;
+      const { state } = await journalEdges(page, environment.api, accounts);
+      await page.goto('/sign-in');
+      await person.openSession(page);
+      const url = source ? path : '/transfers';
+      if (fault === 'inflows') state.inflows = 'failed';
+      else state.accounts = fault;
+      await page.goto(url);
+      const retry = page.getByRole('button', { name: 'Повторить' });
+      await expect(retry).toBeVisible({ timeout: 10000 });
+      if (fault === 'inflows') await expect(page.getByTestId('source-delete')).toHaveCount(0);
+      else await expect(page.getByText('Счета не загрузились')).toBeVisible();
+      state.accounts = 'ok';
+      state.inflows = 'ok';
+      await retry.click();
+      await expect(page.locator('[data-slot=transaction-row]').first()).toContainText(
+        'Долгосрочный вклад',
+      );
+      await expect(retry).toHaveCount(0);
+    },
+  );

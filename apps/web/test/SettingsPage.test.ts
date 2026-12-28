@@ -113,6 +113,19 @@ describe('SettingsPage', () => {
     applyTheme('system');
   });
 
+  it('selects one wide group at a time', async () => {
+    const w = mountSettings();
+    await flushPromises();
+    for (const id of ['money', 'security', 'profile']) {
+      const button = w.get('[aria-controls="settings-' + id + '"]');
+      await button.trigger('click');
+      expect(button.attributes('aria-current')).toBe('true');
+      expect(w.get('#settings-' + id).classes()).not.toContain('lg:hidden');
+      expect(w.findAll('section.lg\\:hidden')).toHaveLength(5);
+    }
+    w.unmount();
+  });
+
   it('is where the rates screen and the first steps are reached from', async () => {
     const w = mount(SettingsPage, {
       global: {
