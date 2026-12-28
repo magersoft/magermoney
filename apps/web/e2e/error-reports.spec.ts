@@ -177,6 +177,27 @@ test('a hundred of the same, and a hundred more after a reload, are a few report
   await service.close();
 });
 
+test('eight different failures of one moment are eight reports', async ({
+  page,
+  context,
+  person,
+}) => {
+  const service = await errorService(context);
+  await opened(page, person);
+  await page.evaluate(() => {
+    const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')!.src;
+    for (let nth = 1; nth <= 8; nth++) {
+      const error = new Error('x');
+      // As deep as a report goes: what is on its way at once is counted in bytes as well.
+      const rows = Array.from({ length: 30 }, (_, row) => `    at f (${entry}:${nth}:${row + 1})`);
+      error.stack = ['Error: x', ...rows].join('\n');
+      window.dispatchEvent(new ErrorEvent('error', { error }));
+    }
+  });
+  await expect.poll(() => service.events().length, TOLD).toBe(8);
+  await service.close();
+});
+
 test('an answer 5xx is told with its code and the pattern of the address', async ({
   page,
   context,

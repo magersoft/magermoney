@@ -8,6 +8,12 @@ import { toEvent } from './event.js';
 import type { ErrorRecord } from './record.js';
 import { SDK } from './sdk.js';
 
+/**
+ * So many may be on their way at once, and one more is lost, though it counts as
+ * told. So it is never less than what an app may tell of (`most` in `createRepeats`).
+ */
+const AT_ONCE = 30;
+
 export type Send = (record: ErrorRecord) => Promise<void>;
 
 /**
@@ -26,7 +32,7 @@ export function createSender(
   if (!service) return undefined;
   const url = getEnvelopeEndpointWithUrlEncodedAuth(service, undefined, SDK);
   const transport = createTransport(
-    { bufferSize: 5, recordDroppedEvent: () => undefined },
+    { bufferSize: AT_ONCE, recordDroppedEvent: () => undefined },
     async ({ body }) => {
       const answer = await fetch(url, {
         ...request,

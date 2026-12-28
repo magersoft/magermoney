@@ -89,6 +89,28 @@ describe('an unexpected failure of the API', () => {
     expect(service.requests()).toBe(1);
   });
 
+  it('is told of thirty different ones an hour by one instance, all of one moment', async () => {
+    const report = createErrorReporter({
+      dsn: service.dsn,
+      release: RELEASE,
+      environment: 'test',
+      waitUntil: (work) => void kept.push(work),
+    })!;
+    const fail = (from: number, to: number) => {
+      for (let line = from; line <= to; line++) {
+        const error = new Error(EVERYTHING);
+        error.stack = `Error: ${EVERYTHING}\n    at f (file:///var/task/index.mjs:${line}:1)`;
+        report(Promise.resolve({ error, at: Date.now() }));
+      }
+      return sent();
+    };
+    await fail(1, 30);
+    expect(service.requests()).toBe(30);
+    // By now nothing is on its way, so it is the limit that stops these.
+    await fail(31, 35);
+    expect(service.requests()).toBe(30);
+  });
+
   it('is reported where nothing was thrown: the rates did not come', async () => {
     const app = appWith({
       rateProviders: [

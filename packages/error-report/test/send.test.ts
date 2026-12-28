@@ -25,6 +25,13 @@ it('sends one report, and its bytes hold nothing private', async () => {
   expect(text()).not.toContain('ip_address');
 });
 
+it('sends as many at once as an app may tell of', async () => {
+  const { dsn, requests } = await stand();
+  const send = createSender(dsn)!;
+  await Promise.all(Array.from({ length: 30 }, () => send(record)));
+  expect(requests()).toBe(30);
+});
+
 it('is no sender without an address, or with one that is not', () => {
   for (const dsn of [undefined, '', '  ', 'nonsense']) expect(createSender(dsn)).toBeUndefined();
 });

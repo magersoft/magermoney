@@ -7,7 +7,7 @@ import { startReports } from '@/app/after-start';
 import { ApiError, NotSentError, OwnerNotSignedInError } from '@/shared/api/client';
 import { NoAnswerError } from '@/shared/api/read-time';
 import { SilentWriteError } from '@/shared/api/write-time';
-import type { Caught } from '@/shared/errors/caught';
+import { seen, type Caught } from '@/shared/errors/caught';
 
 const ENTRY = '/assets/index-DkD3_a-1.js';
 const PLAN = '/assets/PlanPage-Bx81_kZ2.js';
@@ -128,6 +128,45 @@ it('tells one of a hundred, and none of them again after a reload', async () => 
   expect(leaksIn(JSON.stringify({ ...localStorage, ...sessionStorage }))).toEqual([]);
 });
 
+/** Failures of so many places in the code. */
+const different = (many: number) =>
+  Array.from({ length: many }, (_, line) => {
+    const error = failure();
+    error.stack = `${error.name}: x\n    at x (${location.origin}${PLAN}:${line + 1}:1)`;
+    return one(error);
+  });
+
+it('tells all of eight different failures of one moment', async () => {
+  different(8).forEach(page());
+  await vi.waitFor(() => expect(sent).toHaveLength(8));
+});
+
+it('tells twenty different ones a day, and no more after a reload', async () => {
+  different(25).forEach(page());
+  await settle();
+  expect(sent).toHaveLength(20);
+  different(25).forEach(page());
+  await settle();
+  expect(sent).toHaveLength(20);
+});
+
+it('tells where the browser has no `URL.parse`, as Safari before 18', async () => {
+  const own = Object.getOwnPropertyDescriptor(URL, 'parse');
+  Object.defineProperty(URL, 'parse', { value: undefined, configurable: true });
+  try {
+    const error = failure();
+    error.stack += '\n    at y (nonsense:1:2)';
+    page()(one(error));
+    await settle();
+  } finally {
+    if (own) Object.defineProperty(URL, 'parse', own);
+    else Reflect.deleteProperty(URL, 'parse');
+  }
+  expect(events()).toMatchObject([
+    { exception: { values: [{ stacktrace: { frames: [{ filename: `app://${PLAN}` }] } }] } },
+  ]);
+});
+
 it('tells the same error object once, whoever caught it', async () => {
   const tell = page();
   const error = failure();
@@ -241,6 +280,33 @@ it('tells a failure of the server that came before the reports were there', asyn
   page();
   await settle();
   expect(events()).toMatchObject([{ tags: { code: 'MALFORMED_RESPONSE' } }]);
+});
+
+it('names no screen for a failure from before the reports, for the lock may have been shut', async () => {
+  const { route, closed } = seen;
+  // What stands there now, and not when it happened.
+  Object.assign(seen, { route: () => '/plan', closed: () => false });
+  try {
+    const error = failure(
+      EVERYTHING,
+      PLAN,
+      class extends ApiError {
+        constructor(text: string) {
+          super(500, 'INTERNAL', text);
+        }
+      },
+    );
+    await client
+      .fetchQuery({ queryKey: ['early'], retry: false, queryFn: () => Promise.reject(error) })
+      .catch(() => undefined);
+    page();
+    await settle();
+  } finally {
+    Object.assign(seen, { route, closed });
+  }
+  expect(events()).toMatchObject([{ tags: { code: 'INTERNAL' } }]);
+  expect(events()[0]).not.toHaveProperty('transaction');
+  expect(bytes()).not.toMatch(/PlanPage|\/plan/);
 });
 
 it('tells of a file only once the way out has not helped', async () => {

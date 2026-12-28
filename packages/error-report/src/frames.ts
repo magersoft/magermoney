@@ -11,12 +11,21 @@ const MOST = 30;
 /** `name-hash.js`, as the build calls its files. */
 const BUILT = /^\/assets\/([\w.-]+-[\w-]{8}\.js)$/;
 
+/** `URL.parse` came to Safari with version 18 only. */
+function urlOf(address: string): URL | undefined {
+  try {
+    return new URL(address);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The file of the app an address names. The page's own address may hold the id of
  * a record, so whatever is not a file of the build is called `index.html`.
  */
 export function webFile(address: string, origin: string): string | undefined {
-  const url = URL.parse(address);
+  const url = urlOf(address);
   if (!url || url.origin !== origin) return undefined;
   const built = BUILT.exec(url.pathname)?.[1];
   if (built) return `assets/${built}`;
