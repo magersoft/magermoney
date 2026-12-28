@@ -16,7 +16,10 @@ const answers = {
  * any of them, and a parser would show only what it knows of.
  */
 export async function receiver(manner: Manner = 'takes') {
-  const received: Buffer[] = [];
+  /** What came over each connection: several send at once, and their bytes come mixed. */
+  const received: Buffer[][] = [];
+  /** The bodies that have come whole. */
+  const bodies: string[] = [];
   const sockets = new Set<Socket>();
   let now = manner;
   let requests = 0;
@@ -25,9 +28,11 @@ export async function receiver(manner: Manner = 'takes') {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => undefined);
+    const line: Buffer[] = [];
+    received.push(line);
     let pending = Buffer.alloc(0);
     socket.on('data', (bytes) => {
-      received.push(bytes);
+      line.push(bytes);
       pending = Buffer.concat([pending, bytes]);
       for (;;) {
         const end = pending.indexOf('\r\n\r\n');
@@ -36,6 +41,7 @@ export async function receiver(manner: Manner = 'takes') {
         const length = Number(/^content-length: *(\d+)/im.exec(head)?.[1] ?? 0);
         if (/^transfer-encoding:/im.test(head)) throw new Error('The receiver reads no chunks');
         if (pending.length < end + 4 + length) return;
+        bodies.push(pending.subarray(end + 4, end + 4 + length).toString('utf8'));
         pending = pending.subarray(end + 4 + length);
         requests++;
         if (now === 'drops') return void socket.destroy();
@@ -49,7 +55,7 @@ export async function receiver(manner: Manner = 'takes') {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
 
-  const text = () => Buffer.concat(received).toString('utf8');
+  const text = () => Buffer.concat(received.flat()).toString('utf8');
   return {
     port,
     /** By name and not by address: the bytes are searched for addresses. */
@@ -58,12 +64,15 @@ export async function receiver(manner: Manner = 'takes') {
     requests: () => requests,
     /** The reports themselves, as the service would read them. */
     events: () =>
-      [...text().matchAll(/^\{"type":"event"\}\n(.+)$/gm)].map(
-        ([, event]) => JSON.parse(event!.replace(/POST \/api\/.*$/, '')) as Record<string, unknown>,
+      bodies.flatMap((body) =>
+        [...body.matchAll(/^\{"type":"event"\}\n(.+)$/gm)].map(
+          ([, event]) => JSON.parse(event!) as Record<string, unknown>,
+        ),
       ),
     behave: (next: Manner) => void (now = next),
     forget: () => {
-      received.length = 0;
+      for (const line of received) line.length = 0;
+      bodies.length = 0;
       requests = 0;
     },
     close: () =>
