@@ -38,7 +38,7 @@ _Avoid_: Card, current account
 _Avoid_: Card (a card is a kind of Account), balance (that is the Account's amount)
 
 **Pinned account**:
-An Account the user chose to see on the Home screen. Once anything is pinned, the strip there is exactly the pinned Accounts and the rest are on the Accounts screen. Nothing is pinned by default: until the first star, the strip stands the first three Accounts in and says under itself that they are a stand-in. It never falls back to showing every Account. Pinning is a star on the Account's own screen, next to its menu — never a field in the Account form.
+An Account the user chose to see on the Home screen, in the short list under the currencies. Once anything is pinned, the list is exactly the pinned Accounts. Nothing is pinned by default: until the first star the list is there only for a person with three Accounts or fewer, and the others open from their currency or on the Accounts screen. Pinning is a star on the Account's own screen, next to its menu — never a field in the Account form.
 _Avoid_: Favourite, primary (that is the Income source's word). The star is the icon; «pinned» is still the word, in code and in prose.
 
 **Balance entry**:
@@ -166,7 +166,7 @@ _Avoid_: Biometrics (the app never sees them)
 ### Views (not stored)
 
 **Dashboard**:
-The home screen: a read model assembled from Accounts, Income sources, Inflows, Expenses, Budgets and Rates (Goals from phase 4). Shows total capital, what is available until payday and per day, the month plan (net income − Planned monthly outgo = remainder), this month's Inflows against the expected net per source, and the payouts and charges of the next 30 days. Has no data of its own.
+The home screen: a read model assembled from Accounts, Assets, Income sources, Inflows, Expenses, Budgets, Snapshots and Rates. Shows total capital with what was Saved and what the rates did since the last close; what is Free of the Plan period as a vessel, and why there is no fact when there is none; the days until payday with five weeks of payouts and charges; Saved by month; and the Accounts by currency. The history of the money on the Accounts is not here but in Savings analytics. Has no data of its own.
 
 **Savings analytics**:
-A read model over Snapshots and Inflows (the Итоги segment): per closed month Saved, Revaluation, Inflows and Outflows; for the year, Saved so far, the monthly average and a year-end forecast.
+A read model over Snapshots and Inflows (the Итоги segment): per closed month Saved, Revaluation, Inflows and Outflows; for the year, Saved so far, the monthly average and a year-end forecast. The money on the Accounts month by month stands under them.
