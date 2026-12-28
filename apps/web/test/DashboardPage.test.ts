@@ -376,7 +376,7 @@ describe('DashboardPage', () => {
       expect(at(w, 'capital-total')).toContain('950,00');
       expect(norm(card.get('h2').text())).toBe('Свободно до 10 октября');
       /* 810 planned, 50 gone, 500 of rent ahead. */
-      expect(at(w, 'vessel-free')).toContain('260,00');
+      expect(at(w, 'vessel-headline')).toContain('260,00');
       expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
       expect(at(w, 'vessel-state')).toBe('В плане');
       expect(at(w, 'vessel-gone')).toContain('50,00');
@@ -393,7 +393,9 @@ describe('DashboardPage', () => {
       expect(at(w, 'vessel-state')).toBe('План превышен');
       expect(w.find('[data-testid="vessel-state"] svg').exists()).toBe(true);
       /* The figure itself stays ink: the colour of an expense is not the colour of this. */
-      expect(w.get('[data-testid="vessel-free"]').html()).not.toMatch(/text-(outflow|negative)/);
+      expect(w.get('[data-testid="vessel-headline"]').html()).not.toMatch(
+        /text-(outflow|negative)/,
+      );
     });
 
     it('takes the smaller of the plan and the money, and says why', async () => {
@@ -406,7 +408,7 @@ describe('DashboardPage', () => {
         ],
       });
       expect(w.get('[data-testid="dash-vessel"]').attributes('data-state')).toBe('tight');
-      expect(at(w, 'vessel-free')).toContain('100,00');
+      expect(at(w, 'vessel-headline')).toContain('100,00');
       expect(at(w, 'vessel-left')).toContain('Осталось по плану');
       expect(at(w, 'vessel-pace')).toContain('На счетах меньше, чем осталось по плану');
     });
@@ -461,7 +463,7 @@ describe('DashboardPage', () => {
       expect(norm(w.get('[data-testid="dash-vessel"] h2').text())).toBe(
         'Свободно по плану на месяц',
       );
-      expect(at(w, 'vessel-free')).toContain('310,00');
+      expect(at(w, 'vessel-headline')).toContain('310,00');
       const action = w.get('[data-testid="vessel-action"]');
       expect(action.text()).toContain('Закрыть август');
       expect(action.text()).toContain('Ждём: Job');

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /** Accounts and no plan: the glass is there, with what fills it, and the way to fill it. */
-import { useI18n } from 'vue-i18n';
+import { useVesselWords } from './vessel-words';
 import { KeyRoundIcon, LightbulbIcon, ListChecksIcon, ShoppingBasketIcon } from '@lucide/vue';
 import EmptyVessel from './EmptyVessel.vue';
 import HomeAction from './HomeAction.vue';
 
-const { t } = useI18n();
+const { t } = useVesselWords();
 const ICONS = [KeyRoundIcon, LightbulbIcon, ShoppingBasketIcon];
 </script>
 

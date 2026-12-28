@@ -1,0 +1,69 @@
+{
+  "dashboard": {
+    "vessel": {
+      "title": {
+        "free": "Free until {date}",
+        "missing": "Short until {date}",
+        "unpaid": "Short for charges until {date}",
+        "planned": "Free by the monthly plan",
+        "none": "No plan for the month"
+      },
+      "none": "Add rent, subscriptions and budgets. The glass fills up and shows how much is free.",
+      "asOf": "By balances as of {date}",
+      "asOfUnknown": "Some balances aren’t recorded",
+      "state": {
+        "ok": "On plan",
+        "near": "Close to the limit",
+        "over": "Over plan",
+        "tight": "Low on cash",
+        "short": "Low on cash",
+        "plan": "Plan only",
+        "hidden": "Amounts hidden"
+      },
+      "plan": "Plan",
+      "gone": "Spent",
+      "today": "planned by today",
+      "free": "Free per day",
+      "left": "Left in the plan",
+      "missing": "Short by",
+      "charges": "For charges",
+      "day": "Day {n} of {days}.",
+      "ahead": "{n} day ahead. | {n} days ahead.",
+      "pace": {
+        "less": "Spent {amount} less than planned",
+        "more": "Spent {amount} more than planned",
+        "even": "Spent exactly as planned",
+        "hidden": "Show amounts to see the pace",
+        "cashPerDay": "There is less in the accounts than the plan leaves. That makes {amount} a day",
+        "cash": "The plan still has money, but the accounts don’t"
+      },
+      "yearly": "The plan is above usual: it includes yearly payments, {amount}",
+      "why": {
+        "noClose": "Close the month to see how much was spent",
+        "noCloseYet": "You’ll see how much was spent once the first month is closed",
+        "lateClose": "Last month isn’t closed, so the amount spent is unknown",
+        "oldBalances": "Amount spent is unknown: balances are {n} day old | Amount spent is unknown: balances are {n} days old",
+        "neverWritten": "Amount spent is unknown: some balances aren’t recorded",
+        "mixedDays": "Balances were recorded on different days with charges in between. Update them all to see how much was spent.",
+        "archivedMoney": "There is money in an archived account: {names}. It’s unknown whether it was spent.",
+        "assetPrice": "No purchase price: {names}. Without it the amount spent is unknown.",
+        "unplaced": "It’s unclear whether the latest records are in the balances. Update the balances to see how much was spent.",
+        "missingInflow": "Pay day has passed with nothing received: {names}. Without it the amount spent is unknown.",
+        "moreMoney": "The accounts hold more than was recorded. An inflow may be missing.",
+        "noRate": "No rate for {codes}, so the amount spent is unknown",
+        "notLoaded": "Not everything loaded, so the amount spent is unknown"
+      },
+      "do": {
+        "close": "Close {month}",
+        "waiting": "Waiting for {names}",
+        "balances": "Update balances",
+        "thenClose": "Then close {month}",
+        "account": "Open the account",
+        "price": "Enter the price",
+        "inflow": "Record an inflow",
+        "rates": "Open rates",
+        "plan": "Make a plan"
+      }
+    }
+  }
+}

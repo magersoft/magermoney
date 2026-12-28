@@ -10,7 +10,7 @@
  * card (`vesselView`), as tall as the one it takes the place of.
  */
 import { computed, ref, type Component } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useVesselWords } from './vessel-words';
 import type { RouteLocationRaw } from 'vue-router';
 import {
   CalendarCheckIcon,
@@ -50,7 +50,7 @@ const { model, progress, today, reminder, names, retrying } = defineProps<{
 }>();
 const emit = defineEmits<{ calendar: []; retry: [] }>();
 
-const { t, locale } = useI18n();
+const { t, locale } = useVesselWords();
 const dateLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 
@@ -219,7 +219,7 @@ const paceAmount = computed(() => {
     <HeroAmount
       inline
       class="mt-0.5 [--hero-size:2.5rem]"
-      data-testid="vessel-free"
+      data-testid="vessel-headline"
       :amount="view.amount.round().toString()"
       :code="view.amount.currency.code"
       :scale="view.amount.currency.scale"

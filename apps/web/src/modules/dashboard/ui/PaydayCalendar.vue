@@ -123,11 +123,13 @@ defineExpose({
         >
       </span>
       <template v-else>
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="text-base font-medium">{{ t('dashboard.payday.none') }}</span>
-          <span class="text-sm text-muted-foreground">{{ t('dashboard.payday.setup') }}</span>
+        <span class="flex min-w-0 flex-[1_1_min-content] items-center gap-2">
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="text-base font-medium">{{ t('dashboard.payday.none') }}</span>
+            <span class="text-sm text-muted-foreground">{{ t('dashboard.payday.setup') }}</span>
+          </span>
+          <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
         </span>
-        <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
       </template>
     </component>
 
@@ -142,7 +144,7 @@ defineExpose({
         v-for="w in WEEKDAYS"
         :key="w"
         aria-hidden="true"
-        class="text-center text-xs text-muted-foreground"
+        class="calendar-weekday text-center text-muted-foreground"
         >{{ w }}</span
       >
       <button
@@ -257,6 +259,10 @@ defineExpose({
   gap: 4px;
   margin-inline: -4px;
 }
+/* A cell is a seventh of the screen: its letters grow with the text as far as the cell has room. */
+.calendar-weekday {
+  font-size: min(0.75rem, 16px);
+}
 .calendar-day {
   position: relative;
   display: flex;
@@ -266,7 +272,6 @@ defineExpose({
   min-width: 0;
   min-height: 46px;
   border-radius: 12px;
-  /* A cell is a seventh of the screen: its date grows with the letters as far as the cell has room. */
   font-size: min(0.75rem, 18px);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;

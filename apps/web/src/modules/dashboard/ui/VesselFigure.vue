@@ -15,7 +15,7 @@
  * The picture is hidden from a screen reader: the list says all it shows.
  */
 import { computed, useTemplateRef } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useVesselWords } from './vessel-words';
 import { useElementSize } from '@vueuse/core';
 import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import type { VesselLabel, VesselView } from '../application/vessel';
@@ -25,7 +25,7 @@ import { arcPath, bodyPath, levelY, placeLabels } from './vessel-geometry';
 const { view } = defineProps<{ view: VesselView }>();
 defineEmits<{ charges: [] }>();
 
-const { t, locale } = useI18n();
+const { t, locale } = useVesselWords();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 /** What each state fills the glass with. */

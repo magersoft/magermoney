@@ -51,6 +51,13 @@ export default defineConfig(({ command }) => {
             if (id.endsWith('/modules/plan/index.ts')) return 'plan';
             if (id.endsWith('/modules/savings/index.ts')) return 'savings';
             if (id.endsWith('/shared/privacy/use-lock-status.ts')) return 'use-lock-status';
+            // Only the lit scenes, both fetched late, read these: small as they are,
+            // the heuristic would put them into the entry.
+            if (id.endsWith('/shared/scene/colour.ts') || id.endsWith('/shared/scene/spring.ts'))
+              return 'scene-parts';
+            // On its own, or the heuristic adds to it what every screen needs, and
+            // Home cannot open without the file of a picture it can do without.
+            if (id.includes('/modules/dashboard/scene/')) return 'vessel-scene';
             if (!id.includes('/modules/device-lock/')) return;
             if (id.endsWith('/passkeys.ts') || id.endsWith('/webauthn.ts')) return 'passkeys';
             if (
