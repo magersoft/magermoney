@@ -15,6 +15,11 @@ import { join } from 'node:path';
 const out = join(process.cwd(), '.vercel', 'output');
 const fn = join(out, 'functions', 'api.func');
 
+/** An error report names it, and `scripts/where.ts` rebuilds the bundle from it (ADR 0032). */
+const release = process.env.VERCEL_GIT_COMMIT_SHA?.trim() ?? '';
+if (!release && process.env.SENTRY_DSN)
+  console.warn('VERCEL_GIT_COMMIT_SHA is not set: error reports will not name a version.');
+
 await rm(out, { recursive: true, force: true });
 await mkdir(fn, { recursive: true });
 
@@ -28,6 +33,9 @@ await build({
   banner: {
     js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
   },
+  define: { __RELEASE__: JSON.stringify(release) },
+  // Next to the function and not in it: `ERROR_MAPS` is set by `scripts/where.ts` alone.
+  sourcemap: process.env.ERROR_MAPS === '1' ? 'external' : false,
   logLevel: 'info',
 });
 

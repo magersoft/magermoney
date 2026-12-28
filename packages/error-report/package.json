@@ -11,6 +11,10 @@
     "./test/receiver": {
       "types": "./test/support/receiver.ts",
       "default": "./test/support/receiver.ts"
+    },
+    "./test/secrets": {
+      "types": "./test/support/secrets.ts",
+      "default": "./test/support/secrets.ts"
     }
   },
   "scripts": {
