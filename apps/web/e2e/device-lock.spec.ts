@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
+import { watchContext } from './support/browser-death';
 import { client, createTrackedLocalUser, signIn, storageState } from './support/demo-user';
 import {
   chunksWith,
@@ -487,7 +488,11 @@ test('with the server gone and the browser started anew, the PIN opens the app w
   await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
   const server = await serveBuild();
   const profile = mkdtempSync(join(tmpdir(), 'task-120-'));
-  const start = () => playwright[browserName].launchPersistentContext(profile);
+  const start = async () => {
+    const context = await playwright[browserName].launchPersistentContext(profile);
+    watchContext(context, test.info().annotations);
+    return context;
+  };
   let context = await start();
   try {
     await context.exposeFunction('ask', async (url: string, init: RequestInit) => {
