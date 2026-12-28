@@ -63,9 +63,10 @@ export function useDashboard(): {
   const sources = useIncomeSources();
   const expenses = useExpenses();
   const budgets = useBudgets();
+  const lastMonthEnd = addDays(firstOfMonth(today), -1);
   /* Two months in one window: the income tile is this month against the last. */
   const span = {
-    from: firstOfMonth(addDays(firstOfMonth(today), -1)),
+    from: firstOfMonth(lastMonthEnd),
     to: lastOfMonth(today),
   };
   const inflows = useInflows(() => span);
@@ -185,6 +186,11 @@ export function useDashboard(): {
               budgets.budgets.value,
               today,
             ),
+            // Until the saved tile takes its place, the outgo tile also prices
+            // last month's expenses and limits at today's rates. Receipts use history.
+            ...(model.value?.stats.saved
+              ? []
+              : planCurrencies([], expenses.expenses.value, budgets.budgets.value, lastMonthEnd)),
             ...(model.value?.upcoming.flatMap((day) =>
               day.events.map((e) => e.amount.currency.code),
             ) ?? []),
