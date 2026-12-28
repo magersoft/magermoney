@@ -96,6 +96,11 @@ describe('outflowsToDate', () => {
       expect(run({ ...input, table: tableOf('1.25', '0.01') })).toBe('0');
     });
 
+    it('credited in the currency of the Account may leave out what landed', () => {
+      const plain = { ...credited('i', m('1000'), '2026-12-20', 'card'), creditedAmount: null };
+      expect(run({ accounts: [account('card', m('2400'))], inflows: [plain] })).toBe('600');
+    });
+
     it('credited to an Account opened since is not money the Account already had', () => {
       expect(
         run({

@@ -1,0 +1,299 @@
+import { isActiveOn } from './active-period.js';
+import type { Budget } from './budget.js';
+import { addDays, addMonthsToDay, daysBetween, type YearMonth } from './calendar.js';
+import { payoutsWithoutInflow } from './close-reminder.js';
+import { monthlyAmount, occurrencesBetween, type Expense } from './expense.js';
+import { PAYDAY_LOOKAHEAD_DAYS, perDay } from './income-source.js';
+import { Money } from './money.js';
+import {
+  outflowsToDate,
+  type DatedAccount,
+  type OutflowsInput,
+  type OutflowsUnknown,
+} from './outflows-to-date.js';
+import { monthPlan, type PlanItemRef } from './plan-read-models.js';
+import type { IsoDate } from './rate.js';
+import { closableMonth, type Snapshot } from './snapshot.js';
+
+/** The days one month's plan is for, both ends included. */
+export interface PlanPeriod {
+  from: IsoDate;
+  to: IsoDate;
+  days: number;
+}
+
+/**
+ * From the day after a close to the same day of the next month, when the next
+ * close is due: always one month, because the plan it is set against is for
+ * one. A close made earlier or later simply starts the next period then.
+ */
+export function planPeriod(closedOn: IsoDate): PlanPeriod {
+  const to = addMonthsToDay(closedOn, 1);
+  return { from: addDays(closedOn, 1), to, days: daysBetween(closedOn, to) };
+}
+
+/** Why there is only a plan. */
+export type NoFactReason =
+  | OutflowsUnknown
+  /** No month was closed in the app: a month from the sheet has totals and no balances. */
+  | { code: 'no-close' }
+  /** The period is over and its month is not closed. */
+  | { code: 'late-close' }
+  | { code: 'old-balances'; accounts: string[] }
+  /** Whether the plan is exceeded depends on charges these Accounts were written down before. */
+  | { code: 'mixed-days'; accounts: string[] };
+
+/** The month's plan alone: nothing here says what was spent or what is left. */
+export interface PlanWithoutFact {
+  kind: 'plan';
+  why: NoFactReason;
+  /** The month that can be closed today; null when none can. */
+  closable: YearMonth | null;
+  /** Planned monthly outgo, as the Plan screen has it. */
+  plan: Money;
+  /** The Expenses of it, a yearly one by its twelfth. */
+  charges: Money;
+  /** plan − charges, the Budgets: free by the plan, not in fact. */
+  free: Money;
+  unconvertible: PlanItemRef[];
+}
+
+/** `plan = outflows + ahead + reserve + left`, always. */
+export interface PlanWithFact {
+  kind: 'fact';
+  period: PlanPeriod;
+  /** The day the figures are true for: the oldest balance of the Accounts one spends from. */
+  asOf: IsoDate;
+  closable: YearMonth | null;
+  /** What the period costs: its dated charges in full, the rest of the plan by the month. */
+  plan: Money;
+  /** Yearly payments charged in the period, in full inside `plan`: why it is over the usual month. */
+  yearlyDue: Money;
+  outflows: Money;
+  /** Still to be charged before the period ends. */
+  ahead: Money;
+  /** The twelfths put aside for yearly payments of other months. */
+  reserve: Money;
+  /** What the plan leaves to spend; negative when it is exceeded. */
+  left: Money;
+  /** What the spending Accounts have over the charges before the next pay day; null with no such Account. */
+  room: Money | null;
+  /** The smaller of `left` and `room`: the one figure that may be called free. */
+  free: Money;
+  /** The day `free` has to last to: the end of the period, or the day before the pay day when `room` sets it. */
+  until: IsoDate;
+  /** Within both the plan and the money there is; null when nothing is free. */
+  perDay: Money | null;
+  /** What would have gone by `asOf` at the pace of the plan. */
+  expected: Money;
+  status: 'ok' | 'near' | 'over';
+  /** Whether the money is there: for all the plan leaves, for the charges only, or not even for them. */
+  cash: 'enough' | 'tight' | 'short' | null;
+}
+
+export type PlanProgress = { kind: 'no-plan' } | PlanWithoutFact | PlanWithFact;
+
+export interface PlanProgressInput extends Omit<OutflowsInput, 'previous'> {
+  /** Every closed or imported month, oldest first. */
+  snapshots: readonly Snapshot[];
+  expenses: readonly Expense[];
+  budgets: readonly Budget[];
+  /** From how many days on a balance is old: the app's one rule for it. */
+  oldAfter: number;
+}
+
+const add = (a: Money, b: Money): Money => a.add(b)._unsafeUnwrap();
+const less = (a: Money, b: Money): Money => a.subtract(b)._unsafeUnwrap();
+const isBelow = (a: Money, b: Money): boolean => a.amount.lt(b.amount);
+const least = (a: Money, b: Money): Money => (isBelow(b, a) ? b : a);
+/** `share` days of the `days` an amount is spread over. */
+const spread = (amount: Money, share: number, days: number): Money =>
+  Money.of(amount.amount.times(share).div(days), amount.currency);
+
+/** The Accounts one spends from; all of them while none is marked. */
+function watched(accounts: readonly DatedAccount[]): DatedAccount[] {
+  const active = accounts.filter((a) => !a.archived);
+  const spending = active.filter((a) => a.isSpending);
+  return spending.length ? spending : active;
+}
+
+/** The plan of the period, item by item in the display currency; what has no rate is named. */
+function periodPlan(input: PlanProgressInput, period: PlanPeriod) {
+  const { table, display, today } = input;
+  const unpriced = new Set<string>();
+  const worth = (money: Money): Money => {
+    const value = table.convert(money, display.code);
+    if (value.isOk()) return value.value;
+    unpriced.add(money.currency.code);
+    return Money.zero(display);
+  };
+  const zero = Money.zero(display);
+  const charges: { date: IsoDate; amount: Money }[] = [];
+  let yearlyDue = zero;
+  let undated = zero;
+  let reserve = zero;
+  let budgets = zero;
+  for (const e of input.expenses) {
+    const dated = occurrencesBetween(e, period.from, period.to).map((o) => ({
+      date: o.date,
+      amount: worth(o.amount),
+    }));
+    charges.push(...dated);
+    if (e.period === 'yearly') for (const o of dated) yearlyDue = add(yearlyDue, o.amount);
+    if (dated.length || !isActiveOn(e, today)) continue;
+    if (e.period === 'yearly') reserve = add(reserve, worth(monthlyAmount(e)));
+    else if (e.billingDay === null) undated = add(undated, worth(e.amount));
+  }
+  for (const b of input.budgets)
+    if (isActiveOn(b, today)) budgets = add(budgets, worth(b.monthlyLimit));
+  const between = (after: IsoDate, to: IsoDate): Money =>
+    charges.reduce((sum, o) => (o.date > after && o.date <= to ? add(sum, o.amount) : sum), zero);
+  const plan = [undated, reserve, budgets].reduce(
+    add,
+    between(addDays(period.from, -1), period.to),
+  );
+  return { plan, yearlyDue, undated, reserve, budgets, between, worth, unpriced };
+}
+
+/** The first pay day of the primary source, today or later, that nothing was recorded for yet. */
+function payAhead(input: PlanProgressInput, from: IsoDate): IsoDate | null {
+  const { inflows, today } = input;
+  const source = input.sources.find((s) => s.isPrimary);
+  if (!source) return null;
+  const to = addDays(today, PAYDAY_LOOKAHEAD_DAYS);
+  const next = payoutsWithoutInflow({ source, inflows, from, to, today }).find(
+    (p) => p.date >= today,
+  );
+  return next?.date ?? null;
+}
+
+/** Every charge after `since` up to `until`, also past the end of the period, with the share of what has no day. */
+function chargesUntil(
+  input: PlanProgressInput,
+  p: ReturnType<typeof periodPlan>,
+  span: { since: IsoDate; until: IsoDate; days: number },
+): Money {
+  const { since, until, days } = span;
+  let sum = spread(p.undated, Math.max(daysBetween(since, until), 0), days);
+  for (const e of input.expenses)
+    for (const o of occurrencesBetween(e, addDays(since, 1), until))
+      sum = add(sum, p.worth(o.amount));
+  return sum;
+}
+
+function withoutFact(input: PlanProgressInput, why: NoFactReason): PlanWithoutFact {
+  const { expenses, budgets, table, display, today, snapshots } = input;
+  const whole = monthPlan({ sources: [], expenses, budgets, table, display, today });
+  const charges = monthPlan({ sources: [], expenses, budgets: [], table, display, today });
+  return {
+    kind: 'plan',
+    why,
+    closable: closableMonth(snapshots, today),
+    plan: whole.plannedOutgo,
+    charges: charges.plannedOutgo,
+    free: less(whole.plannedOutgo, charges.plannedOutgo),
+    unconvertible: whole.unconvertible,
+  };
+}
+
+/**
+ * How the month's plan is doing: what has gone, what is still to be charged and
+ * what is free, or the plan alone with the reason why there is no fact.
+ *
+ * - The figures are true for `asOf`, the day of the oldest balance one spends
+ *   from. A charge dated later counts as still ahead, although a balance
+ *   written since may lack it already.
+ * - A charge counts by its own day, if the Expense was active on it. Budgets and
+ *   Expenses with no day count whole while active today, whenever in the period
+ *   they were added: the plan is what the person says it is now.
+ * - A yearly payment is planned in full in the period it is charged in, and by
+ *   its twelfth in any other.
+ * - Less gone than was due means a charge has not gone through: it stays ahead.
+ * - `free` is never more than the spending Accounts have over the charges
+ *   before the next pay day. Money that has not come is not counted.
+ */
+export function planProgress(input: PlanProgressInput): PlanProgress {
+  const { snapshots, accounts, display, today } = input;
+  const inPlan = [...input.expenses, ...input.budgets].some((x) => isActiveOn(x, today));
+  if (!inPlan) return { kind: 'no-plan' };
+
+  const previous = snapshots.at(-1);
+  if (previous?.kind !== 'closed') return withoutFact(input, { code: 'no-close' });
+  const { takenOn } = previous;
+  const period = planPeriod(takenOn);
+  if (today > period.to) return withoutFact(input, { code: 'late-close' });
+
+  const spendable = watched(accounts);
+  const isOld = (a: DatedAccount) =>
+    a.updatedOn === null || daysBetween(a.updatedOn, today) >= input.oldAfter;
+  const old = spendable.filter(isOld).map((a) => a.id);
+  if (old.length || !spendable.length)
+    return withoutFact(input, { code: 'old-balances', accounts: old });
+
+  const gone = outflowsToDate({ ...input, previous });
+  if (gone.isErr()) return withoutFact(input, gone.error);
+  const outflows = gone.value;
+
+  const written = spendable.map((a) => a.updatedOn!).sort();
+  const asOf = written[0]!;
+  // A balance from before the close is the balance of the close.
+  const since = asOf > takenOn ? asOf : takenOn;
+  const elapsed = daysBetween(takenOn, since);
+  const { days } = period;
+
+  const p = periodPlan(input, period);
+  const zero = Money.zero(display);
+  let onHand: Money | null = null;
+  if (spendable[0]!.isSpending) {
+    onHand = zero;
+    for (const a of spendable) if (!a.balance.isZero()) onHand = add(onHand, p.worth(a.balance));
+  }
+
+  const due = p.between(takenOn, since);
+  const unpaid = isBelow(outflows, due) ? less(due, outflows) : zero;
+
+  const payday = payAhead(input, period.from);
+  const until = payday ? addDays(payday, -1) : period.to;
+  const room = onHand && less(onHand, add(unpaid, chargesUntil(input, p, { since, until, days })));
+  if (p.unpriced.size) return withoutFact(input, { code: 'no-rate', currencies: [...p.unpriced] });
+
+  const ahead = [spread(p.undated, days - elapsed, days), unpaid].reduce(
+    add,
+    p.between(since, period.to),
+  );
+  const left = [outflows, ahead, p.reserve].reduce(less, p.plan);
+  const expected = add(due, spread(add(p.undated, p.budgets), elapsed, days));
+
+  const newest = written.at(-1)!;
+  const inDoubt = p.between(since, newest);
+  if (left.isNegative() && !add(left, inDoubt).isNegative())
+    return withoutFact(input, {
+      code: 'mixed-days',
+      accounts: spendable.filter((a) => a.updatedOn! < newest).map((a) => a.id),
+    });
+
+  const byCash = room !== null && isBelow(room, left);
+  const free = byCash ? room! : left;
+  const isFree = !free.isNegative() && !free.isZero();
+  const byPlan = perDay(left, daysBetween(since, period.to));
+  const rate = byCash ? least(byPlan, perDay(free, daysBetween(since, until))) : byPlan;
+  return {
+    kind: 'fact',
+    period,
+    asOf,
+    closable: closableMonth(snapshots, today),
+    plan: p.plan,
+    yearlyDue: p.yearlyDue,
+    outflows,
+    ahead,
+    reserve: p.reserve,
+    left,
+    room,
+    free,
+    until: byCash ? until : period.to,
+    perDay: isFree ? rate : null,
+    expected,
+    status: left.isNegative() ? 'over' : isBelow(expected.round(), outflows) ? 'near' : 'ok',
+    cash: room && (room.isNegative() ? 'short' : byCash ? 'tight' : 'enough'),
+  };
+}
