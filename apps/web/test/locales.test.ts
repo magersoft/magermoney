@@ -269,3 +269,8 @@ describe('reviewed interface vocabulary', () => {
       expect(en.accounts.detail.deleteBody).toContain(phrase);
   });
 });
+
+it('calls unsaved entries the same thing on the notice and when the list cannot open', () => {
+  for (const text of [en.unsaved.notice, en.unsaved.description, en.unsaved.kept])
+    expect(text).toContain('entries');
+});
