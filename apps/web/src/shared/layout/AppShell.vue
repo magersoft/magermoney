@@ -24,11 +24,14 @@
  * claims them with `usePageTitle` / `usePageAction` and gives them back on the
  * way out.
  */
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import { useEventListener } from '@vueuse/core';
 import AppHeader from '@/shared/layout/AppHeader.vue';
 import BottomNav from '@/shared/layout/BottomNav.vue';
+import { doubleTapGuard } from '@/shared/layout/double-tap';
+import { useNoticeEdge } from '@/shared/layout/notice-edge';
 import { providePageBar } from '@/shared/layout/page-bar';
 
 const emit = defineEmits<{ quick: [] }>();
@@ -44,6 +47,20 @@ const route = useRoute();
 const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
 
 const bar = providePageBar();
+useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
+
+/*
+ * The button that writes a sheet down stands where the "+" is, and with no
+ * connection the sheet is gone at once: the second tap of two would open an empty
+ * one, as if what was typed had been lost. A sheet is not inside the shell, so the
+ * clicks are looked at from the document.
+ */
+const guardTap = doubleTapGuard(({ target }) => {
+  if (!(target instanceof Element)) return null;
+  if (target.closest('[data-slot="quick-action-confirm"]')) return 'written';
+  return target.closest('[data-quick]') ? 'quick' : null;
+}, 'quick');
+useEventListener(document, 'click', guardTap, { capture: true });
 </script>
 
 <template>
@@ -88,7 +105,11 @@ const bar = providePageBar();
         Above the list of accounts, whose pane reaches up here. An account's card
         climbs to the bar by `--rise`, and there is nowhere to climb past a notice.
       -->
-      <div class="relative z-1 [&>[data-notice]~[data-notice]]:hidden" data-testid="notices">
+      <div
+        ref="notices"
+        class="relative z-1 [&>[data-notice]~[data-notice]]:hidden"
+        data-testid="notices"
+      >
         <slot name="notice" />
       </div>
       <slot />
@@ -96,6 +117,7 @@ const bar = providePageBar();
 
     <!-- The phone reaches the quick actions through the pill's "+"; this is the wide window's. -->
     <div
+      data-quick
       class="fixed right-[max(1rem,calc(50%-var(--page)/2+1.5rem))] bottom-8 z-20 hidden md:block"
     >
       <slot name="fab" />

@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { CreateInflowInput, InflowDto, UpdateInflowInput } from '@magermoney/contracts';
-import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
+import {
+  answeredOrParked,
+  pendingUnlessParked,
+  sendRegistered,
+  settledOrParked,
+} from '@/shared/api/offline-write';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
@@ -26,11 +31,20 @@ export function useCreateInflow() {
   const m = useMutation<InflowDto, Error, CreateInflowVars>({ mutationKey: CREATE_INFLOW_KEY });
   const intent = useIntent<CreateInflowInput>('inflow');
   return {
-    /** Resolves `'parked'` when the write is waiting for a connection, so the sheet can close. */
+    /** Resolves with the inflow, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     create: (typed: CreateInflowInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        settledOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
+        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m.isPaused),
       ),
+    /** Takes back the inflow just made, for its owner alone, when the sheet may be long gone. */
+    undoOf: ({ id, accountId }: InflowDto) => {
+      const vars: DeleteInflowVars = {
+        ownerId: ownerId(),
+        id,
+        accountIds: accountId ? [accountId] : [],
+      };
+      return () => sendRegistered(qc, DELETE_INFLOW_KEY, vars);
+    },
     fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),

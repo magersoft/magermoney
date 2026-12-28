@@ -4,7 +4,12 @@ import type {
   RecordBalanceInput,
   UpdateBalanceInput,
 } from '@magermoney/contracts';
-import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
+import {
+  answeredOrParked,
+  pendingUnlessParked,
+  sendRegistered,
+  settledOrParked,
+} from '@/shared/api/offline-write';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import {
@@ -32,14 +37,19 @@ export function useRecordBalance() {
   });
   const intent = useIntent<{ id: string; input: RecordBalanceInput }>('balance');
   return {
-    /** Resolves `'parked'` when the write is waiting for a connection, so the sheet can close. */
+    /** Resolves with the entry, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     record: (accountId: string, typed: RecordBalanceInput) =>
       intent.send({ id: accountId, input: typed }, (idempotencyKey, { id, input }) =>
-        settledOrParked(
+        answeredOrParked(
           m.mutateAsync({ ownerId: ownerId(), id, input, idempotencyKey }),
           m.isPaused,
         ),
       ),
+    /** Takes back the entry just made, for its owner alone, when the sheet may be long gone. */
+    undoOf: ({ accountId, id: entryId }: BalanceEntryDto) => {
+      const vars: DeleteBalanceVars = { ownerId: ownerId(), accountId, entryId };
+      return () => sendRegistered(qc, DELETE_BALANCE_KEY, vars);
+    },
     fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
     isPending: pendingUnlessParked(m),

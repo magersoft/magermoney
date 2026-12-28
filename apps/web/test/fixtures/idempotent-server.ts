@@ -34,6 +34,10 @@ export function idempotentServer(
     stop: (() => undefined) as (write: Write) => Response | undefined,
     /** How long an answer is on its way, with the server's work done. */
     wait: (() => undefined) as (write: Write) => Promise<void> | undefined,
+    /** What a delete is answered with in place of 204; the record stays then. */
+    refuse: (() => undefined) as (path: string) => Response | Error | undefined,
+    /** Every delete that was asked for. */
+    deletes: [] as string[],
     fetch: undefined as unknown as Fetch,
   };
   const answer = (write: Write): Response => {
@@ -54,6 +58,16 @@ export function idempotentServer(
   };
   const routes = apiOf((path, init) => {
     if (!init?.method || init.method === 'GET') return reads(path);
+    if (init.method === 'DELETE') {
+      server.deletes.push(path);
+      const refusal = server.refuse(path);
+      if (refusal instanceof Error) throw refusal;
+      if (refusal) return refusal;
+      const at = rows.findIndex((r) => r.row.id === path.split('/').at(-1));
+      if (at < 0) return json({ code: 'not_found', message: '' }, 404);
+      rows.splice(at, 1);
+      return new Response(null, { status: 204 });
+    }
     const write = {
       path,
       key: new Headers(init.headers).get('idempotency-key'),

@@ -9,6 +9,7 @@ export * from './snapshot.js';
 export * from './month-result.js';
 export * from './savings-summary.js';
 export * from './close-reminder.js';
+export * from './expected-payout.js';
 export * from './clock.js';
 export * from './calendar.js';
 export * from './active-period.js';

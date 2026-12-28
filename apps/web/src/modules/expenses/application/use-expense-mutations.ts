@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/vue-query';
 import type { ExpenseCategoryDto, ExpenseInput, UpdateExpenseInput } from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
+import { useDeletion } from '@/shared/api/deletion';
 import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
@@ -50,12 +51,8 @@ export function useUpdateExpense() {
 }
 
 export function useDeleteExpense() {
-  const api = expensesApi(useApi());
-  const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: api.remove,
-    onSuccess: (_answer, id) => dropFromList(qc, EXPENSES_KEY, id),
-    onSettled: refresh(qc),
+  return useDeletion(expensesApi(useApi()).remove, {
+    drop: (qc, id) => dropFromList(qc, EXPENSES_KEY, id),
+    lists: [EXPENSES_KEY, EXPENSE_CATEGORIES_KEY],
   });
-  return { remove: (id: string) => m.mutateAsync(id), isPending: m.isPending };
 }
