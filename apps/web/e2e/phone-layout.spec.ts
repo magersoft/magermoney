@@ -534,6 +534,39 @@ test('the asset total keeps its fraction at double text on arrival and after res
   }
 });
 
+test('a single column keeps its year at double text on Home and in first steps', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('First');
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  const year = new SystemClock().today().slice(0, 4);
+  const tick = page.locator('.relief-tick');
+  for (const path of ['/', '/start']) {
+    await page.goto(path);
+    if (path === '/start') await showAccounts(page);
+    for (const width of [320, 390]) {
+      await phone(page, width, 100);
+      await expect(tick).toHaveText(year);
+      await phone(page, width, 200);
+      await expect(tick).toHaveCSS('line-height', '28px');
+      await expect(tick).toHaveText(year);
+      const fits = await tick.evaluate((el) => {
+        const host = el.closest('.relief-host')!.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        return (
+          rect.width > 0 &&
+          rect.left >= host.left &&
+          rect.right <= host.right &&
+          rect.bottom <= host.bottom
+        );
+      });
+      expect(fits).toBe(true);
+    }
+  }
+});
+
 test('relief labels follow enlarged text on all five screens', async ({ page, person }) => {
   test.slow();
   await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
