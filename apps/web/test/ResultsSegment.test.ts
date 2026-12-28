@@ -97,6 +97,28 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
+  it('opens at the money by the years when that is what the link is about, once', async () => {
+    const into = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      if (this.id === 'years') into(how);
+    };
+    try {
+      const plain = await open();
+      expect(into).not.toHaveBeenCalled();
+      plain.wrapper.unmount();
+
+      const { wrapper, router } = await open(year, undefined, `${RESULTS}#years`);
+      expect(into).toHaveBeenCalledExactlyOnceWith({ block: 'start' });
+      expect(document.activeElement?.id).toBe('capital-history-title');
+      /* The address is the segment's again: gone back to, it opens where it was left. */
+      expect(router.currentRoute.value.fullPath).toBe(RESULTS);
+      wrapper.unmount();
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
   it('sums the year so far and its monthly average, and nothing of what there is beside them', async () => {
     const { wrapper } = await open();
     /* November has its Saved apart from the rates; the two that have not are marked, not the whole year. */

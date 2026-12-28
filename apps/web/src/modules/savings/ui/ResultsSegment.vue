@@ -289,7 +289,12 @@ function openYear(year: number) {
       </section>
 
       <!-- Last, so whatever it still waits for moves nothing when it comes. -->
-      <CapitalHistoryBlock v-if="capital" :history="capital" />
+      <CapitalHistoryBlock
+        v-if="capital"
+        :history="capital"
+        :sought="route.hash === '#years'"
+        @arrived="router.replace({ name: 'savings', query: route.query })"
+      />
     </template>
 
     <div v-else class="flex flex-col gap-4">

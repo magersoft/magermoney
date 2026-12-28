@@ -11,7 +11,7 @@
  *
  * Nothing changes its height while months go by under the finger.
  */
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { useEventListener } from '@vueuse/core';
@@ -26,9 +26,15 @@ import {
   type DateLocale,
 } from '@/shared/dates/format';
 import { formatOwnMoney, type MoneyLocale } from '@/shared/money/format';
+import { wholePercents } from '@/shared/money/shares';
 import { MonthSteps, ReasonBars, ReliefStage } from '@/shared/relief';
 
-const { history } = defineProps<{ history: CapitalMonth[] }>();
+const { history, sought } = defineProps<{
+  history: CapitalMonth[];
+  /** A link was about this block, and not about the year over it. */
+  sought?: boolean;
+}>();
+const emit = defineEmits<{ arrived: [] }>();
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
@@ -116,6 +122,23 @@ const says = computed(() => {
 
 const why = computed(() => relief.why(month.value.parts));
 const amountOf = (id: string) => why.value!.reasons.find((r) => r.id === id)!.amount.round();
+/**
+ * Home leads here past the year and its months, and this comes after them, when
+ * its own answer does: so it brings itself into view, once. Gone back to, the
+ * screen opens where it was left.
+ */
+const heading = useTemplateRef<HTMLElement>('heading');
+watch(
+  heading,
+  (el) => {
+    if (!el || !sought) return;
+    el.closest('section')!.scrollIntoView({ block: 'start' });
+    el.focus({ preventScroll: true });
+    emit('arrived');
+  },
+  { flush: 'post', immediate: true },
+);
+
 /** With nothing on record and nothing on the accounts there is nothing to draw and nothing to say, unless that is hidden. */
 const hasMoney = computed(() => amountsHidden() || body.value.limit > 0 || body.value.depth > 0);
 /** Room for two reasons is kept only where some month has two, and then for every month. */
@@ -152,17 +175,21 @@ const held = computed(() => {
     b.value.amount.comparedTo(a.value.amount),
   );
   const whole = parts.reduce((sum, p) => sum + Math.max(0, p.value.amount.toNumber()), 0);
-  return parts.map((p) => {
-    const share = whole > 0 ? Math.max(0, p.value.amount.toNumber()) / whole : 0;
+  const shares = parts.map((p) => (whole > 0 ? Math.max(0, p.value.amount.toNumber()) / whole : 0));
+  /* As on Home, or the same money would be two numbers. */
+  const said = wholePercents(shares);
+  return parts.map((p, i) => {
+    const share = shares[i]!;
+    const per = said[i]!;
     return {
       ...p,
       share,
       /* A debt is no part of what there is, so it has a name in place of a share. */
       percent: p.value.isNegative()
         ? t('dashboard.capital.debt')
-        : share > 0 && share < 0.01
+        : per === 'under'
           ? t('dashboard.capital.under')
-          : percent.value.format(share),
+          : percent.value.format(per / 100),
     };
   });
 });
@@ -175,11 +202,17 @@ const dot = (code: string | null) => {
 <template>
   <section
     v-if="month && hasMoney"
+    id="years"
     data-testid="capital-history"
-    class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-3 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr]"
+    class="mt-3 grid scroll-mt-20 grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-3 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr]"
     aria-labelledby="capital-history-title"
   >
-    <h2 id="capital-history-title" class="text-base font-medium lg:col-span-2">
+    <h2
+      id="capital-history-title"
+      ref="heading"
+      tabindex="-1"
+      class="text-base font-medium outline-none lg:col-span-2"
+    >
       {{ t('results.capital.title') }}
     </h2>
     <!-- On a phone the change is two lines, the amount and since when, however long the amount is: so
