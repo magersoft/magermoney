@@ -70,3 +70,5 @@ train came out of the tunnel. Parking those writes too runs into three problems:
   or edits queued behind a create that already went out lose their row.
 - A parked write the server refuses on replay is rolled back without a word, as
   parked creates already were.
+- Which version of the record an edit was made over goes out with it since ADR 0031, and is
+  stored with a parked one. It is not a key: a repeat is recognised by the record itself.

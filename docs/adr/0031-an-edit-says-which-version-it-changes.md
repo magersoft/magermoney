@@ -53,9 +53,13 @@ its order, and an edit from another device in between is still seen.
 
 **One question, wherever it is asked** (`ChangedElsewhere.vue`): in a form, in a sheet and
 on a card of what was not saved. It names each field with the value now and the person's
-own. «Save mine» writes theirs over the version shown there; if the record has changed
-once more, it asks again. «Keep the current» puts the present value in the field. Nothing
-typed is lost before one of the two is pressed.
+own, and offers three answers. «Save mine» writes theirs over the version shown there; if
+the record has changed once more, it asks again. «Keep the current» lets go of the fields
+in question and saves the rest of the edit. «Go back» returns to the form with everything
+typed still in it. A switch or a button that writes at once has nothing typed to lose: it
+says in a line that nothing was saved, and shows the record as it is. The file of the
+question is fetched when it is needed, for the start has no room for it; where it does not
+come, the same line is said and the next press asks for it again.
 
 ## Why `xmin`
 
@@ -121,5 +125,10 @@ any order. An edit stored by the new web and sent by the old one goes out withou
 - Two edits that go through other routes and touch the same row at the same moment, a goal
   that takes an account and a rename of that account, are not held by the lock. They set
   different columns, so neither loses.
+- An edit made without a connection over a record that is itself still waiting to be sent has
+  no version to go out over. Both are the person's own and go in their order.
+- What the person's own edits have made of a record is remembered by the tab. After a reload,
+  or from another window, an edit of theirs may be asked about as if somebody else had made
+  the newer one. Nothing is lost by it.
 - What ADR 0030 tells of an older edit that may lie over a newer one is said only where the
   edit had no version.

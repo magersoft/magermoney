@@ -97,6 +97,8 @@ another one is not held longer than that one, nor for more than 45 s in the queu
   its answer. It never did: only the queue is stored.
 - A write of the queue is stored from the moment it is parked. An app closed in
   the first 45 s relies on the request that is already on its way.
+- Since ADR 0031 an older edit is refused by the server, and what follows is about edits
+  without a version alone: those of an older app, or over a record from its cache.
 - An older edit that lands over a newer one is told of only by the tab that sent it,
   while it is open. Closed, reloaded, or with the connection to the older request
   broken, it hears nothing, and neither does another tab or device.
