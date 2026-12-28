@@ -8,6 +8,7 @@ import type {
 } from '@playwright/test/reporter';
 import { BROWSER_DEATH } from './browser-death';
 import { CLOSED_SCREEN } from './closed-screen';
+import { failureSummary } from './failure';
 import { requiredScenarios } from './required-scenarios';
 import { stepTimes } from './step-times';
 
@@ -33,8 +34,8 @@ export default class LocalReporter implements Reporter {
 
   onTestEnd(test: TestCase, result: TestResult) {
     const project = test.parent.project()?.name;
-    const location =
-      failedStep(result.steps)?.location ?? result.errors[0]?.location ?? test.location;
+    const step = failedStep(result.steps);
+    const location = step?.location ?? result.errors[0]?.location ?? test.location;
     console.log(
       `${result.status} [${project}] ${relative(process.cwd(), location.file)}:${location.line}`,
     );
@@ -45,6 +46,10 @@ export default class LocalReporter implements Reporter {
 
     if (result.status !== 'passed' || result.retry !== 0 || test.expectedStatus !== 'passed') {
       this.invalid = true;
+      const message = step?.error?.message ?? result.errors[0]?.message;
+      console.log(
+        '  failure: ' + (result.status === 'timedOut' ? 'timeout' : failureSummary(message)),
+      );
       for (const line of stepTimes(result.startTime, result.steps)) console.log(line);
       for (const { type, description } of result.annotations) {
         if (type === CLOSED_SCREEN) console.log(`  closed screen: ${description}`);
