@@ -32,3 +32,9 @@ it('keeps element counts separate from values in the page', () => {
   expect(failureSummary('private resolved to 12345 elements:')).toBe('other');
   expect(failureSummary(undefined)).toBe('other');
 });
+
+it('classifies a mismatch even when a private assertion label comes first', () => {
+  expect(
+    failureSummary('Error: private\n\nexpect(received).toEqual(expected)\nReceived: private'),
+  ).toBe('mismatch');
+});

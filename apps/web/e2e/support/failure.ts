@@ -18,5 +18,8 @@ export function failureSummary(message?: string): string {
     }
     return 'mismatch';
   }
+  // A custom assertion label can precede the matcher. Its contents and
+  // any values below it are private, so only classify the failure.
+  if (/^expect\((?:received|locator|page)\)\./m.test(text)) return 'mismatch';
   return 'other';
 }
