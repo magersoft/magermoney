@@ -2,6 +2,7 @@ import type { Page, Request, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, seen, setPin, watch } from './support/device-lock';
 import { pageClock } from './support/page-clock';
+import { expectOnlyToast, toasts } from './support/toasts';
 
 /**
  * A write the server takes and does not answer (TASK-165), in Chromium and WebKit
@@ -29,7 +30,6 @@ const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] in
 const amount = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
 const confirm = '[data-slot="quick-action-confirm"]';
 const pass = (page: Page, ms: number) => page.evaluate((ms) => window.passTime(ms), ms);
-const toasts = (page: Page) => page.locator('[data-sonner-toast]:not([data-removed="true"])');
 const count = async (person: Person, list: string) =>
   ((await (await person.api('GET', list)).json()) as unknown[]).length;
 
@@ -250,7 +250,7 @@ test('an answer that comes after the form was let go of is told: saved', async (
   await pass(page, LET_GO + 1000);
   await expect(page.getByText(MAYBE)).toBeVisible();
   server.answer();
-  await expect(toasts(page)).toContainText(`${goal.kind}: ${LATE_SAVED}`);
+  await expectOnlyToast(page, `${goal.kind}: ${LATE_SAVED}`);
   expect(await rows()).toBe(1);
 });
 
@@ -270,7 +270,7 @@ test('an answer that comes after the form was let go of is told: refused', async
     headers: { 'access-control-allow-origin': '*' },
     body: JSON.stringify({ code: 'VALIDATION', message: 'No' }),
   });
-  await expect(toasts(page)).toContainText(`${goal.kind}: ${LATE_REFUSED}`);
+  await expectOnlyToast(page, `${goal.kind}: ${LATE_REFUSED}`);
   expect(await rows()).toBe(0);
 });
 
@@ -290,8 +290,7 @@ test('a sheet that was closed takes the words away, and the outcome is told all 
   await expect(toasts(page)).toContainText('Расход: сервер не ответил');
   await expect(toasts(page)).not.toContainText('ещё раз');
   server.answer();
-  await expect(toasts(page).filter({ hasText: `Расход: ${LATE_SAVED}` })).toHaveCount(1);
-  await expect(toasts(page)).toHaveCount(1);
+  await expectOnlyToast(page, `Расход: ${LATE_SAVED}`);
   expect(await rows()).toBe(1);
 });
 
@@ -678,8 +677,7 @@ test('of two answers behind the lock none is lost, the refusal least of all', as
   await page.waitForTimeout(500);
   expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
   await expect(lockScreen(page)).toHaveCount(0);
-  await expect(toasts(page).filter({ hasText: LATE_SAVED })).toHaveCount(1);
-  await expect(toasts(page)).toHaveCount(1);
+  await expectOnlyToast(page, LATE_SAVED);
   await expect(toasts(page)).toContainText(`Цель: ${LATE_REFUSED}. На сервере случилась ошибка`);
   await expect(toasts(page)).toContainText(`Цель: ${LATE_SAVED}`);
   // Neither its data to check, nor what the goals are called.
@@ -700,11 +698,10 @@ test('a deletion answered late is told as a deletion, and the screen of the reco
   await page.getByRole('alertdialog').getByRole('button').last().click();
   await server.silent(1);
   await pass(page, LET_GO + 1000);
-  await expect(toasts(page)).toContainText('не знаем, удалена ли');
+  await expectOnlyToast(page, 'не знаем, удалена ли');
   await expect(page).toHaveURL(new RegExp(id));
   await server.held[0]!.land();
   await expect(page).toHaveURL(/\/goals$/);
-  await expect(toasts(page).filter({ hasText: 'Цель: запись удалена' })).toHaveCount(1);
-  await expect(toasts(page)).toHaveCount(1);
+  await expectOnlyToast(page, 'Цель: запись удалена');
   expect((await read(person, '/goals')).filter((goal) => !goal.archivedAt)).toEqual([]);
 });

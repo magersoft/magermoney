@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
-import { uncovered } from './support/uncovered';
+import { expectUncovered } from './support/uncovered';
 
 /**
  * Balances nobody has updated for long, put right one after another
@@ -301,7 +301,7 @@ test.describe('by touch on a small phone', () => {
       await page.getByTestId('balance-unchanged').tap();
       await expect(whose(page)).toHaveText('Deposit');
       await expect(whose(page)).toBeInViewport({ ratio: 1 });
-      expect(await uncovered(whose(page))).toBe(true);
+      await expectUncovered(whose(page));
       expect(await wide()).toBe(0);
       const undo = page.getByTestId('recorded-undo');
       await undo.scrollIntoViewIfNeeded();
@@ -341,7 +341,7 @@ for (const viewport of [
       await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
       for (const shown of [whose(page), amountOf(page), past, confirmOf(page)]) {
         await expect(shown).toBeInViewport({ ratio: 1 });
-        expect(await uncovered(shown)).toBe(true);
+        await expectUncovered(shown);
       }
 
       await page.getByTestId('recorded-undo').tap();
@@ -350,7 +350,7 @@ for (const viewport of [
       expect(await entries(person, cold.id)).toBe(1);
       await expect(whose(page)).toHaveText('Deposit');
       await expect(amountOf(page)).toHaveValue('250');
-      expect(await uncovered(whose(page))).toBe(true);
+      await expectUncovered(whose(page));
 
       /* The account is as old as it was, so its turn comes again. */
       await confirmOf(page).tap();
