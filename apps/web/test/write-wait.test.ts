@@ -24,7 +24,11 @@ const { toast, closed } = await vi.hoisted(async () => {
     closed: ref(false),
   };
 });
-vi.mock('@magermoney/ui', () => ({ amountsHidden: () => false, useToast: () => ({ toast }) }));
+vi.mock('@magermoney/ui', () => ({
+  amountsHidden: () => false,
+  untilNextSheet: (id: unknown) => id,
+  useToast: () => ({ toast }),
+}));
 vi.mock('../src/shared/privacy/index.js', () => ({ usePrivacy: () => ({ closed }) }));
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);

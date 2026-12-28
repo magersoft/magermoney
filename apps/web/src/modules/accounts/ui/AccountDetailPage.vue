@@ -60,6 +60,7 @@ import {
   revealFirst,
   formatAmountLockup,
   lockupLabel,
+  untilNextSheet,
   useToast,
   type AmountLocale,
   type DonutSegment,
@@ -338,7 +339,7 @@ async function togglePin() {
   if (!account.value) return;
   try {
     const outcome = await update(account.value.id, { isPinned: !account.value.isPinned });
-    if (outcome === 'parked') toast(t('offline.saved'));
+    if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
   }

@@ -5,7 +5,8 @@
  * On the left what kind of account it is, always and only that: the picture and
  * its colour. On the right what it holds, in its own currency first and, where
  * that is not the display currency, what it is worth there — the line accounts
- * in different currencies are compared by. Both amounts go under the name where
+ * in different currencies are compared by. A balance nobody has updated for long
+ * says so at the end of the quiet line. Both amounts go under the name where
  * the two do not fit beside each other.
  */
 import { computed } from 'vue';
@@ -39,6 +40,12 @@ const about = computed(() =>
     .filter(Boolean)
     .join(' · '),
 );
+/** Hidden, no row says it: the one nobody wrote a balance for would be the odd one out. */
+const age = computed(() =>
+  row.oldFor === null || amountsHidden()
+    ? null
+    : t('accounts.old.row', { n: row.oldFor }, row.oldFor),
+);
 /** Hidden, an account nobody wrote a balance for looks like any other. */
 const written = computed(() => row.written || amountsHidden());
 
@@ -69,7 +76,12 @@ const lockup = (money: Money) => ({
             <StarIcon aria-hidden="true" class="inline size-3.5 fill-current align-[-0.1em]" />
             <span class="sr-only">{{ t('accounts.pinned') }}</span>
           </span>
-          {{ about }}
+          {{ about
+          }}<template v-if="age">
+            ·
+            <!-- In one piece: it goes to the next line whole. -->
+            <span class="inline-block" data-testid="account-row-old">{{ age }}</span></template
+          >
         </span>
       </span>
     </span>

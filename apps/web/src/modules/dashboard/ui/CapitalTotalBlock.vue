@@ -7,7 +7,8 @@
  * to Итоги where the rest of the history is. The picture below says why.
  *
  * The total is summed from every currency at one day's rates, so which day is
- * part of the figure (`RateNote`). What could not be priced is named, never left
+ * part of the figure (`RateNote`). So are the balances themselves, written down
+ * by hand: the old ones are one press from being put right (`OldBalances`). What could not be priced is named, never left
  * out in silence.
  */
 import { computed } from 'vue';
@@ -21,7 +22,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import type { IsoDate, Money } from '@magermoney/domain';
-import type { CapitalSummary } from '@/modules/accounts';
+import { OldBalances, type CapitalSummary } from '@/modules/accounts';
 import { RateNote } from '@/modules/rates';
 import { usePrivacy } from '@/shared/privacy';
 import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
@@ -107,6 +108,7 @@ const debts = computed(() =>
       </i18n-t>
     </p>
     <RateNote :date="rateDate" class="pointer-coarse:-my-1.5" data-testid="dash-rate-note" />
+    <OldBalances />
     <p
       v-if="capital.unconvertible.length > 0"
       class="text-sm text-muted-foreground"

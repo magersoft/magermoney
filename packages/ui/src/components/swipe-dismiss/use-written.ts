@@ -48,6 +48,8 @@ export interface Written {
   any: () => boolean;
   /** For `@interact-outside`: the sheet stays while there is something to lose, and shows its cross. */
   hold: (e: Event) => void;
+  /** The sheet goes on to another record without closing: what was written was of the last one. */
+  forget: () => void;
 }
 
 export function useWritten(): Written {
@@ -127,6 +129,10 @@ export function useWritten(): Written {
       if (!any()) return;
       e.preventDefault();
       showTheWayOut();
+    },
+    forget() {
+      fields.clear();
+      sheets.written.delete(me);
     },
   };
 }

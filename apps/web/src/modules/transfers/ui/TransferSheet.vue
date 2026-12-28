@@ -33,6 +33,7 @@ import {
   amountsHidden,
   revealFirst,
   useSheetStart,
+  untilNextSheet,
   useToast,
   type AmountLocale,
   type SegmentedOption,
@@ -376,7 +377,7 @@ async function submit() {
         ...(noteValue === props.transfer.note ? {} : { note: noteValue }),
       };
       if (Object.keys(patch).length > 0 && (await update(props.transfer.id, patch)) === 'parked')
-        tell = () => toast(t('offline.saved'));
+        tell = () => untilNextSheet(toast(t('offline.saved')));
     } else {
       const money = amounts();
       const what = wordsFor(money);
@@ -413,7 +414,7 @@ async function del() {
   try {
     const outcome = await remove(props.transfer.id);
     if (here()) emit('update:open', false);
-    if (outcome === 'parked') toast(t('offline.deleted'));
+    if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
   } catch (e) {
     toast(messageFor(e));
   } finally {

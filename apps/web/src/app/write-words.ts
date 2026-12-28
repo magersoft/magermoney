@@ -1,7 +1,7 @@
 import { onScopeDispose, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQueryClient } from '@tanstack/vue-query';
-import { useToast } from '@magermoney/ui';
+import { untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { lateAnswer } from '@/shared/api/late-answers';
@@ -48,7 +48,8 @@ export function useWriteWords(): void {
       const { failure } = answer;
       const why = () => t(errorKeyFor(failure, 'write.refused'));
       void qc.invalidateQueries();
-      if (failure === undefined) toast(() => t('write.lateSaved'), { duration: TO_READ });
+      if (failure === undefined)
+        untilNextSheet(toast(() => t('write.lateSaved'), { duration: TO_READ }));
       else if (failure instanceof ApiError && !isUnanswered(failure))
         toast(() => t('write.lateRefused'), { duration: TO_READ, description: why });
       else toast(why, { duration: TO_READ });

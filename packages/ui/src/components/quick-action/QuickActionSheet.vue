@@ -32,9 +32,19 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { computed, nextTick, ref, shallowRef, useId, watch, type HTMLAttributes } from 'vue';
+import {
+  computed,
+  nextTick,
+  ref,
+  shallowRef,
+  useId,
+  useTemplateRef,
+  watch,
+  type HTMLAttributes,
+} from 'vue';
 import { amountsHidden, revealFirst } from '../../lib/amount-privacy';
 import { askUnfinished, focusFirstInvalid } from '../../lib/form-press';
+import { takePassingToasts } from '../../lib/passing-toasts';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import FormField from '../field-row/FormField.vue';
@@ -192,7 +202,6 @@ const amountField = () =>
 function focusAmount() {
   amountField()?.focus();
 }
-defineExpose({ focusAmount });
 
 const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, panel);
 
@@ -211,6 +220,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return;
+    takePassingToasts();
     gaveWay.value = false;
     cameBy.value = switching.by;
     switching.by = undefined;
@@ -253,6 +263,23 @@ watch(amountsHidden, (hidden) => {
 /* Dragged down, it closes — the same gesture every bottom sheet in the app answers to. */
 const written = useWritten();
 const swipe = useSwipeDismiss(() => emit('update:open', false), { written: written.any });
+
+const amountInput = useTemplateRef<InstanceType<typeof MoneyInput>>('amountInput');
+/**
+ * The sheet stays open for another record. The amount is the same element, so
+ * the cursor and the phone's keys stay where they are; what was typed for the
+ * last one is gone, text that was no amount included. The screen empties its
+ * own values. Where there is little room the whole panel scrolls and not its
+ * body, and what the next record is about is said at the top of either.
+ */
+function startOver() {
+  amountInput.value?.forget();
+  written.forget();
+  panel()?.scrollTo(0, 0);
+  panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
+  focusAmount();
+}
+defineExpose({ focusAmount, startOver });
 </script>
 
 <template>
@@ -371,7 +398,10 @@ const swipe = useSwipeDismiss(() => emit('update:open', false), { written: writt
                 v-if="props.description"
                 class="text-muted-foreground text-sm group-data-tight/sheet:order-2 group-data-tight/sheet:basis-full"
               >
-                {{ props.description }}
+                <!-- The same words, where one of them has to stand out. -->
+                <slot name="description">
+                  {{ props.description }}
+                </slot>
               </DialogDescription>
 
               <SegmentedControl
@@ -433,6 +463,7 @@ const swipe = useSwipeDismiss(() => emit('update:open', false), { written: writt
                     </span>
                     <span class="@container min-w-0 flex-1">
                       <MoneyInput
+                        ref="amountInput"
                         v-bind="control"
                         :model-value="props.amount"
                         :currency="props.code"
@@ -521,23 +552,31 @@ const swipe = useSwipeDismiss(() => emit('update:open', false), { written: writt
             <p :id="heldId" role="status" class="text-ink text-sm" :class="props.heldBy && 'pb-2'">
               {{ props.heldBy }}
             </p>
-            <!-- The button the sheet exists for is a 48px target, never the 32px default. -->
-            <Button
-              data-slot="quick-action-confirm"
-              size="lg"
-              class="h-auto min-h-12 w-full py-2 whitespace-normal"
-              :disabled="props.busy || Boolean(props.heldBy)"
-              :aria-busy="props.busy ? 'true' : undefined"
-              :aria-describedby="props.heldBy ? heldId : undefined"
-              @click="press"
-            >
-              <LoaderCircleIcon
-                v-if="props.busy"
-                aria-hidden="true"
-                class="size-5 animate-spin motion-reduce:animate-none"
-              />
-              {{ props.confirmLabel }}
-            </Button>
+            <slot name="above" />
+            <!--
+              The button the sheet exists for is a 48px target, never the 32px
+              default. Another way on, where there is one, stands before it and
+              goes over it when the two do not fit.
+            -->
+            <div class="flex flex-wrap gap-2">
+              <slot name="beside" />
+              <Button
+                data-slot="quick-action-confirm"
+                size="lg"
+                class="h-auto min-h-12 min-w-0 grow max-w-full basis-40 py-2 whitespace-normal"
+                :disabled="props.busy || Boolean(props.heldBy)"
+                :aria-busy="props.busy ? 'true' : undefined"
+                :aria-describedby="props.heldBy ? heldId : undefined"
+                @click="press"
+              >
+                <LoaderCircleIcon
+                  v-if="props.busy"
+                  aria-hidden="true"
+                  class="size-5 animate-spin motion-reduce:animate-none"
+                />
+                {{ props.confirmLabel }}
+              </Button>
+            </div>
           </div>
         </Motion>
       </DialogContent>
