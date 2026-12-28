@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
- * The one number, whether it is more than last time, and what keeps it honest.
+ * The one number, what changed it since the last close, and what keeps it
+ * honest: how much was put aside and what the rates did, in words, with the
+ * colour of a change. Where the two cannot be told apart it is one change.
+ * The history behind it is in Итоги.
  *
- * The line under it answers the question the app is opened with: more or less
- * than at the last close, in words and with the colour of a change, and it leads
- * to Итоги where the rest of the history is. The picture below says why.
- *
- * The rates and old balances follow the comparison and ready reminder
- * on Home. What could not be priced stays with the total.
+ * The rates and old balances follow on Home as lines of their own. What could
+ * not be priced stays with the total.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -19,12 +18,14 @@ import {
   lockupLabel,
   type AmountLocale,
 } from '@magermoney/ui';
-import type { Money } from '@magermoney/domain';
+import { lastDayOf, type Money } from '@magermoney/domain';
 import type { CapitalSummary } from '@/modules/accounts';
+import { formatMonthOf, formatNearDay, type DateLocale } from '@/shared/dates/format';
 import { usePrivacy } from '@/shared/privacy';
 import AmountsToggle from '@/shared/privacy/AmountsToggle.vue';
+import type { SinceClose } from '../application/build-dashboard';
 
-const { capital, assets, owed, onAccounts } = defineProps<{
+const { capital, assets, owed, onAccounts, since } = defineProps<{
   capital: CapitalSummary;
   /** The owned things that today's rates cannot price, reported by name. */
   assets: { total: Money; unconvertible: { name: string }[] };
@@ -32,6 +33,7 @@ const { capital, assets, owed, onAccounts } = defineProps<{
   owed: readonly Money[];
   /** What of the total is money on the accounts; null while it is on its way. */
   onAccounts: Money | null;
+  since: SinceClose | null;
 }>();
 
 const { t, locale } = useI18n();
@@ -43,6 +45,18 @@ const lockup = (m: Money) => ({
   code: m.currency.code,
   scale: m.currency.scale,
   locale: amountLocale.value,
+});
+
+const when = computed(() => {
+  const before = since?.against;
+  if (!before) return '';
+  return before.takenOn
+    ? t('dashboard.capital.sinceDay', {
+        date: formatNearDay(before.takenOn, locale.value as DateLocale),
+      })
+    : t('dashboard.capital.sinceMonth', {
+        month: formatMonthOf(lastDayOf(before.month), locale.value as DateLocale),
+      });
 });
 
 const codes = computed(() =>
@@ -88,6 +102,31 @@ const debts = computed(() =>
     <p v-if="tabOnly" class="text-sm text-ink" data-testid="home-amounts-tab-only">
       {{ t('privacy.tabOnly') }}
     </p>
+    <!-- One line each, so another amount or a mask moves nothing below. -->
+    <div v-if="since" class="flex flex-col text-sm" data-testid="dash-since">
+      <p class="text-muted-foreground">
+        {{ when }}
+      </p>
+      <p class="flex flex-wrap gap-x-3.5">
+        <template v-if="since.parts">
+          <span class="whitespace-nowrap"
+            >{{ t('dashboard.capital.saved') }}
+            <AmountLockup v-bind="lockup(since.parts.saved)" variant="change"
+          /></span>
+          <span class="whitespace-nowrap"
+            >{{ t('dashboard.capital.rates') }}
+            <AmountLockup v-bind="lockup(since.parts.rates)" variant="change"
+          /></span>
+        </template>
+        <span v-else-if="since.change" class="whitespace-nowrap"
+          >{{ t('dashboard.capital.changed') }}
+          <AmountLockup v-bind="lockup(since.change)" variant="change"
+        /></span>
+        <template v-else>
+          {{ t('dashboard.capital.foreignBefore') }}
+        </template>
+      </p>
+    </div>
     <!-- Two sums make the one above, so both are said, on the basis each has. -->
     <p
       v-if="onAccounts && !assets.total.isZero()"

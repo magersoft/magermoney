@@ -1,0 +1,337 @@
+<script setup lang="ts">
+/**
+ * How much of the month's plan is free, and why (docs/design/direction.md,
+ * «Сосуд»). The figure is the smaller of what the plan leaves and what the
+ * accounts have for it, and the day the balances are for stands under it: a
+ * number typed by hand is only as good as that day.
+ *
+ * Without a fact there is the plan, the reason in words and the one thing to
+ * do about it. Hidden, everything that depends on an amount is one and the same
+ * card (`vesselView`), as tall as the one it takes the place of.
+ */
+import { computed, ref, type Component } from 'vue';
+import { useI18n } from 'vue-i18n';
+import type { RouteLocationRaw } from 'vue-router';
+import {
+  CalendarCheckIcon,
+  CheckIcon,
+  EyeOffIcon,
+  HandCoinsIcon,
+  LandmarkIcon,
+  OctagonAlertIcon,
+  PencilLineIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+} from '@lucide/vue';
+import { AmountLockup, HeroAmount, amountsHidden, type AmountLocale } from '@magermoney/ui';
+import { daysBetween, firstDayOf, type CloseReminder, type IsoDate } from '@magermoney/domain';
+import { OldBalances } from '@/modules/accounts';
+import { InflowSheet } from '@/modules/income';
+import {
+  formatMonthName,
+  formatNearDay,
+  formatNearDayShort,
+  type DateLocale,
+} from '@/shared/dates/format';
+import type { DashboardModel } from '../application/build-dashboard';
+import { vesselView, type VesselProgress, type VesselState } from '../application/vessel';
+import HomeAction from './HomeAction.vue';
+import VesselFigure from './VesselFigure.vue';
+
+const { model, progress, today, reminder, names, retrying } = defineProps<{
+  model: DashboardModel;
+  progress: Exclude<VesselProgress, { kind: 'no-plan' }>;
+  today: IsoDate;
+  /** What the close still waits for, said on the button that opens it. */
+  reminder: CloseReminder | null;
+  /** The names of accounts, assets and sources, by id. */
+  names: ReadonlyMap<string, string>;
+  retrying: boolean;
+}>();
+const emit = defineEmits<{ calendar: []; retry: [] }>();
+
+const { t, locale } = useI18n();
+const dateLocale = computed(() => locale.value as DateLocale);
+const amountLocale = computed(() => locale.value as AmountLocale);
+
+const view = computed(() =>
+  vesselView({
+    progress,
+    period: model.period,
+    yearlyDue: model.yearlyDue,
+    today,
+    hidden: amountsHidden(),
+  }),
+);
+const title = computed(() =>
+  t(`dashboard.vessel.title.${view.value.headline}`, {
+    date: view.value.until ? formatNearDay(view.value.until, dateLocale.value) : '',
+  }),
+);
+
+const PILL: Record<VesselState, { icon: Component; tone: string }> = {
+  ok: { icon: CheckIcon, tone: 'bg-state-ok text-state-fg' },
+  near: { icon: TriangleAlertIcon, tone: 'bg-state-near text-state-fg' },
+  tight: { icon: TriangleAlertIcon, tone: 'bg-state-near text-state-fg' },
+  over: { icon: OctagonAlertIcon, tone: 'bg-state-over text-state-over-fg' },
+  short: { icon: OctagonAlertIcon, tone: 'bg-state-over text-state-over-fg' },
+  plan: { icon: PencilLineIcon, tone: 'bg-state-plan text-state-fg' },
+  hidden: { icon: EyeOffIcon, tone: 'bg-surface-sunken text-ink' },
+};
+
+/** Null under the mask for every reason an amount decides: the view is a fact there. */
+const why = computed(() =>
+  view.value.kind === 'plan' && progress.kind === 'plan' ? progress.why : null,
+);
+const named = (ids: readonly string[]) => ids.map((id) => names.get(id) ?? '').join(', ');
+const whyText = computed(() => {
+  const reason = why.value;
+  if (!reason) return '';
+  const say = (key: string, args: Record<string, unknown> = {}) =>
+    t(`dashboard.vessel.why.${key}`, args);
+  switch (reason.code) {
+    case 'old-balances': {
+      const n = model.asOf ? daysBetween(model.asOf, today) : null;
+      return n === null ? say('neverWritten') : t('dashboard.vessel.why.oldBalances', { n }, n);
+    }
+    case 'no-close':
+      return say(progress.closable ? 'noClose' : 'noCloseYet');
+    case 'late-close':
+      return say('lateClose');
+    case 'mixed-days':
+      return say('mixedDays');
+    case 'archived-money':
+      return say('archivedMoney', { names: named(reason.accounts) });
+    case 'asset-price':
+      return say('assetPrice', { names: named(reason.assets) });
+    case 'unplaced':
+      return say('unplaced');
+    case 'missing-inflow':
+      return say('missingInflow', { names: named(reason.sources) });
+    case 'more-money':
+      return say('moreMoney');
+    case 'no-rate':
+      return say('noRate', { codes: reason.currencies.join(', ') });
+    default:
+      return say('notLoaded');
+  }
+});
+
+/** The sheet for money that arrived; the source is known when it is its pay day that has passed. */
+const inflowOpen = ref(false);
+const inflowSource = computed(() =>
+  why.value?.code === 'missing-inflow' ? why.value.sources[0] : undefined,
+);
+
+const month = computed(() =>
+  progress.closable ? formatMonthName(firstDayOf(progress.closable), dateLocale.value) : '',
+);
+interface Action {
+  icon: Component;
+  label: string;
+  sub?: string;
+  to?: RouteLocationRaw;
+  press?: () => void;
+}
+const action = computed<Action | null>(() => {
+  const reason = why.value;
+  if (!reason) return null;
+  const label = (key: string, args: Record<string, unknown> = {}) =>
+    t(`dashboard.vessel.do.${key}`, args);
+  switch (reason.code) {
+    case 'no-close':
+    case 'late-close':
+      return progress.closable
+        ? {
+            icon: CalendarCheckIcon,
+            label: label('close', { month: month.value }),
+            to: { name: 'close-month' },
+            ...(reminder?.state === 'waiting'
+              ? { sub: label('waiting', { names: reminder.pending.join(', ') }) }
+              : {}),
+          }
+        : null;
+    case 'mixed-days':
+    case 'archived-money': {
+      const [id, ...others] = reason.accounts;
+      return {
+        icon: LandmarkIcon,
+        label: label('account'),
+        to: id && !others.length ? { name: 'account', params: { id } } : { name: 'accounts' },
+      };
+    }
+    case 'asset-price':
+      return {
+        icon: PencilLineIcon,
+        label: label('price'),
+        to: { name: 'asset-edit', params: { id: reason.assets[0] } },
+      };
+    case 'unplaced':
+      return { icon: RefreshCwIcon, label: label('balances'), to: { name: 'accounts' } };
+    case 'missing-inflow':
+    case 'more-money':
+      return {
+        icon: HandCoinsIcon,
+        label: label('inflow'),
+        press: () => (inflowOpen.value = true),
+      };
+    case 'no-rate':
+      return { icon: RefreshCwIcon, label: label('rates'), to: { name: 'rates' } };
+    case 'not-loaded':
+      return {
+        icon: RefreshCwIcon,
+        label: t(retrying ? 'readState.retrying' : 'dashboard.error.retry'),
+        press: () => emit('retry'),
+      };
+    default:
+      return null;
+  }
+});
+const paceKey = computed(() => {
+  const pace = view.value.pace;
+  return pace?.kind === 'cash' ? (pace.perDay ? 'cashPerDay' : 'cash') : pace?.kind;
+});
+const paceAmount = computed(() => {
+  const pace = view.value.pace;
+  if (pace?.kind === 'cash') return pace.perDay;
+  return pace && 'amount' in pace ? pace.amount : null;
+});
+</script>
+
+<template>
+  <section
+    class="vessel-card flex min-w-0 flex-col rounded-2xl p-4 shadow-card"
+    data-testid="dash-vessel"
+    :data-state="view.state"
+    :data-reason="why?.code"
+  >
+    <span
+      class="flex items-center gap-1.5 self-start rounded-full py-1 ps-2 pe-3 text-xs font-medium"
+      :class="PILL[view.state].tone"
+      data-testid="vessel-state"
+    >
+      <component :is="PILL[view.state].icon" aria-hidden="true" class="size-4 shrink-0" />
+      {{ t(`dashboard.vessel.state.${view.state}`) }}
+    </span>
+    <h2 class="mt-2 text-base font-medium">
+      {{ title }}
+    </h2>
+    <HeroAmount
+      inline
+      class="mt-0.5 [--hero-size:2.5rem]"
+      data-testid="vessel-free"
+      :amount="view.amount.round().toString()"
+      :code="view.amount.currency.code"
+      :scale="view.amount.currency.scale"
+      :locale="amountLocale"
+    />
+    <p
+      class="text-sm"
+      :class="why ? 'text-ink' : 'text-muted-foreground'"
+      data-testid="vessel-as-of"
+    >
+      <template v-if="why">
+        {{ whyText }}
+      </template>
+      <template v-else-if="model.asOf">
+        {{ t('dashboard.vessel.asOf', { date: formatNearDay(model.asOf, dateLocale) }) }}
+      </template>
+      <template v-else>
+        {{ t('dashboard.vessel.asOfUnknown') }}
+      </template>
+    </p>
+
+    <VesselFigure class="mt-2" :view="view" @charges="$emit('calendar')" />
+
+    <div v-if="view.period" class="mt-3 flex flex-col gap-2" data-testid="vessel-period">
+      <div class="flex items-center gap-2.5 text-xs text-muted-foreground">
+        <span class="whitespace-nowrap">{{
+          formatNearDayShort(view.period.from, dateLocale)
+        }}</span>
+        <span aria-hidden="true" class="relative h-2 min-w-4 flex-1 rounded-full bg-surface-sunken">
+          <span
+            class="absolute inset-y-0 start-0 rounded-full bg-muted-foreground"
+            :style="{ width: `${(view.period.passed / view.period.days) * 100}%` }"
+          />
+          <span
+            class="vessel-now absolute top-1/2 size-3.5 -translate-1/2 rounded-full bg-ink"
+            :style="{ left: `${(view.period.passed / view.period.days) * 100}%` }"
+          />
+        </span>
+        <span class="whitespace-nowrap">{{ formatNearDayShort(view.period.to, dateLocale) }}</span>
+      </div>
+      <!-- Two lines are kept, so the words of another state move nothing below. -->
+      <p class="min-h-[2.5rem] text-sm" data-testid="vessel-pace" :data-pace="view.pace?.kind">
+        <span :class="view.pace?.kind === 'cash' ? 'sr-only' : 'font-medium'">{{
+          view.period.passed > 0
+            ? t('dashboard.vessel.day', { n: view.period.passed, days: view.period.days })
+            : t('dashboard.vessel.ahead', { n: view.period.days }, view.period.days)
+        }}</span>
+        {{ ' ' }}
+        <i18n-t v-if="paceKey" :keypath="`dashboard.vessel.pace.${paceKey}`" scope="global">
+          <template #amount>
+            <AmountLockup
+              v-if="paceAmount"
+              class="whitespace-nowrap"
+              :amount="paceAmount.round().toString()"
+              :code="paceAmount.currency.code"
+              :scale="paceAmount.currency.scale"
+              :locale="amountLocale"
+            />
+          </template>
+        </i18n-t>
+      </p>
+      <p v-if="view.yearly" class="text-sm text-muted-foreground" data-testid="vessel-yearly">
+        <i18n-t keypath="dashboard.vessel.yearly" scope="global">
+          <template #amount>
+            <AmountLockup
+              class="whitespace-nowrap text-ink"
+              :amount="view.yearly.round().toString()"
+              :code="view.yearly.currency.code"
+              :scale="view.yearly.currency.scale"
+              :locale="amountLocale"
+            />
+          </template>
+        </i18n-t>
+      </p>
+    </div>
+
+    <OldBalances v-if="why?.code === 'old-balances'">
+      <template #default="{ open }">
+        <HomeAction
+          class="mt-3"
+          data-testid="vessel-action"
+          :icon="RefreshCwIcon"
+          :label="t('dashboard.vessel.do.balances')"
+          :sub="progress.closable ? t('dashboard.vessel.do.thenClose', { month }) : undefined"
+          @click="open"
+        />
+      </template>
+    </OldBalances>
+    <HomeAction
+      v-else-if="action"
+      class="mt-3"
+      data-testid="vessel-action"
+      :icon="action.icon"
+      :label="action.label"
+      :sub="action.sub"
+      :to="action.to"
+      :disabled="why?.code === 'not-loaded' && retrying"
+      @click="action.press?.()"
+    />
+    <InflowSheet
+      v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || inflowOpen"
+      v-model:open="inflowOpen"
+      v-bind="inflowSource ? { sourceId: inflowSource } : {}"
+    />
+  </section>
+</template>
+
+<style scoped>
+.vessel-card {
+  background: var(--mm-surface);
+}
+.vessel-now {
+  box-shadow: 0 0 0 3px var(--mm-surface);
+}
+</style>

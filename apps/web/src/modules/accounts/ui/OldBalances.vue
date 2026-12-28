@@ -40,6 +40,9 @@ import { useAccountsQuery } from '../application/use-accounts';
 import { useUpdatedWords } from '../application/use-updated-words';
 import RecordBalanceSheet from './RecordBalanceSheet.vue';
 
+/** A screen that has a place of its own for the way in draws it in the slot, in the line's stead. */
+defineSlots<{ default?: (props: { open: () => void }) => unknown }>();
+
 const { t, locale } = useI18n();
 const query = useAccountsQuery();
 const accounts = computed(() => query.data.value ?? []);
@@ -133,8 +136,9 @@ watch(roundOpen, async (now) => {
 </script>
 
 <template>
+  <slot v-if="$slots.default && old[0]" :open="open" />
   <button
-    v-if="old[0]"
+    v-else-if="old[0]"
     ref="line"
     type="button"
     class="text-muted-foreground hover:bg-surface-sunken focus-visible:outline-ring -mx-2 flex max-w-full items-center gap-1.5 self-start rounded-lg px-2 py-1 text-start text-sm outline-offset-2 focus-visible:outline-2 pointer-coarse:min-h-11"

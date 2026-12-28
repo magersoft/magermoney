@@ -1,13 +1,25 @@
 import { computed, type ComputedRef } from 'vue';
+import type { AccountDto, TransferDto } from '@magermoney/contracts';
 import {
-  RateHistory,
+  Money,
+  PAYOUT_EARLY_DAYS,
   addDays,
   closeReminder,
   firstOfMonth,
   lastOfMonth,
   type CloseReminder,
+  type CurrencyRegistry,
+  type DatedAccount,
+  type OwnTransfer,
 } from '@magermoney/domain';
-import { useAccounts, useCapitalSummary } from '@/modules/accounts';
+import {
+  OLD_AFTER,
+  declaredAt,
+  localDay,
+  toAccount,
+  useAccounts,
+  useCapitalSummary,
+} from '@/modules/accounts';
 import { useAssets } from '@/modules/assets';
 import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
@@ -18,7 +30,6 @@ import {
   type RateDay,
   todayIso,
   useDisplayCurrency,
-  useRateHistory,
   useRates,
 } from '@/modules/rates';
 import {
@@ -26,30 +37,28 @@ import {
   useClosableMonth,
   useMonthSavings,
   useSnapshots,
-  type CapitalMonth,
 } from '@/modules/snapshots';
+import { TRANSFERS_PAGE, useTransfers } from '@/modules/transfers';
 import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
+const dated = (dto: AccountDto, registry: CurrencyRegistry): DatedAccount => {
+  const at = declaredAt(dto);
+  return { ...toAccount(dto, registry), updatedOn: at === null ? null : localDay(at) };
+};
+
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
 export function useDashboard(): {
   model: ComputedRef<DashboardModel | undefined>;
-  isLoading: ComputedRef<boolean>;
-  /** Any of the composed lists failed: every number here is derived from all of
-   * them at once, so one missing answer makes the whole screen wrong rather
-   * than incomplete. The screen says so instead of showing a total. */
-  isError: ComputedRef<boolean>;
-  refetch: () => void;
   /** What the screen can show: the numbers, a skeleton, or why neither is coming. */
   state: ComputedRef<ScreenState>;
   retry: () => Promise<void>;
   retrying: ComputedRef<boolean>;
+  /** Nothing of the person's own was ever recorded. */
   empty: ComputedRef<boolean>;
   /** The day of the oldest rate used anywhere on Home. */
   rateDate: ComputedRef<RateDay | undefined>;
-  /** The money on the accounts, month by month up to now; null while a list is on its way. */
-  history: ComputedRef<CapitalMonth[] | null>;
   /**
    * Whether last month can be closed yet, or null when there is nothing to
    * close: no month is due, the months have not arrived, or there is no
@@ -63,47 +72,59 @@ export function useDashboard(): {
   const sources = useIncomeSources();
   const expenses = useExpenses();
   const budgets = useBudgets();
-  const lastMonthEnd = addDays(firstOfMonth(today), -1);
-  /* Two months in one window: the income tile is this month against the last. */
+  /*
+   * A period starts on the day after a close and is over in a month, so while
+   * it runs it began no earlier than last month; pay for it may have come five
+   * days ahead of its day.
+   */
   const span = {
-    from: firstOfMonth(lastMonthEnd),
+    from: addDays(firstOfMonth(addDays(firstOfMonth(today), -1)), -PAYOUT_EARLY_DAYS),
     to: lastOfMonth(today),
   };
   const inflows = useInflows(() => span);
+  const transfers = useTransfers();
   const rates = useRates();
-  /*
-   * The same window's rates, day by day, for what arrived in it. Ending at the
-   * month's end rather than today keeps one key for the whole month, so the
-   * answer saved on the device still serves a later day offline.
-   */
-  const rateHistory = useRateHistory(span.from, span.to);
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
   const accounts = useAccounts();
   const snapshots = useSnapshots();
   const { closable } = useClosableMonth(snapshots);
   const savings = useMonthSavings(snapshots);
-  const { history: capitalMonths } = useCapitalHistory(snapshots);
+  const { history: months } = useCapitalHistory(snapshots);
+
+  /** Null when they never came, or when there are more of them than one answer holds. */
+  const moved = computed<OwnTransfer[] | null>(() => {
+    const list = transfers.transfers.value;
+    if (!transfers.isLoaded.value) return null;
+    if (list.length >= TRANSFERS_PAGE && list.every((x) => localDay(x.occurredAt) >= span.from))
+      return null;
+    const held = new Map(accounts.accounts.value.map((a) => [a.id, toAccount(a, registry.value)]));
+    return list.flatMap((x: TransferDto) => {
+      const from = held.get(x.fromAccountId)?.balance.currency;
+      const to = held.get(x.toAccountId)?.balance.currency;
+      return from && to
+        ? [
+            {
+              fromAccountId: x.fromAccountId,
+              toAccountId: x.toAccountId,
+              sent: Money.of(x.amountSent, from),
+              received: Money.of(x.amountReceived, to),
+              on: localDay(x.occurredAt),
+            },
+          ]
+        : [];
+    });
+  });
 
   /*
-   * The history holds the screen back only while its first answer is on its
-   * way, like the rates. One that failed, or waits for a connection with
-   * nothing saved, is an empty history: every receipt it would have priced is
-   * named under the income tile instead of the whole screen going blank.
-   */
-  const history = computed(
-    () =>
-      rateHistory.history.value ??
-      (rateHistory.isLoading.value ? undefined : new RateHistory([], registry.value)),
-  );
-  /*
-   * The months hold the screen back only while their first answer is on its
-   * way, so the second tile does not swap from the plan to the savings in
-   * front of the person. Months that fail or wait for a connection are no
-   * months: the tile stays the plan, and Home is never held back by them.
+   * The months and the transfers hold the screen back only while their first
+   * answer is on its way, so the vessel does not empty in front of the person.
+   * Ones that failed or wait for a connection leave the plan without a fact,
+   * and Home is never held back by them.
    */
   const model = computed(() =>
     snapshots.isLoading.value ||
+    transfers.isLoading.value ||
     !assets.isLoaded.value ||
     !sources.isLoaded.value ||
     !expenses.isLoaded.value ||
@@ -112,19 +133,25 @@ export function useDashboard(): {
       ? undefined
       : buildDashboard({
           capital: capital.summary.value,
+          accounts: accounts.accounts.value.map((a) => dated(a, registry.value)),
           assets: assets.assets.value,
           sources: sources.sources.value,
           expenses: expenses.expenses.value,
           budgets: budgets.budgets.value,
           inflows: inflows.inflows.value,
+          transfers: moved.value,
+          snapshots: snapshots.isLoaded.value ? snapshots.snapshots.value : null,
           table: rates.table.value,
-          history: history.value,
           registry: registry.value,
           display: current.value,
           today,
+          oldAfter: OLD_AFTER,
           savings: savings.months.value,
+          months: months.value ?? [],
         }),
   );
+  /* Every number here is derived from all of these at once, so one that is
+   * missing makes the whole screen wrong rather than incomplete. */
   const isError = computed(
     () =>
       capital.isError.value ||
@@ -137,26 +164,6 @@ export function useDashboard(): {
 
   return {
     model,
-    isLoading: computed(
-      () =>
-        capital.isLoading.value ||
-        assets.isLoading.value ||
-        sources.isLoading.value ||
-        expenses.isLoading.value ||
-        budgets.isLoading.value ||
-        inflows.isLoading.value ||
-        rateHistory.isLoading.value,
-    ),
-    isError,
-    refetch: () => {
-      capital.refetch();
-      assets.refetch();
-      sources.refetch();
-      expenses.refetch();
-      budgets.refetch();
-      inflows.refetch();
-      rateHistory.refetch();
-    },
     ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
     // No figure, sign or balance determines what the person sees under the mask.
     empty: computed(
@@ -186,25 +193,22 @@ export function useDashboard(): {
               budgets.budgets.value,
               today,
             ),
-            // Until the saved tile takes its place, the outgo tile also prices
-            // last month's expenses and limits at today's rates. Receipts use history.
-            ...(model.value?.stats.saved
-              ? []
-              : planCurrencies([], expenses.expenses.value, budgets.budgets.value, lastMonthEnd)),
-            ...(model.value?.upcoming.flatMap((day) =>
-              day.events.map((e) => e.amount.currency.code),
-            ) ?? []),
+            /* The charges the money on the accounts is set against, the ones that begin later too. */
+            ...(model.value?.progress.kind === 'fact'
+              ? model.value.calendar.flatMap((day) =>
+                  day.events.filter((e) => e.kind === 'expense').map((e) => e.amount.currency.code),
+                )
+              : []),
           ],
           current.value,
         )[0],
     ),
-    history: capitalMonths,
     /*
-     * The window above runs from the 1st of last month, so it holds every
-     * receipt the reminder matches: pay due from the 1st to the 10th, up to
-     * five days early. Lists still on their way are not empty ones: sources
-     * not yet here would read "ready", receipts not yet here "waiting". Until
-     * every list has answered there is no reminder, and it never holds Home back.
+     * The window above holds every receipt the reminder matches: pay due from
+     * the 1st to the 10th, up to five days early. Lists still on their way are
+     * not empty ones: sources not yet here would read "ready", receipts not yet
+     * here "waiting". Until every list has answered there is no reminder, and
+     * it never holds Home back.
      */
     reminder: computed(() =>
       sources.isLoaded.value &&

@@ -184,20 +184,8 @@
       "plain": "Hi"
     },
     "accounts": {
-      "title": "Accounts",
       "all": "All",
-      "add": "New account",
-      "empty": "Enter the currency and balance of your account to see your total here.",
-      "unpinned": "Up to three accounts appear here by default. To pin an account, open it and tap the star."
-    },
-    "stats": {
-      "title": "By month",
-      "income": "Received in {month}",
-      "outgo": "Planned for {month}",
-      "saved": "Saved in {month}",
-      "savedUnpriced": "“{name}” leaves out accounts with no rate",
-      "before": "{amount} in {month}",
-      "changed": "Change in {month}"
+      "empty": "Enter the currency and balance of your account to see your total here."
     },
     "capital": {
       "total": "Total money",
@@ -229,29 +217,18 @@
       "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
       "debt": "debt",
       "openResults": "Open results",
-      "openMonth": "Open this month"
+      "openMonth": "Open this month",
+      "saved": "Saved",
+      "rates": "Rates",
+      "changed": "Change",
+      "foreignBefore": "Nothing to compare with: last month can’t be shown in this currency"
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
       "today": "Payday today",
       "days": "{n} day to payday | {n} days to payday",
-      "perDay": "a day",
-      "setup": "Mark a primary source and its pay days to see the countdown",
-      "whole": "{amount} in all"
-    },
-    "plan": {
-      "title": "Monthly plan",
-      "empty": "Add income and expenses to see your monthly plan",
-      "emptyCta": "Open the plan"
-    },
-    "upcoming": {
-      "title": "Next 30 days",
-      "payout": "payout",
-      "expense": "charge",
-      "undated": "{n} more without a date",
-      "empty": "Set pay days and billing days to see what is coming",
-      "emptyCta": "To expenses",
-      "more": "Show all {n}"
+      "setup": "See the countdown and the pay in the calendar",
+      "none": "Set your pay day"
     },
     "error": {
       "title": "Couldn’t load the home screen",
@@ -273,6 +250,98 @@
       "waitingFor": "waiting for {names}",
       "ready": "You can close {month}",
       "open": ". Open the month close"
+    },
+    "vessel": {
+      "title": {
+        "free": "Free until {date}",
+        "missing": "Short until {date}",
+        "unpaid": "Short for charges until {date}",
+        "planned": "Free by the monthly plan",
+        "none": "No plan for the month"
+      },
+      "none": "Add rent, subscriptions and budgets. The glass fills up and shows how much is free.",
+      "asOf": "By balances as of {date}",
+      "asOfUnknown": "Some balances aren’t recorded",
+      "state": {
+        "ok": "On plan",
+        "near": "Close to the limit",
+        "over": "Over plan",
+        "tight": "Low on cash",
+        "short": "Low on cash",
+        "plan": "Plan only",
+        "hidden": "Amounts hidden"
+      },
+      "plan": "Plan",
+      "gone": "Spent",
+      "today": "planned by today",
+      "free": "Free per day",
+      "left": "Left in the plan",
+      "missing": "Short by",
+      "charges": "For charges",
+      "day": "Day {n} of {days}.",
+      "ahead": "{n} day ahead. | {n} days ahead.",
+      "pace": {
+        "less": "Spent {amount} less than planned",
+        "more": "Spent {amount} more than planned",
+        "even": "Spent exactly as planned",
+        "hidden": "Show amounts to see the pace",
+        "cashPerDay": "There is less in the accounts than the plan leaves. That makes {amount} a day",
+        "cash": "The plan still has money, but the accounts don’t"
+      },
+      "yearly": "The plan is above usual: it includes yearly payments, {amount}",
+      "why": {
+        "noClose": "Close the month to see how much was spent",
+        "noCloseYet": "You’ll see how much was spent once the first month is closed",
+        "lateClose": "Last month isn’t closed, so the amount spent is unknown",
+        "oldBalances": "Amount spent is unknown: balances are {n} day old | Amount spent is unknown: balances are {n} days old",
+        "neverWritten": "Amount spent is unknown: some balances aren’t recorded",
+        "mixedDays": "Balances were recorded on different days with charges in between. Update them all to see how much was spent.",
+        "archivedMoney": "There is money in an archived account: {names}. It’s unknown whether it was spent.",
+        "assetPrice": "No purchase price: {names}. Without it the amount spent is unknown.",
+        "unplaced": "It’s unclear whether the latest records are in the balances. Update the balances to see how much was spent.",
+        "missingInflow": "Pay day has passed with nothing received: {names}. Without it the amount spent is unknown.",
+        "moreMoney": "The accounts hold more than was recorded. An inflow may be missing.",
+        "noRate": "No rate for {codes}, so the amount spent is unknown",
+        "notLoaded": "Not everything loaded, so the amount spent is unknown"
+      },
+      "do": {
+        "close": "Close {month}",
+        "waiting": "Waiting for {names}",
+        "balances": "Update balances",
+        "thenClose": "Then close {month}",
+        "account": "Open the account",
+        "price": "Enter the price",
+        "inflow": "Record an inflow",
+        "rates": "Open rates",
+        "plan": "Make a plan"
+      }
+    },
+    "start": {
+      "title": "Start with your first account",
+      "lead": "Add what you have now. The app will work out how much you can spend.",
+      "accounts": "Accounts and balances",
+      "plan": "Expenses and budgets: the glass fills with your plan",
+      "payday": "Pay day: the countdown appears"
+    },
+    "calendar": {
+      "label": "Five weeks ahead",
+      "today": "Today",
+      "nothing": "No charges, no income",
+      "undated": "{n} expense without a billing day | {n} expenses without a billing day",
+      "noOutgo": "Add recurring expenses"
+    },
+    "saved": {
+      "title": "Saved in {month}",
+      "taken": "Taken from savings in {month}",
+      "changed": "Change in {month}",
+      "label": "Saved by month",
+      "incomplete": "Accounts with no rate are left out",
+      "results": "Results and money by year",
+      "none": "Savings and results appear after the first closed month"
+    },
+    "where": {
+      "title": "Where it is",
+      "noRate": "no rate"
     }
   },
   "plan": {

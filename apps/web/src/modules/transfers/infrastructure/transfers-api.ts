@@ -10,9 +10,15 @@ import { idempotencyHeaders } from '@/shared/api/idempotency';
 const list = listOf(TransferDtoSchema);
 const noContent = { safeParse: () => ({ success: true as const, data: undefined }) };
 
+/** The newest ones, as many as the API gives at once: whoever needs a whole period checks that it reaches back that far. */
+export const TRANSFERS_PAGE = 200;
+
 export const transfersApi = (client: ApiClient) => ({
   list: async (accountId?: string): Promise<TransferDto[]> => {
-    const q = new URLSearchParams({ limit: '200', ...(accountId ? { accountId } : {}) });
+    const q = new URLSearchParams({
+      limit: String(TRANSFERS_PAGE),
+      ...(accountId ? { accountId } : {}),
+    });
     return parse(await client.fetch(`/transfers?${q}`, { method: 'GET' }), list);
   },
   create: async (input: CreateTransferInput, idempotencyKey?: string): Promise<TransferDto> =>
