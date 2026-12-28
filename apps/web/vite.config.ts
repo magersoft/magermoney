@@ -1,3 +1,4 @@
+import { entryBudget } from './entry-budget';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -40,6 +41,7 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       Icons({ compiler: 'vue3' }),
       stylesHoldNothing(),
+      entryBudget(),
       VitePWA({
         // Never skip waiting. Even a tab running the old auto-reload code
         // keeps its worker until the last controlled window closes (ADR 0021).
