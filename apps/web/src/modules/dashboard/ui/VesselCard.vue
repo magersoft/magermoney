@@ -286,7 +286,7 @@ const paceAmount = computed(() => {
         <span class="whitespace-nowrap">{{ formatNearDayShort(view.period.to, dateLocale) }}</span>
       </div>
       <!-- Two lines are kept, so the words of another state move nothing below. -->
-      <p class="min-h-[2.5rem] text-sm" data-testid="vessel-pace" :data-pace="view.pace?.kind">
+      <p class="min-h-[2.625rem] text-sm" data-testid="vessel-pace" :data-pace="view.pace?.kind">
         <span :class="view.pace?.kind === 'cash' ? 'sr-only' : 'font-medium'">{{
           view.period.passed > 0
             ? t('dashboard.vessel.day', { n: view.period.passed, days: view.period.days })

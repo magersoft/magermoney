@@ -512,43 +512,56 @@ test('the scene of a closed month keeps nothing of the amounts it is given while
   expect((await picture()) === shown).toBe(false);
 });
 
-test('pressing the eye moves nothing on Home', async ({ page, person }) => {
-  const account = await person.createAccount('Still account');
-  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
-  await closeMonths(person.id, account.id);
-  await makePlan(person);
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto('/');
-    const eye = page.getByTestId('home-hide-amounts');
-    await expect(eye).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('dash-saved-amount')).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForLoadState('networkidle');
-    const box = (await eye.boundingBox())!;
-    expect([box.width, box.height]).toEqual([44, 44]);
-    const places = () =>
-      page
-        /* The names beside the glass stand where their levels are, and hidden there is one level for all. */
-        .locator('main [data-testid]:not([data-amount] *):not([data-testid="vessel"] *)')
-        .evaluateAll((all) =>
-          all.map((el) => [
-            (el as HTMLElement).dataset.testid,
-            Math.round(el.getBoundingClientRect().top + scrollY),
-          ]),
-        );
-    const shown = await places();
-    expect(shown.length).toBeGreaterThan(10);
-    await eye.click();
-    await expect(page.getByTestId('capital-total')).toContainText('Сумма скрыта');
-    expect(await places(), String(width)).toEqual(shown);
-    expect(await eye.boundingBox()).toEqual(box);
-    await eye.click();
-    await expect(eye).toHaveAttribute('aria-pressed', 'false');
-  }
-});
+for (const kind of ['a plan without a fact', 'a plan and its fact'])
+  test(`pressing the eye moves nothing on Home, ${kind}`, async ({ page, person }) => {
+    const account = await person.createAccount('Still account');
+    await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+    await closeMonths(person.id, account.id);
+    if (kind === 'a plan without a fact') await makePlan(person);
+    // No pay day: one gone by without its inflow would leave the plan without a fact.
+    else
+      await person.api('POST', '/budgets', {
+        name: 'Still budget',
+        currency: 'USD',
+        activeFrom: '2026-01-01',
+        monthlyLimit: '734.29',
+      });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/');
+      const eye = page.getByTestId('home-hide-amounts');
+      await expect(eye).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('dash-saved-amount')).toBeVisible();
+      await expect(page.getByTestId('dash-vessel')).toHaveAttribute(
+        'data-state',
+        kind === 'a plan without a fact' ? 'plan' : /^(?!plan$)/,
+      );
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForLoadState('networkidle');
+      const box = (await eye.boundingBox())!;
+      expect([box.width, box.height]).toEqual([44, 44]);
+      const places = () =>
+        page
+          /* The names beside the glass stand where their levels are, and hidden there is one level for all. */
+          .locator('main [data-testid]:not([data-amount] *):not([data-testid="vessel"] *)')
+          .evaluateAll((all) =>
+            all.map((el) => [
+              (el as HTMLElement).dataset.testid,
+              Math.round(el.getBoundingClientRect().top + scrollY),
+            ]),
+          );
+      const shown = await places();
+      expect(shown.length).toBeGreaterThan(10);
+      await eye.click();
+      await expect(page.getByTestId('capital-total')).toContainText('Сумма скрыта');
+      expect(await places(), String(width)).toEqual(shown);
+      expect(await eye.boundingBox()).toEqual(box);
+      await eye.click();
+      await expect(eye).toHaveAttribute('aria-pressed', 'false');
+    }
+  });
 
 test('hiding in one window hides the other, whose reveal and draft are its own', async ({
   page,

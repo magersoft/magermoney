@@ -143,7 +143,7 @@ const low = computed(() => Math.min(view.charges, view.level));
         </svg>
       </div>
 
-      <ul class="vessel-labels">
+      <ul class="vessel-labels" :class="view.kind === 'fact' && 'vessel-labels-fact'">
         <li
           v-for="l in labels"
           :key="l.id"
@@ -281,8 +281,13 @@ const low = computed(() => Math.min(view.charges, view.level));
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
+/* Room for all five lines of a fact, so hiding the amounts, or a state with fewer, moves nothing below. */
+.vessel-labels-fact {
+  min-height: calc(44px + 4 * 1.375rem + 4 * 0.5rem);
+}
 .vessel-label {
   display: flex;
+  min-height: 1.375rem;
   flex-wrap: wrap;
   align-items: center;
   column-gap: 0.5rem;
@@ -293,7 +298,7 @@ const low = computed(() => Math.min(view.charges, view.level));
 .vessel-swatch {
   position: absolute;
   inset-inline-start: 0;
-  top: calc(0.625rem - 6px);
+  top: calc(0.6875rem - 6px);
   width: 12px;
   height: 12px;
   border-radius: 4px;
@@ -303,7 +308,7 @@ const low = computed(() => Math.min(view.charges, view.level));
   top: 16px;
 }
 .vessel-swatch-today {
-  top: calc(0.625rem - 1px);
+  top: calc(0.6875rem - 1px);
   height: 0;
   border-top: 3px dashed var(--swatch);
   border-radius: 0;
@@ -338,6 +343,7 @@ const low = computed(() => Math.min(view.charges, view.level));
   }
   .vessel-labels {
     display: block;
+    min-height: 0;
     position: relative;
     margin: 0 0 0 16px;
   }
@@ -346,6 +352,7 @@ const low = computed(() => Math.min(view.charges, view.level));
     inset-inline: 0;
     top: 0;
     display: block;
+    min-height: 0;
     padding: 0;
     line-height: 1.25rem;
     white-space: nowrap;
