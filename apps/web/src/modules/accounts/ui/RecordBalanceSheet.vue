@@ -670,7 +670,9 @@ function openSaved() {
     </template>
 
     <template v-if="props.round" #above>
-      <RecordedLine :line="last" :disabled="busy" @undo="undoLast" />
+      <RecordedLine :line="last" :disabled="busy" @undo="undoLast">
+        {{ t('accounts.old.leave') }}
+      </RecordedLine>
     </template>
     <template v-if="props.round" #beside>
       <Button

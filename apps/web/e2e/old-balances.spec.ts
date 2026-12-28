@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
 
@@ -153,6 +153,126 @@ test.describe('by touch on a small phone', () => {
     });
 });
 
+/** Nothing lies over it: a press in any part of it would be a press on it. */
+const uncovered = (target: Locator) =>
+  target.evaluate((e) => {
+    const { left, right, top, bottom } = e.getBoundingClientRect();
+    const xs = [left + 2, (left + right) / 2, right - 2];
+    const ys = [top + 2, (top + bottom) / 2, bottom - 2];
+    return xs.every((x) =>
+      ys.every((y) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit !== null && (e.contains(hit) || hit.contains(e));
+      }),
+    );
+  });
+
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 500 },
+])
+  test.describe(`in the middle of a round, ${viewport.width}×${viewport.height}`, () => {
+    test.use({ hasTouch: true, viewport });
+
+    test('the record before is taken back in the sheet, and what is typed stays', async ({
+      page,
+      person,
+    }) => {
+      const { cold, deposit } = await three(person);
+      await enter(page, person);
+      await line(page).tap();
+      await page.getByTestId(`old-balance-${cold.id}`).tap();
+      await expect(amountOf(page)).toBeFocused();
+      await page.keyboard.type('110');
+      await confirmOf(page).tap();
+      await expect(whose(page)).toHaveText('Deposit');
+      const past = page.getByTestId('recorded-line');
+      await expect(past).toContainText('Прошлая запись');
+      await expect(past).toContainText('Cold');
+      await expect(past).not.toContainText('Deposit');
+      expect(await entries(person, cold.id)).toBe(2);
+      await page.keyboard.type('250');
+      /* A toast needs a moment to come in, and none may. */
+      await page.waitForTimeout(600);
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+      for (const shown of [whose(page), amountOf(page), past, confirmOf(page)]) {
+        await expect(shown).toBeInViewport({ ratio: 1 });
+        expect(await uncovered(shown)).toBe(true);
+      }
+
+      await page.getByTestId('recorded-undo').tap();
+      await expect(past).toContainText('Запись отменена');
+      await expect(page.getByTestId('recorded-undo')).toHaveCount(0);
+      expect(await entries(person, cold.id)).toBe(1);
+      await expect(whose(page)).toHaveText('Deposit');
+      await expect(amountOf(page)).toHaveValue('250');
+      expect(await uncovered(whose(page))).toBe(true);
+
+      /* The account is as old as it was, so its turn comes again. */
+      await confirmOf(page).tap();
+      await expect(whose(page)).toHaveText('Cold');
+      await expect(page.getByTestId('balance-before')).toContainText('100');
+      await page.locator('[data-slot="quick-action-close"]').tap();
+      await expect(sheetOf(page)).toBeHidden();
+      /* Out of the round the last record is told as any other. */
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
+      await expect(page.locator('[data-sonner-toast]')).toContainText('Deposit');
+      await line(page).tap();
+      await expect(list(page).getByRole('listitem')).toHaveCount(2);
+      await expect(list(page)).toContainText('Cold');
+      expect(await saved(person)).toEqual({ Cold: 100, Deposit: 250, Cash: 300, Daily: 400 });
+      expect(await entries(person, deposit.id)).toBe(2);
+    });
+  });
+
+test('«it has not changed» puts nothing over what another device did', async ({ page, person }) => {
+  const { cold, deposit } = await three(person);
+  await enter(page, person);
+  await line(page).click();
+  await page.getByTestId(`old-balance-${cold.id}`).click();
+  await expect(page.getByTestId('balance-before')).toContainText('100');
+  await person.api('POST', `/accounts/${cold.id}/balances`, { amount: '450' });
+  await breath(page);
+  await page.getByTestId('balance-unchanged').click();
+  await expect(page.getByTestId('balance-check')).toContainText('ничего не записано');
+  await expect(page.getByTestId('balance-before')).toContainText('450');
+  await expect(whose(page)).toHaveText('Cold');
+  expect(await entries(person, cold.id)).toBe(2);
+  await breath(page);
+  await page.getByTestId('balance-unchanged').click();
+
+  /* A transfer leaves the account old, so this is the one met most often. */
+  await expect(whose(page)).toHaveText('Deposit');
+  await person.api('POST', '/transfers', {
+    fromAccountId: deposit.id,
+    toAccountId: cold.id,
+    amountSent: '50',
+  });
+  /* The answer takes its time: the button waits for it and takes no second press. */
+  await page.route(/\/accounts$/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await breath(page);
+  await page.getByTestId('balance-unchanged').click();
+  await expect(page.getByTestId('balance-unchanged')).toHaveAttribute('aria-busy', 'true');
+  await page.getByTestId('balance-unchanged').click({ force: true });
+  await expect(page.getByTestId('balance-before')).toContainText('150');
+  await expect(whose(page)).toHaveText('Deposit');
+  await page.unroute(/\/accounts$/);
+
+  /* No answer at all: nothing is written, and an amount typed by hand still is. */
+  await page.route(/\/accounts$/, (route) => route.abort());
+  await breath(page);
+  await page.getByTestId('balance-unchanged').click();
+  await expect(page.getByTestId('balance-check')).toContainText('Не получилось проверить');
+  expect(await saved(person)).toEqual({ Cold: 500, Deposit: 150, Cash: 300, Daily: 400 });
+  await page.keyboard.type('151');
+  await confirmOf(page).click();
+  await expect(whose(page)).toHaveText('Cash');
+  expect(await saved(person)).toMatchObject({ Cold: 500, Deposit: 151 });
+});
+
 test('the keyboard alone goes through all of it, and the focus is never lost', async ({
   page,
   person,
@@ -191,11 +311,16 @@ test('without a network the round goes on, and the balances leave once there is 
     await breath(page);
     await page.getByTestId('balance-unchanged').click();
     await expect(whose(page)).toHaveText('Deposit', { timeout: 15_000 });
+    await expect(page.getByTestId('recorded-line')).toContainText('Прошлая запись ждёт связи');
+    await expect(page.getByTestId('recorded-line')).toContainText('Cold');
+    await expect(page.getByTestId('recorded-undo')).toHaveCount(0);
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
     await page.keyboard.type('222');
     await breath(page);
     await confirmOf(page).click();
     await expect(whose(page)).toHaveText('Cash', { timeout: 15_000 });
     await page.keyboard.press('Escape');
+    await expect(page.locator('[data-sonner-toast]')).toContainText('Сохранено на устройстве');
     await expect(line(page)).toContainText('Cash');
     expect(await entries(person, cold.id)).toBe(1);
   });

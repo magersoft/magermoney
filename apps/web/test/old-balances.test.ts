@@ -247,8 +247,8 @@ describe('which balances are old', () => {
 
   it('says that the round may be left at any time', async () => {
     await open();
-    await list();
-    expect(get('old-balances-list').text()).toContain('Закрыть можно в любой момент');
+    await begin(COLD);
+    expect(get('recorded-line').text()).toBe(ru.accounts.old.leave);
   });
 
   it('says it in English too', async () => {
@@ -740,7 +740,7 @@ describe('the record before, while the round goes on', () => {
   it('is told in the sheet with its account, apart from the one asked about', async () => {
     await open();
     await begin(COLD);
-    expect(find('recorded-line').exists()).toBe(false);
+    expect(past().text()).toBe(ru.accounts.old.leave);
     await amount().setValue('5');
     await save();
     expect(whose()).toBe('Deposit');
@@ -885,7 +885,7 @@ describe('the record before, while the round goes on', () => {
     expect(toasts().filter((text) => text.includes(ru.offline.saved))).toEqual([]);
     answer = undefined;
     onlineManager.setOnline(true);
-    await vi.waitFor(() => expect(find('recorded-line').exists()).toBe(false));
+    await vi.waitFor(() => expect(past().text()).toBe(ru.accounts.old.leave));
   }, 15_000);
 
   it('names no amount while amounts are hidden, and asks before it is taken back', async () => {
