@@ -12,7 +12,7 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
-import { editOnce } from '../../../shared/edits/edit-once.js';
+import { deleteOnce, editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS, fail } from '../../accounts/http/routes.js';
 import {
@@ -102,14 +102,20 @@ export function assetRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/assets/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted, with its valuations' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteAsset(uc)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return deleteOnce(c, deps, {
+        record: `assets/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.assets.findById(c.var.userId, id);
+          return row && toAssetDto(row);
+        },
+        run: (tx) => deleteAsset({ ...uc, ...tx })(c.var.userId, id),
+      });
+    },
   );
 
   r.openapi(
@@ -177,14 +183,20 @@ export function assetRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/valuations/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteValuation(vc)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return deleteOnce(c, deps, {
+        record: `valuations/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.valuations.findById(c.var.userId, id);
+          return row && toValuationDto(row);
+        },
+        run: (tx) => deleteValuation({ ...vc, ...tx })(c.var.userId, id),
+      });
+    },
   );
   return r;
 }

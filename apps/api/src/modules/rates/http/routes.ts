@@ -12,7 +12,7 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
-import { editOnce } from '../../../shared/edits/edit-once.js';
+import { deleteOnce, editOnce } from '../../../shared/edits/edit-once.js';
 import { toHttpError } from '../../../shared/errors/http.js';
 import { getRateHistory } from '../application/get-rate-history.js';
 import { getRates, toRateDto } from '../application/get-rates.js';
@@ -171,24 +171,31 @@ export function ratesRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/rates/manual',
       security: [{ bearer: [] }],
-      request: { query: DeleteManualRateQuerySchema },
+      request: { headers: RecordVersionHeaderSchema, query: DeleteManualRateQuerySchema },
       responses: {
         204: { description: 'Removed' },
         404: {
           description: 'No override',
           content: { 'application/json': { schema: ErrorDtoSchema } },
         },
+        409: {
+          description: 'The rate was changed since',
+          content: { 'application/json': { schema: ErrorDtoSchema } },
+        },
         ...errors,
       },
     }),
-    async (c) =>
-      (await removeManualRate(deps.rates)(c.var.userId, c.req.valid('query'))).match(
-        () => c.body(null, 204),
-        (e) => {
-          const h = toHttpError(e);
-          return c.json(h.body, h.status as 404);
+    async (c) => {
+      const { base, date } = c.req.valid('query');
+      return deleteOnce(c, deps, {
+        record: `rates/${base}/${date}`,
+        read: async ({ repos }) => {
+          const row = await repos.rates.manualOn(c.var.userId, base, date);
+          return row && toRateDto(row);
         },
-      ),
+        run: ({ repos }) => removeManualRate(repos.rates)(c.var.userId, { base, date }),
+      });
+    },
   );
 
   return r;

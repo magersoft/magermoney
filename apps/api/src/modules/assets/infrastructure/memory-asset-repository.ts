@@ -8,7 +8,7 @@ import type {
 } from '../application/asset-repository.js';
 import type { MemoryValuationRepository } from './memory-valuation-repository.js';
 
-type Stored = Omit<AssetRow, 'value' | 'valuedOn'>;
+type Stored = Omit<AssetRow, 'versionWithAmount' | 'value' | 'valuedOn'>;
 
 export class MemoryAssetRepository implements AssetRepository {
   public rows: Stored[] = [];
@@ -19,7 +19,12 @@ export class MemoryAssetRepository implements AssetRepository {
     const [latest] = this.valuations.rows
       .filter((v) => v.assetId === row.id)
       .sort((a, b) => b.valuedOn.localeCompare(a.valuedOn) || b.id.localeCompare(a.id));
-    return { ...row, value: latest?.value ?? null, valuedOn: latest?.valuedOn ?? null };
+    return {
+      ...row,
+      versionWithAmount: `${row.version}.${latest?.version ?? ''}`,
+      value: latest?.value ?? null,
+      valuedOn: latest?.valuedOn ?? null,
+    };
   }
   private mine(userId: string) {
     return this.rows.filter((r) => r.userId === userId);

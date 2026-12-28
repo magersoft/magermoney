@@ -9,9 +9,9 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
-import { editOnce } from '../../../shared/edits/edit-once.js';
+import { deleteOnce, editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
-import { ERRORS, fail } from '../../accounts/http/routes.js';
+import { ERRORS } from '../../accounts/http/routes.js';
 import {
   createBudget,
   deleteBudget,
@@ -96,14 +96,20 @@ export function budgetRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/budgets/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteBudget(uc)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      return deleteOnce(c, deps, {
+        record: `budgets/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.budgets.findById(c.var.userId, id);
+          return row && toBudgetDto(row);
+        },
+        run: (tx) => deleteBudget({ ...uc, ...tx })(c.var.userId, id),
+      });
+    },
   );
   return r;
 }

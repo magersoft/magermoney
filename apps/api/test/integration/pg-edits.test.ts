@@ -2,7 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { pgRepos, pgUnitOfWork } from '../../src/shared/db/pg-unit-of-work.js';
 import { testDeps } from '../helpers/deps.js';
-import { EDITS, type Edit, type World } from '../helpers/edits.js';
+import {
+  DELETIONS,
+  EDITS,
+  make,
+  seenAs,
+  type Deletion,
+  type Edit,
+  type World,
+} from '../helpers/edits.js';
 import { authed, SECRET } from '../helpers/http.js';
 import { asUser, newDbUser, sql } from './helpers.js';
 
@@ -123,7 +131,89 @@ describe.each(EDITS)('Postgres: $name', (edit: Edit) => {
   });
 });
 
+describe.each(DELETIONS)('Postgres: $name', (deletion: Deletion) => {
+  const setup = async () => {
+    const w = await world();
+    const target = await deletion.setup(w);
+    const version = seenAs(await target.reads());
+    const send = (over: { version?: string; uid?: string } = {}) =>
+      w.call(target.method, target.path, target.body, over);
+    return { ...target, version, send };
+  };
+  const DONE = [200, 204];
+
+  it('leaves one that was changed since, and deletes it as it was shown', async () => {
+    const { reads, change, version, send } = await setup();
+    await change();
+    const after = await reads();
+    const late = await send({ version });
+    expect(late.status).toBe(409);
+    expect(late.body).toMatchObject({ code: 'record_changed', current: deletion.shows });
+    expect(await reads()).toEqual(after);
+    const { current } = late.body as { current: Record<string, unknown> };
+    expect(DONE).toContain((await send({ version: seenAs(current) })).status);
+    expect(await reads()).toBeUndefined();
+    expect([200, 404]).toContain((await send({ version })).status);
+  });
+
+  it('never deletes what a change at the same moment has made of it', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const { reads, change, version, send } = await setup();
+      const [changed, deleted] = await Promise.all([change(), send({ version })]);
+      expect(changed.status).toBeLessThan(500);
+      /* Either the change was first and the record stays, or there was nothing left to change. */
+      if (deleted.status === 409) {
+        expect(deleted.body).toMatchObject({ current: deletion.shows });
+        expect(await reads()).toMatchObject(deletion.shows);
+      } else expect(DONE).toContain(deleted.status);
+      if (DONE.includes(deleted.status) && deletion.name.startsWith('DELETE /accounts'))
+        expect(changed.status).toBe(404);
+    }
+  });
+
+  it('deletes whatever is there for an app that says no version', async () => {
+    const { reads, change, send } = await setup();
+    await change();
+    expect(DONE).toContain((await send()).status);
+    expect(await reads()).toBeUndefined();
+  });
+
+  it.skipIf(deletion.own)('has nothing for somebody else', async () => {
+    const { reads, version, send } = await setup();
+    const before = await reads();
+    for (const over of [{ version }, { version: '1' }, {}]) {
+      const res = await send({ ...over, uid: other });
+      expect(res.status).toBe(404);
+      expect(res.body).not.toHaveProperty('current');
+    }
+    expect(await reads()).toEqual(before);
+  });
+});
+
 describe('Postgres: a version', () => {
+  it('with the amount is another one after every balance, and the version of the row is not', async () => {
+    const w = await world();
+    const { id } = await make(w, '/accounts', {
+      name: 'Main',
+      bank: 'Demo',
+      country: 'UZ',
+      kind: 'bank_account',
+      isSpending: true,
+      currency: 'USD',
+    });
+    const read = async () =>
+      ((await w.call('GET', '/accounts')).body as Record<string, unknown>[]).find(
+        (a) => a.id === id,
+      )!;
+    const seen = [await read()];
+    for (const amount of ['1', '1']) {
+      await w.call('POST', `/accounts/${id}/balances`, { amount });
+      seen.push(await read());
+    }
+    expect(new Set(seen.map((a) => a.versionWithAmount)).size).toBe(3);
+    expect(new Set(seen.map((a) => a.version)).size).toBe(1);
+  });
+
   const goal = async (w: World) =>
     (await w.call('POST', '/goals', { name: 'Car', targetAmount: '1', currency: 'USD' }))
       .body as Versioned & { id: string };
