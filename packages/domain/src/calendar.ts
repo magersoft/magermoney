@@ -51,6 +51,11 @@ export function daysBetween(from: IsoDate, to: IsoDate): number {
   return Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
 }
 
+/** The Monday of the week a day is in, the day itself on a Monday. */
+export function mondayOf(d: IsoDate): IsoDate {
+  return addDays(d, -((new Date(toUtc(d)).getUTCDay() + 6) % 7));
+}
+
 /**
  * `from`…`to` (both included) cut into consecutive pieces of at most
  * `maxDays` days each, oldest first: for a request whose period has a limit.
