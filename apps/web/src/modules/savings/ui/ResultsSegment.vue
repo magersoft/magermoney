@@ -20,14 +20,15 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import { firstDayOf, monthKey, parseMonthKey } from '@magermoney/domain';
 import { AmountFigure, Button, RouteError, Skeleton, amountsHidden } from '@magermoney/ui';
-import { useAccounts } from '@/modules/accounts';
+import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import { useClosableMonth, useSavingsHistory, useSnapshots } from '@/modules/snapshots';
 import { formatMonthName, formatMonthNameStart, type DateLocale } from '@/shared/dates/format';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import type { MoneyLocale } from '@/shared/money/format';
-import { useReadRegion } from '@/shared/query/screen-state';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { scaleLabel } from '@/shared/relief';
 import { resultsView } from '../application/results-view';
 import { savedScale } from '../application/saved-scale';
@@ -101,6 +102,11 @@ const listTitle = computed(() =>
   view.value ? t('results.list.months', { year: view.value.year }) : '',
 );
 const { accounts, isLoaded: accountsLoaded } = useAccounts();
+const {
+  state: accountsState,
+  retry: accountsRetry,
+  retrying: accountsRetrying,
+} = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 const action = computed(() => {
   if (!accountsLoaded.value) return null;
   if (!accounts.value.some((a) => a.archivedAt === null))
@@ -136,6 +142,14 @@ function openYear(year: number) {
 
 <template>
   <section class="flex flex-col gap-5" data-testid="results-segment">
+    <ReadProblem
+      v-if="state === 'ready' && hasReadProblem(accountsState)"
+      data-testid="results-accounts-error"
+      :state="accountsState"
+      :title="t('accounts.error.title')"
+      :pending="accountsRetrying"
+      @retry="accountsRetry"
+    />
     <StoredNote
       v-if="state === 'ready'"
       :saved-at="storedAt"

@@ -72,6 +72,7 @@ describe('CloseMonthPage — the balances', () => {
       accounts: accountsNow.filter((a) => a.archivedAt),
     });
     expect(wrapper.find('[data-testid="close-submit"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Все счета в архиве');
     expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить счёт');
     wrapper.unmount();
   });

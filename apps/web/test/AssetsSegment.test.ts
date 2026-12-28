@@ -29,6 +29,11 @@ const mountWith = (assets: object[]) =>
     SavingsPage,
     '/goals?tab=assets',
     apiOf((p) => {
+      if (p === '/rates')
+        return json([
+          { base: 'RUB', quote: 'USD', value: '0.01', date: '2026-12-28', source: 'api' },
+          { base: 'EUR', quote: 'USD', value: '1.16', date: '2026-09-01', source: 'api' },
+        ]);
       if (p === '/assets') return json(assets);
       if (p === '/goals') return json([]);
       return undefined;
@@ -45,9 +50,22 @@ describe('AssetsSegment', () => {
 
     /* In the profile's euros: 30 000 USD at 1 EUR = 1.16 USD. */
     expect(norm(wrapper.get('[data-testid="assets-total"]').text())).toContain('€25 862,07');
-    expect(wrapper.get('[data-testid="assets-rate-note"]').text().length).toBeGreaterThan(0);
+    const note = wrapper.get('[data-testid="assets-rate-note"]');
+    expect(note.text()).toMatch(/EUR.*1 сентября.*устарел/);
+    expect(note.attributes('href')).toBe('/settings/rates');
     wrapper.unmount();
   });
+
+  it.each([{ currency: 'EUR' }, { countsInTotal: false }, { value: null, valuedOn: null }])(
+    'does not date an asset total with no conversion (%j)',
+    async (asset) => {
+      const { wrapper } = await mountWith([assetDto(asset)]);
+      await flushPromises();
+      expect(wrapper.get('[data-testid="assets-total"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="assets-rate-note"]').exists()).toBe(false);
+      wrapper.unmount();
+    },
+  );
 
   it('marks an asset that stays out of the capital, and leaves it out of the total', async () => {
     const { wrapper } = await mountWith([
@@ -90,6 +108,11 @@ describe('AssetsSegment', () => {
       SavingsPage,
       '/goals?tab=assets',
       apiOf((p) => {
+        if (p === '/rates')
+          return json([
+            { base: 'RUB', quote: 'USD', value: '0.01', date: '2026-12-28', source: 'api' },
+            { base: 'EUR', quote: 'USD', value: '1.16', date: '2026-09-01', source: 'api' },
+          ]);
         if (p === '/assets') return json({ code: 'internal', message: 'boom' }, 500);
         if (p === '/goals') return json([]);
         return undefined;

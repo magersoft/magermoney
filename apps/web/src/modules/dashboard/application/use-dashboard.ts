@@ -28,6 +28,7 @@ import {
   useSnapshots,
   type CapitalMonth,
 } from '@/modules/snapshots';
+import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import { buildDashboard, type DashboardModel } from './build-dashboard';
 
@@ -45,7 +46,7 @@ export function useDashboard(): {
   retry: () => Promise<void>;
   retrying: ComputedRef<boolean>;
   empty: ComputedRef<boolean>;
-  /** The day of the oldest rate the total rests on. */
+  /** The day of the oldest rate used anywhere on Home. */
   rateDate: ComputedRef<RateDay | undefined>;
   /** The money on the accounts, month by month up to now; null while a list is on its way. */
   history: ComputedRef<CapitalMonth[] | null>;
@@ -178,6 +179,15 @@ export function useDashboard(): {
             ...assets.assets.value.flatMap((a) =>
               a.countsInTotal && !a.archived && a.value ? [a.value.currency.code] : [],
             ),
+            ...planCurrencies(
+              sources.sources.value,
+              expenses.expenses.value,
+              budgets.budgets.value,
+              today,
+            ),
+            ...(model.value?.upcoming.flatMap((day) =>
+              day.events.map((e) => e.amount.currency.code),
+            ) ?? []),
           ],
           current.value,
         )[0],

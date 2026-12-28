@@ -18,6 +18,7 @@
     "currencies": "Could not load currencies",
     "currenciesEmpty": "No connected currencies yet",
     "firstAccountAction": "Add your first account",
+    "archivedAccountClose": "All accounts are archived. Add an account to close the month.",
     "firstAccountClose": "Add your first account to close the month."
   },
   "app": {
@@ -612,7 +613,6 @@
     "valuedOn": "Valued {date}",
     "neverValued": "Not valued yet",
     "notCounted": "not in “Total money”",
-    "rateDate": "At {date}'s rates",
     "unconvertible": "No rate today for: {names}",
     "empty": {
       "title": "No assets yet",
@@ -1326,6 +1326,7 @@
     "dated": "{code} rate from {date}",
     "display": "Display currency",
     "old": "Out of date",
+    "unneeded": "No conversion needed",
     "identity": "No conversion",
     "manual": "manual",
     "one": "1 {code}",

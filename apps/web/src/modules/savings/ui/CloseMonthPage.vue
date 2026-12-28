@@ -311,11 +311,14 @@ watch(step, async () => {
       v-else-if="view === 'first-account'"
       class="mt-6 flex flex-col items-center gap-2 text-center"
     >
-      <p
-        v-if="!accounts.accounts.value.length"
-        class="max-w-xs text-sm text-balance text-muted-foreground"
-      >
-        {{ t('readState.firstAccountClose') }}
+      <p class="max-w-xs text-sm text-balance text-muted-foreground">
+        {{
+          t(
+            accounts.accounts.value.length
+              ? 'readState.archivedAccountClose'
+              : 'readState.firstAccountClose',
+          )
+        }}
       </p>
       <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
         <RouterLink :to="{ name: 'account-new' }">

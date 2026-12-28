@@ -139,9 +139,13 @@ async function removeManual(code: string) {
     </p>
     <p v-else-if="state === 'ready'" class="mt-1 text-xs text-muted-foreground">
       {{
-        rows.length && current !== 'USD'
-          ? current + ' · ' + t('rates.noRate')
-          : t('readState.ratesEmpty')
+        !rows.length
+          ? t('readState.ratesEmpty')
+          : current !== 'USD'
+            ? current + ' · ' + t('rates.noRate')
+            : currencies.every((c) => c.code === current)
+              ? t('rates.unneeded')
+              : t('rates.noRate')
       }}
     </p>
     <!-- The list is what goes stale, so the list is what is pulled. -->

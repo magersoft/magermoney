@@ -355,8 +355,8 @@ describe('DashboardPage', () => {
     });
     await flushPromises();
     expect(w.get('[data-testid="capital-total"]').text()).toContain('800');
-    // This total is in USD already, even though the plan has a euro expense.
-    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+    // The total is in USD, but the euro expense is priced on the same screen.
+    expect(w.get('[data-testid="dash-rate-note"]').text()).toContain('17 сентября');
     expect(norm(w.get('[data-testid="dash-available"]').text())).toContain('800,00');
     expect(w.get('[data-testid="dash-days"]').text()).toContain('8 дней');
     expect(norm(w.get('[data-testid="dash-per-day"]').text())).toContain('100,00');
@@ -1021,6 +1021,35 @@ describe('DashboardPage', () => {
     const old = await open('2026-09-19');
     expect(old.attributes('data-stale')).toBe('true');
     expect(old.text()).toMatch(/EUR.*17 сентября.*устарел/);
+  });
+
+  it.each([
+    { kind: 'income', data: { sources: [euroSourceDto] } },
+    { kind: 'expense', data: { expenses: [{ ...expenseDto, billingDay: null }] } },
+    { kind: 'budget', data: { budgets: [{ ...budget, currency: 'EUR' }] } },
+    { kind: 'upcoming payment', data: { expenses: [{ ...expenseDto, activeFrom: '2026-10-01' }] } },
+  ])('warns once when only $kind needs a stale rate', async ({ data }) => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({ accounts: [], sources: [], inflows: [], expenses: [], ...data });
+    await flushPromises();
+    const notes = w.findAll('a[href="/settings/rates"]');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.text()).toMatch(/EUR.*1 сентября.*устарел/);
+    w.unmount();
+  });
+
+  it('ignores a past expense, a distant payment and an account without a balance', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
+    const w = mountPage({
+      accounts: [{ ...account, currency: 'EUR', balance: null }],
+      sources: [{ ...euroSourceDto, activeFrom: '2027-01-01', payDays: [1] }],
+      inflows: [],
+      expenses: [{ ...expenseDto, activeTo: '2026-07-01' }],
+    });
+    await flushPromises();
+    expect(w.get('[data-testid="capital-total"]').exists()).toBe(true);
+    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+    w.unmount();
   });
 
   it('counts the rate of an asset among the days the total rests on', async () => {

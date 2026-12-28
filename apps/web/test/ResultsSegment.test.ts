@@ -596,6 +596,24 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
+  it.each([false, true])('retries just the missing accounts (history %s)', async (history) => {
+    let failed = true;
+    const { wrapper } = await open({ snapshots: history ? [septemberLegacy] : [] }, (path) =>
+      path === '/accounts' && failed ? json({ code: 'INTERNAL', message: 'boom' }, 500) : undefined,
+    );
+    const error = wrapper.get('[data-testid="results-accounts-error"]');
+    expect(error.text()).toContain('Не получилось загрузить счета');
+    expect(error.get('button').text()).toContain('Повторить');
+    expect(wrapper.find('main a[href="/accounts/new"]').exists()).toBe(false);
+    if (history) expect(wrapper.text()).toContain('сентябр');
+    failed = false;
+    await error.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="results-accounts-error"]').exists()).toBe(false);
+    expect(wrapper.get('main a[href="/close"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('does not guess at the action before the accounts arrive', async () => {
     const { wrapper } = await open({ snapshots: [] }, (p) =>
       p === '/accounts' ? new Promise<Response>(() => {}) : undefined,

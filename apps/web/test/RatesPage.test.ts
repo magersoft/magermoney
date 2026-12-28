@@ -55,6 +55,7 @@ function mountRatesPage(
   offline = false,
   rows = rates,
   display = profile.defaultCurrency,
+  connected?: CurrencyDto[],
 ) {
   const queryClient = new QueryClient({
     defaultOptions: offline
@@ -64,7 +65,7 @@ function mountRatesPage(
   queryClient.setQueryData(['me'], { ...profile, defaultCurrency: display });
   queryClient.setQueryData(
     ['currencies', 'connected'],
-    [
+    connected ?? [
       currency('USD'),
       currency('EUR'),
       currency('KZT'),
@@ -86,6 +87,25 @@ function mountRatesPage(
 }
 
 describe('RatesPage', () => {
+  it('distinguishes no conversion, no rates and a missing display rate', async () => {
+    const fail = async () => new Response(null, { status: 500 });
+    const usd = mountRatesPage(fail, false, rates, 'USD', [currency('USD')]);
+    await flushPromises();
+    expect(usd.get('h1 + p').text()).toContain('No conversion needed');
+    expect(usd.text()).not.toContain('No exchange rates yet');
+    usd.unmount();
+
+    const empty = mountRatesPage(fail, false, []);
+    await flushPromises();
+    expect(empty.get('h1 + p').text()).toContain('No exchange rates yet');
+    empty.unmount();
+
+    const missing = mountRatesPage(fail, false, [rates[0]!], 'EUR');
+    await flushPromises();
+    expect(missing.get('h1 + p').text()).toMatch(/EUR.*no rate/i);
+    missing.unmount();
+  });
+
   it.each([false, true])(
     'dates connected rates including the display currency offline (reverse %s)',
     async (reverse) => {
@@ -171,7 +191,7 @@ describe('RatesPage', () => {
       if (init?.method === 'DELETE') return new Response(null, { status: 204 });
       return new Response(null, { status: 500 });
     };
-    const w = mountRatesPage(fetch);
+    const w = mountRatesPage(fetch, false, [{ ...rates[0]!, date: '2026-09-01' }, rates[1]!]);
     await flushPromises();
 
     const tiny = w.get('[data-testid="rate-row-KZT"] button');
