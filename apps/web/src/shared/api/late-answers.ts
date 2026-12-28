@@ -48,6 +48,8 @@ export interface LateAnswer {
   deletes?: boolean;
   /** It is written, but newer values were sent since, and it may lie over them. */
   overtook?: boolean;
+  /** The address of what was written over, for one record to be told of once. Never shown. */
+  record?: string;
   /** Why it is not saved, or not known to be; without it, it is. */
   failure?: unknown;
 }

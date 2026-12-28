@@ -343,6 +343,22 @@ describe('how a write ended after its form was let go of', () => {
     expect(words(2)).toEqual(['Актив: изменения сохранены', undefined]);
   });
 
+  it('is told of once for one record, however many of its older tries were written', async () => {
+    inScope(useWriteWords);
+    toast.mockReturnValueOnce('first').mockReturnValueOnce('second');
+    const over = (record: string) => tellLate({ kind: 'goal', overtook: true, record });
+    over('/goals/1');
+    over('/goals/1');
+    await nextTick();
+    const line = 'Цель: проверьте, что записано';
+    expect(words()).toEqual([line, why.overtook]);
+    // The same while it is still in sight, and another goal is another thing to look at.
+    over('/goals/1');
+    over('/goals/2');
+    await nextTick();
+    expect(words(1)[1]).toBe([line, line].map((one) => `${one}. ${why.overtook}`).join('\n'));
+  });
+
   it('takes the place of «nobody knows» about the same', async () => {
     inScope(useWriteWords);
     toast.mockReturnValueOnce('first');

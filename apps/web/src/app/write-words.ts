@@ -90,6 +90,12 @@ export function useWriteWords(): void {
     wordsOf(one).title === 'write.unknown' &&
     now.some((other) => other.kind === one.kind && !!other.deletes === !!one.deletes);
 
+  /* Of one record that several older tries were written over there is one thing to say. */
+  const again = (one: LateAnswer, i: number, all: readonly LateAnswer[]) =>
+    one.overtook === true &&
+    one.record !== undefined &&
+    all.findIndex((other) => other.overtook && other.record === one.record) < i;
+
   /* What the reason is depends on the mask, so it is asked for where it is drawn. */
   const title = (one: LateAnswer) => t(wordsOf(one).title, { what: t(`write.kind.${one.kind}`) });
   const why = (one: LateAnswer) => {
@@ -103,7 +109,9 @@ export function useWriteWords(): void {
       if (now.length === 0) return;
       lateAnswers.value = [];
       void qc.invalidateQueries();
-      const all = [...told.filter((one) => !outdated(one, now)), ...now];
+      const all = [...told.filter((one) => !outdated(one, now)), ...now].filter(
+        (one, i, both) => !again(one, i, both),
+      );
       if (id !== undefined) toast.dismiss(id);
       told = all;
       const [only] = all;

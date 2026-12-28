@@ -209,7 +209,7 @@ export function createApiClient(
       if (!answer.ok || headers.has(IDEMPOTENCY_KEY_HEADER)) return false;
       if (!undoes(method, init.body, mine.later)) return false;
       if ((owner === undefined ? following : owner) === signedIn())
-        tellLate({ ...about, overtook: true });
+        tellLate({ ...about, overtook: true, record: path });
       return true;
     };
     try {
