@@ -128,7 +128,6 @@ afterEach(() => {
 });
 
 const body = () => new DOMWrapper(document.body);
-const find = (id: string) => body().find(`[data-testid="${id}"]`);
 const get = (id: string) => body().get(`[data-testid="${id}"]`);
 /** The control of a row: the id is on the row, the control inside it. */
 const field = (id: string) => get(id).get('input, select, textarea');
@@ -749,6 +748,7 @@ describe('a transfer', () => {
         : base(path, init),
     );
     await open(TransferSheet, fetch, editing);
+    await amount().setValue('98765432');
     await confirm().trigger('click');
     await flushPromises();
     await show(false);
@@ -839,8 +839,8 @@ describe('the rates', () => {
 
     await get('rates-set-manual').trigger('click');
     await flushPromises();
-    expect(disabled(get('manual-save'))).toBe(false);
-    await get('manual-save').trigger('submit');
+    expect(disabled(body().get('[data-slot="quick-action-confirm"]'))).toBe(false);
+    await body().get('[data-slot="quick-action-confirm"]').trigger('click');
     await flushPromises();
     expect(ask).toHaveBeenCalledTimes(2);
     expect(sentTo(fetch, 'PUT')).toEqual([]);
@@ -856,11 +856,13 @@ describe('the rates', () => {
 
   it('keeps the rate typed before hiding', async () => {
     await open(ManualRateSheet, server(FIRST), { open: true, base: 'EUR' });
-    await get('manual-value').setValue('1,2345678');
+    await body().get('[data-slot="quick-action-amount"] input').setValue('1,2345678');
     await show(false);
     expect(leaks(document, ['12345678'])).toEqual([]);
-    expect(find('manual-save').exists()).toBe(true);
+    expect(body().find('[data-slot="quick-action-confirm"]').exists()).toBe(true);
     await show(true);
-    expect((get('manual-value').element as HTMLInputElement).value).toBe('1,2345678');
+    expect(
+      (body().get('[data-slot="quick-action-amount"] input').element as HTMLInputElement).value,
+    ).toBe('1,2345678');
   });
 });

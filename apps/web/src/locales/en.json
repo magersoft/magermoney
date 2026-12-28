@@ -50,6 +50,7 @@
     "storage": "The check failed: the device can’t read or write its data. Close other tabs with the app, free up some space and try again.",
     "noCrypto": "This browser can’t check a PIN. Update it, or sign in to your account again.",
     "unfinished": "The check didn’t finish. Try again or enter your PIN.",
+    "pinUnfinished": "The check didn’t finish. Enter your PIN again.",
     "keyGone": "The key this needs is no longer on the device. Enter your PIN, then add this way again in Settings.",
     "keyUnsupported": "Only the PIN works right now: the device isn’t offering its own check. Enter your PIN.",
     "keyNotLoaded": "The check did not load. Try again or enter your PIN.",
@@ -789,6 +790,7 @@
       "noMonth": "Not set",
       "category": "Category",
       "categoryHint": "Pick one or type a new one",
+      "categoryKept": "Stays the same",
       "essential": "Essential",
       "activeFrom": "Start date",
       "activeTo": "End date",
@@ -1310,6 +1312,9 @@
     "currency": "Currency",
     "date": "Date",
     "value": "1 {code} in USD",
+    "check": "Check the rate. Use at most {scale} decimal places.",
+    "valueRequired": "Enter a rate above zero",
+    "currencyRequired": "Pick a currency",
     "hint": "Rates are stored against the dollar. Today's API rate for {code}: {value}.",
     "save": "Save",
     "remove": "Remove manual rate",
@@ -1891,6 +1896,8 @@
   },
   "form": {
     "optional": "optional",
+    "dateEmpty": "Not set",
+    "dateClear": "Clear the date",
     "dateRequired": "Pick a date",
     "currencyRequired": "Pick a currency",
     "dateUnfinished": "Finish the date: day, month and year",
@@ -1904,6 +1911,7 @@
     "leave": "Leave",
     "stay": "Stay",
     "accountCurrency": "in the account's currency",
+    "accountsLate": "Accounts have not loaded yet. You can save once they are here, and what you typed will stay.",
     "amountRequired": "Enter an amount",
     "amountPositive": "Enter an amount above zero"
   }

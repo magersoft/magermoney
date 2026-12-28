@@ -15,11 +15,14 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  Skeleton,
   revealFirst,
   useToast,
 } from '@magermoney/ui';
-import { useAccounts, useUpdateAccount } from '@/modules/accounts';
+import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useGoals } from '../application/use-goals';
 
 const props = defineProps<{ open: boolean; goalId: string }>();
@@ -30,6 +33,12 @@ const { toast } = useToast();
 const accounts = useAccounts();
 const { goals } = useGoals();
 const { update, isPending } = useUpdateAccount();
+/** «No accounts yet» is said only by a list that was read: a failure is a failure, and can be tried again. */
+const { state, retry, retrying, refreshFailed } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
+const problem = computed(() => {
+  if (hasReadProblem(state.value)) return state.value;
+  return rows.value.length === 0 && refreshFailed.value ? 'failed' : undefined;
+});
 
 const nameOfGoal = (id: string) => goals.value.find((g) => g.id === id)?.name ?? '';
 
@@ -62,11 +71,11 @@ async function toggle(accountId: string, here: boolean) {
   <Sheet :open="open" @update:open="(v) => emit('update:open', v)">
     <SheetContent
       side="bottom"
-      class="max-h-[80dvh] overflow-y-auto"
+      class="mx-auto w-full max-h-[80dvh] max-w-lg overflow-y-auto rounded-t-2xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       data-testid="link-account-sheet"
       :close-label="t('sheet.close')"
     >
-      <SheetHeader>
+      <SheetHeader class="pr-10 pl-0">
         <SheetTitle>{{ t('goals.link') }}</SheetTitle>
         <SheetDescription>{{ t('goals.linkHint') }}</SheetDescription>
       </SheetHeader>
@@ -75,14 +84,14 @@ async function toggle(accountId: string, here: boolean) {
         <li v-for="row in rows" :key="row.account.id">
           <Button
             variant="ghost"
-            class="min-h-11 w-full justify-between rounded-xl px-3 text-left"
+            class="h-auto min-h-11 w-full flex-wrap justify-between gap-x-3 rounded-xl px-3 py-2 text-left whitespace-normal"
             :disabled="isPending || row.takenBy !== null"
             :data-testid="`link-account-${row.account.id}`"
             :aria-pressed="row.here"
             @click="toggle(row.account.id, row.here)"
           >
             <span class="flex min-w-0 flex-col">
-              <span class="truncate text-sm font-medium">{{ row.account.name }}</span>
+              <span class="text-sm font-medium wrap-anywhere">{{ row.account.name }}</span>
               <span v-if="row.takenBy" class="text-muted-foreground text-xs">
                 {{ t('goals.takenBy', { name: row.takenBy }) }}
               </span>
@@ -94,8 +103,16 @@ async function toggle(accountId: string, here: boolean) {
         </li>
       </ul>
 
+      <ReadProblem
+        v-if="problem"
+        :state="problem"
+        :title="t('accounts.balance.accountsProblem')"
+        :pending="retrying"
+        @retry="retry"
+      />
+      <Skeleton v-else-if="state === 'loading'" class="h-14 w-full rounded-lg" />
       <p
-        v-if="rows.length === 0"
+        v-else-if="rows.length === 0"
         class="text-muted-foreground p-3 text-sm"
         data-testid="link-no-accounts"
       >

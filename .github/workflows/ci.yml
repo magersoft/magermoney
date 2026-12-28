@@ -64,3 +64,4 @@ jobs:
 
           bun run --filter @magermoney/web build
           bun run --filter @magermoney/web test:e2e
+          bun run --filter @magermoney/web test:e2e:update

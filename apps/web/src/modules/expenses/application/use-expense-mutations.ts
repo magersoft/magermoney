@@ -34,7 +34,9 @@ export function useUpdateExpense() {
   const m = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateExpenseInput }) => api.update(id, input),
     onSuccess: (expense) => putInList(qc, EXPENSES_KEY, expense),
-    onSettled: refresh(qc),
+    /* Only a category typed in can be new; else a save would wait for a list it does not change. */
+    onSettled: (_answer, _error, { input }) =>
+      input.categoryName === undefined ? refreshed(qc, EXPENSES_KEY) : refresh(qc)(),
   });
   return {
     update: (id: string, input: UpdateExpenseInput) => m.mutateAsync({ id, input }),

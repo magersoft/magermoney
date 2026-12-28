@@ -114,7 +114,7 @@ async function letGo(row: UnsavedRow, index: number) {
   <Sheet :open="open" @update:open="(v) => emit('update:open', v)">
     <SheetContent
       side="bottom"
-      class="max-h-[85dvh] overflow-y-auto"
+      class="mx-auto max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl"
       data-testid="unsaved-sheet"
       :close-label="t('sheet.close')"
     >
@@ -123,7 +123,7 @@ async function letGo(row: UnsavedRow, index: number) {
         <SheetDescription>{{ t('unsaved.description') }}</SheetDescription>
       </SheetHeader>
 
-      <ul class="flex list-none flex-col gap-3 p-0 px-4 pb-4">
+      <ul class="flex list-none flex-col gap-3 p-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <li
           v-for="(row, index) in rows"
           :key="row.id"

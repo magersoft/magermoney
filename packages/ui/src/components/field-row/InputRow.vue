@@ -8,9 +8,18 @@
  * this row's to say (`invalidText`) and the form's to refuse (`invalid-change`).
  * It is said on leaving the field or on a press of the button, not while the
  * person is on the way from the day to the year.
+ *
+ * An empty date is drawn by each browser in its own way: Safari on a computer
+ * writes today's in grey, which reads as a date that is set, an iPhone writes
+ * nothing, Chrome a pattern. So the row says in words that there is none
+ * (`emptyText`) and keeps the browser's drawing out of sight until a key is
+ * pressed in the field. A press opens the browser's own picker, and a date that
+ * may stay empty is taken away by its button (`clearLabel`).
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { HTMLAttributes, InputHTMLAttributes } from 'vue';
+import { XIcon } from '@lucide/vue';
+import { stopAtEdge } from '../../lib/form-press';
 import { cn } from '../../lib/utils';
 import FormField from './FormField.vue';
 import { FIELD_CONTROL } from './shell';
@@ -30,6 +39,10 @@ const props = withDefaults(
     error?: string | undefined;
     /** What to say of a date left half written. */
     invalidText?: string | undefined;
+    /** What stands in a date that is empty: «Не указано». */
+    emptyText?: string | undefined;
+    /** The name of the button that empties a date, drawn when it is `optional`. */
+    clearLabel?: string | undefined;
     disabled?: boolean;
     /** Several lines: a note. */
     multiline?: boolean;
@@ -50,6 +63,8 @@ const props = withDefaults(
     hint: undefined,
     error: undefined,
     invalidText: undefined,
+    emptyText: undefined,
+    clearLabel: undefined,
     disabled: false,
     multiline: false,
     list: undefined,
@@ -107,6 +122,57 @@ watch(
 onBeforeUnmount(() => judge(false));
 
 const error = computed(() => (unfinished.value && props.invalidText) || props.error);
+
+const input = useTemplateRef<HTMLInputElement>('input');
+const isDate = computed(() => props.type.startsWith('date'));
+const empty = computed(
+  () => isDate.value && Boolean(props.emptyText) && props.modelValue === '' && !unfinished.value,
+);
+/** Keys are going into the parts of the date, so they have to be seen, empty or not. */
+const writing = ref(false);
+const resting = computed(() => empty.value && !writing.value);
+/*
+ * Tab is seen on its way up: on its way down it belongs to the field being left.
+ * Escape shuts the picker and writes nothing.
+ */
+function pressed(e: KeyboardEvent) {
+  if (e.key === 'Escape') return;
+  if ((e.key === 'Tab') === (e.type === 'keyup')) writing.value = true;
+}
+function left(e: Event) {
+  settle(e);
+  writing.value = false;
+}
+
+/** The press began on the words. A label's press comes twice, and opens one picker. */
+let onWords = false;
+function aim() {
+  onWords = resting.value && !props.disabled;
+}
+function openPicker() {
+  const wanted = onWords && resting.value;
+  onWords = false;
+  if (!wanted) return;
+  input.value?.focus();
+  try {
+    input.value?.showPicker();
+  } catch {
+    /* Not every browser has it or allows it here. The field has the focus and can be written in. */
+  }
+}
+
+const clearable = computed(
+  () =>
+    isDate.value &&
+    Boolean(props.optional && props.clearLabel) &&
+    props.modelValue !== '' &&
+    !props.disabled,
+);
+/** The button goes with the date, so the focus moves on: into the field, by touch to its edge. */
+function clear() {
+  emit('update:modelValue', '');
+  if (input.value && !stopAtEdge(input.value)) input.value.focus();
+}
 </script>
 
 <template>
@@ -119,6 +185,8 @@ const error = computed(() => (unfinished.value && props.invalidText) || props.er
     :error="error"
     :disabled="props.disabled"
     :class="props.class"
+    @pointerdown="aim"
+    @click="openPicker"
   >
     <template #default="{ control }">
       <textarea
@@ -132,40 +200,76 @@ const error = computed(() => (unfinished.value && props.invalidText) || props.er
         :class="cn(FIELD_CONTROL, 'field-sizing-content max-h-48 min-h-11 resize-none')"
         @input="typed"
       />
-      <!--
-        An empty date on iOS has no height of its own and centres its value; in
-        Safari on a computer it shows today's, so it is set as a placeholder.
-      -->
-      <input
-        v-else
-        v-bind="control"
-        data-slot="input-row-input"
-        :type="props.type"
-        :value="props.modelValue"
-        :placeholder="props.placeholder"
-        :list="props.list"
-        :autocomplete="props.autocomplete"
-        :inputmode="props.inputmode"
-        :maxlength="props.maxlength"
-        :min="props.min"
-        :max="props.max"
-        :class="
-          cn(
-            FIELD_CONTROL,
-            'min-h-[1.375rem] [&::-webkit-date-and-time-value]:text-left',
-            /* Chrome's calendar keeps its size, or with large text it covers the year. */
-            '[&::-webkit-calendar-picker-indicator]:ms-0 [&::-webkit-calendar-picker-indicator]:size-[20px] [&::-webkit-calendar-picker-indicator]:p-0',
-            props.type.startsWith('date') &&
-              props.modelValue === '' &&
-              !unfinished &&
-              'text-muted-foreground font-normal',
-          )
-        "
-        @input="typed"
-        @keyup="keyed"
-        @blur="settle"
-        @invalid="settle"
-      />
+      <!-- An empty date on iOS has no height of its own, and it centres its value. -->
+      <div v-else class="@container relative flex min-w-0 items-center">
+        <input
+          ref="input"
+          v-bind="control"
+          data-slot="input-row-input"
+          :type="props.type"
+          :value="props.modelValue"
+          :placeholder="props.placeholder"
+          :list="props.list"
+          :autocomplete="props.autocomplete"
+          :inputmode="props.inputmode"
+          :maxlength="props.maxlength"
+          :min="props.min"
+          :max="props.max"
+          :aria-describedby="
+            [empty && `${control.id}-empty`, control['aria-describedby']]
+              .filter(Boolean)
+              .join(' ') || undefined
+          "
+          :class="
+            cn(
+              FIELD_CONTROL,
+              'min-h-[1.375rem] [&::-webkit-date-and-time-value]:text-left',
+              /* Chrome's calendar keeps its size, or with large text it covers the year. */
+              '[&::-webkit-calendar-picker-indicator]:ms-0 [&::-webkit-calendar-picker-indicator]:size-[20px] [&::-webkit-calendar-picker-indicator]:p-0',
+              /* Beside the button a year in large text has no room for it on the narrowest phone. */
+              clearable && '@max-[6.75rem]:[&::-webkit-calendar-picker-indicator]:hidden',
+              isDate &&
+                props.modelValue === '' &&
+                !unfinished &&
+                'text-muted-foreground font-normal',
+              /* Colour for the browsers that have no parts to a date, opacity for the parts. */
+              resting ? 'text-transparent [&::-webkit-datetime-edit]:opacity-0' : 'date-wraps',
+            )
+          "
+          @input="typed"
+          @keydown="pressed"
+          @keyup="
+            pressed($event);
+            keyed($event);
+          "
+          @blur="left"
+          @invalid="settle"
+        />
+        <span
+          v-if="empty"
+          :id="`${control.id}-empty`"
+          data-slot="input-row-empty"
+          aria-hidden="true"
+          :class="
+            cn(
+              'text-muted-foreground pointer-events-none absolute inset-x-0 truncate text-base',
+              !resting && 'invisible',
+            )
+          "
+          >{{ props.emptyText }}</span
+        >
+      </div>
+    </template>
+    <template v-if="clearable" #end>
+      <button
+        type="button"
+        data-slot="input-row-clear"
+        :aria-label="props.clearLabel"
+        class="text-muted-foreground hover:text-ink focus-visible:outline-ring -my-[4px] -ms-[calc(0.75rem+6px)] -me-[12px] grid size-[44px] shrink-0 place-items-center rounded-full outline-offset-[-4px] focus-visible:outline-2"
+        @click="clear"
+      >
+        <XIcon aria-hidden="true" class="size-[18px]" />
+      </button>
     </template>
   </FormField>
 </template>

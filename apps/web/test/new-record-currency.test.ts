@@ -78,10 +78,10 @@ const PLACES: Place[] = [
     screen: ManualRateSheet,
     props: { open: true },
     currency: 'manual-base',
-    amount: () => at('manual-value').setValue('5') as Promise<void>,
+    amount: amountOnTop,
     send: async () => {
-      await at('manual-value').setValue('5');
-      await at('manual-save').element.closest('form')!.dispatchEvent(new Event('submit'));
+      await amountOnTop();
+      await page().get('[data-slot="quick-action-confirm"]').trigger('click');
     },
     sent: '/rates/manual',
     key: 'base',
