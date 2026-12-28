@@ -987,10 +987,10 @@ describe('DashboardPage', () => {
 
   it('says what was put aside since the close and what the rates did', async () => {
     const more = await open({ ...month, accounts: [{ ...account, balance: '1200' }] });
-    expect(at(more, 'dash-since')).toMatch(/^с 10 сентября ?Отложено .*\+.*\$200Курсы/);
+    expect(at(more, 'dash-since')).toMatch(/^Отложено .*\+.*\$200Курсы.*с 10 сентября$/);
     /* Taken out it is another word, and not «put aside» with a minus. */
     const less = await open(month);
-    expect(at(less, 'dash-since')).toMatch(/^с 10 сентября ?Взято из отложенного [^−]*\$200Курсы/);
+    expect(at(less, 'dash-since')).toMatch(/^Взято из отложенного [^−]*\$200Курсы.*с 10 сентября$/);
     expect(less.get('[data-testid="dash-taken"]').html()).not.toMatch(/text-(outflow|negative)/);
     /* Less than the screen can show is nothing, and nothing was taken. */
     const cent = await open({ ...month, accounts: [{ ...account, balance: '999.999' }] });
@@ -1002,7 +1002,7 @@ describe('DashboardPage', () => {
       ...month,
       snapshots: [{ ...septemberLegacy, month: '2026-08', takenOn: null }],
     });
-    expect(at(legacy, 'dash-since')).toMatch(/^с конца августа ?Изменение .*\$9 200$/);
+    expect(at(legacy, 'dash-since')).toMatch(/^Изменение .*\$9 200 ?с конца августа$/);
     const none = await open({ ...month, snapshots: [] });
     expect(none.find('[data-testid="dash-since"]').exists()).toBe(false);
   });

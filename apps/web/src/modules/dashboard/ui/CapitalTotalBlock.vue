@@ -104,34 +104,30 @@ const debts = computed(() =>
     <p v-if="tabOnly" class="text-sm text-ink" data-testid="home-amounts-tab-only">
       {{ t('privacy.tabOnly') }}
     </p>
-    <!-- One line for the two as long as it has room; with large text an amount goes under its word. -->
-    <div v-if="since" class="flex flex-col text-sm" data-testid="dash-since">
-      <p class="text-muted-foreground">
-        {{ when }}
-      </p>
-      <p class="flex flex-wrap gap-x-3.5">
-        <template v-if="since.parts">
-          <span v-if="taken" data-testid="dash-taken"
-            >{{ t('dashboard.capital.taken') }} <AmountLockup v-bind="lockup(taken)"
-          /></span>
-          <span v-else
-            >{{ t('dashboard.capital.saved') }}
-            <AmountLockup v-bind="lockup(since.parts.saved)" variant="change"
-          /></span>
-          <span
-            >{{ t('dashboard.capital.rates') }}
-            <AmountLockup v-bind="lockup(since.parts.rates)" variant="change"
-          /></span>
-        </template>
-        <span v-else-if="since.change"
-          >{{ t('dashboard.capital.changed') }}
-          <AmountLockup v-bind="lockup(since.change)" variant="change"
+    <!-- The day goes last, where there is room: at 320 px the block is two lines, and what to do stays above the bar. -->
+    <p v-if="since" class="flex flex-wrap gap-x-3.5 text-sm" data-testid="dash-since">
+      <template v-if="since.parts">
+        <span v-if="taken" data-testid="dash-taken"
+          >{{ t('dashboard.capital.taken') }} <AmountLockup v-bind="lockup(taken)"
         /></span>
-        <template v-else>
-          {{ t('dashboard.capital.foreignBefore') }}
-        </template>
-      </p>
-    </div>
+        <span v-else
+          >{{ t('dashboard.capital.saved') }}
+          <AmountLockup v-bind="lockup(since.parts.saved)" variant="change"
+        /></span>
+        <span
+          >{{ t('dashboard.capital.rates') }}
+          <AmountLockup v-bind="lockup(since.parts.rates)" variant="change"
+        /></span>
+      </template>
+      <span v-else-if="since.change"
+        >{{ t('dashboard.capital.changed') }}
+        <AmountLockup v-bind="lockup(since.change)" variant="change"
+      /></span>
+      <template v-else>
+        {{ t('dashboard.capital.foreignBefore') }}
+      </template>
+      <span class="text-muted-foreground">{{ when }}</span>
+    </p>
     <!-- Two sums make the one above, so both are said, on the basis each has. -->
     <p
       v-if="onAccounts && !assets.total.isZero()"
