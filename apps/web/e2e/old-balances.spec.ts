@@ -233,7 +233,7 @@ test.describe('by touch on a small phone', () => {
     /* The last of the two is made the way a person makes it. */
     await page.goto(`/accounts/${cold.id}`);
     await page.getByTestId('account-record').tap();
-    await expect(whose(page)).toBeVisible();
+    await expect(amountOf(page)).toBeVisible();
     await expect(amountOf(page)).not.toBeFocused();
     await amountOf(page).tap();
     await page.keyboard.type('100');
