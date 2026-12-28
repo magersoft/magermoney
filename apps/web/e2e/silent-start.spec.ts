@@ -50,6 +50,7 @@ async function waitOut(page: Page, stuck: () => unknown = () => true) {
   expect(early || undefined).toBeUndefined();
   await page.evaluate((limit) => window.passTime(limit - performance.now()), LIMIT);
   await expect(reload(page).or(page.getByRole('button', { name: 'Reload' }))).toBeVisible();
+  expect(await age(page)).toBeLessThan(LIMIT + SLACK);
 }
 
 interface Start {
@@ -132,7 +133,6 @@ for (const { what, file, path, screen } of [
         run: async (page, server) => {
           await open(page, path);
           await waitOut(page, () => lost);
-          expect(await age(page)).toBeLessThan(LIMIT + SLACK);
           expect(server.asked(lost)).toBe(1);
           await expect(page.getByRole('alert')).toContainText('дольше обычного');
           // Nobody pressed anything, so the page is the one that was opened.
@@ -493,7 +493,6 @@ test('behind the lock a lost file is told of over the closed screen, and nothing
         await open(page, '/accounts/' + account.id);
         await closed(page);
         await waitOut(page, () => lost);
-        expect(await age(page)).toBeLessThan(LIMIT + SLACK);
         await expect(lockScreen(page).getByRole('status')).toContainText('загружается');
         expect(await seen(page)).toEqual([]);
 
