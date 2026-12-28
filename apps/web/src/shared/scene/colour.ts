@@ -1,7 +1,12 @@
-import type { ReliefTint } from '../layout';
+/** A colour in OKLCH: lightness 0 to 1, chroma, hue in degrees. */
+export interface Oklch {
+  l: number;
+  c: number;
+  h: number;
+}
 
 /** OKLCH to linear sRGB (Ottosson), clamped to what a screen can show. */
-export function linearRgb({ l, c, h }: ReliefTint): [number, number, number] {
+export function linearRgb({ l, c, h }: Oklch): [number, number, number] {
   const rad = (h * Math.PI) / 180;
   const a = c * Math.cos(rad);
   const b = c * Math.sin(rad);

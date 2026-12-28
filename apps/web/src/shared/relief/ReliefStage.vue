@@ -51,7 +51,8 @@ import {
   type ReliefBody,
   type ReliefTint,
 } from './layout';
-import { borrowEngine, canDrawScene, returnEngine, type EngineHolder } from './loan';
+import { canDrawScene, whenIdle } from '@/shared/scene';
+import { borrowEngine, returnEngine, type EngineHolder } from './loan';
 import { claimFirstLook } from './first-look';
 
 const props = withDefaults(
@@ -148,7 +149,7 @@ let engine: ReliefEngine | null = null;
 let left = false;
 /** Out of the document, alive: the lock is shut, and the picture is nobody's to see (`App.vue`). */
 let away = false;
-let idle: number | undefined;
+let cancelIdle: (() => void) | undefined;
 const holder: EngineHolder = { onTaken: () => drop() };
 
 /*
@@ -229,21 +230,10 @@ async function light() {
   state.value = 'scene';
 }
 
-/** Once the page has painted and gone quiet: the amounts come first. */
-function whenIdle(run: () => void) {
-  if (typeof requestIdleCallback === 'function') idle = requestIdleCallback(run, { timeout: 1500 });
-  else idle = window.setTimeout(run, 200);
-}
-function cancelIdle() {
-  if (idle === undefined) return;
-  if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idle);
-  else clearTimeout(idle);
-}
-
 watch(
   () => onScreen.value && width.value > 0,
   (ready) => {
-    if (ready && !engine && canDrawScene()) whenIdle(() => void light());
+    if (ready && !engine && canDrawScene()) cancelIdle = whenIdle(() => void light());
   },
 );
 watch([onScreen, visibility], tend);
@@ -293,7 +283,7 @@ onActivated(() => {
 onBeforeUnmount(() => {
   left = true;
   clearTimeout(patience);
-  cancelIdle();
+  cancelIdle?.();
   returnEngine(holder);
   engine = null;
 });

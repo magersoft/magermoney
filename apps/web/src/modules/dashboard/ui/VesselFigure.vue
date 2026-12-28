@@ -9,6 +9,9 @@
  * or on a narrow screen the names are a list under the glass. Which of the two
  * is settled by the width in letters, in CSS, so neither ever flashes.
  *
+ * The flat drawing is there at once; the lit one (`../scene`) takes its place
+ * when it can be had, in the same pixels.
+ *
  * The picture is hidden from a screen reader: the list says all it shows.
  */
 import { computed, useTemplateRef } from 'vue';
@@ -16,6 +19,7 @@ import { useI18n } from 'vue-i18n';
 import { useElementSize } from '@vueuse/core';
 import { AmountLockup, type AmountLocale } from '@magermoney/ui';
 import type { VesselLabel, VesselView } from '../application/vessel';
+import { useVesselScene } from './use-vessel-scene';
 import { arcPath, bodyPath, levelY, placeLabels } from './vessel-geometry';
 
 const { view } = defineProps<{ view: VesselView }>();
@@ -35,6 +39,14 @@ const WATER = {
   hidden: 'none',
 } as const;
 const water = computed(() => `var(--mm-water-${WATER[view.state]})`);
+
+const glass = useTemplateRef<HTMLElement>('glass');
+const { lit, empty } = useVesselScene(glass, () => ({
+  level: view.level,
+  charges: view.charges,
+  water: `--mm-water-${WATER[view.state]}`,
+  ahead: '--mm-charges',
+}));
 const TINT: Record<VesselLabel['id'], string | null> = {
   plan: 'var(--mm-glass-line)',
   gone: 'var(--mm-outflow)',
@@ -67,11 +79,11 @@ const low = computed(() => Math.min(view.charges, view.level));
 <template>
   <div class="vessel" data-testid="vessel" :data-state="view.state">
     <div class="vessel-figure">
-      <div class="vessel-glass" aria-hidden="true">
+      <div ref="glass" class="vessel-glass" aria-hidden="true" :data-lit="lit || undefined">
         <span ref="sample" class="vessel-sample" />
-        <svg class="vessel-drawing" viewBox="0 0 100 246" preserveAspectRatio="none">
+        <svg v-if="!lit" class="vessel-drawing" viewBox="0 0 100 246" preserveAspectRatio="none">
           <path :d="bodyPath(0, 1)" class="vessel-body" />
-          <template v-if="view.level > 0">
+          <template v-if="view.level > 0 && !empty">
             <path :d="bodyPath(low, view.level)" :style="{ fill: water }" />
             <template v-if="low > 0">
               <path :d="bodyPath(0, low)" class="vessel-charges" />
@@ -194,6 +206,15 @@ const low = computed(() => Math.min(view.charges, view.level));
   width: calc(100% - 32px);
   height: 246px;
   overflow: visible;
+}
+.vessel-glass :deep(canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vessel-glass:not([data-lit]) :deep(canvas) {
+  visibility: hidden;
 }
 .vessel-line {
   fill: none;
