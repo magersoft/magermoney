@@ -50,7 +50,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import type { DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold, useWritten } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold, useRecorded } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
 import { useAmountCurrency, type AmountSaid } from '../application/use-amount-currency';
@@ -313,7 +313,7 @@ const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold(() => props.open);
-const written = useWritten(hold.told);
+const written = useRecorded(hold.told);
 /** The source this receipt has already made: a repeat after the receipt failed must not make another. */
 let made: { id: string; name: string; currency: string } | undefined;
 useSheetStart(

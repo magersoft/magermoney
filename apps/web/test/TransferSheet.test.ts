@@ -14,7 +14,7 @@ import { said } from './fixtures/toasts.js';
  * `@magermoney/ui`, which re-exports its `toast` through `useToast`), so stub
  * `useToast` on the package and keep every other export real.
  */
-const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
   return { ...actual, useToast: () => ({ toast }) };

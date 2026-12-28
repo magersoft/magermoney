@@ -62,7 +62,7 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { fromLocalInputKeeping, toLocalInput, type DateLocale } from '@/shared/dates/format';
-import { SavedBefore, useFormCheck, useWriteHold, useWritten } from '@/shared/forms';
+import { SavedBefore, useFormCheck, useWriteHold, useRecorded } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { useReadRegion } from '@/shared/query/screen-state';
 import { balanceChange } from '../application/balance-change';
@@ -209,7 +209,7 @@ const saved = shallowRef<SavedBeforeError>();
 /** Which refused write the question is about: the one open now may be another. */
 let askedOf: string | undefined;
 const hold = useWriteHold(() => props.open);
-const written = useWritten(hold.told);
+const written = useRecorded(hold.told);
 useSheetStart(
   () => props.open,
   () => {

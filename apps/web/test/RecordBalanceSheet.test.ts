@@ -17,7 +17,7 @@ import { said } from './fixtures/toasts.js';
  * can't be mocked directly — stub `useToast` on the package instead and keep
  * every other export real.
  */
-const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
   return { ...actual, useToast: () => ({ toast }) };

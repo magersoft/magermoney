@@ -22,7 +22,7 @@ import { AppCurrencySelect } from '@/modules/currencies';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
-import { SavedBefore, useWriteHold, useWritten } from '@/shared/forms';
+import { SavedBefore, useWriteHold, useRecorded } from '@/shared/forms';
 import { formatMoney } from '@/shared/money/format';
 import { useDeleteExpense } from '../application/use-expense-mutations';
 import ExpenseFields from './ExpenseFields.vue';
@@ -52,7 +52,7 @@ const { form, invalid, errors, scale, amountLocale } = expense;
 /** The first try is saved with other values: `SavedBefore` asks what to do about it. */
 const saved = shallowRef<SavedBeforeError>();
 const hold = useWriteHold(() => props.open);
-const written = useWritten(hold.told);
+const written = useRecorded(hold.told);
 const { remove } = useDeleteExpense();
 const busy = computed(() => hold.held.value || expense.busy.value);
 

@@ -49,7 +49,7 @@ function goBackFrom(event: MouseEvent) {
   if (name) focusQuietly(name);
 }
 
-export interface Written {
+export interface Recorded {
   /** It waits on the device for a connection: not said to be recorded, and not to be undone from here. */
   parked: boolean;
   /**
@@ -75,7 +75,7 @@ export interface Written {
  * `told` takes the toast that is up, as `useWriteHold` keeps it: the next press
  * of any sheet clears it, so there is one at a time.
  */
-export function useWritten(told: (id: string | number) => void) {
+export function useRecorded(told: (id: string | number) => void) {
   const { t } = useI18n();
   const { toast } = useToast();
 
@@ -86,7 +86,7 @@ export function useWritten(told: (id: string | number) => void) {
     return id;
   }
 
-  async function takeBack({ undo, left }: Written): Promise<void> {
+  async function takeBack({ undo, left }: Recorded): Promise<void> {
     /* Another person may be here by the time the answer is. */
     let gone = false;
     const stop = onAccountChange(() => void (gone = true));
@@ -109,12 +109,20 @@ export function useWritten(told: (id: string | number) => void) {
     if (!gone) say(words, more && { description: more });
   }
 
-  return function written(record: Written): void {
+  return function written(record: Recorded): void {
     const { parked, what, undo } = record;
     let undone = false;
+    /* «We will send it once there is a connection» is over as soon as there is one. */
+    const stop = parked
+      ? onlineManager.subscribe((online) => {
+          if (online) toast.dismiss(id);
+        })
+      : () => {};
     const id = say(() => t(parked ? 'offline.saved' : 'written.title'), {
       description: what,
       duration: TO_READ,
+      onDismiss: stop,
+      onAutoClose: stop,
       ...(!parked && undo
         ? {
             action: {
@@ -130,13 +138,6 @@ export function useWritten(told: (id: string | number) => void) {
             },
           }
         : {}),
-    });
-    if (!parked) return;
-    /* «We will send it once there is a connection» is over as soon as there is one. */
-    const stop = onlineManager.subscribe((online) => {
-      if (!online) return;
-      stop();
-      toast.dismiss(id);
     });
   };
 }
