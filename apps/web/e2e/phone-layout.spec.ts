@@ -8,6 +8,17 @@ import type { AccountDto, BudgetDto, IncomeSourceDto, RateDto } from '@magermone
 
 test.use({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
 
+/** With less motion every change of style still runs as a transition a frame long, one after
+ * another down the tree. A page read right after a new width or type size is then the old one,
+ * and a check of 200 % passes on the ordinary type. Without transitions there is no between. */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('*, ::before, ::after { transition-property: none !important }');
+    document.adoptedStyleSheets = [sheet];
+  });
+});
+
 /** A page can fit and still hide half a name behind an ellipsis. Measure
  * every line against the viewport, its control and each clipping ancestor.
  * Return counts only, never the text of the person's rows. */
@@ -66,6 +77,24 @@ function lines() {
     }
   }
   return { checked, clipped, detached };
+}
+
+/** The size of the text, with the layout it leads to already in place. */
+async function textSize(page: Page, percent: 100 | 200) {
+  await page.evaluate(async (size) => {
+    document.documentElement.style.fontSize = size + '%';
+    await document.fonts.ready;
+    // What a ResizeObserver or a media query answers with comes in the frames after.
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    );
+  }, percent);
+  await expect(page.locator('html')).toHaveCSS('font-size', percent === 200 ? '32px' : '16px');
+}
+
+async function phone(page: Page, width: number, text: 100 | 200, height?: number) {
+  await page.setViewportSize({ width, height: height ?? (width === 320 ? 568 : 844) });
+  await textSize(page, text);
 }
 
 test('the close is reachable above the pill and every line fits at double text size', async ({
@@ -155,10 +184,7 @@ test('the close is reachable above the pill and every line fits at double text s
           await expect(page.getByTestId('rate-row-' + code)).toBeVisible();
         await expect(page.getByTestId('rate-row-KZT')).toContainText('EUR');
       }
-      await page.evaluate(async () => {
-        document.documentElement.style.fontSize = '200%';
-        await document.fonts.ready;
-      });
+      await textSize(page, 200);
       const report = await page.evaluate(lines);
       expect(report.checked).toBeGreaterThan(5);
       expect.soft(report.clipped, id).toBe(0);
@@ -296,17 +322,8 @@ test('large journal amounts, both names and the whole action fit their own cards
       ]);
     }
     for (const width of transfers ? [320, 390, 1440] : [320, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      for (const size of transfers ? [100, 200] : [200]) {
-        await page.evaluate((zoom) => {
-          document.documentElement.style.fontSize = zoom + '%';
-        }, size);
-        // The account can finish mounting after the viewport changes. Wait for
-        // the requested type size and the new container widths, including on WebKit.
-        await expect
-          .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
-          .toBe(size === 200 ? '32px' : '16px');
-        await page.evaluate(() => document.fonts.ready);
+      for (const size of transfers ? ([100, 200] as const) : ([200] as const)) {
+        await phone(page, width, size, 844);
         await expect
           .poll(() => page.evaluate(lines), { message: selector + ' ' + width + ' ' + size })
           .toMatchObject({
@@ -361,19 +378,11 @@ test('the account legend keeps both JPY amounts and labels inside their buttons 
     '2 345 678 901 234',
     '1 111 111 011 111',
   ]);
-  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.evaluate(() => document.fonts.ready);
+    await phone(page, width, 200, 844);
     await expect(chips.first().locator('[data-slot=amount-integer]')).toHaveCSS(
       'font-size',
       '28px',
-    );
-    await page.evaluate(
-      () =>
-        new Promise<void>((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => done())),
-        ),
     );
     const report = await page.evaluate(lines);
     expect(report.checked).toBeGreaterThan(5);
@@ -441,18 +450,6 @@ for (const [fault, source] of [
       await expect(retry).toHaveCount(0);
     },
   );
-
-/** Let ResizeObserver and the resulting layout finish, including on a loaded page. */
-async function phone(page: Page, width: number, text: number) {
-  await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
-  await page.evaluate(async (size) => {
-    document.documentElement.style.fontSize = size + '%';
-    await document.fonts.ready;
-    await new Promise<void>((done) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => done())),
-    );
-  }, text);
-}
 
 test('the full Home fits its height budget before the rest of the events open', async ({
   page,
@@ -671,11 +668,7 @@ for (const locale of ['ru', 'en'] as const) {
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       const action = page.locator('main a[href="/accounts/new"]').last();
       await expect(action).toBeVisible();
-      await page.evaluate(async () => {
-        document.documentElement.style.fontSize = '200%';
-        await document.fonts.ready;
-      });
-      await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+      await textSize(page, 200);
       await expect(action).toHaveCSS('white-space', 'normal');
       await expect
         .poll(
