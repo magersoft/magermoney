@@ -8,9 +8,9 @@ import { expect, test, type Person } from './fixtures/local';
  */
 
 /**
- * How long until the outcome of a lost answer is told: three more tries, with 7 s
- * of pauses between the four. That is 7.4 s on an idle machine and 15.4 s with
- * two seconds a try, as on a loaded one.
+ * How long until the outcome of a lost answer is told: four tries. `loseAnswers` cuts
+ * the 7 s of pauses between them short, but a pause it misses stays whole, and on a
+ * loaded machine a try alone takes two seconds: 15.4 s in all.
  */
 const ANSWERED = 30_000;
 test.describe.configure({ timeout: 90_000 });
@@ -108,8 +108,20 @@ for (const { what, at, lists, button, fill } of SCREENS)
     expect(writes).toBe(Object.values(lists).reduce((a, b) => a + b));
   });
 
-/** The server writes the record and the page never hears of it: every try but the last. */
+/**
+ * The server writes the record and the page never hears of it: every try but the last.
+ * The tries are all made; only the pauses between them, 1, 2 and 4 seconds, are cut short.
+ */
 async function loseAnswers(page: Page, api: string, path: string) {
+  await page.evaluate(() => {
+    const later = window.setTimeout;
+    let pause = 1000;
+    window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) => {
+      if (ms !== pause) return later(run, ms, ...rest);
+      pause = pause === 4000 ? 1000 : pause * 2;
+      return later(run, 50, ...rest);
+    }) as typeof setTimeout;
+  });
   let lost = 0;
   const keys = new Set<string | undefined>();
   let deaf = true;

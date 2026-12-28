@@ -472,7 +472,13 @@ test('the scene of a closed month keeps nothing of the amounts it is given while
       .eq('snapshot_id', id)
       .eq('user_id', person.id);
     if (error) throw new Error('Could not change the month');
+    // An answer younger than a minute is not asked for again, and the page would keep the old amount.
+    await page.evaluate(() => localStorage.setItem('later', '120000'));
   };
+  await page.addInitScript(() => {
+    const now = Date.now;
+    Date.now = () => now() + Number(localStorage.getItem('later'));
+  });
 
   await page.goto('/sign-in');
   await person.openSession(page);
@@ -487,6 +493,15 @@ test('the scene of a closed month keeps nothing of the amounts it is given while
   await page.reload();
   await expect(stage).toHaveAttribute('data-masked', 'true');
   expect((await picture()) === gained).toBe(true);
+
+  // The new amount had reached the page: shown again, the month is another picture.
+  await page.goto('/settings');
+  await page.getByTestId('settings-hide-amounts').click();
+  await expect.poll(() => hiddenOnDevice(page)).toBe(false);
+  await page.goto(`/results/${month}`);
+  await expect(stage).not.toHaveAttribute('data-masked');
+  await expect(page.getByTestId('month-now')).toContainText('9,00');
+  expect((await picture()) === shown).toBe(false);
 });
 
 test('pressing the eye moves nothing on Home', async ({ page, person }) => {

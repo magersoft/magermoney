@@ -1,7 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
-import { client, createTrackedLocalUser } from './support/demo-user';
-import { chunksWith, closed, lockScreen, PIN, setPin } from './support/device-lock';
+import { client, createTrackedLocalUser, signIn, storageState } from './support/demo-user';
+import { chunksWith, closed, deviceLock, lockScreen, PIN, setPin } from './support/device-lock';
+import { letterTo } from './support/mailbox';
 
 /**
  * The lock's own buttons and fields in the built PWA, with nothing but a
@@ -121,10 +122,11 @@ test.describe('while the file that checks the PIN is on its way', () => {
   });
 });
 
-test('"Forgot PIN" warns before it leaves, and can be given up on both sides', async ({
+test('"Forgot PIN" warns before it leaves, and given up on either side it leaves the lock', async ({
   page,
   person,
   environment,
+  followMagicLink,
 }) => {
   await page.goto('/sign-in');
   await person.openSession(page);
@@ -151,29 +153,18 @@ test('"Forgot PIN" warns before it leaves, and can be given up on both sides', a
     await page.locator('form button[type="submit"]').click({ timeout: 1000 });
     await expect(page.locator('#email')).toHaveCount(0, { timeout: 1000 });
   }).toPass();
-  await letterTo(environment.auth, person.email);
+  const letter = await letterTo(environment.auth, person.email);
   await press(page, page.getByTestId('keep-pin'));
   await expect(page.locator('#email')).toBeVisible();
   await expect(page.getByTestId('pin-kept')).toBeVisible();
   const query = new URL(page.url()).searchParams;
   expect([query.has('reset'), query.get('redirect')]).toEqual([false, '/plan']);
+  // The letter is still a way in, and no longer a way past the PIN.
+  await followMagicLink(letter);
+  await page.waitForURL((url) => url.pathname === '/plan');
+  await open(page, PIN);
+  await expect(lockScreen(page)).toHaveCount(0);
 });
-
-/** The letter as it came, from the mailbox of the local stack. */
-async function letterTo(auth: string, email: string) {
-  const box = auth.replace(/:\d+$/, ':54324');
-  const about = `query=${encodeURIComponent(`to:${email}`)}`;
-  let id: string | undefined;
-  await expect
-    .poll(async () => {
-      const found = await (await fetch(`${box}/api/v1/search?${about}`)).json();
-      return (id = found.messages[0]?.ID);
-    })
-    .toBeTruthy();
-  const { HTML } = await (await fetch(`${box}/api/v1/message/${id}`)).json();
-  await fetch(`${box}/api/v1/search?${about}`, { method: 'DELETE' });
-  return (HTML as string).match(/href="([^"]+verify[^"]+)"/)![1]!.replaceAll('&amp;', '&');
-}
 
 test('an ordinary sign-in takes the forgotten PIN off, sends what waited, and asks for no new one', async ({
   page,
@@ -232,15 +223,16 @@ test('an ordinary sign-in takes the forgotten PIN off, sends what waited, and as
   await expect(lockScreen(page)).toHaveCount(0);
 });
 
-test('someone else who signs in after "Forgot PIN" starts on their own Home', async ({
+test('someone else who signs in after "Forgot PIN" starts on their own Home, and the lock waits for its owner', async ({
   page,
   person,
   environment,
   followMagicLink,
 }) => {
   const account = await person.createAccount('Not theirs');
+  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const { user: other, cleanup } = await createTrackedLocalUser(
-    client('E2E_SUPABASE_SERVICE_ROLE_KEY'),
+    admin,
     process.env.E2E_EMAIL_PREFIX ?? 'task-121-',
   );
   try {
@@ -263,6 +255,14 @@ test('someone else who signs in after "Forgot PIN" starts on their own Home', as
     await page.getByTestId('first-run-skip').click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
+
+    const [back] = storageState(await signIn(admin, person.id, person.email)).origins[0]!
+      .localStorage;
+    await page.evaluate(({ name, value }) => localStorage.setItem(name, value), back!);
+    await page.goto(`/accounts/${account.id}`);
+    await closed(page);
+    expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
+    await expect(page.getByTestId('account-card')).toContainText(account.name);
   } finally {
     await cleanup();
   }
