@@ -576,6 +576,24 @@ describe('ResultsSegment', () => {
     wrapper.unmount();
   });
 
+  it.each([[], [septemberLegacy]].map((snapshots) => ({ snapshots })))(
+    'offers an account instead of closing with no active accounts ($snapshots.length months)',
+    async ({ snapshots }) => {
+      const { wrapper } = await open({ snapshots, accounts: [] });
+      expect(wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
+      expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить первый счёт');
+      wrapper.unmount();
+    },
+  );
+
+  it('does not guess at the action before the accounts arrive', async () => {
+    const { wrapper } = await open({ snapshots: [] }, (p) =>
+      p === '/accounts' ? new Promise<Response>(() => {}) : undefined,
+    );
+    expect(wrapper.get('[data-testid="results-empty"]').find('a').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('invites the first close while there are no months', async () => {
     const { wrapper } = await open({ snapshots: [] });
     const empty = wrapper.get('[data-testid="results-empty"]');

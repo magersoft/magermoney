@@ -28,7 +28,7 @@ import PaydayBlock from './PaydayBlock.vue';
 import UpcomingBlock from './UpcomingBlock.vue';
 
 const { t } = useI18n();
-const { model, state, rateDate, reminder, history, retry, retrying } = useDashboard();
+const { model, empty, state, rateDate, reminder, history, retry, retrying } = useDashboard();
 const { current } = useDisplayCurrency();
 const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
@@ -91,6 +91,8 @@ async function refreshHome() {
         <Skeleton class="h-52 w-full lg:h-80" />
         <Skeleton class="h-28 w-full" />
       </div>
+
+      <AccountsStripBlock v-else-if="empty" alone :capital="model.capital" :base-code="current" />
 
       <!--
         The capital and its picture are there with the first frame: they are what

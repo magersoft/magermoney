@@ -993,7 +993,7 @@ describe('DashboardPage', () => {
     it('draws nothing when there is nothing to draw', async () => {
       const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
       await flushPromises();
-      expect(w.find('[data-testid="capital-total"]').exists()).toBe(true);
+      expect(w.find('[data-testid="dash-accounts-empty"]').exists()).toBe(true);
       expect(w.find('[data-slot="relief-stage"]').exists()).toBe(false);
     });
   });
@@ -1146,16 +1146,28 @@ describe('DashboardPage', () => {
     w.unmount();
   });
 
-  it('leads somewhere from every empty block instead of standing blank', async () => {
+  it('has a single first step before there is anything to show', async () => {
+    rateRows = [{ ...rates[0], date: '2026-09-01' }];
     const w = mountPage({ sources: [], inflows: [], expenses: [], accounts: [] });
     await flushPromises();
-    expect(w.find('[data-testid="dash-accounts-empty"]').exists()).toBe(true);
-    expect(w.get('[data-slot="add-account-tile"]').attributes('href')).toBe('/accounts/new');
-    expect(w.get('[data-testid="dash-payday-setup"]').attributes('href')).toBe('/plan?tab=income');
-    expect(w.get('[data-testid="dash-plan-empty"] a').attributes('href')).toBe('/plan?tab=income');
-    expect(w.get('[data-testid="dash-upcoming-empty"] a').attributes('href')).toBe(
-      '/plan?tab=expenses',
-    );
+    expect(w.get('[data-testid="dash-accounts-empty"] a').attributes('href')).toBe('/accounts/new');
+    expect(
+      w
+        .find(
+          '[data-slot="add-account-tile"], [data-testid="capital-total"], [data-testid="dash-rate-note"], a[href^="/plan"]',
+        )
+        .exists(),
+    ).toBe(false);
+    expect(w.find('[data-testid="home-hide-amounts"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('keeps an existing plan on Home even before the first account', async () => {
+    const w = mountPage({ sources: [sourceDto], inflows: [], expenses: [], accounts: [] });
+    await flushPromises();
+    expect(w.find('[data-testid="dash-plan-rule"]').exists()).toBe(true);
+    expect(w.find('[data-testid="dash-rate-note"]').exists()).toBe(false);
+    w.unmount();
   });
 
   it('says when a first income starts, and does not ask for one that is there', async () => {

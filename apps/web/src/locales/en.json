@@ -186,7 +186,7 @@
       "title": "Accounts",
       "all": "All",
       "add": "New account",
-      "empty": "No accounts yet",
+      "empty": "Enter the currency and balance of your account to see your total here.",
       "unpinned": "Showing the first three accounts. Pick your own with the star on an account."
     },
     "stats": {

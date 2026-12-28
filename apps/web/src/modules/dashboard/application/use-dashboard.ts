@@ -44,6 +44,7 @@ export function useDashboard(): {
   state: ComputedRef<ScreenState>;
   retry: () => Promise<void>;
   retrying: ComputedRef<boolean>;
+  empty: ComputedRef<boolean>;
   /** The day of the oldest rate the total rests on. */
   rateDate: ComputedRef<RateDay | undefined>;
   /** The money on the accounts, month by month up to now; null while a list is on its way. */
@@ -155,6 +156,17 @@ export function useDashboard(): {
       rateHistory.refetch();
     },
     ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
+    // No figure, sign or balance determines what the person sees under the mask.
+    empty: computed(
+      () =>
+        accounts.accounts.value.length === 0 &&
+        assets.assets.value.length === 0 &&
+        sources.sources.value.length === 0 &&
+        expenses.expenses.value.length === 0 &&
+        budgets.budgets.value.length === 0 &&
+        inflows.inflows.value.length === 0 &&
+        snapshots.snapshots.value.length === 0,
+    ),
     rateDate: computed(
       () =>
         conversionRates(
