@@ -17,6 +17,8 @@ interface Subject {
   what: string;
   /** The part of every test id of its question. */
   id: string;
+  /** Money that came or went carries its sign in the question too (TASK-177). */
+  sign?: '+' | '−';
   /** Makes it with 200 in it, and says where it is deleted. */
   make: (person: Person) => Promise<{
     at: string;
@@ -92,6 +94,7 @@ const SUBJECTS: Subject[] = [
   {
     what: 'an inflow',
     id: 'inflow-delete',
+    sign: '+',
     async make(person) {
       const account = await person.createAccount('Alpha');
       const work = await json<Row>(person.api('POST', '/income-sources', source));
@@ -113,6 +116,7 @@ const SUBJECTS: Subject[] = [
   {
     what: 'an expense',
     id: 'expense-delete',
+    sign: '−',
     async make(person) {
       const { id } = await json<Row>(
         person.api('POST', '/expenses', {
@@ -153,6 +157,7 @@ const SUBJECTS: Subject[] = [
   {
     what: 'an income source',
     id: 'source-delete',
+    sign: '+',
     async make(person) {
       const { id } = await json<Row>(person.api('POST', '/income-sources', source));
       return {
@@ -278,6 +283,9 @@ for (const subject of SUBJECTS)
     await expect(page.getByTestId('delete-changed')).toBeVisible();
     await expect(page.getByTestId('delete-record')).toContainText('777');
     await expect(page.getByTestId('delete-was').first()).toContainText('200');
+    const said = (await question.innerText()).replace(/\s/g, '');
+    for (const amount of ['777', '200'])
+      expect(/[+−]/.exec(said.slice(0, said.indexOf(amount)).slice(-3))?.[0]).toBe(subject.sign);
     expect(await made.left()).toBe('777');
     expect(sent).toEqual([409]);
 
