@@ -5,7 +5,7 @@ import { pageReloader } from '../src/shared/layout/reload.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
- * The inflow form is the one lazy segment here; a deploy can take its chunk
+ * The inflow form is a lazy segment here; a deploy can take its chunk
  * away mid-session. Every read of `InflowSheet` stands for one fetch of the
  * chunk: `chunk.fail` says whether it fails the way a browser fails it, and
  * `chunk.loads` counts the fetches, so a test can tell a retry from a cached
