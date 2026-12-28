@@ -28,6 +28,11 @@ export class PgExpenseCategoryRepository implements ExpenseCategoryRepository {
       where user_id = ${userId} and lower(name) = lower(${name.trim()})`;
     return row ?? null;
   }
+  async hold(userId: string, id: string) {
+    const held = await this.sql`
+      select id from expense_categories where user_id = ${userId} and id = ${id} for key share`;
+    return held.length > 0;
+  }
   async insert(userId: string, data: NewExpenseCategory) {
     // `on conflict do nothing` rather than catching 23505: a caught error would abort the surrounding transaction.
     const [row] = await this.sql<ExpenseCategoryRow[]>`

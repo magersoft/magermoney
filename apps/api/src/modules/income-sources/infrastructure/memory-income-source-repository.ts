@@ -23,6 +23,9 @@ export class MemoryIncomeSourceRepository implements IncomeSourceRepository {
   async findById(userId: string, id: string) {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
+  async hold(userId: string, id: string) {
+    return this.findById(userId, id);
+  }
   async insert(userId: string, data: NewIncomeSource) {
     const row: IncomeSourceRow = {
       ...data,

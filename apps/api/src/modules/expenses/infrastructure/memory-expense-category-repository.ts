@@ -29,6 +29,9 @@ export class MemoryExpenseCategoryRepository implements ExpenseCategoryRepositor
   async findByName(userId: string, name: string) {
     return this.mine(userId).find((r) => key(r.name) === key(name)) ?? null;
   }
+  async hold(userId: string, id: string) {
+    return (await this.findById(userId, id)) !== null;
+  }
   async insert(userId: string, data: NewExpenseCategory) {
     if (await this.findByName(userId, data.name)) return 'name_taken' as const;
     const row: ExpenseCategoryRow = { ...data, id: randomUUID(), userId };

@@ -55,6 +55,11 @@ export class PgAssetRepository implements AssetRepository {
     >`${this.sql.unsafe(SELECT)} where a.user_id = ${userId} and a.id = ${id}`;
     return row ? fromRaw(row) : null;
   }
+  async lock(userId: string, id: string) {
+    // Two statements: the second one sees what whoever held the asset before has written.
+    await this.sql`select id from assets where user_id = ${userId} and id = ${id} for update`;
+    return this.findById(userId, id);
+  }
   async insert(userId: string, data: NewAsset) {
     const [created] = await this.sql<
       { id: string }[]

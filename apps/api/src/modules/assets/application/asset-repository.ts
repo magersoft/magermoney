@@ -31,6 +31,12 @@ export interface AssetRepository {
   /** Includes archived assets; ordered by name, then id. */
   list(userId: string): Promise<AssetRow[]>;
   findById(userId: string, id: string): Promise<AssetRow | null>;
+  /**
+   * Holds an asset until the unit of work ends, then reads it: whatever writes one of its
+   * valuations or decides over its worth calls this first, so that the two take turns.
+   * Before the currency (ADR 0031).
+   */
+  lock(userId: string, id: string): Promise<AssetRow | null>;
   insert(userId: string, data: NewAsset): Promise<AssetRow>;
   update(userId: string, id: string, patch: AssetPatch): Promise<AssetRow | null>;
   /** Takes the asset's valuations with it. */

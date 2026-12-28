@@ -42,6 +42,7 @@ function checkShape(deps: ExpenseDeps, e: ExpenseShape): Result<true, ExpenseFai
 type CategoryRef = { categoryId?: string | undefined; categoryName?: string | undefined };
 
 /** `null` when the input names no category at all (a PATCH that leaves it alone). */
+/** The category is held until the expense is written, so that nobody deletes it in between. */
 async function resolveCategory(
   repos: Repos,
   userId: string,
@@ -52,19 +53,23 @@ async function resolveCategory(
       new ValidationError('Send categoryId or categoryName, not both', 'category_ambiguous'),
     );
   if (ref.categoryId !== undefined) {
-    const found = await repos.expenseCategories.findById(userId, ref.categoryId);
-    return found ? ok(found.id) : err(new NotFoundError('category'));
+    return (await repos.expenseCategories.hold(userId, ref.categoryId))
+      ? ok(ref.categoryId)
+      : err(new NotFoundError('category'));
   }
   if (ref.categoryName === undefined) return ok(null);
   const name = ref.categoryName.trim();
   const existing = await repos.expenseCategories.findByName(userId, name);
-  if (existing) return ok(existing.id);
+  // One that is deleted meanwhile is made again: the person has asked for the name.
+  if (existing && (await repos.expenseCategories.hold(userId, existing.id))) return ok(existing.id);
   const sortOrder = (await repos.expenseCategories.list(userId)).length;
   const created = await repos.expenseCategories.insert(userId, { name, icon: null, sortOrder });
   if (created !== 'name_taken') return ok(created.id);
   // Lost a race with a parallel request that created the same name: use theirs.
   const winner = await repos.expenseCategories.findByName(userId, name);
-  return winner ? ok(winner.id) : err(new NotFoundError('category'));
+  return winner && (await repos.expenseCategories.hold(userId, winner.id))
+    ? ok(winner.id)
+    : err(new NotFoundError('category'));
 }
 
 export const createExpense =

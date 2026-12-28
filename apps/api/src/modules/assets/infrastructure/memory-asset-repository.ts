@@ -38,6 +38,9 @@ export class MemoryAssetRepository implements AssetRepository {
     const row = this.mine(userId).find((r) => r.id === id);
     return row ? this.withValue(row) : null;
   }
+  async lock(userId: string, id: string) {
+    return this.findById(userId, id);
+  }
   async insert(userId: string, data: NewAsset) {
     const row: Stored = {
       ...data,

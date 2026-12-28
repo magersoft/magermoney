@@ -1,6 +1,6 @@
 # 0031 — An edit says which version it changes, and an older one is refused
 
-Status: accepted · 2026-12-28 · TASK-172, TASK-175, TASK-176 · extends 0008 and 0030, leaves 0007 as it is
+Status: accepted · 2026-12-28 · TASK-172, TASK-175, TASK-176, TASK-182 · extends 0008 and 0030, leaves 0007 as it is
 
 ## Context
 
@@ -29,7 +29,23 @@ row locks that follow. An edit without a version takes it too.
 changes more than one Account takes them first (`accounts.lock`, `accounts.lockAll`), also
 where a single statement or a foreign key does the change: the order of the list, a Goal that goes
 to the archive or is deleted. Postgres takes the rows of one statement in an order of its own, and
-that was a deadlock and a `500` for a transfer made at that moment (TASK-176).
+that was a deadlock and a `500` for a transfer made at that moment (TASK-176). Deleting an Account
+takes it off its income Sources through the foreign key, so an edit of a Source holds the Accounts
+before the Source as well.
+
+**What a record points at is held before it is looked at.** A look alone finds a row that is gone
+by the time of the write, and the foreign key answers `500`. The Account of a Source and the asset of
+a valuation are held as if they were changed, for both are deleted over the amount they show. An
+income Source (after the Accounts, before the Currency) and a Category (after the Currency) are only
+kept from being deleted (`hold`, `for key share`), and edits of theirs go on. What is gone by then is
+the ordinary refusal, a `404` or `default_account_not_found`. A deleted asset takes no valuation.
+
+**The newest of the balances of one moment is the one written last.** Two transfers made at once carry
+the same `recorded_at`, and `created_at` was the time their transactions began, not the order they
+wrote in: a balance could lose one of them without a word (TASK-182). An entry now gets its
+`created_at` while the Account is held, later than that of every entry of the same moment, also when
+an edit gives it that moment. The balance, the frozen month, the version a deletion goes by and the
+journal on the client all follow it.
 
 **Three outcomes when the version is another one:**
 
@@ -179,6 +195,9 @@ any order. An edit stored by the new web and sent by the old one goes out withou
 - An edit made by an old app is written over a newer one, as before.
 - A deletion by an old app, or one that it left waiting on the device, carries no version and is
   carried out as before.
+- `versionWithAmount` knows the newest balance only. An entry dated back that another device adds
+  while the question is open does not change it, and goes with the account without another question.
+  The question has named the balance correctly and says that the history goes too.
 - The deletions of a category and of a currency send none: neither has an amount of its own, and the
   server refuses both while anything uses them.
 - A deletion is asked about after any change a person can make, also of a name or a colour. The

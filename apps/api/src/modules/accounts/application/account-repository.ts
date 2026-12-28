@@ -66,7 +66,7 @@ export interface AccountRepository {
    * Whatever changes more than one account calls this, or `lockAll`, before its first
    * write: both take the rows by id. A statement that changes several rows takes them in
    * an order of its own, and two orders are a deadlock. After the accounts come the
-   * currency and the goal (ADR 0031).
+   * income source, the currency, the category and the goal (ADR 0031).
    */
   lock(userId: string, ids: string[]): Promise<AccountRow[]>;
   /** The same for all of the person's accounts, where which of them change is only known inside. */

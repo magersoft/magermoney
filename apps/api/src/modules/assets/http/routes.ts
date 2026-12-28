@@ -43,7 +43,7 @@ const AssetIdParamSchema = z.object({ assetId: z.uuid() });
 export function assetRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
   const uc: AssetDeps = { uow: deps.uow, repos: deps.repos, registry: deps.registry };
-  const vc: ValuationDeps = { repos: deps.repos, clock: deps.clock };
+  const vc: ValuationDeps = { uow: deps.uow, repos: deps.repos, clock: deps.clock };
   const guard = requireUser({ jwks: deps.jwks, secret: deps.jwtSecret });
   r.use('/assets', guard);
   r.use('/assets/*', guard);
@@ -89,7 +89,7 @@ export function assetRoutes(deps: AppDeps) {
       return editOnce(c, deps, {
         record: `assets/${id}`,
         read: async ({ repos }) => {
-          const row = await repos.assets.findById(c.var.userId, id);
+          const row = await repos.assets.lock(c.var.userId, id);
           return row && toAssetDto(row);
         },
         asks: input,
@@ -110,7 +110,7 @@ export function assetRoutes(deps: AppDeps) {
       return deleteOnce(c, deps, {
         record: `assets/${id}`,
         read: async ({ repos }) => {
-          const row = await repos.assets.findById(c.var.userId, id);
+          const row = await repos.assets.lock(c.var.userId, id);
           return row && toAssetDto(row);
         },
         run: (tx) => deleteAsset({ ...uc, ...tx })(c.var.userId, id),
