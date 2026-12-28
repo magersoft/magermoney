@@ -2,7 +2,7 @@ import { journalEdges } from './support/journal-edges';
 import { SystemClock } from '@magermoney/domain';
 import { expect, test } from './fixtures/local';
 import { client, fillDemo } from './support/demo-user';
-import type { AccountDto, IncomeSourceDto, RateDto } from '@magermoney/contracts';
+import type { AccountDto, BudgetDto, IncomeSourceDto, RateDto } from '@magermoney/contracts';
 
 test.use({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
 
@@ -79,12 +79,23 @@ test('the close is reachable above the pill and every line fits at double text s
     const response = await route.fetch();
     const json: AccountDto[] = await response.json();
     const today = new SystemClock().today();
-    for (const account of json) account.balanceDeclaredAt = today + 'T09:00:00Z';
+    for (const account of json) {
+      account.balanceDeclaredAt = today + 'T09:00:00Z';
+      // Only a budget needs BTC, the first of the four quotes from the same day.
+      if (account.currency === 'BTC') account.archivedAt = '2020-01-01T10:00:00Z';
+    }
     json[0] = {
       ...json[0]!,
       name: 'Накопительный счёт на отпуск',
       balanceDeclaredAt: '2020-01-01T10:00:00Z',
     };
+    await route.fulfill({ response, json });
+  });
+  await page.route(environment.api + '/budgets', async (route) => {
+    const response = await route.fetch();
+    const json: BudgetDto[] = await response.json();
+    Object.assign(json[0]!, { currency: 'BTC', monthlyLimit: '0.0001' });
+    json[1]!.currency = 'KZT';
     await route.fulfill({ response, json });
   });
   await page.route(environment.api + '/rates', async (route) => {
@@ -106,6 +117,7 @@ test('the close is reachable above the pill and every line fits at double text s
     const link = page.getByTestId('dash-close-reminder');
     await expect(link).toHaveAttribute('data-state', 'ready');
     await expect(page.getByTestId('dash-rate-note')).toHaveAttribute('data-stale', 'true');
+    await expect(page.getByTestId('dash-rate-note')).toContainText('BTC');
     await expect(page.getByTestId('old-balances')).toBeVisible();
     await expect(page.getByTestId('dash-since')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -131,6 +143,16 @@ test('the close is reachable above the pill and every line fits at double text s
       await page.goto(path);
       if (id === 'close-submit') await page.getByTestId('close-next').click();
       await expect(page.locator(`[data-testid^="${id}"]`).first()).toBeVisible();
+      if (path.startsWith('/plan')) {
+        const note = page.locator('main a[href="/settings/rates"][data-stale=true]');
+        await expect(note).toHaveCount(1);
+        await expect(note).toContainText('BTC, EUR, KZT, RUB');
+      }
+      if (path === '/settings/rates') {
+        for (const code of ['BTC', 'EUR', 'KZT', 'RUB'])
+          await expect(page.getByTestId('rate-row-' + code)).toBeVisible();
+        await expect(page.getByTestId('rate-row-KZT')).toContainText('EUR');
+      }
       await page.evaluate(async () => {
         document.documentElement.style.fontSize = '200%';
         await document.fonts.ready;
@@ -191,6 +213,7 @@ test('the close is reachable above the pill and every line fits at double text s
   await expect(page.getByTestId('unsaved-notice')).toBeVisible({ timeout: 20000 });
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   await expect(page.getByTestId('dash-rate-note')).toHaveAttribute('data-stale', 'true');
+  await expect(page.getByTestId('dash-rate-note')).toContainText('BTC');
   await expect(page.getByTestId('old-balances')).toBeVisible();
   for (const [width, height] of [
     [360, 640],
@@ -201,6 +224,10 @@ test('the close is reachable above the pill and every line fits at double text s
     await page.evaluate(() => scrollTo(0, 0));
     const reading = (await page.getByTestId('history-reading').boundingBox())!;
     const link = (await page.getByTestId('dash-close-reminder').boundingBox())!;
+    const old = (await page.getByTestId('old-balances').boundingBox())!;
+    const rate = (await page.getByTestId('dash-rate-note').boundingBox())!;
+    expect(Math.max(reading.y + reading.height, link.y + link.height)).toBeLessThanOrEqual(old.y);
+    expect(old.y + old.height).toBeLessThanOrEqual(rate.y);
     expect
       .soft(
         width === 320 ? link.y + link.height <= reading.y : reading.y + reading.height <= link.y,
