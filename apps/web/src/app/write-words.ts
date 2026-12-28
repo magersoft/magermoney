@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { untilNextSheet, useToast } from '@magermoney/ui';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { SavedBeforeError } from '@/shared/api/idempotency';
 import { lateAnswer } from '@/shared/api/late-answers';
 import { waitedLong } from '@/shared/api/use-write-wait';
 import { usePrivacy } from '@/shared/privacy';
@@ -48,9 +49,10 @@ export function useWriteWords(): void {
       const { failure } = answer;
       const why = () => t(errorKeyFor(failure, 'write.refused'));
       void qc.invalidateQueries();
-      if (failure === undefined)
+      const before = failure instanceof SavedBeforeError ? failure : undefined;
+      if (failure === undefined || before?.same)
         untilNextSheet(toast(() => t('write.lateSaved'), { duration: TO_READ }));
-      else if (failure instanceof ApiError && !isUnanswered(failure))
+      else if (failure instanceof ApiError && !before && !isUnanswered(failure))
         toast(() => t('write.lateRefused'), { duration: TO_READ, description: why });
       else toast(why, { duration: TO_READ });
     },

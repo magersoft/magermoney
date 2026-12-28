@@ -8,6 +8,7 @@ import ru from '../src/locales/ru.json' with { type: 'json' };
 import { useWriteWords } from '../src/app/write-words.js';
 import { ApiError } from '../src/shared/api/client.js';
 import { useDeletion } from '../src/shared/api/deletion.js';
+import { SavedBeforeError } from '../src/shared/api/idempotency.js';
 import { lateAnswer } from '../src/shared/api/late-answers.js';
 import { retryWhileOnline } from '../src/shared/api/offline-write.js';
 import { TELL_AFTER } from '../src/shared/api/read-time.js';
@@ -227,6 +228,22 @@ describe('how a write ended after its form was let go of', () => {
     expect(title()).toBe(ru.write.lateRefused);
     expect(options.description()).toBe(ru.write.refused);
   });
+
+  it.each([
+    [200, 'the same', ru.write.lateSaved],
+    [422, 'other values', ru.errors.idempotencyKeyReused],
+  ])(
+    'is not called unsaved when an earlier try has saved it (%i, %s)',
+    async (status, _what, words) => {
+      inScope(useWriteWords);
+      const refusal = new ApiError(status, 'idempotency_key_reused', 'Saved');
+      lateAnswer.value = { failure: new SavedBeforeError(refusal, () => undefined) };
+      await nextTick();
+      const [title, options] = toast.mock.calls[0]!;
+      expect(title()).toBe(words);
+      expect(options.description).toBeUndefined();
+    },
+  );
 
   it('is not called a refusal while nobody knows', async () => {
     inScope(useWriteWords);
