@@ -4,13 +4,14 @@ title: Поздняя правка не должна перезаписыват�
 status: To Do
 assignee: []
 created_date: '2026-12-28T06:34:37Z'
+updated_date: '2026-12-28T06:34:50Z'
 labels:
   - api
   - web
 dependencies: []
 references:
   - docs/adr/0030-a-write-is-let-go-of-and-never-cut-off.md
-  - docs/adr/0007-idempotent-creates.md
+  - docs/adr/0007-idempotency-keys.md
 priority: medium
 type: bug
 ordinal: 155000
