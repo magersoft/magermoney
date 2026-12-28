@@ -115,5 +115,5 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
   await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const saved = page.getByTestId('dash-saved');
   await expect(saved).toContainText(`Изменение за ${NOMINATIVE[last.index]}`);
-  await expect(saved).toContainText('1 000,00');
+  await expect(page.getByTestId('dash-saved-amount')).toContainText(/1\s000(?!,)/);
 });

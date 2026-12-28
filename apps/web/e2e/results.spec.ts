@@ -21,6 +21,13 @@ test('a month is found from Home, and Home is there on the way back', async ({
   await page.getByTestId('dash-results').click();
   await expect(title(page)).toHaveText('Итоги');
   await expect(title(page)).toBeInViewport();
+  /* The link names the money by years, so that is what it opens, below the year and its months. */
+  const years = page.getByTestId('capital-history');
+  const heading = years.locator('h2');
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(heading).toBeFocused();
+  await expect(page).toHaveURL(/\/goals\?tab=results$/);
+  await page.evaluate(() => scrollTo(0, 0));
   await expect(page.getByTestId('results-close')).toHaveText(`Закрыть ${monthBack(1).name}`);
   /* It is due once a month, so it is in the first screen of the smallest phone, clear of the pill. */
   const size = page.viewportSize()!;
