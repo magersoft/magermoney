@@ -268,8 +268,8 @@ The command builds the same code once more as a previous release into
 `.turbo/task-106/live`, and Playwright starts the preview and the API itself.
 Each test swaps that release for a copy of `dist` during the POST and restores
 it afterwards. The host for all three services must be `127.0.0.1`. CI runs it
-after the regular suite. To update from an older revision instead, put its
-build there and run `E2E_PWA_UPDATE=1 playwright test`.
+in a separate job alongside the browser suites. To update from an older
+revision instead, put its build there and run `E2E_PWA_UPDATE=1 playwright test`.
 
 Both cases hold a balance POST before it reaches the API and check for a
 single request and journal entry. One leaves the worker waiting until closure.

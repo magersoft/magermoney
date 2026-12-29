@@ -1,0 +1,39 @@
+name: Prepare local E2E stack
+description: Install browsers, start a runner-local Supabase and build the PWA against it.
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with: { bun-version: 1.3.14 }
+    - uses: actions/setup-node@v4
+      with: { node-version: 24 }
+    - uses: supabase/setup-cli@v1
+      with: { version: 2.117.0 }
+    - shell: bash
+      run: bun install --frozen-lockfile
+    - shell: bash
+      working-directory: apps/web
+      run: |
+        if [[ -n "${E2E_PROJECT:-}" ]]; then
+          bunx playwright install --with-deps "$E2E_PROJECT"
+        else
+          bunx playwright install --with-deps chromium webkit
+        fi
+    - shell: bash
+      run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector > /dev/null
+    - name: Build the PWA for the runner-local stack
+      shell: bash
+      run: |
+        set -u
+        eval "$(supabase status -o env)"
+        # GITHUB_ENV would print the local credentials before each step in a public log.
+        cat > "$RUNNER_TEMP/e2e.env" <<ENV
+        export E2E_BASE_URL=\${E2E_BASE_URL:-http://127.0.0.1:5197} E2E_API_URL=\${E2E_API_URL:-http://127.0.0.1:3197}
+        export E2E_EMAIL_PREFIX=ci-e2e- LOG_LEVEL=silent CRON_SECRET=local-e2e CORS_ORIGINS=\$E2E_BASE_URL
+        export DATABASE_URL='$DB_URL' SUPABASE_URL='$API_URL' SUPABASE_JWT_SECRET='$JWT_SECRET'
+        export E2E_SUPABASE_URL='$API_URL' E2E_SUPABASE_ANON_KEY='$ANON_KEY'
+        export E2E_SUPABASE_SERVICE_ROLE_KEY='$SERVICE_ROLE_KEY'
+        export VITE_API_URL=\$E2E_API_URL VITE_SUPABASE_URL='$API_URL' VITE_SUPABASE_ANON_KEY='$ANON_KEY'
+        ENV
+        source "$RUNNER_TEMP/e2e.env"
+        bun run --filter @magermoney/web build
