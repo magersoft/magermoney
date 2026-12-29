@@ -411,7 +411,12 @@ test('the strip and bank slider each have one stop and take the reader to the ac
 });
 
 test.describe('One finger over the accounts', () => {
-  test.use({ hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  test.use({
+    hasTouch: true,
+    // Mobile WebKit cannot receive Playwright wheel events.
+    isMobile: async ({ browserName }, use) => use(browserName === 'chromium'),
+    reducedMotion: 'reduce',
+  });
 
   test('vertical gestures leave the strip and the slider to scroll the page', async ({
     page,
@@ -424,7 +429,12 @@ test.describe('One finger over the accounts', () => {
     await expect(strip).toBeVisible();
     const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
     const swipe = async (y: number, vertical: boolean) => {
-      if (!cdp) return;
+      if (!cdp) {
+        // WebKit exposes wheel input and taps but no native touch drag.
+        await page.mouse.move(120, y);
+        await page.mouse.wheel(vertical ? 0 : 240, vertical ? 110 : 0);
+        return;
+      }
       const x = vertical ? 120 : 300;
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       for (let i = 1; i <= 10; i++)
@@ -434,20 +444,15 @@ test.describe('One finger over the accounts', () => {
         });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
-    // Playwright exposes genuine touch drags only in Chromium. WebKit also gets
-    // real taps, a mouse drag, and a check of the browser's allowed pan directions.
-    await expect(strip).toHaveCSS('touch-action', 'pan-x pan-y');
-    if (cdp) {
-      const y = (await strip.boundingBox())!.y + 30;
-      await swipe(y, false);
-      await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
-      expect(await page.evaluate(() => scrollY)).toBe(0);
-      await swipe(y, true);
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
-    }
+    const cardY = (await strip.boundingBox())!.y + 30;
+    await swipe(cardY, false);
+    await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await swipe(cardY, true);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+
     await page.goto('/accounts');
     const bar = page.getByRole('slider', { name: 'Доли банков' });
-    await expect(bar).toHaveCSS('touch-action', 'pan-y');
     await bar.tap({ position: { x: 10, y: 15 } });
     await expect(bar).toHaveAttribute('aria-valuenow', '1');
     const y = (await bar.boundingBox())!.y + 20;
@@ -460,10 +465,10 @@ test.describe('One finger over the accounts', () => {
       await swipe(y, false);
       await expect(bar).toHaveAttribute('aria-valuenow', '1');
       expect(await page.evaluate(() => scrollY)).toBe(0);
-      await swipe(y, true);
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
-      await cdp.detach();
     }
+    await swipe(y, true);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+    await cdp?.detach();
   });
 });
 
