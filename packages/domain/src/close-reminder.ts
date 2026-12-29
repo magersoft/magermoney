@@ -16,6 +16,7 @@ export type CloseReminder =
 /** Each payout, in date order, takes the earliest Inflow still free that could be its pay. */
 function matchPay(payouts: readonly Payout[], inflows: readonly Inflow[]) {
   const free = [...inflows].sort((a, b) => a.receivedOn.localeCompare(b.receivedOn));
+  const used = new Map<Inflow, Payout>();
   const unpaid = payouts.filter((payout) => {
     const earliest = addDays(payout.date, -PAYOUT_EARLY_DAYS);
     // A settled date can account for an advance, never for a later receipt.
@@ -23,10 +24,10 @@ function matchPay(payouts: readonly Payout[], inflows: readonly Inflow[]) {
       (f) => f.receivedOn >= earliest && (!payout.marked || f.receivedOn <= payout.date),
     );
     if (i === -1) return !payout.marked;
-    free.splice(i, 1);
+    used.set(free.splice(i, 1)[0]!, payout);
     return false;
   });
-  return { unpaid, free };
+  return { unpaid, free, used };
 }
 
 /**
@@ -61,18 +62,25 @@ export const SAME_PAY = 0.9;
  * as much as is due, is that pay. A smaller one, or one in another currency,
  * may be a bonus: only the person can tell.
  */
-export function owedPayouts(input: {
+type PayWindow = {
   source: IncomeSource;
   inflows: readonly Inflow[];
   from: IsoDate;
   to: IsoDate;
   today: IsoDate;
-}): { payout: Payout; maybe: string[] }[] {
+};
+export function owedPayouts(input: PayWindow): { payout: Payout; maybe: string[] }[] {
+  return payStatus(input).owed;
+}
+function payStatus(input: PayWindow, absent: readonly IsoDate[] = []) {
   const { source, from, to, today } = input;
   const own = input.inflows.filter((f) => f.incomeSourceId === source.id && f.receivedOn <= today);
-  const { unpaid, free } = matchPay(scheduledPayouts(source, from, to), own);
+  const { unpaid, free, used } = matchPay(
+    scheduledPayouts(source, from, to).filter((p) => !absent.includes(p.date)),
+    own,
+  );
   const spare = matchPay(scheduledPayouts(source, addDays(from, -31), to), own).free;
-  return unpaid.flatMap((payout) => {
+  const owed = unpaid.flatMap((payout) => {
     const { date, amount } = payout;
     const last = scheduledPayouts(source, addDays(date, -62), addDays(date, -1)).at(-1);
     const middle = addDays(date, last ? -daysBetween(last.date, date) / 2 : -15);
@@ -83,33 +91,41 @@ export function owedPayouts(input: {
     if (near.some((f) => spare.includes(f) && isPay(f))) return [];
     return [{ payout, maybe: near.map((f) => f.id) }];
   });
+  return { owed, free, used };
 }
 
 /**
- * Check the open interval before moving its cutoff. With no close, ask about
- * the last pay day only. A receipt on that day covers it, not another advance.
+ * Ask one question at a time. An absent day is a decision in this conversation,
+ * not a receipt. A late payment already used for a past day cannot stand for
+ * another payment unless the same sum covers both, including all skipped dates.
  */
-export function beforeMark(
-  source: IncomeSource,
-  inflows: readonly Inflow[],
-  today: IsoDate,
-  closedOn?: IsoDate,
-) {
+export function beforeMark(input: {
+  source: IncomeSource;
+  inflows: readonly Inflow[];
+  through: IsoDate;
+  today: IsoDate;
+  closedOn?: IsoDate | undefined;
+  absent?: readonly IsoDate[];
+}): { kind: 'missing' | 'confirm'; date: IsoDate } | null {
+  const { source, inflows, today, through, closedOn, absent = [] } = input;
   const yesterday = addDays(today, -1);
   const last = scheduledPayouts(source, addDays(today, -32), yesterday).at(-1)?.date;
-  const from = closedOn ? addDays(closedOn, 1) : last;
-  if (from && from <= yesterday) {
-    const missing = owedPayouts({ source, inflows, from, to: yesterday, today }).map(
-      (x) => x.payout.date,
-    );
-    if (missing.length) return { missing };
+  const from = closedOn ? addDays(closedOn, 1) : (last ?? today);
+  const { free, used, owed } = payStatus({ source, inflows, from, to: yesterday, today }, absent);
+  const missing = owed[0];
+  if (missing) return { kind: 'missing', date: missing.payout.date };
+  // Ignore old bonuses and money already committed to the preceding period.
+  const start = last ?? closedOn ?? addDays(today, -31);
+  if (free.some((f) => f.receivedOn >= start && (!closedOn || f.receivedOn > closedOn)))
+    return null;
+  const due = scheduledPayouts(source, today, through);
+  for (const [receipt, payout] of used) {
+    if (payout.date !== last || receipt.amount.currency.code !== payout.amount.currency.code)
+      continue;
+    const total = due.reduce((sum, p) => sum.plus(p.amount.amount), payout.amount.amount);
+    if (receipt.amount.amount.gte(total)) return null;
   }
-  return inflows.some(
-    (f) =>
-      f.incomeSourceId === source.id && f.receivedOn <= today && (!last || f.receivedOn > last),
-  )
-    ? null
-    : { record: true };
+  return { kind: 'confirm', date: through };
 }
 
 /**

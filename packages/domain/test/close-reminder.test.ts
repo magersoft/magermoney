@@ -43,32 +43,67 @@ const received = (receivedOn: string, incomeSourceId = 'salary'): Inflow => ({
 const remind = (today: string, sources: IncomeSource[], inflows: Inflow[] = []) =>
   closeReminder({ closable: NOVEMBER, sources, inflows, today });
 
-it('requires a decision about missing money before hiding any date', () => {
-  const job = source({ payDays: [10, 25] });
-  const check = (days: string[], today = '2026-12-29', s = job) =>
-    beforeMark(
-      s,
-      days.map((d) => received(d)),
-      today,
-      '2026-12-05',
-    );
-  const first = ['2026-12-10'];
-  expect(check(first)).toEqual({ missing: ['2026-12-25'] });
-  const both = [...first, '2026-12-25'];
-  expect(check(both)).toEqual({ record: true });
-  expect(check([...both, '2026-12-29'])).toBeNull();
-  expect(
-    check([...both, '2026-12-29'], '2027-01-11', { ...job, paidThrough: '2027-01-10' }),
-  ).toEqual({ record: true });
-  expect(beforeMark(job, [], '2026-12-25')).toEqual({ missing: ['2026-12-10'] });
-  expect(beforeMark({ ...job, activeFrom: '2027-01-01' }, [], '2026-12-25')).toEqual({
-    record: true,
+describe('beforeMark', () => {
+  const job = source({
+    payDays: [10, 25],
+    grossAmount: Money.of('200', RUB),
+    taxRate: new Decimal(0),
+    commissionRate: new Decimal(0),
   });
-  expect(
-    beforeMark(job, [received('2026-12-25'), received('2026-12-10')], '2026-12-25'),
-  ).toBeNull();
-  expect(beforeMark(job, [received('2026-12-29', 'other')], '2026-12-29', '2026-12-27')).toEqual({
-    record: true,
+  const a = '2026-12-10',
+    b = '2026-12-25',
+    c = '2027-01-10',
+    d = '2027-01-25';
+  const pay = (day: string, amount = '100') => ({
+    ...received(day),
+    amount: Money.of(amount, RUB),
+  });
+  const check = (inflows: Inflow[], absent: string[] = [], through = c) =>
+    beforeMark({
+      source: job,
+      inflows,
+      through,
+      today: '2026-12-29',
+      closedOn: '2026-12-05',
+      absent,
+    });
+  const confirm = { kind: 'confirm', date: c };
+  it('A, B and late pay: neither answering about the past nor its receipt settles the advance', () => {
+    expect(check([pay(a)])).toEqual({ kind: 'missing', date: b });
+    expect(check([pay(a), pay(b)])).toEqual(confirm);
+    expect(check([pay(a)], [b])).toEqual(confirm);
+    expect(check([pay(a), pay('2026-12-26')])).toEqual(confirm);
+    expect(check([pay(a), pay(b), received('2026-12-29', 'other')])).toEqual(confirm);
+  });
+  it('G: asks about one missed date at a time even after entering one receipt', () => {
+    expect(check([])).toEqual({ kind: 'missing', date: a });
+    expect(check([pay('2026-12-29')])).toEqual({ kind: 'missing', date: b });
+    expect(check([], [a])).toEqual({ kind: 'missing', date: b });
+    expect(check([], [a, b])).toEqual(confirm);
+    expect(check([pay(b)], [a])).toEqual(confirm);
+  });
+  it('C and early pay: subtracts the past share and requires coverage through the chosen date', () => {
+    for (const day of [b, '2026-12-29']) {
+      expect(check([pay(a), pay(day, '200')])).toBeNull();
+      expect(check([pay(a), pay(day, '200')], [], d)).toEqual({ kind: 'confirm', date: d });
+      expect(check([pay(a), pay(day, '300')], [], d)).toBeNull();
+    }
+    expect(check([pay(a), pay(b), pay('2026-12-29', '1')], [], d)).toBeNull();
+    expect(check([pay(a), pay(b, '199.99')])).toEqual(confirm);
+  });
+  it('uses the last day without a close, ignores future money, and does not reopen marked days', () => {
+    const checkAt = (source: IncomeSource, inflows: Inflow[], today = '2026-12-29') =>
+      beforeMark({ source, inflows, today, through: d });
+    expect(checkAt(job, [])).toEqual({ kind: 'missing', date: b });
+    expect(checkAt({ ...job, activeFrom: '2027-01-01' }, [pay('2026-12-30')])).toEqual({
+      kind: 'confirm',
+      date: d,
+    });
+    expect(checkAt({ ...job, paidThrough: c }, [pay('2026-12-29', '200')], '2027-01-11')).toEqual({
+      kind: 'confirm',
+      date: d,
+    });
+    expect(checkAt(job, [pay(b, '500')], b)).toBeNull();
   });
 });
 
