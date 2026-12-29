@@ -40,6 +40,7 @@ const TYPES = new Set([
   'ZodError',
   // Ours (`test/error-names.test.ts` of each app keeps the list whole).
   'ApiError',
+  'PushUnavailable',
   'BuiltOnRefusedError',
   'CacheUnavailable',
   'ConflictError',
