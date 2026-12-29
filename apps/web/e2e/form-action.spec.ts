@@ -271,6 +271,18 @@ const cursorSeen = (page: Page) =>
     );
   });
 
+/** Every line of the refusal is what is found where it stands. */
+const read = (page: Page) =>
+  words(page)
+    .getByRole('alert')
+    .evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].every(({ left, top, bottom }) =>
+        el.contains(document.elementFromPoint(left + 4, (top + bottom) / 2)),
+      );
+    });
+
 test('a refusal never lies over the field that is being typed in', async ({
   page,
   person,
@@ -312,27 +324,16 @@ test('with large text on a small phone a refusal is seen to its last word', asyn
   await enter(page, person, `${await sourceOf(person)}/edit`);
   await onSave(page, refuse);
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
-  /** Every line of the refusal is what is found where it stands. */
-  const read = () =>
-    words(page)
-      .getByRole('alert')
-      .evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return [...range.getClientRects()].every(({ left, top, bottom }) =>
-          el.contains(document.elementFromPoint(left + 4, (top + bottom) / 2)),
-        );
-      });
   await nameOf(page).fill('Work 2');
   await nameOf(page).blur();
   const { x, y, width, height } = (await save(page).boundingBox())!;
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   await expect(words(page).getByRole('alert')).toBeVisible();
-  await expect.poll(read).toBe(true);
+  await expect.poll(() => read(page)).toBe(true);
   // From the keyboard too, which leaves less room than the words need.
   await nameOf(page).focus();
   await nameOf(page).press('Enter');
-  await expect.poll(read).toBe(true);
+  await expect.poll(() => read(page)).toBe(true);
 });
 
 test('with large text a lost connection is named beside the button it holds', async ({
@@ -412,4 +413,24 @@ test('a quick change between «Изменить» and «Сохранить» is 
   await tap(save(page));
   await expect.poll(() => sent).toBe(1);
   await expect(page).toHaveURL(new RegExp(`/accounts/${id}$`));
+});
+
+/* A phone on its side, twice the text, a keyboard: what is left is one line high. */
+test('where there is no room for a refusal beside the field, the two take turns', async ({
+  page,
+  person,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await withKeyboard(page, 190, 0);
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  await onSave(page, refuse);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await nameOf(page).focus();
+  await nameOf(page).fill('Work 2');
+  await nameOf(page).press('Enter');
+  await expect(words(page).getByRole('alert')).toBeVisible();
+  await expect.poll(() => read(page)).toBe(true);
+  await nameOf(page).focus();
+  await expect.poll(() => cursorSeen(page)).toBe(true);
 });

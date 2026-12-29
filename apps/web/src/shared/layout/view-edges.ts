@@ -31,6 +31,12 @@ export function useViewEdges(): void {
   });
 }
 
+const edge = (name: string) =>
+  parseFloat(document.documentElement.style.getPropertyValue(name)) || 0;
+
 /** Whether a keyboard lies over the page now, as measured above. */
-export const keyboardUp = (): boolean =>
-  parseFloat(document.documentElement.style.getPropertyValue('--view-bottom')) > 0;
+export const keyboardUp = (): boolean => edge('--view-bottom') > 0;
+
+/** How much of the page is seen between the bar and the keyboard, in px. */
+export const inSight = (): number =>
+  window.innerHeight - edge('--view-top') - edge('--top-bar') - edge('--view-bottom');

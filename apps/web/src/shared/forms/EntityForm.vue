@@ -38,7 +38,7 @@ import type { RecordChangedError } from '@/shared/api/edits';
 import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
-import { keyboardUp } from '@/shared/layout/view-edges';
+import { inSight, keyboardUp } from '@/shared/layout/view-edges';
 import type { ScreenState } from '@/shared/query/screen-state';
 import ChangedElsewhere from './ChangedElsewhere.vue';
 import type { Say } from './changed-fields';
@@ -162,43 +162,50 @@ usePageAction(() =>
     : null,
 );
 
-/* A field brought into view stops short of the words at the foot (`styles/index.css`). */
 const words = useTemplateRef<HTMLElement>('words');
 const { width, height } = useElementSize(words, undefined, { box: 'border-box' });
 const root = document.documentElement;
+/** The keyboard, the bar and the words leave no line for the field between them. */
+const crowded = ref(false);
+/** Not held at the foot: the words stand at the end of the form, wherever that is. */
 const loose = () => !!words.value && getComputedStyle(words.value).position === 'static';
-/*
- * The browser brings a field into view as the cursor goes in. The words that come
- * after that, or grow, or rise with the keyboard, may lie over it.
- */
-function uncover() {
-  const field = document.activeElement;
-  if (!height.value || loose() || !form.value?.contains(field)) return;
-  field?.closest('[data-field-shell]')?.scrollIntoView({ block: 'nearest' });
-  field?.scrollIntoView({ block: 'nearest' });
-}
-watch([width, height], ([, px]) => {
-  root.style.setProperty('--form-word', `${loose() ? 0 : Math.ceil(px)}px`);
-  uncover();
-});
-const showWords = () => words.value?.scrollIntoView({ block: 'nearest' });
 /** A refusal is on its way into view, and the keyboard goes to make room for it. */
 let givingRoom = false;
+/*
+ * The browser brings a field into view as the cursor goes in, short of the words at the
+ * foot (`styles/index.css`). The words that come after that, or grow, or rise with the
+ * keyboard, may lie over it.
+ */
+async function settle(refused = false) {
+  crowded.value = keyboardUp() && inSight() - height.value < 64;
+  await nextTick();
+  if (!words.value) return;
+  root.style.setProperty('--form-word', `${loose() ? 0 : Math.ceil(height.value)}px`);
+  const field = document.activeElement;
+  const typing = field instanceof HTMLElement && form.value?.contains(field) === true;
+  if (refused && loose()) {
+    if (typing && keyboardUp()) {
+      givingRoom = true;
+      field.blur();
+    }
+    words.value.scrollIntoView({ block: 'nearest' });
+  } else if (typing && height.value && !loose()) {
+    field.closest('[data-field-shell]')?.scrollIntoView({ block: 'nearest' });
+    field.scrollIntoView({ block: 'nearest' });
+  }
+}
+watch([width, height], () => settle(givingRoom));
 useEventListener(window.visualViewport, 'resize', () => {
-  if (givingRoom) showWords();
-  else uncover();
+  void settle(givingRoom);
   givingRoom = false;
 });
 watch(
   () => props.error,
   (error) => {
-    if (!error || !loose()) return;
-    const field = document.activeElement;
-    if (keyboardUp() && field instanceof HTMLElement && form.value?.contains(field)) {
-      givingRoom = true;
-      field.blur();
-    }
-    showWords();
+    if (!error) return;
+    /* Its size is told a moment later, and whether there is room depends on it. */
+    height.value = words.value?.offsetHeight ?? 0;
+    void settle(true);
   },
   { flush: 'post' },
 );
@@ -315,11 +322,13 @@ watch(
       -->
       <div
         ref="words"
-        class="z-10 flex flex-col gap-2 text-sm transition-none @min-[16rem]/form:sticky @min-[16rem]/form:bottom-[calc(var(--page-foot)+8px)]"
-        :class="
+        class="z-10 flex flex-col gap-2 text-sm transition-none"
+        :class="[
+          !crowded &&
+            '@min-[16rem]/form:sticky @min-[16rem]/form:bottom-[calc(var(--page-foot)+8px)]',
           (props.error || reason) &&
-          'bg-surface-raised shadow-card border-line rounded-xl border px-[12px] py-[10px]'
-        "
+            'bg-surface-raised shadow-card border-line rounded-xl border px-[12px] py-[10px]',
+        ]"
         data-testid="form-words"
       >
         <p v-if="props.error" :id="errorId" role="alert" class="text-destructive">
