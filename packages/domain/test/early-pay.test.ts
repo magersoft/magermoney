@@ -84,6 +84,13 @@ describe('pay that a balance shows before its pay day', () => {
     expect(early({ card: JOURNAL })).toEqual(SAID);
   });
 
+  it('does not ask about a marked payment before or on its date', () => {
+    const sources = [source({ payDays: [3], paidThrough: DUE })];
+    expect(early({ card: JOURNAL }, { sources })).toEqual([]);
+    const due = world({ card: [...JOURNAL, by(DUE, '3300')] }, { today: DUE, sources });
+    expect(planProgress(due)).toMatchObject({ kind: 'fact', payEarly: [], payToday: [] });
+  });
+
   it('is named until the pay day, on it, and after it while no newer balance is written', () => {
     for (const today of ['2027-01-02', DUE, '2027-01-04', '2027-01-08'])
       expect(early({ card: JOURNAL }, { today }), today).toEqual(SAID);
