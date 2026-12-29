@@ -12,7 +12,14 @@ export type Person = Awaited<ReturnType<typeof createTrackedLocalUser>>['user'] 
   session: () => Promise<Session>;
   openSession: (page: Page) => Promise<void>;
   api: (method: string, path: string, body?: unknown) => Promise<Response>;
+  /** Opened with a balance; `openedAt` is when it was written and when it came (`cameAt`). */
   createAccount: (name: string, openedAt?: string) => Promise<{ id: string; name: string }>;
+  /**
+   * The balances of an account as if they had come then. The server asks about what has come
+   * since a press (ADR 0008), and a page whose clock runs ahead (`pageClock`) presses earlier
+   * than the account was made.
+   */
+  cameAt: (accountId: string, at: string) => Promise<void>;
 };
 
 /** A person made for one test and removed after it. */
@@ -42,10 +49,21 @@ const invented = async (
       expect(res.ok, `Local API response status ${res.status}`).toBe(true);
       return res;
     };
+    const cameAt: Person['cameAt'] = async (accountId, at) => {
+      const { data, error } = await admin
+        .from('balance_entries')
+        .update({ created_at: at })
+        .eq('user_id', user.id)
+        .eq('account_id', accountId)
+        .select('id');
+      expect(error).toBeNull();
+      expect(data?.length).toBeGreaterThan(0);
+    };
     await use({
       ...user,
       session,
       api,
+      cameAt,
       openSession: async (page) => {
         if (new URL(page.url()).origin !== environment.web)
           throw new Error('Page must be on the local PWA origin');
@@ -64,7 +82,9 @@ const invented = async (
           kind: 'bank_account',
           openingBalance: { amount: '734.29', ...(openedAt && { recordedAt: openedAt }) },
         });
-        return res.json();
+        const account = (await res.json()) as { id: string; name: string };
+        if (openedAt) await cameAt(account.id, openedAt);
+        return account;
       },
     });
   } finally {

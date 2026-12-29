@@ -594,18 +594,19 @@ test('a round over old balances goes on past a silent server', async ({
   person,
   environment,
 }) => {
-  const old = (name: string, days: number) =>
-    made(person, '/accounts', {
+  const old = async (name: string, days: number) => {
+    const recordedAt = new Date(Date.now() - days * 86_400_000).toISOString();
+    const account = await made(person, '/accounts', {
       name,
       bank: 'T',
       country: 'PT',
       currency: 'USD',
       kind: 'bank_account',
-      openingBalance: {
-        amount: '100',
-        recordedAt: new Date(Date.now() - days * 86_400_000).toISOString(),
-      },
+      openingBalance: { amount: '100', recordedAt },
     });
+    await person.cameAt(account.id, recordedAt);
+    return account;
+  };
   const first = await old('Cold', 90);
   const second = await old('Deposit', 60);
   await old('Cash', 30);
