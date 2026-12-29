@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { createI18n } from 'vue-i18n';
@@ -15,6 +15,7 @@ import { browserHistory } from './fixtures/browser-history';
  */
 const Screen = defineComponent(() => () => h('p'));
 let router: Router;
+let screen: VueWrapper;
 let browser: ReturnType<typeof browserHistory>;
 let written: boolean;
 let wait: Promise<void> | undefined;
@@ -30,7 +31,7 @@ async function start() {
     })),
   });
   router.beforeEach(() => wait);
-  mount(
+  screen = mount(
     defineComponent(() => () => h(LeaveGuard, { when: () => written })),
     {
       attachTo: document.body,
@@ -73,6 +74,8 @@ beforeEach(async () => {
   await start();
 });
 afterEach(() => {
+  /* Left behind, the screens of the tests before are drawn into every run of the last one. */
+  screen.unmount();
   router.options.history.destroy();
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
