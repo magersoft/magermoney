@@ -186,6 +186,20 @@ describe('a rise that is not the pay', () => {
     expect(early(lost('2026-12-20'))).toEqual(SAID);
   });
 
+  it('separate receipts neither explain a rise nor cause a journal read or a pay question', () => {
+    const other = source({ id: 'other', payDays: [3], isPrimary: false, separate: true });
+    const recorded = inflow('other', m('2700'), FRIDAY, { incomeSourceId: other.id });
+    const own = source({ payDays: [3] });
+    expect(early({ card: JOURNAL }, { sources: [own, other], inflows: [recorded] })).toEqual(SAID);
+    const only = world({ card: JOURNAL }, { sources: [other] });
+    expect(earlyPayAccounts(only)).toEqual([]);
+    expect(planProgress({ ...only, today: DUE })).toMatchObject({
+      kind: 'fact',
+      payEarly: [],
+      payDue: false,
+    });
+  });
+
   it('may be other money that is recorded', () => {
     const inflows = [inflow('gig', m('2700'), '2026-12-30', { incomeSourceId: 'gig' })];
     const over = {
