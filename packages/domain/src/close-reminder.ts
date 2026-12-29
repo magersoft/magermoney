@@ -18,7 +18,10 @@ function matchPay(payouts: readonly Payout[], inflows: readonly Inflow[]) {
   const free = [...inflows].sort((a, b) => a.receivedOn.localeCompare(b.receivedOn));
   const unpaid = payouts.filter((payout) => {
     const earliest = addDays(payout.date, -PAYOUT_EARLY_DAYS);
-    const i = free.findIndex((f) => f.receivedOn >= earliest);
+    // A settled date can account for an advance, never for a later receipt.
+    const i = free.findIndex(
+      (f) => f.receivedOn >= earliest && (!payout.marked || f.receivedOn <= payout.date),
+    );
     if (i === -1) return !payout.marked;
     free.splice(i, 1);
     return false;

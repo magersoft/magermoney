@@ -63,10 +63,9 @@ export const updateIncomeSource =
       };
       const changed = !sameValue('payDays', current.payDays, merged.payDays);
       const prior = current.paidThrough;
-      merged.paidThrough = pick(
-        input.paidThrough,
-        !changed && prior && validPayday(merged, prior) ? prior : null,
-      );
+      merged.paidThrough = changed
+        ? null
+        : pick(input.paidThrough, prior && validPayday(merged, prior) ? prior : null);
       if (merged.paidThrough && !validPayday(merged, merged.paidThrough))
         return err(new ValidationError('The date is not a scheduled payment', 'payday_changed'));
       const data = validateSource(merged, deps.registry);

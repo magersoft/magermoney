@@ -795,7 +795,7 @@ function openSaved() {
 
     <template #fields>
       <SuggestedAmount
-        v-if="payout"
+        v-if="payout && !through"
         :source="t('suggest.payout', { date: formatDayAndMonth(payout.date, uiLocale) })"
         :value="payout.amount.toString()"
         :text="money(payout.amount.toString(), payout.amount.currency.code)"

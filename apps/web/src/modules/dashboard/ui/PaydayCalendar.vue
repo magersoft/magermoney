@@ -268,7 +268,10 @@ defineExpose({
           day.date === today ? t('dashboard.calendar.today') : formatNearDay(day.date, dateLocale)
         }}
       </p>
-      <p v-if="day.events.length === 0" class="text-muted-foreground">
+      <p
+        v-if="day.events.length === 0 && !received.some((s) => s.paidThrough === day.date)"
+        class="text-muted-foreground"
+      >
         {{ t('dashboard.calendar.nothing') }}
       </p>
       <p
@@ -303,6 +306,7 @@ defineExpose({
       <Button
         v-if="day.date === options[0]!.value"
         variant="ghost"
+        class="min-h-11 text-accent-foreground"
         :disabled="marking"
         data-testid="payday-mark"
         @click="
@@ -324,6 +328,7 @@ defineExpose({
       >
       <Button
         variant="ghost"
+        class="min-h-11 text-accent-foreground"
         :disabled="marking"
         data-testid="payday-undo"
         @click="mark(row, null)"

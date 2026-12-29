@@ -44,6 +44,10 @@ describe('income sources', () => {
     expect(await (await patch({ name: 'Job', payDays: [25, 10] })).json()).toMatchObject(marks);
     for (const paidThrough of ['2026-09-12', '2025-09-25'])
       expect((await patch({ paidThrough })).status).toBe(400);
+    expect(await (await patch({ payDays: [2, 25], ...marks })).json()).toMatchObject({
+      paidThrough: null,
+    });
+    expect(await (await patch(marks)).json()).toMatchObject(marks);
     expect(await (await patch({ payDays: [1, 25] })).json()).toMatchObject({ paidThrough: null });
   });
   it('a receipt and its explicit advance mark succeed or fail together', async () => {

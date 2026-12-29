@@ -45,6 +45,10 @@ const remind = (today: string, sources: IncomeSource[], inflows: Inflow[] = []) 
 describe('closeReminder', () => {
   it('does not wait for a marked day or move its early receipt to the next day', () => {
     const marked = { paidThrough: '2026-12-05' };
+    expect(
+      remind('2026-12-08', [source({ ...marked, payDays: [5, 8] })], [received('2026-12-08')])
+        ?.state,
+    ).toBe('ready');
     expect(remind('2026-12-01', [source(marked)])?.state).toBe('ready');
     expect(
       remind('2026-12-05', [source({ ...marked, payDays: [5, 8] })], [received('2026-12-04')])

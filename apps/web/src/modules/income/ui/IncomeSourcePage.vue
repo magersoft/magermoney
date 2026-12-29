@@ -233,9 +233,12 @@ async function del(record: IncomeSourceDto) {
         v-if="options.length"
         class="flex flex-wrap items-center justify-between gap-x-3 text-sm"
       >
-        <span>{{ t('income.paymentOn', { date: options[0]!.label }) }}</span>
+        <span v-if="options.length === 1">{{
+          t('income.paymentOn', { date: options[0]!.label })
+        }}</span>
         <Button
           variant="ghost"
+          class="min-h-11 text-accent-foreground"
           :disabled="marking"
           data-testid="payday-mark"
           @click="mark(dto, options[0]!.value)"
@@ -250,6 +253,7 @@ async function del(record: IncomeSourceDto) {
         <span>{{ t('income.paidThrough', { date: formatDay(dto.paidThrough, uiLocale) }) }}</span>
         <Button
           variant="ghost"
+          class="min-h-11 text-accent-foreground"
           :disabled="marking"
           data-testid="payday-undo"
           @click="mark(dto, null)"

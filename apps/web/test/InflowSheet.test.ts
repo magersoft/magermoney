@@ -68,7 +68,9 @@ describe('InflowSheet', () => {
       await flushPromises();
       const select = row('inflow-next-payday');
       expect(select.element).toHaveProperty('value', '2026-04-10');
+      expect(document.querySelector('[data-testid="inflow-payout"]')).not.toBeNull();
       await select.setValue('2026-05-10');
+      expect(document.querySelector('[data-testid="inflow-payout"]')).toBeNull();
       await amount().setValue('99');
       await confirm().trigger('click');
       await flushPromises();

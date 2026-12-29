@@ -768,7 +768,7 @@
     "earlyHint": "If this payment came early, choose the next date.",
     "willMark": "Payments through {date} will be marked as received.",
     "scheduleReset": "Changing pay days clears the received mark.",
-    "pickPrimary": "Choose a primary source for the countdown",
+    "pickPrimary": "Choose a primary source",
     "noneAhead": "No upcoming payments",
     "schedule": "View income sources"
   },
