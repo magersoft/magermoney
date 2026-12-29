@@ -403,6 +403,8 @@ test('the next person hears nothing of a write made before them', async ({
   );
   await expect(page.getByTestId('form-submit')).toHaveCount(0);
   await expect(page.getByText(WAITING)).toHaveCount(0);
+  // The button of the form was up there, and a toast under the mouse waits for it to leave.
+  await page.mouse.move(195, 700);
   await pass(page, LET_GO);
   server.answer();
   await page.waitForTimeout(1000);

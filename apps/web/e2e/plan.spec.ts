@@ -228,6 +228,8 @@ test('separate income is recorded without an account and counted only beside ann
   await expect(page.getByTestId('source-primary')).toHaveCount(0);
   await page.getByTestId('form-submit').click();
   await expect(page.locator('[data-testid^="inflow-row-"]')).toContainText('Отдельно');
+  // «Записать» has come to the place of «Сохранить»: a person taps it a moment later.
+  await page.waitForTimeout(400);
   await page.getByTestId('source-record-inflow').click();
   await expect(page.getByTestId('inflow-source')).toContainText('Отдельно');
   await expect(page.getByTestId('inflow-account')).toHaveCount(0);
