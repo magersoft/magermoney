@@ -201,7 +201,9 @@ function clear() {
         @input="typed"
       />
       <!-- An empty date on iOS has no height of its own, and it centres its value. -->
-      <div v-else class="@container relative flex min-w-0 items-center">
+      <!-- Only the date picker queries its width. With containment Chromium can leave
+           the name field at zero height when a newly created category opens for editing. -->
+      <div v-else class="relative flex min-w-0 items-center" :class="{ '@container': isDate }">
         <input
           ref="input"
           v-bind="control"

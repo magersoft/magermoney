@@ -25,6 +25,20 @@ describe('InputRow', () => {
     expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['Интернет']);
   });
 
+  it('keeps size containment off a name but available to the date picker', () => {
+    const contained = (props: Record<string, unknown>) =>
+      mountRow(props).get('input').element.parentElement!.classList.contains('@container');
+    expect(contained({})).toBe(false);
+    expect(
+      contained({
+        type: 'date',
+        modelValue: '2026-09-19',
+        optional: 'Можно пропустить',
+        clearLabel: 'Убрать дату',
+      }),
+    ).toBe(true);
+  });
+
   it('announces its error rather than only reddening', () => {
     const w = mountRow({ error: 'Впишите название' });
     const error = w.get('[data-slot="field-row-error"]');
