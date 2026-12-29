@@ -124,7 +124,7 @@ const counting = computed(() => !active.value && !counted.value.eq(props.whole.a
         :data-testid="active ? undefined : 'expenses-planned'"
         wrap
         class="text-[min(var(--text-2xl),10cqw)] text-center"
-        variant="out"
+        :variant="active?.limits.length ? 'balance' : 'out'"
         :amount="(active?.total ?? whole).toString()"
         :code="whole.currency.code"
         :scale="whole.currency.scale"

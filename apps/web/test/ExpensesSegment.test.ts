@@ -193,6 +193,11 @@ describe('ExpensesSegment', () => {
     expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(1);
     await w.get('[data-testid="expenses-share-' + CAT + '"]').trigger('click');
     expect(w.get('[data-segment-id="' + CAT + '"]').attributes('data-active')).toBe('true');
+    await w.get('[data-testid="expenses-share-limits"]').trigger('click');
+    const centre = w.get('[data-testid="expenses-centre"]');
+    expect(centre.text()).toContain('Лимиты бюджетов');
+    expect(centre.get('[data-amount]').classes()).not.toContain('text-outflow');
+    expect(centre.text()).not.toContain('−');
   });
 
   it('says there is no rate for a category instead of a zero', async () => {
