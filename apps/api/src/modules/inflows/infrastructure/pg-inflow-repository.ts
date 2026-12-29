@@ -17,6 +17,12 @@ const fromRaw = (r: Raw): InflowRow => ({ ...r, createdAt: r.createdAt.toISOStri
 
 export class PgInflowRepository implements InflowRepository {
   constructor(private readonly sql: Sql) {}
+  async hasCredit(userId: string, sourceId: string) {
+    const [row] = await this.sql<
+      { found: boolean }[]
+    >`select exists(select 1 from inflows where user_id = ${userId} and income_source_id = ${sourceId} and account_id is not null) as found`;
+    return row!.found;
+  }
   async list(userId: string, f: InflowFilter) {
     const c = f.before ? parseInflowCursor(f.before) : null;
     const rows = await this.sql<Raw[]>`

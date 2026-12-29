@@ -27,6 +27,7 @@ export interface InflowFilter {
 }
 
 export interface InflowRepository {
+  hasCredit(userId: string, sourceId: string): Promise<boolean>;
   list(userId: string, filter: InflowFilter): Promise<InflowRow[]>;
   findById(userId: string, id: string): Promise<InflowRow | null>;
   /** `createdAt` is when it was written, for one that says it; the moment of the insert otherwise. */

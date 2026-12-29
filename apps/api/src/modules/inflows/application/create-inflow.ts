@@ -54,6 +54,7 @@ export interface InflowDeps {
 
 /** What an inflow is before anyone asks where it landed. */
 export interface InflowFields {
+  accountId: string | null;
   incomeSourceId: string;
   amount: string;
   /** Undefined = the currency of the source. */
@@ -79,6 +80,10 @@ export async function resolveInflow(
 > {
   const source = await repos.incomeSources.hold(userId, fields.incomeSourceId);
   if (!source) return err(new NotFoundError('income source'));
+  if (source.separate && fields.accountId !== null)
+    return err(
+      new ValidationError('Separate income cannot be credited to an account', 'separate_income'),
+    );
   const currency = deps.registry.get(fields.currency ?? source.currency);
   if (currency.isErr()) return err(currency.error);
   if (!new Decimal(fields.amount).gt(0))
@@ -125,6 +130,7 @@ export const createInflow =
         target = fresh.value;
       } else if (input.creditedAmount != null) return err(creditedWithoutAccount());
       const resolved = await resolveInflow(deps, repos, userId, {
+        accountId: input.accountId ?? null,
         incomeSourceId: input.incomeSourceId,
         amount: input.amount,
         currency: input.currency,

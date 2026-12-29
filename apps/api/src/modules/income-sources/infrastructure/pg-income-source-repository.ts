@@ -7,7 +7,7 @@ import type {
 
 /** `date` columns are read as text so no timezone can shift the day; numerics as text (ADR 0001). */
 const COLS = `id, xmin::text as version, user_id, name, gross_amount::text as gross_amount, currency,
-  tax_rate::text as tax_rate, commission_rate::text as commission_rate, pay_days, is_primary,
+  tax_rate::text as tax_rate, commission_rate::text as commission_rate, pay_days, is_primary, separate,
   to_char(active_from, 'YYYY-MM-DD') as active_from, to_char(active_to, 'YYYY-MM-DD') as active_to,
   default_account_id`;
 
@@ -26,20 +26,20 @@ export class PgIncomeSourceRepository implements IncomeSourceRepository {
       select ${this.sql.unsafe(COLS)} from income_sources where user_id = ${userId} and id = ${id}`;
     return row ?? null;
   }
-  async hold(userId: string, id: string) {
+  async hold(userId: string, id: string, exclusive = false) {
     const [row] = await this.sql<IncomeSourceRow[]>`
       select ${this.sql.unsafe(COLS)} from income_sources
-      where user_id = ${userId} and id = ${id} for key share`;
+      where user_id = ${userId} and id = ${id} for ${exclusive ? this.sql`update` : this.sql`key share`}`;
     return row ?? null;
   }
   async insert(userId: string, d: NewIncomeSource) {
     const [row] = await this.sql<IncomeSourceRow[]>`
       insert into income_sources
-        (user_id, name, gross_amount, currency, tax_rate, commission_rate, pay_days, is_primary,
+        (user_id, name, gross_amount, currency, tax_rate, commission_rate, pay_days, is_primary, separate,
          active_from, active_to, default_account_id)
       values
         (${userId}, ${d.name}, ${d.grossAmount}, ${d.currency}, ${d.taxRate}, ${d.commissionRate},
-         ${intArray(d.payDays)}::int[], ${d.isPrimary}, ${d.activeFrom}, ${d.activeTo}, ${d.defaultAccountId})
+         ${intArray(d.payDays)}::int[], ${d.isPrimary}, ${d.separate ?? false}, ${d.activeFrom}, ${d.activeTo}, ${d.defaultAccountId})
       returning ${this.sql.unsafe(COLS)}`;
     return row!;
   }
@@ -48,7 +48,7 @@ export class PgIncomeSourceRepository implements IncomeSourceRepository {
       update income_sources set
         name = ${d.name}, gross_amount = ${d.grossAmount}, currency = ${d.currency},
         tax_rate = ${d.taxRate}, commission_rate = ${d.commissionRate},
-        pay_days = ${intArray(d.payDays)}::int[], is_primary = ${d.isPrimary},
+        pay_days = ${intArray(d.payDays)}::int[], is_primary = ${d.isPrimary}, separate = ${d.separate ?? false},
         active_from = ${d.activeFrom}, active_to = ${d.activeTo},
         default_account_id = ${d.defaultAccountId}
       where user_id = ${userId} and id = ${id}

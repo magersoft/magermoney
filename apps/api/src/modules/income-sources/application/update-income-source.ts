@@ -31,7 +31,10 @@ export const updateIncomeSource =
       // and waits for the source. So the accounts come before the source here too, and the
       // source is read when nobody can take its account away any more.
       await repos.accounts.lockAll(userId);
-      const current = await repos.incomeSources.findById(userId, id);
+      // Wait for earlier credits before asking about them. Later credits read the new flag.
+      const current = input.separate
+        ? await repos.incomeSources.hold(userId, id, true)
+        : await repos.incomeSources.findById(userId, id);
       if (!current) return err(new NotFoundError('income source'));
       const merged: NewIncomeSource = {
         name: pick(input.name, current.name),
@@ -41,12 +44,20 @@ export const updateIncomeSource =
         commissionRate: pick(input.commissionRate, current.commissionRate),
         payDays: pick(input.payDays, current.payDays),
         isPrimary: pick(input.isPrimary, current.isPrimary),
+        separate: input.separate ?? current.separate ?? false,
         activeFrom: pick(input.activeFrom, current.activeFrom),
         activeTo: pick(input.activeTo, current.activeTo),
         defaultAccountId: pick(input.defaultAccountId, current.defaultAccountId),
       };
       const data = validateSource(merged, deps.registry);
       if (data.isErr()) return err(data.error);
+      if (data.value.separate && !current.separate && (await repos.inflows.hasCredit(userId, id)))
+        return err(
+          new ConflictError(
+            'source_has_credits',
+            'This source already has inflows credited to accounts',
+          ),
+        );
       // Inflows default to their source's currency and are compared against its net.
       if (
         data.value.currency !== current.currency &&

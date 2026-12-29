@@ -44,6 +44,7 @@ export const updateInflow =
 
       if (targetId === null && input.creditedAmount != null) return err(creditedWithoutAccount());
       const resolved = await resolveInflow(deps, repos, userId, {
+        accountId: targetId,
         incomeSourceId: pick(input.incomeSourceId, current.incomeSourceId),
         amount: pick(input.amount, current.amount),
         // An inflow keeps its own currency when it moves to another source.

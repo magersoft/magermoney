@@ -31,6 +31,13 @@ export function validateSource(
   data: NewIncomeSource,
   registry: CurrencyLookup,
 ): Result<NewIncomeSource, ValidationError | UnknownCurrencyError> {
+  if (data.separate && (data.isPrimary || data.defaultAccountId !== null))
+    return err(
+      new ValidationError(
+        'Separate income cannot be primary or have an account',
+        'separate_income',
+      ),
+    );
   if (!registry.has(data.currency)) return err(new UnknownCurrencyError(data.currency));
   if (new Decimal(data.grossAmount).isNegative())
     return err(new ValidationError('The gross amount cannot be negative', 'negative_amount'));
@@ -72,6 +79,7 @@ const toNew = (input: IncomeSourceInput, today: string): NewIncomeSource => ({
   commissionRate: input.commissionRate ?? '0',
   payDays: input.payDays ?? [],
   isPrimary: input.isPrimary ?? false,
+  separate: input.separate ?? false,
   // Optional in the contract: a source added without a start date starts today.
   activeFrom: input.activeFrom ?? today,
   activeTo: input.activeTo ?? null,
