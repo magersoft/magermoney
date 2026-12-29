@@ -215,38 +215,42 @@ test('a budget opened by its address refuses an empty limit and saves the new on
   expect(Number(row.monthlyLimit)).toBe(150);
 });
 
-test('a new budget whose answer was lost is sent again and stays one budget', async ({
-  page,
-  person,
-}) => {
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  await page.goto('/plan/budgets/new');
-  await expect(page.getByTestId('currency-trigger')).toContainText('EUR');
-  await page.getByTestId('budget-chip-groceries').click();
-  await field(page, 'budget-limit').fill('250');
-  /* The server writes the budget, and only its first answer never arrives. */
-  const answers: number[] = [];
-  const keys = new Set<string | undefined>();
-  await page.route(
-    (url) => url.pathname.endsWith('/budgets'),
-    async (route) => {
-      if (route.request().method() !== 'POST') return route.fallback();
-      keys.add(route.request().headers()['idempotency-key']);
-      const response = await route.fetch();
-      answers.push(response.status());
-      return answers.length === 1 ? route.abort('failed') : route.fulfill({ response });
-    },
-  );
-  await page.getByTestId('form-submit').click();
-  await expect(page).toHaveURL(/tab=budgets/);
-  await expect(page.getByText('Продукты')).toHaveCount(1);
-  /* Once the worker holds the page, WebKit shows its requests to nobody: the
-     form leaves only on an answer, so the second request is known by that. */
-  expect(new Set(answers)).toEqual(new Set([201]));
-  expect(keys.size).toBe(1);
-  expect(keys.has(undefined)).toBe(false);
-  expect(await (await person.api('GET', '/budgets')).json()).toHaveLength(1);
+test.describe('an answer that never arrives', () => {
+  /* A worker that already holds the page may hide its requests from `page.route`,
+     in WebKit always and in Chromium now and then: the answer was not lost at all. */
+  test.use({ serviceWorkers: 'block' });
+
+  test('a new budget whose answer was lost is sent again and stays one budget', async ({
+    page,
+    person,
+  }) => {
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/plan/budgets/new');
+    await expect(page.getByTestId('currency-trigger')).toContainText('EUR');
+    await page.getByTestId('budget-chip-groceries').click();
+    await field(page, 'budget-limit').fill('250');
+    /* The server writes the budget, and only its first answer never arrives. */
+    const answers: number[] = [];
+    const keys = new Set<string | undefined>();
+    await page.route(
+      (url) => url.pathname.endsWith('/budgets'),
+      async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        keys.add(route.request().headers()['idempotency-key']);
+        const response = await route.fetch();
+        answers.push(response.status());
+        return answers.length === 1 ? route.abort('failed') : route.fulfill({ response });
+      },
+    );
+    await page.getByTestId('form-submit').click();
+    await expect(page).toHaveURL(/tab=budgets/);
+    await expect(page.getByText('Продукты')).toHaveCount(1);
+    expect(answers).toEqual([201, 201]);
+    expect(keys.size).toBe(1);
+    expect(keys.has(undefined)).toBe(false);
+    expect(await (await person.api('GET', '/budgets')).json()).toHaveLength(1);
+  });
 });
 
 /** One record of each kind, with a date in it, and where it is changed. */
@@ -679,12 +683,75 @@ test('leaving a form whose amounts are hidden: one question at a time, and the w
   // Back over its own question is the same as staying, and the history is whole.
   await page.goBack();
   await expect(stay).toBeVisible();
+  /* The question is there before the refused move is undone. */
+  await expect(page).toHaveURL(goal);
   await page.goBack();
   await expect(stay).toHaveCount(0);
   await expect(page).toHaveURL(goal);
   await page.goBack();
   await page.getByTestId('form-leave').click();
   await expect(page).toHaveURL(goal.replace('/edit', ''));
+});
+
+/* A gesture made twice, or a button pressed twice: the second Back comes while
+   the first one, refused, is being undone (TASK-186). */
+test('two quick Backs leave a started form at its address, and the next one asks', async ({
+  page,
+  person,
+}) => {
+  const { goal } = await oneOfEach(person);
+  const record = goal.replace('/edit', '');
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  /* The list, the record and its form are entries of one page. */
+  await page.goto('/goals');
+  await page.locator(`a[href="${record}"]`).first().click();
+  await page.getByTestId('goal-edit').click();
+  await expect(page).toHaveURL(goal);
+  const name = field(page, 'goal-name');
+  await expect(name).toHaveValue('Alpha');
+  await name.fill('Beta');
+  const stay = page.getByTestId('form-stay');
+
+  for (const pause of [0, 2, 5, 10, 20, 50]) {
+    await page.evaluate(
+      (pause) =>
+        new Promise<void>((resolve) => {
+          /* Until the browser has nothing more to tell. */
+          let quiet: ReturnType<typeof setTimeout>;
+          const moved = () => {
+            clearTimeout(quiet);
+            quiet = setTimeout(() => {
+              removeEventListener('popstate', moved);
+              resolve();
+            }, 500);
+          };
+          addEventListener('popstate', moved);
+          history.back();
+          setTimeout(() => {
+            history.back();
+            moved();
+          }, pause);
+        }),
+      pause,
+    );
+    await expect(page, `after ${pause} ms`).toHaveURL(goal);
+    await expect(name).toHaveValue('Beta');
+    /* The second one was an answer, or came too early to be one. */
+    if (await stay.isVisible()) await stay.click();
+    await expect(stay).toHaveCount(0);
+
+    await page.goBack();
+    await expect(stay, `Back after ${pause} ms`).toBeVisible();
+    await expect(page).toHaveURL(goal);
+    await stay.click();
+    await expect(stay).toHaveCount(0);
+  }
+  await page.goBack();
+  await page.getByTestId('form-leave').click();
+  await expect(page).toHaveURL(record);
+  await page.goBack();
+  await expect(page).toHaveURL('/goals');
 });
 
 test('with no connection the button says why, and what was typed is saved once it is back', async ({
