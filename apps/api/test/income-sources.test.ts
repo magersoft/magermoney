@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FixedClock } from '@magermoney/domain';
 import { createApp } from '../src/app.js';
 import { memoryRepos, testDeps } from './helpers/deps.js';
@@ -77,7 +77,7 @@ describe('income sources', () => {
   it.each([null, '2026-09-10'])(
     'undo restores the prior cutoff %s together with the receipt, never over a competing edit',
     async (prior) => {
-      const { app } = setup();
+      const { app, repos } = setup();
       const s = await (await create(app, salary)).json();
       const patch = (paidThrough: string | null) =>
         authed(app, 'PATCH', '/income-sources/' + s.id, { paidThrough });
@@ -102,14 +102,25 @@ describe('income sources', () => {
         );
       const first = await receive();
       expect(first.undoPayday).toMatchObject({ previous: prior ?? 'none' });
+      for (const previous of ['2026-09-11', '2026-09-25', '2026-10-10']) {
+        expect(
+          (await undo({ ...first, undoPayday: { ...first.undoPayday, previous } })).status,
+        ).toBe(409);
+      }
+      expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(1);
+      const lock = vi.spyOn(repos.incomeSources, 'lockAll');
+      const hold = vi.spyOn(repos.incomeSources, 'hold');
       expect((await undo(first)).status).toBe(204);
+      expect(lock).toHaveBeenCalledBefore(hold);
       expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
         { paidThrough: prior },
       ]);
       expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(0);
       const another = await receive();
       await patch('2026-10-10');
-      expect((await undo(another)).status).toBe(409);
+      const refused = await undo(another);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: 'payday_undo_conflict' });
       expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(1);
       expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
         { paidThrough: '2026-10-10' },

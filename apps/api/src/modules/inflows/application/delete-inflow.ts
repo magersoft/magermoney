@@ -28,11 +28,17 @@ export const deleteInflow =
       const source =
         undo && (await repos.incomeSources.hold(userId, existing.incomeSourceId, true));
       const prior = undo?.previous === 'none' ? null : undo?.previous;
+      if (undo && source && source.version !== undo.sourceVersion)
+        return err(
+          new ConflictError(
+            'payday_undo_conflict',
+            'The income source has changed since the receipt was recorded',
+          ),
+        );
       if (
         undo &&
         (!source ||
           !source.paidThrough ||
-          source.version !== undo.sourceVersion ||
           (prior && (prior >= source.paidThrough || !scheduledDay(source, prior))))
       )
         return err(invalidPayday());
