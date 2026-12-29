@@ -41,6 +41,8 @@ export const MovedBalanceSchema = z.object({
    * is not to be worked out: the balance itself was written anew.
    */
   together: DecimalString.nullable(),
+  /** The newest entry of it: goes back in `written.over` with the answer. */
+  entryId: z.uuid(),
 });
 export type MovedBalance = z.infer<typeof MovedBalanceSchema>;
 

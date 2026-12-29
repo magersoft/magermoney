@@ -19,6 +19,15 @@ export const WrittenSchema = z
     ago: z.number().int(),
     /** The keys of the writes the device made earlier and had no answer to: the person knew of them. */
     after: z.array(z.uuid()).max(WRITTEN_AFTER_LIMIT).optional(),
+    /**
+     * The answer to a question (`moved`): on which Account, and the newest entry the
+     * person was shown there. Whatever came after it is asked about anew, also what was
+     * written earlier and has arrived since.
+     */
+    over: z
+      .array(z.object({ accountId: z.uuid(), entryId: z.uuid() }))
+      .max(2)
+      .optional(),
   })
   .openapi('Written');
 export type Written = z.infer<typeof WrittenSchema>;

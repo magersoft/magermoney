@@ -9,6 +9,7 @@ import type { Repos } from '../../../app.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { latestOf, writtenAt, type WrittenAt } from '../../../shared/written-at.js';
 import type { AccountRow } from './account-repository.js';
+import type { BalanceEntryRow } from './balance-repository.js';
 import type { AccountDeps } from './create-account.js';
 import { notInFuture, toBalanceDto } from './dto.js';
 import { unseenEntries, withAll } from './unseen.js';
@@ -33,25 +34,43 @@ async function movedSince(
   written: WrittenAt,
 ): Promise<ConflictError | UnknownCurrencyError | null> {
   const unseen = await unseenEntries(repos, userId, account.id, written);
-  if (!unseen.length) return null;
-  if (input.recordedAt !== undefined) {
-    const known = (await repos.balances.listByAccount(userId, account.id, unseen.length + 1)).find(
-      (e) => !unseen.some((u) => u.id === e.id),
-    );
-    if (known && known.recordedAt > input.recordedAt) return null;
-  }
+  const newest = await repos.balances.latest(userId, account.id);
+  if (!unseen.length || !newest) return null;
   const currency = deps.registry.get(account.currency);
   if (currency.isErr()) return currency.error;
-  const together = await withAll(repos, userId, Money.of(input.amount, currency.value), unseen);
+  let together: Money | null = null;
+  if (unseen !== 'other') {
+    if (await isPast(repos, userId, account.id, input, unseen)) return null;
+    const amount = Money.of(input.amount, currency.value);
+    together = await withAll(repos, userId, amount, unseen);
+    /* It came to nothing, so both answers are the same one. */
+    if (together?.amount.eq(amount.amount)) return null;
+  }
+  const { id: accountId, balance } = account;
   return new ConflictError(BALANCE_MOVED, 'Money has moved on the account since this was written', {
     moved: [
       {
-        accountId: account.id,
-        balance: account.balance ?? '0',
+        accountId,
+        balance: balance ?? '0',
         together: together?.toString() ?? null,
+        entryId: newest.id,
       },
     ],
   });
+}
+
+/** Dated by hand before an entry the person had seen: meant for the history. */
+async function isPast(
+  repos: Repos,
+  userId: string,
+  accountId: string,
+  { recordedAt }: RecordBalanceInput,
+  unseen: readonly BalanceEntryRow[],
+): Promise<boolean> {
+  if (recordedAt === undefined) return false;
+  const newest = await repos.balances.listByAccount(userId, accountId, unseen.length + 1);
+  const known = newest.find((e) => !unseen.some((u) => u.id === e.id));
+  return known !== undefined && known.recordedAt > recordedAt;
 }
 
 export const recordBalance =

@@ -141,7 +141,7 @@ describe('a balance written before money moved on the Account', () => {
     await inflow('20.25', { accountId: west });
     at('2026-11-28T14:00:00.000Z');
 
-    expect((await balance(west, '480', ago(3 * HOUR))).body.moved).toEqual([
+    expect((await balance(west, '480', ago(3 * HOUR))).body.moved).toMatchObject([
       { accountId: west, balance: '470.25', together: '450.25' },
     ]);
     expect((await balance(east, '300', ago(3 * HOUR))).body.moved[0].together).toBe('349.5');
@@ -152,18 +152,45 @@ describe('a balance written before money moved on the Account', () => {
     at('2026-11-28T12:00:00.000Z');
     await transfer('50');
     at('2026-11-28T14:00:00.000Z');
-    const key = (await balance(east, '300', ago(3 * HOUR))).key;
+    const { key, body } = await balance(east, '300', ago(3 * HOUR));
+    const over = (moved: { accountId: string; entryId: string }[], ms: number) => ({
+      written: { ago: ms, over: moved.map(({ accountId, entryId }) => ({ accountId, entryId })) },
+    });
     at('2026-11-28T15:00:00.000Z');
-    await transfer('10');
+    /* It was written before the question was asked, and has arrived after it. */
+    await transfer('10', ago(2 * HOUR));
     at('2026-11-28T16:00:00.000Z');
 
-    /* The question was shown at 14:00. */
-    const answered = await balance(east, '300', ago(2 * HOUR), key);
-    expect(answered.body.moved).toEqual([{ accountId: east, balance: '960', together: '310' }]);
+    const answered = await balance(east, '350', over(body.moved, 2 * HOUR), key);
+    expect(answered.body.moved).toMatchObject([{ balance: '960', together: '360' }]);
 
-    expect((await balance(east, '310', ago(1000), key)).status).toBe(201);
-    expect(await held(east)).toBe('310');
+    const done = await balance(east, '360', over(answered.body.moved, 1000), key);
+    expect(done.status).toBe(201);
+    expect(await held(east)).toBe('360');
     expect((await newest(east)).recordedAt).toBe('2026-11-28T15:59:59.000Z');
+  });
+
+  it('is asked about anew when what was shown is there no more', async () => {
+    const { app, east, balance, transfer, held } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    const { body: gone } = await transfer('50');
+    at('2026-11-28T14:00:00.000Z');
+    const [asked] = (await balance(east, '300', ago(3 * HOUR))).body.moved;
+    await authed(app, 'DELETE', `/transfers/${gone.id}`);
+    const over = [{ accountId: east, entryId: asked.entryId }];
+    const answered = await balance(east, '350', { written: { ago: 0, over } });
+    expect(answered.body.moved).toMatchObject([{ balance: '900', together: null }]);
+    expect(await held(east)).toBe('900');
+  });
+
+  it('is not asked about when what came has come to nothing', async () => {
+    const { send, east, west, balance, transfer, held } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50');
+    await send('/transfers', { fromAccountId: east, toAccountId: west, amountSent: '50.00' });
+    at('2026-11-28T14:00:00.000Z');
+    expect((await balance(east, '300', ago(3 * HOUR))).status).toBe(201);
+    expect(await held(east)).toBe('300');
   });
 
   it('has nothing worked out for it where the balance itself was written anew', async () => {
@@ -172,7 +199,7 @@ describe('a balance written before money moved on the Account', () => {
     await transfer('50');
     await balance(east, '700', ago(0));
     at('2026-11-28T14:00:00.000Z');
-    expect((await balance(east, '300', ago(3 * HOUR))).body.moved).toEqual([
+    expect((await balance(east, '300', ago(3 * HOUR))).body.moved).toMatchObject([
       { accountId: east, balance: '700', together: null },
     ]);
   });
@@ -247,13 +274,13 @@ describe('a balance nobody else has touched', () => {
       recordedAt: '2026-11-28T11:30:00.000Z',
       ...ago(2 * HOUR),
     });
-    expect(now.body.moved).toEqual([{ accountId: east, balance: '960', together: '890' }]);
+    expect(now.body.moved).toMatchObject([{ accountId: east, balance: '960', together: '890' }]);
   });
 });
 
 describe('a Transfer or an Inflow written before a balance that may count it', () => {
   it('is not put on that balance in silence', async () => {
-    const { east, west, balance, transfer, inflow, held, read } = await setup();
+    const { east, west, balance, transfer, inflow, held, read, newest } = await setup();
     at('2026-11-28T12:00:00.000Z');
     await balance(east, '950');
     at('2026-11-28T14:00:00.000Z');
@@ -272,12 +299,21 @@ describe('a Transfer or an Inflow written before a balance that may count it', (
     expect(await read('/inflows')).toEqual([]);
 
     await balance(west, '450');
-    expect((await transfer('50', ago(3 * HOUR))).body.moved).toEqual([
+    expect((await transfer('50', ago(3 * HOUR))).body.moved).toMatchObject([
       { accountId: west, balance: '450', together: '400' },
       { accountId: east, balance: '950', together: '1000' },
     ]);
-    /* Said to be on top of it, it is. */
-    expect((await transfer('50', ago(0))).status).toBe(201);
+    /* Said to be on top of what was shown, it is; not on top of a newer one. */
+    const { moved } = (await transfer('50', ago(3 * HOUR))).body;
+    const over = moved.map((m: { accountId: string; entryId: string }) => ({
+      accountId: m.accountId,
+      entryId: m.entryId,
+    }));
+    await balance(west, '450');
+    const answer = { written: { ago: 0, over } };
+    expect((await transfer('50', answer)).body.moved).toMatchObject([{ accountId: west }]);
+    over[0].entryId = (await newest(west)).id;
+    expect((await transfer('50', answer)).status).toBe(201);
     expect([await held(west), await held(east)]).toEqual(['400', '1000']);
   });
 

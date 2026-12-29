@@ -31,11 +31,11 @@ export const InflowDtoSchema = z
 export type InflowDto = z.infer<typeof InflowDtoSchema>;
 
 /** The answer to writing one down. */
-export const CreatedInflowDtoSchema = InflowDtoSchema.extend({
+export const CreatedInflowSchema = InflowDtoSchema.extend({
   /** The closed month it went into, whose result is another one now; null when none. */
   closedMonth: MonthKeySchema.nullable().optional(),
 }).openapi('CreatedInflow');
-export type CreatedInflowDto = z.infer<typeof CreatedInflowDtoSchema>;
+export type CreatedInflowDto = z.infer<typeof CreatedInflowSchema>;
 
 const inflowFields = {
   incomeSourceId: z.uuid(),

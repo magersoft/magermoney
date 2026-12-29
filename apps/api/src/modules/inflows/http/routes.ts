@@ -1,6 +1,6 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
-  CreatedInflowDtoSchema,
+  CreatedInflowSchema,
   CreateInflowInputSchema,
   IdempotencyKeyHeaderSchema,
   IdParamSchema,
@@ -54,7 +54,7 @@ export function inflowRoutes(deps: AppDeps) {
         headers: IdempotencyKeyHeaderSchema,
         body: { content: { 'application/json': { schema: CreateInflowInputSchema } } },
       },
-      responses: { 201: json(CreatedInflowDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
+      responses: { 201: json(CreatedInflowSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
     }),
     async (c) => {
       const input = c.req.valid('json');

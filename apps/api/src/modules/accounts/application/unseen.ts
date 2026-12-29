@@ -8,22 +8,22 @@ import type { BalanceEntryRow } from './balance-repository.js';
 
 const PAGE = 50;
 
-/** Every entry of the Account after `moment`, newest first, and the one they lie on. */
-async function entriesSince(
+/** The entries of the Account down to the one `until` names, newest first; `reached` when there is one. */
+async function entriesDownTo(
   repos: Pick<Repos, 'balances'>,
   userId: string,
   accountId: string,
-  moment: string,
+  until: (entry: BalanceEntryRow) => boolean,
 ) {
   const since: BalanceEntryRow[] = [];
   for (let before: string | undefined; ;) {
     const page = await repos.balances.listByAccount(userId, accountId, PAGE, before);
     for (const entry of page) {
-      if (entry.recordedAt <= moment) return since;
+      if (until(entry)) return { since, reached: true };
       since.push(entry);
     }
     const last = page.at(-1);
-    if (page.length < PAGE || !last) return since;
+    if (page.length < PAGE || !last) return { since, reached: false };
     before = `${last.recordedAt}|${last.id}`;
   }
 }
@@ -41,16 +41,23 @@ async function madeBy(repos: Pick<Repos, 'idempotency'>, userId: string, keys: r
 
 /**
  * The entries of the Account the person did not know of when they wrote this: they came
- * since, and not from the same device. Newest first, and only behind the Account's lock.
+ * since, and not from the same device. In an answer, everything that lies over what they
+ * were shown; `'other'` when that is not there any more. Newest first, and only behind
+ * the Account's lock.
  */
 export async function unseenEntries(
   repos: Pick<Repos, 'balances' | 'idempotency'>,
   userId: string,
   accountId: string,
-  { asOf, after }: WrittenAt,
-): Promise<BalanceEntryRow[]> {
+  { asOf, after, over }: WrittenAt,
+): Promise<BalanceEntryRow[] | 'other'> {
+  const shown = over.get(accountId);
+  if (shown !== undefined) {
+    const { since, reached } = await entriesDownTo(repos, userId, accountId, (e) => e.id === shown);
+    return reached ? since : 'other';
+  }
   if (asOf === null) return [];
-  const since = await entriesSince(repos, userId, accountId, asOf);
+  const { since } = await entriesDownTo(repos, userId, accountId, (e) => e.recordedAt <= asOf);
   if (!since.length || !after.length) return since;
   const own = await madeBy(repos, userId, after);
   return since.filter((e) => ![e.id, e.transferId, e.inflowId].some((id) => own.has(id)));
@@ -110,8 +117,15 @@ export async function countedSince(
   const moved: MovedBalance[] = [];
   for (const { account, now, then } of landings) {
     const unseen = await unseenEntries(repos, userId, account.id, written);
-    if (unseen.some((e) => e.origin === 'manual'))
-      moved.push({ accountId: account.id, balance: now.toString(), together: then.toString() });
+    if (unseen !== 'other' && !unseen.some((e) => e.origin === 'manual')) continue;
+    const newest = await repos.balances.latest(userId, account.id);
+    if (newest)
+      moved.push({
+        accountId: account.id,
+        balance: now.toString(),
+        together: then.toString(),
+        entryId: newest.id,
+      });
   }
   return moved.length
     ? new ConflictError(
