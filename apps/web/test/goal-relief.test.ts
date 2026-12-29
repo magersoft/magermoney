@@ -313,33 +313,39 @@ const thousands = (told: Told): Told => {
 };
 
 describe.each(['ru', 'en'] as const)('a goal while amounts are hidden (%s)', (locale) => {
-  it.each([`/goals/${GOAL}`, '/goals'])('%s is one page in every state', async (at) => {
-    const read = async (told: Told) => {
-      await open(thousands(told), { at, locale });
-      const seen = {
-        screen: screen(),
-        found: leaks(document, ['3600000', '4400000', '8000000', '2600000', '250737']),
-      };
-      const words = w!.find('[data-testid="goal-verdict"]').exists();
-      close();
-      return { ...seen, words };
+  const read = async (told: Told, at: string) => {
+    await open(thousands(told), { at, locale });
+    const seen = {
+      screen: screen(),
+      found: leaks(document, ['3600000', '4400000', '8000000', '2600000', '250737']),
     };
-    /* Shown, every state is a page of its own, or the comparison below would prove nothing. */
-    const shown = new Map<string, string>();
-    for (const [name, told] of Object.entries(STATES)) {
-      const seen = await read(told);
-      shown.set(name, seen.screen);
-      if (told === steady) expect(seen.found).not.toEqual([]);
-    }
-    expect(new Set(shown.values()).size).toBe(Object.keys(STATES).length);
+    const words = w!.find('[data-testid="goal-verdict"]').exists();
+    close();
+    return { ...seen, words };
+  };
+  const PAGES = [`/goals/${GOAL}`, '/goals'];
 
+  it.each(PAGES)(
+    '%s shown is a page of its own in every state, or the next proves nothing',
+    async (at) => {
+      const shown = new Map<string, string>();
+      for (const [name, told] of Object.entries(STATES)) {
+        const seen = await read(told, at);
+        shown.set(name, seen.screen);
+        if (told === steady) expect(seen.found).not.toEqual([]);
+      }
+      expect(new Set(shown.values()).size).toBe(Object.keys(STATES).length);
+    },
+  );
+
+  it.each(PAGES)('%s is one page in every state', async (at) => {
     amountsSwitch(true);
-    const hidden = await read(steady);
+    const hidden = await read(steady, at);
     expect(hidden.found).toEqual([]);
     expect(hidden.words).toBe(false);
     expect(hidden.screen).toContain('••••');
     for (const [name, told] of Object.entries(STATES))
-      expect((await read(told)).screen, name).toBe(hidden.screen);
+      expect((await read(told, at)).screen, name).toBe(hidden.screen);
   });
 
   it('keeps the date its owner set, and says no month of a forecast', async () => {

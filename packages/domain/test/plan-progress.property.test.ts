@@ -74,6 +74,7 @@ const world: fc.Arbitrary<PlanProgressInput> = fc
   });
 
 describe('planProgress properties', () => {
+  /* Real counting: a busy runner takes most of the usual five seconds for it. */
   it('promises nothing the plan or the Accounts do not have', () => {
     let facts = 0;
     fc.assert(
@@ -112,7 +113,7 @@ describe('planProgress properties', () => {
     );
     // The property is about facts, so enough of the worlds have to come to one.
     expect(facts).toBeGreaterThan(50);
-  });
+  }, 30_000);
 
   it('the pace of the plan never goes back as the days pass', () => {
     fc.assert(

@@ -1112,7 +1112,15 @@ it.each(['owner', 'hide'])('ignores a reveal that completed after a new %s', asy
   const result = a.saveMask(false);
   if (change === 'owner') {
     rows.set(bob.owner, { ...enrolled, owner: bob.owner, binding: null, revision: 0 });
-    await a.setSession(bob);
+    /* Reading for Bob waits for the write in the way, four seconds and no more. */
+    vi.useFakeTimers();
+    try {
+      const changed = a.setSession(bob);
+      await vi.advanceTimersByTimeAsync(4000);
+      await changed;
+    } finally {
+      vi.useRealTimers();
+    }
   } else await a.saveMask(true);
   pending.resolve();
   expect(await result).toBe(false);

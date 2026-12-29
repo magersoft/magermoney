@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { chunksWith, closed, deviceLock, PIN, setPin } from './support/device-lock';
+import { asleep, drawsOf, watchFrames } from './support/frames';
 import { slowFrames } from './support/slow-frames';
 
 /**
@@ -15,7 +16,6 @@ const EMAIL_PREFIX = process.env.E2E_EMAIL_PREFIX ?? 'e2e-';
 const EMAIL_DOMAIN = '@magermoney.test';
 
 type Probe = {
-  draws: number;
   contexts: number;
   /** The app's one canvas, also while no screen has it. */
   canvas: HTMLCanvasElement | null;
@@ -116,10 +116,11 @@ const RESULTS = '/goals?tab=results';
 
 /** Counts what the page asks of WebGL, from before its first script. */
 async function open(page: Page, { webgl = true, path = RESULTS } = {}) {
+  await watchFrames(page);
   await page.addInitScript(
     ([key, value, has]) => {
       localStorage.setItem(key as string, value as string);
-      const gl: Probe = { draws: 0, contexts: 0, canvas: null, ink: 0, look: null };
+      const gl: Probe = { contexts: 0, canvas: null, ink: 0, look: null };
       (window as unknown as Watched).__gl = gl;
       if (!has) {
         Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined });
@@ -138,7 +139,6 @@ async function open(page: Page, { webgl = true, path = RESULTS } = {}) {
       ]) {
         const draw = proto[name]!;
         proto[name] = function (...args) {
-          gl.draws += 1;
           const done = draw.apply(this, args);
           gl.look?.();
           return done;
@@ -173,8 +173,8 @@ const months = (page: Page) => page.locator('input.relief-slider');
 const drawing = (page: Page) => page.locator('.relief-drawing path');
 const probe = (page: Page) =>
   page.evaluate(() => {
-    const { draws, contexts, ink } = (window as unknown as Watched).__gl;
-    return { draws, contexts, ink };
+    const { contexts, ink } = (window as unknown as Watched).__gl;
+    return { contexts, ink };
   });
 /** From now on every frame is read back as it is drawn. */
 const lookAtFrames = (page: Page) =>
@@ -199,23 +199,6 @@ async function figuresStand(page: Page) {
   await expect(page.getByTestId('history-unsplit-why')).toBeVisible();
 }
 
-/** Waits until a second has gone by with nothing drawn, and gives the count. */
-async function settled(page: Page): Promise<number> {
-  let last = -1;
-  await expect
-    .poll(
-      async () => {
-        const { draws } = await probe(page);
-        const still = draws === last;
-        last = draws;
-        return still;
-      },
-      { intervals: [1000], timeout: 20_000 },
-    )
-    .toBe(true);
-  return last;
-}
-
 test('draws one scene, hidden from a screen reader, and stops drawing', async ({ page }) => {
   await open(page);
   await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
@@ -224,18 +207,18 @@ test('draws one scene, hidden from a screen reader, and stops drawing', async ({
   await expect(page.locator('[aria-hidden="true"] canvas')).toHaveCount(1);
   expect((await probe(page)).contexts).toBe(1);
 
-  const draws = await settled(page);
+  const draws = await asleep(page);
   expect(draws).toBeGreaterThan(0);
   await page.waitForTimeout(1500);
-  expect((await probe(page)).draws).toBe(draws);
+  expect(await drawsOf(page)).toBe(draws);
 
   // Reading a month is motion: frames again, and then none again.
   await months(page).press('ArrowLeft');
   await expect(page.getByTestId('history-total')).toContainText('9 000');
-  await expect.poll(async () => (await probe(page)).draws).toBeGreaterThan(draws);
-  const after = await settled(page);
+  await expect.poll(() => drawsOf(page)).toBeGreaterThan(draws);
+  const after = await asleep(page);
   await page.waitForTimeout(1000);
-  expect((await probe(page)).draws).toBe(after);
+  expect(await drawsOf(page)).toBe(after);
   expect((await probe(page)).contexts).toBe(1);
 });
 
@@ -255,7 +238,7 @@ test('shows the drawing and every figure without WebGL', async ({ page }) => {
 test('goes back to the drawing when the context is lost, and returns with it', async ({ page }) => {
   await open(page);
   await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
-  await settled(page);
+  await asleep(page);
   const restore = await page.evaluateHandle(() => {
     const gl = document.querySelector('canvas')!.getContext('webgl2')!;
     const extension = gl.getExtension('WEBGL_lose_context')!;
@@ -360,14 +343,14 @@ test.describe('stops at once', () => {
     test(name, { tag: '@frame-rate' }, async ({ page }) => {
       await open(page);
       await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
-      const before = (await probe(page)).draws;
-      await expect.poll(async () => (await probe(page)).draws).toBeGreaterThan(before);
+      const before = await drawsOf(page);
+      await expect.poll(() => drawsOf(page)).toBeGreaterThan(before);
 
       await stop(page);
       await page.waitForTimeout(200);
-      const { draws } = await probe(page);
+      const draws = await drawsOf(page);
       await page.waitForTimeout(1000);
-      expect((await probe(page)).draws).toBe(draws);
+      expect(await drawsOf(page)).toBe(draws);
     });
 
   test('behind the lock, and is drawn again with it open', async ({ page }) => {
@@ -377,15 +360,15 @@ test.describe('stops at once', () => {
     await setPin(page);
     await closed(page);
     await expect(page.locator('canvas')).toHaveCount(0);
-    const { draws } = await probe(page);
+    const draws = await drawsOf(page);
     await page.waitForTimeout(1000);
-    expect((await probe(page)).draws).toBe(draws);
+    expect(await drawsOf(page)).toBe(draws);
 
     await lookAtFrames(page);
     expect(await deviceLock(page, 'unlock', PIN)).toBe('ok');
     await expect(stage(page)).toHaveAttribute('data-state', 'scene');
     await expect.poll(async () => (await probe(page)).ink).toBeGreaterThan(1000);
-    await settled(page);
+    await asleep(page);
   });
 
   /** The scene is asked for once the page is idle, and the network answers when it likes. */
@@ -412,9 +395,9 @@ test.describe('stops at once', () => {
     await expect.poll(async () => (await probe(page)).contexts).toBe(1);
     // The engine tries its shaders on nothing first; no month of anybody's is in that.
     await page.waitForTimeout(500);
-    const { draws } = await probe(page);
+    const draws = await drawsOf(page);
     await page.waitForTimeout(1000);
-    expect((await probe(page)).draws).toBe(draws);
+    expect(await drawsOf(page)).toBe(draws);
     await expect(page.locator('canvas')).toHaveCount(0);
 
     await lookAtFrames(page);
@@ -431,11 +414,11 @@ test.describe('with reduced motion', () => {
     await open(page);
     await expect(stage(page)).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
     // The figures may arrive after the scene and redraw it, once.
-    await page.waitForTimeout(500);
-    const first = (await probe(page)).draws;
-    await page.waitForTimeout(1500);
-    expect((await probe(page)).draws).toBe(first);
     await figuresStand(page);
+    await page.waitForTimeout(500);
+    const first = await drawsOf(page);
+    await page.waitForTimeout(1500);
+    expect(await drawsOf(page)).toBe(first);
   });
 });
 

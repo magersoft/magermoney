@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
@@ -17,6 +17,9 @@ import { useSessionStore } from '../src/modules/auth/infrastructure/session-stor
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { budget, octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 import { amountsSwitch, giveWidth, page, stillClock, settled } from './fixtures/hidden-amounts.js';
+
+/* A Home left mounted redraws with every day a later test sets, and all of them did. */
+enableAutoUnmount(afterEach);
 
 const toast = vi.fn();
 vi.mock('@magermoney/ui', async (importOriginal) => {
