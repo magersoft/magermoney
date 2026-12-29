@@ -93,11 +93,18 @@ describe('a balance that waited for a connection, in the database', () => {
         receivedOn: closed.takenOn,
         written: { ago },
       });
+    const frozen = () => sql`
+      select s.*, (select jsonb_agg(b order by b.account_id) from snapshot_balances b
+        where b.snapshot_id = s.id) as balances
+      from snapshots s where s.user_id = ${uid} order by s.month`;
+    const asClosed = await frozen();
     const before = await inflow(MINUTE);
     expect(before.createdAt < closed.takenAt).toBe(true);
     expect(before.closedMonth).toBe(back(1).slice(0, 7));
     const after = await inflow(0);
     expect(after.createdAt > closed.takenAt).toBe(true);
     expect(after.closedMonth).toBeNull();
+    // Its result is worked out from the Inflows; what was frozen at the close stays.
+    expect(await frozen()).toEqual(asClosed);
   });
 });
