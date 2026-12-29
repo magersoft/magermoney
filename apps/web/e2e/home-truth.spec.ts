@@ -176,15 +176,15 @@ test('on the pay day Home asks for the pay, and written down it is not on the ac
   expect(accounts.find(({ id }) => id === account)?.balance).toBe('900');
 });
 
-/** The pay of $200 is due tomorrow. Closed the day before yesterday, and yesterday $300 had gone. */
-async function payTomorrow(person: Person) {
+/** The pay of $200 is due tomorrow. Closed the day before yesterday, at $1 000. */
+async function payTomorrow(person: Person, yesterday: string) {
   const { account } = await closedToday(
     person,
     { grossAmount: '200', payDays: [inDays(1).getDate()] },
     2,
   );
   await person.api('POST', `/accounts/${account}/balances`, {
-    amount: '700',
+    amount: yesterday,
     recordedAt: inDays(-1).toISOString(),
   });
   return account;
@@ -195,7 +195,7 @@ test('pay that came the day before is noticed in the balance, and written down o
   person,
 }) => {
   /* $300 has gone, and then $200 has come: nobody has recorded the pay. */
-  const account = await payTomorrow(person);
+  const account = await payTomorrow(person, '700');
   await open(page, person);
   await expect(headline(page)).toContainText('300');
   const line = page.getByTestId('vessel-pay-today');
@@ -231,8 +231,19 @@ test('until the history of balances is there, Home says nothing that it would ta
   environment,
   whileOffline,
 }) => {
-  const account = await payTomorrow(person);
-  await person.api('POST', `/accounts/${account}/balances`, { amount: '680' });
+  /* Yesterday $250 of rent and $20 have gone, and $10 today: less than planned. */
+  const account = await payTomorrow(person, '730');
+  await person.api('POST', '/expenses', {
+    name: 'Rent',
+    categoryName: 'Home',
+    amount: '250',
+    currency: 'USD',
+    period: 'monthly',
+    billingDay: inDays(-1).getDate(),
+    isEssential: true,
+    activeFrom: '2024-01-01',
+  });
+  await person.api('POST', `/accounts/${account}/balances`, { amount: '720' });
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
   await page.route(`${environment.api}/accounts/*/balances*`, async (route) => {
@@ -240,7 +251,7 @@ test('until the history of balances is there, Home says nothing that it would ta
     return route.fallback();
   });
   await open(page, person);
-  await expect(headline(page)).toContainText('280');
+  await expect(headline(page)).toContainText('570');
   const said = [page.getByTestId('vessel-state'), page.getByTestId('vessel-per-day')];
   const pace = page.getByTestId('vessel-pace');
   const quiet = async () => {
@@ -261,10 +272,10 @@ test('until the history of balances is there, Home says nothing that it would ta
   const line = page.getByTestId('vessel-pay-today');
   await whileOffline(async () => {
     await page.getByTestId('quick-add').click();
-    await page.locator('[data-slot="quick-action-amount"] input').fill('880');
+    await page.locator('[data-slot="quick-action-amount"] input').fill('915');
     await page.locator('[data-slot="quick-action-confirm"]').click();
     await expect(page.getByTestId('balance-form')).toBeHidden();
-    await expect(headline(page)).toContainText('480');
+    await expect(headline(page)).toContainText('600');
     await quiet();
     await expect(line).toHaveCount(0);
   });
