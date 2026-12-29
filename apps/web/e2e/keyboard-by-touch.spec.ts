@@ -219,6 +219,8 @@ for (const width of [320, 390])
     await expect(list.getByRole('option')).toHaveCount(25);
     await page.evaluate(() => document.fonts.ready);
     const button = await confirmOf(page).boundingBox();
+    const top = () => confirmOf(page).evaluate((el) => (el as HTMLElement).offsetTop);
+    const restingTop = await top();
     const bounds = await sheet.boundingBox();
     for (const fraction of [0.5, 1]) {
       await body.evaluate((el, by) => el.scrollTo(0, el.scrollHeight * by), fraction);
@@ -228,12 +230,15 @@ for (const width of [320, 390])
       await expect(list).toHaveAccessibleDescription('Выберите счёт');
       await expect(error).toBeInViewport({ ratio: 1 });
       await expect(list).toBeFocused();
+      expect(await top()).toBe(restingTop);
     }
     await list.getByRole('option').last().tap();
     await expect(amountOf(page)).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('balance-account')).toBeInViewport({ ratio: 1 });
     expect(await sheet.boundingBox()).toEqual(bounds);
-    expect(await confirmOf(page).boundingBox()).toEqual(button);
+    expect(await top()).toBe(restingTop);
+    /* Chromium holds :active after a tap. The button translates 1px until it is released. */
+    await expect.poll(() => confirmOf(page).boundingBox()).toEqual(button);
     expect((await seenBy(page)).fields).toEqual([]);
   });
 
