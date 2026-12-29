@@ -1,11 +1,12 @@
 export interface ExpenseCategoryRow {
+  version?: string | undefined;
   id: string;
   userId: string;
   name: string;
   icon: string | null;
   sortOrder: number;
 }
-export type NewExpenseCategory = Omit<ExpenseCategoryRow, 'id' | 'userId'>;
+export type NewExpenseCategory = Omit<ExpenseCategoryRow, 'id' | 'version' | 'userId'>;
 export type ExpenseCategoryPatch = Partial<NewExpenseCategory>;
 
 export interface ExpenseCategoryRepository {

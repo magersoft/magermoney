@@ -410,7 +410,9 @@ export interface SharedCache {
   /** Follow the query families the application's writes actually patch or invalidate. */
   watchWrites(client: QueryClient): void;
   /** TanStack rejected the snapshot. Do not write an empty client over it. */
-  protectSnapshot(): void;
+  protectSnapshot(cause: unknown): void;
+  /** Present even if the storage rejected without an error object. */
+  restoreFailure(): ErrorOptions | undefined;
   /** An explicit update must not discard writes after a storage failure. */
   lastSaveSucceeded(): boolean;
   persister: Persister;
@@ -499,7 +501,7 @@ export function sharedWithOtherTabs(
   let told = '';
   /** A ref, so that a screen can say when the device refused what this tab holds. */
   const saved = ref(true);
-  let protectedSnapshot = false;
+  let protectedSnapshot: ErrorOptions | undefined;
 
   const markOf = (me: string): TabMark => ({
     me,
@@ -646,9 +648,10 @@ export function sharedWithOtherTabs(
           affected.add(query.queryKey[0]);
       });
     },
-    protectSnapshot() {
-      protectedSnapshot = true;
+    protectSnapshot(cause) {
+      protectedSnapshot ??= { cause };
     },
+    restoreFailure: () => protectedSnapshot,
     lastSaveSucceeded: () => !protectedSnapshot && saved.value,
     persister: {
       restoreClient: () => withinQueueDeadline(restoreClient),
