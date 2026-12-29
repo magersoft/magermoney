@@ -175,3 +175,37 @@ it('cancels the old subscription when the server key is replaced', async () => {
   expect(unsubscribe).toHaveBeenCalledOnce();
   expect(revoke).toHaveBeenCalledOnce();
 });
+
+it('remembers a missing server subscription across page loads for this owner only', async () => {
+  const device = {
+    id: crypto.randomUUID(),
+    owner: crypto.randomUUID(),
+    revoke: crypto.randomUUID(),
+  };
+  localStorage.setItem(DEVICE, JSON.stringify(device));
+  const unsubscribe = vi.fn(async () => true);
+  vi.stubGlobal('navigator', {
+    serviceWorker: {
+      getRegistration: async () => ({
+        pushManager: { getSubscription: async () => ({ options: {}, unsubscribe }) },
+      }),
+    },
+  });
+  vi.stubGlobal('fetch', async () => Response.json({ previous: null }));
+  const api = {
+    fetch: async () => Response.json({ publicKey: 'test', scheduled: true, current: null }),
+  };
+  const { connection } = await import('@/shared/notifications/device');
+  const load = async (owner: string) => {
+    const client = connection(api, owner);
+    expect(await client.load('ru')).toBeNull();
+    return client.lost;
+  };
+  expect(await load(device.owner)).toBe(true);
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  await disconnect(device.owner);
+  expect(await load(device.owner)).toBe(true);
+  expect(await load(crypto.randomUUID())).toBe(false);
+  await disconnect(null);
+  expect(await load(device.owner)).toBe(false);
+});

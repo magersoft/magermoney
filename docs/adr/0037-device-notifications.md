@@ -49,6 +49,8 @@ and the waiting policy of ADR 0021. No credential lives in the worker.
   matching JWT owner, device and a random cancellation token stored hashed.
   Registrations lock the owner's profile and keep the ten newest devices.
   The next visit on an evicted device clears its local subscription.
+  Keep a local marker for that owner until reactivation, sign-out or account
+  change so Settings can explain the loss even after a background check.
   A revision compares preference and endpoint changes independently of job
   counters. A late save cannot recreate a deleted revision. A stale 404 or 410
   cannot remove a new revision. The device can cancel just that subscription

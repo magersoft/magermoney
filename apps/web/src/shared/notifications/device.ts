@@ -12,6 +12,8 @@ export const DEVICE = 'mm:notifications';
 // the same installation must not cause another reminder that day.
 const HISTORY = 'mm:notifications:dates';
 const SYNCED = 'mm:notifications:synced';
+// The shell may notice a missing server row before Settings opens.
+const LOST = 'mm:notifications:lost';
 const CANCEL = 'mm:notifications:cancel';
 type Device = ReturnType<typeof PushDevice.parse>;
 type State = ReturnType<typeof PushState.parse>;
@@ -78,6 +80,8 @@ async function cancel(raw: string) {
   }
 }
 export async function disconnect(nextOwner?: string | null) {
+  if (nextOwner !== undefined && localStorage.getItem(LOST) !== nextOwner)
+    localStorage.removeItem(LOST);
   const device = stored();
   if (!device) return flushCancellation();
   if (device.owner === nextOwner) return true;
@@ -152,6 +156,7 @@ export function connection(api: ApiClient, owner: string) {
       });
       throw new Error('Device changed');
     }
+    localStorage.removeItem(LOST);
     localStorage.setItem(SYNCED, await signature(sub, current.revision));
     return current.preferences;
   }
@@ -201,6 +206,9 @@ export function connection(api: ApiClient, owner: string) {
       Notification.permission !== 'granted' ||
       (key && base64(key) !== publicKey)
     ) {
+      // A manual switch-off or account change may have won the race.
+      if (stored()?.id !== device.id) return null;
+      if (!current) localStorage.setItem(LOST, owner);
       await disconnect();
       current = null;
       device = fresh(owner);
@@ -247,6 +255,9 @@ export function connection(api: ApiClient, owner: string) {
   }
   return {
     load,
+    get lost() {
+      return localStorage.getItem(LOST) === owner;
+    },
     get scheduled() {
       return scheduled;
     },

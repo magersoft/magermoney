@@ -24,6 +24,7 @@ const client = connection(useApi(), useOwnerId()()!);
 const issue = ref<
   ReturnType<typeof problem> | 'failed' | 'dismissed' | 'testFailed' | 'unavailable'
 >(problem());
+const lost = ref(false);
 const scheduled = ref<boolean>();
 const busy = ref(false);
 const sent = ref(false);
@@ -56,6 +57,7 @@ function check() {
     void act(async () => {
       current.value = await client.load(language());
       scheduled.value = client.scheduled;
+      lost.value = client.lost;
     });
 }
 function toggle(key: (typeof rows.value)[number]) {
@@ -76,6 +78,7 @@ function toggle(key: (typeof rows.value)[number]) {
         locale: language(),
       });
       if (!current.value) issue.value = problem() ?? 'dismissed';
+      else lost.value = false;
     }
   });
 }
@@ -173,6 +176,9 @@ onUnmounted(() => {
             </Select>
           </li>
         </RowGroup>
+        <p v-if="group === 'device' && lost" role="status" data-testid="push-lost" class="text-sm">
+          {{ t('notifications.lost') }}
+        </p>
         <p
           v-if="group === 'device' && scheduled === false"
           role="status"

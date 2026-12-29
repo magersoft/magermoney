@@ -3,6 +3,7 @@
     "heading": "Notifications",
     "device": "On this device",
     "enabled": "Receive notifications",
+    "lost": "Notifications stopped on this device. Turn them back on to get reminders.",
     "time": "Local time",
     "daily": "When there’s something to do, you’ll get one notification for the day.",
     "reasons": "Remind me about",

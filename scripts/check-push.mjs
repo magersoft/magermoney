@@ -431,8 +431,26 @@ try {
         await id('test').waitFor();
         console.log('offline shell');
       }
+      await sql`delete from push_subscriptions where user_id=${user}`;
+      await page.goto(base + '/settings');
+      await page.waitForFunction(
+        () => !localStorage.sub && !localStorage['mm:notifications:cancel'],
+      );
+      await page.getByTestId('settings-notifications').click();
+      await id('lost').waitFor();
+      assert.match(await id('lost').innerText(), /отключились.*включите их снова/i);
+      assert.equal(await id('enabled').getAttribute('aria-checked'), 'false');
       await id('enabled').click();
-      await page.waitForFunction(() => !localStorage.sub && !localStorage['mm:notifications']);
+      await id('test').waitFor();
+      assert.equal(await id('lost').count(), 0);
+      await id('enabled').click();
+      await page.waitForFunction(
+        () => !localStorage.sub && !localStorage['mm:notifications:cancel'],
+      );
+      await page.reload();
+      await page.locator('section[aria-busy=false] [data-testid=push-enabled]').waitFor();
+      assert.equal(await id('lost').count(), 0);
+      console.log('lost subscription explained only after server removal', name);
       await page.goto(base + '/plan/expenses/' + expense + '/edit');
       await page.getByTestId('expense-name').waitFor();
       const field = page.getByTestId('expense-name').locator('input');
