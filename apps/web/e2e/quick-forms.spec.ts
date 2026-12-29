@@ -682,8 +682,16 @@ for (const [width, height, keys, least] of [
           .querySelector('[data-slot="quick-action-body"]')!
           .getBoundingClientRect();
         const box = (e: Element) => e.getBoundingClientRect();
-        const whole = (e: Element) =>
-          box(e).top >= room.top - 1 && box(e).bottom <= room.bottom + 1 && box(e).height >= 56;
+        const list = box(sheet.querySelector('[role="listbox"]')!);
+        const whole = (e: Element) => {
+          const row = box(e);
+          return (
+            row.top >= Math.max(room.top, list.top) - 1 &&
+            row.bottom <= Math.min(room.bottom, list.bottom) + 1 &&
+            row.height >= 56 &&
+            e.contains(document.elementFromPoint(row.x + row.width / 2, row.y + row.height / 2))
+          );
+        };
         return {
           rows: [...sheet.querySelectorAll('[role="option"]')].filter(whole).length,
           /* The room was not made by taking away what has to be reached: the amount, the kinds, the way out. */
@@ -698,12 +706,22 @@ for (const [width, height, keys, least] of [
         };
       });
     await expect.poll(async () => (await seen()).rows).toBeGreaterThanOrEqual(least);
-    expect((await seen()).rest).toEqual([]);
+    await expect.poll(async () => (await seen()).rest).toEqual([]);
 
     /* All four are in sight in their row beside the way out. */
     for (const name of ['inflow', 'expense', 'transfer', 'balance'] as const) {
       await kind(page, name);
       await expect(amountOf(page)).toBeFocused();
+      await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
+      await expect(amountOf(page)).toBeInViewport({ ratio: 1 });
+      await expect(confirmOf(page)).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(async () => {
+          const button = (await confirmOf(page).boundingBox())!;
+          const input = (await amountOf(page).boundingBox())!;
+          return input.y + input.height <= button.y && button.y + button.height <= height - keys;
+        }, name)
+        .toBe(true);
       const beyond = () =>
         page.getByRole('radiogroup').evaluate((group) => {
           const at = group.querySelector('[aria-checked="true"]')!.getBoundingClientRect();

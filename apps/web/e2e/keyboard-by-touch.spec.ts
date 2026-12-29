@@ -23,8 +23,9 @@ test.use({
 /** Every field that has had the cursor and every place the sheet has stood in, frame by frame. */
 async function watch(page: Page) {
   await page.addInitScript(() => {
-    const seen = { fields: [] as string[], places: [] as string[] };
+    const seen = { taps: 0, fields: [] as string[], places: [] as string[] };
     Object.assign(window, { seen });
+    document.addEventListener('pointerdown', () => seen.taps++, true);
     document.addEventListener('focusin', ({ target }) => {
       if ((target as Element).matches('input, textarea'))
         seen.fields.push((target as Element).outerHTML.slice(0, 120));
@@ -41,7 +42,10 @@ async function watch(page: Page) {
   });
 }
 const seenBy = (page: Page) =>
-  page.evaluate(() => (window as unknown as { seen: { fields: string[]; places: string[] } }).seen);
+  page.evaluate(
+    () =>
+      (window as unknown as { seen: { taps: number; fields: string[]; places: string[] } }).seen,
+  );
 
 async function enter(page: Page, person: Person, path = '/') {
   await withKeyboard(page, KEYS);
@@ -118,6 +122,32 @@ test('the kinds and the choice of an account bring no keyboard, and one that is 
     'inputmode',
   );
 });
+
+for (const count of [1, 2])
+  test(`a balance takes ${count + 2} taps with ${count} account(s), including the save`, async ({
+    page,
+    person,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const first = await person.createAccount('Daily');
+    if (count > 1) await person.createAccount('Savings');
+    await enter(page, person);
+    await expect(page.getByTestId('capital-total')).toBeVisible();
+    await page.getByTestId('quick-add').tap();
+    await stands(page);
+    if (count > 1) await page.getByTestId(`balance-pick-${first.id}`).tap();
+    await expect(sheetOf(page).locator('[data-slot="amount-lead"]')).toHaveText('$');
+    expect((await seenBy(page)).fields).toEqual([]);
+    await amountOf(page).tap();
+    await expect(amountOf(page)).toBeFocused();
+    await page.keyboard.type('820');
+    await expect(sheetOf(page)).toHaveCSS('bottom', `${KEYS}px`);
+    await expect(amountOf(page)).toBeInViewport({ ratio: 1 });
+    await expect(confirmOf(page)).toBeInViewport({ ratio: 1 });
+    await confirmOf(page).tap();
+    await expect(sheetOf(page)).toBeHidden();
+    expect((await seenBy(page)).taps).toBe(count + 2);
+  });
 
 test('an empty press names the field at its edge, and brings no keyboard either', async ({
   page,
