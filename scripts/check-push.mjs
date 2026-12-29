@@ -460,15 +460,28 @@ try {
       await page.getByTestId('expense-name').waitFor();
       const field = page.getByTestId('expense-name').locator('input');
       await field.fill('Unfinished');
+      // Observe the router call itself. A lazy route may leave the URL unchanged
+      // for a while even when an action has already bypassed a guard.
       const action = (path) =>
-        page.evaluate(
-          (path) =>
+        page.evaluate(async (path) => {
+          const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router;
+          const original = router.push;
+          const requested = [];
+          router.push = (to) => {
+            requested.push(to);
+            return original.call(router, to);
+          };
+          try {
             navigator.serviceWorker.dispatchEvent(
               new MessageEvent('message', { data: { type: 'push-action', path } }),
-            ),
-          path,
-        );
-      await action('/settings/notifications');
+            );
+            await new Promise(requestAnimationFrame);
+            return requested;
+          } finally {
+            router.push = original;
+          }
+        }, path);
+      assert.deepEqual(await action('/settings/notifications'), ['/settings/notifications']);
       await page.getByTestId('form-stay').click();
       assert.equal(await field.inputValue(), 'Unfinished');
       await page.getByTestId('form-stay').waitFor({ state: 'detached' });
@@ -503,10 +516,25 @@ try {
       console.log('PIN before balances');
       await page.getByTestId('balance-skip').waitFor();
       console.log('balance action');
+      await page.goto(base + '/settings');
+      await page.locator('[data-slot=lock-screen]').waitFor();
+      assert.deepEqual(await action('/accounts?old=1'), []);
+      assert.equal(page.url(), base + '/settings');
+      assert.equal(await page.getByTestId('balance-skip').count(), 0);
+      assert.ok(await lock('unlock'));
+      await page.getByTestId('balance-skip').waitFor();
+      console.log('open window waited for PIN before acting', name);
       assert.ok(await lock('disable'));
       await page.goto(base + '/plan/income/' + source + '?record=1');
       await page.getByTestId('inflow-form').waitFor();
       console.log('inflow action');
+      const amount = page.getByTestId('inflow-form').locator('input[inputmode=decimal]').first();
+      await amount.fill('77');
+      const sheetUrl = page.url();
+      assert.deepEqual(await action('/accounts?old=1'), []);
+      assert.equal(page.url(), sheetUrl);
+      assert.equal(await amount.inputValue(), '77');
+      console.log('open sheet retained its input', name);
       await page.waitForLoadState('networkidle');
       await page.goto(base + '/settings');
       await page.getByTestId('settings-hide-amounts').click();
