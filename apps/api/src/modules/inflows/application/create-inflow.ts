@@ -190,11 +190,13 @@ export const createInflow =
        * not: the clock of the device is wrong. One on an Account moves the balance now.
        */
       const believed = !plan && written.asOf !== null && data.receivedOn <= newestDay(then);
-      if (marked)
-        await repos.incomeSources.update(userId, marked.id, {
+      const previous = marked?.paidThrough ?? 'none';
+      const advanced =
+        marked &&
+        (await repos.incomeSources.update(userId, marked.id, {
           ...marked,
           paidThrough: input.payday!.date,
-        });
+        }));
       const row = await repos.inflows.insert(userId, {
         ...data,
         accountId: plan?.accountId ?? null,
@@ -207,6 +209,9 @@ export const createInflow =
       return ok({
         ...toInflowDto(row, plan?.realisedRate?.toFixed() ?? null),
         closedMonth: closedMonth && monthKey(closedMonth),
+        ...(advanced?.version && marked
+          ? { undoPayday: { sourceVersion: advanced.version, previous } }
+          : {}),
       });
     });
   };

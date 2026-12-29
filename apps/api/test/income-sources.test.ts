@@ -74,6 +74,48 @@ describe('income sources', () => {
       { paidThrough: '2026-09-25' },
     ]);
   });
+  it.each([null, '2026-09-10'])(
+    'undo restores the prior cutoff %s together with the receipt, never over a competing edit',
+    async (prior) => {
+      const { app } = setup();
+      const s = await (await create(app, salary)).json();
+      const patch = (paidThrough: string | null) =>
+        authed(app, 'PATCH', '/income-sources/' + s.id, { paidThrough });
+      await patch(prior);
+      const receive = async () =>
+        (
+          await authed(app, 'POST', '/inflows', {
+            incomeSourceId: s.id,
+            amount: '8',
+            receivedOn: '2026-09-11',
+            payday: { date: '2026-09-25', payDays: [10, 25], paidThrough: prior },
+          })
+        ).json();
+      const undo = (r: Awaited<ReturnType<typeof receive>>) =>
+        authed(
+          app,
+          'DELETE',
+          '/inflows/' + r.id + '?' + new URLSearchParams(r.undoPayday),
+          undefined,
+          undefined,
+          { 'record-version': r.version },
+        );
+      const first = await receive();
+      expect(first.undoPayday).toMatchObject({ previous: prior ?? 'none' });
+      expect((await undo(first)).status).toBe(204);
+      expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
+        { paidThrough: prior },
+      ]);
+      expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(0);
+      const another = await receive();
+      await patch('2026-10-10');
+      expect((await undo(another)).status).toBe(409);
+      expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(1);
+      expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
+        { paidThrough: '2026-10-10' },
+      ]);
+    },
+  );
   it('replays advances over a rename and a prior receipt but refuses a conflicting cutoff or schedule', async () => {
     const { app } = setup();
     const s = await (await create(app, salary)).json();

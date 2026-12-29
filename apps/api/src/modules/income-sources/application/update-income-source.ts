@@ -13,12 +13,11 @@ import { toIncomeSourceDto } from './dto.js';
 import type { NewIncomeSource } from './income-source-repository.js';
 
 export function validPayday(source: NewIncomeSource, date: string) {
+  return !source.separate && isActiveOn(source, date) && scheduledDay(source, date);
+}
+export function scheduledDay(source: NewIncomeSource, date: string) {
   const { year, month } = parseIso(date);
-  return (
-    !source.separate &&
-    isActiveOn(source, date) &&
-    source.payDays.some((day) => clampDay(year, month, day) === date)
-  );
+  return source.payDays.some((day) => clampDay(year, month, day) === date);
 }
 export const invalidPayday = () =>
   new ConflictError('payday_changed', 'Check the pay schedule again');

@@ -31,10 +31,18 @@ export const InflowDtoSchema = z
   .openapi('Inflow');
 export type InflowDto = z.infer<typeof InflowDtoSchema>;
 
+export const UndoPaydaySchema = z.object({
+  sourceVersion: VersionSchema,
+  previous: z.union([IsoDateSchema, z.literal('none')]),
+});
+export const DeleteInflowQuerySchema = UndoPaydaySchema.partial().refine(
+  (q) => (q.previous === undefined) === (q.sourceVersion === undefined),
+);
 /** The answer to writing one down. */
 export const CreatedInflowSchema = InflowDtoSchema.extend({
   /** The closed month it went into, whose result is another one now; null when none. */
   closedMonth: MonthKeySchema.nullable().optional(),
+  undoPayday: UndoPaydaySchema.optional(),
 }).openapi('CreatedInflow');
 export type CreatedInflowDto = z.infer<typeof CreatedInflowSchema>;
 
