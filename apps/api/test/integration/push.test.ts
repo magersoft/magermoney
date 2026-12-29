@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.js';
 import { testDeps } from '../helpers/deps.js';
 import { authed } from '../helpers/http.js';
 import { FixedClock } from '@magermoney/domain';
+import { reminder } from '../../src/modules/push/application/reminder.js';
 import { pushService } from '../../src/modules/push/infrastructure/service.js';
 import { generateVAPIDKeys } from 'web-push';
 
@@ -245,6 +246,63 @@ it('marks a finished scan even when a broken device was its only failure', async
     );
     expect(await push.run(testDeps())).toEqual({ sent: 0, failed: 1 });
     expect(await sql`select completed_at from push_schedule`).toHaveLength(1);
+  } finally {
+    await sql`delete from auth.users where id=${user}`;
+  }
+});
+
+it('asks for payday only when neither a cutoff nor a receipt covers today', async () => {
+  const user = randomUUID();
+  await sql`insert into auth.users(id) values (${user})`;
+  try {
+    const repos = pgRepos(sql);
+    const deps = testDeps({ repos });
+    const today = '2026-03-15';
+    const source = await repos.incomeSources.insert(user, {
+      name: 'Field',
+      currency: 'EUR',
+      grossAmount: '500',
+      taxRate: '0',
+      commissionRate: '0',
+      payDays: [15],
+      activeFrom: '2026-01-01',
+      activeTo: null,
+      isPrimary: true,
+      defaultAccountId: null,
+    });
+    const read = () =>
+      reminder(
+        deps,
+        user,
+        {
+          locale: 'ru',
+          hour: 10,
+          zone: 'UTC',
+          payday: true,
+          expenses: false,
+          balances: false,
+          details: false,
+        },
+        today,
+        null,
+      );
+    const path = '/plan/income/' + source.id + '?record=1';
+    expect((await read())?.path).toBe(path);
+    await repos.incomeSources.update(user, source.id, { ...source, paidThrough: today });
+    expect(await read()).toBeNull();
+    await repos.incomeSources.update(user, source.id, { ...source, paidThrough: null });
+    expect((await read())?.path).toBe(path);
+    await repos.inflows.insert(user, {
+      incomeSourceId: source.id,
+      accountId: null,
+      amount: '500',
+      currency: 'EUR',
+      receivedOn: today,
+      creditedAmount: null,
+      realisedRateToUsd: null,
+      note: null,
+    });
+    expect(await read()).toBeNull();
   } finally {
     await sql`delete from auth.users where id=${user}`;
   }
