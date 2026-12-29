@@ -1,7 +1,8 @@
 import { DashboardPage } from '@/modules/dashboard';
-import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router';
+import { createWebHistory, type Router, type RouteRecordRaw } from 'vue-router';
 import { pageReloader } from '@/shared/layout/reload';
 import { isChunkLoadError } from '@/shared/layout/route-fallback';
+import { createSteadyRouter } from '@/shared/layout/steady-router';
 
 /**
  * Pages are reached through each module's public API, so a route never points
@@ -213,7 +214,7 @@ export const routes: RouteRecordRaw[] = [
   },
 ];
 
-export const router = createRouter({
+export const router = createSteadyRouter({
   history: createWebHistory(),
   routes,
   /*
