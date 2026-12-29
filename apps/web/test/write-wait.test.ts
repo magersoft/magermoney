@@ -303,7 +303,7 @@ describe('how a write ended after its form was let go of', () => {
     await nextTick();
     expect(words()).toEqual([
       'Поступление: записано в закрытый месяц',
-      'Ноябрь 2026: итог месяца изменился.',
+      'Ноябрь 2026: выросли «Поступило» и «Ушло», остатки прежние.',
     ]);
   });
 

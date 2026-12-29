@@ -6,7 +6,7 @@ import {
   type NetworkMode,
   type QueryClient,
 } from '@tanstack/vue-query';
-import type { MovedBalance } from '@magermoney/contracts';
+import { MOVED_BY_SHOWN, type MovedBalance } from '@magermoney/contracts';
 import { ApiError, isNetworkFailure } from './client';
 import { deletionOver, editOver, RecordChangedError, type Conflict, type EditStamp } from './edits';
 import { KEY_LIFETIME, settleKey } from './idempotency';
@@ -317,13 +317,16 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     // Told here alone, not by a form that still waits for it. A write sent
     // again from the list is the list's own, and its refusal goes back to it.
     if (!retry) markListed(error);
-    keep(qc, {
-      ...refusalIdentity(mutation),
-      mutationKey,
-      variables: mutation.state.variables,
-      ...reason,
-      refusedAt: Date.now(),
-    });
+    keep(
+      qc,
+      asTyped({
+        ...refusalIdentity(mutation),
+        mutationKey,
+        variables: mutation.state.variables,
+        ...reason,
+        refusedAt: Date.now(),
+      }),
+    );
     await savers.get(qc)?.();
   };
   cache.config.onSettled = async (...args) => {
@@ -412,8 +415,9 @@ function madeAgain({ variables, changed }: UnsavedWrite, over = changed?.mine): 
   const { edit } = variables as { edit?: EditStamp };
   if (!edit) return variables;
   const now = changed.now ?? {};
+  /* What it leaves on the Accounts is another amount now, and only the server knows it. */
   return 'input' in variables!
-    ? { ...variables, input: over, edit: editOver(edit.record, now, over) }
+    ? { ...variables, input: over, edit: editOver(edit.record, now, over), moves: undefined }
     : { ...variables, edit: deletionOver(edit.record, now) };
 }
 
@@ -470,11 +474,39 @@ export function answerMoved(
     const input = { ...vars.input };
     /* It is what is on the Account as of the question, whatever day was typed. */
     delete input.recordedAt;
-    const together = choice === 'together' ? moved[0]?.together : undefined;
-    if (together) input.amount = together;
-    const over = moved.map(({ accountId, entryId }) => ({ accountId, entryId }));
-    return { ...vars, input, answer: { at: refusedAt, over } };
+    const over = moved.flatMap(({ accountId, entryId }) =>
+      entryId === null ? [] : [{ accountId, entryId }],
+    );
+    const [asked] = moved;
+    const answer: WrittenVars['answer'] = { at: refusedAt, over };
+    if (choice === 'together' && asked?.together) {
+      answer.typed = String(input.amount);
+      answer.since = { since: asked.since, more: asked.more };
+      input.amount = asked.together;
+    }
+    return { ...vars, input, answer };
   });
+}
+
+/**
+ * Asked again after «they are not in it», the question is about all that has come since the
+ * person typed their number, and shows that number: the sum was the app's, not theirs. What
+ * has come since then is not in what they typed either.
+ */
+function asTyped(write: UnsavedWrite): UnsavedWrite {
+  const { input, answer, ...vars } = write.variables as {
+    input: Record<string, unknown>;
+  } & WrittenVars;
+  const [asked] = write.moved ?? [];
+  if (!asked || !answer?.since || answer.typed === undefined) return write;
+  const all = [...asked.since, ...answer.since.since];
+  const since = all.slice(0, MOVED_BY_SHOWN);
+  const more = asked.more + answer.since.more + all.length - since.length;
+  return {
+    ...write,
+    variables: { ...vars, input: { ...input, amount: answer.typed } },
+    moved: [{ ...asked, since, more }],
+  };
 }
 
 function sendUnsaved(

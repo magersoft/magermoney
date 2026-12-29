@@ -41,3 +41,12 @@ export function transferShifts(before: TransferDto, after: TransferDto | null): 
     { accountId: before.toAccountId, by: received },
   ];
 }
+
+/** What the transfer has on both Accounts once the edit lands, with a sign. */
+export function transferMoves(
+  seen: TransferDto,
+  input: UpdateTransferInput,
+): Record<string, string> {
+  const { fromAccountId, toAccountId, amountSent, amountReceived } = editedTransfer(seen, input);
+  return { [fromAccountId]: `-${amountSent}`, [toAccountId]: amountReceived };
+}

@@ -411,68 +411,142 @@ describe('an unsaved write, as the list tells it', () => {
 describe('a write that came late over a balance', () => {
   const E1 = '44444444-4444-4444-8444-444444444441';
   const E2 = '44444444-4444-4444-8444-444444444442';
+  type Moved = NonNullable<UnsavedWrite['moved']>[number];
   const asked = (write: UnsavedWrite, moved: UnsavedWrite['moved']): UnsavedWrite => ({
     ...write,
     status: 409,
     code: 'balance_moved',
     moved,
   });
-  const onAlfa = { accountId: ALFA, balance: '950', together: '350', entryId: E1 };
-  const onWise = { accountId: WISE, balance: '80', together: '82.5', entryId: E2 };
+  const noon = '2026-12-10T12:00:00.000Z';
+  const by = (more: Partial<Moved['since'][number]> = {}): Moved['since'][number] => ({
+    kind: 'transfer',
+    edited: false,
+    amount: '50',
+    name: 'Wise',
+    cameAt: noon,
+    recordedAt: noon,
+    receivedOn: null,
+    ...more,
+  });
+  const anew = (amount: string) => by({ kind: 'balance', amount, name: null });
+  const onAlfa: Moved = {
+    accountId: ALFA,
+    balance: '950',
+    together: '350',
+    entryId: E1,
+    since: [by()],
+    more: 0,
+  };
+  const onWise: Moved = {
+    ...onAlfa,
+    accountId: WISE,
+    balance: '80',
+    together: '82.5',
+    entryId: E2,
+  };
   const transfer = unsaved(['transfers', 'create'], {
     ownerId: OWNER,
     input: transferInput(WISE),
     idempotencyKey: KEY,
   });
+  const rub = (value: string) => ({ value, currency: 'RUB' });
+  const question = (moved: Partial<Moved>) =>
+    describeUnsaved(asked(recordBalance(ALFA), [{ ...onAlfa, ...moved }]), lookups);
 
-  it('asks which of two balances is right, with both in the words of the question', () => {
-    const row = describeUnsaved(asked(recordBalance(ALFA), [onAlfa]), lookups);
-    const rub = (value: string) => ({ value, currency: 'RUB' });
-    expect(row).toMatchObject({
-      reasonKey: 'unsaved.moved.balance',
-      canRetry: false,
-      fix: null,
-      moved: {
-        groups: [
-          {
-            account: null,
-            rows: [
-              { key: 'unsaved.moved.now', ...rub('950') },
-              { key: 'unsaved.moved.notCounted', ...rub('350') },
-              { key: 'unsaved.moved.counted', ...rub('1520.40') },
-            ],
-          },
-        ],
-        choices: [
-          { answer: 'together', key: 'unsaved.moved.record', amount: rub('350') },
-          { answer: 'typed', key: 'unsaved.moved.record', amount: rub('1520.40') },
-        ],
-      },
+  it('names what has come since, and each answer has the number it records', () => {
+    const row = question({ more: 2 });
+    expect(row).toMatchObject({ reasonKey: 'unsaved.moved.balance', canRetry: false, fix: null });
+    expect(row.moved).toMatchObject({
+      lead: 'unsaved.moved.typedBalance',
+      typed: rub('1520.40'),
+      operations: [
+        { key: 'unsaved.moved.op.from', name: 'Wise', cameAt: noon, day: null, amount: rub('50') },
+      ],
+      more: 2,
+      now: null,
+      choices: [
+        { answer: 'typed', key: 'unsaved.moved.yesTyped', amount: rub('1520.40') },
+        { answer: 'together', key: 'unsaved.moved.noTogether', amount: rub('350') },
+      ],
+      enter: null,
+      drop: 'unsaved.moved.drop',
     });
   });
 
-  it('offers only what was typed over a balance somebody has entered anew', () => {
-    const row = describeUnsaved(
-      asked(recordBalance(ALFA), [{ ...onAlfa, together: null }]),
-      lookups,
-    );
+  it.each([
+    [by({ amount: '-50' }), 'op.to'],
+    [by({ name: null }), 'op.transfer'],
+    [by({ edited: true }), 'edited.from'],
+    [by({ kind: 'inflow', name: 'Wages', receivedOn: '2026-12-10' }), 'op.inflow'],
+    [
+      by({ kind: 'inflow', name: 'Wages', receivedOn: '2026-12-10', edited: true }),
+      'edited.inflow',
+    ],
+    [anew('700'), 'op.balance'],
+  ])('knows each operation by its own words: %#', (since, key) => {
+    expect(question({ since: [since] }).moved?.operations[0]?.key).toBe(`unsaved.moved.${key}`);
+  });
+
+  it('says the day of an operation that was put down on another one', () => {
+    const dayOf = (more: Partial<Moved['since'][number]>) =>
+      question({ since: [by(more)] }).moved?.operations[0]?.day;
+    expect(dayOf({ kind: 'inflow', receivedOn: '2026-12-09' })).toBe('2026-12-09');
+    expect(dayOf({ recordedAt: '2026-12-07T12:00:00.000Z' })).toBe('2026-12-07');
+    /* The end of the day it is kept by is another day in half of the world. */
+    const late = { recordedAt: '2026-12-10T23:59:59.999Z', receivedOn: '2026-12-10' };
+    expect(dayOf({ kind: 'inflow', ...late })).toBeNull();
+  });
+
+  it('offers no number where none can be worked out: what is there now, and to enter it', () => {
+    const typed = '2026-12-01T10:00:00.000Z';
+    const write = recordBalance(ALFA);
+    const vars = write.variables as { input: object };
+    const dated = { ...write, variables: { ...vars, input: { ...vars.input, recordedAt: typed } } };
+    const moved = { ...onAlfa, together: null, since: [by({ edited: true })] };
+    const row = describeUnsaved(asked(dated, [moved]), lookups);
     expect(row.reasonKey).toBe('unsaved.moved.balanceAnew');
-    expect(row.moved?.choices.map((c) => c.answer)).toEqual(['typed']);
-    expect(row.moved?.groups[0]?.rows.map((r) => r.key)).toEqual([
-      'unsaved.moved.now',
-      'unsaved.moved.typed',
-    ]);
+    expect(row.moved).toMatchObject({
+      lead: 'unsaved.moved.typedBalanceChanged',
+      now: rub('950'),
+      ask: 'unsaved.moved.askStill',
+      choices: [{ answer: 'typed', amount: rub('1520.40') }],
+      enter: { form: 'balance', accountId: ALFA, key: KEY, draft: { amount: '1520.40' } },
+    });
+    expect(row.moved?.enter).not.toHaveProperty('draft.recordedAt');
+    expect(question({ together: null, since: [anew('950')] }).moved?.lead).toBe(
+      'unsaved.moved.typedBalance',
+    );
+    expect(question({ together: null, since: [], entryId: null }).moved).toMatchObject({
+      lead: 'unsaved.moved.typedBalanceOnly',
+      operations: [],
+      now: rub('950'),
+    });
   });
 
   it('names each account of a transfer, or the one that was not entered again', () => {
-    const both = describeUnsaved(asked(transfer, [onAlfa, onWise]), lookups);
-    expect(both.moved?.groups.map((g) => g.account)).toEqual(['Альфа', 'Wise']);
-    expect(both.moved?.other).toBeNull();
+    const both = describeUnsaved(
+      asked(transfer, [
+        { ...onAlfa, balance: '970', together: '920', since: [anew('950')] },
+        { ...onWise, since: [] },
+      ]),
+      lookups,
+    );
+    expect(both.moved).toMatchObject({
+      lead: 'unsaved.moved.typedTransfer',
+      operations: [
+        /* What was typed there, and what is there now is in the sum. */
+        { name: 'Альфа', cameAt: noon, amount: rub('950'), with: rub('920') },
+        { name: 'Wise', cameAt: null, amount: { value: '80' }, with: { value: '82.5' } },
+      ],
+      other: null,
+    });
     const one = describeUnsaved(asked(transfer, [onWise]), lookups);
     expect(one.moved?.other).toBe('Альфа');
     expect(one.moved?.choices).toEqual([
-      { answer: 'typed', key: 'unsaved.moved.recordTransfer', amount: null },
+      { answer: 'typed', key: 'unsaved.moved.noTransfer', amount: null },
     ]);
+    expect(one.moved?.drop).toBe('unsaved.moved.yesTransfer');
   });
 
   it('lets an inflow be recorded without the account that counts it', () => {
@@ -483,7 +557,7 @@ describe('a write that came late over a balance', () => {
     });
     const row = describeUnsaved(asked(inflow, [onAlfa]), lookups);
     expect(row.reasonKey).toBe('unsaved.moved.inflow');
-    expect(row.moved?.choices.map((c) => c.answer)).toEqual(['typed', 'apart']);
+    expect(row.moved?.choices.map((c) => c.answer)).toEqual(['apart', 'typed']);
     expect(namedBy([asked(inflow, [onAlfa])]).accounts).toEqual([ALFA]);
   });
 

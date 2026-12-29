@@ -7,7 +7,7 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
-import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
+import { deletionOver, editOver } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { madeAfter } from '@/shared/api/written';
@@ -21,6 +21,7 @@ import {
   type DeleteTransferVars,
   type UpdateTransferVars,
 } from './mutation-defaults';
+import { transferMoves } from './optimistic-transfer';
 
 /**
  * What a new transfer does lives in the client's mutation defaults, so one made
@@ -68,13 +69,14 @@ export function useUpdateTransfer() {
   });
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
-    update: (id: string, input: UpdateTransferInput, seen: SeenRecord) =>
+    update: (id: string, input: UpdateTransferInput, seen: TransferDto) =>
       settledOrParked(
         m.mutateAsync({
           ownerId: ownerId(),
           id,
           input,
           edit: editOver(transferRecord(id), seen, input),
+          moves: transferMoves(seen, input),
         }),
         m,
       ),

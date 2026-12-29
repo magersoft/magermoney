@@ -15,7 +15,7 @@ import {
   PARKED_OFFLINE,
 } from '@/shared/api/offline-write';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
-import { writtenBy, type WrittenVars } from '@/shared/api/written';
+import { writtenBy, type Moves, type WrittenVars } from '@/shared/api/written';
 import { transfersApi } from '../infrastructure/transfers-api';
 import { editedTransfer, transferShifts } from './optimistic-transfer';
 import { TRANSFERS_KEY } from './use-transfers';
@@ -46,6 +46,8 @@ export interface UpdateTransferVars {
   input: UpdateTransferInput;
   /** What it was made over (ADR 0031). Absent on one parked by a release that knew no versions. */
   edit?: EditStamp | undefined;
+  /** What the transfer has on both Accounts after it. Absent on one parked by an earlier release. */
+  moves?: Moves | undefined;
 }
 /** How an edit names its record, for the ones before and after it (`sendEdit`). */
 export const transferRecord = (id: string) => `transfers/${id}`;

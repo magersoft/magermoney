@@ -42,3 +42,9 @@ export function inflowShifts(before: InflowDto, after: InflowDto | null): Balanc
     ...(is ? [{ accountId: is.accountId, by: new Decimal(is.amount) }] : []),
   ];
 }
+
+/** What the receipt has on its Account once the edit lands: nothing when it is on none. */
+export function inflowMoves(seen: InflowDto, input: UpdateInflowInput): Record<string, string> {
+  const credit = creditOf(editedInflow(seen, input));
+  return credit ? { [credit.accountId]: credit.amount } : {};
+}

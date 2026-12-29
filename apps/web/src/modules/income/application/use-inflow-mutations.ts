@@ -12,7 +12,7 @@ import {
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
-import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
+import { deletionOver, editOver } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { madeAfter } from '@/shared/api/written';
@@ -26,6 +26,7 @@ import {
   type DeleteInflowVars,
   type UpdateInflowVars,
 } from './mutation-defaults';
+import { inflowMoves } from './optimistic-inflow';
 
 /**
  * What recording an inflow does — the POST, the optimistic receipt and balance,
@@ -81,7 +82,7 @@ export function useUpdateInflow() {
   const m = useMutation<InflowDto, Error, UpdateInflowVars>({ mutationKey: UPDATE_INFLOW_KEY });
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
-    update: (id: string, input: UpdateInflowInput, accountIds: string[], seen: SeenRecord) =>
+    update: (id: string, input: UpdateInflowInput, accountIds: string[], seen: InflowDto) =>
       settledOrParked(
         m.mutateAsync({
           ownerId: ownerId(),
@@ -89,6 +90,7 @@ export function useUpdateInflow() {
           input,
           accountIds,
           edit: editOver(inflowRecord(id), seen, input),
+          moves: inflowMoves(seen, input),
         }),
         m,
       ),

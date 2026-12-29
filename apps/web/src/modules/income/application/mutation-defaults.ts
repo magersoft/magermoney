@@ -18,7 +18,7 @@ import {
   PARKED_OFFLINE,
 } from '@/shared/api/offline-write';
 import { pendingId, rememberSentId, sentIdOf, UnsentRowError } from '@/shared/api/pending-ids';
-import { writtenBy, type WrittenVars } from '@/shared/api/written';
+import { writtenBy, type Moves, type WrittenVars } from '@/shared/api/written';
 import { inflowsApi } from '../infrastructure/inflows-api';
 import { INCOME_SOURCES_KEY } from './use-income-sources';
 import { invalidateAfterInflow } from './invalidate';
@@ -62,6 +62,8 @@ export interface UpdateInflowVars {
   accountIds: string[];
   /** What it was made over (ADR 0031). Absent on one parked by a release that knew no versions. */
   edit?: EditStamp | undefined;
+  /** What the inflow has on its Account after it. Absent on one parked by an earlier release. */
+  moves?: Moves | undefined;
 }
 /** How an edit names its record, for the ones before and after it (`sendEdit`). */
 export const inflowRecord = (id: string) => `inflows/${id}`;

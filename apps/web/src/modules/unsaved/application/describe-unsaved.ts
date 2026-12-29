@@ -18,6 +18,7 @@ import {
   type CreateInflowInput,
   type CreateTransferInput,
   type InflowDto,
+  type MovedBy,
   type RecordBalanceInput,
   type UpdateInflowInput,
 } from '@magermoney/contracts';
@@ -37,6 +38,7 @@ import {
 } from '@/modules/transfers/offline';
 import { errorKeyForCode } from '@/shared/api/error-messages';
 import type { MovedAnswer, UnsavedWrite } from '@/shared/api/unsaved-writes';
+import { localDay } from '@/shared/dates/today';
 import type { Changed, Say } from '@/shared/forms';
 
 export type UnsavedKind =
@@ -68,17 +70,45 @@ interface Shown {
   currency: string;
 }
 
+/** One operation of a question, in the words the person knows it by. */
+export interface MovedOperation {
+  key: string;
+  /** The other account of a transfer, the source of an inflow, the account a balance was entered on. */
+  name: string | null;
+  /** When it reached the server; null when that is not known any more. */
+  cameAt: string | null;
+  /** The day it is dated by, where that is another one. */
+  day: string | null;
+  amount: Shown;
+  /** What the sign and the colour of the amount are to be. */
+  of: 'transfer' | 'inflow' | 'balance';
+  /** What this account would hold with the write in question, in the words of `withKey`. */
+  with: Shown | null;
+}
+
 /**
- * The question of a write that came late over a balance (ADR 0008): the numbers to
- * choose from, in words, and what the person can say. Nothing of it is shown while
- * amounts are hidden.
+ * The question of a write that came late over a balance (ADR 0008): what the person wrote,
+ * what has come since, and what they can say to it. Nothing of it is shown while amounts
+ * are hidden, not even how many operations there are.
  */
 export interface MovedQuestion {
-  /** One group for each Account; its name is said where the card does not say it. */
-  groups: { account: string | null; rows: (Shown & { key: string })[] }[];
+  /** What they wrote and when; the words hold the number they typed, if it was one. */
+  lead: string;
+  typed: Shown | null;
+  operations: MovedOperation[];
+  withKey: string;
+  /** How many more operations there are than are named. */
+  more: number;
+  /** What is on the account now, where no other number can be worked out. */
+  now: Shown | null;
+  /** The question itself; it agrees with the number of operations. */
+  ask: string;
   /** The other Account of a Transfer, whose balance nobody has written anew. */
   other: string | null;
   choices: { answer: MovedAnswer; key: string; amount: Shown | null }[];
+  /** The way to enter the balance anew, where the app has no number to offer. */
+  enter: UnsavedFix | null;
+  drop: string;
 }
 
 export interface UnsavedRow {
@@ -252,83 +282,149 @@ export function describeUnsaved(write: UnsavedWrite, lookups: UnsavedLookups): U
   return said ? { ...row, reasonKey: null } : row;
 }
 
-/** The writes that ask, with why they do and what can be said to them. */
-const MOVED: Partial<Record<UnsavedKind, { why: string; choices: [MovedAnswer, string][] }>> = {
+/** What each write that asks says of itself, and why it was refused while amounts are hidden. */
+const MOVED: Partial<
+  Record<
+    UnsavedKind,
+    { why: string; words: Pick<MovedQuestion, 'lead' | 'withKey' | 'ask' | 'choices' | 'drop'> }
+  >
+> = {
   'balance-record': {
     why: 'unsaved.moved.balance',
-    choices: [
-      ['together', 'unsaved.moved.record'],
-      ['typed', 'unsaved.moved.record'],
-    ],
+    words: {
+      lead: 'unsaved.moved.typedBalance',
+      withKey: '',
+      ask: 'unsaved.moved.askBalance',
+      choices: [
+        { answer: 'typed', key: 'unsaved.moved.yesTyped', amount: null },
+        { answer: 'together', key: 'unsaved.moved.noTogether', amount: null },
+      ],
+      drop: 'unsaved.moved.drop',
+    },
   },
   'transfer-create': {
     why: 'unsaved.moved.transfer',
-    choices: [['typed', 'unsaved.moved.recordTransfer']],
+    words: {
+      lead: 'unsaved.moved.typedTransfer',
+      withKey: 'unsaved.moved.withTransfer',
+      ask: 'unsaved.moved.askTransfer',
+      choices: [{ answer: 'typed', key: 'unsaved.moved.noTransfer', amount: null }],
+      drop: 'unsaved.moved.yesTransfer',
+    },
   },
   'inflow-create': {
     why: 'unsaved.moved.inflow',
-    choices: [
-      ['typed', 'unsaved.moved.add'],
-      ['apart', 'unsaved.moved.apart'],
-    ],
+    words: {
+      lead: 'unsaved.moved.typedInflow',
+      withKey: 'unsaved.moved.withInflow',
+      ask: 'unsaved.moved.askInflow',
+      choices: [
+        { answer: 'apart', key: 'unsaved.moved.yesInflow', amount: null },
+        { answer: 'typed', key: 'unsaved.moved.noInflow', amount: null },
+      ],
+      drop: 'unsaved.moved.drop',
+    },
   },
 };
+
+const operationKey = ({ kind, edited, amount, name }: MovedBy): string => {
+  if (kind === 'balance') return 'unsaved.moved.op.balance';
+  const what =
+    kind === 'inflow' ? 'inflow' : !name ? 'transfer' : amount.startsWith('-') ? 'to' : 'from';
+  return `unsaved.moved.${edited ? 'edited' : 'op'}.${what}`;
+};
+/** The day of an operation, when it was put down on another one. */
+const otherDay = ({ cameAt, recordedAt, receivedOn }: MovedBy): string | null => {
+  const day = receivedOn ?? localDay(recordedAt);
+  return day === localDay(cameAt) ? null : day;
+};
+const operationOf = (by: MovedBy, currency: string): MovedOperation => ({
+  key: operationKey(by),
+  name: by.name,
+  cameAt: by.cameAt,
+  day: otherDay(by),
+  amount: { value: by.amount, currency },
+  of: by.kind,
+  with: null,
+});
 
 /** Adds the question to a write refused over a balance. Without a currency there are no numbers to ask with. */
 function askMoved(write: UnsavedWrite, row: UnsavedRow, { accounts }: UnsavedLookups): UnsavedRow {
   const known = MOVED[row.kind];
   const moved = write.moved ?? [];
   if (!known || moved.length === 0) return row;
-  const asked = { ...row, reasonKey: known.why, canRetry: false, fix: null };
-  const of = moved.map((m) => ({ ...m, account: accounts.list.find((a) => a.id === m.accountId) }));
-  if (of.some(({ account }) => !account)) return asked;
+  const { why, words } = known;
+  const asked = { ...row, reasonKey: why, canRetry: false, fix: null };
+  const of = moved.flatMap((m) => {
+    const account = accounts.list.find((a) => a.id === m.accountId);
+    return account ? [{ ...m, account }] : [];
+  });
+  if (of.length < moved.length) return asked;
+  const input = field(write.variables, 'input');
 
   if (row.kind === 'balance-record') {
-    const [{ balance, together, account }] = of as [(typeof of)[number]];
-    const typed = text(field(write.variables, 'input'), 'amount');
-    if (typed === undefined) return asked;
-    const { currency } = account!;
-    const shown = { together, typed } as Record<string, string | null>;
-    const rows = [
-      { key: 'unsaved.moved.now', value: balance, currency },
-      ...(together === null
-        ? [{ key: 'unsaved.moved.typed', value: typed, currency }]
-        : [
-            { key: 'unsaved.moved.notCounted', value: together, currency },
-            { key: 'unsaved.moved.counted', value: typed, currency },
-          ]),
-    ];
+    const { balance, together, account, since, more } = of[0]!;
+    const { currency } = account;
+    const typed = amountIn(text(input, 'amount'), currency);
+    if (!typed) return asked;
+    const question = { ...words, typed, operations: since.map((s) => operationOf(s, currency)) };
+    if (together !== null) {
+      const amounts = { typed, together: { value: together, currency }, apart: null };
+      return {
+        ...asked,
+        moved: {
+          ...question,
+          more,
+          now: null,
+          other: null,
+          enter: null,
+          choices: words.choices.map((c) => ({ ...c, amount: amounts[c.answer] })),
+        },
+      };
+    }
+    /* The form opens with their number, as of now: whatever day was typed, it is asked about today. */
+    const draft = draftOf<RecordBalanceInput>(RecordBalanceInputSchema, input);
+    delete draft?.recordedAt;
+    const key = text(write.variables, 'idempotencyKey');
     return {
       ...asked,
-      reasonKey: together === null ? 'unsaved.moved.balanceAnew' : known.why,
+      reasonKey: 'unsaved.moved.balanceAnew',
       moved: {
-        groups: [{ account: null, rows }],
+        ...question,
+        lead: !since.length
+          ? 'unsaved.moved.typedBalanceOnly'
+          : since.some((s) => s.edited)
+            ? 'unsaved.moved.typedBalanceChanged'
+            : words.lead,
+        more,
+        now: { value: balance, currency },
+        ask: 'unsaved.moved.askStill',
         other: null,
-        choices: known.choices.flatMap(([answer, key]) => {
-          const value = shown[answer];
-          return value ? [{ answer, key, amount: { value, currency } }] : [];
-        }),
+        choices: [{ ...words.choices[0]!, amount: typed }],
+        enter: draft ? { form: 'balance', accountId: account.id, draft, key } : null,
       },
     };
   }
 
-  const input = field(write.variables, 'input');
   const touched = [text(input, 'fromAccountId'), text(input, 'toAccountId')];
   const apart = touched.find((id) => id && !moved.some((m) => m.accountId === id));
   return {
     ...asked,
     moved: {
-      groups: of.map(({ account, balance, together }) => ({
-        account: account!.name,
-        rows: [
-          { key: 'unsaved.moved.now', value: balance, currency: account!.currency },
-          ...(together === null
-            ? []
-            : [{ key: 'unsaved.moved.with', value: together, currency: account!.currency }]),
-        ],
+      ...words,
+      typed: null,
+      /* The balance that stands there: the last one of those entered since. */
+      operations: of.map(({ account: { name, currency }, balance, together, since: [last] }) => ({
+        ...(last ? operationOf(last, currency) : { cameAt: null, day: null, of: 'balance' }),
+        key: 'unsaved.moved.op.on',
+        name,
+        amount: { value: last?.amount ?? balance, currency },
+        with: together === null ? null : { value: together, currency },
       })),
+      more: 0,
+      now: null,
       other: accounts.list.find((a) => a.id === apart)?.name ?? null,
-      choices: known.choices.map(([answer, key]) => ({ answer, key, amount: null })),
+      enter: null,
     },
   };
 }

@@ -10,6 +10,7 @@ import ru from '../src/locales/ru.json';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 import { said } from './fixtures/toasts.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 /*
  * TASK-152. One press, one record: the button of a sheet is held from the press
@@ -60,7 +61,7 @@ const routes = apiOf((path, init) => {
     const write = {
       path,
       key: new Headers(init.headers).get('idempotency-key'),
-      body: JSON.parse(String(init.body)) as Record<string, unknown>,
+      body: typedBody(init.body),
     };
     writes.push(write);
     return refuse(write, writes.length) ?? answer(write);

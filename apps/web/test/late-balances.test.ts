@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp, effectScope } from 'vue';
 import {
   QueryClient,
+  VueQueryPlugin,
   dehydrate,
   hydrate,
   onlineManager,
@@ -18,10 +20,19 @@ import {
   watchUnsavedWrites,
   type UnsavedWrite,
 } from '../src/shared/api/unsaved-writes.js';
+import { API_KEY } from '../src/shared/api/use-api.js';
 import { madeAfter } from '../src/shared/api/written.js';
-import { RECORD_BALANCE_KEY } from '../src/modules/accounts/offline.js';
-import { CREATE_INFLOW_KEY } from '../src/modules/income/offline.js';
-import { CREATE_TRANSFER_KEY } from '../src/modules/transfers/offline.js';
+import { PENDING_IDS_KEY, pendingId } from '../src/shared/api/pending-ids.js';
+import { useRecordBalance } from '../src/modules/accounts/application/use-record-balance.js';
+import { EDIT_BALANCE_KEY, RECORD_BALANCE_KEY } from '../src/modules/accounts/offline.js';
+import { useCreateInflow } from '../src/modules/income/application/use-inflow-mutations.js';
+import {
+  CREATE_INFLOW_KEY,
+  DELETE_INFLOW_KEY,
+  UPDATE_INFLOW_KEY,
+} from '../src/modules/income/offline.js';
+import { useCreateTransfer } from '../src/modules/transfers/application/use-transfer-mutations.js';
+import { CREATE_TRANSFER_KEY, UPDATE_TRANSFER_KEY } from '../src/modules/transfers/offline.js';
 import { inflowDto } from './fixtures/income.js';
 
 /*
@@ -42,7 +53,25 @@ const DAY = 1440 * MINUTE;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const moved = [{ accountId: EAST, balance: '950', together: '350', entryId: SHOWN }];
+const came = (amount: string) => ({
+  kind: 'transfer' as const,
+  edited: false,
+  amount,
+  name: 'West',
+  cameAt: '2026-12-10T11:00:00.000Z',
+  recordedAt: '2026-12-10T11:00:00.000Z',
+  receivedOn: null,
+});
+const moved = [
+  {
+    accountId: EAST,
+    balance: '950',
+    together: '350',
+    entryId: SHOWN,
+    since: [came('50')],
+    more: 0,
+  },
+];
 const refusal = (code = 'balance_moved') => json({ code, message: '', moved }, 409);
 
 /** What each address makes, as the contract has it: another answer is no answer to the client. */
@@ -227,12 +256,92 @@ describe('what of the queue it was made after', () => {
     const qc = app();
     press(qc, CREATE_TRANSFER_KEY, { ...transfer, idempotencyKey: OTHER_KEY });
     await over(qc);
-    expect(madeAfter(qc, scope)).toEqual({});
+    expect(madeAfter(qc, scope)).toEqual({ after: [] });
     onlineManager.setOnline(false);
     press(qc, CREATE_TRANSFER_KEY, transfer);
     await parked(qc);
     expect(madeAfter(qc, scope)).toEqual({ after: [KEY] });
-    expect(madeAfter(qc, { id: 'another' })).toEqual({});
+    expect(madeAfter(qc, { id: 'another' })).toEqual({ after: [] });
+  });
+
+  const EDITED = '55555555-5555-4555-8555-555555555555';
+  const edit = (more: object = {}) => ({ id: EDITED, input: { amount: '60' }, ...more });
+
+  it('is every inflow and transfer changed with no answer yet, and what the change leaves', async () => {
+    const qc = app();
+    onlineManager.setOnline(false);
+    press(qc, UPDATE_INFLOW_KEY, { ...edit({ moves: { [EAST]: '60' } }), accountIds: [EAST] });
+    press(qc, UPDATE_INFLOW_KEY, { ...edit({ moves: { [EAST]: '61' } }), accountIds: [EAST] });
+    press(qc, UPDATE_TRANSFER_KEY, { ...edit(), id: SOURCE });
+    /* A deletion leaves nothing for the server to find, a balance is changed where it stands. */
+    press(qc, DELETE_INFLOW_KEY, { id: OTHER_KEY, accountIds: [EAST] });
+    press(qc, EDIT_BALANCE_KEY, { accountId: EAST, entryId: SHOWN, input: { amount: '1' } });
+    await parked(qc, 5);
+    expect(madeAfter(qc, scope)).toEqual({
+      after: [],
+      edits: [{ id: EDITED, moves: { [EAST]: '61' } }, { id: SOURCE }],
+    });
+  });
+
+  it('is named by what the server has made of a row it had not seen then', async () => {
+    const qc = app();
+    qc.setQueryData(PENDING_IDS_KEY, { [pendingId(KEY)]: EDITED });
+    const edits = [
+      { id: pendingId(KEY), moves: { [EAST]: '60' } },
+      { id: pendingId(OTHER_KEY) },
+      { id: 'optimistic-1' },
+    ];
+    press(qc, RECORD_BALANCE_KEY, { ...balance, after: [], edits });
+    await over(qc);
+    expect(sent[0]?.body.written).toEqual({
+      ago: 0,
+      edits: [{ id: EDITED, moves: { [EAST]: '60' } }],
+    });
+  });
+
+  it('is all that lies before it in the queue of a release that kept nothing', async () => {
+    const qc = app();
+    onlineManager.setOnline(false);
+    for (const [key, vars] of [
+      [CREATE_TRANSFER_KEY, { ...transfer, idempotencyKey: OTHER_KEY }],
+      [RECORD_BALANCE_KEY, balance],
+      [CREATE_INFLOW_KEY, { ...inflow, idempotencyKey: SOURCE }],
+    ] as const) {
+      press(qc, key, vars);
+      await new Promise((r) => setTimeout(r));
+      later(MINUTE);
+    }
+    await parked(qc, 3);
+    onlineManager.setOnline(true);
+    await over(qc);
+    expect(sent.map((s) => (s.body.written as { after?: string[] }).after)).toEqual([
+      undefined,
+      [OTHER_KEY],
+      [OTHER_KEY, KEY],
+    ]);
+  });
+
+  it.each([
+    ['a balance', () => useRecordBalance().record(EAST, { amount: '300' })],
+    ['a transfer', () => useCreateTransfer().create(transfer.input)],
+    ['an inflow', () => useCreateInflow().create(inflow.input)],
+  ] as [string, () => Promise<unknown>][])('is kept by %s from the press', async (_what, make) => {
+    const qc = app();
+    onlineManager.setOnline(false);
+    press(qc, CREATE_TRANSFER_KEY, { ...transfer, idempotencyKey: OTHER_KEY });
+    press(qc, UPDATE_INFLOW_KEY, { ...edit({ moves: {} }), accountIds: [EAST] });
+    await parked(qc, 2);
+    const scope = effectScope();
+    const host = createApp({});
+    host.use(VueQueryPlugin, { queryClient: qc });
+    host.provide(API_KEY, { fetch: () => Promise.reject(new TypeError('Failed to fetch')) });
+    const outcome = host.runWithContext(() => scope.run(make));
+    expect(await outcome).toBe('parked');
+    scope.stop();
+    expect(all(qc).at(-1)?.state.variables).toMatchObject({
+      after: [OTHER_KEY],
+      edits: [{ id: EDITED, moves: {} }],
+    });
   });
 
   it('is sent with it', async () => {
@@ -313,14 +422,51 @@ describe('a question of the server about a balance', () => {
     });
   });
 
-  it('is asked anew, with the new numbers, when the balance has moved again', async () => {
-    const qc = listed(card(RECORD_BALANCE_KEY, balance));
-    const anew = [{ ...moved[0], balance: '970', together: '370' }];
+  const again = (since: string[], together: string | null, more = 0) => {
+    const anew = [{ ...moved[0]!, balance: '970', together, since: since.map(came), more }];
     answer = () => json({ code: 'balance_moved', message: '', moved: anew }, 409);
-    await expect(answerMoved(qc, 'w', 'together')).rejects.toThrow();
+    return anew;
+  };
+
+  it('is asked anew about what has come since, when that was counted', async () => {
+    const qc = listed(card(RECORD_BALANCE_KEY, balance));
+    const anew = again(['20'], '320');
+    await expect(answerMoved(qc, 'w', 'typed')).rejects.toThrow();
     expect(unsavedWrites(qc)).toEqual([
       expect.objectContaining({ id: 'w', moved: anew, madeAt: NOON - 3 * DAY, refusedAt: NOON }),
     ]);
+    expect(unsavedWrites(qc)[0]?.variables).toMatchObject({ input: { amount: '300' } });
+  });
+
+  it('shows what they typed and all that has come, when it was not', async () => {
+    const qc = listed(card(RECORD_BALANCE_KEY, balance));
+    const typed = () => (unsavedWrites(qc)[0]?.variables as typeof balance).input.amount;
+    const told = () => unsavedWrites(qc)[0]?.moved?.[0];
+    again(['20'], '370');
+    await expect(answerMoved(qc, 'w', 'together')).rejects.toThrow();
+    expect(sent.at(-1)?.body.amount).toBe('350');
+    expect(typed()).toBe('300');
+    expect(told()).toMatchObject({ together: '370', since: [came('20'), came('50')], more: 0 });
+
+    /* And again: three are named, the newest first, and the rest are counted. */
+    again(['4', '3'], '377', 1);
+    await expect(answerMoved(qc, 'w', 'together')).rejects.toThrow();
+    expect(sent.at(-1)?.body.amount).toBe('370');
+    expect(typed()).toBe('300');
+    expect(told()?.since.map((s) => s.amount)).toEqual(['4', '3', '20']);
+    expect(told()?.more).toBe(2);
+
+    answer = recorded;
+    await answerMoved(qc, 'w', 'typed');
+    expect(sent.at(-1)?.body.amount).toBe('300');
+    expect(unsavedWrites(qc)).toEqual([]);
+  });
+
+  it('is answered about nothing that is there no more', async () => {
+    const write = card(RECORD_BALANCE_KEY, balance);
+    const qc = listed({ ...write, moved: [{ ...moved[0]!, together: null, entryId: null }] });
+    await answerMoved(qc, 'w', 'typed');
+    expect(sent[0]?.body.written).toEqual({ ago: MINUTE, over: [] });
   });
 });
 

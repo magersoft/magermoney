@@ -158,9 +158,9 @@ describe('InflowSheet', () => {
     await flushPromises();
     const [, options] = toast.mock.calls.at(-1) as [unknown, { description: () => string }];
     expect(options.description()).toContain('На счёт не зачислено.');
-    expect(options.description().includes('Ноябрь 2026 уже закрыт. Его итог изменился.')).toBe(
-      told,
-    );
+    const words =
+      'Ноябрь 2026 уже закрыт. В его итогах выросли «Поступило» и «Ушло», остатки прежние.';
+    expect(options.description().includes(words)).toBe(told);
     wrapper.unmount();
   });
 
