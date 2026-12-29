@@ -110,7 +110,7 @@ _Avoid_: Estimate, forecast
 ### Where it is going
 
 **Goal**:
-Something being saved for: a target amount, a target date, a share of monthly savings, and the Accounts that fund it. An Account funds at most one Goal; the funded amount is the sum of those Accounts' balances in the Goal's currency. An archived Account stays linked and is not counted, the same as in total capital.
+Something being saved for, with an optional target date. The target is fixed, a number of months of the spending plan, or a percentage of one income source’s annual take-home pay. Each Goal counts its own Accounts first. A shared Account funds Goals in priority order, with the last one taking the remainder (ADR 0035). An archived Account stays linked and is not counted.
 _Avoid_: Category, savings category, bucket
 
 **Goal pace**:
