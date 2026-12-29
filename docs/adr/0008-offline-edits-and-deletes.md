@@ -115,6 +115,8 @@ after a close belonged to the new month, although it was typed before the close.
   Accounts: a record that holds another amount was changed by somebody else as well. Every
   change is named and not the last alone, for the later one may be refused. A deletion and a
   corrected balance leave the server nothing to ask about, so they are not named.
+  Another tab is the same device: a tab remembers what it has seen the others hold in the
+  shared queue (ADR 0018) and names what was made before its own write.
 - **An answer is about what was shown.** It goes out as `written.over`, the newest entry of
   each Account on the card. Whatever lies over that entry by then is asked about anew,
   and so is everything if the entry is gone.
@@ -140,6 +142,8 @@ press would need a migration and tells nothing the age does not.
 
 - The age is off by the time the request is on its way. Something entered elsewhere within
   that time after the press, usually a fraction of a second, is not noticed.
+- A tab that is opened anew after another one has sent its writes, and still holds a later
+  one of its own, no longer knows of them and may bring a question nobody needed.
 - A record deleted elsewhere after the press, or a balance corrected there, leaves no trace
   to ask by. It would take a column or a journal of changes, and so a migration.
 - Any change of a known Transfer or Inflow elsewhere is asked about, a note alone too: the

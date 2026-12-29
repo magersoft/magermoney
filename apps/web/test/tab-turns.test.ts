@@ -26,6 +26,7 @@ import {
 } from '../src/modules/income/offline.js';
 import { pendingId } from '../src/shared/api/pending-ids.js';
 import { claimCache } from '../src/shared/api/cache-owner.js';
+import type { Written } from '@magermoney/contracts';
 import type { ApiClient } from '../src/shared/api/client.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import { ThisTab, type DeviceLocks, type TabSignals } from '../src/shared/api/tabs.js';
@@ -485,6 +486,37 @@ describe('tabs open on one device send each parked write once, in the order it w
     expect(sent.map(({ method, path, body }) => [method, path, body])).toEqual([
       ['PATCH', `/balances/${ENTRY_ID}`, { amount: '150' }],
       ['PATCH', `/balances/${ENTRY_ID}`, { amount: '160' }],
+    ]);
+  });
+
+  it('names what another tab had written before it, and not what came after (ADR 0008)', async () => {
+    const [FIRST, SECOND, THIRD] = [1, 2, 3].map((n) => `0f8d3c1e-5b7a-4c2d-9e6f-00000000000${n}`);
+    const a = await openTab('a');
+    const b = await openTab('b');
+    const press = async (tab: Tab, key: MutationKey, vars: object) => {
+      void write(tab.qc, key, vars);
+      await settle();
+      // Longer than the second within which a tab saves what changed.
+      await vi.advanceTimersByTimeAsync(1500);
+      await settle();
+    };
+    const moves = { [ACCOUNT_ID]: '120' };
+    await press(a, UPDATE_INFLOW_KEY, { ...receiptCorrection('120'), id: INFLOW_ID, moves });
+    await press(a, RECORD_BALANCE_KEY, balance('120', FIRST!));
+    await press(b, RECORD_BALANCE_KEY, balance('130', SECOND!));
+    await press(a, RECORD_BALANCE_KEY, balance('140', THIRD!));
+
+    await goOnline();
+    const said = sent.map(({ tab, body }) => {
+      const { amount, written } = body as { amount: string; written?: Written };
+      return [tab, amount, written?.after, written?.edits];
+    });
+    const edits = [{ id: INFLOW_ID, moves }];
+    expect(said).toEqual([
+      ['a', '120', undefined, undefined],
+      ['a', '120', undefined, edits],
+      ['b', '130', [FIRST], edits],
+      ['a', '140', expect.arrayContaining([FIRST, SECOND]), edits],
     ]);
   });
 
