@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { SystemClock } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 
 /**
@@ -394,8 +395,14 @@ test('the strip and bank slider each have one stop and take the reader to the ac
   await page.keyboard.press('Enter');
   const slider = page.getByRole('slider', { name: 'Доли банков' });
   await expect(slider).toHaveAttribute('aria-valuemax', '4');
+  // The neutral segment uses the secondary ink, not the faint surface behind controls.
+  const ink = await page.getByTestId('accounts-count').evaluate((el) => getComputedStyle(el).color);
+  const line = page.locator('[role=slider] + button');
+  await expect.soft(slider.locator(':scope > span').last()).toHaveCSS('background-color', ink);
+  await expect.soft(line.locator('svg')).toHaveCSS('color', ink);
   await slider.press('End');
   await expect(slider).toHaveAttribute('aria-valuetext', /Остальные .4./);
+  await expect.soft(line.locator(':scope > span').first()).toHaveCSS('background-color', ink);
   const others = page.getByRole('button', { name: /Остальные/ });
   await others.click();
   await expect(others).toHaveAttribute('aria-expanded', 'true');
@@ -416,6 +423,45 @@ test.describe('One finger over the accounts', () => {
     // Mobile WebKit cannot receive Playwright wheel events.
     isMobile: async ({ browserName }, use) => use(browserName === 'chromium'),
     reducedMotion: 'reduce',
+  });
+
+  test('the wrapped rate keeps a full line below the account count and a separate tap target', async ({
+    page,
+    person,
+  }) => {
+    await threeAccounts(page, person);
+    await person.api('PUT', '/rates/manual', {
+      base: 'EUR',
+      date: new SystemClock().today(),
+      value: '1.12',
+    });
+    await person.api('POST', '/accounts', {
+      name: 'Earlier',
+      bank: 'Provider one',
+      currency: 'USD',
+      country: 'PT',
+      kind: 'bank_account',
+      openingBalance: { amount: '5', recordedAt: '2020-01-01T00:00:00Z' },
+    });
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.goto('/accounts');
+    const note = page.getByTestId('accounts-rate-note');
+    const update = page.getByTestId('old-balances');
+    await expect(note).toBeVisible();
+    await expect(update).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const size of [100, 200]) {
+      await page.evaluate((n) => (document.documentElement.style.fontSize = n + '%'), size);
+      const link = (await note.boundingBox())!;
+      expect(link.height).toBeGreaterThanOrEqual(44);
+      expect.soft(link.y + link.height).toBeLessThanOrEqual((await update.boundingBox())!.y);
+      if (size === 200) {
+        const count = (await page.getByTestId('accounts-count').boundingBox())!;
+        expect((await note.locator('span').first().boundingBox())!.y).toBeGreaterThanOrEqual(
+          count.y + count.height,
+        );
+      }
+    }
   });
 
   test('vertical gestures leave the strip and the slider to scroll the page', async ({

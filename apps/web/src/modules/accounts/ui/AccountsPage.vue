@@ -345,13 +345,8 @@ async function refreshAccounts() {
             {{ t('accounts.count', { n: shown.length }, shown.length) }}
           </span>
           <span v-if="shown.length > 0 && rateDay" aria-hidden="true" class="me-2">·</span>
-          <!-- A finger gets its 44px without the line growing: there is nothing to press right above or below. -->
-          <RateNote
-            v-if="rateDay"
-            :date="rateDay"
-            class="-my-1 pointer-coarse:-my-3"
-            data-testid="accounts-rate-note"
-          />
+          <!-- Cancel only the link padding. A wrapped line and the button below need their own space. -->
+          <RateNote v-if="rateDay" :date="rateDay" class="-my-1" data-testid="accounts-rate-note" />
           <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </div>
         <OldBalances v-if="summary" />

@@ -106,7 +106,9 @@ function drag(e: PointerEvent) {
         aria-hidden="true"
         class="basis-0 border border-card-edge transition-opacity duration-fast motion-reduce:transition-none"
         :class="[
-          part.index < 0 ? 'bg-muted min-w-[24px]' : 'bg-card-fill min-w-[min(8px,var(--room))]',
+          part.index < 0
+            ? 'bg-muted-foreground min-w-[24px]'
+            : 'bg-card-fill min-w-[min(8px,var(--room))]',
           selected !== null && selected !== i && 'opacity-30',
         ]"
         :style="{
@@ -128,7 +130,7 @@ function drag(e: PointerEvent) {
         <span
           aria-hidden="true"
           class="size-[12px] shrink-0 rounded-[4px] border border-card-edge"
-          :class="current.index < 0 ? 'bg-muted' : 'bg-card-fill'"
+          :class="current.index < 0 ? 'bg-muted-foreground' : 'bg-card-fill'"
           :style="style(current)"
         />
         <span class="min-w-0 flex-1">
@@ -153,7 +155,7 @@ function drag(e: PointerEvent) {
         </span>
         <ChevronRightIcon
           aria-hidden="true"
-          class="size-[16px] shrink-0"
+          class="size-[16px] shrink-0 text-muted-foreground"
           :class="current.index < 0 && (open ? '-rotate-90' : 'rotate-90')"
         />
       </template>
