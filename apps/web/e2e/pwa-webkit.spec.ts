@@ -204,12 +204,13 @@ test('a stranded install starts again on the next launch and keeps the unsent en
   expect(await rows()).toBe(initial + 1);
 });
 
-test('the first cache lookup of the page, scripts and styles can fail without a server', async ({
-  browser,
-  environment,
-}) => {
-  // Intercept the Cache API inside the actual worker. Leave installation alone.
-  const fault = `
+for (const stage of ['lookup', 'stream']) {
+  test(`the first cache ${stage} of the page, scripts and styles can fail without a server`, async ({
+    browser,
+    environment,
+  }) => {
+    // Intercept the Cache API inside the actual worker. Leave installation alone.
+    const fault = `
     let armed = false;
     const failed = new Set();
     self.addEventListener('fetch', e => {
@@ -221,6 +222,14 @@ test('the first cache lookup of the page, scripts and styles can fail without a 
         const path = new URL(request.url || request, location.href).pathname;
         if (armed && /[.](html|js|css)$/.test(path) && !failed.has(path)) {
           failed.add(path);
+          if ('${stage}' === 'stream') {
+            const response = await match.call(this, request, options);
+            return new Response(new ReadableStream({
+              start(controller) {
+                setTimeout(() => controller.error(new TypeError('Internal error')), 10);
+              }
+            }), {headers:response.headers});
+          }
           throw new TypeError('Internal error');
         }
         return match.call(this, request, options);
@@ -231,30 +240,31 @@ test('the first cache lookup of the page, scripts and styles can fail without a 
         e.ports[0].postMessage([...new Set([...failed].map(path => path.split('.').pop()))].sort());
     });
   `;
-  const site = await workerProxy(environment.web, undefined, fault);
-  const context = await browser.newContext({ baseURL: site.origin });
-  try {
-    const page = await context.newPage();
-    await page.goto('/sign-in');
-    await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
-    site.stop();
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
-    expect(
-      await page.evaluate(
-        () =>
-          new Promise((resolve) => {
-            const { port1, port2 } = new MessageChannel();
-            port1.onmessage = (event) => resolve(event.data);
-            navigator.serviceWorker.controller!.postMessage('faults', [port2]);
-          }),
-      ),
-    ).toEqual(['css', 'html', 'js']);
-  } finally {
-    await context.close();
-    site.close();
-  }
-});
+    const site = await workerProxy(environment.web, undefined, fault);
+    const context = await browser.newContext({ baseURL: site.origin });
+    try {
+      const page = await context.newPage();
+      await page.goto('/sign-in');
+      await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
+      site.stop();
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+      expect(
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const { port1, port2 } = new MessageChannel();
+              port1.onmessage = (event) => resolve(event.data);
+              navigator.serviceWorker.controller!.postMessage('faults', [port2]);
+            }),
+        ),
+      ).toEqual(['css', 'html', 'js']);
+    } finally {
+      await context.close();
+      site.close();
+    }
+  });
+}
 
 test('after both shell reads fail offline the recovery link reopens the requested address', async ({
   browser,

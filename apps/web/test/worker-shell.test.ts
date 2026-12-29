@@ -20,9 +20,22 @@ afterEach(() => {
 });
 
 it('returns a healthy cached response immediately without a network request', async () => {
-  const page = new Response('local');
+  const page = new Response('local', {
+    headers: {
+      'Content-Type': 'text/html',
+      'Content-Encoding': 'gzip',
+      'Content-Length': '95',
+      'Content-Security-Policy': "default-src 'self'",
+    },
+  });
   read.mockResolvedValue(page);
-  expect(await serveShell(index, true)).toBe(page);
+  const fresh = await serveShell(index, true);
+  expect(page.bodyUsed).toBe(true);
+  expect(await fresh.text()).toBe('local');
+  expect(fresh.headers.get('content-type')).toBe('text/html');
+  expect(fresh.headers.get('content-security-policy')).toBe("default-src 'self'");
+  expect(fresh.headers.has('content-encoding')).toBe(false);
+  expect(fresh.headers.has('content-length')).toBe(false);
   expect(read).toHaveBeenCalledOnce();
   expect(network).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
@@ -94,4 +107,19 @@ it('never gives a script the recovery page', async () => {
   const asset = await reply;
   expect(asset.ok).toBe(false);
   expect(await asset.text()).toBe('');
+});
+
+it('retries a broken cache body and catches a broken network body before sending a page', async () => {
+  const broken = () => {
+    const response = new Response('interrupted');
+    vi.spyOn(response, 'arrayBuffer').mockRejectedValue(failed);
+    return response;
+  };
+  read.mockImplementation(async () => broken());
+  network.mockResolvedValue(broken());
+  const reply = serveShell(index, true);
+  await vi.advanceTimersByTimeAsync(250);
+  expect((await reply).status).toBe(503);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(network).toHaveBeenCalledOnce();
 });

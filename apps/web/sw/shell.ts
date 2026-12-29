@@ -31,6 +31,16 @@ a{display:inline-block;background:#2856ca;color:white;text-decoration:none;paddi
   );
 }
 
+// A stream can still fail after match() succeeds. Read it while we can
+// retry. The bytes available to the worker are already decoded.
+async function complete(response: Response): Promise<Response> {
+  const body = await response.arrayBuffer();
+  const headers = new Headers(response.headers);
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  return new Response(body, { status: response.status, statusText: response.statusText, headers });
+}
+
 // Workbox resolves the revision and opens the named cache afresh on each
 // matchPrecache call. Cache reads cannot be aborted, but a late read has no
 // side effects. Leave time for the server within the startup limit (ADR 0029).
@@ -38,7 +48,7 @@ async function read(file: string | Request) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      matchPrecache(file),
+      matchPrecache(file).then((response) => response && complete(response)),
       new Promise<undefined>((resolve) => {
         timer = setTimeout(() => resolve(undefined), 1500);
       }),
@@ -58,7 +68,7 @@ export async function serveShell(file: string | Request, navigation: boolean): P
   if (second) return second;
   try {
     const response = await fetch(file, { signal: AbortSignal.timeout(5000) });
-    if (response.ok || !navigation) return response;
+    if (response.ok) return await complete(response);
   } catch {
     // The browser must still have a page to show with the server gone.
   }
