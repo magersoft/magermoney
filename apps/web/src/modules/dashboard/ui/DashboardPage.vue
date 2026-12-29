@@ -203,6 +203,7 @@ async function refreshHome() {
             <PaydayCalendar
               ref="calendar"
               :payday="model.payday"
+              :missing-in-vessel="why === 'missing-inflow'"
               :inflows="receipts"
               :sources="sources"
               :source-rows="sourceRows"

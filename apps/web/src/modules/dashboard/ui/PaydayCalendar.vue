@@ -10,15 +10,25 @@
  * Expenses without a day cannot be in the grid. They are counted, with the way
  * to give them one, because the list looks complete without them.
  */
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { usePreferredReducedMotion } from '@vueuse/core';
-import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon } from '@lucide/vue';
-import { type Inflow, type IncomeSource } from '@magermoney/domain';
+import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon, PencilIcon } from '@lucide/vue';
+import { beforeMark, type Inflow, type IncomeSource } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import { PaydayActions, usePaydayMark } from '@/modules/income';
-import { Button, AmountLockup, HeroAmount, type AmountLocale } from '@magermoney/ui';
+import { useSnapshots } from '@/modules/snapshots';
+import {
+  amountsHidden,
+  Button,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  AmountLockup,
+  HeroAmount,
+  type AmountLocale,
+} from '@magermoney/ui';
 import {
   formatDay,
   formatNearDay,
@@ -30,8 +40,19 @@ import { wholeLockup } from '@/shared/money/whole';
 import type { CalendarDay, Payday } from '../application/build-dashboard';
 import { chargeIcon } from './charge-icon';
 
-const { payday, days, undated, hasOutgo, categories, sources, sourceRows } = defineProps<{
+const {
+  payday,
+  inflows,
+  missingInVessel,
+  days,
+  undated,
+  hasOutgo,
+  categories,
+  sources,
+  sourceRows,
+} = defineProps<{
   inflows: Inflow[];
+  missingInVessel: boolean;
   sources: IncomeSource[];
   sourceRows: IncomeSourceDto[];
   payday: Payday | null;
@@ -63,31 +84,31 @@ const schedules = computed(() =>
     (s) => !s.separate && s.payDays.length && (!s.activeTo || s.activeTo >= today.value),
   ),
 );
-const primaryLink = computed(
-  () => schedules.value.length > 1 && !schedules.value.some((s) => s.isPrimary),
-);
 const choices = computed(() =>
   sourceRows.flatMap((row) => {
     const source = schedules.value.find((s) => s.id === row.id);
     return source ? [{ row, source }] : [];
   }),
 );
-const lead = computed(() => choices.value.find((x) => x.row.id === payday?.sourceId));
-const payments = computed(() =>
-  choices.value.filter(
-    (x) =>
-      x.row.id !== payday?.sourceId &&
-      day.value.events.some((e) => e.kind === 'payout' && e.refId === x.row.id),
-  ),
-);
-const received = computed(() =>
-  sourceRows.filter(
-    (s) =>
-      !s.separate &&
-      s.paidThrough &&
-      (s.paidThrough >= today.value || s.paidThrough === day.value.date),
-  ),
-);
+const open = ref(false);
+const description = useId();
+const snapshots = useSnapshots();
+// Only a past gap earns a dot. An advance that would require confirmation
+// is not a missing receipt. Keep the same close boundary as the question.
+const missing = computed(() => {
+  if (missingInVessel || amountsHidden() || !snapshots.isLoaded.value) return false;
+  const last = snapshots.snapshots.value.at(-1);
+  return schedules.value.some(
+    (source) =>
+      beforeMark({
+        source,
+        inflows,
+        today: today.value,
+        through: today.value,
+        closedOn: last?.kind === 'closed' ? last.takenOn : undefined,
+      })?.kind === 'missing',
+  );
+});
 const needsCode = computed(() =>
   sharedSymbols(
     days.flatMap((d) => d.events.map((e) => e.amount.currency.code)),
@@ -137,7 +158,7 @@ defineExpose({
 
 <template>
   <section
-    class="flex min-w-0 flex-col gap-3 rounded-2xl bg-surface p-4 shadow-card"
+    class="relative flex min-w-0 flex-col gap-3 rounded-2xl bg-surface p-4 shadow-card"
     data-testid="dash-calendar"
   >
     <component
@@ -147,7 +168,7 @@ defineExpose({
           ? { 'data-testid': 'dash-payday' }
           : { to: { name: 'plan', query: { tab: 'income' } }, 'data-testid': 'dash-payday-setup' }
       "
-      class="@container/payday flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+      class="@container/payday pe-9 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span class="payday-dial">
         <span
@@ -191,9 +212,6 @@ defineExpose({
             <span class="text-base font-medium">{{
               schedules.length ? t('income.noneAhead') : t('dashboard.payday.none')
             }}</span>
-            <span class="text-sm text-muted-foreground">{{
-              schedules.length ? t('income.schedule') : t('dashboard.payday.setup')
-            }}</span>
           </span>
           <ChevronRightIcon
             aria-hidden="true"
@@ -202,15 +220,89 @@ defineExpose({
         </span>
       </template>
     </component>
-    <PaydayActions v-if="lead" :key="lead.row.id" v-bind="lead" :inflows="inflows" />
-    <RouterLink
-      v-if="primaryLink"
-      to="/plan?tab=income"
-      class="inline-flex min-h-11 items-center text-sm text-accent-foreground underline-offset-4 hover:underline"
-      data-testid="payday-primary"
+    <button
+      type="button"
+      class="absolute end-2 top-2 grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
+      :aria-label="t('dashboard.payday.settings')"
+      :aria-describedby="missing ? description : undefined"
+      aria-haspopup="dialog"
+      :aria-expanded="open"
+      data-testid="payday-settings"
+      @click="open = true"
     >
-      {{ t('income.pickPrimary') }}
-    </RouterLink>
+      <PencilIcon aria-hidden="true" class="size-5" />
+      <span
+        v-if="missing"
+        aria-hidden="true"
+        class="absolute end-1 top-1 size-2 rounded-full bg-accent-foreground"
+      />
+    </button>
+    <span v-if="missing" :id="description" class="sr-only" data-testid="payday-dot">{{
+      t('dashboard.payday.missing')
+    }}</span>
+    <Sheet v-model:open="open">
+      <SheetContent
+        side="bottom"
+        :aria-describedby="undefined"
+        class="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 rounded-t-2xl"
+        data-testid="paydays-sheet"
+        :close-label="t('sheet.close')"
+      >
+        <SheetTitle class="ps-4 pe-14 pt-5 pb-3 text-lg font-medium wrap-anywhere">
+          {{ t('dashboard.payday.title') }}
+        </SheetTitle>
+        <div
+          class="min-h-0 divide-y divide-border overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        >
+          <section
+            v-for="{ row, source } in choices"
+            :key="row.id"
+            class="min-w-0 pb-3 pt-1"
+            :aria-label="row.name"
+            data-testid="payday-source"
+          >
+            <RouterLink
+              :to="{ name: 'income-source', params: { id: row.id } }"
+              class="flex min-h-11 items-center gap-2 text-base font-medium text-accent-foreground hover:underline"
+              @click="open = false"
+            >
+              <span class="min-w-0 wrap-anywhere">{{ row.name }}</span>
+              <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0" />
+            </RouterLink>
+            <PaydayActions :row="row" :source="source" :inflows="inflows" choose-next />
+            <div
+              v-if="row.paidThrough"
+              class="flex flex-wrap items-center justify-between gap-x-2 pt-1 text-muted-foreground"
+            >
+              <span class="wrap-anywhere">{{
+                t('income.paidThrough', { date: formatDay(row.paidThrough, dateLocale) })
+              }}</span>
+              <Button
+                variant="ghost"
+                class="min-h-11 h-auto max-w-full whitespace-normal wrap-anywhere text-accent-foreground"
+                :disabled="marking"
+                data-testid="payday-undo"
+                @click="mark(row, null)"
+              >
+                {{ t('income.undoPay') }}
+              </Button>
+            </div>
+          </section>
+          <div v-if="!choices.length">
+            <p class="text-muted-foreground">
+              {{ t('dashboard.payday.empty') }}
+            </p>
+            <RouterLink
+              :to="{ name: 'plan', query: { tab: 'income' } }"
+              class="flex min-h-11 items-center text-accent-foreground hover:underline"
+              @click="open = false"
+            >
+              {{ t('income.schedule') }}
+            </RouterLink>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
 
     <div
       ref="grid"
@@ -274,10 +366,7 @@ defineExpose({
           day.date === today ? t('dashboard.calendar.today') : formatNearDay(day.date, dateLocale)
         }}
       </p>
-      <p
-        v-if="day.events.length === 0 && !received.some((s) => s.paidThrough === day.date)"
-        class="text-muted-foreground"
-      >
+      <p v-if="day.events.length === 0" class="text-muted-foreground">
         {{ t('dashboard.calendar.nothing') }}
       </p>
       <p
@@ -294,32 +383,6 @@ defineExpose({
           :locale="amountLocale"
         />
       </p>
-    </div>
-
-    <div v-for="choice in payments" :key="choice.row.id" class="border-t border-border pt-1">
-      <p v-if="payments.length > 1" class="text-sm break-words">
-        {{ choice.row.name }}
-      </p>
-      <PaydayActions v-bind="choice" :inflows="inflows" />
-    </div>
-    <div
-      v-for="row in received"
-      :key="'paid-' + row.id"
-      class="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground"
-    >
-      <span class="break-words"
-        >{{ row.name }} ·
-        {{ t('income.paidThrough', { date: formatDay(row.paidThrough!, dateLocale) }) }}</span
-      >
-      <Button
-        variant="ghost"
-        class="min-h-11 text-accent-foreground"
-        :disabled="marking"
-        data-testid="payday-undo"
-        @click="mark(row, null)"
-      >
-        {{ t('income.undoPay') }}
-      </Button>
     </div>
 
     <RouterLink

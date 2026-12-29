@@ -15,6 +15,7 @@ const props = defineProps<{
   source: IncomeSource;
   row: IncomeSourceDto;
   inflows: Inflow[] | undefined;
+  chooseNext?: boolean;
 }>();
 const { t, locale } = useI18n();
 const today = useToday();
@@ -23,6 +24,13 @@ const { mark, marking } = usePaydayMark();
 const options = computed(() =>
   paydayOptions(props.source, today.value, locale.value as DateLocale),
 );
+// A finite schedule may have only one payment left.
+const datesToChoose = computed(() => {
+  const dates = options.value;
+  return props.chooseNext && dates.length === 1
+    ? [...dates, { value: 'end', label: t('income.noneAhead'), through: dates[0]!.value }]
+    : dates;
+});
 const ready = computed(
   () => props.inflows !== undefined && snapshots.isLoaded.value && !marking.value,
 );
@@ -155,15 +163,18 @@ watch(pending, (step) => {
     </div>
     <template v-else>
       <SelectRow
-        v-if="options.length > 1"
+        v-if="datesToChoose.length > 1"
         :model-value="options[0]!.value"
-        :options="options"
-        :label="t('income.when')"
+        :options="datesToChoose"
+        :label="t(chooseNext ? 'dashboard.payday.next' : 'income.when')"
         :disabled="!ready"
         data-testid="next-payday"
-        @update:model-value="(date) => request(options.find((o) => o.value === date)?.through)"
+        @update:model-value="
+          (date) => request(datesToChoose.find((o) => o.value === date)?.through)
+        "
       />
       <Button
+        v-if="!chooseNext"
         variant="ghost"
         class="h-auto min-h-11 max-w-full whitespace-normal text-accent-foreground"
         :disabled="!ready"
@@ -184,4 +195,7 @@ watch(pending, (step) => {
       @saved="recorded"
     />
   </div>
+  <p v-else-if="chooseNext" class="text-sm text-muted-foreground">
+    {{ t('income.noneAhead') }}
+  </p>
 </template>

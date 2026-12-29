@@ -212,7 +212,11 @@
     "payday": {
       "today": "Payday today",
       "days": "{n} day to payday | {n} days to payday",
-      "setup": "See the countdown and the pay in the calendar",
+      "settings": "Manage paydays",
+      "title": "Paydays",
+      "next": "Next payday",
+      "missing": "A past payment has no recorded receipt",
+      "empty": "Set paydays for an income source.",
       "none": "Set your pay day",
       "unit": "day | days"
     },
@@ -785,7 +789,6 @@
     "earlyHint": "If this payment came early, choose the next date.",
     "willMark": "Payments through {date} will be marked as received.",
     "scheduleReset": "Changing pay days clears the received mark.",
-    "pickPrimary": "Choose a primary source",
     "noneAhead": "No upcoming payments",
     "schedule": "View income sources"
   },
