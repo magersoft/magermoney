@@ -1031,6 +1031,29 @@ describe('DashboardPage', () => {
         expect(waiting.find(line).exists()).toBe(false);
       });
 
+      it('says nothing while the journal of another account is not there: the money may be from it', async () => {
+        const [card] = early.accounts;
+        const [closed] = kept.snapshots;
+        const both = {
+          ...early,
+          accounts: [card!, { ...card!, id: second, name: 'Cash', balance: '1000' }],
+          snapshots: [
+            {
+              ...closed!,
+              balances: [
+                ...closed!.balances,
+                { accountId: second, amount: '1000', currency: 'USD' },
+              ],
+            },
+          ],
+        };
+        expect((await open(both)).find(line).exists()).toBe(true);
+        const w = mountPage(both, `/accounts/${second}/balances`);
+        await flushPromises();
+        expect(at(w, 'vessel-headline')).toContain('250,00');
+        expect(w.find(line).exists()).toBe(false);
+      });
+
       it('asks for no journal on an ordinary day', async () => {
         paths.length = 0;
         await open({ ...early, sources: [{ ...sourceDto, payDays: [27] }] });
