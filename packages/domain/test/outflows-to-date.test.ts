@@ -512,3 +512,9 @@ describe('outflowsToDate', () => {
     });
   });
 });
+
+it('separate money neither creates spending nor calls for a missing payout', () => {
+  const sources = [source({ separate: true, isPrimary: false, payDays: [15] })];
+  expect(run({ sources, inflows: [inflow('a', m('770'), '2026-12-20')] })).toBe('600');
+  expect(run({ sources })).toBe('600');
+});

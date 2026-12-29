@@ -392,3 +392,21 @@ describe('inflowsVsPlan', () => {
     expect(r.unconvertible).toEqual([{ kind: 'inflow', id: 'a', name: 'Salary' }]);
   });
 });
+
+it('separate sources add neither income, a start date nor a payment to the plan', () => {
+  const sources = [
+    source({ separate: true }),
+    source({ id: 'later', separate: true, activeFrom: '2026-10-01' }),
+  ];
+  const common = { sources, table, display: c('USD'), today, expenses: [], budgets: [] };
+  expect(monthPlan(common)).toEqual(monthPlan({ ...common, sources: [] }));
+  expect(upcomingEvents(common)).toEqual([]);
+  expect(
+    inflowsVsPlan({
+      ...common,
+      month: { year: 2026, month: 9 },
+      history: sameHistory,
+      inflows: [inflow()],
+    }).rows,
+  ).toEqual([]);
+});

@@ -16,6 +16,8 @@ export interface IncomeSource extends ActivePeriod {
   /** Days of the month, 1..31. Empty = irregular: planned per month, never on the calendar. */
   payDays: number[];
   isPrimary: boolean;
+  /** Recorded for annual history only. Absent in older lists. */
+  separate?: boolean;
   defaultAccountId: string | null;
 }
 
@@ -45,7 +47,7 @@ export function netMonthly(
  * on the same date stay two payouts. Dates outside the active period are dropped.
  */
 export function payoutsBetween(s: IncomeSource, from: IsoDate, to: IsoDate): Payout[] {
-  if (s.payDays.length === 0) return [];
+  if (s.separate || s.payDays.length === 0) return [];
   const days = [...s.payDays].sort((a, b) => a - b);
   const net = netMonthly(s);
   const part = Money.of(
