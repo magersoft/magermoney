@@ -386,3 +386,53 @@ test('one early receipt covers two dates of the primary schedule and the source 
   await expect.poll(through).toBe(dates[1]);
   expect(await (await person.api('GET', '/inflows')).json()).toHaveLength(1);
 });
+
+test.describe('concurrent pay dates', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a late calendar choice cannot replace the next date saved in another tab', async ({
+    page,
+    person,
+    environment,
+    otherTab,
+  }) => {
+    await person.createAccount('Daily');
+    const work = await (
+      await person.api('POST', '/income-sources', {
+        name: 'Work',
+        grossAmount: '60',
+        currency: 'USD',
+        payDays: [inDays(1).getDate()],
+      })
+    ).json();
+    await open(page, person);
+    const picker = page.getByTestId('next-payday').locator('select');
+    await expect(picker).toBeVisible();
+    const dates = await picker
+      .locator('option')
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute('value')!));
+    const tab = await otherTab('/plan/income/' + work.id);
+    const sourcePicker = tab.getByTestId('next-payday').locator('select');
+    await expect(sourcePicker).toHaveValue(dates[0]!);
+    const endpoint = environment.api + '/income-sources/' + work.id;
+    // The calendar still has the answer it saw before the source was changed.
+    const list = environment.api + '/income-sources';
+    const old = await (await person.api('GET', '/income-sources')).json();
+    await page.route(list, (route) => route.fulfill({ json: old }));
+    await sourcePicker.selectOption(dates[1]!);
+    const through = async () =>
+      (await (await person.api('GET', '/income-sources')).json())[0].paidThrough;
+    await expect.poll(through).toBe(dates[0]);
+    const refusal = page.waitForResponse(
+      (res) => res.url() === endpoint && res.request().method() === 'PATCH',
+    );
+    await expect(picker).toHaveValue(dates[0]!);
+    await page.unroute(list);
+    await picker.selectOption(dates[2]!);
+    expect((await refusal).status()).toBe(409);
+    await expect(page.getByTestId('payday-undo')).toBeEnabled();
+    await page.reload();
+    await expect(page.getByTestId('payday-undo')).toBeVisible();
+    expect(await through()).toBe(dates[0]);
+  });
+});
