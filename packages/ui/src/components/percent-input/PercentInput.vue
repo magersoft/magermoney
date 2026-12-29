@@ -22,6 +22,7 @@ const props = withDefaults(
     locale: 'ru' | 'en';
     /** No edge and no height of its own: it stands inside a field that has both. */
     bare?: boolean;
+    allowWhole?: boolean;
     class?: string;
   }>(),
   { bare: false, class: '' },
@@ -32,9 +33,11 @@ const emit = defineEmits<{
 }>();
 
 const show = (fraction: string) =>
-  props.locale === 'ru'
-    ? fractionToPercent(fraction).replace('.', ',')
-    : fractionToPercent(fraction);
+  props.allowWhole && fraction === '1'
+    ? '100'
+    : props.locale === 'ru'
+      ? fractionToPercent(fraction).replace('.', ',')
+      : fractionToPercent(fraction);
 
 const text = ref(show(props.modelValue));
 const invalid = ref(false);
@@ -43,7 +46,7 @@ watch(invalid, (value) => emit('invalid-change', value), { immediate: true });
 watch(
   () => props.modelValue,
   (v) => {
-    if (percentToFraction(text.value) !== v) {
+    if (percentToFraction(text.value, props.allowWhole) !== v) {
       text.value = show(v);
       invalid.value = false;
     }
@@ -53,7 +56,7 @@ watch(
 function onInput(e: Event) {
   const raw = (e.target as HTMLInputElement).value;
   text.value = raw;
-  const parsed = percentToFraction(raw);
+  const parsed = percentToFraction(raw, props.allowWhole);
   invalid.value = parsed === null;
   if (parsed !== null) emit('update:modelValue', parsed);
 }

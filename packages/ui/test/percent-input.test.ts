@@ -60,3 +60,12 @@ describe('PercentInput', () => {
     expect(w.get('input').element.value).toBe('20');
   });
 });
+
+it('accepts a whole share only when the field allows it', async () => {
+  const w = mount(PercentInput, { props: { locale: 'ru', modelValue: '1', allowWhole: true } });
+  expect(w.get('input').element.value).toBe('100');
+  await w.get('input').setValue('100,01');
+  expect(w.emitted('invalid-change')?.at(-1)).toEqual([true]);
+  await w.get('input').setValue('100,00');
+  expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['1']);
+});

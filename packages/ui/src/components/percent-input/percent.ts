@@ -6,9 +6,10 @@
 const NOISE = /[\s  %]/g;
 
 /** "15,5" → "0.155". Empty means zero. Null when the text is not a percentage below 100 with at most two decimals. */
-export function percentToFraction(raw: string): string | null {
+export function percentToFraction(raw: string, allowWhole = false): string | null {
   const s = raw.replace(NOISE, '').replace(',', '.');
   if (s === '') return '0';
+  if (allowWhole && /^100(?:\.0{0,2})?$/.test(s)) return '1';
   const m = /^(\d{1,2})(?:\.(\d{0,2}))?$/.exec(s);
   if (!m) return null;
   const digits = `${(m[1] ?? '0').padStart(2, '0')}${m[2] ?? ''}`.replace(/0+$/, '');

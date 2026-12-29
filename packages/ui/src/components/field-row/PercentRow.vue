@@ -19,6 +19,7 @@ const props = withDefaults(
     invalidText: string;
     optional?: string | undefined;
     required?: boolean;
+    allowWhole?: boolean;
     hint?: string | undefined;
     error?: string | undefined;
     disabled?: boolean;
@@ -65,6 +66,7 @@ const error = computed(() => {
       <PercentInput
         v-bind="control"
         bare
+        :allow-whole="props.allowWhole"
         :model-value="props.modelValue"
         :locale="props.locale"
         @update:model-value="emit('update:modelValue', $event)"
