@@ -257,3 +257,20 @@ describe('shared funding', () => {
     ).toBe(400);
   });
 });
+
+it('a parked legacy release cannot clear a later goal made on a free account', async () => {
+  const { app, goal, account } = await setup();
+  const path = '/accounts/' + account.id;
+  await authed(app, 'PATCH', path, { goalId: goal.id });
+  await authed(app, 'PATCH', path, { goalId: null });
+  const next = await (
+    await authed(app, 'POST', '/goals', {
+      ...car,
+      name: 'Trip',
+      accountIds: [account.id],
+      sharedWith: {},
+    })
+  ).json();
+  const replayed = await (await authed(app, 'PATCH', path, { goalId: null })).json();
+  expect(replayed.goalIds).toEqual([next.id]);
+});

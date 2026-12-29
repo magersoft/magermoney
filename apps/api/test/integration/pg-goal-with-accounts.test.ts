@@ -4,7 +4,7 @@ import { setAccountArchived } from '../../src/modules/accounts/application/archi
 import { updateAccount } from '../../src/modules/accounts/application/update-account.js';
 import { createGoal, deleteGoal } from '../../src/modules/goals/application/goals.js';
 import type { UnitOfWork } from '../../src/shared/db/unit-of-work.js';
-import { deps, newUser, usd } from './helpers.js';
+import { asUser, deps, newUser, usd } from './helpers.js';
 
 const { repos } = deps;
 const car = { name: 'Car', targetAmount: '10000', currency: 'USD' };
@@ -126,4 +126,26 @@ it('mirrors old links, versions extra ones and releases only the deleted goal', 
   await deleteGoal(deps)(uid, second.id);
   expect((await repos.accounts.findById(uid, a.id))!.goalIds).toEqual([first.id]);
   expect(await repos.accounts.listByGoal(uid, first.id)).toHaveLength(1);
+});
+
+it('keeps both links across account archive, protects them by owner and can uncheck the last link', async () => {
+  const uid = await newUser('share-owner');
+  const other = await newUser('share-neighbour');
+  const account = await repos.accounts.create(uid, usd('saved'));
+  const a = (await createGoal(deps)(uid, car))._unsafeUnwrap();
+  const b = (await createGoal(deps)(uid, { ...car, name: 'Trip' }))._unsafeUnwrap();
+  const ids = [a.id, b.id].sort();
+  const save = (goalIds: string[]) => updateAccount(deps)(uid, account.id, { goalIds });
+  const linked = (await save(ids))._unsafeUnwrap();
+  expect(linked.goalIds).toEqual(ids);
+  const rows = (reader: string) =>
+    asUser(reader, (tx) => tx`select goal_id from goal_accounts where account_id=${account.id}`);
+  expect(await rows(uid)).toHaveLength(2);
+  expect(await rows(other)).toHaveLength(0);
+  await repos.accounts.setArchived(uid, account.id, new Date().toISOString());
+  expect((await repos.accounts.findById(uid, account.id))!.goalIds).toEqual(ids);
+  await repos.accounts.setArchived(uid, account.id, null);
+  expect((await save([b.id]))._unsafeUnwrap().goalIds).toEqual([b.id]);
+  expect((await save([]))._unsafeUnwrap().goalIds).toEqual([]);
+  expect(await rows(uid)).toHaveLength(0);
 });

@@ -17,8 +17,8 @@ const CARD_NULLS: AccountPatch = {
 };
 
 /**
- * Linking an Account to a Goal checks that no other Goal has it, so the check
- * and the write hold its row: of two Goals asking at once, one is refused. A
+ * Hold the account while checking the requested set of goals, or its
+ * single legacy slot, and while changing those links (ADR 0035). A
  * change of currency holds it too, and the new currency beside it, so neither a
  * balance nor the currency's removal slips in between the check and the write.
  */

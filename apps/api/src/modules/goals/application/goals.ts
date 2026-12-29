@@ -47,8 +47,8 @@ export const getGoal =
 /**
  * A Goal and the Accounts that fund it from the start are one write: a failure
  * between them would leave a Goal nothing is saved on, and a person who tries
- * again would have two. The rows are held while they are checked, so an Account
- * asked for by two Goals at once goes to one, and the other is not made.
+ * again would have two. Check the names seen while the accounts are held.
+ * Older clients only ask for accounts that were free when they saw them.
  */
 export const createGoal =
   (deps: GoalDeps) =>
@@ -98,8 +98,12 @@ export const createGoal =
       const goal = await repos.goals.insert(userId, data);
       if (ids.length === 0) return ok(toGoalDto(goal));
       for (const a of accounts) {
-        if (a.goalIds?.length)
-          await repos.accounts.update(userId, a.id, { goalIds: [...a.goalIds, goal.id].sort() });
+        // Even an empty preview identifies a new client. A parked legacy
+        // unlink must not take away the new link on an otherwise free account.
+        if (input.sharedWith !== undefined)
+          await repos.accounts.update(userId, a.id, {
+            goalIds: [...(a.goalIds ?? []), goal.id].sort(),
+          });
         else await repos.accounts.setGoal(userId, a.id, goal.id);
       }
       await stampFromSameCurrency({ ...deps, repos })(userId, goal.id);
@@ -247,9 +251,8 @@ export const stampFromSameCurrency =
   };
 
 /**
- * Deleting a goal releases its accounts: the foreign key nulls `goal_id`. That changes them
- * as any other write does, so they are held first; an account on its way to this goal waits,
- * and finds that there is none.
+ * Release only this goal's links, advancing account versions as on archive.
+ * An account on its way to the goal waits, then finds that there is none.
  */
 export const deleteGoal =
   (deps: GoalDeps) =>

@@ -30,7 +30,9 @@ Owner-scoped foreign keys cascade on deletion. RLS applies. Retain goal_id
 as the legacy slot. A trigger mirrors changes of that slot alone. Versioned
 account edits replace the seen set of goalIds and touch the account row
 (xmin), preserving a retained legacy slot. A queued goalId edit can remove
-only that slot. Lock accounts in id order before currencies and goals. Creation
+only that slot. New creates send sharedWith even for free accounts (an
+empty map) and leave that slot alone. A create from an old client still
+uses the legacy slot. Lock accounts in id order before currencies and goals. Creation
 on occupied accounts requires explicit confirmation of the links previewed.
 Goal formula, amount and currency are one answer under ADR 0031. Priority
 edits use the goal version. No journal entry is made and no balance moves.

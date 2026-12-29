@@ -40,7 +40,7 @@ export function useCreateGoal() {
           mine.has(a.id)
             ? {
                 ...a,
-                goalId: links(a).length ? a.goalId : goal.id,
+                goalId: input.sharedWith !== undefined ? a.goalId : goal.id,
                 goalIds: [...new Set([...links(a), goal.id])].sort(),
               }
             : a,
