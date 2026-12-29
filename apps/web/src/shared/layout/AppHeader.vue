@@ -27,6 +27,10 @@
  * glyph for «Save» is a guess, and it is the one thing the screen is open for. So
  * there the title gives way first, and in the largest text the word of the way back.
  *
+ * A wide window with large text is narrow in the same sense, and there the menu gives
+ * way to the action: the wordmark goes and the links take a line of their own. Over a
+ * form they go too: the way back leads to them, and the screen is short enough.
+ *
  * The left corner belongs to the way back whenever there is one. Where there
  * is not — a tab's own screen — the `lead` slot fills it, and the composition
  * root puts the person there, because `shared/` may not reach into a module to
@@ -117,7 +121,7 @@ const titled = computed(() =>
 
 /*
  * «Edit» opens a form whose «Save» comes to the same place, and a saved form gives
- * way to «Edit». The second tap of two was meant for neither.
+ * way to «Edit». The second tap of two in that place was meant for neither.
  * The whole bar hears them: while a save is in flight its button hears nothing, and
  * the tap after that would look like the first one. The way back is its own.
  */
@@ -141,7 +145,7 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
     -->
     <div
       class="mx-auto grid min-h-14 w-full max-w-6xl grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-x-2 px-4 md:flex md:px-6"
-      :class="titled.row"
+      :class="[titled.row, 'md:@max-[44rem]/bar:flex-wrap']"
     >
       <Button
         v-if="wayBack !== 'never'"
@@ -186,14 +190,23 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
       <RouterLink v-slot="{ href, navigate }" to="/" custom>
         <a
           :href="href"
-          class="me-4 hidden text-base font-semibold outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring md:inline"
+          class="me-4 hidden text-base font-semibold outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring md:inline md:@max-[44rem]/bar:hidden"
           @click="navigate"
         >
           {{ t('app.name') }}
         </a>
       </RouterLink>
 
-      <nav class="hidden gap-4 md:flex" :aria-label="t('a11y.primaryNav')">
+      <nav
+        class="hidden gap-x-4 gap-y-2 md:flex"
+        :class="[
+          action?.form
+            ? 'md:@max-[44rem]/bar:hidden'
+            : 'md:@max-[44rem]/bar:order-last md:@max-[44rem]/bar:basis-full md:@max-[44rem]/bar:flex-wrap',
+          (action || wayBack === 'always') && 'md:@max-[44rem]/bar:pb-3',
+        ]"
+        :aria-label="t('a11y.primaryNav')"
+      >
         <RouterLink
           v-for="item in NAV"
           :key="item.to"
