@@ -138,6 +138,8 @@ it('keeps both links across account archive, protects them by owner and can unch
   const save = (goalIds: string[]) => updateAccount(deps)(uid, account.id, { goalIds });
   const linked = (await save(ids))._unsafeUnwrap();
   expect(linked.goalIds).toEqual(ids);
+  await repos.accounts.setGoal(uid, account.id, a.id);
+  expect((await repos.accounts.setGoal(uid, account.id, null))!.goalIds).toEqual(ids);
   const rows = (reader: string) =>
     asUser(reader, (tx) => tx`select goal_id from goal_accounts where account_id=${account.id}`);
   expect(await rows(uid)).toHaveLength(2);

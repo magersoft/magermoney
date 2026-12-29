@@ -5,6 +5,7 @@ create table public.goal_accounts (
   user_id uuid not null references public.profiles(id) on delete cascade,
   account_id uuid not null,
   goal_id uuid not null,
+  legacy_only boolean not null default false,
   primary key (user_id, account_id, goal_id),
   foreign key (account_id, user_id) references public.accounts(id, user_id) on delete cascade,
   foreign key (goal_id, user_id) references public.goals(id, user_id) on delete cascade
@@ -20,10 +21,11 @@ begin
   if tg_op = 'UPDATE' then
     if old.goal_id is not distinct from new.goal_id then return new; end if;
     delete from public.goal_accounts where user_id = old.user_id
-      and account_id = old.id and goal_id = old.goal_id;
+      and account_id = old.id and goal_id = old.goal_id and legacy_only;
   end if;
   if new.goal_id is not null then
-    insert into public.goal_accounts values (new.user_id, new.id, new.goal_id)
+    insert into public.goal_accounts (user_id, account_id, goal_id, legacy_only)
+      values (new.user_id, new.id, new.goal_id, true)
       on conflict do nothing;
   end if;
   return new;
@@ -32,5 +34,5 @@ $$;
 create trigger mirror_account_goal after insert or update of goal_id on public.accounts
   for each row execute function public.mirror_account_goal();
 
-insert into public.goal_accounts (user_id, account_id, goal_id)
-  select user_id, id, goal_id from public.accounts where goal_id is not null;
+insert into public.goal_accounts (user_id, account_id, goal_id, legacy_only)
+  select user_id, id, goal_id, true from public.accounts where goal_id is not null;

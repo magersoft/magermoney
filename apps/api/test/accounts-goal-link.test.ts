@@ -274,3 +274,12 @@ it('a parked legacy release cannot clear a later goal made on a free account', a
   const replayed = await (await authed(app, 'PATCH', path, { goalId: null })).json();
   expect(replayed.goalIds).toEqual([next.id]);
 });
+
+it('a legacy link and release replay cannot take over an identical new link', async () => {
+  const { app, goal, account } = await setup();
+  const path = '/accounts/' + account.id;
+  await authed(app, 'PATCH', path, { goalIds: [goal.id] });
+  await authed(app, 'PATCH', path, { goalId: goal.id });
+  const after = await (await authed(app, 'PATCH', path, { goalId: null })).json();
+  expect(after.goalIds).toEqual([goal.id]);
+});
