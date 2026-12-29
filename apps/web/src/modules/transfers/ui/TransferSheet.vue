@@ -523,7 +523,7 @@ function openSaved() {
     @amount-invalid-change="sentInvalid = $event"
     @confirm="submit"
   >
-    <template #fields>
+    <template #accounts>
       <SelectRow
         v-model="from"
         :label="t('transfers.from')"
@@ -553,7 +553,8 @@ function openSaved() {
         :pending="askingAccounts"
         @retry="askAccounts"
       />
-
+    </template>
+    <template #fields>
       <MoneyRow
         v-if="cross"
         :model-value="received"

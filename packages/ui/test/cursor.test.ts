@@ -281,9 +281,9 @@ describe('by touch', () => {
 describe('with a mouse', () => {
   beforeEach(() => pointer(false));
 
-  it('the cursor is in the amount at once, after another kind too', async () => {
+  it('the sheet opens on its name and a change of kind puts the cursor in the amount', async () => {
     const w = await sheet(true);
-    expect(at()).toBe(amount());
+    expect(at().getAttribute('data-slot')).toBe('quick-action-title');
     await toKind('income');
     expect(at()).toBe(amount());
     find('[data-slot="quick-action-close"]').click();

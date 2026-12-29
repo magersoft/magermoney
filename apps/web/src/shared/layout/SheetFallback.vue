@@ -66,9 +66,12 @@ const hint = computed(() => {
       :class="$slots.default && 'h-[min(92dvh,48rem)]'"
     >
       <header class="flex items-start justify-between gap-3">
-        <SheetTitle class="text-ink">
+        <SheetTitle class="text-ink" :class="$slots.default && 'sr-only'">
           {{ props.title }}
         </SheetTitle>
+        <span v-if="$slots.default" class="text-base font-medium" aria-hidden="true">{{
+          t('quick.type')
+        }}</span>
         <SheetClose as-child>
           <button
             type="button"

@@ -3,7 +3,7 @@
  * The pattern worth the most in the whole reference (slide 13): the central
  * plus opens a sheet in which the kind of operation is a switch, the amount is
  * the largest thing, everything else is a row, and the button that finishes it
- * stands at the bottom. With a mouse the cursor waits in the amount; by touch it
+ * stands at the bottom. The picker opens on its title. By touch the cursor
  * goes where the person taps, and the keyboard with it (`lib/cursor.ts`).
  *
  * Two things the reference never had to solve are here. A currency sits beside
@@ -246,7 +246,7 @@ function changeType(type: string) {
 
 /*
  * Where the focus goes as the sheet comes. Somebody moving along the kinds with
- * the arrows stays on the kinds. With a mouse the cursor is in the amount. By
+ * the arrows stays on the kinds. The first opening of the picker names the sheet. By
  * touch it is on the sheet's name, and the keyboard comes when a field is
  * tapped; only one that was up when the kind was changed stays up.
  */
@@ -257,7 +257,7 @@ function takeFocus(event: Event) {
   if (cameBy.value === 'keys')
     panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
   else if (cameBy.value === 'typing') amountField()?.focus();
-  else if (mayPutCursor()) focusAmount();
+  else if ((!props.types.length || cameBy.value) && mayPutCursor()) focusAmount();
   else focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
   emit('shown');
 }
@@ -400,10 +400,18 @@ defineExpose({ resumeAmount, startOver });
               >
                 <DialogTitle
                   data-slot="quick-action-title"
+                  :class="props.types.length && props.typeLabel && 'sr-only'"
                   class="min-w-0 outline-none text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
                 >
                   {{ props.title }}
                 </DialogTitle>
+                <!-- The picker already shows the kind. Keep the specific name on the dialog. -->
+                <span
+                  v-if="props.types.length && props.typeLabel"
+                  aria-hidden="true"
+                  class="text-base font-medium group-data-tight/sheet:hidden"
+                  >{{ props.typeLabel }}</span
+                >
                 <button
                   type="button"
                   data-slot="quick-action-close"
@@ -435,6 +443,11 @@ defineExpose({ resumeAmount, startOver });
                   {{ props.description }}
                 </slot>
               </DialogDescription>
+            </div>
+
+            <!-- In the "+" the choice of accounts determines the currency of the amount. -->
+            <div v-if="props.types.length && $slots.accounts" class="flex flex-col gap-2">
+              <slot name="accounts" />
             </div>
 
             <!--
@@ -539,6 +552,7 @@ defineExpose({ resumeAmount, startOver });
             />
 
             <div class="flex flex-col gap-2">
+              <slot v-if="!props.types.length" name="accounts" />
               <slot name="fields" />
             </div>
 

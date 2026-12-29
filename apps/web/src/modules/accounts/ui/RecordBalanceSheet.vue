@@ -2,12 +2,12 @@
 /**
  * "How much is on it now." The first thing the "+" opens, and what an account's
  * own button opens for that account. Without an `accountId` the account is
- * chosen here, one tap on a list under the amount; nothing is chosen for the
+ * chosen here, one tap on a list above the amount; nothing is chosen for the
  * person, because a balance written to the wrong account is worse than a tap.
  * With one account there is nothing to choose.
  *
  * The same quick-action sheet the expense, the
- * transfer and the inflow are written in: the amount first and largest, the
+ * transfer and the inflow are written in: the amount largest, the
  * account's currency beside it, the rest as rows. Editing the latest entry
  * reuses it.
  *
@@ -608,6 +608,41 @@ function openSaved() {
         <span v-if="age && !amountsHidden()" data-testid="balance-age">{{ age }}</span>
       </span>
     </template>
+    <template v-if="choosing && !nothingToChoose" #accounts>
+      <Button v-if="nowhere" as-child size="lg" class="h-auto min-h-12 whitespace-normal">
+        <RouterLink
+          to="/accounts/new"
+          data-testid="balance-add-account"
+          @click="emit('update:open', false)"
+        >
+          {{ t('accounts.add') }}
+        </RouterLink>
+      </Button>
+      <Skeleton v-else-if="accountsState === 'loading'" class="h-14 w-full rounded-lg" />
+      <ReadProblem
+        v-else-if="unread"
+        :state="accountsState"
+        :title="t('accounts.balance.accountsProblem')"
+        :pending="retrying"
+        @retry="retry"
+      />
+      <AccountPick
+        v-else-if="listOpen || !account"
+        ref="list"
+        :accounts="active"
+        :model-value="accountId"
+        :error="lost ?? errors.account"
+        @update:model-value="pick"
+      />
+      <FieldRow
+        v-else
+        :label="t('accounts.balance.account')"
+        :value="account.name"
+        :error="lost"
+        data-testid="balance-account"
+        @open="pickAnother"
+      />
+    </template>
     <template #fields>
       <!--
         Before and after, on one line: the old balance quiet on the left, the
@@ -677,42 +712,6 @@ function openSaved() {
       <p v-if="props.round" role="status" class="sr-only" data-testid="balance-next">
         {{ announced }}
       </p>
-
-      <template v-if="choosing && !nothingToChoose">
-        <Button v-if="nowhere" as-child size="lg" class="h-auto min-h-12 whitespace-normal">
-          <RouterLink
-            to="/accounts/new"
-            data-testid="balance-add-account"
-            @click="emit('update:open', false)"
-          >
-            {{ t('accounts.add') }}
-          </RouterLink>
-        </Button>
-        <Skeleton v-else-if="accountsState === 'loading'" class="h-14 w-full rounded-lg" />
-        <ReadProblem
-          v-else-if="unread"
-          :state="accountsState"
-          :title="t('accounts.balance.accountsProblem')"
-          :pending="retrying"
-          @retry="retry"
-        />
-        <AccountPick
-          v-else-if="listOpen || !account"
-          ref="list"
-          :accounts="active"
-          :model-value="accountId"
-          :error="lost ?? errors.account"
-          @update:model-value="pick"
-        />
-        <FieldRow
-          v-else
-          :label="t('accounts.balance.account')"
-          :value="account.name"
-          :error="lost"
-          data-testid="balance-account"
-          @open="pickAnother"
-        />
-      </template>
 
       <InputRow
         v-if="!nowhere"

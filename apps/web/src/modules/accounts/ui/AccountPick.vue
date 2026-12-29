@@ -4,9 +4,7 @@
  * not a menu to open first, because this choice stands between the person and
  * the thing they open the app for (Q-1).
  *
- * The order is `balanceOrder`'s, said in words over the list (the words give
- * way to the rows while the keyboard is up), and it is taken
- * once: an answer that comes in while the list is open must not move a row
+ * The order is `balanceOrder`'s, taken once: an answer that comes in while the list is open must not move a row
  * under a finger.
  *
  * While amounts are hidden a row does not say when it was updated: an account
@@ -27,6 +25,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
+import { balanceAge } from '../application/balance-age';
 import { balanceOrder } from '../application/balance-order';
 import { useAccountMoney } from '../application/use-account-money';
 import { useUpdatedWords } from '../application/use-updated-words';
@@ -68,6 +67,7 @@ const rows = computed(() =>
       id,
       name: account.name,
       kind: account.kind,
+      today: !amountsHidden() && balanceAge(account) === 0,
       updated: amountsHidden() ? null : updated(account),
       lockup:
         account.balance === null && !amountsHidden()
@@ -83,6 +83,16 @@ const rows = computed(() =>
     };
   }),
 );
+
+/* The order stays put through a refresh. Only label the uninterrupted run at
+ * the end: a row updated elsewhere in the meantime keeps its own date. */
+const groups = computed(() => {
+  const split = rows.value.findLastIndex((row) => !row.today) + 1;
+  return [
+    { today: false, items: rows.value.slice(0, split) },
+    { today: true, items: rows.value.slice(split) },
+  ].filter((group) => group.items.length);
+});
 
 /** Where the arrows point. Nobody has pointed yet: at the chosen one, or at the first. */
 const pointed = ref<string>();
@@ -118,61 +128,75 @@ function onKeydown(event: KeyboardEvent) {
     data-testid="balance-account-list"
     class="text-ink flex flex-col rounded-lg"
   >
-    <div class="flex flex-col gap-0.5 pt-2 pb-1">
+    <div
+      class="flex flex-col gap-0.5 pb-1"
+      :class="!props.error && 'group-data-keyboard/sheet:sr-only'"
+    >
       <span :id="`${uid}-label`" class="text-muted-foreground text-xs">{{
         t('accounts.balance.pick')
       }}</span>
-      <FieldNote
-        :id="`${uid}-note`"
-        :error="props.error"
-        :hint="rows.length > 1 ? t('accounts.balance.pickOrder') : undefined"
-        :class="!props.error && 'group-data-keyboard/sheet:sr-only'"
-      />
+      <FieldNote :id="`${uid}-note`" :error="props.error" />
     </div>
     <!-- A press must not take the focus out of the amount: the phone's keys would go down and come up again. -->
-    <ul
+    <div
       ref="list"
       role="listbox"
       tabindex="0"
       :aria-labelledby="`${uid}-label`"
-      :aria-describedby="`${uid}-note`"
+      :aria-describedby="props.error ? `${uid}-note` : undefined"
       :aria-activedescendant="active && optionId(active)"
       :aria-invalid="props.error ? 'true' : undefined"
       aria-required="true"
-      class="group/list focus-visible:outline-ring -mx-[8px] rounded-lg focus-visible:outline-2"
+      class="group/list focus-visible:outline-ring -mx-[8px] rounded-lg focus-visible:outline-2 group-data-keyboard/sheet:max-h-36 group-data-keyboard/sheet:overflow-y-auto group-data-tight/sheet:max-h-20"
       @mousedown.prevent
       @keydown="onKeydown"
     >
-      <li
-        v-for="row in rows"
-        :id="optionId(row.id)"
-        :key="row.id"
-        role="option"
-        :aria-selected="row.id === props.modelValue"
-        :data-testid="`balance-pick-${row.id}`"
-        class="hover:bg-surface-sunken/60 active:bg-surface-sunken aria-selected:bg-accent duration-fast flex min-h-14 cursor-pointer items-center gap-[12px] rounded-lg px-[8px] py-2 transition-colors motion-reduce:transition-none"
-        :class="row.id === active && 'group-focus-visible/list:bg-surface-sunken'"
-        @click="emit('update:modelValue', row.id)"
+      <div
+        v-for="group in groups"
+        :key="String(group.today)"
+        :role="group.today ? 'group' : 'presentation'"
+        :aria-label="group.today ? t('accounts.balance.updatedGroup') : undefined"
       >
-        <AccountKindMark :kind="row.kind" />
-        <!-- With large text the balance goes under the name before the name is cut in the middle. -->
-        <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
-          <span class="flex w-min max-w-full min-w-0 grow flex-col">
-            <span class="text-base leading-6 break-words">{{ row.name }}</span>
-            <span v-if="row.updated" class="text-muted-foreground text-xs">{{ row.updated }}</span>
-          </span>
-          <AmountLockup v-if="row.lockup" v-bind="row.lockup" class="ms-auto text-base" />
-        </span>
-        <!-- The list may be open again only to look: which one the balance goes to is seen from afar. -->
-        <span
-          v-if="row.id === props.modelValue"
-          data-slot="picked-mark"
+        <div
+          v-if="group.today"
           aria-hidden="true"
-          class="bg-primary text-primary-foreground grid size-[24px] shrink-0 place-items-center rounded-full"
+          class="text-muted-foreground px-[8px] pt-2 text-xs font-medium"
         >
-          <CheckIcon class="size-[16px]" stroke-width="3" />
-        </span>
-      </li>
-    </ul>
+          {{ t('accounts.balance.updatedGroup') }}
+        </div>
+        <div
+          v-for="row in group.items"
+          :id="optionId(row.id)"
+          :key="row.id"
+          role="option"
+          :aria-selected="row.id === props.modelValue"
+          :data-testid="`balance-pick-${row.id}`"
+          class="hover:bg-surface-sunken/60 active:bg-surface-sunken aria-selected:bg-accent duration-fast flex min-h-14 cursor-pointer items-center gap-[12px] rounded-lg px-[8px] py-2 transition-colors motion-reduce:transition-none"
+          :class="row.id === active && 'group-focus-visible/list:bg-surface-sunken'"
+          @click="emit('update:modelValue', row.id)"
+        >
+          <AccountKindMark :kind="row.kind" />
+          <!-- With large text the balance goes under the name before the name is cut in the middle. -->
+          <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+            <span class="flex w-min max-w-full min-w-0 grow flex-col">
+              <span class="text-base leading-6 break-words">{{ row.name }}</span>
+              <span v-if="!group.today && row.updated" class="text-muted-foreground text-xs">{{
+                row.updated
+              }}</span>
+            </span>
+            <AmountLockup v-if="row.lockup" v-bind="row.lockup" class="ms-auto text-base" />
+          </span>
+          <!-- The list may be open again only to look: which one the balance goes to is seen from afar. -->
+          <span
+            v-if="row.id === props.modelValue"
+            data-slot="picked-mark"
+            aria-hidden="true"
+            class="bg-primary text-primary-foreground grid size-[24px] shrink-0 place-items-center rounded-full"
+          >
+            <CheckIcon class="size-[16px]" stroke-width="3" />
+          </span>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
