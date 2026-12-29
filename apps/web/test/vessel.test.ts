@@ -133,9 +133,29 @@ describe('the vessel with a fact', () => {
       expect(view(fact({ ...over, room: m('90'), free: m('90') })).pace).toEqual({ kind: 'cash' });
     }
     expect(view(fact()).pace).toMatchObject({ kind: 'less' });
-    /* Pay that is recorded, or of another day, is no reason to be silent about a share of a day. */
-    expect(view(fact({ payDue: true })).perDay).not.toBeNull();
-    expect(view(fact(early))).toMatchObject({ perDay: null, ...early });
+    /* Nor is there a share a day, or a word that it is on plan: they stand on the same figure. */
+    for (const over of [{ payDue: true }, { payToday: ['salary'] }, early])
+      expect(view(fact(over))).toMatchObject({ perDay: null, pay: 'missing' });
+    expect(view(fact(early))).toMatchObject(early);
+    expect(view(fact()).pay).toBe('known');
+  });
+
+  it('says nothing it would take back while it is not seen whether pay came early', () => {
+    const unseen = (over: Partial<PlanWithFact> = {}) =>
+      vesselView({
+        progress: fact(over),
+        period,
+        yearlyDue: false,
+        payUnseen: true,
+        today: TODAY,
+        hidden: false,
+      });
+    expect(unseen()).toMatchObject({ pay: 'unseen', pace: null });
+    expect(unseen({ expected: m('400') }).pace).toBeNull();
+    expect(unseen({ expected: m('300') }).pace).toMatchObject({ kind: 'more' });
+    /* The card keeps the place of the share a day; pay that is missing gives it away. */
+    expect(unseen().perDay?.toString()).toBe('30');
+    expect(unseen({ payDue: true })).toMatchObject({ pay: 'missing', perDay: null });
   });
 
   it('has no layer for nothing', () => {

@@ -77,10 +77,11 @@ already: people look at the balance first and record the pay after. So on a pay
 day with nothing recorded that could be the pay, and a balance of today, the fact
 stands with a line under Free and a way to record the Inflow (`payToday`), and
 nothing is called on plan.
-The pace is silent on a pay day until its pay is recorded, whatever day the
-balances are from (`payDue`): what has gone may be too little by all of the pay,
-so neither «less than planned» nor «as planned» is said. «More than planned»
-stays, because pay that is not recorded can only make it more.
+On a pay day, until its pay is recorded and whatever day the balances are from
+(`payDue`), what has gone may be too little by all of the pay. So nothing that
+stands on it is said: neither «less than planned» nor «as planned», nor «on plan»,
+nor an amount a day. «More than planned» stays, because pay that is not recorded
+can only make it more.
 
 **Pay that came before its pay day is noticed in the journal** (`earlyPay`).
 Nothing is recorded by the app and no figure is changed: there is a line under
@@ -92,13 +93,22 @@ when all of this holds:
   later is there: those are asked about as `payToday` and `missing-inflow`;
 - the later balance is written by hand, after the close, 1 to 5 days before the
   pay day (`PAYOUT_EARLY_DAYS`), on the Source's default Account, or on any
-  active one while it has none;
+  active one while it has none. Of several written on one day the last one counts:
+  the others are slips put right, or were true for an hour;
 - Inflows on no Account and what other Accounts have lost since the earlier
-  balance are taken off the rise, for they explain it;
+  balance are taken off the rise, for they explain it. A loss may be a Transfer:
+  recorded after the balance, it says where the rise came from; one recorded
+  before it is in the balance already;
 - the rest is at most 1.1 of the pay, at least half of it, and at least 0.9 of it
-  less what the plan lets go since the earlier balance;
+  less what the plan lets go between the two balances. Not until today: a charge
+  after the balance cannot have made it lower;
 - one rise is the pay of one Source, and every journal and rate it takes is there.
-  Home does not wait for the journals: without them there is no line.
+
+Home does not wait for the journals. While they are needed and are not there (on
+the way, refused, or older than a balance written without a connection) it shows
+Free and says nothing it might take back: it is as silent as on a pay day. The
+place of «on plan» and of the amount a day is kept, so on most days nothing moves
+when they come; where the pay is noticed the card grows by the line and its button.
 
 A line on an ordinary day is worse than none, so the rule errs towards silence.
 
@@ -173,6 +183,10 @@ Free is too low, up to «Over plan», until the balance is written down.
     for the pay: a gift nobody recorded, a corrected typo, a Transfer with only
     one of the two balances updated. The line says «may be», and the person who
     knows better records nothing;
+  - pay that came on the day another balance was written, lower by about as much, is
+    not seen: only the last balance of a day counts;
+  - of two Sources with about the same pay the one due first is offered, whichever
+    has come: the person can change it in the sheet;
   - an Account opened with too small a first balance, or with zero, and corrected
     upwards later hides as much spending as the correction adds;
   - a card added without a balance, whose debt is first written down after the

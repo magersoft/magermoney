@@ -61,6 +61,7 @@ const view = computed(() =>
     progress,
     period: model.period,
     yearlyDue: model.yearlyDue,
+    payUnseen: model.payUnseen,
     today,
     hidden: amountsHidden(),
   }),
@@ -139,7 +140,8 @@ const unrecorded = computed(() => {
   return early ? { key: 'payEarly', source: early.source, day: early.on } : null;
 });
 const askPay = computed(() => (inflowUnsaved.value ? null : unrecorded.value));
-const pill = computed(() => !(view.value.state === 'ok' && unrecorded.value));
+/** Its place is kept while it is not known, so that on most days nothing moves when it is. */
+const pill = computed(() => (view.value.state === 'ok' ? view.value.pay : 'known'));
 const inflowSource = computed(() =>
   why.value?.code === 'missing-inflow' ? why.value.sources[0] : unrecorded.value?.source,
 );
@@ -246,9 +248,9 @@ const paceAmount = computed(() => {
         {{ title }}
       </h2>
       <span
-        v-if="pill"
+        v-if="pill !== 'missing'"
         class="flex items-center gap-1.5 rounded-full py-1 ps-2 pe-3 text-xs font-medium"
-        :class="PILL[view.state].tone"
+        :class="[PILL[view.state].tone, pill === 'unseen' && 'invisible']"
         data-testid="vessel-state"
       >
         <component :is="PILL[view.state].icon" aria-hidden="true" class="size-4 shrink-0" />
@@ -277,7 +279,12 @@ const paceAmount = computed(() => {
         @click="inflowOpen = true"
       />
     </template>
-    <p v-if="view.perDay && view.until" class="text-sm text-ink" data-testid="vessel-per-day">
+    <p
+      v-if="view.perDay && view.until"
+      class="text-sm text-ink"
+      :class="view.pay === 'unseen' && 'invisible'"
+      data-testid="vessel-per-day"
+    >
       <i18n-t keypath="dashboard.vessel.perDay" scope="global">
         <template #amount>
           <AmountLockup
@@ -438,7 +445,7 @@ const paceAmount = computed(() => {
     <InflowSheet
       v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || askPay || inflowOpen"
       v-model:open="inflowOpen"
-      :held="t('dashboard.vessel.heldAlready')"
+      :held="t(`dashboard.vessel.held.${unrecorded?.key === 'payEarly' ? 'early' : 'any'}`)"
       v-bind="{
         ...(inflowSource ? { sourceId: inflowSource } : {}),
         ...(unrecorded?.day ? { day: unrecorded.day } : {}),

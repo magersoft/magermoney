@@ -50,6 +50,13 @@ export interface VesselView {
   perDay: Money | null;
   /** Sources paid today with nothing recorded, though the balances may hold it: «free» may be too much. */
   payToday: string[];
+  /**
+   * Whether what has gone may be too little by a whole pay: one may be `missing`
+   * from the records, or it is `unseen` whether one is. Until it is `known` that
+   * none is, nothing is on plan, there is no amount a day, and «less» is not
+   * said. What is only unseen keeps its place, for the answer is on its way.
+   */
+  pay: 'known' | 'missing' | 'unseen';
   /** Pay a balance seems to hold before its day, with nothing recorded: the same is wrong with «free». */
   payEarly: PayEarly[];
   /** A charge of today that nobody can say has gone: it is among the ones ahead. */
@@ -98,6 +105,8 @@ export interface VesselInput {
   period: PlanPeriod | null;
   /** Whether a yearly payment falls in it, known with or without a fact. */
   yearlyDue: boolean;
+  /** Whether pay came early cannot be told yet: the journals are not there, or are older than the balances. */
+  payUnseen?: boolean;
   today: IsoDate;
   hidden: boolean;
 }
@@ -126,6 +135,7 @@ export function vesselView(input: VesselInput): VesselView {
       untilToday: false,
       perDay: fact ? plan : null,
       payToday: [],
+      pay: 'known',
       payEarly: [],
       dueToday: false,
       level: 0.5,
@@ -146,7 +156,7 @@ export function vesselView(input: VesselInput): VesselView {
       uneven: [],
     };
   }
-  return progress.kind === 'fact' ? factView(progress, span, today) : planView(progress);
+  return progress.kind === 'fact' ? factView(progress, span, input) : planView(progress);
 }
 
 function planView(p: VesselPlan): VesselView {
@@ -160,6 +170,7 @@ function planView(p: VesselPlan): VesselView {
     untilToday: false,
     perDay: null,
     payToday: [],
+    pay: 'known',
     payEarly: [],
     dueToday: false,
     level: p.plan.isZero() ? 0 : 1,
@@ -196,7 +207,11 @@ function usualOf(p: PlanWithFact): Money | null {
   return rest._unsafeUnwrap().round().isZero() ? null : p.usual;
 }
 
-function factView(p: PlanWithFact, span: VesselView['period'], today: IsoDate): VesselView {
+function factView(
+  p: PlanWithFact,
+  span: VesselView['period'],
+  { today, payUnseen }: VesselInput,
+): VesselView {
   const due = p.ahead.add(p.reserve)._unsafeUnwrap();
   const level = share(due.add(p.free)._unsafeUnwrap(), p.plan);
   /** Where the liquid would stand if the plan alone set it. */
@@ -208,13 +223,13 @@ function factView(p: PlanWithFact, span: VesselView['period'], today: IsoDate): 
   const byCash = p.room !== null && p.room.amount.lt(p.left.amount);
   const inPlan = byCash && !p.left.isNegative();
   const off = p.expected.subtract(p.outflows)._unsafeUnwrap().round();
-  /** What has gone may be too little by a whole pay. */
-  const unpaid = p.payToday.length > 0 || p.payEarly.length > 0;
+  const missing = p.payDue || p.payToday.length > 0 || p.payEarly.length > 0;
+  const pay = missing ? 'missing' : payUnseen ? 'unseen' : 'known';
   const paceOf = (): Pace | null => {
     if (inPlan) return { kind: 'cash' };
     if (off.isNegative()) return { kind: 'more', amount: positive(off) };
     /* Not «less than planned», nor «just as planned», while the pay is not written down. */
-    if (unpaid || p.payDue) return null;
+    if (pay !== 'known') return null;
     return off.isZero() ? { kind: 'even' } : { kind: 'less', amount: off };
   };
   const labels: VesselLabel[] = [
@@ -235,8 +250,9 @@ function factView(p: PlanWithFact, span: VesselView['period'], today: IsoDate): 
     amount: positive(p.free),
     until: p.until,
     untilToday: p.until === today,
-    perDay: p.until === today || unpaid ? null : p.perDay,
+    perDay: p.until === today || missing ? null : p.perDay,
     payToday: p.payToday,
+    pay,
     payEarly: p.payEarly,
     dueToday: p.dueToday,
     level,

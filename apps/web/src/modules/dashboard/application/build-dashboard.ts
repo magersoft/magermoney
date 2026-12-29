@@ -116,6 +116,8 @@ export interface DashboardModel {
   owed: Money[];
   since: SinceClose | null;
   progress: VesselProgress;
+  /** The journals that tell whether pay came early are not there, or are older than the balances. */
+  payUnseen: boolean;
   /** The month since the latest close; null while none was closed in the app. */
   period: PlanPeriod | null;
   /** A yearly payment falls in that month, in full inside its plan. */
@@ -236,6 +238,13 @@ export function payJournals(input: DashboardInput): string[] {
     : [];
 }
 
+/** An account that was written down since its journal was read, without a connection say, is in no journal yet. */
+const isUnseen = ({ accounts, journals }: DashboardInput, id: string): boolean => {
+  const { balance, updatedAt } = accounts.find((a) => a.id === id)!;
+  const last = journals?.get(id)?.at(-1);
+  return !last || !last.amount.amount.eq(balance.amount) || (!!updatedAt && last.at < updatedAt);
+};
+
 /** Pure: the whole home screen. Undefined while capital, rates or the display currency are missing. */
 export function buildDashboard(input: DashboardInput): DashboardModel | undefined {
   const { capital, accounts, assets, sources, expenses, budgets, inflows, table, today } = input;
@@ -265,6 +274,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     owed: debtsOf(capital.groups.flatMap((g) => g.accounts)),
     since: now?.against ? now : null,
     progress,
+    payUnseen: payJournals(input).some((id) => isUnseen(input, id)),
     inflowSource: inflows.find((f) => f.id === recorded)?.incomeSourceId ?? null,
     period,
     yearlyDue:
