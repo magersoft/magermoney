@@ -17,7 +17,7 @@ import {
 import { bankColours, useAccounts, useAccountMoney } from '@/modules/accounts';
 import { useCurrencies } from '@/modules/currencies';
 import { wholePercents } from '@/shared/money/shares';
-import type { CurrencyPart } from '../application/build-dashboard';
+import { positiveCurrencyTotal, type CurrencyPart } from '../application/build-dashboard';
 const { currencies } = defineProps<{ currencies: CurrencyPart[] }>();
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -51,9 +51,9 @@ const folded = computed(() => currencies.length > 4 && !expanded.value);
 const remaining = computed(() => {
   if (amountsHidden()) return '••';
   const rest = currencies.slice(3);
-  const share = rest.reduce((n, c) => n + (c.share ?? 0), 0);
-  if (share > 0) {
-    if (share < 0.01) return t('dashboard.capital.under');
+  const sum = positiveCurrencyTotal(rest);
+  if (sum.gt(0)) {
+    if (sum.times(100).lt(positiveCurrencyTotal(currencies))) return t('dashboard.capital.under');
     const left = currencies.slice(0, 3).reduce((n, c) => {
       const p = percents.value.get(c.code);
       return n - (typeof p === 'number' ? p : 0);

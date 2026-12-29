@@ -1446,11 +1446,13 @@ describe('DashboardPage', () => {
       ['-1', null, '–'],
       [null, null, 'нет курса'],
       ['0.11', '0.12', '<1 %'],
+      ['0.01', '0.99', '1 %'],
     ] as const)(
       'folds the remaining currencies (%s, %s) and opens them by code under the mask',
       async (a, b, part) => {
         const codes = ['USD', 'GBP', 'EUR', 'JPY', 'CAD'];
-        const balances = ['60', '18', '10', a, b];
+        // The first three hold exactly 99. A cent and 99 cents together are exactly 1%.
+        const balances = ['69', '18', '10', a, b];
         connected = codes.map((code) => ({ ...currencies[0], code }));
         rateRows = codes
           .slice(1)
@@ -1467,7 +1469,7 @@ describe('DashboardPage', () => {
           })),
         });
         try {
-          expect(at(w, 'dash-more')).toContain(part);
+          expect(at(w, 'dash-more')).toBe(part + ' Ещё 2');
           expect(w.findAll('[data-testid^="dash-currency-"]')).toHaveLength(3);
           await w.get('[data-testid="dash-more"]').trigger('click');
           expect(w.findAll('[data-testid^="dash-currency-"]')).toHaveLength(5);
