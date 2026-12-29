@@ -1,5 +1,28 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
-import { workerProxy } from './support/worker-proxy';
+import { STRANDED_INSTALL, workerProxy } from './support/worker-proxy';
+
+/**
+ * Whether a worker takes the page within this time. It is counted by the page's own turns:
+ * a machine that stops for a minute stops the install too, and has not waited for it.
+ */
+const controlled = (page: Page, ms: number) =>
+  page.evaluate(async (ms) => {
+    const { serviceWorker } = navigator;
+    for (let left = ms; !serviceWorker.controller && left > 0; left -= 100)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    return !!serviceWorker.controller;
+  }, ms);
+/** How far the install has come while no worker has taken the page. */
+const firstInstall = (page: Page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return {
+      installing: registration?.installing?.state,
+      later: [registration?.waiting, registration?.active].filter(Boolean).length,
+      caches: (await caches.keys()).length,
+    };
+  });
 
 test('opens the built PWA, signs in and reads an Account', async ({
   page,
@@ -52,36 +75,57 @@ test('opens an address inside the app without a connection', async ({ browser, e
  * long as the app has a window open (ADR 0021). Every file the worker loads
  * before `install` makes that gap one trip to the server longer, so here such
  * a trip lasts long enough for the page to leave during it every time.
+ *
+ * With no such file the gap is still there, and a busy machine now and then
+ * leaves in it. Nothing in the page can mend that, so one is let off if it is
+ * this very state and the next launch does mend it, but never all three: that
+ * is what a worker of more than one file looks like.
  */
 test('leaving the page while the worker starts does not strand its install', async ({
   browser,
   environment,
 }) => {
-  test.setTimeout(90_000);
-  const site = await workerProxy(environment.web, ({ own }) => {
-    const wait = site.sent.worker + 600 - Date.now();
-    if (own && wait > 0) return new Promise((resolve) => setTimeout(resolve, wait));
-  });
-
-  try {
-    for (const after of [50, 150, 300]) {
-      site.sent.worker = 0;
-      const context = await browser.newContext({ baseURL: site.origin });
-      const page = await context.newPage();
+  test.setTimeout(240_000);
+  const rounds = [50, 150, 300];
+  const stranded: number[] = [];
+  for (const after of rounds) {
+    const site = await workerProxy(environment.web, ({ own }) => {
+      const wait = site.sent.worker + 600 - Date.now();
+      if (own && wait > 0) return new Promise((resolve) => setTimeout(resolve, wait));
+    });
+    const context = await browser.newContext({ baseURL: site.origin });
+    try {
+      let page = await context.newPage();
       await page.goto('/sign-in', { waitUntil: 'commit' });
       await expect
         .poll(() => site.sent.worker, { intervals: [5], timeout: 15_000 })
         .toBeGreaterThan(0);
       await page.waitForTimeout(Math.max(0, site.sent.worker + after - Date.now()));
       await page.goto('/sign-in?next=/accounts', { waitUntil: 'commit' });
-      await expect
-        .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20_000 })
-        .toBe(true);
+
+      if (!(await controlled(page, 20_000))) {
+        stranded.push(after);
+        // Anything else is not this fault: a refused install leaves no registration at all.
+        expect(await firstInstall(page)).toEqual({ installing: 'installing', later: 0, caches: 0 });
+        test.info().annotations.push({ type: STRANDED_INSTALL, description: `after ${after} ms` });
+        // WebKit stops the worker ten seconds after the last window.
+        await page.close();
+        await new Promise((resolve) => setTimeout(resolve, 15_000));
+        page = await context.newPage();
+        await page.goto('/sign-in');
+        expect(await controlled(page, 40_000)).toBe(true);
+      }
+
+      // The precache is whole: only the worker can answer now.
+      site.stop();
+      await page.goto('/accounts');
+      await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+    } finally {
       await context.close();
+      site.close();
     }
-  } finally {
-    site.close();
   }
+  expect(stranded.length).toBeLessThan(rounds.length);
 });
 
 test('a stranded install starts again on the next launch and keeps the unsent entry', async ({

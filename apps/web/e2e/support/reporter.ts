@@ -11,6 +11,7 @@ import { CLOSED_SCREEN } from './closed-screen';
 import { failureSummary } from './failure';
 import { requiredScenarios } from './required-scenarios';
 import { stepTimes } from './step-times';
+import { STRANDED_INSTALL } from './worker-proxy';
 
 const e2eDir = join(import.meta.dirname, '..');
 
@@ -41,8 +42,11 @@ export default class LocalReporter implements Reporter {
     );
 
     // Said of a test that passed too: it only got by without the page.
-    for (const { type, description } of result.annotations)
+    for (const { type, description } of result.annotations) {
       if (type === BROWSER_DEATH) console.log(`  browser process died: ${description}`);
+      if (type === STRANDED_INSTALL)
+        console.log(`  install left to the next launch: ${description}`);
+    }
 
     if (result.status !== 'passed' || result.retry !== 0 || test.expectedStatus !== 'passed') {
       this.invalid = true;

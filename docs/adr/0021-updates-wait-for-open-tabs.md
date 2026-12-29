@@ -209,7 +209,19 @@ Chromium does not wait for the page and is unaffected.
   another window in that same instant. It would be dropped too and registered
   again at once.
 - A blocked queue cannot be helped from the page. In the same session the app
-  works online and tries again on the next launch.
+  works online and tries again on the next launch. Tried once more in TASK-184,
+  on Linux and a Mac: with the first install stranded, `register` (the same
+  address or a new one), `update` and `unregister` never settle, and a reload, a
+  second window, going back, or a visit to another site changes nothing. WebKit
+  drops the job only with the process of the window that asked for it. A
+  registration under another scope does go through, for it has a queue of its
+  own, but only `/` covers the whole app, and a narrower one would stay in front
+  of it for good and keep its addresses on an old release.
+- The e2e that leaves the page during the start (`pwa-webkit.spec.ts`) meets this
+  by itself on a busy machine. It lets a stranded install off when the state is
+  exactly this one and the next launch mends it, and fails when all three rounds
+  strand: that is how a worker of more than one file shows itself. The log says
+  `install left to the next launch` of a test that passed, too.
 - An install stranded during an update is left alone. The active worker still
   opens the app offline, and unregistering would take that away. The next
   release or a new browser process replaces it. The browser's own checks after
