@@ -202,3 +202,38 @@ test('an empty segment has one way in, and it is in the middle', async ({ page, 
     ).toHaveCount(1);
   }
 });
+
+test('separate income is recorded without an account and counted only beside annual income', async ({
+  page,
+  person,
+}) => {
+  const make = async (name: string, grossAmount: string) => {
+    const source = (await (
+      await person.api('POST', '/income-sources', { name, grossAmount, currency: 'USD' })
+    ).json()) as { id: string };
+    await person.api('POST', '/inflows', { incomeSourceId: source.id, amount: grossAmount });
+    return source.id;
+  };
+  await make('Работа', '610');
+  const id = await make('Студия', '230');
+  await page.goto('/');
+  await person.openSession(page);
+  await page.goto('/plan/income/' + id + '/edit');
+  const toggle = page.getByTestId('source-separate').getByRole('switch');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect(page.getByTestId('source-account')).toHaveCount(0);
+  await expect(page.getByTestId('source-primary')).toHaveCount(0);
+  await page.getByTestId('form-submit').click();
+  await expect(page.locator('[data-testid^="inflow-row-"]')).toContainText('Отдельно');
+  await page.getByTestId('source-record-inflow').click();
+  await expect(page.getByTestId('inflow-source')).toContainText('Отдельно');
+  await expect(page.getByTestId('inflow-account')).toHaveCount(0);
+  await page.goto('/plan?tab=income');
+  await expect(page.getByTestId('income-net')).toContainText('610');
+  await expect(page.getByTestId('source-row-' + id)).toContainText('Отдельно');
+  await page.goto('/goals?tab=results');
+  await expect(page.getByTestId('year-income')).toContainText(
+    /Мой доход.*610.*Студия.*230.*Вместе.*840/,
+  );
+});
