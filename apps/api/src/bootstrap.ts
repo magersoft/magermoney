@@ -28,11 +28,12 @@ function configuredPush(sql: ReturnType<typeof createDb>, env: Env) {
   try {
     const site = new URL(origin);
     const local =
-      env.NODE_ENV !== 'production' && site.hostname === '127.0.0.1' && site.protocol === 'http:';
+      env.NODE_ENV === 'test' && site.hostname === '127.0.0.1' && site.protocol === 'http:';
+    const contact = 'https://' + site.host;
     if (
       (!local && site.protocol !== 'https:') ||
       origin !== site.origin ||
-      (subject !== origin && subject !== origin + '/')
+      (subject !== contact && subject !== contact + '/')
     )
       return;
     if (!/^[A-Za-z0-9_-]{43}$/.test(privateKey)) return;
@@ -57,7 +58,7 @@ export function depsFromEnv(env: Env): AppDeps {
     push: configuredPush(sql, env),
     cronSecret: env.CRON_SECRET,
     pushCronSecret: env.PUSH_CRON_SECRET,
-    exposeDocs: env.NODE_ENV !== 'production',
+    exposeDocs: env.NODE_ENV === 'test',
     corsOrigins: env.CORS_ORIGINS,
     allowVercelPreviews: env.ALLOW_VERCEL_PREVIEWS,
     profiles: new PgProfileRepository(sql),

@@ -52,7 +52,8 @@ try {
       Buffer.from(vapid.getPrivateKey().toString('hex').padStart(64, '0'), 'hex'),
     ),
     VAPID_PUBLIC_KEY: b64(vapid.getPublicKey()),
-    VAPID_SUBJECT: 'mailto:local@example.org',
+    VAPID_SUBJECT: base.replace('http:', 'https:'),
+    NODE_ENV: 'test',
     PUSH_ORIGIN: base,
     CRON_SECRET: b64(randomBytes(32)),
     PUSH_CRON_SECRET: b64(randomBytes(32)),
@@ -94,8 +95,18 @@ try {
   };
   const listener = (await import('../apps/api/.vercel/output/functions/api.func/index.mjs'))
     .default;
-  let failState = false;
+  let failState = false,
+    missingKeys = false,
+    holdRevoke;
+  let revokeGate;
+  let delayRevoke = false;
   const service = createServer((req, res) => {
+    if (delayRevoke && req.method === 'POST' && req.url === '/push/revoke')
+      return revokeGate.then(() => listener(req, res));
+    if (missingKeys && req.method === 'POST' && req.url === '/push/state') {
+      res.writeHead(503, { 'Access-Control-Allow-Origin': base });
+      return res.end(JSON.stringify({ code: 'NOT_CONFIGURED' }));
+    }
     if (failState && req.method === 'POST' && req.url === '/push/state') {
       res.writeHead(503, { 'Access-Control-Allow-Origin': base });
       return res.end('{}');
@@ -132,6 +143,11 @@ try {
   }).listen(38198, '127.0.0.1');
   for (const engine of [chromium, webkit]) {
     const name = engine.name();
+    revokeGate = new Promise((resolve) => {
+      holdRevoke = resolve;
+    });
+    delayRevoke = false;
+    await sql`delete from push_schedule`;
     console.log(name);
     const browser = await engine.launch({ headless: true });
     const ctx = await browser.newContext({
@@ -231,27 +247,42 @@ try {
       await retry.click();
       await id('enabled').waitFor();
       console.log('dismissed and API unavailable, then retry', name);
+      await id('paused').waitFor();
+      missingKeys = true;
+      await page.reload();
+      await id('unavailable').waitFor();
+      assert.equal(await retry.count(), 0);
+      missingKeys = false;
+      await page.reload();
+      await id('paused').waitFor();
+      console.log('no keys and no scheduler', name);
       await id('enabled').click();
       await id('test').waitFor();
+      await id('paused').waitFor();
       assert.match(await id('hour').innerText(), /10:00/);
       assert.equal(await id('details').getAttribute('aria-checked'), 'false');
       for (const key of ['expenses', 'payday', 'balances', 'details']) {
         const prior = await id(key).getAttribute('aria-checked');
-        await id(key).click();
+        await id(key).focus();
+        await page.keyboard.press('Space');
         await page.waitForFunction(
           ([k, p]) =>
             document.querySelector('[data-testid=push-' + k + ']')?.getAttribute('aria-checked') !==
             p,
           [key, prior],
         );
-        await id(key).click();
+        assert.ok(await id(key).evaluate((el) => el === document.activeElement));
+        await id(key).focus();
+        await page.keyboard.press('Space');
         await page.waitForFunction(
           ([k, p]) =>
             document.querySelector('[data-testid=push-' + k + ']')?.getAttribute('aria-checked') ===
             p,
           [key, prior],
         );
+        assert.ok(await id(key).evaluate((el) => el === document.activeElement));
       }
+      console.log('keyboard retained focus', name);
       await id('hour').click();
       await page.getByRole('option', { name: '12:00', exact: true }).click();
       await page.waitForFunction(() =>
@@ -275,18 +306,33 @@ try {
             const fits = await page.evaluate(() => {
               const root = document.documentElement;
               root.style.fontSize = '200%';
-              const fits = root.scrollWidth <= innerWidth;
+              const labels = [...document.querySelectorAll('span[id^="push-"]')];
+              const whole =
+                labels.length >= 6 &&
+                labels.every((label) => {
+                  const text = label.firstChild;
+                  return [...text.textContent.matchAll(/\S+/gu)].every(([word], i, all) => {
+                    const start = all[i].index,
+                      range = new Range();
+                    range.setStart(text, start);
+                    range.setEnd(text, start + word.length);
+                    return range.getClientRects().length === 1;
+                  });
+                });
+              const fits = root.scrollWidth <= innerWidth && whole;
               root.style.removeProperty('font-size');
               return fits;
             });
             assert.ok(fits);
           }
-          if (process.env.PUSH_SCREENSHOTS)
+          if (process.env.PUSH_SCREENSHOTS) {
+            if (width === 320) await page.setViewportSize({ width, height: 1000 });
             await page.screenshot({
               path: join(process.env.PUSH_SCREENSHOTS, name + '-' + width + '-' + theme + '.png'),
               fullPage: true,
               animations: 'disabled',
             });
+          }
         }
       }
       await page.setViewportSize({ width: 390, height: 844 });
@@ -302,7 +348,7 @@ try {
       console.log('test rate limit and recovery', name);
       // The scheduled job operates on a whole database. Only run it on this isolated fixture.
       assert.equal((await sql`select id from push_subscriptions where user_id<>${user}`).length, 0);
-      await sql`update push_subscriptions set preferences=jsonb_set(preferences,'{hour}','0') where user_id=${user}`;
+      await sql`update push_subscriptions set preferences=preferences || jsonb_build_object('hour',extract(hour from now() at time zone 'UTC')::int,'zone','UTC') where user_id=${user}`;
       const stamp = String(Math.floor(Date.now() / 1000));
       const proof = createHmac('sha256', process.env.PUSH_CRON_SECRET)
         .update('POST /jobs/push ' + stamp)
@@ -317,6 +363,10 @@ try {
       assert.ok(JSON.parse(payload).notification.body.includes('Обновите остатки'));
       assert.ok(!/Paper|Pocket|Trees|EUR/.test(payload));
       await sql`update push_subscriptions set preferences=jsonb_set(preferences,'{hour}','12') where user_id=${user}`;
+      await page.reload();
+      await id('test').waitFor();
+      assert.equal(await id('paused').count(), 0);
+      console.log('schedule active after a completed run, timezone repaired', name);
       console.log('scheduled push and replay', name);
       if (engine === chromium) {
         const cdp = await ctx.newCDPSession(page);
@@ -385,7 +435,24 @@ try {
       await page.waitForFunction(() => !localStorage.sub && !localStorage['mm:notifications']);
       await page.goto(base + '/plan/expenses/' + expense + '/edit');
       await page.getByTestId('expense-name').waitFor();
-      console.log('expense action');
+      const field = page.getByTestId('expense-name').locator('input');
+      await field.fill('Unfinished');
+      const action = (path) =>
+        page.evaluate(
+          (path) =>
+            navigator.serviceWorker.dispatchEvent(
+              new MessageEvent('message', { data: { type: 'push-action', path } }),
+            ),
+          path,
+        );
+      await action('/settings/notifications');
+      await page.getByTestId('form-stay').click();
+      assert.equal(await field.inputValue(), 'Unfinished');
+      await page.getByTestId('form-stay').waitFor({ state: 'detached' });
+      await action('/settings/notifications');
+      await page.getByTestId('form-leave').click();
+      await id('enabled').waitFor();
+      console.log('expense action and draft protected in open window');
       const lockChunk = readdirSync(join(site, 'assets')).find(
         (n) => n.endsWith('.js') && read(join(site, 'assets', n), 'utf8').includes('PBKDF2'),
       );
@@ -418,6 +485,21 @@ try {
       await page.getByTestId('inflow-form').waitFor();
       console.log('inflow action');
       await page.waitForLoadState('networkidle');
+      await page.goto(base + '/settings');
+      await page.getByTestId('settings-hide-amounts').click();
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('[data-testid=settings-hide-amounts]')
+            ?.getAttribute('aria-checked') === 'true',
+      );
+      await action('/plan/income/' + source + '?record=1');
+      await page.getByTestId('reveal-amounts').waitFor();
+      assert.equal(await page.getByTestId('inflow-form').count(), 0);
+      await page.getByRole('button', { name: 'Показать', exact: true }).click();
+      await page.getByTestId('inflow-form').waitFor();
+      console.log('hidden amounts require permission before inflow');
+      await page.waitForLoadState('networkidle');
       await page.goto(base + '/settings/notifications');
       await id('enabled').click();
       await id('test').waitFor();
@@ -439,8 +521,14 @@ try {
       await page.waitForLoadState('networkidle');
       await page.goto(base + '/settings');
       await page.waitForLoadState('networkidle');
+      delayRevoke = true;
       await page.getByTestId('settings-sign-out').click();
-      await page.waitForURL('**/sign-in');
+      await page.waitForURL('**/sign-in', { timeout: 4500 });
+      assert.equal((await sql`select id from push_subscriptions where user_id=${other}`).length, 1);
+      delayRevoke = false;
+      holdRevoke();
+      await page.waitForFunction(() => !localStorage['mm:notifications:cancel']);
+      console.log('remote cancellation completed after signout', name);
       assert.equal(
         await page.evaluate(() => !!localStorage.sub || !!localStorage['mm:notifications']),
         false,
