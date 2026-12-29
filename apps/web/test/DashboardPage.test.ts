@@ -630,7 +630,13 @@ describe('DashboardPage', () => {
 
     it('does not ask for pay that is written and not saved yet', async () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const due = { ...month, sources: [{ ...sourceDto, payDays: [15] }] };
+      const other = {
+        ...sourceDto,
+        id: 'b4444444-4444-4444-8444-444444444444',
+        separate: true,
+        isPrimary: false,
+      };
+      const due = { ...month, sources: [{ ...sourceDto, payDays: [15] }, other] };
       const w = mountPage(due, undefined, client);
       await flushPromises();
       expect(at(w, 'vessel-action')).toContain('Записать поступление');
@@ -644,6 +650,15 @@ describe('DashboardPage', () => {
         },
       ];
       client.setQueryData([...UNSAVED_KEY], write('somebody-else'));
+      await flushPromises();
+      expect(at(w, 'vessel-action')).toContain('Записать поступление');
+      client.setQueryData(
+        [...UNSAVED_KEY],
+        write(profile.id).map((row) => ({
+          ...row,
+          variables: { ...row.variables, input: { incomeSourceId: other.id } },
+        })),
+      );
       await flushPromises();
       expect(at(w, 'vessel-action')).toContain('Записать поступление');
       client.setQueryData([...UNSAVED_KEY], write(profile.id));

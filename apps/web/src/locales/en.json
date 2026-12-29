@@ -488,6 +488,13 @@
       "noCurrencies": "Currencies weren’t recorded for this month",
       "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
       "openMonth": "Open this month"
+    },
+    "income": {
+      "title": "Calendar year income",
+      "own": "My income",
+      "together": "Combined",
+      "missing": "No rate on the receipt date",
+      "problem": "Could not load annual income"
     }
   },
   "goals": {
