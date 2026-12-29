@@ -25,14 +25,14 @@
       "pending": "Waiting for data to calculate the target.",
       "split": "Open the goal to see why its share is unknown.",
       "separate": "This income is tracked separately. Choose another source.",
-      "future": "This income source has not started yet."
+      "future": "This income source hasn’t started yet."
     },
     "changedLinks": "Account links changed. Check the shares and press Create again.",
     "oldRule": "The server saved a fixed amount only. Choose the calculation again after the update.",
-    "oldLink": "The server did not save the second link. Try again after the update.",
+    "oldLink": "The server didn’t save the second link. Try again after the update.",
     "rank": "Priority {n}",
     "totals": "Total now {was}, after linking {now}",
     "knownTarget": "Target {amount}.",
-    "checkGoal": "Cannot divide the balance yet. Check the amount and rates for"
+    "checkGoal": "Can’t divide the balance yet. Check the amount and rates for"
   }
 }
