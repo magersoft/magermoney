@@ -11,6 +11,11 @@ import { VersionSchema, versioned } from './edit.js';
 
 export const ExpensePeriodSchema = z.enum(EXPENSE_PERIODS);
 
+// Earlier releases numbered categories by list length. Fixed positions start
+// here, with a place before the first manual one for a newly created Essentials.
+export const MANUAL_CATEGORY_ORDER = 1_000_000;
+export const FIRST_CATEGORY_ORDER = MANUAL_CATEGORY_ORDER - 1;
+
 export const ExpenseCategoryDtoSchema = z
   .object({
     id: z.uuid(),

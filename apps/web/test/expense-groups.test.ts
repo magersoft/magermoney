@@ -171,3 +171,30 @@ it('ranks categories and their items by converted monthly cost, with limits in t
     ).groups.map((g) => g.category.id),
   ).toEqual(['c1', 'c2', 'limits']);
 });
+
+it('puts a new small Essentials first even under the mask, then respects a reorder', () => {
+  const rows = [
+    exp({}),
+    exp({ id: 's', categoryId: 'c2', amount: '1' }),
+    exp({ id: 'e3', categoryId: 'c3', amount: '2000' }),
+  ];
+  const order = (position: number, hidden: boolean) =>
+    groupExpenses(
+      rows,
+      [
+        { ...cats[0]!, sortOrder: 1_000_000 },
+        { ...cats[1]!, name: 'Обязательные', sortOrder: position },
+        { id: 'c3', name: 'Прочее', sortOrder: 0, icon: null },
+      ],
+      table,
+      reg,
+      'USD',
+      '2026-09-17',
+      undefined,
+      { hidden },
+    )!.groups.map((g) => g.category.id);
+  for (const hidden of [true, false]) {
+    expect(order(999_999, hidden)).toEqual(['c2', 'c1', 'c3']);
+    expect(order(1_000_001, hidden)).toEqual(['c1', 'c2', 'c3']);
+  }
+});

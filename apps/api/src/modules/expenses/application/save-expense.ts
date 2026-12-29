@@ -5,6 +5,7 @@ import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { enterCurrency } from '../../currencies/application/enter-currency.js';
+import { initialCategoryOrder } from './categories.js';
 import { toExpenseDto } from './dto.js';
 import type { ExpensePatch, NewExpense } from './expense-repository.js';
 
@@ -62,7 +63,7 @@ async function resolveCategory(
   const existing = await repos.expenseCategories.findByName(userId, name);
   // One that is deleted meanwhile is made again: the person has asked for the name.
   if (existing && (await repos.expenseCategories.hold(userId, existing.id))) return ok(existing.id);
-  const sortOrder = (await repos.expenseCategories.list(userId)).length;
+  const sortOrder = await initialCategoryOrder(repos, userId, name);
   const created = await repos.expenseCategories.insert(userId, { name, icon: null, sortOrder });
   if (created !== 'name_taken') return ok(created.id);
   // Lost a race with a parallel request that created the same name: use theirs.

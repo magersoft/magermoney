@@ -1,3 +1,4 @@
+import { FIRST_CATEGORY_ORDER } from '@magermoney/contracts';
 import type { ExpenseCategoryDto, ExpenseDto } from '@magermoney/contracts';
 import {
   Money,
@@ -37,11 +38,8 @@ export interface ExpenseGroups {
   unconvertible: (Expense | Budget)[];
 }
 
-/** Older servers numbered new categories by list length. Only an explicit
- * reorder opts into fixed ranks. Other categories follow these, by cost. */
-export const MANUAL_ORDER = 1_000_000;
 export const fixedRank = (category: ExpenseCategoryDto) =>
-  category.sortOrder >= MANUAL_ORDER ? category.sortOrder : Infinity;
+  category.sortOrder >= FIRST_CATEGORY_ORDER ? category.sortOrder : Infinity;
 
 const UNKNOWN: ExpenseCategoryDto = {
   id: 'unknown',

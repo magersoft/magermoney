@@ -18,6 +18,51 @@ const rent = {
 };
 
 describe('expense categories', () => {
+  it.each(['Обязательные', 'ESSENTIALS'])(
+    'puts a new %s ahead of manual positions only at creation',
+    async (name) => {
+      const app = mk();
+      const old = await (
+        await authed(app, 'POST', '/expense-categories', { name: 'Housing', sortOrder: 1_000_000 })
+      ).json();
+      const saved = await (
+        await authed(app, 'POST', '/expenses', { ...rent, categoryName: name })
+      ).json();
+      const list = async () => (await authed(app, 'GET', '/expense-categories')).json();
+      expect(await list()).toMatchObject([{ id: saved.categoryId, sortOrder: 999_999 }, old]);
+      const path = '/expense-categories/' + saved.categoryId;
+      await authed(app, 'PATCH', path, { sortOrder: 1_000_001 });
+      const another = await (
+        await authed(app, 'POST', '/expenses', { ...rent, categoryName: name.toLowerCase() })
+      ).json();
+      expect(another.categoryId).toBe(saved.categoryId);
+      expect(await list()).toMatchObject([old, { id: saved.categoryId, sortOrder: 1_000_001 }]);
+      const edited = await (
+        await authed(app, 'PATCH', '/expenses/' + saved.id, { name: 'Old rent' })
+      ).json();
+      expect(edited).toMatchObject({
+        name: 'Old rent',
+        isEssential: true,
+        categoryId: saved.categoryId,
+      });
+    },
+  );
+
+  it('also gives Essentials its first position when created directly or by a move', async () => {
+    const app = mk();
+    const direct = await authed(app, 'POST', '/expense-categories', { name: 'Essentials' });
+    expect(await direct.json()).toMatchObject({ sortOrder: 999_999 });
+    const { id, version } = await (await authed(app, 'POST', '/expenses', rent)).json();
+    const move = await authed(app, 'POST', '/expenses/move', {
+      items: [{ id, version }],
+      newCategory: 'оБЯЗАТЕЛЬНЫЕ',
+    });
+    expect(move.status).toBe(201);
+    expect(await (await authed(app, 'GET', '/expense-categories')).json()).toContainEqual(
+      expect.objectContaining({ name: 'оБЯЗАТЕЛЬНЫЕ', sortOrder: 999_999 }),
+    );
+  });
+
   it('refuses a stale rename and deletion of a category changed in another tab', async () => {
     const app = mk();
     const seen = await (await authed(app, 'POST', '/expense-categories', { name: 'One' })).json();

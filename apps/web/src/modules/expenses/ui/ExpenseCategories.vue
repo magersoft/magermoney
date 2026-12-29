@@ -9,7 +9,7 @@ import { ChangedElsewhere, DeleteQuestion, useDeleteQuestion, useWriteHold } fro
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
 import { PartialOrderError, useCategoryMutations } from '../application/use-category-mutations';
-import { MANUAL_ORDER } from '../application/expense-groups';
+import { FIRST_CATEGORY_ORDER, MANUAL_CATEGORY_ORDER } from '@magermoney/contracts';
 
 const props = defineProps<{ categories: ExpenseCategoryDto[]; used: Set<string> }>();
 const { t } = useI18n();
@@ -123,7 +123,7 @@ function swap(index: number, by: number) {
 }
 function order(auto: boolean) {
   const changes = rows.value
-    .map((seen, i) => ({ seen, input: { sortOrder: auto ? i : MANUAL_ORDER + i } }))
+    .map((seen, i) => ({ seen, input: { sortOrder: auto ? i : MANUAL_CATEGORY_ORDER + i } }))
     .filter((c) => c.input.sortOrder !== c.seen.sortOrder);
   void run(() => edit(changes));
 }
@@ -216,7 +216,7 @@ function order(auto: boolean) {
           </Button>
         </div>
         <Button
-          v-else-if="rows.some((c) => c.sortOrder >= MANUAL_ORDER)"
+          v-else-if="rows.some((c) => c.sortOrder >= FIRST_CATEGORY_ORDER)"
           variant="outline"
           class="min-h-11"
           @click="order(true)"

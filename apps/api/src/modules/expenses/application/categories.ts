@@ -1,4 +1,5 @@
 import { err, ok, type Result } from 'neverthrow';
+import { FIRST_CATEGORY_ORDER } from '@magermoney/contracts';
 import type {
   ExpenseCategoryDto,
   ExpenseCategoryInput,
@@ -19,13 +20,21 @@ export const listCategories =
   async (userId: string): Promise<ExpenseCategoryDto[]> =>
     (await repos.expenseCategories.list(userId)).map(toCategoryDto);
 
+// Only a default at creation. A later reorder, rename or return to automatic
+// sorting stands on its own, whatever the category is called.
+export async function initialCategoryOrder(repos: CategoryRepos, userId: string, name: string) {
+  return ['обязательные', 'essentials'].includes(name.trim().toLowerCase())
+    ? FIRST_CATEGORY_ORDER
+    : (await repos.expenseCategories.list(userId)).length;
+}
+
 export const createCategory =
   (repos: CategoryRepos) =>
   async (
     userId: string,
     input: ExpenseCategoryInput,
   ): Promise<Result<ExpenseCategoryDto, ConflictError>> => {
-    const sortOrder = input.sortOrder ?? (await repos.expenseCategories.list(userId)).length;
+    const sortOrder = input.sortOrder ?? (await initialCategoryOrder(repos, userId, input.name));
     const row = await repos.expenseCategories.insert(userId, {
       name: input.name.trim(),
       icon: input.icon ?? null,
