@@ -45,12 +45,7 @@ import {
 } from '@magermoney/ui';
 import { useAccountMoney, useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import {
-  todayIso,
-  useDisplayCurrency,
-  useNewRecordCurrency,
-  useRateSuggestion,
-} from '@/modules/rates';
+import { useDisplayCurrency, useNewRecordCurrency, useRateSuggestion } from '@/modules/rates';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor, queuedDeleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
@@ -81,11 +76,17 @@ import {
   useDeleteInflow,
   useUpdateInflow,
 } from '../application/use-inflow-mutations';
+import { todayIso, useToday } from '@/shared/dates/today';
 
 const props = withDefaults(
   defineProps<{
     open: boolean;
     sourceId?: string;
+    /**
+     * A balance written already may hold this money: no account is put in, or it would be there
+     * twice. These are the words that say so under the field.
+     */
+    held?: string;
     inflow?: InflowDto;
     types?: readonly SegmentedOption[];
     type?: string;
@@ -103,6 +104,7 @@ const props = withDefaults(
   }>(),
   {
     sourceId: undefined,
+    held: undefined,
     inflow: undefined,
     types: () => [],
     type: '',
@@ -159,7 +161,7 @@ useNewRecordCurrency({
   put: (code) => (newCurrency.value = code),
 });
 const receivedOn = ref(todayIso());
-/** The server's "today" is the truth for an untouched date; the field's default is only what the person sees. */
+/** Until then the day is today's, and turns with it: a sheet may be left open over midnight. */
 const dateTouched = ref(false);
 const dateUnfinished = ref(false);
 const amountInvalid = ref(false);
@@ -216,10 +218,14 @@ watch(amountsHidden, (hidden) => {
 });
 const note = ref('');
 
-const today = todayIso();
+const today = useToday();
+watch(today, (now) => {
+  if (!dateTouched.value && !props.inflow) receivedOn.value = now;
+});
 const currentSources = computed(() =>
   sources.value.filter(
-    (s) => s.activeTo === null || s.activeTo >= today || s.id === props.inflow?.incomeSourceId,
+    (s) =>
+      s.activeTo === null || s.activeTo >= today.value || s.id === props.inflow?.incomeSourceId,
   ),
 );
 const activeAccounts = computed(() =>
@@ -301,7 +307,7 @@ function fromDraft(d: CreateInflowInput) {
  * would go past the account with nobody having said so.
  */
 function usualAccount(from: IncomeSourceDto | undefined): string {
-  const id = from?.defaultAccountId ?? NO_ACCOUNT;
+  const id = (props.held ? undefined : from?.defaultAccountId) ?? NO_ACCOUNT;
   return accounts.value.some((a) => a.id === id && a.archivedAt !== null) ? NO_ACCOUNT : id;
 }
 const firstSource = () => props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
@@ -603,7 +609,8 @@ async function submit() {
         amount: amount.value,
         // Said, not left to the source: a parked write may find it in another currency.
         currency: currencyCode.value,
-        ...(dateTouched.value ? { receivedOn: receivedOn.value } : {}),
+        // The day the person sees: the server's own may be another one near midnight.
+        receivedOn: receivedOn.value,
         ...(accountId.value === NO_ACCOUNT ? {} : { accountId: accountId.value }),
         ...(cross.value ? { creditedAmount: credited.value } : {}),
         ...(usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value }),
@@ -779,6 +786,7 @@ function openSaved() {
         :model-value="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
+        :hint="props.held"
         :error="lost"
         data-testid="inflow-account"
         @update:model-value="pickAccount"

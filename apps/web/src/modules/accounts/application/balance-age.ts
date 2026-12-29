@@ -1,6 +1,6 @@
 import type { AccountDto } from '@magermoney/contracts';
 import { daysBetween } from '@magermoney/domain';
-import { localDay } from './local-day';
+import { localDay, todayIso } from '@/shared/dates/today';
 
 /**
  * A balance written down this many days ago is old. One number for the whole
@@ -33,18 +33,18 @@ export const writtenAt = (a: AccountDto): number => {
  * It is the age of what the person said, and has nothing to do with the age of
  * the server's answer, which the line under the bar tells (`receivedAt`).
  */
-export function balanceAge(a: AccountDto, now = new Date()): number | null {
+export function balanceAge(a: AccountDto, today = todayIso()): number | null {
   const at = declaredAt(a);
-  return at === null ? null : Math.max(0, daysBetween(localDay(at), localDay(now.toISOString())));
+  return at === null ? null : Math.max(0, daysBetween(localDay(at), today));
 }
 
-export function isOld(a: AccountDto, now = new Date()): boolean {
-  const age = balanceAge(a, now);
+export function isOld(a: AccountDto, today = todayIso()): boolean {
+  const age = balanceAge(a, today);
   return age === null || age >= OLD_AFTER;
 }
 
 /** The accounts worth going through, the one left the longest first. Never by an amount: the order is seen while amounts are hidden. */
-export const oldBalances = (accounts: readonly AccountDto[], now = new Date()): AccountDto[] =>
+export const oldBalances = (accounts: readonly AccountDto[], today = todayIso()): AccountDto[] =>
   accounts
-    .filter((a) => a.archivedAt === null && isOld(a, now))
+    .filter((a) => a.archivedAt === null && isOld(a, today))
     .sort((a, b) => writtenAt(a) - writtenAt(b) || 0);

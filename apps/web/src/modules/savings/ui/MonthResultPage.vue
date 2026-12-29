@@ -33,7 +33,7 @@ import {
 } from '@magermoney/domain';
 import { CircleCheckIcon, RotateCcwIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
 import { HeroAmount, RouteError, Skeleton, amountsHidden, type AmountLocale } from '@magermoney/ui';
-import { todayIso, useDisplayCurrency } from '@/modules/rates';
+import { useDisplayCurrency } from '@/modules/rates';
 import {
   capitalTint,
   useCapitalHistory,
@@ -55,13 +55,14 @@ import { ReliefStage } from '@/shared/relief';
 import { claimJustClosed } from '../application/just-closed';
 import MonthBreakdown from './MonthBreakdown.vue';
 import StoredNote from './StoredNote.vue';
+import { useToday } from '@/shared/dates/today';
 
 const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const dateLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
-const today = todayIso();
+const today = useToday();
 
 const month = computed(() => parseMonthKey(String(route.params.month)));
 const snapshots = useSnapshots();
@@ -142,7 +143,7 @@ const missed = computed(() =>
 const missing = computed(() => state.value === 'ready' && result.value === null);
 
 const retakeable = computed(() => {
-  const latest = retakeableSnapshot(snapshots.snapshots.value, today);
+  const latest = retakeableSnapshot(snapshots.snapshots.value, today.value);
   const m = month.value;
   return latest && m && compareMonths(latest.month, m) === 0 ? latest : null;
 });

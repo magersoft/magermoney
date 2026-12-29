@@ -128,7 +128,10 @@ const leftBy = ({ record, known, answered }: Pick<EditContext, 'record' | 'known
     return { ...known[0], ...pick(answer, (field) => its.includes(field)) };
   });
 
-/** What nobody enters: the server works it out, or it is about another record. */
+/**
+ * What nobody enters: the server works it out, or it is about another record, or it says
+ * which record this is. A field that is not here needs a word in `changed-fields.ts`.
+ */
 const NOT_ENTERED = new Set([
   'id',
   'version',
@@ -136,9 +139,19 @@ const NOT_ENTERED = new Set([
   'sortOrder',
   'balanceRecordedAt',
   'balanceDeclaredAt',
+  'firstBalance',
+  'createdAt',
   'fee',
   'netMonthly',
   'realisedRate',
+  'origin',
+  'transferId',
+  'inflowId',
+  'assetId',
+  'base',
+  'quote',
+  'source',
+  'date',
 ]);
 const AMOUNTS = ['amount', 'targetAmount', 'monthlyLimit', 'grossAmount', 'purchasePrice', 'value'];
 

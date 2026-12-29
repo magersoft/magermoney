@@ -3,7 +3,6 @@ import {
   CurrencyRegistry,
   Decimal,
   Money,
-  RateHistory,
   RateTable,
   type Asset,
   type IncomeSource,
@@ -58,16 +57,19 @@ const capital = {
 
 const input = (assets: Asset[]) => ({
   capital,
+  accounts: [],
   assets,
   sources: [source],
   expenses: [],
   budgets: [],
   inflows: [],
+  transfers: [],
+  snapshots: [],
   table,
-  history: new RateHistory([], reg),
   registry: reg,
   display: 'USD',
   today: '2026-09-21',
+  oldAfter: 30,
 });
 
 describe('the capital on Home counts the owned things too', () => {

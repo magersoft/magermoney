@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/vue-query';
 import type { SnapshotDto } from '@magermoney/contracts';
 import { closableMonth, compareMonths, type Snapshot, type YearMonth } from '@magermoney/domain';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso } from '@/modules/rates';
 import { useApi } from '@/shared/api/use-api';
 import { toSnapshot } from '../domain/mappers';
 import { snapshotsApi } from '../infrastructure/snapshots-api';
+import { useToday } from '@/shared/dates/today';
 
 export const SNAPSHOTS_KEY = ['snapshots'] as const;
 
@@ -52,10 +52,10 @@ export function useSnapshots(): SnapshotsQuery {
 export function useClosableMonth(source: SnapshotsQuery = useSnapshots()): {
   closable: ComputedRef<YearMonth | null>;
 } {
-  const today = todayIso();
+  const today = useToday();
   return {
     closable: computed(() =>
-      source.isLoaded.value ? closableMonth(source.snapshots.value, today) : null,
+      source.isLoaded.value ? closableMonth(source.snapshots.value, today.value) : null,
     ),
   };
 }

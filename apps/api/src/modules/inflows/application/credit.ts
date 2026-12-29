@@ -13,6 +13,7 @@ import {
 } from '@magermoney/domain';
 import type { Repos } from '../../../app.js';
 import { ConflictError, ValidationError } from '../../../shared/errors/http.js';
+import { oldestDay } from '../../../shared/person-day.js';
 import type { AccountRow } from '../../accounts/application/account-repository.js';
 import type { BalanceEntryRow } from '../../accounts/application/balance-repository.js';
 import type { InflowRow } from './inflow-repository.js';
@@ -38,9 +39,22 @@ export interface CreditPlan {
 const balanceOf = (a: AccountRow, cur: Currency): Money =>
   a.balance === null ? Money.zero(cur) : Money.of(a.balance, cur);
 
-/** Today's inflow is stamped now; a past one at the end of its day, so it sorts after that day's entries. */
-export const creditRecordedAt = (receivedOn: string, clock: Clock): string =>
-  receivedOn === clock.today() ? clock.now().toISOString() : `${receivedOn}T23:59:59.999Z`;
+/**
+ * Today's inflow is stamped now; a past one at the end of its day, so it sorts
+ * after that day's entries. The end of the day may be behind a balance written
+ * down since, although the day is not over where the person is: then it is now.
+ */
+export const creditRecordedAt = (
+  receivedOn: string,
+  clock: Clock,
+  previousRecordedAt: string | null = null,
+): string => {
+  const now = clock.now().toISOString();
+  const end = `${receivedOn}T23:59:59.999Z`;
+  if (receivedOn >= clock.today() || end > now) return now;
+  const running = receivedOn >= oldestDay(clock);
+  return running && previousRecordedAt !== null && previousRecordedAt > end ? now : end;
+};
 
 /** An account that does not carry this inflow yet. The row must come from `accounts.lock`. */
 export function freshTarget(
@@ -88,7 +102,7 @@ export function planCredit(input: {
   clock: Clock;
 }): Result<CreditPlan, InflowError | ValidationError | CurrencyMismatchError> {
   const { target, amount, creditedAmount, receivedOn, clock } = input;
-  const recordedAt = creditRecordedAt(receivedOn, clock);
+  const recordedAt = creditRecordedAt(receivedOn, clock, target.previousRecordedAt);
   if (target.previousRecordedAt !== null && target.previousRecordedAt > recordedAt)
     return err(
       new ValidationError(

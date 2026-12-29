@@ -132,7 +132,7 @@ test('the plan of a month is the same with the dollar on the list and off it', a
   // Closed earlier, never closed again: 1 320 $ frozen at 1.1 is 1 200 €.
   await same(`/results/${EARLIER[1]!.key}`, '[data-testid=month-plan]', /1\s200,00/);
   await same('/goals?tab=results', '[data-testid=results-month]', capital(EARLIER[1]!.name));
-  await same('/', '[data-testid=dash-stat-saved]', /\d/);
+  await same('/', '[data-testid=dash-saved-amount]', /\d/);
   await same('/plan?tab=expenses', '#plan-panel', /821,45/);
   await same('/plan?tab=budgets', '#plan-panel', /178,32/);
 

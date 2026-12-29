@@ -22,6 +22,8 @@ export const InflowDtoSchema = z
     /** creditedAmount / amount when the Account holds another currency, else null. */
     realisedRate: DecimalString.nullable(),
     note: z.string().nullable(),
+    /** When it was written down. Absent from a list saved on a device before the API sent it. */
+    createdAt: z.iso.datetime().optional(),
   })
   .openapi('Inflow');
 export type InflowDto = z.infer<typeof InflowDtoSchema>;

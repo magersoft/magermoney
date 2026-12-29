@@ -1,3 +1,5 @@
+import { todayIso } from './today';
+
 export type DateLocale = 'ru' | 'en';
 const intl = (l: DateLocale) => (l === 'ru' ? 'ru-RU' : 'en-US');
 /**
@@ -13,7 +15,7 @@ export function formatDate(iso: string, locale: DateLocale): string {
     month: locale === 'ru' ? 'long' : 'short',
     timeZone: calendar ? 'UTC' : undefined,
   }).format(date);
-  if (year === new Date().getFullYear()) return day;
+  if (String(year) === todayIso().slice(0, 4)) return day;
   return locale === 'ru' ? `${day} ${year}` : `${day}, ${year}`;
 }
 
@@ -67,7 +69,7 @@ export const formatMonthOf = (isoDate: string, locale: DateLocale): string => {
   if (locale === 'ru') return formatDay(isoDate, locale).replace(/^\d+\s/, '');
   const year = isoDate.slice(0, 4);
   const name = formatMonthName(isoDate, locale);
-  return year === String(new Date().getFullYear()) ? name : `${name} ${year}`;
+  return year === todayIso().slice(0, 4) ? name : `${name} ${year}`;
 };
 
 /** The month and always its year, after «около» / "around": «ноября 2028», "November 2028". */
@@ -111,3 +113,22 @@ export function formatMonthShort(day: string, locale: DateLocale): string {
     .format(new Date(`${day}T00:00:00Z`))
     .replace('.', '');
 }
+
+/**
+ * «10 января», "Jan 10": a day a few weeks off at the most, whose year says
+ * nothing. The number and the month stay on one line.
+ */
+export const formatNearDay = (day: string, locale: DateLocale): string =>
+  new Intl.DateTimeFormat(intl(locale), {
+    day: 'numeric',
+    month: locale === 'ru' ? 'long' : 'short',
+    timeZone: 'UTC',
+  })
+    .format(new Date(day))
+    .replace(' ', '\u00a0');
+
+/** «10 янв», "Jan 10": the same day at the end of a scale. */
+export const formatNearDayShort = (day: string, locale: DateLocale): string =>
+  new Intl.DateTimeFormat(intl(locale), { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    .format(new Date(day))
+    .replace('.', '');

@@ -13,11 +13,12 @@ import { useCurrencies } from '@/modules/currencies';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
 import { AmountLockup, TransactionRow, Skeleton, amountsHidden } from '@magermoney/ui';
-import { localDay, useAccounts, useNamedAccounts } from '@/modules/accounts';
+import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { formatDay, formatTime, type DateLocale } from '@/shared/dates/format';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import { transfersKey, useTransfers } from '../application/use-transfers';
 import TransferSheet from './TransferSheet.vue';
+import { localDay } from '@/shared/dates/today';
 
 const route = useRoute();
 const { t, locale } = useI18n();

@@ -3,34 +3,66 @@
  * Home. A read model and nothing else (CONTEXT.md, Dashboard): every number is
  * derived on the client from what the other modules hold (ADR 0003).
  *
- * It opens with the capital and the one picture of it (docs/design/direction.md,
- * «Рельеф»): how much, is it more than at the last close, why, and how the
- * years went. Then the order the questions are asked in: what can be spent
- * before payday, where the money is, what the month did, what it will leave
- * and what is coming.
+ * It answers in the order the questions are asked (docs/design/direction.md):
+ * how much there is, how much of the month's plan is free, when the money comes
+ * and goes, what the months put aside, where it lies. The capital month by
+ * month is in Итоги, and only a line leads there.
  */
-import { computed, onMounted, onBeforeUnmount } from 'vue';
+import { computed, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
-import { OldBalances } from '@/modules/accounts';
-import { RateNote, useDisplayCurrency, useRefreshRates } from '@/modules/rates';
+import { OldBalances, useAccounts } from '@/modules/accounts';
+import { useAssets } from '@/modules/assets';
+import { useExpenseCategories, useExpenses } from '@/modules/expenses';
+import { useIncomeSources } from '@/modules/income';
+import { RateNote, useRefreshRates } from '@/modules/rates';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
-import AccountsStripBlock from './AccountsStripBlock.vue';
-import CapitalHistoryBlock from './CapitalHistoryBlock.vue';
 import CapitalTotalBlock from './CapitalTotalBlock.vue';
 import CloseReminderBlock from './CloseReminderBlock.vue';
+import CurrencyTiles from './CurrencyTiles.vue';
 import HomeHeader from './HomeHeader.vue';
-import MonthPlanBlock from './MonthPlanBlock.vue';
-import MonthStatsBlock from './MonthStatsBlock.vue';
-import PaydayBlock from './PaydayBlock.vue';
-import UpcomingBlock from './UpcomingBlock.vue';
+import HomeStart from './HomeStart.vue';
+import PaydayCalendar from './PaydayCalendar.vue';
+import SavedMonths from './SavedMonths.vue';
+import VesselCard from './VesselCard.vue';
+import VesselEmptyCard from './VesselEmptyCard.vue';
+import { useToday } from '@/shared/dates/today';
 
 const { t } = useI18n();
-const { model, empty, state, rateDate, reminder, history, retry, retrying } = useDashboard();
-const { current } = useDisplayCurrency();
+const { model, empty, state, rateDate, reminder, retry, retrying } = useDashboard();
+const today = useToday();
+
+/** What the reasons under the vessel are told with. */
+const { accounts } = useAccounts();
+const { assets } = useAssets();
+const { sources } = useIncomeSources();
+const names = computed(
+  () => new Map([...accounts.value, ...assets.value, ...sources.value].map((x) => [x.id, x.name])),
+);
+/** What the pictures of the charges are chosen by; the calendar does not wait for it. */
+const { expenses } = useExpenses();
+const { categories } = useExpenseCategories();
+const categoryOf = computed(() => {
+  const byId = new Map(categories.value.map((c) => [c.id, c.name]));
+  return new Map(
+    expenses.value.flatMap((e) => {
+      const name = byId.get(e.categoryId);
+      return name ? [[e.id, name] as const] : [];
+    }),
+  );
+});
+/*
+ * One thing is asked for once: what the vessel has a button for is not a line
+ * above it too.
+ */
+const why = computed(() =>
+  model.value?.progress.kind === 'plan' ? model.value.progress.why.code : null,
+);
+const closeInVessel = computed(() => why.value === 'no-close' || why.value === 'late-close');
+const calendar = useTemplateRef<InstanceType<typeof PaydayCalendar>>('calendar');
 
 // A rejected import poisons WebKit's module map for this page. Only warm
 // the HTTP cache. The first import belongs to the tap, even after a failure.
@@ -46,7 +78,6 @@ onMounted(() => {
   );
 });
 onBeforeUnmount(() => warming.abort());
-const planEmpty = computed(() => !model.value?.has.sources && !model.value?.has.outgo);
 
 /*
  * Home is every module's numbers at once, so the gesture reloads the screen
@@ -101,89 +132,106 @@ async function refreshHome() {
         />
       </div>
 
-      <div v-else-if="!model" class="flex flex-col gap-4" data-testid="dash-loading">
-        <Skeleton class="h-6 w-32" />
-        <Skeleton class="h-14 w-72 max-w-full lg:h-24" />
-        <Skeleton class="h-52 w-full lg:h-80" />
-        <Skeleton class="h-28 w-full" />
+      <!-- As tall as what comes in its place, down to the first card. -->
+      <div v-else-if="!model" class="home-columns" data-testid="dash-loading">
+        <div class="flex flex-col gap-3">
+          <Skeleton class="h-6 w-32" />
+          <Skeleton class="h-14 w-72 max-w-full" />
+          <Skeleton class="h-10 w-56" />
+          <Skeleton class="h-5 w-44" />
+          <Skeleton class="h-[31rem] w-full rounded-2xl" />
+        </div>
+        <Skeleton class="h-[28rem] w-full rounded-2xl" />
       </div>
 
-      <AccountsStripBlock v-else-if="empty" alone :capital="model.capital" :base-code="current" />
+      <HomeStart v-else-if="empty" />
 
       <!--
-        The capital and its picture are there with the first frame: they are what
+        The total and the vessel are there with the first frame: they are what
         the screen was opened for. The blocks under them arrive in reading order.
       -->
-      <template v-else>
-        <!-- One element whether the months have arrived or not, so the total never moves for them. -->
-        <CapitalHistoryBlock :history="history ?? []">
-          <template #lead>
-            <CapitalTotalBlock
-              :capital="model.capital"
-              :assets="model.assets"
-              :owed="model.owed"
-              :on-accounts="history?.at(-1)?.total ?? null"
+      <div v-else class="home-columns">
+        <div class="flex min-w-0 flex-col gap-3 md:gap-5">
+          <CapitalTotalBlock
+            :capital="model.capital"
+            :assets="model.assets"
+            :owed="model.owed"
+            :on-accounts="model.onAccounts"
+            :since="model.since"
+          />
+          <div class="flex min-w-0 flex-col gap-1 empty:hidden">
+            <CloseReminderBlock
+              v-if="reminder?.state === 'ready' && !closeInVessel"
+              class="mb-1"
+              :reminder="reminder"
             />
-          </template>
-          <!-- Its money has come: the one thing to do here, so it is in the first screen. -->
-          <template #due>
-            <div class="home-reminders flex min-w-0 flex-col gap-1">
-              <CloseReminderBlock
-                v-if="reminder?.state === 'ready'"
-                class="ready-close mb-1"
-                :reminder="reminder"
-              />
-              <OldBalances />
-              <RateNote
-                v-if="rateDate"
-                :date="rateDate.date"
-                :codes="[rateDate.base]"
-                data-testid="dash-rate-note"
-              />
-            </div>
-          </template>
-          <template #foot>
-            <PaydayBlock
-              v-if="model.capital.availableUntilPayday || model.payday.days === null"
-              :available="model.capital.availableUntilPayday"
-              :days="model.payday.days"
-              :per-day="model.payday.perDay"
+            <!-- Closing the month asks for every balance, so there it would be a second way to one thing. -->
+            <OldBalances
+              v-if="why !== 'old-balances' && !(closeInVessel && reminder?.state === 'ready')"
             />
-          </template>
-        </CapitalHistoryBlock>
-        <Motion v-bind="listStagger(1)">
-          <AccountsStripBlock :capital="model.capital" :base-code="current" />
-        </Motion>
-        <Motion v-bind="listStagger(2)">
-          <div class="grid grid-cols-[minmax(0,1fr)] gap-3 md:gap-8 lg:grid-cols-2 lg:items-start">
-            <div class="flex min-w-0 flex-col gap-3 md:gap-8">
-              <!-- Waiting is nothing to do yet, so it stays by the month's tiles, which compare against the same month. -->
-              <CloseReminderBlock v-if="reminder?.state === 'waiting'" :reminder="reminder" />
-              <MonthStatsBlock
-                :stats="model.stats"
-                :unconvertible="model.incomeUnconvertible.map((r) => r.name)"
-              />
-              <MonthPlanBlock :plan="model.plan" :empty="planEmpty" />
-            </div>
-            <UpcomingBlock :days="model.upcoming" :undated="model.undatedExpenses" />
           </div>
-        </Motion>
-      </template>
+          <VesselEmptyCard v-if="model.progress.kind === 'no-plan'" />
+          <VesselCard
+            v-else
+            :model="model"
+            :progress="model.progress"
+            :today="today"
+            :reminder="reminder"
+            :names="names"
+            :retrying="retrying"
+            @calendar="calendar?.show()"
+            @retry="retry"
+          />
+          <RateNote
+            v-if="rateDate"
+            class="pointer-coarse:-my-2"
+            :date="rateDate.date"
+            :codes="[rateDate.base]"
+            data-testid="dash-rate-note"
+          />
+          <!-- Waiting is nothing to do yet, so it does not stand before the vessel. -->
+          <CloseReminderBlock
+            v-if="reminder?.state === 'waiting' && !closeInVessel"
+            :reminder="reminder"
+          />
+        </div>
+        <div class="flex min-w-0 flex-col gap-3 md:gap-5">
+          <Motion v-bind="listStagger(1)">
+            <PaydayCalendar
+              ref="calendar"
+              :payday="model.payday"
+              :days="model.calendar"
+              :undated="model.undatedExpenses"
+              :has-outgo="model.has.outgo"
+              :categories="categoryOf"
+            />
+          </Motion>
+          <Motion v-bind="listStagger(2)">
+            <SavedMonths :months="model.saved" :has-months="model.has.months" />
+          </Motion>
+          <Motion v-bind="listStagger(3)" class="mt-1">
+            <CurrencyTiles
+              :currencies="model.currencies"
+              :archived="model.capital.archived.length > 0"
+            />
+          </Motion>
+        </div>
+      </div>
     </section>
   </PullToRefresh>
 </template>
 
 <style scoped>
-/* The notice takes the last room above the pill. Keep the two warnings
-   after the comparison and move only the action, without duplicating it. */
-@media (height < 40rem) and (width < 64rem) {
-  main:has([data-notice]) .history-comparison + .home-reminders:has(.ready-close) {
-    display: contents;
-  }
-
-  main:has([data-notice]) .history-comparison + .home-reminders > .ready-close {
-    order: -1;
-    margin-bottom: 0;
+.home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+}
+@media (width >= 64rem) {
+  .home-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.5rem;
   }
 }
 </style>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEAT, SETTLE, Spring } from '@/shared/relief/engine/spring';
+import { SEAT, SETTLE, Spring } from '@/shared/scene/spring';
 
 function run(spring: Spring, frame = 1 / 60, limit = 5) {
   const seen: number[] = [];

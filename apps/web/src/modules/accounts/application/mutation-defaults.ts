@@ -292,6 +292,9 @@ export function registerAccountMutations(
                 balance: input.amount,
                 balanceRecordedAt: recordedAt,
                 balanceDeclaredAt: recordedAt,
+                ...(a.firstBalance === null
+                  ? { firstBalance: { amount: input.amount, createdAt: new Date().toISOString() } }
+                  : {}),
               }
             : a,
         ),

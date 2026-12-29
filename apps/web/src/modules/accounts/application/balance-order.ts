@@ -1,7 +1,7 @@
 import type { AccountDto } from '@magermoney/contracts';
 import type { IsoDate } from '@magermoney/domain';
-import { localDay } from './local-day';
 import { declaredAt, writtenAt } from './balance-age';
+import { localDay } from '@/shared/dates/today';
 
 /**
  * The accounts in the order a balance is written down in. What was written

@@ -17,6 +17,8 @@ export const TransferDtoSchema = z
     realisedRate: DecimalString.nullable(),
     /** sent − received when currencies match, else null. */
     fee: DecimalString.nullable(),
+    /** When it was written down. Absent from a list saved on a device before the API sent it. */
+    createdAt: z.iso.datetime().optional(),
   })
   .openapi('Transfer');
 export type TransferDto = z.infer<typeof TransferDtoSchema>;

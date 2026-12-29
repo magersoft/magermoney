@@ -23,6 +23,7 @@ export function toAsset(dto: AssetDto, registry: CurrencyRegistry): Asset {
     acquiredOn: dto.acquiredOn,
     purchasePrice: dto.purchasePrice === null ? null : Money.of(dto.purchasePrice, currency),
     archived: dto.archivedAt !== null,
+    ...(dto.createdAt === undefined ? {} : { createdAt: dto.createdAt }),
   };
 }
 

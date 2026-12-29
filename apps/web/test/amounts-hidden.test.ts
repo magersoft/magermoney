@@ -34,8 +34,9 @@ import { privacyDevice } from './fixtures/privacy-tab';
  */
 const OWNER = '99999999-9999-4999-8999-999999999999';
 const BALANCE = '7654321.09';
-const GROSS = '3456789.12';
-const RENT = '2345678.9';
+// Not 3456789 or 2345678: the days of the calendar in a row read like that.
+const GROSS = '3958671.12';
+const RENT = '2849517.9';
 const amounts = [BALANCE, GROSS, RENT];
 
 const account = {

@@ -1,0 +1,89 @@
+{
+  "dashboard": {
+    "vessel": {
+      "title": {
+        "free": "Free until {date}",
+        "missing": "Short until {date}",
+        "unpaid": "Short for charges until {date}",
+        "planned": "Free by the monthly plan",
+        "none": "No plan for the month",
+        "freeToday": "Free for today",
+        "missingToday": "Short for today",
+        "unpaidToday": "Short for today’s charges"
+      },
+      "none": "Add rent, subscriptions and budgets. The glass fills up and shows how much is free.",
+      "asOf": "By balances as of {date}",
+      "asOfUnknown": "Some balances aren’t recorded",
+      "state": {
+        "ok": "On plan",
+        "near": "Close to the limit",
+        "over": "Over plan",
+        "tight": "Low on cash",
+        "short": "Low on cash",
+        "plan": "Plan only",
+        "hidden": "Hidden"
+      },
+      "plan": "Plan",
+      "gone": "Spent",
+      "today": "planned by today",
+      "free": "Free",
+      "left": "Left in the plan",
+      "charges": "For charges",
+      "day": "Day {n} of {days}.",
+      "ahead": "{n} day ahead. | {n} days ahead.",
+      "pace": {
+        "less": "Spent {amount} less than planned",
+        "more": "Spent {amount} more than planned",
+        "even": "Spent exactly as planned",
+        "hidden": "Show amounts to see the pace",
+        "cash": "The plan still has money, but the accounts don’t",
+        "lessOn": "By {date}, {amount} less was spent than planned",
+        "moreOn": "By {date}, {amount} more was spent than planned",
+        "evenOn": "By {date}, spending was exactly as planned"
+      },
+      "yearly": "The plan is above usual: it includes yearly payments, {amount}",
+      "why": {
+        "noClose": "Close the month to see how much was spent",
+        "noCloseYet": "You’ll see how much was spent once the first month is closed",
+        "lateClose": "Last month isn’t closed, so the amount spent is unknown",
+        "oldBalances": "Amount spent is unknown: balances are {n} day old | Amount spent is unknown: balances are {n} days old",
+        "neverWritten": "Amount spent is unknown: some balances aren’t recorded",
+        "mixedDays": "Balances don’t show whether the latest charges have gone through. Update {names} to see how much was spent.",
+        "archivedMoney": "There is money in an archived account: {names}. It’s unknown whether it was spent.",
+        "assetPrice": "No purchase price: {names}. Without it the amount spent is unknown.",
+        "unplaced": "It’s unclear whether the latest records are in the balances. Update {names} to see how much was spent.",
+        "missingInflow": "Pay day has passed with nothing received: {names}. Without it the amount spent is unknown.",
+        "moreMoney": "The accounts hold more than was recorded. An inflow may be missing.",
+        "noRate": "No rate for {codes}, so the amount spent is unknown",
+        "notLoaded": "Not everything loaded, so the amount spent is unknown",
+        "inflowRecorded": "Pay day has passed with nothing received for it: {names}. A similar inflow is recorded on another date, so check it.",
+        "moreRecorded": "The accounts hold more than was recorded. An inflow may have the wrong date.",
+        "inflowUnsaved": "The inflow is recorded but not saved yet. Once it is, you’ll see how much was spent.",
+        "noOrder": "It’s unknown what was recorded before the month was closed and what after, so the amount spent is unknown",
+        "chargesToday": "There are charges today, and balances don’t show whether they have gone through. Record balances tomorrow to see how much was spent."
+      },
+      "do": {
+        "close": "Close {month}",
+        "waiting": "Waiting for {names}",
+        "balances": "Update balances",
+        "thenClose": "Then close {month}",
+        "account": "Open the account",
+        "price": "Enter the price",
+        "inflow": "Record an inflow",
+        "rates": "Open rates",
+        "plan": "Make a plan",
+        "inflows": "Check inflows"
+      },
+      "uneven": "It’s unclear whether charges have gone through, so more may be free. Update: {names}",
+      "usual": "The month’s plan is {amount}. Only charges from {from} to {to} are counted here",
+      "todayOn": "planned by {date}",
+      "perDay": "{amount} a day until {date}",
+      "payToday": {
+        "free": "Today is pay day. If the money has arrived, record the inflow, or “Free” is too high.",
+        "gone": "Today is pay day. If the money has arrived, record the inflow, or “Spent” is too low."
+      },
+      "dueToday": "Today’s charges are counted as not yet paid. If they have gone through, more is free.",
+      "heldAlready": "If the money is already in the balance, no account is needed. If the balance was written before it came, choose the account and it will be added."
+    }
+  }
+}

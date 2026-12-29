@@ -27,7 +27,10 @@ const heightOf = async (target: Locator) =>
   Math.round((await target.boundingBox())!.height * 100) / 100;
 
 async function writtenDaysAgo(person: Person, name: string, amount: string, days: number) {
-  const recordedAt = new Date(Date.now() - days * 86_400_000).toISOString();
+  /* By the calendar: over a change of the clocks 90 times 24 hours are 89 days late in the evening. */
+  const at = new Date();
+  at.setDate(at.getDate() - days);
+  const recordedAt = at.toISOString();
   const answer = await person.api('POST', '/accounts', {
     name,
     bank: 'Old test provider',

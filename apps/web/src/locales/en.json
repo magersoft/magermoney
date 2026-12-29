@@ -184,74 +184,30 @@
       "plain": "Hi"
     },
     "accounts": {
-      "title": "Accounts",
       "all": "All",
-      "add": "New account",
-      "empty": "Enter the currency and balance of your account to see your total here.",
-      "unpinned": "Up to three accounts appear here by default. To pin an account, open it and tap the star."
-    },
-    "stats": {
-      "title": "By month",
-      "income": "Received in {month}",
-      "outgo": "Planned for {month}",
-      "saved": "Saved in {month}",
-      "savedUnpriced": "“{name}” leaves out accounts with no rate",
-      "before": "{amount} in {month}",
-      "changed": "Change in {month}"
+      "empty": "Enter the currency and balance of your account to see your total here."
     },
     "capital": {
       "total": "Total money",
       "under": "<1%",
       "owed": "A debt of {amounts} is already subtracted.",
-      "more": "Up {amount}",
-      "less": "Down {amount}",
-      "same": "No change",
-      "hidden": "Change {amount}",
       "sinceDay": "since {date}",
       "sinceMonth": "since the end of {month}",
       "made": "Accounts {accounts} · Assets {assets}",
-      "onAccounts": "In accounts",
-      "onAccountsIn": "In accounts, {month}",
-      "toNow": "Now",
-      "first": "The first month on record",
-      "gap": "No record for this month",
-      "foreign": "This month is recorded in dollars, euros and roubles only",
       "taken": "Taken from savings",
-      "unsplit": "Rate changes are part of it: they weren’t recorded separately.",
-      "history": "Account balances by month",
-      "monthSays": "{month}: {amount}. {change}",
-      "monthNone": "{month}. {why}",
-      "byCurrencies": "By currency",
-      "rest": "{n} more",
-      "noSplit": "Account total without a breakdown",
-      "back": "Back to now",
-      "noCurrencies": "Currencies weren’t recorded for this month",
-      "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
       "debt": "debt",
-      "openResults": "Open results",
-      "openMonth": "Open this month"
+      "saved": "Saved",
+      "rates": "Rates",
+      "changed": "Change",
+      "foreignBefore": "Nothing to compare with: last month can’t be shown in this currency"
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
       "today": "Payday today",
       "days": "{n} day to payday | {n} days to payday",
-      "perDay": "a day",
-      "setup": "Mark a primary source and its pay days to see the countdown",
-      "whole": "{amount} in all"
-    },
-    "plan": {
-      "title": "Monthly plan",
-      "empty": "Add income and expenses to see your monthly plan",
-      "emptyCta": "Open the plan"
-    },
-    "upcoming": {
-      "title": "Next 30 days",
-      "payout": "payout",
-      "expense": "charge",
-      "undated": "{n} more without a date",
-      "empty": "Set pay days and billing days to see what is coming",
-      "emptyCta": "To expenses",
-      "more": "Show all {n}"
+      "setup": "See the countdown and the pay in the calendar",
+      "none": "Set your pay day",
+      "unit": "day | days"
     },
     "error": {
       "title": "Couldn’t load the home screen",
@@ -273,6 +229,33 @@
       "waitingFor": "waiting for {names}",
       "ready": "You can close {month}",
       "open": ". Open the month close"
+    },
+    "start": {
+      "title": "Start with your first account",
+      "lead": "Add what you have now. The app will work out how much you can spend.",
+      "accounts": "Accounts and balances",
+      "plan": "Expenses and budgets: the glass fills with your plan",
+      "payday": "Pay day: the countdown appears"
+    },
+    "calendar": {
+      "label": "Five weeks ahead",
+      "today": "Today",
+      "nothing": "No charges, no income",
+      "undated": "{n} expense without a billing day | {n} expenses without a billing day",
+      "noOutgo": "Add recurring expenses"
+    },
+    "saved": {
+      "title": "Saved in {month}",
+      "taken": "Taken from savings in {month}",
+      "changed": "Change in {month}",
+      "label": "Saved by month",
+      "incomplete": "Accounts with no rate are left out",
+      "results": "Results and money by year",
+      "none": "Savings and results appear after the first closed month"
+    },
+    "where": {
+      "title": "Where it’s kept",
+      "noRate": "no rate"
     }
   },
   "plan": {
@@ -377,7 +360,8 @@
       "legacyNotConvertible": "A month from the spreadsheet keeps its total only in USD, EUR and RUB, so it can’t be shown in {code}.",
       "days": "{n} day | {n} days",
       "planOther": "The plan covers one month. This period covers {days}.",
-      "outflowsBeyond": "grew by {amount} more than was recorded"
+      "outflowsBeyond": "grew by {amount} more than was recorded",
+      "outflowsHow": "Includes things you bought, at the rates of the days money came in. Home counts without them, so the two may differ."
     },
     "taken": {
       "title": "{month} is already closed",
@@ -481,7 +465,30 @@
       "waiting": "Some inflows or exchange rates are missing on this device. Go online to see how much you received and spent.",
       "failed": "Couldn’t load inflows to calculate how much you received and spent."
     },
-    "closeWhy": "{month} is over but isn’t in the results yet."
+    "closeWhy": "{month} is over but isn’t in the results yet.",
+    "capital": {
+      "title": "Account balances by month",
+      "more": "Up {amount}",
+      "less": "Down {amount}",
+      "same": "No change",
+      "hidden": "Change {amount}",
+      "onAccounts": "In accounts",
+      "onAccountsIn": "In accounts, {month}",
+      "toNow": "Now",
+      "first": "The first month on record",
+      "gap": "No record for this month",
+      "foreign": "This month is recorded in dollars, euros and roubles only",
+      "unsplit": "Rate changes are part of it: they weren’t recorded separately.",
+      "monthSays": "{month}: {amount}. {change}",
+      "monthNone": "{month}. {why}",
+      "byCurrencies": "By currency",
+      "rest": "{n} more",
+      "noSplit": "Account total without a breakdown",
+      "back": "Back to now",
+      "noCurrencies": "Currencies weren’t recorded for this month",
+      "incomparable": "Nothing to compare with: {month} can’t be shown in {code}",
+      "openMonth": "Open this month"
+    }
   },
   "goals": {
     "title": "Goals",

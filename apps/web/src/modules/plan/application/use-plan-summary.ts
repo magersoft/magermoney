@@ -4,8 +4,9 @@ import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources } from '@/modules/income';
-import { rateNotes, todayIso, useDisplayCurrency, useRates, type RateGroup } from '@/modules/rates';
+import { rateNotes, useDisplayCurrency, useRates, type RateGroup } from '@/modules/rates';
 import { planCurrencies } from '@/shared/money/plan-currencies';
+import { useToday } from '@/shared/dates/today';
 
 export interface PlanSummary {
   plan: MonthPlan;
@@ -20,7 +21,7 @@ export function usePlanSummary() {
   const rates = useRates();
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
-  const today = todayIso();
+  const today = useToday();
 
   return computed<PlanSummary | undefined>(() => {
     const table = rates.table.value;
@@ -34,10 +35,10 @@ export function usePlanSummary() {
       budgets: budgets.budgets.value,
     };
     return {
-      plan: monthPlan({ ...items, table, display: display.value, today }),
+      plan: monthPlan({ ...items, table, display: display.value, today: today.value }),
       notes: rateNotes(
         rates.rows.value,
-        planCurrencies(items.sources, items.expenses, items.budgets, today),
+        planCurrencies(items.sources, items.expenses, items.budgets, today.value),
         current.value,
       ),
     };

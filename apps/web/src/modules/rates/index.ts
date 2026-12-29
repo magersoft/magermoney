@@ -5,7 +5,6 @@ import { routeComponent } from '@/shared/layout/route-fallback';
  * — both this module and the profile's editor need it, and neither should have
  * to import the other to get it.
  */
-export { todayIso } from './domain';
 export { useRates } from './application/use-rates';
 export { rateNotes, type RateGroup } from './application/rate-notes';
 export { oldestRate, conversionRates, type RateDay } from './application/oldest-rate';

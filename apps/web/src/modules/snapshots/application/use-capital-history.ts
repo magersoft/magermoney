@@ -1,9 +1,10 @@
 import { computed, type ComputedRef } from 'vue';
 import { toAccount, useAccounts } from '@/modules/accounts';
 import { toRate, useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { useDisplayCurrency, useRates } from '@/modules/rates';
 import { capitalHistory, type CapitalMonth } from './capital-history';
 import { useSnapshots } from './use-snapshots';
+import { useToday } from '@/shared/dates/today';
 
 /**
  * `capitalHistory` over the lists the app already holds. Null until all of
@@ -12,7 +13,7 @@ import { useSnapshots } from './use-snapshots';
 export function useCapitalHistory(source: ReturnType<typeof useSnapshots> = useSnapshots()): {
   history: ComputedRef<CapitalMonth[] | null>;
 } {
-  const today = todayIso();
+  const today = useToday();
   const accounts = useAccounts();
   const rates = useRates();
   const registry = useCurrencyRegistry();
@@ -26,7 +27,7 @@ export function useCapitalHistory(source: ReturnType<typeof useSnapshots> = useS
         snapshots: source.snapshots.value,
         accounts: accounts.accounts.value.map((a) => toAccount(a, registry.value)),
         rates: rates.rows.value.map(toRate),
-        today,
+        today: today.value,
         display,
         registry: registry.value,
       });

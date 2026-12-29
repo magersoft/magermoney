@@ -9,8 +9,9 @@ export interface TransferRow {
   amountReceived: string;
   occurredAt: string; // ISO
   note: string | null;
+  createdAt: string; // ISO
 }
-export type NewTransfer = Omit<TransferRow, 'id' | 'version' | 'userId'>;
+export type NewTransfer = Omit<TransferRow, 'id' | 'version' | 'userId' | 'createdAt'>;
 export type TransferPatch = Partial<Omit<NewTransfer, 'fromAccountId' | 'toAccountId'>>;
 
 export interface TransferRepository {

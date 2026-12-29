@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
-import { todayIso } from '../src/modules/rates';
+import { todayIso } from '../src/shared/dates/today';
 import ru from '../src/locales/ru.json';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 

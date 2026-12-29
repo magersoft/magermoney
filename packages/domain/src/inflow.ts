@@ -18,6 +18,8 @@ export interface Inflow {
   /** What landed on the Account, in the Account's currency. Set exactly when `accountId` is. */
   creditedAmount: Money | null;
   note: string | null;
+  /** When it was written down, ISO; absent from an answer that does not say it. */
+  createdAt?: string | undefined;
 }
 
 export interface InflowCredit {

@@ -10,13 +10,16 @@ import {
 /** `received_on` is a `date`: read it as text so no timezone can shift the day. */
 const COLS = `id, xmin::text as version, user_id, income_source_id, amount::text as amount, currency,
   to_char(received_on, 'YYYY-MM-DD') as received_on, realised_rate_to_usd::text as realised_rate_to_usd,
-  account_id, credited_amount::text as credited_amount, note`;
+  account_id, credited_amount::text as credited_amount, note, created_at`;
+
+type Raw = Omit<InflowRow, 'createdAt'> & { createdAt: Date };
+const fromRaw = (r: Raw): InflowRow => ({ ...r, createdAt: r.createdAt.toISOString() });
 
 export class PgInflowRepository implements InflowRepository {
   constructor(private readonly sql: Sql) {}
   async list(userId: string, f: InflowFilter) {
     const c = f.before ? parseInflowCursor(f.before) : null;
-    return this.sql<InflowRow[]>`
+    const rows = await this.sql<Raw[]>`
       select ${this.sql.unsafe(COLS)} from inflows
       where user_id = ${userId}
       ${f.from ? this.sql`and received_on >= ${f.from}::date` : this.sql``}
@@ -25,14 +28,15 @@ export class PgInflowRepository implements InflowRepository {
       ${c ? this.sql`and (received_on, id) < (${c.receivedOn}::date, ${c.id}::uuid)` : this.sql``}
       order by received_on desc, id desc
       limit ${f.limit}`;
+    return rows.map(fromRaw);
   }
   async findById(userId: string, id: string) {
-    const [row] = await this.sql<InflowRow[]>`
+    const [row] = await this.sql<Raw[]>`
       select ${this.sql.unsafe(COLS)} from inflows where user_id = ${userId} and id = ${id}`;
-    return row ?? null;
+    return row ? fromRaw(row) : null;
   }
   async insert(userId: string, d: NewInflow) {
-    const [row] = await this.sql<InflowRow[]>`
+    const [row] = await this.sql<Raw[]>`
       insert into inflows
         (user_id, income_source_id, amount, currency, received_on, realised_rate_to_usd,
          account_id, credited_amount, note)
@@ -40,17 +44,17 @@ export class PgInflowRepository implements InflowRepository {
         (${userId}, ${d.incomeSourceId}, ${d.amount}, ${d.currency}, ${d.receivedOn}, ${d.realisedRateToUsd},
          ${d.accountId}, ${d.creditedAmount}, ${d.note})
       returning ${this.sql.unsafe(COLS)}`;
-    return row!;
+    return fromRaw(row!);
   }
   async update(userId: string, id: string, d: NewInflow) {
-    const [row] = await this.sql<InflowRow[]>`
+    const [row] = await this.sql<Raw[]>`
       update inflows set
         income_source_id = ${d.incomeSourceId}, amount = ${d.amount}, currency = ${d.currency},
         received_on = ${d.receivedOn}, realised_rate_to_usd = ${d.realisedRateToUsd},
         account_id = ${d.accountId}, credited_amount = ${d.creditedAmount}, note = ${d.note}
       where user_id = ${userId} and id = ${id}
       returning ${this.sql.unsafe(COLS)}`;
-    return row ?? null;
+    return row ? fromRaw(row) : null;
   }
   async delete(userId: string, id: string) {
     return (await this.sql`delete from inflows where user_id = ${userId} and id = ${id}`).count > 0;

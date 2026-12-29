@@ -14,9 +14,10 @@ import {
   type GoalPace,
   type GoalProgress,
 } from '@magermoney/domain';
-import { localDay, oldestFirst, toAccount, useBalanceJournals } from '@/modules/accounts';
+import { oldestFirst, toAccount, useBalanceJournals } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useRates } from '@/modules/rates';
+import { useRates } from '@/modules/rates';
+import { localDay, todayIso } from '@/shared/dates/today';
 
 /** A year to draw, and the month before it, which the first of them grew from. */
 export const FUNDED_MONTHS = 13;

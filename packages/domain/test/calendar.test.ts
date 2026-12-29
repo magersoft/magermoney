@@ -10,6 +10,7 @@ import {
   firstOfMonth,
   lastDayOf,
   lastOfMonth,
+  mondayOf,
   monthKey,
   monthOf,
   monthsTouching,
@@ -50,6 +51,12 @@ describe('calendar', () => {
     expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2);
     expect(daysBetween('2026-01-01', '2027-01-01')).toBe(365);
   });
+  it('finds the Monday of a week, on a Monday and on a Sunday too', () => {
+    expect(mondayOf('2026-12-28')).toBe('2026-12-28');
+    expect(mondayOf('2027-01-03')).toBe('2026-12-28');
+    expect(mondayOf('2027-01-01')).toBe('2026-12-28');
+  });
+
   it('finds the first and the last day of a month', () => {
     expect(firstOfMonth('2026-02-17')).toBe('2026-02-01');
     expect(lastOfMonth('2026-02-17')).toBe('2026-02-28');

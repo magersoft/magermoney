@@ -9,7 +9,7 @@
  */
 import type { BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth, lastOfMonth, type IsoDate } from '@magermoney/domain';
-import { localDay } from './local-day';
+import { localDay } from '@/shared/dates/today';
 import { oldestFirst } from './journal-order';
 
 export const YEAR = 12;

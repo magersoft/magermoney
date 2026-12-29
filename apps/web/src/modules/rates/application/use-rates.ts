@@ -5,7 +5,7 @@ import { RateTable } from '@magermoney/domain';
 import { toRate, useCurrencyRegistry } from '@/modules/currencies';
 import { useApi } from '@/shared/api/use-api';
 import { ratesApi } from '../infrastructure/rates-api';
-import { todayIso } from '../domain';
+import { todayIso } from '@/shared/dates/today';
 
 /** Everything rate-shaped hangs off this root, so one invalidation reaches every day. */
 export const RATES_KEY = ['rates'] as const;

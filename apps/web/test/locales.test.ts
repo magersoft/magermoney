@@ -1,12 +1,18 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
-import en from '../src/locales/en.json';
-import ru from '../src/locales/ru.json';
+import enEntry from '../src/locales/en.json';
+import ruEntry from '../src/locales/ru.json';
+import enVessel from '../src/locales/vessel.en.json';
+import ruVessel from '../src/locales/vessel.ru.json';
 import { dynamicTranslationKeys } from './locale-families';
 import { appTranslationKeys, translationReferences } from './locale-source';
 
 type Dictionary = { [key: string]: string | Dictionary };
+
+// The words of the vessel come with Home (`useVesselWords`), not with the entry.
+const ru = { ...ruEntry, dashboard: { ...ruEntry.dashboard, ...ruVessel.dashboard } };
+const en = { ...enEntry, dashboard: { ...enEntry.dashboard, ...enVessel.dashboard } };
 
 function leaves(dictionary: Dictionary, prefix = ''): Map<string, string> {
   const entries = Object.entries(dictionary).flatMap(([name, value]): [string, string][] => {
@@ -181,7 +187,7 @@ describe('the same terms on the screen and in its accessible names', () => {
     'uses the account total across screens and records an existing transfer',
     (words, total, transfer) => {
       expect.soft(words.accounts.total).toBe(total);
-      expect.soft(words.dashboard.capital.onAccounts).toBe(total);
+      expect.soft(words.results.capital.onAccounts).toBe(total);
       expect.soft(words.close.result.capital).toBe(total);
       expect.soft(words.results.table.capital).toBe(total);
       expect.soft(words.transfers.save).toBe(transfer);

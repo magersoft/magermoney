@@ -22,7 +22,7 @@ import {
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
 import { AppCurrencySelect, useCurrencies, useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useNewRecordCurrency } from '@/modules/rates';
+import { useNewRecordCurrency } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import {
   EntityForm,
@@ -39,6 +39,7 @@ import {
   useCreateIncomeSource,
   useUpdateIncomeSource,
 } from '../application/use-income-source-mutations';
+import { todayIso } from '@/shared/dates/today';
 
 const { t, locale } = useI18n();
 const currencies = useCurrencies();

@@ -36,6 +36,7 @@ export function toSnapshot(dto: SnapshotDto, registry: CurrencyRegistry): Snapsh
     month,
     kind: 'closed',
     takenOn,
+    takenAt: dto.takenAt ?? null,
     balances: dto.balances.map((b) => ({
       accountId: b.accountId,
       amount: money(b.amount, b.currency),

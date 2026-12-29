@@ -38,7 +38,6 @@ import {
   rateNotes,
   type RateGroup,
   ratesKey,
-  todayIso,
   useDisplayCurrency,
   useRates,
 } from '@/modules/rates';
@@ -46,6 +45,7 @@ import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
 import { groupIncome } from '../application/income-groups';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
+import { todayIso } from '@/shared/dates/today';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();

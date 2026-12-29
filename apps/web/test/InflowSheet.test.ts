@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
+import { todayIso } from '../src/shared/dates/today.js';
 import ru from '../src/locales/ru.json';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
@@ -108,8 +109,8 @@ describe('InflowSheet', () => {
       accountId: EUR_ACC,
       creditedAmount: '98',
     });
-    // Untouched date: the server stamps today.
-    expect(posted).not.toHaveProperty('receivedOn');
+    // Untouched, it is still the day the person saw: the server's own is another one near midnight.
+    expect(posted).toHaveProperty('receivedOn', todayIso());
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);
     wrapper.unmount();
   });
@@ -459,6 +460,35 @@ describe('InflowSheet', () => {
     });
   });
 
+  /*
+   * Opened over a balance that may hold the money already (Home). Credited, it would lie
+   * on the account twice, and what has gone since the close would not move.
+   */
+  it.each([
+    { held: 'Если деньги уже в остатке, счёт не нужен.', account: '' },
+    { held: undefined, account: USD_ACC },
+  ])('puts the usual account in, or says why it does not: $held', async (row_) => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
+      props: { open: true, sourceId: SOURCE_ID, held: row_.held },
+    });
+    await flushPromises();
+    const field = () => row('inflow-account').element as HTMLSelectElement;
+    /* The line is read with the field, and an ordinary form has none. */
+    const said = () =>
+      (field().getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent?.trim())
+        .join(' ')
+        .trim();
+    expect(field().value).toBe(row_.account);
+    expect(said()).toBe(row_.held ?? '');
+    await row('inflow-source').setValue(SOURCE_ID);
+    expect(field().value).toBe(row_.account);
+    expect(said()).toBe(row_.held ?? '');
+    wrapper.unmount();
+  });
+
   describe('opened with an inflow the server refused', () => {
     /** Unmounted after each test, passed or failed: a sheet left open would answer the next test's queries. */
     const mounted: { unmount(): void }[] = [];
@@ -511,7 +541,13 @@ describe('InflowSheet', () => {
       await confirm().trigger('click');
       await flushPromises();
       expect(postBodies(calls, '/inflows')).toEqual([
-        { incomeSourceId: SOURCE_ID, amount: '500', currency: 'USD', note: null },
+        {
+          incomeSourceId: SOURCE_ID,
+          amount: '500',
+          currency: 'USD',
+          receivedOn: todayIso(),
+          note: null,
+        },
       ]);
     });
 

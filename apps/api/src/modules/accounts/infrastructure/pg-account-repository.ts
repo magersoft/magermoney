@@ -7,16 +7,25 @@ import type {
   OpeningBalance,
 } from '../application/account-repository.js';
 
-type Raw = Omit<AccountRow, 'archivedAt' | 'balanceRecordedAt' | 'balanceDeclaredAt'> & {
+type Raw = Omit<
+  AccountRow,
+  'archivedAt' | 'balanceRecordedAt' | 'balanceDeclaredAt' | 'firstBalance'
+> & {
   archivedAt: Date | null;
   balanceRecordedAt: Date | null;
   balanceDeclaredAt: Date | null;
+  firstAmount: string | null;
+  firstCreatedAt: Date | null;
 };
-const fromRaw = (r: Raw): AccountRow => ({
+const fromRaw = ({ firstAmount, firstCreatedAt, ...r }: Raw): AccountRow => ({
   ...r,
   archivedAt: r.archivedAt?.toISOString() ?? null,
   balanceRecordedAt: r.balanceRecordedAt?.toISOString() ?? null,
   balanceDeclaredAt: r.balanceDeclaredAt?.toISOString() ?? null,
+  firstBalance:
+    firstAmount !== null && firstCreatedAt
+      ? { amount: firstAmount, createdAt: firstCreatedAt.toISOString() }
+      : null,
 });
 
 /** `card_expires` is a `date`: read it as text so no timezone can shift the day. */
@@ -25,7 +34,8 @@ const SELECT = `
          a.card_last4, a.card_network, a.card_tier, to_char(a.card_expires, 'YYYY-MM-DD') as card_expires,
          a.colorway, a.note, a.sort_order, a.archived_at, a.goal_id,
          b.amount::text as balance, b.recorded_at as balance_recorded_at,
-         d.recorded_at as balance_declared_at
+         d.recorded_at as balance_declared_at,
+         f.amount::text as first_amount, f.created_at as first_created_at
   from accounts a
   left join lateral (
     select xmin as version, amount, recorded_at from balance_entries e
@@ -38,7 +48,13 @@ const SELECT = `
     where e.account_id = a.id and e.user_id = a.user_id and e.origin = 'manual'
     order by e.recorded_at desc
     limit 1
-  ) d on true`;
+  ) d on true
+  left join lateral (
+    select amount, created_at from balance_entries e
+    where e.account_id = a.id and e.user_id = a.user_id and e.origin = 'manual'
+    order by e.created_at, e.id
+    limit 1
+  ) f on true`;
 
 const toColumns = (p: AccountPatch): Record<string, unknown> => {
   const d: Record<string, unknown> = {};

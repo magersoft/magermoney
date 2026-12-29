@@ -15,6 +15,7 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useIncomeSources, useInflows } from '@/modules/income';
 import { useDisplayCurrency, useRateHistory } from '@/modules/rates';
 import { accountNames, unpricedNames, type Unpriced } from './unpriced';
+import { readFrom } from './read-from';
 import { useClosableMonth, useSnapshots } from './use-snapshots';
 
 /**
@@ -26,7 +27,7 @@ function firstWindowFrom(ordered: readonly Snapshot[]): IsoDate | null {
   const i = ordered.findIndex((s, at) => at > 0 && s.kind === 'closed');
   const current = ordered[i];
   if (!current || current.kind !== 'closed') return null;
-  return closeWindow(ordered[i - 1]!, current.month, current.takenOn).from;
+  return readFrom(closeWindow(ordered[i - 1]!, current.month, current.takenOn).from);
 }
 
 /**
