@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
-import { pageStands } from './support/phone-keyboard';
+import { pageStands, textWithReducedMotion } from './support/phone-keyboard';
 
 /**
  * The Plan as the audit read it: two expenses are in sight on a phone without
@@ -593,10 +593,9 @@ for (const [width, height] of [
     person,
   }) => {
     await fill(person);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width, height });
     await openExpenses(page, person);
-    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await textWithReducedMotion(page, '200%');
     await page.getByTestId('expenses-select').click();
     const panel = page.getByTestId('move-panel');
     await expect(panel).toBeVisible();

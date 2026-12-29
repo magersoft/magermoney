@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 
 /**
  * Everything has come to its place. With reduced motion a change is a transition of
- * 0.01 ms: until the next frame the bar is found where it stood, and what is large by the
- * text grows over several. Read a place, scroll by one or tap by one only after this.
+ * 0.01 ms: until the next frame the bar is found where it stood. Read a place, scroll by
+ * one or tap by one only after this.
  */
 export async function pageStands(page: Page) {
   await page.waitForFunction(
@@ -12,6 +12,18 @@ export async function pageStands(page: Page) {
         document.querySelector('header')!.offsetHeight &&
       !document.getAnimations().some((move) => move instanceof CSSTransition),
   );
+}
+
+/**
+ * Larger text for a page with reduced motion. Each element would follow the one around it
+ * a frame later, and in WebKit a long page takes seconds to do it, so the text comes first
+ * and the reduced motion after it.
+ */
+export async function textWithReducedMotion(page: Page, size: string) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate((size) => (document.documentElement.style.fontSize = size), size);
+  await pageStands(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
 }
 
 /** The page has heard of the keyboard, or that it is gone (0), and stands as that leaves it. */

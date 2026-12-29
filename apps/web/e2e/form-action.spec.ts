@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
-import { keyboardStands, pageStands, withKeyboard } from './support/phone-keyboard';
+import { keyboardStands, textWithReducedMotion, withKeyboard } from './support/phone-keyboard';
 
 /**
  * What a form is sent with stands in the bar (TASK-194), in Chromium and WebKit:
@@ -181,11 +181,10 @@ test('with large text on a tall screen a refusal is seen from anywhere too', asy
   page,
   person,
 }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await enter(page, person, `${await sourceOf(person)}/edit`);
   await onSave(page, refuse);
   await nameOf(page).fill('Work 2');
-  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await textWithReducedMotion(page, '200%');
   await save(page).tap();
   await expect(words(page).getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect.poll(() => clear(page)).toBe(true);
@@ -322,11 +321,10 @@ test('with large text on a small phone a refusal is seen to its last word', asyn
   person,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await withKeyboard(page, 280, 50);
   await enter(page, person, `${await sourceOf(person)}/edit`);
   await onSave(page, refuse);
-  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await textWithReducedMotion(page, '200%');
   await nameOf(page).fill('Work 2');
   await nameOf(page).blur();
   await keyboardStands(page, 0);
@@ -425,11 +423,10 @@ test('where there is no room for a refusal beside the field, the two take turns'
   person,
 }) => {
   await page.setViewportSize({ width: 844, height: 390 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await withKeyboard(page, 190, 0);
   await enter(page, person, `${await sourceOf(person)}/edit`);
   await onSave(page, refuse);
-  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await textWithReducedMotion(page, '200%');
   await nameOf(page).focus();
   await nameOf(page).fill('Work 2');
   await nameOf(page).press('Enter');
@@ -443,12 +440,11 @@ test('a refusal that has lost its room as the phone was turned is still in sight
   page,
   person,
 }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await withKeyboard(page, 300, 50);
   await enter(page, person, `${await sourceOf(person)}/edit`);
   await onSave(page, refuse);
   await expect(nameOf(page)).toHaveValue('Work');
-  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await textWithReducedMotion(page, '200%');
   await nameOf(page).fill('Work 2');
   await nameOf(page).blur();
   await keyboardStands(page, 0);
@@ -477,7 +473,6 @@ for (const { width, height, text, keys, moves, both } of ROOMS)
       person,
     }) => {
       await page.setViewportSize({ width, height });
-      await page.emulateMedia({ reducedMotion: 'reduce' });
       await withKeyboard(page, keys, moved);
       await enter(page, person, `${await sourceOf(person)}/edit`);
       await onSave(page, refuse);
@@ -485,8 +480,7 @@ for (const { width, height, text, keys, moves, both } of ROOMS)
       const name = both && moved > 100 ? 'source-commission' : 'source-gross';
       const amount = page.locator(`[data-testid="${name}"] input`);
       await expect(amount).toHaveValue(/\d/);
-      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
-      await pageStands(page);
+      await textWithReducedMotion(page, text);
       await amount.focus();
       await amount.fill('41');
       await keyboardStands(page, keys, moved);
