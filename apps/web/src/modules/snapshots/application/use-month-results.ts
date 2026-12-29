@@ -47,8 +47,8 @@ export function useMonthResults(): {
   isReady: ComputedRef<boolean>;
   /**
    * What a month left out for want of a rate, by name, so a total that misses
-   * something says so. The names come from the accounts and the income sources;
-   * a list still on its way names nothing, and never holds the results back.
+   * something says so. The names come from the accounts and income sources.
+   * A closed window needs its sources to tell personal receipts apart.
    */
   unpriced: (result: MonthResult) => Unpriced;
   /** The accounts archived with money on them during the month, by name; their money went into the outflows. */
