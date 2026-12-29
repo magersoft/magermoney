@@ -13,6 +13,21 @@ describe('phase 3 pg repositories', () => {
     other = await newUser('repo');
   });
 
+  it('round-trips an advance mark on the source in the receipt transaction', async () => {
+    const s = (await createIncomeSource(deps)(uid, salary))._unsafeUnwrap();
+    expect(s.paidThrough).toBeNull();
+    const made = await createInflow(deps)(uid, {
+      incomeSourceId: s.id,
+      amount: '5',
+      receivedOn: '2026-01-02',
+      payday: { date: '2026-01-10', version: s.version! },
+    });
+    expect(made.isOk()).toBe(true);
+    const after = await repos.incomeSources.findById(uid, s.id);
+    expect(after?.paidThrough).toBe('2026-01-10');
+    expect(after?.version).not.toBe(s.version);
+  });
+
   it('categories: unique per user case-insensitively, ordered, restricted delete', async () => {
     const housing = await repos.expenseCategories.insert(uid, {
       name: 'Housing',

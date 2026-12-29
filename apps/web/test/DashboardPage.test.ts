@@ -380,6 +380,112 @@ describe('DashboardPage', () => {
     return w;
   };
 
+  it('keeps undo on Home when the marked day has no calendar event', async () => {
+    const w = await open({ ...month, sources: [{ ...sourceDto, paidThrough: '2026-09-25' }] });
+    expect(at(w, 'payday-undo')).toBe('Отменить отметку');
+  });
+  it('offers the next date by the countdown and keeps a missing receipt unresolved until a decision', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+      expenses: [{ ...rent, billingDay: 18 }],
+    });
+    expect(at(w, 'dash-day')).toContain('Rent');
+    expect(at(w, 'payday-mark')).toContain('25 сентября');
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    await flushPromises();
+    expect(at(w, 'payday-absent')).toBe('Этой выплаты не было');
+    expect(w.find('[data-testid="vessel-gone"]').exists()).toBe(false);
+    expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
+    await w.get('[data-testid="payday-record"]').trigger('click');
+    await flushPromises();
+    expect(document.querySelector('[data-testid="inflow-date"] input')).toHaveProperty(
+      'value',
+      '2026-09-15',
+    );
+    expect(document.querySelector('[data-testid="inflow-next-payday"]')).toBeNull();
+  });
+  it('names every newly covered date in one question for a choice two pay days ahead', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+      inflows: [{ ...inflowDto, receivedOn: '2026-09-16' }],
+    });
+    await w.get('[data-testid="next-payday"] select').setValue('2026-10-25');
+    await flushPromises();
+    expect(norm(w.get('[role="group"][aria-label="Когда следующая выплата?"] p').text())).toContain(
+      '25 сентября и 15 октября',
+    );
+    expect(at(w, 'payday-included')).toBe('Они уже входят в записанное');
+  });
+  it('ends the advance question when the sheet saves before the list refreshes', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+      inflows: [{ ...inflowDto, receivedOn: '2026-09-16' }],
+    });
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    await w.get('[data-testid="payday-record"]').trigger('click');
+    await flushPromises();
+    const sheet = w.getComponent({ name: 'PaydayActions' }).getComponent({ name: 'InflowSheet' });
+    sheet.vm.$emit('saved');
+    await flushPromises();
+    expect(w.find('[data-testid="payday-included"]').exists()).toBe(false);
+    expect(at(w, 'payday-mark')).toContain('25 сентября');
+  });
+  it('forgets a resolved choice even if the covering receipt is corrected later', async () => {
+    const client = appClient();
+    const receipt = { ...inflowDto, receivedOn: '2026-09-16' };
+    const w = mountPage(
+      {
+        ...month,
+        sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+        inflows: [receipt],
+      },
+      undefined,
+      client,
+    );
+    await flushPromises();
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    const refresh = async (amount: string) => {
+      receipt.amount = amount;
+      await client.refetchQueries({ queryKey: ['inflows'] });
+      await flushPromises();
+    };
+    await refresh('3000');
+    expect(at(w, 'payday-mark')).toContain('25 сентября');
+    await refresh('1500');
+    expect(w.find('[data-testid="payday-included"]').exists()).toBe(false);
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+  });
+  it('respects the close and asks about every missing date before the advance, guarding a second tap', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [9, 11, 15, 25] }],
+    });
+    const tap = async (id: string, detail = 0) => {
+      await w.get('[data-testid="' + id + '"]').trigger('click', { detail });
+      await flushPromises();
+    };
+    await tap('payday-mark', 1);
+    expect(norm(w.text())).toContain('Нет поступления за 11 сентября');
+    await tap('payday-absent', 1);
+    expect(norm(w.text())).toContain('Нет поступления за 11 сентября');
+    await tap('payday-absent');
+    expect(norm(w.text())).toContain('Нет поступления за 15 сентября');
+    await tap('payday-absent');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    expect(norm(w.text())).toContain('25 сентября');
+    expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
+    await tap('payday-record');
+    expect(document.querySelector('[data-testid="inflow-next-payday"] select')).toHaveProperty(
+      'value',
+      '2026-10-09',
+    );
+  });
   describe('the vessel', () => {
     it('says what is free of the plan, until when and by which balances', async () => {
       const w = await open(kept);

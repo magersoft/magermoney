@@ -521,7 +521,20 @@ describe('the money there is', () => {
     });
     expect(n(paid.room)).toBe('3340');
     expect(n(fact({ sources: [] }).room)).toBe('400');
-    expect(n(fact({ sources: [source({ isPrimary: false })] }).room)).toBe('400');
+    expect(
+      fact({
+        snapshots: [closed({ card: m('1800') })],
+        accounts: [card('1200')],
+        sources: [source({ isPrimary: false })],
+      }).until,
+    ).toBe('2027-01-04');
+    expect(
+      fact({
+        snapshots: [closed({ card: m('1800') })],
+        accounts: [card('1200')],
+        sources: [source({ isPrimary: false, paidThrough: '2027-01-05' })],
+      }).until,
+    ).toBe('2027-02-04');
     expect(n(fact({ sources: [source({ payDays: [] })] }).room)).toBe('400');
   });
 

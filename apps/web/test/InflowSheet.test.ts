@@ -33,7 +33,11 @@ const postBodies = (calls: [string, RequestInit | undefined][], path: string) =>
   calls.filter(([p, i]) => p === path && i?.method === 'POST').map(([, i]) => typedBody(i?.body));
 
 /** The fixture's source has no default account; these tests also need one that has. */
-type Source = Omit<typeof sourceDto, 'defaultAccountId'> & { defaultAccountId: string | null };
+type Source = Omit<typeof sourceDto, 'defaultAccountId' | 'activeTo'> & {
+  defaultAccountId: string | null;
+  activeTo: string | null;
+  version?: string;
+};
 
 function api(
   calls: [string, RequestInit | undefined][],
@@ -58,6 +62,200 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it('keeps No account selected when switching between two sources with newer balances', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const first = { ...sourceDto, defaultAccountId: USD_ACC };
+    const second = { ...sourceDto, id: GBP_ACC, name: 'Second', defaultAccountId: EUR_ACC };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [first, second]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-08-20' },
+    });
+    try {
+      await flushPromises();
+      expect(row('inflow-account').element).toHaveProperty('value', '');
+      await row('inflow-source').setValue(GBP_ACC);
+      expect(row('inflow-account').element).toHaveProperty('value', '');
+      await row('inflow-date', 'input').setValue(todayIso());
+      expect(row('inflow-account').element).toHaveProperty('value', EUR_ACC);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+  it('does not default to crediting a newer balance and explains the choice', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
+      props: { open: true, sourceId: SOURCE_ID },
+    });
+    try {
+      await flushPromises();
+      await row('inflow-date', 'input').setValue('2026-08-20');
+      expect(row('inflow-account').element).toHaveProperty('value', '');
+      expect(body().get('[data-testid="inflow-account"]').text()).toContain(
+        'Остаток на счёте обновлён позже',
+      );
+      await amount().setValue('10');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')[0]).not.toHaveProperty('accountId');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+  it('undo sends the original cutoff and source version only for the receipt that set it', async () => {
+    const calls: string[] = [];
+    const fetch = apiOf((path, init) => {
+      if (path === '/income-sources') return json([{ ...sourceDto, version: 'v1' }]);
+      if (path === '/accounts') return json([]);
+      if (path === '/inflows' && init?.method === 'POST')
+        return json(
+          {
+            ...inflowDto,
+            version: 'v2',
+            undoPayday: { previous: '2026-03-25', sourceVersion: 'v3' },
+          },
+          201,
+        );
+      if (init?.method === 'DELETE') {
+        calls.push(path);
+        return new Response(null, { status: 204 });
+      }
+    });
+    const { wrapper } = await mountAt(InflowSheet, '/', fetch, {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-03-28', markThrough: '2026-04-10' },
+    });
+    try {
+      await flushPromises();
+      await amount().setValue('10');
+      toast.mockClear();
+      await confirm().trigger('click');
+      await flushPromises();
+      toast.mock.calls.at(-1)![1].action.onClick(new MouseEvent('click'));
+      await flushPromises();
+      expect(calls).toHaveLength(1);
+      const params = new URL(calls[0]!, 'http://localhost').searchParams;
+      expect(params.get('previous')).toBe('2026-03-25');
+      expect(params.get('sourceVersion')).toBe('v3');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+  it('restores a refused date but never carries it over to another source', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const first = { ...sourceDto, version: 'v2' };
+    const second = { ...first, id: GBP_ACC, name: 'Second' };
+    const draft = {
+      incomeSourceId: SOURCE_ID,
+      amount: '9',
+      receivedOn: '2026-03-28',
+      payday: { date: '2026-04-25', payDays: [10, 25], paidThrough: null, next: '2026-05-10' },
+    };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [first, second]), {
+      props: { open: true, draft },
+    });
+    try {
+      await flushPromises();
+      expect(row('inflow-next-payday').element).toHaveProperty('value', '2026-05-10');
+      await row('inflow-source').setValue(GBP_ACC);
+      expect(row('inflow-next-payday').element).toHaveProperty('value', '2026-04-10');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+  it('keeps the next date from Home when entering the true earlier day of a missing payment', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      api(calls, [{ ...sourceDto, version: 'v1' }]),
+      {
+        props: { open: true, sourceId: SOURCE_ID, day: '2026-03-28', markThrough: '2026-04-25' },
+      },
+    );
+    try {
+      await flushPromises();
+      await row('inflow-date', 'input').setValue('2026-03-25');
+      expect(row('inflow-next-payday').element).toHaveProperty('value', '2026-05-10');
+      await amount().setValue('99');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { receivedOn: '2026-03-25', payday: { date: '2026-04-25', next: '2026-05-10' } },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('names the refused date even when the new schedule has no such day', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const s = { ...sourceDto, version: 'v2', payDays: [7, 22] };
+    const draft = {
+      incomeSourceId: SOURCE_ID,
+      amount: '9',
+      receivedOn: '2026-03-28',
+      payday: { date: '2026-04-25', payDays: [10, 25], paidThrough: null, next: '2026-05-10' },
+    };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [s]), {
+      props: { open: true, draft },
+    });
+    try {
+      await flushPromises();
+      expect(body().get('[data-testid="payday-unavailable"]').text()).toContain('10 мая');
+      await row('inflow-next-payday').setValue('2026-04-22');
+      expect(body().find('[data-testid="payday-unavailable"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('can assign an early receipt to multiple upcoming days without changing its actual date', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const s = { ...sourceDto, version: 'v1' };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [s]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-03-28' },
+    });
+    try {
+      await flushPromises();
+      const select = row('inflow-next-payday');
+      expect(select.element).toHaveProperty('value', '2026-04-10');
+      expect(document.querySelector('[data-testid="inflow-payout"]')).not.toBeNull();
+      await select.setValue('2026-05-10');
+      expect(document.querySelector('[data-testid="inflow-payout"]')).toBeNull();
+      await amount().setValue('99');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        {
+          receivedOn: '2026-03-28',
+          payday: { date: '2026-04-25', payDays: [10, 25], paidThrough: null },
+        },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('can mark the last payment before a source ends even without a date after it', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const s = { ...sourceDto, activeTo: '2026-04-10', version: 'v1' };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [s]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-04-06' },
+    });
+    try {
+      await flushPromises();
+      const select = row('inflow-next-payday');
+      expect(select.element).toHaveProperty('value', '2026-04-10');
+      await select.setValue('received');
+      await amount().setValue('99');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { payday: { date: '2026-04-10', payDays: [10, 25], paidThrough: null } },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it.each([true, false])(
     'the plus records a separate receipt with a personal source present: %s',
     async (hasOwn) => {

@@ -20,6 +20,8 @@ export { useUpdateInflow, useDeleteInflow } from './application/use-inflow-mutat
 export { CREATE_INFLOW_KEY, registerIncomeMutations, type CreateInflowVars } from './offline';
 export { useCreateInflow } from './application/use-inflow-mutations';
 
+export { default as PaydayActions } from './ui/PaydayActions.vue';
+export { usePaydayMark } from './application/payday';
 export { payDaysLabel } from './domain/labels';
 export { default as IncomeSegment } from './ui/IncomeSegment.vue';
 export { default as InflowRow } from './ui/InflowRow.vue';

@@ -9,7 +9,9 @@ import type {
 } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
-import { sendAs, type ApiClient } from '@/shared/api/client';
+import { invalidateWhenDrained } from '@/shared/api/write-queue';
+import { incomeSourcesApi } from '../infrastructure/income-sources-api';
+import { ApiError, sendAs, type ApiClient } from '@/shared/api/client';
 import { sendDeletion, sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
@@ -68,6 +70,8 @@ export interface UpdateInflowVars {
 /** How an edit names its record, for the ones before and after it (`sendEdit`). */
 export const inflowRecord = (id: string) => `inflows/${id}`;
 export interface DeleteInflowVars {
+  undoPayday?: CreatedInflowDto['undoPayday'];
+  sourceId?: string;
   /** Who made the write; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   id: string;
@@ -77,7 +81,16 @@ export interface DeleteInflowVars {
   edit?: EditStamp | undefined;
 }
 
+export const PAYDAY_KEY = ['income-sources', 'payday'] as const;
+export interface PaydayVars {
+  ownerId: string | null;
+  id: string;
+  input: { paidThrough: string | null };
+  edit: EditStamp | undefined;
+}
+
 export interface CreateInflowContext {
+  beforeSource?: IncomeSourceDto | undefined;
   prevAccounts: AccountDto[] | undefined;
   prevInflows: [QueryKey, InflowDto[] | undefined][];
 }
@@ -200,6 +213,44 @@ export function registerIncomeMutations(
       queryClient.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) => shiftBalances(list, shifts));
   };
 
+  // The pending choice also reaches Home after a restart without a connection.
+  const mark = async (id: string, paidThrough: string | null) => {
+    await queryClient.cancelQueries({ queryKey: INCOME_SOURCES_KEY });
+    const before = queryClient
+      .getQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY)
+      ?.find((s) => s.id === id);
+    if (before)
+      queryClient.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
+        list?.map((s) => (s.id === id ? { ...s, paidThrough } : s)),
+      );
+    return before;
+  };
+  const undoMark = (e: unknown, before?: IncomeSourceDto) => {
+    if (!before || e instanceof ForeignWriteError) return;
+    queryClient.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
+      list?.map((s) => (s.id === before.id && s.version === before.version ? before : s)),
+    );
+  };
+  queryClient.setMutationDefaults(PAYDAY_KEY, {
+    ...PARKED_OFFLINE,
+    scope: JOURNAL_SCOPE,
+    mutationFn: async ({ ownerId, id, input, edit }: PaydayVars) => {
+      assertOwner(ownerId, signedInId());
+      const api = incomeSourcesApi(sendAs(client, ownerId));
+      const saved = await sendEdit(edit, input, (mine, version) => api.update(id, mine, version));
+      if (saved.paidThrough === undefined)
+        throw new ApiError(409, 'payday_changed', 'Payday not confirmed');
+      return saved;
+    },
+    onMutate: async ({ id, input }: PaydayVars) => ({ before: await mark(id, input.paidThrough) }),
+    onError: (
+      e: unknown,
+      _vars: PaydayVars,
+      ctx: { before: IncomeSourceDto | undefined } | undefined,
+    ) => undoMark(e, ctx?.before),
+    onSettled: () => invalidateWhenDrained(queryClient, JOURNAL_SCOPE.id, [INCOME_SOURCES_KEY]),
+  });
+
   queryClient.setMutationDefaults(CREATE_INFLOW_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
@@ -236,16 +287,25 @@ export function registerIncomeMutations(
           ),
         );
       }
-      return { prevAccounts, prevInflows };
+      const beforeSource = input.payday
+        ? await mark(input.incomeSourceId, input.payday.date)
+        : undefined;
+      return { prevAccounts, prevInflows, beforeSource };
     },
-    onError: (e: unknown, _vars: CreateInflowVars, ctx: CreateInflowContext | undefined) =>
-      restore(e, ctx),
+    onError: (e: unknown, _vars: CreateInflowVars, ctx: CreateInflowContext | undefined) => {
+      undoMark(e, ctx?.beforeSource);
+      restore(e, ctx);
+    },
     onSettled: (
       _d: InflowDto | undefined,
       _e: unknown,
       { input }: CreateInflowVars,
     ): Promise<unknown> =>
-      invalidateAfterInflow(queryClient, input.accountId ? [input.accountId] : []),
+      invalidateAfterInflow(
+        queryClient,
+        input.accountId ? [input.accountId] : [],
+        Boolean(input.payday),
+      ),
   });
 
   queryClient.setMutationDefaults(UPDATE_INFLOW_KEY, {
@@ -272,21 +332,36 @@ export function registerIncomeMutations(
   queryClient.setMutationDefaults(DELETE_INFLOW_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, id, edit }: DeleteInflowVars): Promise<void> => {
+    mutationFn: ({ ownerId, id, edit, undoPayday }: DeleteInflowVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
       const sent = sentIdOf(queryClient, id);
       return goneIsDone(() =>
-        sendDeletion(edit, (version) => apiAs(ownerId).remove(sent, version)),
+        sendDeletion(edit, (version) => apiAs(ownerId).remove(sent, version, undoPayday)),
       );
     },
-    onMutate: async ({ id, accountIds }: DeleteInflowVars): Promise<CreateInflowContext> => {
+    onMutate: async ({
+      id,
+      accountIds,
+      undoPayday,
+      sourceId,
+    }: DeleteInflowVars): Promise<CreateInflowContext> => {
       const ctx = await snapshot(accountIds.length > 0);
       patchReceipt(ctx, id, () => null);
+      if (undoPayday && sourceId)
+        ctx.beforeSource = await mark(
+          sourceId,
+          undoPayday.previous === 'none' ? null : undoPayday.previous,
+        );
       return ctx;
     },
-    onError: (e: unknown, _vars: DeleteInflowVars, ctx: CreateInflowContext | undefined) =>
-      restore(e, ctx),
-    onSettled: (_d: unknown, _e: unknown, { accountIds }: DeleteInflowVars): Promise<unknown> =>
-      invalidateAfterInflow(queryClient, accountIds),
+    onError: (e: unknown, _vars: DeleteInflowVars, ctx: CreateInflowContext | undefined) => {
+      undoMark(e, ctx?.beforeSource);
+      restore(e, ctx);
+    },
+    onSettled: (
+      _d: unknown,
+      _e: unknown,
+      { accountIds, undoPayday }: DeleteInflowVars,
+    ): Promise<unknown> => invalidateAfterInflow(queryClient, accountIds, Boolean(undoPayday)),
   });
 }

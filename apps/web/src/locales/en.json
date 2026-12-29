@@ -712,7 +712,7 @@
     },
     "empty": {
       "title": "No income sources yet",
-      "body": "Add an income source to your plan. To see the days until payday, choose a primary source and set its pay days."
+      "body": "Add an income source to your plan. Set its pay days to see the countdown."
     },
     "source": {
       "edit": "Edit",
@@ -758,7 +758,27 @@
       "notSeparate": "The server didn’t confirm separate tracking. This income is currently included in your plan.",
       "separateHint": "Shown in Income and yearly results. Excluded from the plan, Free and savings. Changes also apply to closed months."
     },
-    "separate": "Separate"
+    "separate": "Separate",
+    "when": "When is the next payment?",
+    "received": "Already received",
+    "through": "Paid through",
+    "paidThrough": "Paid through {date}",
+    "receivedOn": "Received the {date} payment",
+    "missingPay": "No receipt for {dates}. Did the money arrive?",
+    "absent": "There was no payment",
+    "confirmMany": "Are the payments for {dates} already recorded?",
+    "includedMany": "They’re included in recorded income",
+    "confirmPay": "Is the payment for {dates} already recorded?",
+    "included": "It’s included in a receipt",
+    "newerBalance": "The balance was updated later and may already include this payment.",
+    "undoPay": "Undo mark",
+    "unavailable": "You chose {date}. That date is no longer listed. Check the next payment.",
+    "earlyHint": "If this payment came early, choose the next date.",
+    "willMark": "Payments through {date} will be marked as received.",
+    "scheduleReset": "Changing pay days clears the received mark.",
+    "pickPrimary": "Choose a primary source",
+    "noneAhead": "No upcoming payments",
+    "schedule": "View income sources"
   },
   "expenses": {
     "title": "Expenses",
@@ -1534,7 +1554,9 @@
     "deleteChanged": "Not deleted: this was already changed somewhere else.",
     "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance.",
     "separateIncome": "Separate income can’t be primary or credited to an account. Choose another source for deposits.",
-    "sourceHasCredits": "This source already has deposits in an account. Create another source to count income separately."
+    "sourceHasCredits": "This source already has deposits in an account. Create another source to count income separately.",
+    "paydayUndoConflict": "The income source changed, so we couldn’t undo this. Delete the receipt from the list.",
+    "paydayChanged": "The schedule changed. Check the pay date and try again."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",

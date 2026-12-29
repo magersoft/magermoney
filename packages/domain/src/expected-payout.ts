@@ -1,6 +1,6 @@
 import { addDays, daysBetween } from './calendar.js';
 import { PAYOUT_EARLY_DAYS } from './close-reminder.js';
-import { payoutsBetween, type IncomeSource, type Payout } from './income-source.js';
+import { scheduledPayouts, type IncomeSource, type Payout } from './income-source.js';
 import type { Inflow } from './inflow.js';
 import type { Money } from './money.js';
 import type { IsoDate } from './rate.js';
@@ -17,7 +17,7 @@ interface Expected {
 /**
  * The payout an Inflow of `source` dated `on` would be for, or null when there
  * is none to expect or it cannot be told. It is what the plan expects
- * (`payoutsBetween`): the same days, the same parts, the same rounding.
+ * (`scheduledPayouts`): the same days, the same parts, the same rounding.
  *
  * An Inflow does not say which payout it is, so each is matched to the pay day
  * nearest to it, a late one or one at most `PAYOUT_EARLY_DAYS` ahead, as in the
@@ -53,7 +53,7 @@ export function expectedPayout(input: {
     );
   /* As far as the Inflows go: one left without its own pay day would take another's. */
   const last = inflows.reduce((day, i) => (i.receivedOn > day ? i.receivedOn : day), on);
-  const expected: Expected[] = payoutsBetween(
+  const expected: Expected[] = scheduledPayouts(
     source,
     addDays(since, -LONGEST_GAP_DAYS),
     addDays(last, PAYOUT_EARLY_DAYS),
@@ -83,7 +83,9 @@ export function expectedPayout(input: {
   }
 
   const mine = unrecorded(expected, on, nearest(expected, on));
-  return mine && mine.payout.date >= since && !doubtful.has(mine) ? mine.payout : null;
+  return mine && !mine.payout.marked && mine.payout.date >= since && !doubtful.has(mine)
+    ? mine.payout
+    : null;
 }
 
 const away = (e: Expected, day: IsoDate) => Math.abs(daysBetween(e.payout.date, day));

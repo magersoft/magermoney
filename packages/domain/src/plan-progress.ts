@@ -4,7 +4,7 @@ import { addDays, addMonthsToDay, daysBetween, type YearMonth } from './calendar
 import { owedPayouts } from './close-reminder.js';
 import { earlyPay, journalsForPay, type Journals, type PayEarly } from './early-pay.js';
 import { monthlyAmount, occurrencesBetween, type Expense } from './expense.js';
-import { PAYDAY_LOOKAHEAD_DAYS, perDay } from './income-source.js';
+import { paydayChoice, perDay } from './income-source.js';
 import { Money } from './money.js';
 import {
   findOutflows,
@@ -191,16 +191,18 @@ function periodPlan(input: PlanProgressInput, period: PlanPeriod) {
   return { charges, plan, yearlyDue, undated, reserve, budgets, between, worth, unpriced };
 }
 
-/** The first pay day of the primary source, today or later, that nothing was recorded for yet. */
+/** The same choice as Home, additionally discounting pay already matched to receipts. */
 function payAhead(input: PlanProgressInput, from: IsoDate): IsoDate | null {
   const { inflows, today } = input;
-  const source = input.sources.find((s) => s.isPrimary);
-  if (!source) return null;
-  const to = addDays(today, PAYDAY_LOOKAHEAD_DAYS);
-  const next = owedPayouts({ source, inflows, from, to, today }).find(
-    (x) => x.payout.date >= today,
+  return (
+    paydayChoice(
+      input.sources,
+      today,
+      (source, to) =>
+        owedPayouts({ source, inflows, from, to, today }).find((x) => x.payout.date >= today)
+          ?.payout.date,
+    )?.date ?? null
   );
-  return next?.payout.date ?? null;
 }
 
 /**

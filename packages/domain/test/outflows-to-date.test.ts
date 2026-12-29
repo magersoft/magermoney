@@ -473,6 +473,11 @@ describe('outflowsToDate', () => {
       });
     });
 
+    it('stops asking for a marked day without adding a receipt to spending', () => {
+      const sources = [source({ payDays: [27], paidThrough: '2026-12-27' })];
+      expect(run({ accounts, sources })).toBe('600');
+    });
+
     it('is met by pay that came long before it, when it is about as much', () => {
       const early = (amount: string, code = 'USD', on = '2026-12-14') => [
         inflow('last', m('3000'), '2026-11-22'),

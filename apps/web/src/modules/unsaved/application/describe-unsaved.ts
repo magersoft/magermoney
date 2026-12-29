@@ -29,7 +29,12 @@ import {
   RECORD_BALANCE_KEY,
   UPDATE_ACCOUNT_KEY,
 } from '@/modules/accounts/offline';
-import { CREATE_INFLOW_KEY, DELETE_INFLOW_KEY, UPDATE_INFLOW_KEY } from '@/modules/income/offline';
+import {
+  PAYDAY_KEY,
+  CREATE_INFLOW_KEY,
+  DELETE_INFLOW_KEY,
+  UPDATE_INFLOW_KEY,
+} from '@/modules/income/offline';
 import { UPDATE_PROFILE_KEY } from '@/modules/profile/offline';
 import {
   CREATE_TRANSFER_KEY,
@@ -49,6 +54,7 @@ export type UnsavedKind =
   | 'transfer-create'
   | 'transfer-update'
   | 'transfer-delete'
+  | 'payday'
   | 'inflow-create'
   | 'inflow-update'
   | 'inflow-delete'
@@ -172,6 +178,7 @@ const KINDS: [MutationKey, UnsavedKind][] = [
   [CREATE_TRANSFER_KEY, 'transfer-create'],
   [UPDATE_TRANSFER_KEY, 'transfer-update'],
   [DELETE_TRANSFER_KEY, 'transfer-delete'],
+  [PAYDAY_KEY, 'payday'],
   [CREATE_INFLOW_KEY, 'inflow-create'],
   [UPDATE_INFLOW_KEY, 'inflow-update'],
   [DELETE_INFLOW_KEY, 'inflow-delete'],
@@ -229,7 +236,10 @@ export function namedBy(writes: readonly UnsavedWrite[]): {
     for (const id of ids) if (id) accounts.add(id);
     for (const id of accountsIn(changed?.now)) accounts.add(id);
     for (const { accountId } of moved ?? []) accounts.add(accountId);
-    const source = text(kind === 'inflow-create' ? input : changed?.now, 'incomeSourceId');
+    const source =
+      kind === 'payday'
+        ? text(variables, 'id')
+        : text(kind === 'inflow-create' ? input : changed?.now, 'incomeSourceId');
     if (source) sources.add(source);
   }
   return { accounts: [...accounts], sources: [...sources] };
@@ -511,6 +521,10 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
     case 'transfer-update': {
       const { subject } = named(lookups.accounts, accountsIn(write.changed?.now));
       return { ...row, subject: subject || null };
+    }
+    case 'payday': {
+      const { subject, subjectGone } = named(lookups.sources, [text(vars, 'id')]);
+      return { ...row, subject, subjectGone };
     }
     case 'inflow-delete':
     case 'inflow-update': {

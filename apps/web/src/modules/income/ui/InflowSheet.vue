@@ -15,7 +15,7 @@
  */
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatDayAndMonth, formatMonth } from '@/shared/dates/format';
+import { formatDay, formatDayAndMonth, formatMonth } from '@/shared/dates/format';
 import { formatMoney, formatRate } from '@/shared/money/format';
 import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
 import { useTaken } from '@/shared/money/use-taken';
@@ -26,7 +26,7 @@ import type {
   InflowDto,
   UpdateInflowInput,
 } from '@magermoney/contracts';
-import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
+import { Decimal, Money, deriveInflowCredit, type Currency, type Inflow } from '@magermoney/domain';
 import {
   Button,
   fade,
@@ -65,6 +65,7 @@ import {
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
 import { useAmountCurrency, type AmountSaid } from '../application/use-amount-currency';
+import { paydayOptions } from '../application/payday';
 import { useExpectedPayout } from '../application/use-expected-payout';
 import { useIncomeSources } from '../application/use-income-sources';
 import {
@@ -82,6 +83,8 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     sourceId?: string;
+    markThrough?: string;
+    settling?: (receipt: Inflow) => { date: string; next: string | undefined } | undefined;
     /**
      * A balance written already may hold this money: no account is put in, or it would be there
      * twice. These are the words that say so under the field.
@@ -106,6 +109,8 @@ const props = withDefaults(
   }>(),
   {
     sourceId: undefined,
+    markThrough: undefined,
+    settling: undefined,
     held: undefined,
     day: undefined,
     inflow: undefined,
@@ -130,7 +135,7 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const online = useOnline();
-const { dtos: sources } = useIncomeSources();
+const { dtos: sources, sources: schedules } = useIncomeSources();
 const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
@@ -261,6 +266,51 @@ const payout = useExpectedPayout(() =>
     ? { sourceId: chosenSource.value.id, on: receivedOn.value }
     : undefined,
 );
+const advance = ref<string>();
+// The schedule question was asked as of today, even when entering a past receipt.
+const fromMark = computed(() => props.markThrough && source.value === props.sourceId);
+const options = computed(() => {
+  if (
+    !props.open ||
+    props.inflow ||
+    props.settling ||
+    !chosenSource.value?.version ||
+    !receivedOn.value ||
+    dateUnfinished.value
+  )
+    return [];
+  const choices = paydayOptions(
+    schedules.value.find((s) => s.id === source.value),
+    fromMark.value ? (props.day ?? today.value) : receivedOn.value,
+    uiLocale.value,
+  );
+  if (!choices[0] || choices[0].value <= receivedOn.value) return [];
+  // When the source ends after one last payment there is no later date to pick.
+  if (choices.length === 1 && chosenSource.value.activeTo)
+    choices.push({ value: 'received', label: t('income.received'), through: choices[0].value });
+  return choices;
+});
+watch(
+  [source, receivedOn],
+  ([id], [previous]) => {
+    if (id === previous && fromMark.value) return;
+    advance.value = '';
+  },
+  { flush: 'sync' },
+);
+// A sheet can open before its list of sources arrives.
+const selected = computed(() => {
+  if (advance.value !== undefined) return advance.value;
+  const prior = props.markThrough ?? props.draft?.payday?.date;
+  return options.value.find((o) => prior && o.through === prior)?.value ?? '';
+});
+const through = computed(() => options.value.find((o) => o.value === selected.value)?.through);
+const unavailable = computed(
+  () =>
+    selected.value &&
+    selected.value !== 'received' &&
+    !options.value.some((o) => o.value === selected.value),
+);
 const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
@@ -324,9 +374,31 @@ function fromDraft(d: CreateInflowInput) {
  * the list does not know stays chosen: the list may be an old one, and the money
  * would go past the account with nobody having said so.
  */
+function newerBalance(id: string) {
+  const at = accounts.value.find((a) => a.id === id)?.balanceRecordedAt;
+  return (
+    !!at &&
+    !!receivedOn.value &&
+    receivedOn.value < today.value &&
+    at.slice(0, 10) > receivedOn.value
+  );
+}
+const defaultSkipped = computed(
+  () =>
+    !props.draft &&
+    !props.inflow &&
+    !accountTouched.value &&
+    newerBalance(chosenSource.value?.defaultAccountId ?? NO_ACCOUNT),
+);
+watch(defaultSkipped, (skipped) => {
+  if (!props.inflow && !props.draft && !accountTouched.value)
+    accountId.value = skipped ? NO_ACCOUNT : usualAccount(chosenSource.value);
+});
 function usualAccount(from: IncomeSourceDto | undefined): string {
   const id = (from?.separate || props.held ? undefined : from?.defaultAccountId) ?? NO_ACCOUNT;
-  return accounts.value.some((a) => a.id === id && a.archivedAt !== null) ? NO_ACCOUNT : id;
+  return newerBalance(id) || accounts.value.some((a) => a.id === id && a.archivedAt !== null)
+    ? NO_ACCOUNT
+    : id;
 }
 // In the "+" prefer personal income, but a separate source can be the only one.
 const firstSource = () =>
@@ -347,6 +419,8 @@ function reset() {
   paid.fresh();
   arrived.fresh();
   receivedOn.value = i?.receivedOn ?? props.day ?? todayIso();
+  const previous = props.draft?.payday;
+  advance.value = previous && 'next' in previous ? previous.next : undefined;
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
   accountTouched.value = false;
@@ -635,8 +709,30 @@ async function submit() {
       const newSource = isNew.value;
       const what = wordsFor(from);
       const incomeSourceId = await resolveSourceId();
+      const cutoff = through.value
+        ? { date: through.value, next: selected.value === 'received' ? undefined : selected.value }
+        : props.settling?.({
+            id: 'draft',
+            incomeSourceId,
+            amount: Money.of(amount.value, currencyOf(currencyCode.value)),
+            receivedOn: receivedOn.value,
+            accountId: null,
+            creditedAmount: null,
+            realisedRateToUsd: null,
+            note: null,
+          });
       const made = await create({
         incomeSourceId,
+        ...(cutoff && chosenSource.value?.version
+          ? {
+              payday: {
+                date: cutoff.date,
+                payDays: chosenSource.value.payDays,
+                paidThrough: chosenSource.value.paidThrough ?? null,
+                ...(cutoff.next ? { next: cutoff.next } : {}),
+              },
+            }
+          : {}),
         amount: amount.value,
         // Said, not left to the source: a parked write may find it in another currency.
         currency: currencyCode.value,
@@ -770,7 +866,7 @@ function openSaved() {
 
     <template #fields>
       <SuggestedAmount
-        v-if="payout"
+        v-if="payout && !through"
         :source="t('suggest.payout', { date: formatDayAndMonth(payout.date, uiLocale) })"
         :value="payout.amount.toString()"
         :text="money(payout.amount.toString(), payout.amount.currency.code)"
@@ -813,12 +909,29 @@ function openSaved() {
         @update:model-value="pickDate"
       />
 
+      <p v-if="unavailable" class="text-sm text-muted-foreground" data-testid="payday-unavailable">
+        {{ t('income.unavailable', { date: formatDay(selected, uiLocale) }) }}
+      </p>
+      <SelectRow
+        v-if="options.length > 1"
+        :model-value="through ? selected : options[0]!.value"
+        :options="options"
+        :label="t('income.when')"
+        :hint="
+          through
+            ? t('income.willMark', { date: formatDayAndMonth(through, uiLocale) })
+            : t('income.earlyHint')
+        "
+        data-testid="inflow-next-payday"
+        @update:model-value="advance = $event"
+      />
+
       <SelectRow
         v-if="!chosenSource?.separate"
         :model-value="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
-        :hint="props.held"
+        :hint="props.held ?? (defaultSkipped ? t('income.newerBalance') : undefined)"
         :error="lost"
         data-testid="inflow-account"
         @update:model-value="pickAccount"
