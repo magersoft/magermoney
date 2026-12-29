@@ -4,6 +4,8 @@ import {
   Decimal,
   Money,
   nextPayday,
+  expectedPayout,
+  payoutWindow,
   oldBalanceList,
   upcomingEvents,
   type IncomeSource,
@@ -54,16 +56,30 @@ export async function reminder(
     // the source (including the fallback when the primary has no schedule).
     if (nextPayday(sources, today) === today) {
       const source = sources.find((s) => nextPayday([s], today) === today)!;
-      const payouts = upcomingEvents({ sources: [source], expenses: [], today, days: 1 });
-      const sum = payouts.reduce(
-        (sum, e) => sum.add(e.amount)._unsafeUnwrap(),
-        Money.zero(source.grossAmount.currency),
-      );
-      lines.push(
-        (ru ? 'Сегодня выплата. Запишите поступление' : 'Payday today. Record your income') +
-          detail(source.name, sum.toString(), sum.currency.code),
-      );
-      path = '/plan/income/' + source.id + '?record=1';
+      const span = payoutWindow(today, today);
+      const receipts = await repos.inflows.list(user, {
+        ...span,
+        sourceId: source.id,
+        limit: 2147483647,
+      });
+      const payout = expectedPayout({
+        source,
+        on: today,
+        since: span.from,
+        inflows: receipts.map((r) => ({
+          incomeSourceId: r.incomeSourceId,
+          receivedOn: r.receivedOn,
+          amount: Money.of(r.amount, registry.get(r.currency)._unsafeUnwrap()),
+        })),
+      });
+      // A receipt today can leave a different, nearby payout outstanding.
+      if (payout?.date === today) {
+        lines.push(
+          (ru ? 'Сегодня выплата. Запишите поступление' : 'Payday today. Record your income') +
+            detail(source.name, payout.amount.toString(), payout.amount.currency.code),
+        );
+        path = '/plan/income/' + source.id + '?record=1';
+      }
     }
   }
   if (p.expenses) {

@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto';
 import { pushService } from './modules/push/infrastructure/service.js';
 import { waitUntil } from '@vercel/functions';
 import { SystemClock } from '@magermoney/domain';
@@ -15,6 +16,35 @@ import { CatalogueRegistry } from './modules/rates/infrastructure/catalogue-regi
 import { PgUserCurrencyRepository } from './modules/currencies/infrastructure/pg-user-currency-repository.js';
 import { pgRepos, pgUnitOfWork } from './shared/db/pg-unit-of-work.js';
 
+// Invalid optional push settings must not prevent unrelated requests.
+function configuredPush(sql: ReturnType<typeof createDb>, env: Env) {
+  const {
+    VAPID_PUBLIC_KEY: publicKey,
+    VAPID_PRIVATE_KEY: privateKey,
+    VAPID_SUBJECT: subject,
+    PUSH_ORIGIN: origin,
+  } = env;
+  if (!publicKey || !privateKey || !subject || !origin) return;
+  try {
+    const site = new URL(origin);
+    const local =
+      env.NODE_ENV !== 'production' && site.hostname === '127.0.0.1' && site.protocol === 'http:';
+    if (
+      (!local && site.protocol !== 'https:') ||
+      origin !== site.origin ||
+      (subject !== origin && subject !== origin + '/')
+    )
+      return;
+    if (!/^[A-Za-z0-9_-]{43}$/.test(privateKey)) return;
+    const pair = createECDH('prime256v1');
+    pair.setPrivateKey(Buffer.from(privateKey, 'base64url'));
+    if (pair.getPublicKey().toString('base64url') !== publicKey) return;
+    return pushService(sql, { publicKey, privateKey, subject, origin });
+  } catch {
+    return;
+  }
+}
+
 /** Shared by the node server (`src/index.ts`) and the Vercel function (`src/vercel-entry.ts`, bundled to `api/index.js`). */
 export function depsFromEnv(env: Env): AppDeps {
   assertJwtConfigured(env);
@@ -24,15 +54,7 @@ export function depsFromEnv(env: Env): AppDeps {
     clock: new SystemClock(),
     jwtSecret: env.SUPABASE_JWT_SECRET,
     jwks: env.SUPABASE_URL ? createSupabaseJwks(env.SUPABASE_URL) : undefined,
-    push:
-      env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT && env.PUSH_ORIGIN
-        ? pushService(sql, {
-            publicKey: env.VAPID_PUBLIC_KEY,
-            privateKey: env.VAPID_PRIVATE_KEY,
-            subject: env.VAPID_SUBJECT,
-            origin: env.PUSH_ORIGIN,
-          })
-        : undefined,
+    push: configuredPush(sql, env),
     cronSecret: env.CRON_SECRET,
     pushCronSecret: env.PUSH_CRON_SECRET,
     exposeDocs: env.NODE_ENV !== 'production',

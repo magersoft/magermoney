@@ -68,3 +68,93 @@ it('does not advertise push before deployment', async () => {
   expect((await app.request('/push/state', { method: 'POST' })).status).toBe(503);
   expect((await app.request('/missing')).status).toBe(404);
 });
+
+import { loadEnv } from '../src/shared/env.js';
+import { depsFromEnv } from '../src/bootstrap.js';
+import { generateVAPIDKeys } from 'web-push';
+import { vi } from 'vitest';
+
+it('keeps the rest of the server available when push configuration is invalid', () => {
+  const keys = generateVAPIDKeys();
+  const base = {
+    DATABASE_URL: 'postgres://localhost/example',
+    CRON_SECRET: 'x'.repeat(32),
+    SUPABASE_JWT_SECRET: 'y'.repeat(32),
+    VAPID_SUBJECT: 'https://example.org',
+    PUSH_ORIGIN: 'https://example.org',
+    VAPID_PUBLIC_KEY: keys.publicKey,
+    VAPID_PRIVATE_KEY: keys.privateKey,
+  };
+  expect(depsFromEnv(loadEnv(base)).push).toBeDefined();
+  for (const extra of [
+    { PUSH_ORIGIN: '' },
+    { PUSH_ORIGIN: 'bad' },
+    { VAPID_PUBLIC_KEY: 'wrong' },
+    { VAPID_PRIVATE_KEY: generateVAPIDKeys().privateKey },
+    { VAPID_SUBJECT: 'mailto:info@example.org' },
+  ]) {
+    expect(depsFromEnv(loadEnv({ ...base, ...extra })).push === undefined).toBe(true);
+  }
+  for (const PUSH_CRON_SECRET of ['', 'short']) {
+    const deps = depsFromEnv(loadEnv({ ...base, PUSH_CRON_SECRET }));
+    expect(deps.pushCronSecret).toBeUndefined();
+    expect(deps.push).toBeDefined();
+  }
+});
+it('does not ask for a recorded payday, including an early receipt', async () => {
+  const deps = testDeps();
+  const p = {
+    locale: 'ru' as const,
+    hour: 10,
+    zone: 'UTC',
+    payday: true,
+    balances: false,
+    expenses: false,
+    details: false,
+  };
+  const source = await deps.repos.incomeSources.insert(UID, {
+    activeFrom: '2025-01-01',
+    activeTo: null,
+    currency: 'EUR',
+    name: 'Field',
+    grossAmount: '500',
+    taxRate: '0',
+    commissionRate: '0',
+    payDays: [15, 16],
+    isPrimary: true,
+    defaultAccountId: null,
+  });
+  const read = () => reminder(deps, UID, p, '2026-02-15', null);
+  expect(await read()).not.toBeNull();
+  for (const receivedOn of ['2026-02-15', '2026-02-14']) {
+    const row = await deps.repos.inflows.insert(UID, {
+      incomeSourceId: source.id,
+      accountId: null,
+      amount: '241',
+      currency: 'EUR',
+      receivedOn,
+      creditedAmount: null,
+      realisedRateToUsd: null,
+      note: null,
+    });
+    expect(await read()).toBeNull();
+    await deps.repos.inflows.delete(UID, row.id);
+  }
+});
+it('uses the owner calendar for the thirtieth day since a manual balance', async () => {
+  const deps = testDeps();
+  vi.spyOn(deps.repos.accounts, 'list').mockResolvedValue([
+    { archivedAt: null, balanceDeclaredAt: '2026-02-01T01:00Z' },
+  ] as never);
+  const p = {
+    locale: 'ru' as const,
+    hour: 10,
+    zone: 'America/New_York',
+    payday: false,
+    balances: true,
+    expenses: false,
+    details: false,
+  };
+  expect(await reminder(deps, UID, p, '2026-03-02', null)).not.toBeNull();
+  expect(await reminder(deps, UID, { ...p, zone: 'UTC' }, '2026-03-02', null)).toBeNull();
+});
