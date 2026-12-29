@@ -18,6 +18,12 @@ transaction. Closing the form creates nothing. The Russian name for Other
 is «Прочее», as in the spreadsheet import. If the person already chose the
 older suggestion «Остальное», keep it and omit the extra suggestion.
 
+Check suggestions against both interface languages. Keep the saved spelling
+and id even when the device uses the other language. The two shortcuts under
+the field still select Essentials and Subscriptions after creation. If another
+device creates the selected destination first, the refreshed move picker
+keeps that category selected for the next press.
+
 On creation the API gives «Обязательные» or “Essentials” the default
 position 999 999, just before manual positions starting at 1 000 000.
 This works for direct creation, saving an expense and moving a selection.
@@ -32,6 +38,8 @@ essential total in the domain or web read models.
 
 Keep the database column, the DTO field and the write schemas for older
 clients and requests already in flight (ADRs 0009 and 0031). New expenses
-send the existing default of false. Edits omit the field. No migration
+send the existing default of false. Edits omit the field. A change to this
+flag alone on an older device needs no second confirmation to delete the
+expense. A change to the amount still does. No migration
 moves, renames or reclassifies existing records. Inferring a category from
 the old mark would discard a choice such as Housing or Subscriptions.
