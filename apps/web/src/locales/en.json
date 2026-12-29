@@ -1206,6 +1206,7 @@
     }
   },
   "settings": {
+    "notifications": "Notifications",
     "groups": {
       "money": "Money",
       "appearance": "Appearance",

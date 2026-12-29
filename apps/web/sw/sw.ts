@@ -33,3 +33,44 @@ cleanupOutdatedCaches();
 if (import.meta.env.PROD) {
   registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')));
 }
+
+// Declarative Web Push can display the same envelope without a worker (ADR 0037).
+// Older engines require a visible notification on every push, even malformed ones.
+self.addEventListener('push', (event) => {
+  let body = '',
+    navigate = '/';
+  try {
+    const message = event.data?.json()?.notification;
+    const url = new URL(message.navigate);
+    if (url.origin === self.location.origin) {
+      navigate = url.href;
+      if (typeof message.body === 'string') body = message.body;
+    }
+  } catch {
+    /* Keep the neutral visible fallback. */
+  }
+  event.waitUntil(self.registration.showNotification('Magermoney', { body, data: { navigate } }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.navigate ?? '/', self.location.origin);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('//')) return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window' });
+      const client = windows.find(
+        (w) => new URL(w.url).origin === self.location.origin && w.frameType !== 'nested',
+      );
+      if (!client) return self.clients.openWindow(url.href);
+      await client.focus();
+      client.postMessage({ type: 'push-action', path: url.pathname + url.search });
+    })(),
+  );
+});
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((windows) => {
+      for (const client of windows) client.postMessage('refresh-subscription');
+    }),
+  );
+});

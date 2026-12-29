@@ -1,5 +1,5 @@
 import { caught, seen, takeCaught } from '@/shared/errors/caught';
-import { createApp, h, type Component } from 'vue';
+import { createApp, h, watch, shallowRef, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { registerSW } from 'virtual:pwa-register';
@@ -38,7 +38,7 @@ import { watchReads } from '@/shared/api/connection';
 import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/fonts';
-import { dropLegacyApiCache } from '@/shared/cache/client-caches';
+import { onAccountChange, dropLegacyApiCache } from '@/shared/cache/client-caches';
 import { keepToday } from '@/shared/dates/today';
 import { stylesApplied } from '@/shared/layout/start-wait';
 import { PRIVACY_KEY } from '@/shared/privacy';
@@ -109,6 +109,50 @@ const api = createApiClient(
 );
 
 app.provide(API_KEY, api);
+const notifications = () => import('@/shared/notifications/device');
+onAccountChange(async () => {
+  if (localStorage.getItem('mm:notifications') || localStorage.getItem('mm:notifications:lost'))
+    await (await notifications()).disconnect(ownerId());
+});
+function refreshNotifications() {
+  try {
+    if (localStorage.getItem('mm:notifications') || localStorage.getItem('mm:notifications:cancel'))
+      void notifications()
+        .then((m) => m.refresh(api, ownerId(), i18n.global.locale.value))
+        .catch(() => undefined);
+  } catch {
+    /* Storage can be unavailable during startup. */
+  }
+}
+window.addEventListener('online', refreshNotifications);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshNotifications();
+});
+// A running window owns its draft. Use its router and leave guard after
+// unlocking. An open sheet takes priority over an incoming action.
+const pendingAction = shallowRef<{ owner: string; path: string }>();
+watch(
+  [pendingAction, privacy.closed, ownerId],
+  ([action, closed, owner]) => {
+    if (!action) return;
+    if (closed && owner === action.owner) return;
+    pendingAction.value = undefined;
+    if (owner === action.owner && !document.querySelector('[role=dialog],[role=alertdialog]'))
+      void router.push(action.path).catch(() => undefined);
+  },
+  { flush: 'post' },
+);
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  const owner = ownerId();
+  if (
+    e.data?.type === 'push-action' &&
+    owner &&
+    typeof e.data.path === 'string' &&
+    /^\/(?![\/\\])/.test(e.data.path)
+  )
+    pendingAction.value = { owner, path: e.data.path };
+  if (e.data === 'refresh-subscription') refreshNotifications();
+});
 app.provide(OWNER_KEY, ownerId);
 app.provide(DEVICE_SAVE_KEY, { succeeded: persister.shared.lastSaveSucceeded, save: saveNow });
 // A refused save means this tab missed a change of session. Reading the token
@@ -159,6 +203,7 @@ void Promise.all([routing, cacheClaimed])
   .finally(async () => {
     await stylesApplied();
     app.mount('#app');
+    refreshNotifications();
     if (import.meta.env.VITE_SENTRY_DSN)
       setTimeout(
         () =>

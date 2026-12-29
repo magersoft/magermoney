@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** One source: what it brings, when it pays, and every receipt that actually came from it. */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { PlusIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -101,6 +101,20 @@ const accountName = (accountId: string | null) =>
 const question = useDeleteQuestion<IncomeSourceDto>();
 const sheetOpen = ref(false);
 const editing = ref<InflowDto | undefined>();
+watch(
+  [dto, () => route.query.record],
+  async ([value, record]) => {
+    if (!value || record !== '1') return;
+    const path = route.path;
+    // Navigation dismisses the reveal prompt, so ask only once the query is gone.
+    if ((await router.replace({ path })) || route.path !== path) return;
+    const show = () => {
+      if (route.path === path) openSheet();
+    };
+    if (revealFirst(show)) show();
+  },
+  { immediate: true },
+);
 function openSheet(inflow?: InflowDto) {
   editing.value = inflow;
   sheetOpen.value = true;

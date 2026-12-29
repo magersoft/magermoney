@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./push": "./src/push.ts",
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"

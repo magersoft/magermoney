@@ -32,3 +32,4 @@ export * from './outflows-to-date.js';
 export * from './plan-progress.js';
 export * from './same-value.js';
 export * from './goal-funding.js';
+export * from './old-balances.js';
