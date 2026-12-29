@@ -415,3 +415,33 @@ test('a stale move in a second tab cannot overwrite another move or move half th
   expect(result[1]!.categoryId).toBe(original[1]!.categoryId);
   await other.close();
 });
+
+test('the ring reaches even the smallest category and opens its folded block in reduced motion', async ({
+  page,
+  person,
+}) => {
+  await fill(person);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openExpenses(page, person);
+  const arcs = page.locator('[data-segment-id]');
+  await expect(arcs).toHaveCount(5);
+  const lengths = await arcs.evaluateAll((items) =>
+    items.map((el) => parseFloat(el.getAttribute('stroke-dasharray')!)),
+  );
+  expect(Math.min(...lengths)).toBeGreaterThan(0);
+  expect(Math.min(...lengths)).toBeLessThan(3);
+  await page.getByTestId('expenses-fold-all').click();
+  await expect(rows(page)).toHaveCount(0);
+  const box = (await page.getByTestId('expenses-ring').boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.92, box.y + box.height * 0.5);
+  await expect(page.getByTestId('expenses-centre')).toContainText('Жильё');
+  await expect(rows(page)).toHaveCount(2);
+  await page.locator('[data-testid^="expenses-share-"]').filter({ hasText: 'Подписки' }).click();
+  await expect(page.getByTestId('expenses-centre')).toContainText('Подписки');
+  await expect(rows(page).filter({ hasText: 'Музыка' })).toHaveCount(1);
+  await expect(arcs.last()).toHaveAttribute('data-active', 'true');
+  await page.getByTestId('expenses-share-limits').click();
+  await expect(page.getByTestId('expenses-centre')).toContainText('Лимиты бюджетов');
+  await page.locator('[data-testid^="budget-row-"]').click();
+  await expect(page).toHaveURL(/\/plan\/budgets\/[^/]+\/edit$/);
+});

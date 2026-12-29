@@ -292,3 +292,22 @@ it('moves and restores a selection atomically, refusing the entire stale selecti
   ).toBe(201);
   expect(await list()).toMatchObject([{ categoryId: a.categoryId }, { categoryId: b.categoryId }]);
 });
+
+it('creates a destination only after all versions match and replays the same move once', async () => {
+  const app = mk();
+  const seen = await (await authed(app, 'POST', '/expenses', rent)).json();
+  const item = { id: seen.id, version: seen.version };
+  const headers = { 'idempotency-key': 'abcdef00-1111-4111-8111-111111111111' };
+  const move = (items: unknown[]) =>
+    authed(app, 'POST', '/expenses/move', { newCategory: 'Monthly', items }, undefined, headers);
+  expect((await move([item, item])).status).toBe(400);
+  expect((await move([{ ...item, version: 'stale' }])).status).toBe(409);
+  const categories = async () => await (await authed(app, 'GET', '/expense-categories')).json();
+  expect(await categories()).toHaveLength(1);
+  const first = await move([item]);
+  expect(first.status).toBe(201);
+  const repeated = await move([item]);
+  expect(repeated.status).toBe(201);
+  expect(await repeated.json()).toEqual(await first.json());
+  expect(await categories()).toHaveLength(2);
+});
