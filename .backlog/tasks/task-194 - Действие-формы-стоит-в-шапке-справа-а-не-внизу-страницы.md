@@ -1,11 +1,11 @@
 ---
 id: TASK-194
 title: Действие формы стоит в шапке справа, а не внизу страницы
-status: Done
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-29T13:45:20Z'
-updated_date: '2026-12-29T16:55:55Z'
+updated_date: '2026-12-29T17:09:56Z'
 labels:
   - web
 dependencies: []
