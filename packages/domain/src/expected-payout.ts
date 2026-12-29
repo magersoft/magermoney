@@ -39,7 +39,7 @@ interface Expected {
 export function expectedPayout(input: {
   source: IncomeSource;
   /** Every Inflow dated `since` or later; other sources' are left out here. */
-  inflows: readonly Pick<Inflow, 'incomeSourceId' | 'receivedOn' | 'amount'>[];
+  inflows: readonly Inflow[];
   /** The first day `inflows` speaks for: a month before `on`, or earlier. */
   since: IsoDate;
   on: IsoDate;

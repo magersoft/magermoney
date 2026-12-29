@@ -167,16 +167,3 @@ export function firstDayOf(m: YearMonth): IsoDate {
 export function lastDayOf(m: YearMonth): IsoDate {
   return lastOfMonth(firstDayOf(m));
 }
-
-/**
- * The inflows it takes to tell which payout one of that day is: from the month
- * before to the month after, as far as there is one. For today it is the window
- * Home reads, so the list is there already, and without a connection as well.
- */
-export function payoutWindow(on: IsoDate, today: IsoDate): { from: IsoDate; to: IsoDate } {
-  const next = addDays(lastOfMonth(on), 1);
-  return {
-    from: firstOfMonth(addDays(firstOfMonth(on), -1)),
-    to: lastOfMonth(next < today ? next : today),
-  };
-}

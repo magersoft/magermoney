@@ -135,15 +135,3 @@ describe('months', () => {
     expect(splitPeriod('2026-03-06', '2026-03-05', 400)).toEqual([]);
   });
 });
-
-import { payoutWindow } from '../src/index.js';
-it('reads the same receipts for a suggested payout and a reminder', () => {
-  expect(payoutWindow('2026-01-01', '2026-01-01')).toEqual({
-    from: '2025-12-01',
-    to: '2026-01-31',
-  });
-  expect(payoutWindow('2026-02-01', '2026-12-01')).toEqual({
-    from: '2026-01-01',
-    to: '2026-03-31',
-  });
-});

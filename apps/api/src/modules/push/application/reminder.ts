@@ -4,8 +4,9 @@ import {
   Decimal,
   Money,
   nextPayday,
-  expectedPayout,
-  payoutWindow,
+  owedPayouts,
+  PAY_LOOKBACK_DAYS,
+  planPeriod,
   oldBalanceList,
   upcomingEvents,
   type IncomeSource,
@@ -56,27 +57,35 @@ export async function reminder(
     // the source (including the fallback when the primary has no schedule).
     if (nextPayday(sources, today) === today) {
       const source = sources.find((s) => nextPayday([s], today) === today)!;
-      const span = payoutWindow(today, today);
+      // Match the plan's open period. Without a current close there is no
+      // earlier period to settle, so ask only about today's scheduled parts.
+      const last = (await repos.snapshots.closes(user)).at(-1);
+      const period = last?.kind === 'closed' && last.takenOn ? planPeriod(last.takenOn) : null;
+      const from = period && period.from <= today && today <= period.to ? period.from : today;
       const receipts = await repos.inflows.list(user, {
-        ...span,
         sourceId: source.id,
+        from: addDays(from, -PAY_LOOKBACK_DAYS),
+        to: today,
         limit: 2147483647,
       });
-      const payout = expectedPayout({
-        source,
-        on: today,
-        since: span.from,
-        inflows: receipts.map((r) => ({
-          incomeSourceId: r.incomeSourceId,
-          receivedOn: r.receivedOn,
-          amount: Money.of(r.amount, registry.get(r.currency)._unsafeUnwrap()),
-        })),
-      });
-      // A receipt today can leave a different, nearby payout outstanding.
-      if (payout?.date === today) {
+      const inflows = receipts.map((r) => ({
+        ...r,
+        amount: Money.of(r.amount, registry.get(r.currency)._unsafeUnwrap()),
+        realisedRateToUsd: r.realisedRateToUsd === null ? null : new Decimal(r.realisedRateToUsd),
+        // As on Home, matching uses the source amount, never the account credit.
+        creditedAmount: null,
+      }));
+      const due = owedPayouts({ source, inflows, from, to: today, today }).filter(
+        (x) => x.payout.date === today,
+      );
+      if (due.length) {
+        const outstanding = due.reduce(
+          (sum, x) => sum.add(x.payout.amount)._unsafeUnwrap(),
+          Money.zero(source.grossAmount.currency),
+        );
         lines.push(
           (ru ? 'Сегодня выплата. Запишите поступление' : 'Payday today. Record your income') +
-            detail(source.name, payout.amount.toString(), payout.amount.currency.code),
+            detail(source.name, outstanding.toString(), outstanding.currency.code),
         );
         path = '/plan/income/' + source.id + '?record=1';
       }

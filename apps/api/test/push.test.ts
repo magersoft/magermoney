@@ -158,3 +158,86 @@ it('uses the owner calendar for the thirtieth day since a manual balance', async
   expect(await reminder(deps, UID, p, '2026-03-02', null)).not.toBeNull();
   expect(await reminder(deps, UID, { ...p, zone: 'UTC' }, '2026-03-02', null)).toBeNull();
 });
+
+it('matches pay like the plan, leaving a smaller, much earlier bonus unassigned', async () => {
+  const deps = testDeps();
+  const p = {
+    locale: 'ru' as const,
+    hour: 10,
+    zone: 'UTC',
+    payday: true,
+    balances: false,
+    expenses: false,
+    details: true,
+  };
+  const source = await deps.repos.incomeSources.insert(UID, {
+    activeFrom: '2025-01-01',
+    activeTo: null,
+    currency: 'EUR',
+    name: 'Field',
+    grossAmount: '500',
+    taxRate: '0',
+    commissionRate: '0',
+    payDays: [15],
+    isPrimary: true,
+    defaultAccountId: null,
+  });
+  const read = () => reminder(deps, UID, p, '2026-02-15', null);
+  const record = (amount: string, receivedOn: string) =>
+    deps.repos.inflows.insert(UID, {
+      incomeSourceId: source.id,
+      accountId: null,
+      amount,
+      currency: 'EUR',
+      receivedOn,
+      creditedAmount: null,
+      realisedRateToUsd: null,
+      note: null,
+    });
+  await record('500', '2026-01-15');
+  await record('300', '2026-02-06');
+  expect(await read()).not.toBeNull();
+  await record('490', '2026-02-07');
+  expect(await read()).toBeNull();
+});
+it('matches the outstanding parts when two paydays coincide at month end', async () => {
+  const deps = testDeps();
+  const p = {
+    locale: 'ru' as const,
+    hour: 10,
+    zone: 'UTC',
+    payday: true,
+    balances: false,
+    expenses: false,
+    details: true,
+  };
+  const source = await deps.repos.incomeSources.insert(UID, {
+    activeFrom: '2025-01-01',
+    activeTo: null,
+    currency: 'EUR',
+    name: 'Field',
+    grossAmount: '500',
+    taxRate: '0',
+    commissionRate: '0',
+    payDays: [30, 31],
+    isPrimary: true,
+    defaultAccountId: null,
+  });
+  const read = () => reminder(deps, UID, p, '2026-02-28', null);
+  const record = () =>
+    deps.repos.inflows.insert(UID, {
+      incomeSourceId: source.id,
+      accountId: null,
+      amount: '250',
+      currency: 'EUR',
+      receivedOn: '2026-02-28',
+      creditedAmount: null,
+      realisedRateToUsd: null,
+      note: null,
+    });
+  expect((await read())?.body).toContain('500');
+  await record();
+  expect((await read())?.body).toContain('250');
+  await record();
+  expect(await read()).toBeNull();
+});

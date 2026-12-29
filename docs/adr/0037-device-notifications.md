@@ -39,9 +39,10 @@ and the waiting policy of ADR 0021. No credential lives in the worker.
   then tomorrow's Expense (the list for several), then the old balances round.
   Home and the API use nextPayday and upcomingEvents. The source carries
   paidThrough from TASK-193. A cutoff changes the schedule (ADR 0036).
-  Only a receipt records money. Match receipts with the same expectedPayout
-  and payoutWindow as the Inflow sheet. Notify only for a remaining payout
-  dated today. Both paths
+  Only a receipt records money. Match the source's receipts against
+  owedPayouts as in payAhead, using the current plan period and its lookback.
+  Without a current close, ask about today alone with the same lookback.
+  Notify only for remaining parts due today. Both paths
   use oldBalanceList and OLD_AFTER on manual declarations in the local calendar.
 - Each installation has its own row with owner RLS. Authenticated SQL clients
   may read and remove their own rows. Only the API registers or edits one,
