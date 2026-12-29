@@ -12,8 +12,8 @@ const { form, invalid, errors, categories, categoryKept, amountLocale } = props.
 
 const { t } = useI18n();
 const listId = useId();
-const { options, suggestions } = useCategoryChoices(() => categories.value);
-const shortcuts = computed(() => suggestions.value.filter((s) => s.key !== 'other'));
+const { options, presets } = useCategoryChoices(() => categories.value);
+const shortcuts = computed(() => presets.value.filter((s) => s.key !== 'other'));
 const periodOptions = computed(() =>
   EXPENSE_PERIODS.map((p) => ({ value: p, label: t(`expenses.period.${p}`) })),
 );

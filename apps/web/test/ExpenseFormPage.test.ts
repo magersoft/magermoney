@@ -3,6 +3,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
@@ -43,6 +44,7 @@ const save = () => sheet().get('[data-testid="expense-form"]').trigger('submit')
 async function mountForm(
   path: string,
   fetch: (p: string, init?: RequestInit) => Promise<Response>,
+  locale = 'ru',
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -64,7 +66,7 @@ async function mountForm(
             }),
           },
         ],
-        createI18n({ legacy: false, locale: 'ru', messages: { ru } }),
+        createI18n({ legacy: false, locale, messages: { ru, en } }),
         router,
       ],
       provide: { [API_KEY as unknown as string]: { fetch } },
@@ -214,6 +216,47 @@ describe('ExpenseFormPage', () => {
         await flushPromises();
         expect(posts).toHaveLength(1);
         expect(posts[0]).toMatchObject({ ...category, isEssential: false });
+      } finally {
+        w.unmount();
+      }
+    },
+  );
+
+  it.each([
+    ['ru', ['eSsEntials', 'Subscriptions', 'Other']],
+    ['en', ['Обязательные', 'пОдПиСкИ', 'Прочее']],
+    ['en', ['Обязательные', 'Подписки', 'Остальное']],
+  ] as const)(
+    'keeps the existing names as shortcuts across languages in %s',
+    async (locale, names) => {
+      const ids = [CAT, ID, '33333333-3333-4333-8333-333333333333'];
+      const posted = vi.fn();
+      const { w } = await mountForm(
+        '/plan/expenses/new',
+        async (path, init) => {
+          if (init?.method === 'POST') {
+            posted(JSON.parse(String(init.body)));
+            return json(dto, 201);
+          }
+          if (path === '/expense-categories')
+            return json(names.map((name, i) => ({ id: ids[i], name, icon: null, sortOrder: i })));
+          return base(path) ?? json([]);
+        },
+        locale,
+      );
+      try {
+        expect(w.findAll('datalist option').map((o) => o.attributes('value'))).toEqual(names);
+        for (const name of names.slice(0, 2)) {
+          const button = w.findAll('button').find((b) => b.text() === name);
+          expect(button).toBeDefined();
+          await button!.trigger('click');
+          expect((field('expense-category').element as HTMLInputElement).value).toBe(name);
+        }
+        await field('expense-name').setValue('Rent');
+        await amount().setValue('55');
+        await save();
+        await flushPromises();
+        expect(posted).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ categoryId: ID }));
       } finally {
         w.unmount();
       }

@@ -11,27 +11,30 @@ export function namedCategory(categories: ExpenseCategoryDto[], name: string) {
 /** Keep the person's positions, including those of empty categories. The
  * caller supplies the order of the rest (by cost on the Plan). */
 export function useCategoryChoices(categories: () => ExpenseCategoryDto[]) {
-  const { t } = useI18n();
+  const { t, availableLocales } = useI18n();
   const ordered = computed(() => [...categories()].sort((a, b) => fixedRank(a) - fixedRank(b)));
-  const suggestions = computed(() =>
-    [
-      { key: 'essential', name: t('expenses.categories.essential'), icon: '🏠' },
-      { key: 'subs', name: t('expenses.categories.subs'), icon: '🔁' },
-      { key: 'other', name: t('expenses.categories.other'), icon: '🌿' },
-    ].filter(
-      (s) =>
-        !namedCategory(ordered.value, s.name) &&
-        // The old Russian suggestion may already be a real category. Leave its name alone.
-        !(s.key === 'other' && namedCategory(ordered.value, 'Остальное')),
-    ),
-  );
+  // The language of a saved name need not be the language of this device.
+  function preset(key: string, icon: string) {
+    const path = 'expenses.categories.' + key;
+    const name = t(path);
+    const names = [name, ...availableLocales.map((locale) => t(path, {}, { locale }))];
+    if (key === 'other') names.push('Остальное');
+    const saved = names.map((n) => namedCategory(ordered.value, n)).find((c) => c);
+    return { key, icon, name: saved?.name ?? name, id: saved?.id };
+  }
+  const presets = computed(() => [
+    preset('essential', '🏠'),
+    preset('subs', '🔁'),
+    preset('other', '🌿'),
+  ]);
+  const suggestions = computed(() => presets.value.filter((s) => !s.id));
   const options = computed(() => {
-    const presets = suggestions.value.map((s) => ({ value: s.key, label: s.name }));
+    const missing = suggestions.value.map((s) => ({ value: s.key, label: s.name }));
     return [
-      ...presets.filter((s) => s.value === 'essential'),
+      ...missing.filter((s) => s.value === 'essential'),
       ...ordered.value.map((c) => ({ value: c.id, label: c.name })),
-      ...presets.filter((s) => s.value !== 'essential'),
+      ...missing.filter((s) => s.value !== 'essential'),
     ];
   });
-  return { ordered, suggestions, options };
+  return { ordered, presets, suggestions, options };
 }

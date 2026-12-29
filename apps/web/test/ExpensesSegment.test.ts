@@ -3,6 +3,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { API_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
@@ -65,7 +66,7 @@ const json = (body: unknown) =>
 function mountSegment(
   expenses: unknown[],
   expensesStatus = 200,
-  more: string[] = [],
+  more: (string | { id: string; name: string; sortOrder: number })[] = [],
   budgets: unknown[] = [],
   display = profile.defaultCurrency,
   eurRate = rates[0]!.value,
@@ -81,7 +82,11 @@ function mountSegment(
     if (path === '/expense-categories')
       return json([
         { id: CAT, name: 'Housing', icon: null, sortOrder: 0 },
-        ...more.map((id) => ({ id, name: 'Food', icon: null, sortOrder: 1 })),
+        ...more.map((row) =>
+          typeof row === 'string'
+            ? { id: row, name: 'Food', icon: null, sortOrder: 1 }
+            : { ...row, icon: null },
+        ),
       ]);
     return new Response(JSON.stringify(expenses), {
       status: expensesStatus,
@@ -105,7 +110,7 @@ function mountSegment(
           VueQueryPlugin,
           { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
         ],
-        createI18n({ legacy: false, locale: 'ru', messages: { ru } }),
+        createI18n({ legacy: false, locale: 'ru', messages: { ru, en } }),
         router,
       ],
       provide: { [API_KEY as unknown as string]: { fetch } },
@@ -170,6 +175,37 @@ describe('ExpensesSegment', () => {
       w.unmount();
     }
   });
+
+  it.each([
+    [999_999, true],
+    [0, false],
+  ] as const)(
+    'offers sorting by total for the initial fixed rank %i only when needed',
+    async (sortOrder, shown) => {
+      const w = mountSegment([exp(A, { version: '1' })], 200, [
+        { id: FOOD, name: 'Essentials', sortOrder },
+      ]);
+      try {
+        await flushPromises();
+        await w.get('[data-testid=categories]').trigger('click');
+        const manager = w.get('[data-testid=category-manager]');
+        const buttons = manager.findAll('button').map((b) => b.text());
+        expect(buttons.includes('По сумме')).toBe(shown);
+        expect(buttons).not.toContain('Обязательные');
+        await w.get('[data-testid=categories]').trigger('click');
+        await w.get('[data-testid=expenses-select]').trigger('click');
+        const options = new DOMWrapper(document.body)
+          .get('[data-testid=move-target] select')
+          .findAll('option');
+        expect(options.map((o) => o.text())).not.toContain('Обязательные');
+        expect(options.filter((o) => o.attributes('value') === FOOD).map((o) => o.text())).toEqual([
+          'Essentials',
+        ]);
+      } finally {
+        w.unmount();
+      }
+    },
+  );
 
   it('allocates the last cent in the visible headings and centre, leaving percentages exact', async () => {
     const w = mountSegment(
