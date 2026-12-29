@@ -1,5 +1,5 @@
 import type { Money } from '@magermoney/domain';
-import { wholePercents } from '@/shared/money/shares';
+import { foldedPercent, wholePercents } from '@/shared/money/shares';
 import type { ProviderSection } from './account-list';
 
 export type ShareLabel = number | 'under' | 'debt' | 'noRate';
@@ -64,12 +64,15 @@ export function bankShares(
     return { segments: parts, rest: [], labels, debts, largest: parts.indexOf(largest) };
   const own = parts.filter((p) => !rest.includes(p));
   const value = rest.map((x) => x.value).reduce((a, b) => a.add(b)._unsafeUnwrap());
-  const remaining = 100 - own.reduce((n, x) => n + (x.percent === 'under' ? 0 : x.percent), 0);
   const others: Segment = {
     index: -1,
     value,
     share: value.amount.div(sum.amount).toNumber(),
-    percent: value.amount.times(100).lt(sum.amount) ? 'under' : remaining,
+    percent: foldedPercent(
+      value.amount,
+      sum.amount,
+      own.map((x) => x.percent),
+    ),
   };
   return { segments: [...own, others], rest, labels, debts, largest: own.indexOf(largest) };
 }

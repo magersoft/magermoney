@@ -1380,12 +1380,35 @@ describe('DashboardPage', () => {
       expect(cards(w)).toHaveLength(1);
       expect(rows(w)).toHaveLength(0);
       expect(cards(w)[0]!.text()).toContain('Card');
+      expect(cards(w)[0]!.find('[data-slot=amount-sign]').exists()).toBe(false);
       const tile = w.get('[data-testid="dash-currency-EUR"]');
       await tile.trigger('click');
       expect(tile.attributes('aria-expanded')).toBe('true');
       expect(rows(w)[0]).toContain('Euro');
       await tile.trigger('click');
       expect(cards(w)[0]!.text()).toContain('Card');
+    });
+
+    it('distinguishes an unwritten balance from zero in an open currency until masked', async () => {
+      const hidden = amountsSwitch(false);
+      const w = await open({
+        ...month,
+        accounts: [
+          { ...account, balance: null, balanceRecordedAt: null },
+          { ...euro, currency: 'USD', balance: '0' },
+        ],
+      });
+      await w.get('[data-testid="dash-currency-USD"]').trigger('click');
+      expect(rows(w)[0]).toContain('Остаток не указан');
+      expect(rows(w)[1]).toContain('0,00');
+      try {
+        hidden.value = true;
+        await flushPromises();
+        expect(rows(w)).toHaveLength(2);
+        expect(rows(w).join('')).not.toMatch(/Остаток не указан|0,00/);
+      } finally {
+        hidden.value = false;
+      }
     });
 
     it('shows the first six active accounts in order without stars', async () => {
@@ -1398,7 +1421,8 @@ describe('DashboardPage', () => {
           sortOrder: i,
         }));
       expect(cards(await open({ ...month, accounts: plain(3) }))).toHaveLength(3);
-      const w = await open({ ...month, accounts: plain(8).reverse() });
+      const archived = { ...account, archivedAt: '2026-06-01T00:00:00.000Z' };
+      const w = await open({ ...month, accounts: [...plain(8).reverse(), archived] });
       expect(cards(w).map((c) => c.attributes('href'))).toEqual(
         plain(6).map((a) => '/accounts/' + a.id),
       );
@@ -1485,6 +1509,22 @@ describe('DashboardPage', () => {
         }
       },
     );
+
+    it('rounds the folded currencies on their own beside two shares under one percent', async () => {
+      const codes = ['USD', 'GBP', 'EUR', 'JPY', 'CAD', 'CZK'];
+      connected = codes.map((code) => ({ ...currencies[0], code }));
+      rateRows = codes.slice(1).map((base) => ({ ...rates[0], base, value: '1' }));
+      const w = await open({
+        ...month,
+        accounts: codes.map((currency, i) => ({
+          ...account,
+          id: `2929292${i}-2929-4292-8292-292929292929`,
+          currency,
+          balance: i ? '95' : '9525',
+        })),
+      });
+      expect(at(w, 'dash-more')).toBe('3 % Ещё 3');
+    });
 
     it('says shares that add up to a hundred', async () => {
       const third = (n: number, currency: string, balance: string) => ({

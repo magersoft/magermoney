@@ -16,13 +16,16 @@ import {
 } from '@magermoney/ui';
 import { bankColours, useAccounts, useAccountMoney } from '@/modules/accounts';
 import { useCurrencies } from '@/modules/currencies';
-import { wholePercents } from '@/shared/money/shares';
+import { foldedPercent, wholePercents } from '@/shared/money/shares';
 import { positiveCurrencyTotal, type CurrencyPart } from '../application/build-dashboard';
 const { currencies } = defineProps<{ currencies: CurrencyPart[] }>();
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const catalogue = useCurrencies();
 const { accounts } = useAccounts();
+const unwritten = computed(
+  () => new Set(accounts.value.filter((a) => a.balance === null).map((a) => a.id)),
+);
 const colours = computed(() => bankColours(accounts.value));
 const { needsCode } = useAccountMoney();
 
@@ -53,12 +56,9 @@ const remaining = computed(() => {
   const rest = currencies.slice(3);
   const sum = positiveCurrencyTotal(rest);
   if (sum.gt(0)) {
-    if (sum.times(100).lt(positiveCurrencyTotal(currencies))) return t('dashboard.capital.under');
-    const left = currencies.slice(0, 3).reduce((n, c) => {
-      const p = percents.value.get(c.code);
-      return n - (typeof p === 'number' ? p : 0);
-    }, 100);
-    return percent.value.format(left / 100);
+    const visible = currencies.slice(0, 3).map((c) => percents.value.get(c.code) ?? 0);
+    const left = foldedPercent(sum, positiveCurrencyTotal(currencies), visible);
+    return left === 'under' ? t('dashboard.capital.under') : percent.value.format(left / 100);
   }
   if (rest.some((c) => c.share === 0)) return percent.value.format(0);
   if (rest.every((c) => !c.value)) return t('dashboard.where.noRate');
@@ -154,7 +154,14 @@ const rows = computed(
                 a.bank
               }}</span>
             </span>
+            <span
+              v-if="!amountsHidden() && unwritten.has(a.id)"
+              class="ms-auto text-sm text-muted-foreground"
+            >
+              {{ t('accounts.noBalance') }}
+            </span>
             <AmountLockup
+              v-else
               class="ms-auto max-w-full min-w-0 text-base"
               :amount="a.balance.toString()"
               :code="a.balance.currency.code"

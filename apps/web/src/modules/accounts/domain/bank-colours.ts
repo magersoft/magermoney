@@ -19,7 +19,10 @@ export function bankColours(accounts: readonly Entry[]) {
   let next = 0;
   const nextFill = () => BANK_FILLS[next % BANK_FILLS.length]!;
   for (const [name, a] of [...first].sort(
-    ([x, a], [y, b]) => before(time(a), time(b)) || before(x, y),
+    // Imports share one timestamp. The account id survives a bank rename.
+    // A new, undated account has no real id yet, so the form can only use the name.
+    ([x, a], [y, b]) =>
+      before(time(a), time(b)) || (a.firstBalance ? before(a.id, b.id) : before(x, y)),
   )) {
     colours.set(name, a.kind === 'cash' ? GRAPHITE : nextFill());
     if (a.kind !== 'cash') next++;

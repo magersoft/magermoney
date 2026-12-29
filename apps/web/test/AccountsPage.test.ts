@@ -346,6 +346,30 @@ describe('AccountsPage', () => {
       expect(plain(alpha.get('[data-testid="account-provider-total"]').text())).toContain('200,00');
     });
 
+    it('keeps the bank ink for the heading and segment', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A', kind: 'bank_account', colorway: 'red' }),
+        acc(EUR_ID, { bank: 'B', kind: 'bank_account' }),
+        acc(RUB_ID, { bank: 'C', kind: 'bank_account', balance: '-5' }),
+      ]);
+      await flushPromises();
+      expect(row(w, USD_ID).get('[data-slot=account-kind-mark]').attributes('style')).toContain(
+        '--mm-card-hue: 29;',
+      );
+      for (const selector of ['[role=slider] > span', '[data-testid=account-provider] h2 > span'])
+        expect(w.get(selector).attributes('style')).toContain('--mm-card-hue: 242;');
+    });
+
+    it('names the bank whose debt was left out of the bar', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A' }),
+        acc(EUR_ID, { bank: 'B' }),
+        acc(RUB_ID, { bank: 'C', balance: '-5' }),
+      ]);
+      await flushPromises();
+      expect(w.text()).toContain('В полосу не вошёл долг: C.');
+    });
+
     it('offers the largest bank then follows arrows, end, home and escape', async () => {
       const w = mountPage([
         acc(USD_ID, { bank: 'A', balance: '10' }),

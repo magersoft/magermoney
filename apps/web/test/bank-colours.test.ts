@@ -48,13 +48,26 @@ it('keeps cash and missing banks out of the rotation and only paints the chosen 
   expect(colours.bank('new', 'cash')).toEqual(GRAPHITE);
   expect(colours.bank('new', 'card')).toEqual(BANK_FILLS[1]);
 });
-it('settles ties by name and puts banks without dates last', () => {
+it('settles ties by the first account id and puts banks without dates last', () => {
   const colours = bankColours([
     { ...entry(1, 'A'), firstBalance: null },
     entry(2, 'C'),
     { ...entry(2, 'B'), id: '3' },
   ]);
-  expect(['B', 'C', 'A'].map((name) => colours.bank(name))).toEqual(BANK_FILLS.slice(0, 3));
+  expect(['C', 'B', 'A'].map((name) => colours.bank(name))).toEqual(BANK_FILLS.slice(0, 3));
+});
+
+it('keeps imported banks in place when all first balances have the same timestamp', () => {
+  const imported = ['Alpha', 'Bay', 'Cove', 'Bay'].map((bank, i) => ({
+    ...entry(i, bank),
+    firstBalance: entry(0).firstBalance,
+  }));
+  const renamed = imported
+    .map((a) => ({ ...a, bank: a.bank === 'Bay' ? 'Zeta' : a.bank }))
+    .reverse();
+  const after = bankColours(renamed);
+  const before = bankColours(imported);
+  for (const a of imported) expect(after.account(a.id)).toEqual(before.account(a.id));
 });
 
 it('uses the instant, even for an older record without milliseconds', () => {

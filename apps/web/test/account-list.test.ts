@@ -162,6 +162,17 @@ describe('bank shares', () => {
       'under',
     );
   });
+  it('keeps exactly three percent outside the top three and folds smaller banks', () => {
+    const model = bankShares(groups(['60', '20', '14', '3', '2', '1']), false)!;
+    expect(model.segments.map((x) => x.index)).toEqual([0, 1, 2, 3, -1]);
+    expect(model.rest.map((x) => x.index)).toEqual([4, 5]);
+  });
+  it('rounds the rest on its own when a visible bank holds less than one percent', () => {
+    const amounts = ['92000', ...Array.from({ length: 9 }, (_, i) => String(889 + i))];
+    const model = bankShares(groups(amounts), false)!;
+    expect(model.segments.map((x) => x.percent)).toEqual([92, 'under', 'under', 6]);
+    expect(model.segments.at(-1)?.value?.toString()).toBe('6244');
+  });
   it('nets debt within a provider, includes convertible parts only, and reconciles exactly', () => {
     const model = bankShares(
       sections([
