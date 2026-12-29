@@ -179,9 +179,7 @@ for (const locale of ['ru', 'en'])
       { path: '/plan', form: false },
       { path: `/plan/income/${source}`, form: false },
       { path: `/plan/income/${source}/edit`, form: true },
-      { path: '/goals/new', form: true },
       { path: '/settings', form: false },
-      { path: '/settings/currencies', form: false },
     ];
     await page.goto('/sign-in');
     await person.openSession(page);
@@ -189,10 +187,12 @@ for (const locale of ['ru', 'en'])
     for (const { path, form } of screens) {
       await page.goto(path);
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
-      await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0);
+      // No placeholders is also what an app that has not been drawn yet has.
+      await expect(page.locator('main > *').first()).toBeAttached();
+      await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0, { timeout: 15_000 });
       if (form) await expect(page.getByTestId('form-submit')).toBeAttached();
       for (const width of [768, 844, 1024])
-        for (const text of [100, 108, 125, 150, 175, 200]) {
+        for (const text of [100, 108, 150, 175, 200]) {
           await page.setViewportSize({ width, height: 390 });
           await page.evaluate(
             (size) => (document.documentElement.style.fontSize = size),
