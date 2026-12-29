@@ -55,6 +55,7 @@ const TYPES = new Set([
   'NoAnswerError',
   'NotSentError',
   'OwnerNotSignedInError',
+  'PartialOrderError',
   'ProviderError',
   'QueueTimeoutError',
   'RateMissingError',

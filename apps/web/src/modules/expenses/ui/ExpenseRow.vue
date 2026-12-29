@@ -1,53 +1,64 @@
 <script setup lang="ts">
-/**
- * One expense in a list. The amount is what will be charged, in the currency it
- * is charged in; a yearly one says under it what it costs a month, which is
- * the share the month's total counts.
- */
-import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import type { Expense, Money } from '@magermoney/domain';
-import { TransactionRow, type AmountLocale } from '@magermoney/ui';
-import { formatOwnMoney } from '@/shared/money/format';
+import type { Expense } from '@magermoney/domain';
+import { AmountLockup, TransactionRow, type AmountLocale } from '@magermoney/ui';
 
 const {
   expense,
-  monthly = undefined,
   about = [],
   display,
+  selecting = false,
+  checked = false,
 } = defineProps<{
   expense: Expense;
-  /** What it costs a month, for a yearly one. */
-  monthly?: Money;
-  /** What to say of it under the name, in order. */
   about?: readonly (string | undefined)[];
-  /** The currency the screen counts in: only another one needs its code. */
   display: string;
+  selecting?: boolean;
+  checked?: boolean;
 }>();
-
+const emit = defineEmits<{ toggle: [] }>();
 const { t, locale } = useI18n();
-const amountLocale = computed(() => locale.value as AmountLocale);
-const code = computed(() => expense.amount.currency.code);
 </script>
-
 <template>
   <TransactionRow
-    :as="RouterLink"
-    :href="`/plan/expenses/${expense.id}/edit`"
+    :as="selecting ? 'label' : RouterLink"
+    :href="selecting ? undefined : `/plan/expenses/${expense.id}/edit`"
     :title="expense.name"
+    wrap-title
+    full-width-category
     :category="about.filter(Boolean).join(' · ') || undefined"
     :amount="expense.amount.toString()"
     variant="out"
-    :code="code"
+    :code="expense.amount.currency.code"
     :scale="expense.amount.currency.scale"
-    :locale="amountLocale"
-    :show-code="code !== display"
-    :time="
-      monthly && expense.period === 'yearly'
-        ? t('expenses.perMonth', { amount: formatOwnMoney(monthly, amountLocale) })
-        : undefined
-    "
+    :locale="locale as AmountLocale"
+    :show-code="expense.amount.currency.code !== display"
     :data-testid="`expense-row-${expense.id}`"
-  />
+    class="min-h-12"
+    :class="selecting && checked ? 'bg-surface-sunken' : ''"
+  >
+    <template v-if="selecting" #leading>
+      <input type="checkbox" class="size-5 shrink-0" :checked="checked" @change="emit('toggle')" />
+    </template>
+    <template v-if="expense.period === 'yearly'" #badge>
+      <span class="ms-1 inline-block rounded bg-surface-sunken px-1.5 py-0.5 text-xs font-medium">{{
+        t('expenses.annual')
+      }}</span>
+    </template>
+    <template v-if="expense.period === 'yearly'" #amount>
+      <span class="flex max-w-full flex-wrap items-baseline justify-end gap-x-1 text-sm">
+        <AmountLockup
+          wrap
+          :amount="expense.amount.toString()"
+          variant="out"
+          :code="expense.amount.currency.code"
+          :scale="expense.amount.currency.scale"
+          :locale="locale as AmountLocale"
+          :show-code="expense.amount.currency.code !== display"
+        />
+        <span class="text-xs text-muted-foreground">{{ t('expenses.perYear') }}</span>
+      </span>
+    </template>
+  </TransactionRow>
 </template>

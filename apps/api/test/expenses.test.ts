@@ -18,6 +18,31 @@ const rent = {
 };
 
 describe('expense categories', () => {
+  it('refuses a stale rename and deletion of a category changed in another tab', async () => {
+    const app = mk();
+    const seen = await (await authed(app, 'POST', '/expense-categories', { name: 'One' })).json();
+    expect(seen.version).toBeTypeOf('string');
+    const path = '/expense-categories/' + seen.id;
+    const headers = { 'record-version': seen.version };
+    const updated = await (
+      await authed(app, 'PATCH', path, { name: 'Two' }, undefined, headers)
+    ).json();
+    expect(updated.version).not.toBe(seen.version);
+    for (const method of ['PATCH', 'DELETE'] as const) {
+      const response = await authed(
+        app,
+        method,
+        path,
+        method === 'PATCH' ? { name: 'Three' } : undefined,
+        undefined,
+        headers,
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'record_changed', current: updated });
+    }
+    expect(await (await authed(app, 'GET', '/expense-categories')).json()).toEqual([updated]);
+  });
+
   it('creates, lists in sort order, renames and hides them from other users', async () => {
     const app = mk();
     const a = await authed(app, 'POST', '/expense-categories', {
@@ -238,4 +263,74 @@ describe('expenses', () => {
     expect((await app.request('/expenses')).status).toBe(401);
     expect((await app.request('/expense-categories')).status).toBe(401);
   });
+});
+
+it('refuses another person’s destination before moving any of my own expenses', async () => {
+  const app = mk();
+  const foreign = await (
+    await authed(app, 'POST', '/expense-categories', { name: 'Private' }, OTHER)
+  ).json();
+  const mine = await (await authed(app, 'POST', '/expense-categories', { name: 'Mine' })).json();
+  const items = [];
+  for (const [name, categoryId] of [
+    ['A', mine.id],
+    ['B', foreign.id],
+  ]) {
+    const { id, version } = await (
+      await authed(app, 'POST', '/expenses', { ...rent, name })
+    ).json();
+    items.push({ id, version, categoryId });
+  }
+  const list = async () => (await authed(app, 'GET', '/expenses')).json();
+  const before = await list();
+  expect(before).toHaveLength(2);
+  expect((await authed(app, 'POST', '/expenses/move', { items })).status).toBe(404);
+  expect(await list()).toEqual(before);
+});
+
+it('moves and restores a selection atomically, refusing the entire stale selection', async () => {
+  const app = mk();
+  const create = async (name: string) =>
+    (await authed(app, 'POST', '/expenses', { ...rent, name, categoryName: name })).json();
+  const a = await create('A'),
+    b = await create('B');
+  const dest = await (await authed(app, 'POST', '/expense-categories', { name: 'C' })).json();
+  const move = (items: unknown[], uid?: string) =>
+    authed(app, 'POST', '/expenses/move', { items }, uid);
+  const items = [a, b].map(({ id, version }) => ({ id, version, categoryId: dest.id }));
+  expect((await move(items, OTHER)).status).toBe(404);
+  expect((await move([items[0], { ...items[1], version: 'old' }])).status).toBe(409);
+  const list = async () => (await authed(app, 'GET', '/expenses')).json();
+  expect(await list()).toEqual([a, b]);
+  const moved = await move(items);
+  expect(moved.status).toBe(201);
+  const next = await list();
+  expect(next).toMatchObject([{ categoryId: dest.id, isEssential: true }, { categoryId: dest.id }]);
+  expect(
+    (
+      await move(
+        [a, b].map(({ id, categoryId }, i) => ({ id, categoryId, version: next[i].version })),
+      )
+    ).status,
+  ).toBe(201);
+  expect(await list()).toMatchObject([{ categoryId: a.categoryId }, { categoryId: b.categoryId }]);
+});
+
+it('creates a destination only after all versions match and replays the same move once', async () => {
+  const app = mk();
+  const seen = await (await authed(app, 'POST', '/expenses', rent)).json();
+  const item = { id: seen.id, version: seen.version };
+  const headers = { 'idempotency-key': 'abcdef00-1111-4111-8111-111111111111' };
+  const move = (items: unknown[]) =>
+    authed(app, 'POST', '/expenses/move', { newCategory: 'Monthly', items }, undefined, headers);
+  expect((await move([item, item])).status).toBe(400);
+  expect((await move([{ ...item, version: 'stale' }])).status).toBe(409);
+  const categories = async () => await (await authed(app, 'GET', '/expense-categories')).json();
+  expect(await categories()).toHaveLength(1);
+  const first = await move([item]);
+  expect(first.status).toBe(201);
+  const repeated = await move([item]);
+  expect(repeated.status).toBe(201);
+  expect(await repeated.json()).toEqual(await first.json());
+  expect(await categories()).toHaveLength(2);
 });
