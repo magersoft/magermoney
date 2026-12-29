@@ -229,7 +229,7 @@ const submit = async (form: Form) => {
   await page().get(`[data-testid="${form.form}"]`).trigger('submit');
   await settle();
 };
-const alert = () => page().find('form [role="alert"]');
+const alert = () => page().find('[data-testid="form-words"] [role="alert"]');
 
 interface Setup {
   /** What the server says to each write, in turn; then it accepts. */
@@ -259,7 +259,7 @@ async function open(form: Form, at: string, setup: Setup = {}) {
     at,
     async (path, init) => (await routes?.(path, init)) ?? base(path, init),
     {},
-    false,
+    true,
     client,
   );
   mounted = wrapper;

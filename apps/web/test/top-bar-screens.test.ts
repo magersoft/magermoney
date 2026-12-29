@@ -60,35 +60,35 @@ const asset = {
 
 /**
  * Every address a person can open, with the action its bar carries in Russian.
- * The account's two forms still save from the bar and are left out: TASK-132
- * moves that button to the foot of the form.
  */
 const SCREENS: [path: string, action: string | null][] = [
   ['/', null],
   ['/accounts', 'Добавить'],
   [`/accounts/${ACC_USD}`, 'Изменить'],
+  ['/accounts/new', 'Создать'],
+  [`/accounts/${ACC_USD}/edit`, 'Сохранить'],
   ['/transfers', null],
   ['/plan', 'Добавить'],
   ['/plan?tab=expenses', 'Добавить'],
   ['/plan?tab=budgets', 'Добавить'],
-  ['/plan/income/new', null],
+  ['/plan/income/new', 'Создать'],
   [`/plan/income/${SOURCE}`, 'Записать'],
-  [`/plan/income/${SOURCE}/edit`, null],
-  ['/plan/expenses/new', null],
-  [`/plan/expenses/${expense.id}/edit`, null],
-  ['/plan/budgets/new', null],
-  [`/plan/budgets/${budget.id}/edit`, null],
+  [`/plan/income/${SOURCE}/edit`, 'Сохранить'],
+  ['/plan/expenses/new', 'Создать'],
+  [`/plan/expenses/${expense.id}/edit`, 'Сохранить'],
+  ['/plan/budgets/new', 'Создать'],
+  [`/plan/budgets/${budget.id}/edit`, 'Сохранить'],
   ['/goals', 'Добавить'],
   ['/goals?tab=assets', 'Добавить'],
   ['/goals?tab=results', null],
   ['/close', null],
   ['/results/2026-10', 'Закрыть заново'],
-  ['/goals/new', null],
+  ['/goals/new', 'Создать'],
   [`/goals/${goal.id}`, 'Изменить'],
-  [`/goals/${goal.id}/edit`, null],
-  ['/assets/new', null],
+  [`/goals/${goal.id}/edit`, 'Сохранить'],
+  ['/assets/new', 'Создать'],
   [`/assets/${asset.id}`, 'Обновить оценку'],
-  [`/assets/${asset.id}/edit`, null],
+  [`/assets/${asset.id}/edit`, 'Сохранить'],
   ['/settings', null],
   ['/settings/currencies', null],
   ['/settings/rates', 'Обновить'],
@@ -182,8 +182,14 @@ describe.each(['ru', 'en'] as const)('the bar of every screen, in %s', (locale) 
     if (locale === 'ru') expect(action.text()).toBe(expected);
     /* The word that is seen has to be in the name that is spoken (WCAG 2.5.3). */
     expect(action.attributes('aria-label')).toContain(action.text());
-    /* On a narrow phone the glyph is all there is to see, so every action has one. */
-    expect(action.find('[data-testid="page-action-icon"]').exists()).toBe(true);
+    /* On a narrow phone the glyph is all there is to see, so every action has one. A form's stays a word. */
+    const ofForm = action.attributes('form');
+    expect(action.find('[data-testid="page-action-icon"]').exists()).toBe(!ofForm);
+    if (ofForm) {
+      expect(shell!.find(`form[id="${ofForm}"]`).exists()).toBe(true);
+      expect(shell!.findAll('main [type="submit"]')).toHaveLength(0);
+      expect(action.text().length).toBeLessThanOrEqual(10);
+    }
   });
 });
 

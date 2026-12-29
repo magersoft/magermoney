@@ -33,6 +33,7 @@ import BottomNav from '@/shared/layout/BottomNav.vue';
 import { doubleTapGuard } from '@/shared/layout/double-tap';
 import { useNoticeEdge } from '@/shared/layout/notice-edge';
 import { providePageBar } from '@/shared/layout/page-bar';
+import { useViewEdges } from '@/shared/layout/view-edges';
 
 const emit = defineEmits<{ quick: [] }>();
 
@@ -47,6 +48,7 @@ const route = useRoute();
 const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
 
 const bar = providePageBar();
+useViewEdges();
 useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
 
 /*
@@ -96,7 +98,7 @@ useEventListener(document, 'click', guardTap, { capture: true });
         than 18rem it goes with the page.
       -->
       <div
-        class="pointer-events-none sticky top-[calc(var(--top-bar,0px)-max(0px,(18rem-100vw)*99))] z-10 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
+        class="pointer-events-none sticky top-[calc(var(--view-top,0px)+var(--top-bar,0px)-max(0px,(18rem-100vw)*99))] z-10 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
         data-testid="shell-mark"
       >
         <slot name="mark" />

@@ -53,4 +53,43 @@ describe('two parts of one screen that share the bar', () => {
     w.unmount();
     expect(bar.title.value).toBeNull();
   });
+
+  /* The first run: its way out stands in the corner, and the form inside it puts its own word there. */
+  it('hands the place back to the part that held it before', async () => {
+    const form = ref<string | null>(null);
+    const around = ref<string | null>('Закончить');
+    const Inner = defineComponent({
+      setup() {
+        usePageTitle(() => form.value);
+        return () => null;
+      },
+    });
+    let bar!: PageBar;
+    const Around = defineComponent({
+      setup() {
+        usePageTitle(() => around.value);
+        return () => (form.value ? h(Inner) : null);
+      },
+    });
+    mount(
+      defineComponent({
+        setup() {
+          bar = providePageBar();
+          return () => h(Around);
+        },
+      }),
+    );
+    around.value = null;
+    form.value = 'Создать';
+    await nextTick();
+    expect(bar.title.value).toBe('Создать');
+
+    /* The form still has something to say as it goes. */
+    around.value = 'Закончить';
+    form.value = 'Создать (идёт)';
+    await nextTick();
+    form.value = null;
+    await nextTick();
+    expect(bar.title.value).toBe('Закончить');
+  });
 });

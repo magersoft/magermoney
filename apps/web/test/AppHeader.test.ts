@@ -373,4 +373,98 @@ describe('the top bar', () => {
     expect(shell.find('header').text()).not.toContain('Theme');
     expect(shell.findAll('header button').map((b) => b.text())).toEqual([en.action.back]);
   });
+
+  /*
+   * A form is sent from the bar (TASK-194). The button belongs to the form by its id, so
+   * Enter in a field presses it too, and the form hears one `submit` either way.
+   */
+  describe('with the action of a form', () => {
+    const Form = defineComponent({
+      props: {
+        pending: Boolean,
+        disabled: Boolean,
+        sent: { type: Function as PropType<() => void>, default: () => {} },
+      },
+      setup(props) {
+        usePageTitle(() => 'New goal');
+        usePageAction(() => ({
+          label: 'Create',
+          ariaLabel: 'Create goal',
+          form: 'goal',
+          pending: props.pending,
+          disabled: props.disabled,
+          describedBy: 'why',
+        }));
+        return () =>
+          h('form', { id: 'goal', onSubmit: (e: Event) => (e.preventDefault(), props.sent()) });
+      },
+    });
+    const opened = async (props = {}) => {
+      const sent = vi.fn();
+      const { shell, router } = await mountShell('/accounts/new', {
+        default: () => h(Form, { sent, ...props }),
+      });
+      return { shell, router, sent, button: shell.get('[data-testid="page-action"]') };
+    };
+
+    it('is the button of that form and says why it cannot be pressed', async () => {
+      const { button } = await opened({ disabled: true });
+      expect(button.attributes()).toMatchObject({
+        type: 'submit',
+        form: 'goal',
+        'aria-label': 'Create goal',
+        'aria-describedby': 'why',
+      });
+      expect(button.text()).toBe('Create');
+    });
+
+    it('keeps its word, and so its width, while the save is on its way', async () => {
+      const { button } = await opened({ pending: true });
+      expect(button.text()).toBe('Create');
+      expect(button.get('[data-slot="page-action-word"]').classes()).toContain('invisible');
+      expect(button.find('[data-testid="page-action-pending"]').exists()).toBe(true);
+      expect(button.attributes('disabled')).toBeDefined();
+    });
+
+    /* On a small phone the name of the screen goes under the bar and the word stays a word. */
+    it('lets the title give way before the word', async () => {
+      const { shell } = await opened();
+      expect(shell.get('[data-testid="page-title"]').classes().join(' ')).toContain(
+        '@max-[22rem]/bar:hidden',
+      );
+      expect(shell.get('[data-testid="page-title-under"]').classes().join(' ')).toContain(
+        '@max-[22rem]/bar:block',
+      );
+      expect(shell.find('[data-testid="page-action-icon"]').exists()).toBe(false);
+    });
+  });
+
+  /*
+   * «Edit» opens a form whose «Save» stands where «Edit» was, and saving leads back to
+   * «Edit». The second tap of two was meant for neither of them.
+   */
+  it('lets go of the second tap of two when the screen has changed under it', async () => {
+    const ran = vi.fn();
+    const { shell, router } = await mountShell('/accounts/abc', {
+      default: acting(() => ({ label: 'Edit', onSelect: ran })),
+    });
+    const tap = () => shell.get('[data-testid="page-action"]').trigger('click', { detail: 1 });
+    await tap();
+    await router.push('/accounts/new');
+    await tap();
+    expect(ran).toHaveBeenCalledTimes(1);
+    /* A key goes with what it is on. */
+    await shell.get('[data-testid="page-action"]').trigger('click', { detail: 0 });
+    expect(ran).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes two taps in a row on one screen', async () => {
+    const ran = vi.fn();
+    const { shell } = await mountShell('/accounts/abc', {
+      default: acting(() => ({ label: 'Edit', onSelect: ran })),
+    });
+    for (let i = 0; i < 2; i += 1)
+      await shell.get('[data-testid="page-action"]').trigger('click', { detail: 1 });
+    expect(ran).toHaveBeenCalledTimes(2);
+  });
 });
