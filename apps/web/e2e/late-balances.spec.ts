@@ -169,8 +169,10 @@ test('a transfer typed before a balance entered on another device is asked about
   );
   await expect(east950!).toContainText('1 000,00');
   await expect(west450!).toContainText('400,00');
-  await expect(answer(page, 'typed')).toHaveText(/Нет, записать перевод/);
-  await expect(page.locator('[data-testid^="unsaved-dismiss-"]')).toHaveText(/Да, не записывать/);
+  await expect(card(page).getByRole('button')).toHaveText([
+    /Да, не записывать/,
+    /Нет, записать перевод/,
+  ]);
   await page.locator('[data-testid^="unsaved-dismiss-"]').click();
   await expect(notice(page)).toHaveCount(0);
   expect(await amounts(person, east)).toEqual([950, 900]);
@@ -297,6 +299,43 @@ test('a transfer changed on another device is no sum to offer: the balance is as
   await field(page).fill('320');
   await confirm(page);
   await expect.poll(() => amounts(person, east)).toEqual([320, 970, 900]);
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test('a transfer of its own that another device has changed since is asked about', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const east = await account(person, 'East', '900');
+  const west = await account(person, 'West', '600');
+  await open(page, person, environment.api, `/accounts/${east}`);
+  await page.getByTestId('account-transfer').click();
+  await page.getByTestId('transfer-from').locator('select').selectOption(west);
+  await page.getByTestId('transfer-to').locator('select').selectOption(east);
+  await field(page).fill('50');
+  await confirm(page);
+  await expect.poll(() => amounts(person, east)).toEqual([950, 900]);
+  /* It is of this page, and has its answer: the balance goes out with its name. */
+  await lose(page);
+  await typeBalance(page, '940');
+  await onAnotherDevice(page);
+  const [own] = await read<{ id: string }[]>(person, '/transfers');
+  await person.api('PATCH', `/transfers/${own!.id}`, { amountSent: '500', amountReceived: '500' });
+  expect(await amounts(person, east)).toEqual([1400, 900]);
+
+  await findQuestion(page);
+  await expect(operations(page)).toContainText('Перевод со счёта «West», исправлен');
+  await expect(operations(page)).toContainText('500,00');
+  await expect(card(page)).toContainText('1 400,00');
+  await expect(answer(page, 'together')).toHaveCount(0);
+  await expect(answer(page, 'typed')).toContainText('940,00');
+  expect(await amounts(person, east)).toEqual([1400, 900]);
+  await answer(page, 'enter').click();
+  await expect(field(page)).toHaveValue(/^940/);
+  await field(page).fill('1390');
+  await confirm(page);
+  await expect.poll(() => amounts(person, east)).toEqual([1390, 1400, 900]);
   await expect(notice(page)).toHaveCount(0);
 });
 
