@@ -15,12 +15,15 @@ import { bankColours } from '../domain/bank-colours';
  * filtered by is half of what the numbers mean, and the total, the count and
  * the list all answer to it together.
  */
-import { computed, useId, useTemplateRef } from 'vue';
+import BankShares from './BankShares.vue';
+import { bankShares, type ShareLabel } from '../application/bank-shares';
+import { computed, useId, useTemplateRef, ref, onScopeDispose, watch } from 'vue';
 import { PlusIcon, SlidersHorizontalIcon } from '@lucide/vue';
 import { useCountryWords } from '@/shared/countries/words';
 import { RouterLink, useRouter } from 'vue-router';
 import {
   AmountLockup,
+  cardFillStyle,
   amountsHidden,
   Button,
   FilterChipRow,
@@ -106,6 +109,44 @@ const colours = computed(() => bankColours(dtos.value));
 const sections = computed(() =>
   accountSections(shown.value, dtos.value, convertToDisplay, baseCode.value),
 );
+const banks = computed(() =>
+  sections.value.map((s) => ({
+    name: s.bank || t('accounts.noProvider'),
+    fill: colours.value.bank(s.bank),
+  })),
+);
+const shares = computed(() => bankShares(sections.value, amountsHidden()));
+const percent = computed(
+  () => new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 0 }),
+);
+function label(part: ShareLabel) {
+  if (typeof part === 'number') return percent.value.format(part / 100);
+  return part === 'noRate'
+    ? t('dashboard.where.noRate')
+    : part === 'under'
+      ? t('dashboard.capital.under')
+      : t('dashboard.capital.debt');
+}
+const lit = ref<number | null>(null);
+let timer: ReturnType<typeof setTimeout> | undefined;
+function clear() {
+  clearTimeout(timer);
+  lit.value = null;
+}
+watch(shares, clear);
+onScopeDispose(clear);
+function jump(index: number) {
+  const heading = document.getElementById(listId + '-' + index);
+  if (!heading) return;
+  clear();
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({
+    block: 'start',
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+  lit.value = index;
+  timer = setTimeout(clear, 2000);
+}
 const archived = computed(() =>
   archivedRows(summary.value?.archived ?? [], dtos.value, convertToDisplay, baseCode.value),
 );
@@ -315,7 +356,7 @@ async function refreshAccounts() {
         </div>
         <OldBalances v-if="summary" />
         <p
-          v-if="summary && unconvertible.length > 0"
+          v-if="summary && !amountsHidden() && unconvertible.length > 0"
           class="text-sm text-muted-foreground"
           data-testid="accounts-unconvertible"
         >
@@ -328,6 +369,17 @@ async function refreshAccounts() {
         >
           {{ t('accounts.unwritten', { n: unwritten }, unwritten) }}
         </p>
+        <BankShares
+          v-if="state === 'ready' && shares"
+          :model="shares"
+          :banks="banks"
+          :label="label"
+          @jump="jump"
+        />
+        <div v-else-if="state === 'loading'" class="mt-3 flex flex-col gap-3">
+          <Skeleton class="h-[52px] w-full rounded-lg" />
+          <Skeleton class="h-[20px] w-3/5" />
+        </div>
       </header>
 
       <FilterChipRow
@@ -424,8 +476,22 @@ async function refreshAccounts() {
           class="flex flex-col gap-1.5"
         >
           <div class="flex flex-wrap items-baseline justify-between gap-x-3 px-3">
-            <h2 :id="`${listId}-${i}`" class="min-w-0 text-base font-medium break-words">
-              {{ section.bank || t('accounts.noProvider') }}
+            <h2
+              :id="`${listId}-${i}`"
+              tabindex="-1"
+              class="flex flex-wrap gap-x-[8px] items-center min-w-0 text-base font-medium break-words outline-none"
+            >
+              <span
+                class="size-[12px] rounded-[4px] shrink-0 border border-card-edge bg-card-fill"
+                aria-hidden="true"
+                :style="cardFillStyle(banks[i]!.fill)"
+              />
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{ banks[i]!.name }}</span>
+              <span
+                v-if="shares?.labels[i] !== undefined"
+                class="text-sm font-normal text-muted-foreground"
+                >{{ ' ' + label(shares.labels[i]!) }}</span
+              >
             </h2>
             <AmountLockup
               v-if="section.total && (section.written || amountsHidden())"
@@ -439,7 +505,10 @@ async function refreshAccounts() {
               :show-code="needsCode(section.total.currency.code)"
             />
           </div>
-          <ul class="bg-surface shadow-card rounded-xl p-1">
+          <ul
+            class="bg-surface shadow-card rounded-xl p-1"
+            :class="lit === i && 'outline-2 outline-ring'"
+          >
             <li v-for="row in section.rows" :key="row.id">
               <AccountRow
                 :fill="colours.account(row.id)"

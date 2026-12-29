@@ -983,6 +983,13 @@
     },
     "noBalance": "No balance recorded",
     "noRate": "No rate",
+    "shares": {
+      "title": "Share by bank",
+      "largest": "Largest: {bank}",
+      "others": "Others ({n})",
+      "hidden": "Shares are shown when amounts are visible",
+      "debt": "Debt is left out of the bar: {banks}."
+    },
     "noProvider": "No provider",
     "credit": "Credit card",
     "kind": {

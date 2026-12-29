@@ -144,3 +144,40 @@ describe('the list of accounts by provider', () => {
     expect(rows.map((r) => [r.id, r.bank])).toEqual([['old', 'Alpha']]);
   });
 });
+
+import { bankShares } from '../src/modules/accounts/application/bank-shares';
+describe('bank shares', () => {
+  const groups = (balances: string[]) =>
+    sections(balances.map((balance, i) => dto(String(i), { bank: 'B' + i, balance })));
+  it('keeps the largest three and groups only two or more small banks', () => {
+    expect(bankShares(groups(['1']), false)).toBeNull();
+    expect(bankShares(groups(['1', '1']), false)?.segments.map((x) => x.percent)).toEqual([50, 50]);
+    expect(bankShares(groups(Array(12).fill('1')), false)?.segments).toHaveLength(12);
+    const model = bankShares(groups(['82', '3', ...Array(15).fill('1')]), false)!;
+    expect(model.segments.map((x) => x.index)).toEqual([0, 1, 2, -1]);
+    expect(model.rest).toHaveLength(14);
+    expect(model.segments.at(-1)?.percent).toBe(14);
+    expect(bankShares(groups(['94', '3', '2', '1']), false)?.rest).toEqual([]);
+    expect(bankShares(groups(['990', '5', '3', '1', '1']), false)?.segments.at(-1)?.percent).toBe(
+      'under',
+    );
+  });
+  it('nets debt within a provider, includes convertible parts only, and reconciles exactly', () => {
+    const model = bankShares(
+      sections([
+        dto('a', { bank: 'A', currency: 'EUR', balance: '100.04' }),
+        dto('credit', { bank: 'A', balance: '-25.01' }),
+        dto('b', { bank: 'B', balance: '50.02' }),
+        dto('missing', { bank: 'B', currency: 'GEL' }),
+        dto('c', { bank: 'C', balance: '-1.11' }),
+        dto('d', { bank: 'D', balance: null }),
+        dto('e', { bank: 'E', currency: 'GEL' }),
+      ]),
+      false,
+    )!;
+    expect(model.segments.map((x) => x.value?.toString())).toEqual(['100.04', '50.02']);
+    expect(model.labels).toEqual([67, 33, 'debt', 0, 'noRate']);
+    expect(model.debts).toEqual([2]);
+    expect(bankShares(groups(['1', '0', '-1']), false)).toBeNull();
+  });
+});

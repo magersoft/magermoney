@@ -105,7 +105,7 @@ const lockup = (money: Money) => ({
         t('accounts.noBalance')
       }}</span>
       <span
-        v-if="written && row.converted !== undefined"
+        v-if="written && row.converted !== undefined && (row.converted || !amountsHidden())"
         data-testid="account-row-converted"
         class="max-w-full text-sm text-muted-foreground"
       >

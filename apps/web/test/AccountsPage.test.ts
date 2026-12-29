@@ -1,3 +1,5 @@
+import { amountsSwitch, page, stillClock } from './fixtures/hidden-amounts';
+import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -318,7 +320,7 @@ describe('AccountsPage', () => {
       `/accounts/${USD_ID}`,
       `/accounts/${EUR_ID}`,
     ]);
-    expect(w.findAll('[tabindex]')).toHaveLength(0);
+    expect(w.findAll('[tabindex]:not([tabindex="-1"])')).toHaveLength(0);
   });
 
   describe('by provider', () => {
@@ -338,12 +340,55 @@ describe('AccountsPage', () => {
       ]);
       await flushPromises();
 
-      expect(headings(w)).toEqual(['Alpha', 'Beta']);
+      expect(headings(w).map(plain)).toEqual(['Alpha 67 %', 'Beta 33 %']);
       expect(cardHrefs(w)).toEqual([USD_ID, RUB_ID, EUR_ID].map((id) => `/accounts/${id}`));
       const alpha = w.findAll('[data-testid="account-provider"]')[0]!;
       expect(plain(alpha.get('[data-testid="account-provider-total"]').text())).toContain('200,00');
     });
 
+    it('offers the largest bank then follows arrows, end, home and escape', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A', balance: '10' }),
+        acc(EUR_ID, { bank: 'B', balance: '90' }),
+      ]);
+      await flushPromises();
+      const slider = w.get('[role="slider"]');
+      expect(slider.attributes('aria-valuenow')).toBe('2');
+      expect(plain(slider.attributes('aria-valuetext')!)).toBe('B, 90 %');
+      for (const [key, n] of [
+        ['Home', '1'],
+        ['ArrowRight', '2'],
+        ['ArrowLeft', '1'],
+        ['End', '2'],
+        ['Home', '1'],
+        ['Escape', '2'],
+      ]) {
+        await slider.trigger('keydown', { key });
+        expect(slider.attributes('aria-valuenow')).toBe(n);
+      }
+      expect(w.text()).toContain('Больше всего: B');
+    });
+    it('has the same page, including the slider, either side of zero when hidden', async () => {
+      stillClock();
+      const masked = amountsSwitch(false);
+      async function read(balance: string) {
+        const w = mountPage([acc(USD_ID, { bank: 'A', balance }), acc(EUR_ID, { bank: 'B' })]);
+        await flushPromises();
+        expect(leaks(w.element, ['7428731'])).not.toEqual([]);
+        masked.value = true;
+        await flushPromises();
+        expect(leaks(w.element, ['7428731'])).toEqual([]);
+        const slider = w.get('[role="slider"]');
+        expect(slider.attributes('aria-valuetext')).toBe('A');
+        expect(slider.attributes('aria-valuemax')).toBe('2');
+        expect(w.text()).not.toMatch(/%|долг|Остальные/);
+        const result = page(w);
+        w.unmount();
+        masked.value = false;
+        return result;
+      }
+      expect(await read('7428731')).toEqual(await read('-7428731'));
+    });
     it('has a name for accounts with no provider at all', async () => {
       const w = mountPage([acc(USD_ID, { bank: ' ' })]);
       await flushPromises();
