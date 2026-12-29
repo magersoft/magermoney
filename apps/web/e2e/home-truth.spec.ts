@@ -436,3 +436,42 @@ test.describe('concurrent pay dates', () => {
     expect(await through()).toBe(dates[0]);
   });
 });
+
+test('a final early receipt and its mark travel together from the offline sheet', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  await person.createAccount('Daily');
+  const last = today(inDays(1));
+  await person.api('POST', '/income-sources', {
+    name: 'Work',
+    grossAmount: '60',
+    currency: 'USD',
+    payDays: [inDays(1).getDate()],
+    activeTo: last,
+  });
+  const through = async () =>
+    (await (await person.api('GET', '/income-sources')).json())[0].paidThrough;
+  const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
+  await open(page, person);
+  await expect(page.getByTestId('dash-payday')).toContainText('Work');
+  await page.getByTestId('quick-add').click();
+  await page.getByTestId('segment-inflow').click();
+  await page.locator('[data-slot="quick-action-amount"] input').fill('59');
+  const choice = page.getByTestId('inflow-next-payday').locator('select');
+  await expect(choice).toHaveValue(last);
+  await whileOffline(async () => {
+    await choice.selectOption({ label: 'Уже получена' });
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.getByTestId('inflow-form')).toBeHidden();
+    await expect(page.getByTestId('dash-payday-setup')).toContainText('Ближайших выплат нет');
+    expect(await through()).toBeNull();
+    expect(await count()).toBe(0);
+  });
+  await expect.poll(through).toBe(last);
+  expect(await count()).toBe(1);
+  await page.getByTestId('payday-undo').click();
+  await expect.poll(through).toBeNull();
+  expect(await count()).toBe(1);
+});
