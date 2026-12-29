@@ -82,6 +82,33 @@ describe('beforeMark', () => {
     expect(check([], [a, b])).toEqual(confirm);
     expect(check([pay(b)], [a])).toEqual(confirm);
   });
+  it('does not charge a share for a pay day explicitly reported absent', () => {
+    const receipts = [pay(a), pay('2026-12-29')];
+    expect(check(receipts)).toEqual(confirm);
+    expect(check(receipts, [b])).toBeNull();
+  });
+  it('does not charge the last share again when it belongs to a closed period', () => {
+    const receipts = [pay('2026-12-29')];
+    expect(
+      beforeMark({
+        source: job,
+        inflows: receipts,
+        today: '2026-12-29',
+        through: c,
+        closedOn: '2026-12-26',
+      }),
+    ).toBeNull();
+  });
+  it('asks before marking a share rounded down to zero without any receipt', () => {
+    expect(
+      beforeMark({
+        source: { ...job, grossAmount: Money.of('0.01', RUB), activeFrom: '2027-01-01' },
+        inflows: [],
+        today: '2026-12-29',
+        through: c,
+      }),
+    ).toEqual(confirm);
+  });
   it('C and early pay: subtracts the past share and requires coverage through the chosen date', () => {
     for (const day of [b, '2026-12-29']) {
       expect(check([pay(a), pay(day, '200')])).toBeNull();

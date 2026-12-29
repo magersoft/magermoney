@@ -418,6 +418,49 @@ describe('DashboardPage', () => {
     );
     expect(at(w, 'payday-included')).toBe('Они уже входят в записанное');
   });
+  it('ends the advance question when the sheet saves before the list refreshes', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+      inflows: [{ ...inflowDto, receivedOn: '2026-09-16' }],
+    });
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    await w.get('[data-testid="payday-record"]').trigger('click');
+    await flushPromises();
+    const sheet = w.getComponent({ name: 'PaydayActions' }).getComponent({ name: 'InflowSheet' });
+    sheet.vm.$emit('saved');
+    await flushPromises();
+    expect(w.find('[data-testid="payday-included"]').exists()).toBe(false);
+    expect(at(w, 'payday-mark')).toContain('25 сентября');
+  });
+  it('forgets a resolved choice even if the covering receipt is corrected later', async () => {
+    const client = appClient();
+    const receipt = { ...inflowDto, receivedOn: '2026-09-16' };
+    const w = mountPage(
+      {
+        ...month,
+        sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+        inflows: [receipt],
+      },
+      undefined,
+      client,
+    );
+    await flushPromises();
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    const refresh = async (amount: string) => {
+      receipt.amount = amount;
+      await client.refetchQueries({ queryKey: ['inflows'] });
+      await flushPromises();
+    };
+    await refresh('3000');
+    expect(at(w, 'payday-mark')).toContain('25 сентября');
+    await refresh('1500');
+    expect(w.find('[data-testid="payday-included"]').exists()).toBe(false);
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+  });
   it('respects the close and asks about every missing date before the advance, guarding a second tap', async () => {
     const w = await open({
       ...month,
