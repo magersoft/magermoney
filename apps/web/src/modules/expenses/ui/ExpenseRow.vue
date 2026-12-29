@@ -26,6 +26,7 @@ const { t, locale } = useI18n();
     :href="selecting ? undefined : `/plan/expenses/${expense.id}/edit`"
     :title="expense.name"
     wrap-title
+    full-width-category
     :category="about.filter(Boolean).join(' · ') || undefined"
     :amount="expense.amount.toString()"
     variant="out"

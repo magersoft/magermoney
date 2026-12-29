@@ -9,7 +9,7 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import type { Expense } from '@magermoney/domain';
-import { addDays, firstOfMonth, lastOfMonth } from '@magermoney/domain';
+import { addDays, addMonthsToDay, firstOfMonth, lastOfMonth } from '@magermoney/domain';
 import {
   AmountLockup,
   Button,
@@ -30,7 +30,7 @@ import {
   useRates,
 } from '@/modules/rates';
 
-import { formatDay, formatMonthName, type DateLocale } from '@/shared/dates/format';
+import { formatDay, formatNearDay, formatMonthName, type DateLocale } from '@/shared/dates/format';
 import { groupExpenses } from '../application/expense-groups';
 import { chargeFrom, expenseDate } from '../application/expense-schedule';
 import {
@@ -193,7 +193,11 @@ function backToNow() {
   prev.value?.focus();
 }
 
-const day = (date: string) => formatDay(date, uiLocale.value);
+const nextYear = computed(() => addMonthsToDay(today.value, 12));
+const day = (date: string) =>
+  date >= today.value && date <= nextYear.value
+    ? formatNearDay(date, uiLocale.value)
+    : formatDay(date, uiLocale.value);
 function caption(expense: Expense) {
   const note = expenseDate(expense, today.value, month.value);
   return note ? t('expenses.' + note.kind, { date: day(note.date) }) : undefined;

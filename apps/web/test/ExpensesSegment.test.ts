@@ -300,7 +300,22 @@ describe('ExpensesSegment', () => {
     beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-01T09:00:00') }));
     afterEach(() => vi.useRealTimers());
     const under = (w: ReturnType<typeof mountSegment>, id: string) =>
-      w.get(`[data-testid="expense-row-${id}"] [data-slot="transaction-row-category"]`).text();
+      w
+        .get(`[data-testid="expense-row-${id}"] [data-slot="transaction-row-category"]`)
+        .text()
+        .replaceAll('\u00a0', ' ');
+
+    it('omits the year for the next twelve months, even across New Year', async () => {
+      const w = mountSegment([
+        exp(A, { billingDay: 1, billingMonth: 1, period: 'yearly', isEssential: true }),
+        exp(B, { billingDay: 1, activeFrom: '2027-03-01' }),
+        exp(C, { billingDay: 2, activeFrom: '2027-03-02' }),
+      ]);
+      await flushPromises();
+      expect(under(w, A)).toBe('Списание 1 января · обязательный');
+      expect(under(w, B)).not.toContain('2027');
+      expect(under(w, C)).toContain('2 марта 2027');
+    });
 
     it('keeps what starts later out of the sum, in a group that says when it starts and is charged', async () => {
       const w = mountSegment([
