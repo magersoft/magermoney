@@ -1,3 +1,5 @@
+import enNotifications from '../src/locales/notifications.en.json';
+import ruNotifications from '../src/locales/notifications.ru.json';
 import enFunding from '../src/locales/funding.en.json';
 import ruFunding from '../src/locales/funding.ru.json';
 // @vitest-environment node
@@ -18,12 +20,14 @@ type Dictionary = { [key: string]: string | Dictionary };
 // screens that name them (`useCountryWords`), not with the entry.
 const ru = {
   ...ruEntry,
+  ...ruNotifications,
   ...ruCountry,
   goals: { ...ruEntry.goals, ...ruFunding.goals },
   dashboard: { ...ruEntry.dashboard, ...ruVessel.dashboard },
 };
 const en = {
   ...enEntry,
+  ...enNotifications,
   ...enCountry,
   goals: { ...enEntry.goals, ...enFunding.goals },
   dashboard: { ...enEntry.dashboard, ...enVessel.dashboard },

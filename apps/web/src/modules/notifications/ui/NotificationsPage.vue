@@ -19,9 +19,9 @@ import ru from '@/locales/notifications.ru.json';
 import en from '@/locales/notifications.en.json';
 
 const { t, locale } = useI18n({ useScope: 'local', messages: { ru, en } });
-usePageTitle(() => t('heading'));
+usePageTitle(() => t('notifications.heading'));
 const client = connection(useApi(), useOwnerId()()!);
-const issue = ref<ReturnType<typeof problem> | 'failed' | 'dismissed'>(problem());
+const issue = ref<ReturnType<typeof problem> | 'failed' | 'dismissed' | 'testFailed'>(problem());
 const busy = ref(false);
 const sent = ref(false);
 const current = ref<Preferences | null>(null);
@@ -84,7 +84,7 @@ function changeHour(value: unknown) {
 function test() {
   void act(async () => {
     sent.value = await client.test();
-    if (!sent.value) issue.value = 'failed';
+    if (!sent.value) issue.value = 'testFailed';
   });
 }
 onMounted(() => {
@@ -102,11 +102,11 @@ onUnmounted(() => {
 <template>
   <section class="flex flex-col gap-6 pb-8" :aria-busy="busy">
     <h1 class="sr-only text-2xl font-semibold md:not-sr-only">
-      {{ t('heading') }}
+      {{ t('notifications.heading') }}
     </h1>
     <div v-if="issue" class="flex flex-col gap-3">
       <p role="status" :data-testid="'push-' + issue">
-        {{ t(issue) }}
+        {{ t('notifications.' + issue) }}
       </p>
       <Button
         v-if="issue !== 'install' && issue !== 'unsupported'"
@@ -114,7 +114,7 @@ onUnmounted(() => {
         :disabled="busy"
         @click="check"
       >
-        {{ t('retry') }}
+        {{ t('notifications.retry') }}
       </Button>
     </div>
     <template v-else>
@@ -124,9 +124,9 @@ onUnmounted(() => {
         class="flex flex-col gap-2"
       >
         <h2 class="text-base font-medium">
-          {{ t(group) }}
+          {{ t('notifications.' + group) }}
         </h2>
-        <RowGroup :aria-label="t(group)">
+        <RowGroup :aria-label="t('notifications.' + group)">
           <li
             v-for="key in rows.filter(
               (k) =>
@@ -137,7 +137,7 @@ onUnmounted(() => {
             class="cursor-pointer"
             @click="toggle(key)"
           >
-            <span :id="'push-' + key">{{ t(key) }}</span>
+            <span :id="'push-' + key">{{ t('notifications.' + key) }}</span>
             <Switch
               :model-value="key === 'enabled' ? !!current : !!current?.[key]"
               :disabled="busy"
@@ -148,7 +148,7 @@ onUnmounted(() => {
             />
           </li>
           <li v-if="current && group === 'device'" :class="row" class="flex-wrap">
-            <span id="push-time">{{ t('time') }}</span>
+            <span id="push-time">{{ t('notifications.time') }}</span>
             <Select
               :model-value="String(current.hour)"
               :disabled="busy"
@@ -170,7 +170,15 @@ onUnmounted(() => {
           </li>
         </RowGroup>
         <p class="text-sm text-muted-foreground">
-          {{ t(group === 'device' ? 'daily' : group === 'reasons' ? 'weekly' : 'preview') }}
+          {{
+            t(
+              group === 'device'
+                ? 'notifications.daily'
+                : group === 'reasons'
+                  ? 'notifications.weekly'
+                  : 'notifications.preview',
+            )
+          }}
         </p>
       </div>
       <div v-if="current" class="flex flex-col gap-2">
@@ -181,10 +189,10 @@ onUnmounted(() => {
           data-testid="push-test"
           @click="test"
         >
-          {{ t('test') }}
+          {{ t('notifications.test') }}
         </Button>
         <p v-if="sent" role="status" data-testid="push-sent" class="text-sm text-muted-foreground">
-          {{ t('sent') }}
+          {{ t('notifications.sent') }}
         </p>
       </div>
     </template>
