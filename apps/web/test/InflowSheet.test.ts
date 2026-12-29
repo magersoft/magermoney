@@ -58,10 +58,42 @@ function api(
 }
 
 describe('InflowSheet', () => {
-  it.each([
-    { where: '+', props: { types: [{ value: 'inflow', label: 'Поступление' }], type: 'inflow' } },
-    { where: 'pay question', props: { held: 'Already in the balance', sourceId: SOURCE_ID } },
-  ])('offers only personal sources in the $where sheet', async ({ props }) => {
+  it.each([true, false])(
+    'the plus records a separate receipt with a personal source present: %s',
+    async (hasOwn) => {
+      const calls: [string, RequestInit | undefined][] = [];
+      const other = { ...sourceDto, id: GBP_ACC, name: 'Studio', isPrimary: false, separate: true };
+      const types = [{ value: 'inflow', label: 'Поступление' }];
+      const { wrapper } = await mountAt(
+        InflowSheet,
+        '/',
+        api(calls, hasOwn ? [other, sourceDto] : [other]),
+        {
+          props: { open: true, types, type: 'inflow' },
+        },
+      );
+      try {
+        await flushPromises();
+        const select = row('inflow-source');
+        expect(select.element).toHaveProperty('value', hasOwn ? SOURCE_ID : other.id);
+        expect(select.get(`option[value="${other.id}"]`).text()).toContain('Отдельно');
+        if (hasOwn) await select.setValue(other.id);
+        expect(body().find('[data-testid="inflow-account"]').exists()).toBe(false);
+        expect(body().find('[data-testid="inflow-payout"]').exists()).toBe(false);
+        await amount().setValue('77');
+        await confirm().trigger('click');
+        await flushPromises();
+        const posted = postBodies(calls, '/inflows');
+        expect(posted).toMatchObject([{ incomeSourceId: other.id, amount: '77' }]);
+        expect(posted[0]).not.toHaveProperty('accountId');
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('offers only personal sources in the pay question sheet', async () => {
+    const props = { held: 'Already in the balance', sourceId: SOURCE_ID };
     const other = { ...sourceDto, id: GBP_ACC, isPrimary: false, separate: true };
     const { wrapper } = await mountAt(InflowSheet, '/', api([], [other, sourceDto]), {
       props: { open: true, ...props },

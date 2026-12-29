@@ -225,9 +225,8 @@ const today = useToday();
 watch(today, (now) => {
   if (!dateTouched.value && !props.inflow) receivedOn.value = props.day ?? now;
 });
-// The "+" and Home's pay question are for personal money. A separate receipt
-// is entered from its source, or reopened from a saved or refused record.
-const personalOnly = computed(() => props.types.length > 0 || props.held !== undefined);
+// Only Home's pay question is restricted to personal money.
+const personalOnly = computed(() => props.held !== undefined);
 const currentSources = computed(() =>
   sources.value.filter(
     (s) =>
@@ -329,7 +328,12 @@ function usualAccount(from: IncomeSourceDto | undefined): string {
   const id = (from?.separate || props.held ? undefined : from?.defaultAccountId) ?? NO_ACCOUNT;
   return accounts.value.some((a) => a.id === id && a.archivedAt !== null) ? NO_ACCOUNT : id;
 }
-const firstSource = () => props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
+// In the "+" prefer personal income, but a separate source can be the only one.
+const firstSource = () =>
+  props.sourceId ??
+  currentSources.value.find((s) => !s.separate)?.id ??
+  currentSources.value[0]?.id ??
+  NEW_SOURCE;
 
 function reset() {
   priming = true;

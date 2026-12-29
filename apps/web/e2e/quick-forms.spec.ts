@@ -399,28 +399,43 @@ test('a transfer between accounts the saved list does not know keeps what arrive
   expect([await old.balance(from.id), await old.balance(to.id)]).toEqual([880, 1095]);
 });
 
-test('the plus offers only personal income even with a separate source listed first', async ({
-  page,
-  person,
-}) => {
-  for (const [name, separate] of [
-    ['A studio', true],
-    ['Work', false],
-  ] as const)
-    await person.api('POST', '/income-sources', {
-      name,
-      grossAmount: '50',
-      currency: 'EUR',
-      separate,
-    });
-  await enter(page, person);
-  await plus(page);
-  await kind(page, 'inflow');
-  const source = page.getByTestId('inflow-source');
-  await expect(source).toContainText('Work');
-  await expect(source).not.toContainText('A studio');
-  await expect(source.locator('option:checked')).toHaveText(/Work/);
-});
+for (const hasOwn of [true, false])
+  test(`the plus records separate income with a personal source present: ${hasOwn}`, async ({
+    page,
+    person,
+  }) => {
+    const make = async (name: string, separate: boolean) =>
+      (
+        await (
+          await person.api('POST', '/income-sources', {
+            name,
+            grossAmount: '50',
+            currency: 'EUR',
+            separate,
+            payDays: [new Date().getDate()],
+          })
+        ).json()
+      ).id as string;
+    const separate = await make('A studio', true);
+    const own = hasOwn ? await make('Work', false) : null;
+    await enter(page, person);
+    await plus(page);
+    await kind(page, 'inflow');
+    const source = page.getByTestId('inflow-source').locator('select');
+    await expect(source).toHaveValue(own ?? separate);
+    if (own) {
+      await expect(page.getByTestId('inflow-payout')).toBeVisible();
+      await source.selectOption(separate);
+    }
+    await expect(source.locator('option:checked')).toHaveText(/A studio.*Отдельно/);
+    await expect(page.getByTestId('inflow-payout')).toHaveCount(0);
+    await expect(page.getByTestId('inflow-account')).toHaveCount(0);
+    await amountOf(page).fill('77');
+    await confirmOf(page).click();
+    await expect(sheetOf(page)).toBeHidden();
+    const rows = await (await person.api('GET', '/inflows')).json();
+    expect(rows).toMatchObject([{ incomeSourceId: separate, accountId: null }]);
+  });
 
 for (const by of ['the source', 'the "+"'] as const)
   test(`a new inflow from ${by} goes to the account the saved list does not know`, async ({
