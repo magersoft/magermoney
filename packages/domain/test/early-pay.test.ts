@@ -97,13 +97,19 @@ describe('pay that a balance shows before its pay day', () => {
   it('gives way to the question of the pay day itself', () => {
     const p = planProgress(world({ card: [...JOURNAL, by(DUE, '3300')] }, { today: DUE }));
     expect(p).toMatchObject({ payEarly: [], payToday: ['salary'] });
+    // Though another Account was written down in the days before.
+    const savings = [CLOSE, by(FRIDAY, '3900')];
+    expect(early({ card: [...JOURNAL, by(DUE, '3300')], savings }, { today: DUE })).toEqual([]);
   });
 
   it('is not named once it is recorded, on the account or on none', () => {
     const paid = inflow('pay', m('3000'), FRIDAY);
     expect(early({ card: JOURNAL }, { inflows: [paid] })).toEqual([]);
-    const like = inflow('like', m('1000'), '2026-12-30');
-    expect(early({ card: JOURNAL }, { inflows: [like] })).toEqual([]);
+    // Another one of the source, near the pay day, may be it, whatever its size and its day.
+    for (const on of ['2026-12-27', '2026-12-30'])
+      expect(early({ card: JOURNAL }, { inflows: [inflow('like', m('1000'), on)] }), on).toEqual(
+        [],
+      );
   });
 });
 
@@ -124,6 +130,52 @@ describe('a rise that is not the pay', () => {
     expect(rise(1500)).toEqual(SAID);
   });
 
+  it('is not made one by what the plan takes after it', () => {
+    // 1 700 is not 3 000 less four days of food, and the rent of the day after is no excuse.
+    const over = { expenses: [expense('rent', m('1200'), { billingDay: 2 })] };
+    for (const today of [FRIDAY, '2027-01-02', DUE])
+      expect(early(friday('2400'), { ...over, today }), today).toEqual([]);
+  });
+
+  it('may be a slip put right on the same day', () => {
+    const slip = [
+      CLOSE,
+      by('2026-12-28', '3700'),
+      by('2026-12-31', '360', { at: at('2026-12-31', '18:00') }),
+      by('2026-12-31', '3600', { at: at('2026-12-31', '18:05') }),
+    ];
+    expect(early({ card: slip })).toEqual([]);
+    // And so is one the pay itself was written with.
+    const paid = [
+      ...JOURNAL.slice(0, 2),
+      by(FRIDAY, '340'),
+      by(FRIDAY, '3400', { at: at(FRIDAY, '12:05') }),
+    ];
+    expect(early({ card: paid })).toEqual(SAID);
+  });
+
+  it('may be a Transfer recorded once the balance was written', () => {
+    const late = { at: at(FRIDAY, '12:10'), byHand: false };
+    const savings = [{ ...CLOSE, amount: m('5000') }, by(FRIDAY, '2300', late)];
+    const card = [...JOURNAL, by(FRIDAY, '6100', late)];
+    expect(early({ card, savings })).toEqual([]);
+    // With the balance put right after it, on that day or on the next one.
+    const again = (on: IsoDate) => [...card, by(on, '3400', { at: at(on, '12:20') })];
+    expect(early({ card: again(FRIDAY), savings })).toEqual([]);
+    expect(early({ card: again('2027-01-02'), savings }, { today: '2027-01-02' })).toEqual([]);
+  });
+
+  it('is counted from what a Transfer has left there', () => {
+    const moved = { byHand: false };
+    const card = [
+      ...JOURNAL.slice(0, 2),
+      by('2026-12-30', '1700', moved),
+      by(FRIDAY, '4400', { at: at(FRIDAY) }),
+    ];
+    const savings = [{ ...CLOSE, amount: m('5000') }, by('2026-12-30', '4000', moved)];
+    expect(early({ card, savings })).toEqual(SAID);
+  });
+
   it('may be what was moved from another Account, before or after', () => {
     const lost = (on: IsoDate) => ({
       card: JOURNAL,
@@ -141,6 +193,9 @@ describe('a rise that is not the pay', () => {
       sources: [source({ payDays: [3] }), source({ id: 'gig', payDays: [] })],
     };
     expect(early({ card: JOURNAL }, over)).toEqual([]);
+    // Unless it came after the balance, which has none of it then.
+    const next = [inflow('gig', m('2700'), '2027-01-02', { incomeSourceId: 'gig' })];
+    expect(early({ card: JOURNAL }, { ...over, inflows: next, today: '2027-01-02' })).toEqual(SAID);
     const gig = credited('gig', m('2700'), '2026-12-30', 'card');
     const put = by('2026-12-30', '3400', { byHand: false });
     const journal = [CLOSE, by('2026-12-28', '700'), put, by(FRIDAY, '3400')];
@@ -169,9 +224,37 @@ describe('a rise that is not the pay', () => {
     };
     expect(early(day(BEFORE), over)).toEqual([]);
     expect(early(day(AFTER), over)).toEqual([{ source: 'salary', on: CLOSED_ON }]);
+    const both = [
+      by('2026-12-09', '3900'),
+      by(CLOSED_ON, '700', { at: BEFORE }),
+      by(CLOSED_ON, '3400', { at: AFTER }),
+    ];
+    expect(early({ card: both }, over)).toEqual([{ source: 'salary', on: CLOSED_ON }]);
     expect(
       early({ card: [by(FRIDAY, '3400')] }, { snapshots: [closed({ card: m('7000') })] }),
     ).toEqual([]);
+  });
+
+  it('is not looked for on an archived Account', () => {
+    const quiet = [CLOSE, by('2026-12-28', '3900')];
+    const both = world({ card: quiet, old: JOURNAL });
+    const p = (archived: boolean) =>
+      planProgress({
+        ...both,
+        accounts: both.accounts.map((a) => (a.id === 'old' ? { ...a, archived } : a)),
+        snapshots: [closed({ card: m('4000'), ...(archived ? {} : { old: m('4000') }) })],
+      });
+    expect(p(false)).toMatchObject({ kind: 'fact', payEarly: SAID });
+    expect(p(true)).toMatchObject({ kind: 'fact', payEarly: [] });
+  });
+
+  it('is not made less by an Inflow that the Account was credited with', () => {
+    // It is in the balance before: 3 700 is what is there with it, and 2 700 is over that.
+    const put = by('2026-12-30', '1700', { byHand: false });
+    const journal = [CLOSE, by('2026-12-28', '700'), put, by(FRIDAY, '4400')];
+    const gig = { ...credited('gig', m('1000'), '2026-12-30', 'card'), incomeSourceId: 'gig' };
+    const sources = [source({ payDays: [3] }), source({ id: 'gig', payDays: [] })];
+    expect(early({ card: journal }, { inflows: [gig], sources })).toEqual(SAID);
   });
 
   it('on another Account than the usual one of the source says nothing', () => {

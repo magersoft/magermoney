@@ -29,6 +29,16 @@ const MOST = 1.1;
 /** A rise by less than this is not the pay, whatever was to be spent meanwhile. */
 const LEAST = 0.5;
 
+/** What one day, or one Transfer, has done to an Account. */
+interface Step {
+  id: string;
+  on: IsoDate;
+  at: string;
+  byHand: boolean;
+  since: IsoDate;
+  by: Money;
+}
+
 interface Due {
   source: IncomeSource;
   payout: Payout;
@@ -96,13 +106,15 @@ export function journalsForPay(input: OutflowsInput): string[] {
  *
  * A rise from one balance to the next is taken for the pay when all of it holds:
  *
- * - the later balance is written by hand, after the close, at most
- *   `PAYOUT_EARLY_DAYS` before the pay day, on the Account the pay goes to;
+ * - the later balance is written by hand, the last one of its day, after the
+ *   close, at most `PAYOUT_EARLY_DAYS` before the pay day, on the Account the pay
+ *   goes to;
  * - Inflows recorded on no Account since the earlier balance, and what the other
- *   Accounts have lost since then, do not explain it: they are taken off it;
+ *   Accounts have lost since then, by a balance or by a Transfer, do not explain
+ *   it: they are taken off it;
  * - what is left of it is no more than a tenth over the pay, and no less than a
- *   tenth under it once `planned`, what the plan lets go meanwhile, is taken
- *   off, and never under a half.
+ *   tenth under it once `planned`, what the plan lets go between the two
+ *   balances, is taken off, and never under a half.
  *
  * One rise is the pay of one source. Whatever is not known, a journal or a
  * rate, names nobody: a line on an ordinary day is worse than none.
@@ -111,7 +123,7 @@ export function earlyPay(
   input: OutflowsInput & { journals?: Journals | undefined },
   planned: (after: IsoDate, to: IsoDate) => Money,
 ): PayEarly[] {
-  const { journals = new Map<string, readonly DatedBalance[]>(), previous, today } = input;
+  const { journals = new Map<string, readonly DatedBalance[]>(), previous } = input;
   const { takenOn, takenAt } = previous;
   const needed = journalsForPay(input);
   if (!needed.length || needed.some((id) => !journals.has(id))) return [];
@@ -124,29 +136,35 @@ export function earlyPay(
       const value = worth(x);
       return total && value && total.add(value)._unsafeUnwrap();
     }, Money.zero(input.display));
-  const steps = needed.flatMap((id) =>
-    journals.get(id)!.flatMap((now, i, journal) => {
+  const isAfterClose = (x: { on: IsoDate; at: string }) =>
+    x.on > takenOn || (!!takenAt && x.at > takenAt);
+  const steps = needed.flatMap((id) => {
+    const changes = new Map<string, Step>();
+    journals.get(id)!.forEach((now, i, journal) => {
       const was = journal[i - 1];
-      if (!was || !now.byHand) return [];
-      return [
-        {
-          id,
-          on: now.on,
-          at: now.at,
-          since: was.on,
-          by: now.amount.subtract(was.amount)._unsafeUnwrap(),
-        },
-      ];
-    }),
-  );
-  type Step = (typeof steps)[number];
-  const isAfterClose = (x: Step) => x.on > takenOn || (!!takenAt && x.at > takenAt);
+      if (!was) return;
+      const { on, at, byHand } = now;
+      // What is written twice in a day is written right the second time.
+      const key = byHand ? `${on} ${isAfterClose(now)}` : at;
+      const by = now.amount.subtract(was.amount)._unsafeUnwrap();
+      const first = changes.get(key);
+      changes.set(
+        key,
+        first
+          ? { ...first, at, by: first.by.add(by)._unsafeUnwrap() }
+          : { id, on, at, byHand, since: was.on, by },
+      );
+    });
+    return [...changes.values()];
+  });
   const came = (rise: Step): Money | null => {
     const recorded = input.inflows
       .filter((f) => f.accountId === null && f.receivedOn >= rise.since && f.receivedOn <= rise.on)
       .map((f) => f.amount.multiply(-1));
     const moved = steps
       .filter((x) => x.id !== rise.id && x.on >= rise.since && x.by.isNegative())
+      // A Transfer made before the balance was written is in the one it rose from.
+      .filter((x) => x.byHand || x.at > rise.at)
       .map((x) => x.by);
     return sum([rise.by, ...recorded, ...moved]);
   };
@@ -158,10 +176,10 @@ export function earlyPay(
     const rise =
       pay &&
       steps.find((x) => {
-        if (taken.has(x) || !accounts.includes(x.id) || !isAfterClose(x)) return false;
+        if (taken.has(x) || !x.byHand || !accounts.includes(x.id) || !isAfterClose(x)) return false;
         const more = x.on >= from && x.on <= to ? came(x) : null;
         if (!more) return false;
-        const least = pay.amount.times(SAME_PAY).minus(planned(x.since, today).amount);
+        const least = pay.amount.times(SAME_PAY).minus(planned(x.since, x.on).amount);
         return (
           more.amount.lte(pay.amount.times(MOST)) &&
           more.amount.gte(least) &&
