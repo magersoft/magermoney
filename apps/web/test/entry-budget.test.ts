@@ -74,3 +74,12 @@ it.each(['plan', 'savings'])(
     expect(() => checkEntry({ main: part }, 395_000, {})).toThrow(`${name}/index`);
   },
 );
+
+it.each([
+  '/web/src/modules/accounts/domain/bank-colours.ts',
+  '/packages/ui/src/components/account-card/bank-fills.ts',
+])('keeps %s off the static path', (id) => {
+  const main = chunk('shell', [], true);
+  main.modules[id] = { renderedLength: 10 };
+  expect(() => checkEntry({ main }, 395000, {})).toThrow(/bank colours/);
+});

@@ -49,6 +49,8 @@ export default defineConfig(({ command }) => {
           manualChunks(id) {
             // Keep both route imports visible to the router. In a stale tab it
             // can recover a missing file after a confirmed leave.
+            if (id.endsWith('/bank-colours.ts') || id.endsWith('/bank-fills.ts'))
+              return 'bank-colours';
             if (id.endsWith('/modules/plan/index.ts')) return 'plan';
             if (id.endsWith('/modules/savings/index.ts')) return 'savings';
             if (id.endsWith('/shared/privacy/use-lock-status.ts')) return 'use-lock-status';
