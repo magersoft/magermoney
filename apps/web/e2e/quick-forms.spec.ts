@@ -70,7 +70,7 @@ test('a balance is written from a cold start in four taps, the typing being one'
   });
 
   await plus(page);
-  await expect(amountOf(page)).toBeFocused();
+  await expect(sheetOf(page).getByRole('heading', { name: 'Обновить остаток' })).toBeFocused();
   await expect(amountOf(page)).toHaveAttribute('inputmode', 'decimal');
   await page.getByTestId(`balance-pick-${first.id}`).click();
   await expect(amountOf(page)).toBeFocused();
@@ -183,7 +183,7 @@ test('an empty press marks every field that is needed and sends nothing, in all 
     await confirmOf(page).click();
     await expect(sheetOf(page).locator('[aria-invalid="true"]')).toHaveCount(missing);
     await expect(amountOf(page)).toHaveAttribute('aria-invalid', 'true');
-    await expect(amountOf(page)).toBeFocused();
+    await expect(sheetOf(page).locator('[aria-invalid="true"]').first()).toBeFocused();
   }
   expect(writes).toEqual([]);
 });
@@ -502,7 +502,7 @@ for (const [width, height, keys] of [
     await plus(page);
 
     for (const name of KINDS) {
-      /* It opens on the balance: pressing that one again would only take the cursor off the amount. */
+      /* The balance opens on the title. Start at the first control in each form. */
       if (name !== 'balance') await kind(page, name);
       /* It is measured once it stands: on its way up the edges move by parts of a pixel. */
       await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
@@ -542,8 +542,14 @@ for (const [width, height, keys] of [
       expect(under.found).toEqual([]);
       expect(under.gap).toBe(0);
 
-      /* From the amount, where the cursor is, on with Tab: each field stands whole over the button. */
-      await expect(amountOf(page)).toBeFocused();
+      const first =
+        name === 'balance'
+          ? page.getByRole('listbox')
+          : name === 'transfer'
+            ? page.getByTestId('transfer-from').locator('select')
+            : amountOf(page);
+      await first.focus();
+      await expect(first).toBeFocused();
       const passed: (string | undefined)[] = [];
       for (let step = 0; step < 60; step++) {
         const at = await page.evaluate(async () => {

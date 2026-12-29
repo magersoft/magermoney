@@ -117,9 +117,12 @@ async function open(rows?: Row[]) {
 }
 
 describe('a balance from the "+"', () => {
-  it('has the cursor in the amount, an account is one tap away, and the cursor stays', async () => {
+  it('opens on its name and asks for the account before the amount', async () => {
     await open();
-    expect(document.activeElement).toBe(amount().element);
+    expect(document.activeElement).toBe(body().get('[data-slot="quick-action-title"]').element);
+    expect(
+      list().element.compareDocumentPosition(amount().element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(amount().attributes('inputmode')).toBe('decimal');
     expect(body().get('[data-slot="amount-code-hint"]').text()).toContain(ru.form.accountCurrency);
 
@@ -127,7 +130,10 @@ describe('a balance from the "+"', () => {
     await nextTick();
     expect(document.activeElement).toBe(amount().element);
     expect(list().exists()).toBe(false);
-    expect(body().get('[data-testid="balance-account"]').text()).toContain('Cash');
+    expect(chosen().text()).toContain('Cash');
+    expect(
+      chosen().element.compareDocumentPosition(amount().element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(body().get('[data-slot="amount-lead"]').text()).toBe('$');
 
     await amount().setValue('850');
@@ -139,10 +145,11 @@ describe('a balance from the "+"', () => {
     expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(false);
   });
 
-  it('lists the last one, then the longest untouched, and says so', async () => {
+  it('lists the last one, then the longest untouched, with no ordering hint', async () => {
     await open();
     expect(names()).toEqual(['Daily', 'Lari', 'Cash']);
-    expect(list().text()).toContain(ru.accounts.balance.pickOrder);
+    expect(list().find('[data-slot="field-row-hint"]').exists()).toBe(false);
+    expect(list().find('[role="group"]').exists()).toBe(false);
     expect(list().text()).toContain('Обновлён 1 день назад');
     expect(list().text()).toContain('Обновлён 45 дней назад');
     expect(list().text()).toContain(ru.accounts.balance.neverUpdated);
@@ -263,7 +270,18 @@ describe('a balance from the "+"', () => {
     expect(names()).toEqual(['Cash', 'Lari', 'Daily']);
     const row = (id: string) => body().get(`[data-testid="balance-pick-${id}"]`).text();
     expect(row(CASH)).toContain('Обновлён 45 дней назад');
-    expect(row(DAILY)).toContain(ru.accounts.balance.updatedToday);
+    const done = list().get('[role="group"]');
+    expect(done.attributes('aria-label')).toBe('Обновлены сегодня');
+    expect(done.text()).toContain('Обновлены сегодня');
+    expect(done.findAll('[role="option"]').map((o) => o.attributes('data-testid'))).toEqual([
+      `balance-pick-${DAILY}`,
+    ]);
+    expect(row(DAILY)).not.toContain(ru.accounts.balance.updatedToday);
+    hidden.value = true;
+    await nextTick();
+    expect(list().find('[role="group"]').exists()).toBe(false);
+    expect(list().text()).not.toContain('сегодня');
+    expect(names()).toEqual(['Cash', 'Lari', 'Daily']);
   });
 
   it('marks the chosen account in the list with more than a tint', async () => {
