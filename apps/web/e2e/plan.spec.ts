@@ -345,8 +345,13 @@ test('creates only on request, renames, sets an icon, reorders and deletes only 
     .getByTestId('category-manager')
     .locator('[data-testid^="category-edit-"]')
     .filter({ hasText: 'Остальное' });
+  await expect(edit).toBeFocused();
   await edit.click();
-  await page.getByTestId('category-name').locator('input').fill('Подарки');
+  // Create and edit share the input. Wait for the chosen category to own it.
+  const name = page.getByTestId('category-name').locator('input');
+  await expect(name).toHaveValue('Остальное');
+  await expect(name).toBeFocused();
+  await name.fill('Подарки');
   await page.getByTestId('category-icon').locator('select').selectOption('🎧');
   await page.getByTestId('category-save').click();
   await expect
