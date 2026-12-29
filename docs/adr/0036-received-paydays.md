@@ -19,16 +19,25 @@ the schedule. A source may end before the cutoff and owe nothing.
 
 A cutoff says when to expect money. Only an Inflow records it. Before
 advancing the cutoff, check for missing payouts since the last close, or
-the most recent past pay day without a close. Ask the person to record the
-receipt or confirm the payout did not happen. Otherwise, when no receipt
-has been recorded since the previous pay day, open the same sheet with the
-chosen next date. Leaving the sheet saves neither. A covered day does not
-become overdue when it passes.
+the most recent past pay day without a close. Resolve one past day at a
+time by recording a receipt or explicitly saying that payment never came.
+After either answer, run the same check again. The conversation keeps the
+absent dates until it ends. They are never stored as money.
 
-Monthly income, balances and closed months stay as recorded. Undo restores
-the expectation independently of receipts. No estimate automatically marks
-anything. The countdown and nextPayday use the schedule and explicit cutoff.
-A reminder about missing money must also check receipts for that source.
+For the requested advance, an unused recent receipt is sufficient. A
+receipt already matched to the last pay day must cover that share and all
+the scheduled shares through the selected cutoff in the same currency.
+Otherwise ask whether to record money or confirm it is already included.
+A single transfer can therefore cover several dates even on a pay day.
+A covered day does not become overdue when it passes.
+
+Monthly income, balances and closed months stay as recorded. Removing a
+cutoff leaves receipts alone. Undo in the toast for a new receipt also
+restores the prior cutoff if that write set one. The creation response
+carries the previous date and the resulting source version. Under both
+locks, a later change refuses the whole undo. Ordinary receipt deletion
+leaves the schedule alone. The countdown and nextPayday use the schedule
+and explicit cutoff. A missing-payment reminder must also check receipts.
 
 Deploy the column first, then the API, then the web client. A separate
 mark is a versioned edit (0031). A receipt with a cutoff is one queued
