@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bankColours } from '../domain/bank-colours';
 /**
  * Every account there is, by provider: the total on top, the filter next to it,
  * and under them the accounts of each bank on a sheet of their own. The row
@@ -101,6 +102,7 @@ function applyFilter(next: AccountFilter) {
 }
 
 const { accounts: dtos } = useAccounts();
+const colours = computed(() => bankColours(dtos.value));
 const sections = computed(() =>
   accountSections(shown.value, dtos.value, convertToDisplay, baseCode.value),
 );
@@ -439,7 +441,12 @@ async function refreshAccounts() {
           </div>
           <ul class="bg-surface shadow-card rounded-xl p-1">
             <li v-for="row in section.rows" :key="row.id">
-              <AccountRow :row="row" :needs-code="needsCode" :open="row.id === openId" />
+              <AccountRow
+                :fill="colours.account(row.id)"
+                :row="row"
+                :needs-code="needsCode"
+                :open="row.id === openId"
+              />
             </li>
           </ul>
         </section>
@@ -466,7 +473,12 @@ async function refreshAccounts() {
           class="bg-surface shadow-card mt-2 scroll-mt-32 rounded-xl p-1"
         >
           <li v-for="row in archived" :key="row.id" class="grayscale">
-            <AccountRow :row="row" :needs-code="needsCode" :open="row.id === openId" />
+            <AccountRow
+              :fill="colours.account(row.id)"
+              :row="row"
+              :needs-code="needsCode"
+              :open="row.id === openId"
+            />
           </li>
         </ul>
       </div>

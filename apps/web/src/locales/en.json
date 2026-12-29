@@ -999,7 +999,7 @@
     },
     "pinned": "On Home",
     "colorway": {
-      "default": "Currency colour ({code})",
+      "default": "Bank colour",
       "red": "Red",
       "orange": "Orange",
       "amber": "Amber",

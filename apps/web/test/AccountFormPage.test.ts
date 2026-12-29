@@ -286,6 +286,18 @@ describe('AccountFormPage', () => {
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ colorway: 'red' });
   });
 
+  it('previews the bank colour while the name is being typed', async () => {
+    const { w } = await mountForm();
+    const style = () => w.get('[data-testid="colorway-preview"]').attributes('style');
+    await flushPromises();
+    expect(w.get('[data-testid="colorway-default"]').attributes('aria-label')).toBe('Цвет банка');
+    expect(style()).toContain('--mm-card-hue: 265');
+    await w.get('[data-testid="form-bank"] input').setValue('Lake');
+    expect(style()).toContain('--mm-card-hue: 242');
+    await w.get('[data-testid="form-bank"] input').setValue('');
+    expect(style()).toContain('--mm-card-hue: 265');
+  });
+
   it('opens an account on the colour it is already painted in', async () => {
     const { w } = await mountForm({ ...created, colorway: 'teal' });
     await flushPromises();

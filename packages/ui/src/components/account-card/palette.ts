@@ -214,8 +214,7 @@ export const ACCOUNT_COLORWAYS = Object.keys(ACCOUNT_COLORWAY_FILLS) as readonly
 
 /**
  * The fill a card is drawn in: the colour the owner picked, or — for an account
- * that was never painted — `base`, the colour of what it holds
- * (`currencyFill`). A bare number is a hue on the wheel.
+ * that was never painted — `base`, the bank colour. A bare number is a hue on the wheel.
  *
  * A name this build does not know falls back the same way, so a card painted in
  * a colour added after this client shipped still renders.

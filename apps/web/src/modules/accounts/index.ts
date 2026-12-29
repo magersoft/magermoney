@@ -4,11 +4,11 @@ import { routeComponent, routeForm } from '@/shared/layout/route-fallback';
 
 export { toAccount } from './domain/mappers';
 export { ACCOUNT_KIND_KEYS } from './domain/labels';
-export { toCardItem, cardExpiry, accountReference } from './domain/account-card';
+export { cardExpiry, accountReference } from './domain/account-card';
 export { useAccounts, useAccount } from './application/use-accounts';
 export { useNamedAccounts } from './application/use-named-accounts';
 export { useAccountMoney } from './application/use-account-money';
-export { useAccountCards } from './application/use-account-cards';
+export { bankColours } from './domain/bank-colours';
 export {
   ACCOUNTS_KEY,
   registerAccountMutations,

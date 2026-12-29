@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { CurrencyRegistry, Money } from '@magermoney/domain';
+import { GRAPHITE } from '@magermoney/ui';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import AccountRow from '../src/modules/accounts/ui/AccountRow.vue';
@@ -22,6 +23,7 @@ describe('an account in the list, with nothing around it', () => {
   ])('names its country in $locale', ({ locale, country }) => {
     wrapper = mount(AccountRow, {
       props: {
+        fill: GRAPHITE,
         row: {
           id: 'a',
           name: 'East',

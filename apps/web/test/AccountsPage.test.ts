@@ -409,7 +409,9 @@ describe('AccountsPage', () => {
 
       const marks = w.findAll(`${ROW} [data-kind]`);
       expect(marks.map((m) => m.attributes('data-kind'))).toEqual(['card', 'card', 'deposit']);
-      expect(marks[0]!.attributes('style')).toBe(marks[1]!.attributes('style'));
+      expect(marks[0]!.attributes('style')).toContain('--mm-card-hue: 29');
+      expect(marks[1]!.attributes('style')).toContain('--mm-card-hue: 242');
+      expect(marks[1]!.attributes('style')).toBe(marks[2]!.attributes('style'));
       expect(row(w, RUB_ID).text()).toContain(ru.accounts.kind.deposit);
     });
 

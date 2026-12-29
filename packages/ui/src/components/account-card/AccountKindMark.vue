@@ -1,12 +1,4 @@
 <script setup lang="ts">
-/**
- * What stands first in a row of accounts: a picture of the account's kind on a
- * soft tile of the kind's colour. Always the kind, never a flag or the scheme
- * of a card, so the mark can be read without knowing which of three it is.
- *
- * Decorative on purpose: the kind is written beside it. So it stays its size
- * when the letters are enlarged, and leaves them the room.
- */
 import {
   BanknoteIcon,
   ChartCandlestickIcon,
@@ -16,9 +8,10 @@ import {
   WalletIcon,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { ACCOUNT_KIND_HUES, type AccountKindName } from './kind-mark';
+import { cardFillStyle, type CardFill } from './palette';
+import type { AccountKindName } from './kind-mark';
 
-const { kind } = defineProps<{ kind: AccountKindName }>();
+const { kind, fill } = defineProps<{ kind: AccountKindName; fill?: CardFill }>();
 
 const ICONS: Record<AccountKindName, Component> = {
   bank_account: LandmarkIcon,
@@ -32,12 +25,14 @@ const ICONS: Record<AccountKindName, Component> = {
 
 <template>
   <span
+    v-if="fill"
     data-slot="account-kind-mark"
     :data-kind="kind"
     aria-hidden="true"
-    :style="{ '--mm-kind-hue': ACCOUNT_KIND_HUES[kind] }"
-    class="kind-tile grid size-[36px] shrink-0 place-items-center rounded-[12px]"
+    :style="cardFillStyle(fill)"
+    class="border border-card-edge bg-card-fill text-card-ink card-gloss grid w-[54px] h-[36px] shrink-0 place-items-center rounded-[12px]"
   >
     <component :is="ICONS[kind]" class="size-[20px]" :stroke-width="1.75" />
   </span>
+  <component :is="ICONS[kind]" v-else aria-hidden="true" :size="18" :stroke-width="1.75" />
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bankColours } from '../domain/bank-colours';
 /**
  * Balances are typed by hand and grow old without a sign, and the total with
  * them. One quiet line under the total says whose they are, in the manner of
@@ -53,6 +54,7 @@ defineSlots<{ default?: (props: { open: () => void }) => unknown }>();
 const { t, locale } = useI18n();
 const query = useAccountsQuery();
 const accounts = computed(() => query.data.value ?? []);
+const colours = computed(() => bankColours(accounts.value));
 const old = computed(() => {
   /* An answer that says the same is still a later one, and the days go by: read again on each. */
   void query.dataUpdatedAt.value;
@@ -180,7 +182,7 @@ watch(roundOpen, async (now) => {
             :data-testid="`old-balance-${row.id}`"
             @click="start(row.id)"
           >
-            <AccountKindMark :kind="row.kind" />
+            <AccountKindMark :fill="colours.account(row.id)" :kind="row.kind" />
             <!-- With large text the balance goes under the name before the name or the age is broken. -->
             <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
               <span class="flex w-max max-w-full min-w-0 grow flex-col">

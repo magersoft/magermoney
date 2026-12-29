@@ -24,7 +24,7 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import type { HTMLAttributes } from 'vue';
 import { cn } from '../../lib/utils';
 import AccountCard from './AccountCard.vue';
-import { currencyFill } from './currency-fill';
+
 import { ACCOUNT_COLORWAYS, cardFillStyle, type AccountColorway } from './palette';
 import type { AmountLocale } from '../amount-lockup/format-amount';
 import type { AccountCardItem } from './types';
@@ -38,7 +38,7 @@ const props = withDefaults(
     label: string;
     /** Names the colours, one per colorway. The design system has no words of its own. */
     colorLabels: Record<string, string>;
-    /** What the untouched card is called — the colour of what the account holds. */
+    /** What the untouched card is called — the colour of its bank. */
     defaultLabel: string;
     /** Said once under the card, so the gesture is discoverable without being tried. */
     hint?: string;
@@ -191,7 +191,7 @@ const offset = computed(() => (dragging.value ? `translateX(${dx.value}px)` : un
         :tabindex="choice === model ? 0 : -1"
         :aria-label="nameOf(choice)"
         :title="nameOf(choice)"
-        :style="cardFillStyle(currencyFill(props.account.code), choice)"
+        :style="cardFillStyle(props.account.bankFill, choice)"
         :class="
           cn(
             'bg-card-fill border-card-edge ring-offset-background size-8 rounded-full border',

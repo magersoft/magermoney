@@ -20,7 +20,7 @@ import {
   currencyFill,
   type AmountLocale,
 } from '@magermoney/ui';
-import { useAccountMoney } from '@/modules/accounts';
+import { bankColours, useAccounts, useAccountMoney } from '@/modules/accounts';
 import { useCurrencies } from '@/modules/currencies';
 import { wholePercents } from '@/shared/money/shares';
 import type { CurrencyPart } from '../application/build-dashboard';
@@ -33,6 +33,8 @@ const { currencies } = defineProps<{ currencies: CurrencyPart[]; archived: boole
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const catalogue = useCurrencies();
+const { accounts } = useAccounts();
+const colours = computed(() => bankColours(accounts.value));
 const { needsCode } = useAccountMoney();
 
 const percent = computed(
@@ -150,7 +152,7 @@ const rows = computed(() => {
             :to="{ name: 'account', params: { id: a.id } }"
             class="@container/row -mx-2 flex min-h-14 items-center gap-[12px] rounded-lg px-2 py-2 outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ring"
           >
-            <AccountKindMark :kind="a.kind" />
+            <AccountKindMark :fill="colours.account(a.id)" :kind="a.kind" />
             <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
               <span class="flex w-max max-w-full min-w-0 grow flex-col">
                 <span class="text-base leading-6 break-words">{{ a.name }}</span>
