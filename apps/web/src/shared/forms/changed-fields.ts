@@ -66,6 +66,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   achievedAt: 'moment',
   note: 'note',
   comment: 'note',
+  paidThrough: 'date',
   payDays: 'days',
   billingMonth: 'month',
 };
@@ -108,6 +109,7 @@ const LABELS: Readonly<Record<string, string>> = {
   grossAmount: 'income.form.gross',
   taxRate: 'income.form.tax',
   commissionRate: 'income.form.commission',
+  paidThrough: 'income.through',
   payDays: 'income.form.payDays',
   isPrimary: 'income.form.primary',
   separate: 'income.form.separate',

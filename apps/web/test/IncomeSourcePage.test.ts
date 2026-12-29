@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
+import { todayIso } from '../src/shared/dates/today.js';
 import ru from '../src/locales/ru.json';
 import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
@@ -13,6 +14,102 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
 });
 
 describe('IncomeSourcePage', () => {
+  it('sets the next pay date and can later undo it on the source', async () => {
+    const s = { ...sourceDto, version: 'v1', paidThrough: null as string | null };
+    const patches: unknown[] = [];
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      '/plan/income/' + s.id,
+      apiOf((path, init) => {
+        if (path.startsWith('/inflows'))
+          return json([{ ...inflowDto, receivedOn: todayIso(), amount: '2000' }]);
+        if (path === '/income-sources') return json([s]);
+        if (init?.method === 'PATCH') {
+          const patch = JSON.parse(String(init.body));
+          patches.push(patch);
+          Object.assign(s, patch);
+          return json(s);
+        }
+      }),
+    );
+    try {
+      await flushPromises();
+      const select = wrapper.get('[data-testid="next-payday"] select');
+      const dates = select.findAll('option').map((o) => o.attributes('value'));
+      expect(dates.length).toBeGreaterThanOrEqual(3);
+      await select.setValue(dates[2]);
+      await flushPromises();
+      expect(patches).toEqual([{ paidThrough: dates[1] }]);
+      await wrapper.get('[data-testid="payday-undo"]').trigger('click');
+      await flushPromises();
+      await vi.waitFor(() => expect(patches[1]).toEqual({ paidThrough: null }));
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('waits after an absent payment and marks only after confirmation', async () => {
+    const s = { ...sourceDto, version: 'v1', paidThrough: null as string | null };
+    const patches: unknown[] = [];
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      '/plan/income/' + s.id,
+      apiOf((path, init) => {
+        if (path.startsWith('/inflows')) return json([]);
+        if (path === '/income-sources') return json([s]);
+        if (init?.method === 'PATCH') {
+          const patch = JSON.parse(String(init.body));
+          patches.push(patch);
+          Object.assign(s, patch);
+          return json(s);
+        }
+      }),
+    );
+    try {
+      await flushPromises();
+      const date = wrapper.get<HTMLSelectElement>('[data-testid="next-payday"] select').element
+        .value;
+      await wrapper.get('[data-testid="payday-mark"]').trigger('click');
+      await wrapper.get('[data-testid="payday-absent"]').trigger('click');
+      await flushPromises();
+      expect(patches).toEqual([]);
+      await wrapper.get('[data-testid="payday-included"]').trigger('click');
+      await vi.waitFor(() => expect(patches).toEqual([{ paidThrough: date }]));
+    } finally {
+      wrapper.unmount();
+    }
+  });
+  it('records a missed payment covering the advance in one undoable POST', async () => {
+    const s = { ...sourceDto, version: 'v1', paidThrough: null as string | null };
+    const bodies: Record<string, unknown>[] = [];
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      '/plan/income/' + s.id,
+      apiOf((path, init) => {
+        if (path === '/inflows' && init?.method === 'POST') {
+          bodies.push(JSON.parse(String(init.body)));
+          return json(inflowDto, 201);
+        }
+        if (path.startsWith('/inflows')) return json([]);
+        if (path === '/income-sources') return json([s]);
+      }),
+    );
+    try {
+      await flushPromises();
+      const date = wrapper.get<HTMLSelectElement>('[data-testid="next-payday"] select').element
+        .value;
+      await wrapper.get('[data-testid="payday-mark"]').trigger('click');
+      await wrapper.get('[data-testid="payday-record"]').trigger('click');
+      await flushPromises();
+      const body = new DOMWrapper(document.body);
+      await body.get('[data-slot="quick-action-amount"] input').setValue('2000');
+      await body.get('[data-slot="quick-action-confirm"]').trigger('click');
+      await flushPromises();
+      expect(bodies).toMatchObject([{ payday: { date, paidThrough: null } }]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
   it("shows the source and asks the API for this source's inflows only", async () => {
     const paths: string[] = [];
     const receipt = { ...inflowDto, receivedOn: '2019-12-01' };

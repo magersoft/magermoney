@@ -21,6 +21,7 @@ export function toIncomeSource(dto: IncomeSourceDto, registry: CurrencyRegistry)
     taxRate: new Decimal(dto.taxRate),
     commissionRate: new Decimal(dto.commissionRate),
     payDays: [...dto.payDays],
+    paidThrough: dto.paidThrough ?? null,
     isPrimary: dto.isPrimary,
     separate: dto.separate ?? false,
     activeFrom: dto.activeFrom,

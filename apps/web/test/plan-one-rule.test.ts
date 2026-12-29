@@ -11,7 +11,8 @@ import type { BudgetDto, ExpenseDto, IncomeSourceDto } from '@magermoney/contrac
 import { summariseBudgets } from '../src/modules/budgets/application/budget-summary.js';
 import { toBudget } from '../src/modules/budgets/domain/mappers.js';
 import { groupExpenses } from '../src/modules/expenses/application/expense-groups.js';
-import { scheduleExpenses } from '../src/modules/expenses/application/expense-schedule.js';
+import { chargeFrom, expenseDate } from '../src/modules/expenses/application/expense-schedule.js';
+import { sharesOf } from '../src/modules/expenses/ui/shares.js';
 import { toExpense } from '../src/modules/expenses/domain/mappers.js';
 import { groupIncome } from '../src/modules/income/application/income-groups.js';
 import { toIncomeSource } from '../src/modules/income/domain/mappers.js';
@@ -56,7 +57,7 @@ it('the expenses and the budgets come to what stands under the remainder, the in
       Array.from({ length: random(5) }, (_, i) => make(String(i)));
     const expenses = some<ExpenseDto>((id) => ({
       id,
-      categoryId: 'c',
+      categoryId: id,
       name: id,
       ...money(),
       period: pick(['monthly', 'yearly'] as const),
@@ -82,6 +83,34 @@ it('the expenses and the budgets come to what stands under the remainder, the in
       today,
     });
     const spent = groupExpenses(expenses, [], table, reg, 'EUR', today)!;
+    const combined = groupExpenses(
+      expenses,
+      expenses.map(({ categoryId: id }) => ({ id, name: id, icon: null, sortOrder: 0 })),
+      table,
+      reg,
+      'EUR',
+      today,
+      today,
+      {
+        budgets: budgets.map((b) => toBudget(b, reg)),
+      },
+    )!;
+    expect(combined.planned.round().toString()).toBe(plan.plannedOutgo.round().toString());
+    const visible = sharesOf(combined.groups, combined.planned, false, 'Limits');
+    expect(
+      visible
+        .reduce((sum, g) => sum.plus(g.shown.amount), new Decimal(0))
+        .eq(plan.plannedOutgo.round().amount),
+    ).toBe(true);
+    for (const g of visible)
+      expect(g.share).toBe(
+        combined.planned.isZero() ? 0 : g.total.amount.div(combined.planned.amount).toNumber(),
+      );
+    const hidden = sharesOf(combined.groups, combined.planned, true, 'Limits');
+    for (const g of hidden) {
+      expect(g.shown).toBe(g.total);
+      expect(g.share).toBe(0);
+    }
     const limits = summariseBudgets(budgets, table, reg, 'EUR', today)!;
     const income = groupIncome(sources, table, reg, 'EUR', today)!;
     const said = `run ${run}, ${today}`;
@@ -125,28 +154,21 @@ it('the Plan and Home name the same charges as the next ones, and the Plan names
       today,
     });
     const model = groupExpenses(expenses, [], table, reg, 'EUR', today)!;
-    const plan = scheduleExpenses(
-      model.groups.flatMap((g) => g.rows),
-      model.upcoming,
-      { today, month: today },
-    );
+    const active = model.groups.flatMap((g) => g.rows);
+    const shown = [...active, ...model.upcoming];
     const said = `run ${run}, ${today}`;
-    const next = home.filter((e) => e.date === home[0]?.date);
-    if (next.length > 0)
-      expect([plan.days[0]?.date, plan.days[0]?.rows.map((r) => r.expense.id)], said).toEqual([
-        next[0]?.date,
-        next.map((e) => e.refId),
-      ]);
-    begun += next.filter((e) => expenses[Number(e.refId)]!.activeFrom > today).length;
-    const { days, yearly, undated, first, done, later } = plan;
-    const shown = [
-      ...days.flatMap((d) => d.rows),
-      ...yearly,
-      ...undated,
-      ...first,
-      ...done,
-      ...later,
-    ];
+    const dates = new Map(
+      active.map(({ expense: e }) => {
+        const caption = expenseDate(e, today, today);
+        return [e.id, caption?.kind === 'charge' ? caption.date : null];
+      }),
+    );
+    for (const { expense: e } of model.upcoming) dates.set(e.id, chargeFrom(e, e.activeFrom));
+    for (const event of home) {
+      if (event.date !== home[0]?.date) break;
+      expect(dates.get(event.refId), said).toBe(event.date);
+      if (expenses[Number(event.refId)]!.activeFrom > today) begun++;
+    }
     expect(shown.map((r) => r.expense.id).sort(), said).toEqual(
       expenses.filter((e) => !model.ended.some((x) => x.id === e.id)).map((e) => e.id),
     );

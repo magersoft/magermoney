@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { nextVersion } from '../../../shared/edits/memory-version.js';
 import type {
   ExpenseCategoryPatch,
   ExpenseCategoryRepository,
@@ -34,7 +35,7 @@ export class MemoryExpenseCategoryRepository implements ExpenseCategoryRepositor
   }
   async insert(userId: string, data: NewExpenseCategory) {
     if (await this.findByName(userId, data.name)) return 'name_taken' as const;
-    const row: ExpenseCategoryRow = { ...data, id: randomUUID(), userId };
+    const row: ExpenseCategoryRow = { ...data, id: randomUUID(), version: nextVersion(), userId };
     this.rows.push(row);
     return row;
   }
@@ -45,7 +46,7 @@ export class MemoryExpenseCategoryRepository implements ExpenseCategoryRepositor
       const holder = await this.findByName(userId, patch.name);
       if (holder && holder.id !== id) return 'name_taken' as const;
     }
-    Object.assign(row, patch);
+    Object.assign(row, patch, { version: nextVersion() });
     return row;
   }
   async delete(userId: string, id: string) {

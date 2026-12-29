@@ -9,6 +9,8 @@ import { formatOwnMoney } from '@/shared/money/format';
 import { useRoute, useRouter } from 'vue-router';
 import type { IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
+import PaydayActions from './PaydayActions.vue';
+import { paydayOptions, usePaydayMark } from '../application/payday';
 import { AmountLockup, Badge, Button, Skeleton, revealFirst, useToast } from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
@@ -42,7 +44,7 @@ const { state, retry, retrying } = useReadRegion({ keys: () => [INCOME_SOURCES_K
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
 const inflowParams = () => ({ sourceId: id.value });
-const { dtos: inflows } = useInflows(inflowParams);
+const { dtos: inflows, inflows: payments, isLoaded: loaded } = useInflows(inflowParams);
 const {
   unknown,
   problem: accountProblem,
@@ -85,6 +87,8 @@ usePageAction(() =>
 );
 const net = computed(() => (source.value ? netMonthly(source.value) : undefined));
 const { current } = useDisplayCurrency();
+const { mark, marking } = usePaydayMark();
+const options = computed(() => paydayOptions(source.value, todayIso(), uiLocale.value));
 const days = computed(() => payDaysLabel(dto.value?.payDays ?? []));
 /** Only what has started and is not over can be ended today. */
 const isCurrent = computed(() => {
@@ -194,7 +198,6 @@ async function del(record: IncomeSourceDto) {
         }}
       </p>
     </header>
-
     <!--
       What is left after the bar took "Record": rarer, so it sits quietly under
       the figures. The delete is not here but at the foot of the screen.
@@ -218,6 +221,28 @@ async function del(record: IncomeSourceDto) {
       >
         {{ t('income.source.end') }}
       </Button>
+    </div>
+
+    <div
+      v-if="!dto.separate && (options.length || dto.paidThrough)"
+      class="mt-4 border-t border-border pt-2"
+    >
+      <PaydayActions :source="source" :row="dto" :inflows="loaded ? payments : undefined" />
+      <div
+        v-if="dto.paidThrough"
+        class="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground"
+      >
+        <span>{{ t('income.paidThrough', { date: formatDay(dto.paidThrough, uiLocale) }) }}</span>
+        <Button
+          variant="ghost"
+          class="min-h-11 text-accent-foreground"
+          :disabled="marking"
+          data-testid="payday-undo"
+          @click="mark(dto, null)"
+        >
+          {{ t('income.undoPay') }}
+        </Button>
+      </div>
     </div>
 
     <h2 class="mt-8 text-base font-medium">

@@ -78,6 +78,7 @@ const toNew = (input: IncomeSourceInput, today: string): NewIncomeSource => ({
   taxRate: input.taxRate ?? '0',
   commissionRate: input.commissionRate ?? '0',
   payDays: input.payDays ?? [],
+  paidThrough: null,
   isPrimary: input.isPrimary ?? false,
   separate: input.separate ?? false,
   // Optional in the contract: a source added without a start date starts today.

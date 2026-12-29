@@ -30,6 +30,12 @@ the person by itself.
   device's storage, a damaged queue, a file lost again after the page was loaded
   again. Not told is what the app says to the person anyway: no connection, a
   refusal, a cancelled request, and the errors of browser extensions.
+- **A failed cache restore stops startup** (TASK-199). Even an `AbortError`
+  from storage matters here. Both the restore report and the startup report
+  may carry `cache_error`, the allowed name of the error that stopped restore.
+  The latter reads only the name of its immediate cause. Its message, stack
+  and any deeper cause stay on the device. A storage timeout and a timeout
+  waiting for the queue have distinct names.
 - **Nothing waits for the service, and nothing is kept for it.** One try, no
   queue. Without a connection a report is dropped. A failure met behind the shut
   lock names no route and no file but those of the lock screen.

@@ -9,6 +9,7 @@ export const KIND_KEYS: Record<UnsavedKind, string> = {
   'transfer-create': 'unsaved.kind.transferCreate',
   'transfer-update': 'unsaved.kind.transferUpdate',
   'transfer-delete': 'unsaved.kind.transferDelete',
+  payday: 'income.through',
   'inflow-create': 'unsaved.kind.inflowCreate',
   'inflow-update': 'unsaved.kind.inflowUpdate',
   'inflow-delete': 'unsaved.kind.inflowDelete',
@@ -20,6 +21,6 @@ export const KIND_KEYS: Record<UnsavedKind, string> = {
 export const goneKey = (kind: UnsavedKind): string =>
   kind === 'transfer-create'
     ? 'unsaved.gone.accounts'
-    : kind === 'inflow-create'
+    : kind === 'inflow-create' || kind === 'payday'
       ? 'unsaved.gone.source'
       : 'unsaved.gone.account';

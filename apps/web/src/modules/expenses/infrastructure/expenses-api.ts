@@ -2,6 +2,9 @@ import {
   ExpenseCategoryDtoSchema,
   ExpenseDtoSchema,
   type ExpenseCategoryDto,
+  type ExpenseCategoryInput,
+  type UpdateExpenseCategoryInput,
+  type MoveExpenses,
   type ExpenseDto,
   type ExpenseInput,
   type UpdateExpenseInput,
@@ -18,6 +21,35 @@ export const expensesApi = (client: ApiClient) => ({
     parse(await client.fetch('/expenses', { method: 'GET' }), expenseList),
   categories: async (): Promise<ExpenseCategoryDto[]> =>
     parse(await client.fetch('/expense-categories', { method: 'GET' }), categoryList),
+  createCategory: async (input: ExpenseCategoryInput, key: string) =>
+    parse(
+      await client.fetch('/expense-categories', {
+        method: 'POST',
+        headers: idempotencyHeaders(key),
+        body: JSON.stringify(input),
+      }),
+      ExpenseCategoryDtoSchema,
+    ),
+  editCategory: async (id: string, input: UpdateExpenseCategoryInput, version?: string) =>
+    parse(
+      await client.fetch('/expense-categories/' + id, {
+        method: 'PATCH',
+        headers: versionHeader(version),
+        body: JSON.stringify(input),
+      }),
+      ExpenseCategoryDtoSchema,
+    ),
+  deleteCategory: (id: string, version?: string) =>
+    deleteRecord(client, '/expense-categories/' + id, ExpenseCategoryDtoSchema, version),
+  move: async (input: MoveExpenses, key: string) =>
+    parse(
+      await client.fetch('/expenses/move', {
+        method: 'POST',
+        headers: idempotencyHeaders(key),
+        body: JSON.stringify(input),
+      }),
+      expenseList,
+    ),
   create: async (input: ExpenseInput, idempotencyKey?: string): Promise<ExpenseDto> =>
     parse(
       await client.fetch('/expenses', {

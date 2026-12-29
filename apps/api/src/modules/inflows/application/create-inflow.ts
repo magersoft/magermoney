@@ -3,6 +3,7 @@ import {
   Decimal,
   Money,
   closedMonthOf,
+  sameValue,
   monthKey,
   parseMonthKey,
   type Close,
@@ -19,6 +20,10 @@ import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { newestDay } from '../../../shared/person-day.js';
 import { clockAt, writtenAt } from '../../../shared/written-at.js';
+import {
+  validPayday,
+  invalidPayday,
+} from '../../income-sources/application/update-income-source.js';
 import { countedSince } from '../../accounts/application/unseen.js';
 import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import {
@@ -121,6 +126,11 @@ export const createInflow =
     const written = writtenAt(deps.clock, input.written);
     // Every check runs before the first write: an `err` returned from a unit of work does not roll it back.
     return deps.uow(async (repos) => {
+      // Join the same version lock as PATCH before holding any account (ADR 0031).
+      if (input.payday) {
+        await repos.edits.hold(userId, 'income-sources/' + input.incomeSourceId);
+        await repos.incomeSources.lockAll(userId);
+      }
       const then = clockAt(written.at);
       let target: CreditTarget | null = null;
       if (input.accountId) {
@@ -130,6 +140,18 @@ export const createInflow =
         if (fresh.isErr()) return err(fresh.error);
         target = fresh.value;
       } else if (input.creditedAmount != null) return err(creditedWithoutAccount());
+      const marked =
+        input.payday && (await repos.incomeSources.hold(userId, input.incomeSourceId, true));
+      const seen = input.payday;
+      if (seen) {
+        if (!marked) return err(invalidPayday());
+        const unchanged =
+          'payDays' in seen
+            ? sameValue('payDays', marked.payDays, seen.payDays) &&
+              (marked.paidThrough ?? null) === seen.paidThrough
+            : marked.version === seen.version;
+        if (!unchanged) return err(invalidPayday());
+      }
       const resolved = await resolveInflow(deps, repos, userId, {
         accountId: input.accountId ?? null,
         incomeSourceId: input.incomeSourceId,
@@ -156,6 +178,10 @@ export const createInflow =
         const counted = await countedSince(repos, userId, [landing], written);
         if (counted) return err(counted);
       }
+      if (marked && input.payday) {
+        if (input.payday.date <= data.receivedOn || !validPayday(marked, input.payday.date))
+          return err(new ValidationError('Check the scheduled payment', 'payday_changed'));
+      }
       const entered = await enterCurrency(repos, userId, data.currency);
       if (entered.isErr()) return err(entered.error);
       /*
@@ -164,6 +190,13 @@ export const createInflow =
        * not: the clock of the device is wrong. One on an Account moves the balance now.
        */
       const believed = !plan && written.asOf !== null && data.receivedOn <= newestDay(then);
+      const previous = marked?.paidThrough ?? 'none';
+      const advanced =
+        marked &&
+        (await repos.incomeSources.update(userId, marked.id, {
+          ...marked,
+          paidThrough: input.payday!.date,
+        }));
       const row = await repos.inflows.insert(userId, {
         ...data,
         accountId: plan?.accountId ?? null,
@@ -176,6 +209,9 @@ export const createInflow =
       return ok({
         ...toInflowDto(row, plan?.realisedRate?.toFixed() ?? null),
         closedMonth: closedMonth && monthKey(closedMonth),
+        ...(advanced?.version && marked
+          ? { undoPayday: { sourceVersion: advanced.version, previous } }
+          : {}),
       });
     });
   };

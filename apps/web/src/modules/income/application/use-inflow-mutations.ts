@@ -61,8 +61,14 @@ export function useCreateInflow() {
       /* No field of the record: a deletion that names it would ask about a change there never was. */
       const made = { ...created };
       delete made.closedMonth;
+      delete made.undoPayday;
       const vars = deletionOf(ownerId(), made);
-      return () => sendRegistered(qc, DELETE_INFLOW_KEY, vars());
+      return () =>
+        sendRegistered(qc, DELETE_INFLOW_KEY, {
+          ...vars(),
+          undoPayday: created.undoPayday,
+          sourceId: created.incomeSourceId,
+        });
     },
     fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.

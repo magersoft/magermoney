@@ -320,6 +320,9 @@ async function submit() {
       />
       <p class="text-muted-foreground text-xs">
         {{ t('income.form.payDaysHint') }}
+        <template v-if="existing?.paidThrough">
+          {{ t('income.scheduleReset') }}
+        </template>
       </p>
     </FormSection>
   </EntityForm>

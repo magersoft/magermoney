@@ -26,6 +26,7 @@ export const IncomeSourceDtoSchema = z
     taxRate: DecimalString,
     commissionRate: DecimalString,
     payDays: z.array(z.number().int()),
+    paidThrough: IsoDateSchema.nullable().optional(),
     isPrimary: z.boolean(),
     separate: z.boolean().optional(),
     activeFrom: IsoDateSchema,
@@ -76,7 +77,7 @@ export const IncomeSourceInputSchema = z
 export type IncomeSourceInput = z.infer<typeof IncomeSourceInputSchema>;
 
 export const UpdateIncomeSourceInputSchema = z
-  .object(incomeSourceFields)
+  .object({ ...incomeSourceFields, paidThrough: IsoDateSchema.nullable() })
   .partial()
   .refine(endsAfterItStarts, ACTIVE_PERIOD_MESSAGE)
   .openapi('UpdateIncomeSourceInput');

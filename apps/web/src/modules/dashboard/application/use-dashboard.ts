@@ -11,6 +11,7 @@ import {
   type CloseReminder,
   type CurrencyRegistry,
   type DatedAccount,
+  type Inflow,
   type Journals,
   type OwnTransfer,
 } from '@magermoney/domain';
@@ -64,6 +65,7 @@ const dated = (dto: AccountDto, registry: CurrencyRegistry): DatedAccount => {
 
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
 export function useDashboard(): {
+  receipts: ComputedRef<Inflow[]>;
   model: ComputedRef<DashboardModel | undefined>;
   /** What the screen can show: the numbers, a skeleton, or why neither is coming. */
   state: ComputedRef<ScreenState>;
@@ -211,6 +213,7 @@ export function useDashboard(): {
 
   return {
     model,
+    receipts,
     ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
     // No figure, sign or balance determines what the person sees under the mask.
     empty: computed(

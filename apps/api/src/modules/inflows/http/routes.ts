@@ -1,6 +1,7 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   CreatedInflowSchema,
+  DeleteInflowQuerySchema,
   CreateInflowInputSchema,
   IdempotencyKeyHeaderSchema,
   IdParamSchema,
@@ -91,15 +92,22 @@ export function inflowRoutes(deps: AppDeps) {
       method: 'delete',
       path: '/inflows/{id}',
       security: [{ bearer: [] }],
-      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        query: DeleteInflowQuerySchema,
+      },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
     async (c) => {
       const { id } = c.req.valid('param');
+      const { previous, sourceVersion } = c.req.valid('query');
+      const undo =
+        previous && sourceVersion !== undefined ? { previous, sourceVersion } : undefined;
       return deleteOnce(c, deps, {
         record: `inflows/${id}`,
         read: (tx) => getInflow({ ...uc, ...tx })(c.var.userId, id),
-        run: (tx) => deleteInflow({ ...uc, ...tx })(c.var.userId, id),
+        run: (tx) => deleteInflow({ ...uc, ...tx })(c.var.userId, id, undo),
       });
     },
   );

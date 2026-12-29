@@ -12,6 +12,7 @@ export interface IncomeSourceRow {
   commissionRate: string;
   /** Days of the month, unique and ascending; empty = irregular source. */
   payDays: number[];
+  paidThrough?: string | null;
   isPrimary: boolean;
   separate?: boolean;
   activeFrom: string; // YYYY-MM-DD
