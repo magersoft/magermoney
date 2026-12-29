@@ -113,7 +113,11 @@ An error report ([ADR 0032](docs/adr/0032-errors-are-told-by-an-allow-list.md)) 
 bun run where event.json --env-file apps/web/.env.local
 ```
 
-CI on every pull request and every push to `main` runs lint, typecheck, unit tests and build, then integration tests against a throwaway Supabase stack. Changes under `supabase/migrations/` also get `supabase db lint` and a schema-drift check that re-applies every migration from scratch. End-to-end tests run against the built PWA, a local API and a local Supabase stack on the runner, in Chromium and WebKit. They need no deployment and no repository secrets.
+CI on every pull request and every push to `main` runs lint, typecheck, unit tests and build alongside integration tests against a throwaway Supabase stack. Changes under `supabase/migrations/` also get `supabase db lint` and a schema-drift check that re-applies every migration from scratch.
+
+After the build checks, Chromium, WebKit and the PWA update and error-report tests run in parallel. Each job builds against its own local API and Supabase stack. They need no deployment or repository secrets. The required `e2e` check succeeds only if all three jobs pass.
+
+For the ordinary suite, set `E2E_PROJECT=chromium` or `E2E_PROJECT=webkit` to run one browser with its required journeys. Leave it unset to run both browsers or to use the update and error-report commands.
 
 ## Import from the spreadsheet
 

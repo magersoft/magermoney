@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { localEnvironment, previewDirectory } from './e2e/support/environment';
+import { e2eProject } from './e2e/support/required-scenarios';
 
 const forbidden = /^--(?:trace|reporter|add-reporter|debug|ui(?:-host|-port)?)(?:=|$)/;
 const playwrightDebug = (process.env.DEBUG ?? '').split(/[,\s]+/).some((namespace) => {
@@ -141,6 +142,8 @@ const config = defineConfig({
     },
   ],
 });
+
+if (e2eProject) config.projects = config.projects!.filter(({ name }) => name === e2eProject);
 
 // `test:e2e:errors`: the one spec for the build that has an address of the error service in it.
 if (process.env.E2E_ERROR_REPORTS === '1')
