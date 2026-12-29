@@ -81,7 +81,7 @@ const letGo = (page: Page) =>
   page.evaluate(() => (window as unknown as { letGo: () => number }).letGo());
 
 /** Two months before now: a total from the sheet, then a close, so there is a change and its reasons. */
-async function closeMonths(userId: string, accountId: string) {
+async function closeMonths(userId: string, accountId: string, last = '734.29') {
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const now = new Date();
   const first = (back: number) =>
@@ -109,7 +109,7 @@ async function closeMonths(userId: string, accountId: string) {
       snapshot_id: id,
       user_id: userId,
       account_id: accountId,
-      amount: back === 1 ? '734.29' : '512.4',
+      amount: back === 1 ? last : '512.4',
       currency: 'USD',
     })),
   );
@@ -512,12 +512,14 @@ test('the scene of a closed month keeps nothing of the amounts it is given while
   expect((await picture()) === shown).toBe(false);
 });
 
-for (const kind of ['a plan without a fact', 'a plan and its fact'])
+for (const kind of ['a plan without a fact', 'a plan and its fact', 'money taken from savings'])
   test(`pressing the eye moves nothing on Home, ${kind}`, async ({ page, person }) => {
     const account = await person.createAccount('Still account');
     await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
-    await closeMonths(person.id, account.id);
-    if (kind === 'a plan without a fact') await makePlan(person);
+    const taken = kind === 'money taken from savings';
+    const noFact = kind !== 'a plan and its fact';
+    await closeMonths(person.id, account.id, taken ? '900' : undefined);
+    if (noFact) await makePlan(person);
     // No pay day: one gone by without its inflow would leave the plan without a fact.
     else
       await person.api('POST', '/budgets', {
@@ -536,8 +538,9 @@ for (const kind of ['a plan without a fact', 'a plan and its fact'])
       await expect(page.getByTestId('dash-saved-amount')).toBeVisible();
       await expect(page.getByTestId('dash-vessel')).toHaveAttribute(
         'data-state',
-        kind === 'a plan without a fact' ? 'plan' : /^(?!plan$)/,
+        noFact ? 'plan' : /^(?!plan$)/,
       );
+      await expect(page.getByTestId('dash-taken')).toHaveCount(taken ? 1 : 0);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForLoadState('networkidle');
       const box = (await eye.boundingBox())!;
@@ -545,7 +548,9 @@ for (const kind of ['a plan without a fact', 'a plan and its fact'])
       const places = () =>
         page
           /* The names beside the glass stand where their levels are, and hidden there is one level for all. */
-          .locator('main [data-testid]:not([data-amount] *):not([data-testid="vessel"] *)')
+          .locator(
+            'main [data-testid]:not([data-amount] *):not([data-testid="vessel"] *, [data-testid="dash-taken"])',
+          )
           .evaluateAll((all) =>
             all.map((el) => [
               (el as HTMLElement).dataset.testid,

@@ -82,7 +82,7 @@ const debts = computed(() =>
 </script>
 
 <template>
-  <section data-testid="dash-capital" class="flex min-w-0 flex-col gap-1">
+  <section data-testid="dash-capital" class="@container/capital flex min-w-0 flex-col gap-1">
     <!-- The end of this row is kept for the button that hides the amounts: 44 px, whatever the text size. -->
     <div class="relative -my-2.5">
       <h2 class="flex min-h-11 items-center pe-[44px] text-base font-medium">
@@ -104,8 +104,16 @@ const debts = computed(() =>
     <p v-if="tabOnly" class="text-sm text-ink" data-testid="home-amounts-tab-only">
       {{ t('privacy.tabOnly') }}
     </p>
-    <!-- The day goes last, where there is room: at 320 px the block is two lines, and what to do stays above the bar. -->
-    <p v-if="since" class="flex flex-wrap gap-x-3.5 text-sm" data-testid="dash-since">
+    <!--
+      Two lines at every width: with a third one the button of the card goes under the bar at
+      320 px, and with another number of them while the amounts are hidden Home would move.
+      So the day has a line of its own only where the reasons take one.
+    -->
+    <p
+      v-if="since"
+      class="flex min-h-10 flex-wrap content-start gap-x-3.5 text-sm"
+      data-testid="dash-since"
+    >
       <template v-if="since.parts">
         <span v-if="taken" data-testid="dash-taken"
           >{{ t('dashboard.capital.taken') }} <AmountLockup v-bind="lockup(taken)"
@@ -126,7 +134,7 @@ const debts = computed(() =>
       <template v-else>
         {{ t('dashboard.capital.foreignBefore') }}
       </template>
-      <span class="text-muted-foreground">{{ when }}</span>
+      <span class="text-muted-foreground @min-[22rem]/capital:basis-full">{{ when }}</span>
     </p>
     <!-- Two sums make the one above, so both are said, on the basis each has. -->
     <p
