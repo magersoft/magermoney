@@ -46,7 +46,7 @@ export function payoutsWithoutInflow(input: {
 /** How far before a period the Inflows matter: the pay day before it, and pay ahead of that. */
 export const PAY_LOOKBACK_DAYS = 31 + PAYOUT_EARLY_DAYS;
 /** How much of a payout has to have come for a much earlier Inflow to be that pay. */
-const SAME_PAY = 0.9;
+export const SAME_PAY = 0.9;
 
 /**
  * The payouts inside `[from, to]` whose pay is not on record, each with the
