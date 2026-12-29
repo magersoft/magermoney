@@ -14,7 +14,7 @@
  * all the ones that are reached: nothing is left to do about those. That they
  * are is told by amounts, so while they are hidden the dates alone decide.
  */
-import { computed, watch, nextTick, useTemplateRef } from 'vue';
+import { computed, watch, nextTick, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -48,9 +48,12 @@ const { update, isPending } = useUpdateGoal();
 const { toast } = useToast();
 const priority = computed(() => dtos.value.filter((g) => !g.archivedAt).sort(goalPriority));
 const list = useTemplateRef('list');
+/** The goal that was asked to be first. */
+const moving = ref<string>();
 async function promote(id: string) {
   const row = priority.value.find((g) => g.id === id);
   if (!row || !revealFirst() || isPending.value) return;
+  moving.value = id;
   try {
     await update(id, { sortOrder: priority.value[0]!.sortOrder - 1 }, row);
     await nextTick();
@@ -176,6 +179,9 @@ const linkedOf = (goalId: string) =>
               variant="ghost"
               class="min-h-11"
               :disabled="isPending"
+              :pending="isPending && moving === g.id"
+              :pending-label="t('pending.moving')"
+              reserve
               :aria-label="t('goals.firstNamed', { name: g.name })"
               @click="promote(g.id)"
             >

@@ -6,6 +6,7 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Button } from '@magermoney/ui';
 import { formatDateTime, type DateLocale } from '@/shared/dates/format';
 
 const { savedAt, failed, pending } = defineProps<{
@@ -32,14 +33,17 @@ const shown = computed(() => date.value !== null && failed);
       data-testid="results-stored"
     >
       <span class="py-2.5">{{ t('results.stored', { date }) }}</span>
-      <button
+      <Button
         type="button"
-        class="min-h-11 rounded-lg font-medium text-accent-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-        :aria-disabled="pending || undefined"
-        @click="!pending && emit('retry')"
+        variant="link"
+        class="min-h-11 px-0"
+        :pending="pending"
+        :pending-label="t('readState.retrying')"
+        reserve
+        @click="emit('retry')"
       >
-        {{ t(pending ? 'readState.retrying' : 'results.error.retry') }}
-      </button>
+        {{ t('results.error.retry') }}
+      </Button>
     </p>
   </div>
 </template>

@@ -42,7 +42,6 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { Motion } from 'motion-v';
-import { Loader2Icon } from '@lucide/vue';
 import type { SnapshotDto } from '@magermoney/contracts';
 import {
   compareMonths,
@@ -489,12 +488,12 @@ watch(step, async () => {
             <Button
               size="lg"
               class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
-              :disabled="!canSubmit || pending"
-              :aria-busy="pending ? 'true' : undefined"
+              :disabled="!canSubmit"
+              :pending="pending"
+              :pending-label="t('pending.closing')"
               data-testid="close-submit"
               @click="submit"
             >
-              <Loader2Icon v-if="pending" class="size-5 animate-spin" aria-hidden="true" />
               {{
                 retakeId
                   ? t('close.retakeTitle', { month: name(month) })

@@ -58,6 +58,8 @@ const props = withDefaults(
      * title that says the thing.
      */
     submitLabel: string;
+    /** What the button says from the press until the form is gone: «Creating…», «Saving…». */
+    pendingLabel: string;
     /** From `useDraft`: whether there is something here to lose, and whether its save is done with the form. */
     draft?: FormDraft | undefined;
     /**
@@ -67,7 +69,7 @@ const props = withDefaults(
     sendsHidden?: boolean;
     /** With no connection the save waits on the device (ADR 0012), so the button stays. */
     keptOffline?: boolean;
-    /** A save is in flight. The word stays, the button is held. */
+    /** A save is in flight: the button waits. */
     busy?: boolean;
     /**
      * Why the save failed, in the person's language; empty while nothing has.
@@ -153,6 +155,7 @@ usePageAction(() =>
         form: formId,
         disabled: held.value,
         pending: writing.value,
+        pendingLabel: props.pendingLabel,
         describedBy: held.value ? (reason.value ? heldId : errorId) : undefined,
         heldBy:
           held.value && !fits.value
@@ -253,27 +256,6 @@ function keepTheirs(changed: RecordChangedError) {
   props.draft?.takeTheirs(changed);
   void press();
 }
-
-/*
- * A button that is held loses the focus, and after a refusal the person would
- * be back at the top of the document, looking for the button they just pressed.
- */
-const pressed = ref(false);
-watch(
-  writing,
-  async (busy) => {
-    const button = document.querySelector<HTMLElement>(`[type="submit"][form="${formId}"]`);
-    if (busy) {
-      pressed.value = document.activeElement === button;
-      return;
-    }
-    await nextTick();
-    /* It is always in sight, and a browser that brings it there would move the form instead. */
-    if (pressed.value && document.activeElement === document.body)
-      button?.focus({ preventScroll: true });
-  },
-  { flush: 'sync' },
-);
 </script>
 
 <template>

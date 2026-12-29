@@ -190,6 +190,8 @@ defineExpose({ asking: computed(() => !!pending.value) });
         :options="datesToChoose"
         :label="t(chooseNext ? 'dashboard.payday.next' : 'income.when')"
         :disabled="!ready"
+        :pending="marking"
+        :pending-label="t('pending.marking')"
         data-testid="next-payday"
         @update:model-value="
           (date) => request(datesToChoose.find((o) => o.value === date)?.through)
@@ -200,6 +202,8 @@ defineExpose({ asking: computed(() => !!pending.value) });
         variant="ghost"
         class="h-auto min-h-11 max-w-full whitespace-normal text-accent-foreground"
         :disabled="!ready"
+        :pending="marking && datesToChoose.length < 2"
+        :pending-label="t('pending.marking')"
         data-testid="payday-mark"
         @click="request(options[0]!.value)"
       >

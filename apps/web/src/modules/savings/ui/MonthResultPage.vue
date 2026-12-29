@@ -190,7 +190,8 @@ usePageAction(() => {
     <div v-if="state === 'failed'" data-testid="month-error">
       <RouteError
         :title="t('results.error.title')"
-        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :action-label="t('results.error.retry')"
+        :pending-label="t('readState.retrying')"
         :pending="retrying"
         @retry="retry"
       />
@@ -200,7 +201,8 @@ usePageAction(() => {
       <ScreenNotice
         :title="t('results.offline.title')"
         :body="t('results.offline.body')"
-        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :action-label="t('results.error.retry')"
+        :pending-label="t('readState.retrying')"
         :pending="retrying"
         @action="retry"
       />

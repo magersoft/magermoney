@@ -116,6 +116,7 @@ function openSaved() {
     :confirm-label="t('assets.form.save')"
     :close-label="t('sheet.close')"
     :busy="busy"
+    :busy-label="t('pending.recording')"
     :held-by="online ? undefined : t('form.offline')"
     enter-saves
     data-testid="valuation-sheet"

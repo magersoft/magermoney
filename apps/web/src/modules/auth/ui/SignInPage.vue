@@ -8,6 +8,7 @@
  * the amount lockup's own type, and the accent spent on exactly one control.
  */
 import { computed, inject, onMounted, ref, useTemplateRef } from 'vue';
+import { useEventListener } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Button, Input } from '@magermoney/ui';
@@ -115,11 +116,16 @@ async function sendLink(): Promise<void> {
   );
 }
 
+/** Until the page is left. One that is come back to with Back is as it was left, and has to be free again. */
+const opening = ref(false);
+useEventListener(window, 'pageshow', () => (opening.value = false));
 async function google(): Promise<void> {
   error.value = null;
+  opening.value = true;
   try {
     await session.signInWithGoogle(redirect.value, onlyHere.value, resetId.value);
   } catch {
+    opening.value = false;
     error.value = 'google';
   }
 }
@@ -199,7 +205,15 @@ async function google(): Promise<void> {
     </template>
 
     <template v-else>
-      <Button variant="outline" type="button" class="mt-8 h-11 w-full gap-2" @click="google">
+      <Button
+        variant="outline"
+        type="button"
+        class="mt-8 h-11 w-full gap-2"
+        :pending="opening"
+        :pending-label="t('pending.opening')"
+        data-testid="sign-in-google"
+        @click="google"
+      >
         <svg viewBox="0 0 18 18" class="size-4" aria-hidden="true">
           <path
             fill="#4285F4"
@@ -254,8 +268,15 @@ async function google(): Promise<void> {
         >
           {{ errorMessage }}
         </p>
-        <Button type="submit" class="mt-2 h-11 w-full" :disabled="!canSend">
-          {{ pending ? t('auth.signIn.sending') : t('auth.signIn.send') }}
+        <Button
+          type="submit"
+          class="mt-2 h-11 w-full"
+          :disabled="!canSend"
+          :pending="pending"
+          :pending-label="t('auth.signIn.sending')"
+          data-testid="sign-in-send"
+        >
+          {{ t('auth.signIn.send') }}
         </Button>
       </form>
     </template>

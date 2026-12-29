@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  PendingRing,
 } from '@magermoney/ui';
 import { usePinReset, type PinResetError } from '@/modules/auth';
 import { usePrivacy } from '@/shared/privacy';
@@ -67,7 +68,8 @@ watch(privacy.locked, (locked) => void (!locked && starting.value && stay()), { 
           <p>{{ t('pinReset.queue') }}</p>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <p v-if="starting" role="status" class="text-sm">
+      <p v-if="starting" role="status" class="flex items-center gap-2 text-sm">
+        <PendingRing />
         {{ t('pinReset.starting') }}
       </p>
       <p v-else-if="problem" role="alert" class="text-destructive text-sm">
@@ -88,7 +90,8 @@ watch(privacy.locked, (locked) => void (!locked && starting.value && stay()), { 
           type="button"
           class="h-auto min-h-11 whitespace-normal"
           data-testid="reset-start"
-          :disabled="starting"
+          :pending="starting"
+          inside
           @click="start"
         >
           {{ t('pinReset.confirm') }}

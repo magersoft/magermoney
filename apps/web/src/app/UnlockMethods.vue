@@ -30,7 +30,7 @@ const way = deviceWay();
 
 const pin = ref('');
 const field = useTemplateRef<InstanceType<typeof PinField>>('field');
-const passkeyButton = useTemplateRef<HTMLElement>('passkeyButton');
+const passkeyButton = useTemplateRef<{ $el: HTMLElement }>('passkeyButton');
 const asking = ref(false);
 
 /** What the last check came to: a key of the message, and where it stands. */
@@ -138,16 +138,17 @@ async function openByPasskey() {
   else if (answer.isErr() && typeof answer.error === 'string' && answer.error in PROBLEMS)
     problem.value = PROBLEMS[answer.error as keyof typeof PROBLEMS];
   if (!problem.value) return;
-  // The button was off for the check and let the focus go. It is the one to press again.
+  // The question of the device may have taken the focus. This is the button to press again.
   await nextTick();
-  if (document.activeElement === document.body) passkeyButton.value?.focus({ preventScroll: true });
+  if (document.activeElement === document.body)
+    passkeyButton.value?.$el.focus({ preventScroll: true });
 }
 
 onMounted(() => {
   // With a mouse there is a keyboard at hand. On a phone the cursor would only pretend: its
   // keyboard comes with a tap.
   if (!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
-  if (hasPasskey.value) passkeyButton.value?.focus({ preventScroll: true });
+  if (hasPasskey.value) passkeyButton.value?.$el.focus({ preventScroll: true });
   else field.value?.focus();
 });
 </script>
@@ -173,23 +174,20 @@ onMounted(() => {
     <div v-if="hasPasskey || problem" class="space-y-3">
       <Button
         v-if="hasPasskey"
-        as-child
+        ref="passkeyButton"
+        type="button"
         class="h-auto min-h-16 w-full gap-3 px-4 py-3 text-base whitespace-normal"
+        data-testid="lock-passkey"
+        :pending="gate.busy.value && method === 'passkey'"
+        inside
+        @click="openByPasskey"
       >
-        <button
-          ref="passkeyButton"
-          type="button"
-          data-testid="lock-passkey"
-          :disabled="gate.busy.value && method === 'passkey'"
-          @click="openByPasskey"
-        >
-          <component
-            :is="way === 'face' || way === 'hello' ? ScanFace : FingerprintPattern"
-            class="size-7"
-            aria-hidden="true"
-          />
-          {{ t(`lock.openBy.${way}`) }}
-        </button>
+        <component
+          :is="way === 'face' || way === 'hello' ? ScanFace : FingerprintPattern"
+          class="size-7"
+          aria-hidden="true"
+        />
+        {{ t(`lock.openBy.${way}`) }}
       </Button>
       <p v-if="problem" role="alert" class="text-sm leading-relaxed">
         {{ t(`lock.${problem}`) }}

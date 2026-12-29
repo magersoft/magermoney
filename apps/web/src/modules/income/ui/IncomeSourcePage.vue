@@ -215,7 +215,8 @@ async function del(record: IncomeSourceDto) {
         v-if="isCurrent"
         variant="outline"
         class="h-auto min-h-9 max-w-full whitespace-normal pointer-coarse:min-h-11"
-        :disabled="ending"
+        :pending="ending"
+        :pending-label="t('pending.ending')"
         data-testid="source-end"
         @click="end"
       >
@@ -236,7 +237,8 @@ async function del(record: IncomeSourceDto) {
         <Button
           variant="ghost"
           class="min-h-11 text-accent-foreground"
-          :disabled="marking"
+          :pending="marking"
+          :pending-label="t('pending.undoing')"
           data-testid="payday-undo"
           @click="mark(dto, null)"
         >
@@ -290,10 +292,11 @@ async function del(record: IncomeSourceDto) {
     <div v-else-if="inflowState === 'ready'" class="mt-10">
       <Button
         variant="destructive"
-        class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal aria-disabled:opacity-50"
-        :aria-disabled="removing || undefined"
+        class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal"
+        :pending="removing"
+        :pending-label="t('pending.deleting')"
         data-testid="source-delete"
-        @click="!removing && question.ask(dto)"
+        @click="question.ask(dto)"
       >
         {{ t('income.source.delete') }}
       </Button>

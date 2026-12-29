@@ -45,8 +45,8 @@
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronLeftIcon, Loader2Icon } from '@lucide/vue';
-import { Button } from '@magermoney/ui';
+import { ChevronLeftIcon } from '@lucide/vue';
+import { Button, PendingRing } from '@magermoney/ui';
 import { doubleTapGuard } from '@/shared/layout/double-tap';
 import { backShown, backTarget, isCurrent, NAV } from '@/shared/layout/nav';
 import { fitsBar, type PageAction } from '@/shared/layout/page-bar';
@@ -101,8 +101,16 @@ function goBack(): void {
  */
 const narrow = computed(() =>
   title && wayBack.value !== 'never'
-    ? { word: '@max-[22rem]/bar:hidden', glyph: '@max-[22rem]/bar:block' }
-    : { word: '@max-[18rem]/bar:hidden', glyph: '@max-[18rem]/bar:block' },
+    ? {
+        word: '@max-[22rem]/bar:hidden',
+        glyph: '@max-[22rem]/bar:block',
+        around: '@max-[22rem]/bar:size-9',
+      }
+    : {
+        word: '@max-[18rem]/bar:hidden',
+        glyph: '@max-[18rem]/bar:block',
+        around: '@max-[18rem]/bar:size-9',
+      },
 );
 // Size by the bar, independently of when the Save button or the font arrives.
 // Keep a word together unless the whole line is too narrow for that word.
@@ -239,10 +247,10 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
       </nav>
 
       <!--
-        A running action says so where it was pressed. `aria-busy` alone is a
-        promise to a screen reader that the eye never collects — the spinner is
-        the same statement, made visibly. It stands over the word, which keeps its
-        room, so the bar does not shuffle while the save is in flight.
+        A running action says so where it was pressed: the ring and «Saving…» stand
+        over the word, a size smaller, so that the room of the word is enough and the
+        bar does not shuffle while the save is in flight. Where the glyph stands for
+        the word, it stays and the ring goes around it.
       -->
       <Button
         v-if="action"
@@ -250,27 +258,33 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
         size="sm"
         :type="action.form ? 'submit' : 'button'"
         :form="action.form"
-        class="relative col-start-3 -me-2 ms-auto min-h-11 min-w-11 shrink-0 justify-self-end rounded-full px-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground disabled:text-muted-foreground disabled:opacity-100"
+        class="relative col-start-3 -me-2 ms-auto min-h-11 min-w-11 shrink-0 justify-self-end rounded-full px-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground data-pending:bg-accent/10 disabled:text-muted-foreground disabled:opacity-100"
         :class="action.form && 'font-semibold'"
         :aria-label="action.ariaLabel ?? action.label"
-        :disabled="action.disabled || action.pending"
-        :aria-busy="action.pending ? 'true' : undefined"
+        :disabled="action.disabled"
+        :pending="action.pending"
+        :pending-label="action.pendingLabel"
         :aria-describedby="action.describedBy"
         :data-testid="action.testid ?? 'page-action'"
         @click="action.onSelect?.()"
       >
-        <span
-          v-if="action.pending"
-          class="absolute inset-0 grid place-items-center text-accent-foreground"
-          data-testid="page-action-pending"
-        >
-          <Loader2Icon
-            :size="20"
-            class="animate-spin motion-reduce:animate-none"
+        <template #pending>
+          <span
+            class="flex items-center gap-[0.3em] text-[0.8125rem]"
+            data-testid="page-action-pending"
+          >
+            <PendingRing :class="action.icon && narrow.around" />
+            <span :class="action.icon ? narrow.word : ''">{{ action.pendingLabel }}</span>
+          </span>
+          <component
+            :is="action.icon"
+            v-if="action.icon"
+            class="absolute hidden size-5"
+            :class="narrow.glyph"
             aria-hidden="true"
           />
-        </span>
-        <span :class="action.pending && 'invisible'" data-slot="page-action-word">
+        </template>
+        <span class="grid justify-items-center" data-slot="page-action-word">
           <component
             :is="action.icon"
             v-if="action.icon"
@@ -281,6 +295,14 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
             data-testid="page-action-icon"
           />
           <span :class="action.icon ? narrow.word : ''">{{ action.label }}</span>
+          <!-- Room for the longer of the two words from the start. -->
+          <span
+            v-if="action.pendingLabel"
+            aria-hidden="true"
+            class="invisible h-0 text-[0.8125rem] after:content-[attr(data-words)]"
+            :class="action.icon ? narrow.word : ''"
+            :data-words="action.pendingLabel"
+          />
         </span>
       </Button>
     </div>

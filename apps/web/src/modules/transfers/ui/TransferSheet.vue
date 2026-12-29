@@ -472,8 +472,10 @@ const deletedBy = computed(() => {
   const both = amountSent !== amountReceived ? ['amountReceived'] : [];
   return ['amountSent', ...both, 'fromAccountId', 'toAccountId', 'occurredAt'];
 });
+const deleting = ref(false);
 async function del(transfer: TransferDto) {
   const here = hold.here();
+  deleting.value = true;
   const answered = hold.wait();
   try {
     const outcome = await remove(transfer);
@@ -487,6 +489,7 @@ async function del(transfer: TransferDto) {
       if (!typed && question.about.value) fill(question.about.value, {});
     } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
+    deleting.value = false;
     answered();
   }
 }
@@ -515,6 +518,8 @@ function openSaved() {
     :confirm-label="props.transfer ? t('transfers.update') : t('transfers.save')"
     :close-label="t('transfers.cancel')"
     :busy="busy"
+    :busy-label="t(props.transfer ? 'pending.saving' : 'pending.recording')"
+    :waits="deleting"
     :held-by="accountsLate ? t('form.accountsLate') : undefined"
     data-testid="transfer-form"
     @update:open="emit('update:open', $event)"
@@ -623,6 +628,9 @@ function openSaved() {
       type="button"
       variant="ghost"
       class="text-destructive min-h-11"
+      :disabled="busy"
+      :pending="deleting"
+      :pending-label="t('pending.deleting')"
       data-testid="transfer-delete"
       @click="question.ask(asSeen ?? props.transfer)"
     >

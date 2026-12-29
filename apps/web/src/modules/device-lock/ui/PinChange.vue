@@ -149,8 +149,9 @@ function confirmBy(next: 'pin' | 'device') {
         type="submit"
         class="h-auto min-h-11 w-full whitespace-normal"
         aria-describedby="pin-change-note"
-        :disabled="busy || paused"
-        :aria-busy="busy"
+        :disabled="paused"
+        :pending="busy"
+        inside
         data-testid="lock-change"
       >
         {{ t('lockSettings.change') }}

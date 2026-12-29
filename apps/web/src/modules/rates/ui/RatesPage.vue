@@ -63,6 +63,7 @@ usePageAction(() => ({
   ariaLabel: t('rates.refreshAria'),
   onSelect: () => void refreshRates(),
   pending: refreshing.value,
+  pendingLabel: t('pending.updating'),
   testid: 'rates-refresh',
 }));
 
@@ -114,12 +115,17 @@ function edit(code?: string) {
 }
 /** Asked about only when the rate was changed elsewhere since: it is one number, typed again in a moment. */
 const question = useDeleteQuestion<RateDto>();
+/** The currency whose own rate is on its way out. */
+const going = ref<string>();
 async function removeManual(quote: RateDto | undefined) {
   if (quote?.source !== 'manual' || !revealFirst()) return;
+  going.value = quote.base;
   try {
     await remove(quote);
   } catch (e) {
     if (!question.askAgain(e)) toast(() => t(errorKeyFor(e, 'rates.failed')));
+  } finally {
+    going.value = undefined;
   }
 }
 </script>
@@ -216,8 +222,11 @@ async function removeManual(quote: RateDto | undefined) {
           <Button
             v-if="r.manual"
             variant="ghost"
-            size="xs"
-            class="min-h-9 pointer-coarse:min-h-11"
+            size="icon-xs"
+            class="h-auto min-h-9 min-w-9 pointer-coarse:min-h-11"
+            :disabled="going !== undefined"
+            :pending="going === r.code"
+            :pending-label="t('pending.deleting')"
             :aria-label="t('rates.remove')"
             :data-testid="`rate-remove-${r.code}`"
             @click="removeManual(byCode.get(r.code))"

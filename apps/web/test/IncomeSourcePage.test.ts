@@ -366,7 +366,7 @@ describe('IncomeSourcePage', () => {
     wrapper.unmount();
   });
 
-  it('disables the ending and the delete confirmation while the write is in flight', async () => {
+  it('holds the button that ends a source while the write is in flight', async () => {
     let release = () => {};
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -378,12 +378,15 @@ describe('IncomeSourcePage', () => {
     };
     const { wrapper } = await mountAt(IncomeSourcePage, `/plan/income/${sourceDto.id}`, slow);
     await flushPromises();
-    await wrapper.get('[data-testid="source-end"]').trigger('click');
+    const button = () => wrapper.get('[data-testid="source-end"]');
+    await button().trigger('click');
     await flushPromises();
-    expect(wrapper.get('[data-testid="source-end"]').attributes('disabled')).toBeDefined();
+    expect(button().attributes('aria-busy')).toBe('true');
+    expect(button().attributes('aria-disabled')).toBe('true');
+    expect(button().attributes('disabled')).toBeUndefined();
     release();
     await flushPromises();
-    expect(wrapper.get('[data-testid="source-end"]').attributes('disabled')).toBeUndefined();
+    expect(button().attributes('aria-disabled')).toBeUndefined();
     wrapper.unmount();
   });
 

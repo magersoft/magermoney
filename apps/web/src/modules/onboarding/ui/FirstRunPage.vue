@@ -85,6 +85,7 @@ usePageAction(() =>
         ariaLabel: t('firstRun.endLabel'),
         icon: XIcon,
         pending: run.finishing.value,
+        pendingLabel: t('pending.finishing'),
         onSelect: () => void endAll(),
         testid: 'first-run-skip',
       }

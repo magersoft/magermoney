@@ -393,7 +393,8 @@ async function refreshAccounts() {
       <div v-if="state === 'failed'" data-testid="accounts-error">
         <RouteError
           :title="t('accounts.error.title')"
-          :action-label="t(retrying ? 'readState.retrying' : 'accounts.error.retry')"
+          :action-label="t('accounts.error.retry')"
+          :pending-label="t('readState.retrying')"
           :pending="retrying"
           @retry="retry"
         />
@@ -403,7 +404,8 @@ async function refreshAccounts() {
         <ScreenNotice
           :title="t('accounts.offline.title')"
           :body="t('accounts.offline.body')"
-          :action-label="t(retrying ? 'readState.retrying' : 'accounts.offline.retry')"
+          :action-label="t('accounts.offline.retry')"
+          :pending-label="t('readState.retrying')"
           :pending="retrying"
           @action="retry"
         />
@@ -415,6 +417,7 @@ async function refreshAccounts() {
           :body="t('accounts.missing.body')"
           :action-label="t('accounts.missing.action')"
           :pending="refreshing"
+          :pending-label="t('pending.updating')"
           @action="refreshAccounts"
         />
       </div>

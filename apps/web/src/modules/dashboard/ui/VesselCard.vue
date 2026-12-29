@@ -217,7 +217,7 @@ const action = computed<Action | null>(() => {
     case 'not-loaded':
       return {
         icon: RefreshCwIcon,
-        label: t(retrying ? 'readState.retrying' : 'dashboard.error.retry'),
+        label: t('dashboard.error.retry'),
         press: () => emit('retry'),
       };
     default:
@@ -361,7 +361,8 @@ const paceAmount = computed(() => {
       :label="action.label"
       :sub="action.sub"
       :to="action.to"
-      :disabled="why?.code === 'not-loaded' && retrying"
+      :pending="why?.code === 'not-loaded' && retrying"
+      :pending-label="t('readState.retrying')"
       @click="action.press?.()"
     />
 

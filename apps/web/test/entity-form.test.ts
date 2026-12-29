@@ -31,6 +31,7 @@ const Screen = defineComponent({
         {
           title: 'Новый счёт',
           submitLabel: 'Создать счёт',
+          pendingLabel: 'Создаём…',
           busy: busy.value,
           error: failure.value,
           'data-testid': 'form',
@@ -147,25 +148,26 @@ describe('the form of an entity', () => {
     expect(wrapper.findAll('[aria-invalid="true"]')).toHaveLength(0);
   });
 
-  it('while saving it keeps its word, turns, and cannot be pressed twice', async () => {
+  it('while saving it says so, is not taken for one that is out of reach, and cannot be pressed twice', async () => {
     const { wrapper, submit } = await open();
     busy.value = true;
     await flushPromises();
-    expect(submit().text()).toBe('Создать');
     expect(submit().attributes('aria-busy')).toBe('true');
-    expect(submit().attributes('disabled')).toBeDefined();
-    expect(submit().find('[data-testid="page-action-pending"]').exists()).toBe(true);
+    expect(submit().attributes('disabled')).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(submit().find('[data-testid="page-action-pending"]').text()).toBe('Создаём…'),
+    );
+    await submit().trigger('click');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.text()).not.toContain('Впишите название');
   });
 
   /* After everything else, so nothing on the screen moves as it comes; where it is seen, a browser knows. */
-  it('says why the server refused at the very end, and gives the button its focus back', async () => {
+  it('says why the server refused at the very end, and the button has kept its focus', async () => {
     const { wrapper, submit } = await open();
     (submit().element as HTMLButtonElement).focus();
     busy.value = true;
     await flushPromises();
-    (document.activeElement as HTMLElement).blur();
     failure.value = 'Не сохранилось';
     busy.value = false;
     await flushPromises();

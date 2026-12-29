@@ -530,7 +530,7 @@ describe('pressed again', () => {
     }
     expect(writes).toHaveLength(1);
     expect(router.currentRoute.value.path).toBe(at);
-    expect(button().attributes('disabled')).toBeDefined();
+    expect(button().attributes('aria-disabled')).toBe('true');
     expect(button().attributes('aria-busy')).toBe('true');
 
     arrive();

@@ -380,7 +380,8 @@ async function signOut(): Promise<void> {
                   variant="ghost"
                   type="button"
                   class="min-h-11 w-full justify-start"
-                  :disabled="signingOut"
+                  :pending="signingOut"
+                  :pending-label="t('pending.signingOut')"
                   data-testid="settings-sign-out"
                   @click="askToSignOut"
                 >

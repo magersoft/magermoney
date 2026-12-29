@@ -114,6 +114,7 @@ function del(record: ExpenseDto) {
     ref="screen"
     :title="editingId ? t('expenses.form.editTitle') : t('expenses.form.createTitle')"
     :submit-label="editingId ? t('expenses.form.save') : t('expenses.form.create')"
+    :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="expense.draft"
     :busy="saving"
     :error="problem"
@@ -180,6 +181,8 @@ function del(record: ExpenseDto) {
         variant="outline"
         class="min-h-11 w-full"
         :disabled="busy"
+        :pending="ending"
+        :pending-label="t('pending.ending')"
         data-testid="expense-end"
         @click="endToday"
       >
@@ -190,6 +193,8 @@ function del(record: ExpenseDto) {
         variant="ghost"
         class="text-destructive min-h-11 w-full"
         :disabled="busy"
+        :pending="removing"
+        :pending-label="t('pending.deleting')"
         data-testid="expense-delete"
         @click="question.ask(existing)"
       >

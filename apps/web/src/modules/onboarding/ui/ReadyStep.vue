@@ -70,8 +70,8 @@ const settingPin = ref(false);
         type="button"
         :variant="settingPin ? 'outline' : 'default'"
         class="h-auto min-h-12 w-full py-2 text-base whitespace-normal"
-        :aria-disabled="run.finishing.value || undefined"
-        :aria-busy="run.finishing.value || undefined"
+        :pending="run.finishing.value"
+        :pending-label="t('pending.finishing')"
         data-testid="first-run-finish"
         @click="run.finish"
       >

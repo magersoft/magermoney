@@ -10,7 +10,13 @@
  */
 import { Button } from '@magermoney/ui';
 
-defineProps<{ title: string; body: string; actionLabel: string; pending?: boolean }>();
+defineProps<{
+  title: string;
+  body: string;
+  actionLabel: string;
+  pending?: boolean;
+  pendingLabel?: string;
+}>();
 const emit = defineEmits<{ action: [] }>();
 </script>
 
@@ -25,9 +31,10 @@ const emit = defineEmits<{ action: [] }>();
     <Button
       type="button"
       class="mt-4 min-h-9 pointer-coarse:min-h-11"
-      :aria-disabled="pending || undefined"
-      :aria-busy="pending || undefined"
-      @click="!pending && emit('action')"
+      :pending="pending"
+      :pending-label="pendingLabel"
+      reserve
+      @click="emit('action')"
     >
       {{ actionLabel }}
     </Button>

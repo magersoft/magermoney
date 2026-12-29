@@ -1962,5 +1962,28 @@
     "yearlyHidden": "Regular expense “{name}”, once a year",
     "last": "Previous record",
     "lastParked": "Previous record is waiting for a connection"
+  },
+  "pending": {
+    "saving": "Saving…",
+    "creating": "Creating…",
+    "recording": "Recording…",
+    "deleting": "Deleting…",
+    "ending": "Ending…",
+    "moving": "Moving…",
+    "returning": "Moving back…",
+    "marking": "Marking…",
+    "undoing": "Undoing…",
+    "closing": "Closing…",
+    "sending": "Sending…",
+    "opening": "Opening Google…",
+    "checking": "Checking…",
+    "adding": "Adding…",
+    "removing": "Removing…",
+    "signingOut": "Signing out…",
+    "updating": "Updating…",
+    "finishing": "Finishing…",
+    "linking": "Linking…",
+    "saved": "Saved",
+    "slow": "The server is taking longer than usual"
   }
 }

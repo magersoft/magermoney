@@ -193,6 +193,7 @@ async function submit() {
     ref="screen"
     :title="editingId ? t('income.form.editTitle') : t('income.form.createTitle')"
     :submit-label="editingId ? t('income.form.save') : t('income.form.create')"
+    :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="draft"
     :busy="busy"
     :error="failure ? t(errorKeyFor(failure, 'income.form.saveFailed')) : undefined"

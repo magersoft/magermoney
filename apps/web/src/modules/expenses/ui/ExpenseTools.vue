@@ -31,12 +31,12 @@ const target = ref(''),
 const undo = shallowRef<MoveExpenses>();
 const issue = ref('');
 const selectButton = useTemplateRef<HTMLButtonElement>('selectButton');
-const undoButton = useTemplateRef<HTMLButtonElement>('undoButton');
+const undoButton = useTemplateRef<{ $el: HTMLElement }>('undoButton');
 const doneButton = useTemplateRef<HTMLButtonElement>('doneButton');
 const refused = computed(() => issue.value === 'expenses.categories.undoChanged');
 function restoreFocus() {
   void nextTick(() => {
-    const button = undoButton.value ?? doneButton.value ?? selectButton.value;
+    const button = undoButton.value?.$el ?? doneButton.value ?? selectButton.value;
     if (button?.isConnected) button.focus();
   });
 }
@@ -275,6 +275,8 @@ const action =
               class="h-auto min-h-[44px] min-w-0 flex-1 whitespace-normal @max-[16rem]:px-1 @max-[16rem]:py-1 @max-[16rem]:text-xs"
               data-testid="move-submit"
               :disabled="!ready"
+              :pending="held"
+              :pending-label="t('pending.moving')"
             >
               {{ t('expenses.categories.move', { n: chosen.length }) }}
             </Button>
@@ -287,17 +289,21 @@ const action =
         >
           <span v-if="undo">{{ t('expenses.categories.moved', { n: undo.items.length }) }}</span>
           <span v-else class="flex-1 min-w-[min(100%,12rem)]">{{ t(issue) }}</span>
-          <button
+          <Button
             v-if="undo"
             ref="undoButton"
             type="button"
-            :class="action"
+            variant="ghost"
+            class="min-h-11 px-1 text-accent-foreground"
             data-testid="move-undo"
-            :disabled="held || !online"
+            :disabled="!online"
+            :pending="held"
+            :pending-label="t('pending.returning')"
+            reserve
             @click="submit(true)"
           >
             {{ t('expenses.categories.undo') }}
-          </button>
+          </Button>
           <button
             ref="doneButton"
             type="button"

@@ -805,8 +805,10 @@ const says: Say = (field, of) => {
     : undefined;
 };
 
+const deleting = ref(false);
 async function del(inflow: InflowDto) {
   const here = hold.here();
+  deleting.value = true;
   const answered = hold.wait();
   try {
     const outcome = await remove(inflow);
@@ -820,6 +822,7 @@ async function del(inflow: InflowDto) {
         fill(question.about.value, {}, false);
     } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
+    deleting.value = false;
     answered();
   }
 }
@@ -847,6 +850,8 @@ function openSaved() {
     :confirm-label="inflow ? t('inflows.update') : t('inflows.save')"
     :close-label="t('inflows.close')"
     :busy="busy"
+    :busy-label="t(inflow ? 'pending.saving' : 'pending.recording')"
+    :waits="deleting"
     :held-by="heldBy"
     data-testid="inflow-form"
     @update:open="emit('update:open', $event)"
@@ -1020,6 +1025,9 @@ function openSaved() {
         type="button"
         variant="ghost"
         class="text-destructive min-h-11"
+        :disabled="busy"
+        :pending="deleting"
+        :pending-label="t('pending.deleting')"
         data-testid="inflow-delete"
         @click="question.ask(asSeen ?? props.inflow)"
       >

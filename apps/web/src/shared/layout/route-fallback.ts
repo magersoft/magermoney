@@ -10,7 +10,7 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
-import { RouteError, RouteLoading } from '@magermoney/ui';
+import { PENDING_AFTER, RouteError, RouteLoading } from '@magermoney/ui';
 import { useReload } from './reload';
 import { opens, useLate } from './start-wait';
 
@@ -37,6 +37,7 @@ const LoadingView = defineComponent({
             title: t(silent.value ? 'route.silent' : 'route.slow'),
             actionLabel: t('route.reload'),
             pending: pending.value,
+            pendingLabel: t('pending.updating'),
             onRetry: reload,
           })
         : h(RouteLoading, { label: t('route.loading') });
@@ -53,13 +54,14 @@ const ErrorView = defineComponent({
         title: t(silent.value ? 'route.silent' : 'route.failed'),
         actionLabel: t('route.reload'),
         pending: pending.value,
+        pendingLabel: t('pending.updating'),
         onRetry: reload,
       });
   },
 });
 
-/** 200ms before the skeleton: a chunk already in the HTTP cache must not flash one. */
-export const LOADING_DELAY_MS = 200;
+/** The one rule of a wait: a chunk already in the HTTP cache must not flash a skeleton. */
+export const LOADING_DELAY_MS = PENDING_AFTER;
 
 export function routeComponent(loader: AsyncComponentLoader): Component {
   return defineAsyncComponent({

@@ -16,8 +16,8 @@ const { pending, silent, reload } = useReload();
   <Button
     type="button"
     v-bind="$attrs"
-    :aria-busy="pending || undefined"
-    :aria-disabled="pending || undefined"
+    :pending="pending"
+    :pending-label="t('pending.updating')"
     @click="reload"
   >
     <slot>{{ t('route.reload') }}</slot>

@@ -173,7 +173,8 @@ function openYear(year: number) {
     <div v-if="state === 'failed'" data-testid="results-error">
       <RouteError
         :title="t('results.segmentError.title')"
-        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :action-label="t('results.error.retry')"
+        :pending-label="t('readState.retrying')"
         :pending="retrying"
         @retry="retry"
       />
@@ -183,7 +184,8 @@ function openYear(year: number) {
       <ScreenNotice
         :title="t('results.offline.title')"
         :body="t('results.segmentOffline.body')"
-        :action-label="t(retrying ? 'readState.retrying' : 'results.error.retry')"
+        :action-label="t('results.error.retry')"
+        :pending-label="t('readState.retrying')"
         :pending="retrying"
         @action="retry"
       />

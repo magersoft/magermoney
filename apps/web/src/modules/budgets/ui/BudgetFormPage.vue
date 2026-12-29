@@ -202,6 +202,7 @@ function del(record: BudgetDto) {
     ref="screen"
     :title="editingId ? t('budgets.form.editTitle') : t('budgets.form.createTitle')"
     :submit-label="editingId ? t('budgets.form.save') : t('budgets.form.create')"
+    :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="draft"
     :error="problem"
     :failure="ofSave"
@@ -281,6 +282,8 @@ function del(record: BudgetDto) {
         variant="outline"
         class="min-h-11 w-full"
         :disabled="busy"
+        :pending="updating"
+        :pending-label="t('pending.ending')"
         data-testid="budget-end"
         @click="endToday"
       >
@@ -291,6 +294,8 @@ function del(record: BudgetDto) {
         variant="ghost"
         class="text-destructive min-h-11 w-full"
         :disabled="busy"
+        :pending="removing"
+        :pending-label="t('pending.deleting')"
         data-testid="budget-delete"
         @click="question.ask(existing)"
       >

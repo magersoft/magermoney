@@ -72,8 +72,9 @@ function cancel() {
       variant="destructive"
       class="h-auto min-h-11 w-full whitespace-normal"
       :aria-describedby="id"
-      :disabled="held"
-      :aria-busy="busy"
+      :disabled="pause.on.value"
+      :pending="busy"
+      inside
       data-testid="lock-confirm"
     >
       {{ action }}

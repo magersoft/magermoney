@@ -2,10 +2,11 @@
 /**
  * A check on its way, and the way out of one that hangs. A PIN takes a moment to
  * check, and a line that came and went with it would only blink, so it is drawn
- * after a while.
+ * after a while. The button that was pressed says with `inside` that it waits, and
+ * leaves the words to this line.
  */
 import { useI18n } from 'vue-i18n';
-import { Button } from '@magermoney/ui';
+import { Button, PendingRing } from '@magermoney/ui';
 
 defineProps<{
   slow: boolean;
@@ -22,9 +23,10 @@ const { t } = useI18n();
   >
     <p
       role="status"
-      class="min-w-0 flex-1 text-sm leading-relaxed"
+      class="flex min-w-0 flex-1 items-center gap-2 text-sm leading-relaxed"
       :class="slow && loading ? 'basis-full' : 'basis-40'"
     >
+      <PendingRing />
       {{ t(!slow ? 'lock.checking' : loading ? 'lock.loading' : 'lock.slow') }}
     </p>
     <Button

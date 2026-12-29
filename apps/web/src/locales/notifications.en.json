@@ -25,6 +25,11 @@
     "retry": "Try again",
     "testFailed": "Couldn’t send a test notification. Try again in 30 seconds.",
     "paused": "Scheduled reminders aren’t running yet. You can still set up notifications and send a test.",
-    "unavailable": "Notifications aren’t available yet. Delivery hasn’t been set up on the server."
+    "unavailable": "Notifications aren’t available yet. Delivery hasn’t been set up on the server.",
+    "checking": "Checking…",
+    "saving": "Saving…",
+    "turningOn": "Turning on…",
+    "turningOff": "Turning off…",
+    "sending": "Sending…"
   }
 }

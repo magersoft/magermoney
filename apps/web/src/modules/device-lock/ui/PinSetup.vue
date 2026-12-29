@@ -107,8 +107,8 @@ function cancel() {
           type="submit"
           class="h-auto min-h-11 w-full whitespace-normal"
           aria-describedby="pin-enable-note"
-          :disabled="busy"
-          :aria-busy="busy"
+          :pending="busy"
+          inside
           data-testid="lock-enable"
         >
           {{ t('lockSettings.enable') }}

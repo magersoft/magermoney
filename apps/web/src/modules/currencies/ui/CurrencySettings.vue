@@ -131,6 +131,7 @@ watch(
 /** What is being taken off the list now. */
 let leaving: Promise<unknown> | undefined;
 const removing = ref(false);
+const going = ref<string>();
 /** Changes of the switch the server has not answered yet. */
 const saving = new Set<Promise<unknown>>();
 
@@ -149,6 +150,7 @@ async function remove(code: string) {
   const neighbour = order[at + 1] ?? order[at - 1];
   const main = switchList.value.defaultCurrency;
   removing.value = true;
+  going.value = code;
   try {
     /* An order on its way may still name this currency: it goes first. */
     leaving = Promise.allSettled([...saving])
@@ -165,6 +167,7 @@ async function remove(code: string) {
   } finally {
     leaving = undefined;
     removing.value = false;
+    going.value = undefined;
   }
   await nextTick();
   said.value = [t('currencies.removed', { name: order[at]?.name ?? code }), ...newMain(main)].join(
@@ -273,7 +276,8 @@ async function move(code: string, to: 'first' | -1 | 1) {
         :empty-label="t('currencySelect.empty')"
         :fiat-label="t('currencySelect.fiat')"
         :crypto-label="t('currencySelect.crypto')"
-        :disabled="isPending"
+        :pending="isPending"
+        :pending-label="t('pending.adding')"
         data-testid="currencies-picker"
         @update:model-value="onPick"
       />
@@ -323,6 +327,7 @@ async function move(code: string, to: 'first' | -1 | 1) {
             :last="i === switchRows.length - 1"
             :only="connected.length < 2"
             :busy="isPending || removing"
+            :leaving="going === c.code"
             v-bind="refusalOf(c.code)"
             @toggle="toggle(c.code)"
             @move="move(c.code, $event)"
@@ -358,6 +363,7 @@ async function move(code: string, to: 'first' | -1 | 1) {
             :locked="full"
             :only="connected.length < 2"
             :busy="isPending || removing"
+            :leaving="going === c.code"
             v-bind="refusalOf(c.code)"
             @toggle="toggle(c.code)"
             @remove="remove(c.code)"

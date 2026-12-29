@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, type PropType, type VNode } from 'vue';
+import { defineComponent, h, ref, type PropType, type VNode } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import {
@@ -211,14 +211,22 @@ describe('the top bar', () => {
     expect(ran).toBe(1);
   });
 
-  it('refuses the action while the screen says it is unavailable or busy', async () => {
+  it('refuses the action while the screen says it is unavailable or busy, and tells one from the other', async () => {
+    const pressed = vi.fn();
+    const state = ref({ disabled: true, pending: false });
     const { shell } = await mountShell('/accounts/new', {
-      default: acting(() => ({ label: 'Save', onSelect: () => {}, disabled: true, pending: true })),
+      default: acting(() => ({ label: 'Save', onSelect: pressed, ...state.value })),
     });
 
     const button = shell.get('[data-testid="page-action"]');
     expect(button.attributes('disabled')).toBeDefined();
+    expect(button.attributes('aria-busy')).toBeUndefined();
+    state.value = { disabled: true, pending: true };
+    await flushPromises();
+    expect(button.attributes('disabled')).toBeUndefined();
     expect(button.attributes('aria-busy')).toBe('true');
+    (button.element as HTMLElement).click();
+    expect(pressed).not.toHaveBeenCalled();
   });
 
   /*
@@ -392,6 +400,7 @@ describe('the top bar', () => {
           ariaLabel: 'Create goal',
           form: 'goal',
           pending: props.pending,
+          pendingLabel: 'Creating…',
           disabled: props.disabled,
           describedBy: 'why',
         }));
@@ -418,12 +427,15 @@ describe('the top bar', () => {
       expect(button.text()).toBe('Create');
     });
 
-    it('keeps its word, and so its width, while the save is on its way', async () => {
+    it('says what it is doing over its word, which keeps the width, while the save is on its way', async () => {
       const { button } = await opened({ pending: true });
-      expect(button.text()).toBe('Create');
-      expect(button.get('[data-slot="page-action-word"]').classes()).toContain('invisible');
-      expect(button.find('[data-testid="page-action-pending"]').exists()).toBe(true);
-      expect(button.attributes('disabled')).toBeDefined();
+      await vi.waitFor(() =>
+        expect(button.get('[data-testid="page-action-pending"]').text()).toBe('Creating…'),
+      );
+      expect(button.get('[data-slot="page-action-word"]').text()).toBe('Create');
+      expect(button.attributes('aria-label')).toBe('Create goal');
+      expect(button.attributes('disabled')).toBeUndefined();
+      expect(button.attributes('aria-disabled')).toBe('true');
     });
 
     /* The held button hears nothing: a tap on it is a tap on the bar. */

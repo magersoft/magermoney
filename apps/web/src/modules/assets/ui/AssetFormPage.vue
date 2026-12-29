@@ -116,6 +116,7 @@ async function submit() {
   <EntityForm
     :title="editingId ? t('assets.form.editTitle') : t('assets.form.newTitle')"
     :submit-label="editingId ? t('assets.form.save') : t('assets.form.create')"
+    :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="draft"
     :busy="isPending"
     :error="failure ? t(errorKeyFor(failure, 'assets.form.saveFailed')) : undefined"

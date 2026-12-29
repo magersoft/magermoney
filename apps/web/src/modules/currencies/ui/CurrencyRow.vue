@@ -42,6 +42,8 @@ defineProps<{
   only: boolean;
   /** A removal is on its way. */
   busy: boolean;
+  /** And it is of this one. */
+  leaving?: boolean;
   /** Why the last attempt to take it off came to nothing. */
   refusal?: string;
   /** The records that kept it, when they did. */
@@ -94,7 +96,7 @@ const item = 'min-h-11 px-3 text-base';
       </label>
 
       <DropdownMenu>
-        <DropdownMenuTrigger as-child>
+        <DropdownMenuTrigger as-child :disabled="leaving">
           <Button
             variant="ghost"
             size="icon"
@@ -102,6 +104,8 @@ const item = 'min-h-11 px-3 text-base';
             class="text-muted-foreground size-11 shrink-0 @max-[14rem]/row:absolute @max-[14rem]/row:end-0 @max-[14rem]/row:top-0"
             :aria-label="t('currencies.actions', { name: currency.name })"
             :aria-describedby="refusal ? refusalId : undefined"
+            :pending="leaving"
+            :pending-label="t('pending.removing')"
             :data-testid="`currency-more-${currency.code}`"
           >
             <EllipsisIcon class="size-5" aria-hidden="true" />

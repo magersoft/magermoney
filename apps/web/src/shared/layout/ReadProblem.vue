@@ -17,7 +17,8 @@ const { t } = useI18n();
           ? t('readState.missing')
           : title
     "
-    :action-label="pending ? t('readState.retrying') : (actionLabel ?? t('readState.retry'))"
+    :action-label="actionLabel ?? t('readState.retry')"
+    :pending-label="t('readState.retrying')"
     :pending="pending"
     @retry="emit('retry')"
   />

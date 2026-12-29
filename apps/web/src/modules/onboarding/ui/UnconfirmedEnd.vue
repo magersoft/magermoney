@@ -27,6 +27,9 @@ const run = useFirstRun();
       <Button
         type="button"
         class="h-auto min-h-11 px-4 whitespace-normal"
+        :pending="run.finishing.value"
+        :pending-label="t('pending.finishing')"
+        reserve
         data-testid="first-run-retry"
         @click="emit('retry')"
       >

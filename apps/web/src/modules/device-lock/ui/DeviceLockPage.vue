@@ -138,7 +138,9 @@ async function retry() {
         type="button"
         variant="outline"
         class="h-auto min-h-11 whitespace-normal"
-        :disabled="retrying"
+        :pending="retrying"
+        :pending-label="t('pending.checking')"
+        reserve
         @click="retry"
       >
         {{ t('readState.retry') }}

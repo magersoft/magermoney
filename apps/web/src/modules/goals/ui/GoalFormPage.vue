@@ -310,6 +310,7 @@ async function submit() {
     ref="page"
     :title="editingId ? t('goals.form.editTitle') : t('goals.form.newTitle')"
     :submit-label="editingId ? t('goals.form.save') : t('goals.form.create')"
+    :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="draft"
     :says="says"
     :busy="isPending"

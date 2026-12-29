@@ -110,8 +110,8 @@ function cancel() {
       class="h-auto min-h-11 w-full whitespace-normal"
       data-step
       :aria-describedby="id"
-      :disabled="busy"
-      :aria-busy="busy"
+      :pending="busy"
+      inside
       :data-testid="step === 2 ? 'key-create' : 'key-try'"
       @click="step === 2 ? make() : check()"
     >

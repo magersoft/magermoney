@@ -793,8 +793,12 @@ describe('«it has not changed» is asked of the server first', () => {
     reading = late.answer;
     const asked = reads;
     await press(get('balance-unchanged'));
-    expect(get('balance-unchanged').text()).toBe(ru.accounts.old.checking);
     expect(get('balance-unchanged').attributes('aria-busy')).toBe('true');
+    await vi.waitFor(() =>
+      expect(get('balance-unchanged').get('[data-slot="button-pending"]').text()).toBe(
+        ru.accounts.old.checking,
+      ),
+    );
     expect(get('balance-check').text()).toBe(ru.accounts.old.checking);
     await press(get('balance-unchanged'));
     expect(reads).toBe(asked + 1);
@@ -1119,7 +1123,7 @@ describe('the record before, while the round goes on', () => {
     const late = held(() => undefined as never);
     refusal = late.answer;
     await press(get('recorded-undo'));
-    expect(past().text()).toContain(ru.written.undoing);
+    expect(get('recorded-undo').attributes('aria-busy')).toBe('true');
     await close();
     await late.release();
     expect(toasts().filter((text) => text.includes(ru.written.undone))).toHaveLength(1);

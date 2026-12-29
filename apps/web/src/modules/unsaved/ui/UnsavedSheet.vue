@@ -84,6 +84,10 @@ const dropKey = (row: UnsavedRow) =>
       : 'unsaved.moved.drop';
 
 const sending = ref<string[]>([]);
+/** Which button of each card was pressed: that one waits, and the others of the card are held. */
+const pressed = ref<Record<string, MovedAnswer | 'retry' | 'dismiss'>>({});
+const waits = (row: UnsavedRow, press: string) =>
+  sending.value.includes(row.id) && pressed.value[row.id] === press;
 const wait = useWriteWait(() => props.open);
 /**
  * The write that was sent again and refused again: said once, politely, since
@@ -133,8 +137,14 @@ async function refocus(index: number) {
   next?.focus();
 }
 
-async function sendAgain(row: UnsavedRow, index: number, send = retry) {
+async function sendAgain(
+  row: UnsavedRow,
+  index: number,
+  send = retry,
+  press: MovedAnswer | 'retry' | 'dismiss' = 'retry',
+) {
   if (!revealFirst()) return;
+  pressed.value[row.id] = press;
   sending.value = [...sending.value, row.id];
   refusedAgain.value = undefined;
   const answered = wait.begin();
@@ -150,7 +160,7 @@ async function sendAgain(row: UnsavedRow, index: number, send = retry) {
 }
 
 async function letGo(row: UnsavedRow, index: number) {
-  if (row.changed) return sendAgain(row, index, keepNow);
+  if (row.changed) return sendAgain(row, index, keepNow, 'dismiss');
   if (!revealFirst()) return;
   dismiss(row.id);
   await refocus(index);
@@ -159,7 +169,7 @@ async function letGo(row: UnsavedRow, index: number) {
 const reply = (row: UnsavedRow, index: number, choice: MovedAnswer | 'dismiss') =>
   choice === 'dismiss'
     ? letGo(row, index)
-    : sendAgain(row, index, (id: string) => answer(id, choice));
+    : sendAgain(row, index, (id: string) => answer(id, choice), choice);
 </script>
 
 <template>
@@ -265,7 +275,8 @@ const reply = (row: UnsavedRow, index: number, choice: MovedAnswer | 'dismiss') 
                 variant="outline"
                 class="min-h-9 px-3 pointer-coarse:min-h-11"
                 :disabled="sending.includes(row.id)"
-                :aria-busy="sending.includes(row.id)"
+                :pending="waits(row, choice.answer)"
+                :pending-label="t('pending.sending')"
                 :aria-describedby="titleId(row)"
                 :data-testid="`unsaved-${choice.answer}-${row.id}`"
                 @click="reply(row, index, choice.answer)"
@@ -302,7 +313,9 @@ const reply = (row: UnsavedRow, index: number, choice: MovedAnswer | 'dismiss') 
               variant="outline"
               class="min-h-9 px-3 pointer-coarse:min-h-11"
               :disabled="sending.includes(row.id)"
-              :aria-busy="sending.includes(row.id)"
+              :pending="waits(row, 'retry')"
+              :pending-label="t(act(row) === 'deletion' ? 'pending.deleting' : 'pending.sending')"
+              reserve
               :aria-describedby="titleId(row)"
               :data-testid="`unsaved-retry-${row.id}`"
               @click="sendAgain(row, index)"
@@ -315,6 +328,9 @@ const reply = (row: UnsavedRow, index: number, choice: MovedAnswer | 'dismiss') 
               variant="ghost"
               class="min-h-9 px-3 pointer-coarse:min-h-11"
               :disabled="Boolean(row.changed || row.moved) && sending.includes(row.id)"
+              :pending="waits(row, 'dismiss')"
+              :pending-label="t('pending.sending')"
+              reserve
               :aria-describedby="titleId(row)"
               :data-testid="`unsaved-dismiss-${row.id}`"
               @click="letGo(row, index)"

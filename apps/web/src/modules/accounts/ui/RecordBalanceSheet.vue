@@ -53,7 +53,6 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onlineManager } from '@tanstack/vue-query';
-import { LoaderCircleIcon } from '@lucide/vue';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
   amountsHidden,
@@ -381,9 +380,8 @@ const change = computed(() => {
 const balanceNow = useBalanceNow();
 const { edit, isPending: editing } = useEditBalance();
 const { remove } = useDeleteBalance();
-const busy = computed(
-  () => hold.held.value || recording.value || editing.value || last.undoing.value,
-);
+const writing = computed(() => hold.held.value || recording.value || editing.value);
+const busy = computed(() => writing.value || last.undoing.value);
 const question = useDeleteQuestion<BalanceEntryDto>();
 
 const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
@@ -543,8 +541,10 @@ function undoLast(event: MouseEvent) {
 function skip() {
   if (!busy.value && !tooSoon()) emit('next');
 }
+const deleting = ref(false);
 async function del(entry: BalanceEntryDto) {
   const here = hold.here();
+  deleting.value = true;
   const answered = hold.wait();
   try {
     const outcome = await remove(entry);
@@ -559,6 +559,7 @@ async function del(entry: BalanceEntryDto) {
       if (!typed && question.about.value) fill(question.about.value, {});
     } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
+    deleting.value = false;
     answered();
   }
 }
@@ -590,7 +591,9 @@ function openSaved() {
     allow-negative
     :confirm-label="t('accounts.balance.save')"
     :close-label="t('accounts.balance.close')"
-    :busy="busy || (choosing && accountsState === 'loading')"
+    :busy="writing"
+    :busy-label="t(props.entry ? 'pending.saving' : 'pending.recording')"
+    :waits="last.undoing.value || deleting || (choosing && accountsState === 'loading')"
     :held-by="heldBy"
     :enter-saves="props.round"
     data-testid="balance-form"
@@ -695,18 +698,15 @@ function openSaved() {
           :class="heldBy && 'opacity-50'"
           :aria-label="t('accounts.old.unchangedLabel')"
           :disabled="busy"
-          :aria-disabled="checking || heldBy ? 'true' : undefined"
-          :aria-busy="checking ? 'true' : undefined"
+          :aria-disabled="heldBy ? 'true' : undefined"
+          :pending="checking !== undefined"
+          :pending-label="t('accounts.old.checking')"
+          reserve
           data-testid="balance-unchanged"
           @mousedown.prevent
           @click="unchanged"
         >
-          <LoaderCircleIcon
-            v-if="checking"
-            aria-hidden="true"
-            class="size-4 animate-spin motion-reduce:animate-none"
-          />
-          {{ checking ? t('accounts.old.checking') : t('accounts.old.unchanged') }}
+          {{ t('accounts.old.unchanged') }}
         </Button>
       </p>
       <p
@@ -770,6 +770,9 @@ function openSaved() {
         type="button"
         variant="ghost"
         class="text-destructive min-h-11"
+        :disabled="busy"
+        :pending="deleting"
+        :pending-label="t('pending.deleting')"
         data-testid="balance-delete"
         @click="question.ask(asSeen ?? props.entry)"
       >

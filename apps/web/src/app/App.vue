@@ -29,7 +29,7 @@ import UpdateNotice from './UpdateNotice.vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { MotionConfig } from 'motion-v';
-import { ConfigProvider, Toaster } from '@magermoney/ui';
+import { ConfigProvider, LiveAnnouncer, Toaster } from '@magermoney/ui';
 import { useDocumentTitle } from '@/shared/layout/document-title';
 import { providePageBar } from '@/shared/layout/page-bar';
 import { useScreenFocus } from '@/shared/layout/screen-focus';
@@ -139,6 +139,8 @@ const TOAST_TOP =
         <AccountApp v-if="!closed" />
       </KeepAlive>
       <LockScreen v-if="closed" />
+      <!-- What is on its way, said once: it outlives every button, sheet and screen that waits. -->
+      <LiveAnnouncer />
       <!--
         Toasts come down from the top, clear of the header: the bottom of a phone
         belongs to the navigation pill and the thumb, and a message that lands

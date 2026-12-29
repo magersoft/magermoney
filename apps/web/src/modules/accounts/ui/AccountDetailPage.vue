@@ -182,8 +182,8 @@ const {
 } = useReadRegion({ keys: () => [balancesKey(id.value)] });
 const journalFailed = computed(() => hasReadProblem(journalState.value));
 const isLoading = computed(() => journalState.value === 'loading');
-const { setArchived } = useArchiveAccount();
-const { remove } = useDeleteAccount();
+const { setArchived, isPending: archiving } = useArchiveAccount();
+const { remove, isPending: removing } = useDeleteAccount();
 const { update, isPending: pinning } = useUpdateAccount();
 
 /*
@@ -449,7 +449,8 @@ async function del(record: AccountDto) {
             class="size-11 hover:bg-black/10 hover:text-current focus-visible:ring-current"
             :aria-pressed="account.isPinned"
             :aria-label="account.isPinned ? t('accounts.detail.unpin') : t('accounts.detail.pin')"
-            :disabled="pinning"
+            :pending="pinning"
+            :pending-label="t('pending.saving')"
             data-testid="account-pin"
             @click="togglePin"
           >
@@ -459,12 +460,14 @@ async function del(record: AccountDto) {
             <StarIcon :size="20" :class="account.isPinned ? 'fill-current' : ''" />
           </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger as-child>
+            <DropdownMenuTrigger as-child :disabled="removing || archiving">
               <Button
                 variant="ghost"
                 size="icon"
                 class="size-11 hover:bg-black/10 hover:text-current focus-visible:ring-current"
                 :aria-label="t('accounts.detail.menu')"
+                :pending="removing || archiving"
+                :pending-label="t(removing ? 'pending.deleting' : 'pending.saving')"
                 data-testid="account-menu"
               >
                 <span aria-hidden="true">⋯</span>
@@ -558,11 +561,12 @@ async function del(record: AccountDto) {
               variant="outline"
               class="mt-1 min-h-11 rounded-xl px-4"
               data-testid="account-journal-retry"
-              :aria-busy="journalRetrying || undefined"
-              :aria-disabled="journalRetrying || undefined"
+              :pending="journalRetrying"
+              :pending-label="t('readState.retrying')"
+              reserve
               @click="journalRetry"
             >
-              {{ t(journalRetrying ? 'readState.retrying' : 'accounts.detail.journalRetry') }}
+              {{ t('accounts.detail.journalRetry') }}
             </Button>
           </section>
 

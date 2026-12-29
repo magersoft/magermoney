@@ -4,11 +4,12 @@
  *
  * Show the proposed split on the button before it changes the account.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { AccountDto } from '@magermoney/contracts';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
+  PendingLine,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -67,8 +68,13 @@ const rows = computed(() =>
 /** How many could be linked right now: this goal's own, plus the untaken. */
 const freeCount = computed(() => rows.value.filter((r) => r.takenBy === null).length);
 
+/** The account that was pressed, and what for: the list may turn it over before the answer is here. */
+const pressed = ref<string>();
+const linking = ref(true);
 async function toggle(account: AccountDto) {
   if (!revealFirst()) return;
+  pressed.value = account.id;
+  linking.value = !links(account).includes(props.goalId);
   const answered = wait.begin();
   try {
     const outcome = await update(account.id, linkChange(account, props.goalId), account);
@@ -106,6 +112,8 @@ async function toggle(account: AccountDto) {
             variant="ghost"
             class="h-auto min-h-11 w-full flex-wrap justify-between gap-x-3 rounded-xl px-3 py-2 text-left whitespace-normal"
             :disabled="isPending"
+            :pending="isPending && pressed === row.account.id"
+            inside
             :data-testid="`link-account-${row.account.id}`"
             :aria-pressed="row.here"
             @click="toggle(row.account)"
@@ -125,8 +133,15 @@ async function toggle(account: AccountDto) {
                 {{ t('goals.takenBy', { name: row.takenBy }) }}
               </span>
             </span>
-            <span class="text-muted-foreground shrink-0 text-xs">
-              {{ row.here ? t('goals.linked') : t('goals.linkOne') }}
+            <span class="text-muted-foreground grid shrink-0 justify-items-end text-xs">
+              <PendingLine
+                :pending="isPending && pressed === row.account.id"
+                :label="t(linking ? 'pending.linking' : 'pending.removing')"
+                class="peer text-xs [grid-area:1/1]"
+              />
+              <span class="[grid-area:1/1] peer-data-[slot=pending-line]:invisible">
+                {{ row.here ? t('goals.linked') : t('goals.linkOne') }}
+              </span>
             </span>
           </Button>
         </li>

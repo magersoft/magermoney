@@ -3,7 +3,9 @@ import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
+  PendingLine,
   RowGroup,
+  Skeleton,
   Switch,
   Select,
   SelectTrigger,
@@ -13,7 +15,13 @@ import {
 } from '@magermoney/ui';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { usePageTitle } from '@/shared/layout/page-bar';
-import { connection, disconnect, problem, PushUnavailable } from '@/shared/notifications/device';
+import {
+  connection,
+  DEVICE,
+  disconnect,
+  problem,
+  PushUnavailable,
+} from '@/shared/notifications/device';
 import type { Preferences } from '@magermoney/contracts/push';
 import ru from '@/locales/notifications.ru.json';
 import en from '@/locales/notifications.en.json';
@@ -24,42 +32,54 @@ const client = connection(useApi(), useOwnerId()()!);
 const issue = ref<ReturnType<typeof problem> | 'failed' | 'dismissed' | 'unavailable'>(problem());
 const lost = ref(false);
 const scheduled = ref<boolean>();
-const busy = ref(false);
+type Row = 'enabled' | 'expenses' | 'payday' | 'balances' | 'details';
+/** What was pressed and has no answer yet. */
+const doing = ref<Row | 'hour' | 'test' | 'check'>();
+const busy = computed(() => doing.value !== undefined);
+/**
+ * Until the first answer nobody knows whether the reminders are on, and «off» would be a
+ * guess. What this device has kept says only how many rows to leave room for.
+ */
+const known = ref(false);
+const expected = localStorage.getItem(DEVICE) !== null;
 const testResult = ref<'sent' | 'testFailed'>();
 const current = ref<Preferences | null>(null);
 const language = () => (locale.value === 'ru' ? ('ru' as const) : ('en' as const));
-const rows = computed(() =>
-  current.value
-    ? (['enabled', 'expenses', 'payday', 'balances', 'details'] as const)
-    : (['enabled'] as const),
+const on = computed(() => (known.value ? current.value !== null : expected));
+const rows = computed<Row[]>(() =>
+  on.value ? ['enabled', 'expenses', 'payday', 'balances', 'details'] : ['enabled'],
 );
 const row =
   'flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm font-medium @max-[14rem]:flex-col @max-[14rem]:items-start @max-[14rem]:gap-1 @max-[14rem]:px-2';
 const hourLabel = (hour: number) => String(hour).padStart(2, '0') + ':00';
-async function act(work: () => Promise<void>) {
+async function act(what: NonNullable<typeof doing.value>, work: () => Promise<void>) {
   if (busy.value) return;
-  busy.value = true;
+  doing.value = what;
   testResult.value = undefined;
   try {
     await work();
   } catch (error) {
     issue.value = error instanceof PushUnavailable ? 'unavailable' : (problem() ?? 'failed');
   } finally {
-    busy.value = false;
+    doing.value = undefined;
   }
 }
 function check() {
   if (document.hidden || busy.value) return;
-  issue.value = problem();
-  if (!issue.value)
-    void act(async () => {
+  const found = problem();
+  if (found) issue.value = found;
+  else
+    void act('check', async () => {
       current.value = await client.load(language());
+      known.value = true;
+      issue.value = null;
       scheduled.value = client.scheduled;
       lost.value = client.lost;
     });
 }
-function toggle(key: (typeof rows.value)[number]) {
-  void act(async () => {
+function toggle(key: Row) {
+  if (!known.value) return;
+  void act(key, async () => {
     if (key !== 'enabled' && current.value) {
       current.value = await client.change({ ...current.value, [key]: !current.value[key] });
     } else if (current.value) {
@@ -81,13 +101,13 @@ function toggle(key: (typeof rows.value)[number]) {
   });
 }
 function changeHour(value: unknown) {
-  void act(async () => {
+  void act('hour', async () => {
     if (current.value)
       current.value = await client.change({ ...current.value, hour: Number(value) });
   });
 }
 function test() {
-  void act(async () => {
+  void act('test', async () => {
     testResult.value = (await client.test().catch(() => false)) ? 'sent' : 'testFailed';
   });
 }
@@ -115,7 +135,8 @@ onUnmounted(() => {
       <Button
         v-if="issue !== 'install' && issue !== 'unsupported' && issue !== 'unavailable'"
         variant="outline"
-        :disabled="busy"
+        :pending="doing === 'check'"
+        :pending-label="t('notifications.checking')"
         @click="check"
       >
         {{ t('notifications.retry') }}
@@ -123,7 +144,7 @@ onUnmounted(() => {
     </div>
     <template v-else>
       <div
-        v-for="group in current ? ['device', 'reasons', 'privacy'] : ['device']"
+        v-for="group in on ? ['device', 'reasons', 'privacy'] : ['device']"
         :key="group"
         class="@container flex flex-col gap-2"
       >
@@ -138,24 +159,47 @@ onUnmounted(() => {
             )"
             :key="key"
             :class="row"
-            class="cursor-pointer"
+            class="cursor-pointer data-pending:bg-surface-sunken"
+            :data-pending="doing === key ? '' : undefined"
             @click="toggle(key)"
           >
             <span :id="'push-' + key">{{ t('notifications.' + key) }}</span>
+            <Skeleton v-if="!known" class="h-[1.15rem] w-8 rounded-full" />
             <Switch
+              v-else
               :model-value="key === 'enabled' ? !!current : !!current?.[key]"
-              :aria-disabled="busy"
+              :aria-disabled="busy || undefined"
+              :aria-busy="doing === key || undefined"
               :aria-labelledby="'push-' + key"
               :data-testid="'push-' + key"
               @click.stop
               @update:model-value="toggle(key)"
-            />
+            >
+              <!-- In the thumb, the one place of the row where the ring moves nothing. -->
+              <template #thumb>
+                <PendingLine
+                  :pending="doing === key"
+                  :label="
+                    t(
+                      key !== 'enabled'
+                        ? 'notifications.saving'
+                        : current
+                          ? 'notifications.turningOff'
+                          : 'notifications.turningOn',
+                    )
+                  "
+                  class="text-foreground grid size-full place-items-center text-[0.65rem] dark:text-background [&>span]:sr-only"
+                />
+              </template>
+            </Switch>
           </li>
-          <li v-if="current && group === 'device'" :class="row" class="flex-wrap">
+          <li v-if="on && group === 'device'" :class="row" class="flex-wrap">
             <span id="push-time">{{ t('notifications.time') }}</span>
+            <Skeleton v-if="!current" class="my-1.5 h-8 w-20 rounded-md" />
             <Select
+              v-else
               :model-value="String(current.hour)"
-              :disabled="busy"
+              :disabled="busy && doing !== 'hour'"
               @update:model-value="changeHour"
             >
               <SelectTrigger
@@ -163,6 +207,11 @@ onUnmounted(() => {
                 class="ms-auto min-h-11 w-auto border-transparent text-muted-foreground"
                 data-testid="push-hour"
               >
+                <PendingLine
+                  :pending="doing === 'hour'"
+                  :label="t('notifications.saving')"
+                  class="[&>span]:sr-only"
+                />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -184,6 +233,7 @@ onUnmounted(() => {
         >
           {{ t('notifications.paused') }}
         </p>
+        <Skeleton v-else-if="!known" class="h-5 w-2/3" />
         <p v-else-if="group !== 'device' || scheduled" class="text-sm text-muted-foreground">
           {{
             t(
@@ -200,7 +250,9 @@ onUnmounted(() => {
         <Button
           variant="outline"
           class="min-h-11 h-auto whitespace-normal"
-          :aria-disabled="busy"
+          :disabled="busy"
+          :pending="doing === 'test'"
+          :pending-label="t('notifications.sending')"
           data-testid="push-test"
           @click="test"
         >

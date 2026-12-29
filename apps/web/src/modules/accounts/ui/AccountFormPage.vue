@@ -341,6 +341,7 @@ async function submit() {
     ref="screen"
     :title="editingId ? t('accounts.form.editTitle') : t('accounts.form.createTitle')"
     :submit-label="editingId ? t('accounts.form.save') : t('accounts.form.create')"
+    :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="draft"
     :sends-hidden="sendsHidden"
     :kept-offline="editingId !== null"

@@ -20,7 +20,6 @@ const emit = defineEmits<{ undo: [event: MouseEvent] }>();
 const { t } = useI18n();
 const id = useId();
 const title = computed(() => {
-  if (line.undoing.value) return t('written.undoing');
   if (line.outcome.value !== undefined) return t(line.outcome.value);
   return t(line.last.value?.parked ? 'written.lastParked' : 'written.last');
 });
@@ -48,6 +47,9 @@ const title = computed(() => {
       variant="outline"
       class="h-auto min-h-11 max-w-full whitespace-normal"
       :disabled="disabled"
+      :pending="line.undoing.value"
+      :pending-label="t('written.undoing')"
+      reserve
       :aria-describedby="id"
       data-testid="recorded-undo"
       @mousedown.prevent

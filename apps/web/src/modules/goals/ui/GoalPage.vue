@@ -295,10 +295,11 @@ async function deleteGoal(record: GoalDto) {
       <div class="pt-2">
         <Button
           variant="destructive"
-          class="min-h-11 rounded-xl px-4 aria-disabled:opacity-50"
-          :aria-disabled="deleting || undefined"
+          class="min-h-11 rounded-xl px-4"
+          :pending="deleting"
+          :pending-label="t('pending.deleting')"
           data-testid="goal-delete"
-          @click="!deleting && question.ask(dto)"
+          @click="question.ask(dto)"
         >
           {{ t('goals.delete') }}
         </Button>

@@ -51,6 +51,8 @@ type PageWord = {
   readonly disabled?: boolean;
   /** The action is running: the button says so and refuses a second press. */
   readonly pending?: boolean;
+  /** What it says meanwhile: «Saving…». */
+  readonly pendingLabel?: string;
   /** The id of the words that say why it cannot be pressed. */
   readonly describedBy?: string | undefined;
   /**

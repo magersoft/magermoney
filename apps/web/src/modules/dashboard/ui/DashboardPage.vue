@@ -116,7 +116,8 @@ async function refreshHome() {
       <div v-if="state === 'failed'" data-testid="dash-error">
         <RouteError
           :title="t('dashboard.error.title')"
-          :action-label="t(retrying ? 'readState.retrying' : 'dashboard.error.retry')"
+          :action-label="t('dashboard.error.retry')"
+          :pending-label="t('readState.retrying')"
           :pending="retrying"
           @retry="retry"
         />
@@ -126,7 +127,8 @@ async function refreshHome() {
         <ScreenNotice
           :title="t('dashboard.offline.title')"
           :body="t('dashboard.offline.body')"
-          :action-label="t(retrying ? 'readState.retrying' : 'dashboard.offline.retry')"
+          :action-label="t('dashboard.offline.retry')"
+          :pending-label="t('readState.retrying')"
           :pending="retrying"
           @action="retry"
         />
@@ -138,6 +140,7 @@ async function refreshHome() {
           :body="t('dashboard.missing.body')"
           :action-label="t('dashboard.missing.action')"
           :pending="refreshing"
+          :pending-label="t('pending.updating')"
           @action="refreshHome"
         />
       </div>

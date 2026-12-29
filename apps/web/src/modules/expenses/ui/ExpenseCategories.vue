@@ -31,7 +31,7 @@ function settle(changed: RecordChangedError, mine: boolean) {
   if (!seen) return;
   const input = mine ? { ...changed.rest, ...changed.mine } : changed.rest;
   conflict.value = undefined;
-  if (Object.keys(input).length) void run(() => edit([{ seen, input }]));
+  if (Object.keys(input).length) void run('save', () => edit([{ seen, input }]));
   else fill();
 }
 
@@ -70,12 +70,17 @@ function fill(row?: ExpenseCategoryDto) {
   if (row) focusWithin('input');
   else if (prior) focusWithin('[data-testid="category-edit-' + prior.id + '"]');
 }
-async function run(action: () => Promise<unknown>, deleting = false) {
+/** The press that is being answered; everything else is held meanwhile. */
+type Press = 'save' | 'delete' | 'order';
+const pressed = ref<Press>();
+async function run(press: Press, action: () => Promise<unknown>) {
+  const deleting = press === 'delete';
   if (!online.value || !revealFirst()) return;
   conflict.value = undefined;
   const release = hold.take();
   if (!release) return;
   issue.value = '';
+  pressed.value = press;
   try {
     const result = await action();
     fill();
@@ -95,6 +100,7 @@ async function run(action: () => Promise<unknown>, deleting = false) {
     }
     issue.value = (deleting ? deleteErrorKeyFor : errorKeyFor)(error, 'expenses.categories.failed');
   } finally {
+    pressed.value = undefined;
     release();
   }
 }
@@ -103,14 +109,14 @@ function save() {
   const values = { name: name.value.trim(), icon: icon.value || null };
   if (!values.name) return;
   if (!seen) {
-    void run(() => create(values));
+    void run('save', () => create(values));
     return;
   }
   const input = {
     ...(values.name !== seen.name ? { name: values.name } : {}),
     ...(values.icon !== seen.icon ? { icon: values.icon } : {}),
   };
-  if (Object.keys(input).length) void run(() => edit([{ seen, input }]));
+  if (Object.keys(input).length) void run('save', () => edit([{ seen, input }]));
   else fill();
 }
 function swap(index: number, by: number) {
@@ -122,7 +128,7 @@ function order(auto: boolean) {
   const changes = rows.value
     .map((seen, i) => ({ seen, input: { sortOrder: auto ? i : MANUAL_CATEGORY_ORDER + i } }))
     .filter((c) => c.input.sortOrder !== c.seen.sortOrder);
-  void run(() => edit(changes));
+  void run('order', () => edit(changes));
 }
 </script>
 <template>
@@ -131,31 +137,35 @@ function order(auto: boolean) {
     class="grid w-full min-w-0 scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl bg-surface p-3 shadow-card"
     data-testid="category-manager"
   >
-    <fieldset class="flex min-w-0 flex-col gap-2" :disabled="held || !online">
+    <fieldset class="flex min-w-0 flex-col gap-2" :disabled="!online">
       <form v-if="!draft" class="flex min-w-0 flex-col gap-2" @submit.prevent="save">
         <InputRow
           v-model="name"
           required
           :label="t('expenses.form.category')"
           maxlength="60"
+          :disabled="held"
           data-testid="category-name"
         />
         <SelectRow
           v-model="icon"
           :options="icons"
           :label="t('expenses.categories.icon')"
+          :disabled="held"
           data-testid="category-icon"
         />
         <Button
           class="min-h-11 h-auto whitespace-normal"
           type="submit"
-          :disabled="!name.trim()"
+          :disabled="held || !name.trim()"
+          :pending="pressed === 'save'"
+          :pending-label="t(editing ? 'pending.saving' : 'pending.creating')"
           data-testid="category-save"
         >
           {{ t(editing ? 'expenses.form.save' : 'expenses.categories.create') }}
         </Button>
         <template v-if="editing">
-          <Button type="button" variant="outline" class="min-h-11" @click="fill()">
+          <Button type="button" variant="outline" class="min-h-11" :disabled="held" @click="fill()">
             {{ t('expenses.form.cancel') }}
           </Button>
           <Button
@@ -163,6 +173,9 @@ function order(auto: boolean) {
             type="button"
             variant="ghost"
             class="min-h-11 h-auto whitespace-normal"
+            :disabled="held"
+            :pending="pressed === 'delete'"
+            :pending-label="t('pending.deleting')"
             data-testid="category-delete"
             @click="question.ask(editing)"
           >
@@ -181,6 +194,7 @@ function order(auto: boolean) {
             :key="s.name"
             type="button"
             class="me-3 min-h-11 text-sm text-accent-foreground"
+            :disabled="held"
             @click="
               name = s.name;
               icon = s.icon;
@@ -197,6 +211,8 @@ function order(auto: boolean) {
         <div v-if="draft" class="flex flex-wrap gap-1">
           <Button
             class="h-auto min-h-11 whitespace-normal"
+            :pending="held"
+            :pending-label="t('pending.saving')"
             data-testid="category-order"
             @click="order(false)"
           >
@@ -204,6 +220,7 @@ function order(auto: boolean) {
           </Button>
           <Button
             variant="ghost"
+            :disabled="held"
             @click="
               draft = undefined;
               issue = '';
@@ -216,6 +233,9 @@ function order(auto: boolean) {
           v-else-if="rows.some((c) => c.sortOrder >= FIRST_CATEGORY_ORDER)"
           variant="outline"
           class="min-h-11"
+          :disabled="held"
+          :pending="pressed === 'order'"
+          :pending-label="t('pending.saving')"
           @click="order(true)"
         >
           {{ t('expenses.categories.auto') }}
@@ -229,7 +249,7 @@ function order(auto: boolean) {
             type="button"
             class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-start text-sm wrap-anywhere"
             :aria-label="t('expenses.categories.edit', { name: row.name })"
-            :disabled="!!draft"
+            :disabled="held || !!draft"
             :data-testid="'category-edit-' + row.id"
             @click="fill(row)"
           >
@@ -241,7 +261,7 @@ function order(auto: boolean) {
             :key="by"
             type="button"
             class="grid size-11 shrink-0 place-items-center rounded-lg disabled:opacity-30"
-            :disabled="!rows[i + by]"
+            :disabled="held || !rows[i + by]"
             :aria-label="
               t(by === 1 ? 'expenses.categories.down' : 'expenses.categories.up') + ' ' + row.name
             "
@@ -267,7 +287,7 @@ function order(auto: boolean) {
       :cancel="t('expenses.form.cancel')"
       :names="['name']"
       testid="category-delete"
-      @confirm="run(() => remove($event), true)"
+      @confirm="run('delete', () => remove($event))"
     />
   </section>
 </template>

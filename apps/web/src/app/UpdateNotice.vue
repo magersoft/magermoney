@@ -69,7 +69,12 @@ async function apply() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{{ t('update.later') }}</AlertDialogCancel>
-          <Button :disabled="applying || update.sending.value" @click="apply">
+          <Button
+            :pending="applying || update.sending.value"
+            :pending-label="t('pending.updating')"
+            reserve
+            @click="apply"
+          >
             {{ t('update.action') }}
           </Button>
         </AlertDialogFooter>
