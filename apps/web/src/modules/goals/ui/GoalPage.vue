@@ -104,13 +104,15 @@ async function release(accountId: string) {
 /**
  * Deleting is archiving underneath: the goal keeps its row, lets go of its
  * accounts in the same write, and no screen shows it again. The person is told
- * only what they will notice — how many accounts come free.
+ * only what they will notice — how many accounts come free, or that it is not
+ * known: a list that never came is not an empty one.
  */
-const deleteBody = computed(() =>
-  linked.value.length === 0
+const deleteBody = computed(() => {
+  if (!accounts.isLoaded.value) return t('goals.deleteAccountsUnknown');
+  return linked.value.length === 0
     ? t('goals.deleteNoAccounts')
-    : t('goals.deleteAccounts', { n: linked.value.length }, linked.value.length),
-);
+    : t('goals.deleteAccounts', { n: linked.value.length }, linked.value.length);
+});
 
 const deletion = useDeletionEnd('goal', () => router.replace({ name: 'savings' }));
 async function deleteGoal(record: GoalDto) {
@@ -124,7 +126,9 @@ async function deleteGoal(record: GoalDto) {
         e.fields.length === 0 &&
         linked.value.every((a) => named.includes(a.id));
       if (!unseen && question.askAgain(e)) return () => {};
-      const key = () => deleteErrorKeyFor(e, 'goals.deleteFailed');
+      /* The goal is as they saw it, so nobody has changed it: it is the account that kept it. */
+      const key = () =>
+        unseen ? 'goals.deleteAccountsUnseen' : deleteErrorKeyFor(e, 'goals.deleteFailed');
       const said = toast.error(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },

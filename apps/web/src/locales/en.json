@@ -604,6 +604,8 @@
     "delete": "Delete goal",
     "deleteTitle": "Delete “{name}”?",
     "deleteNoAccounts": "No accounts fund this goal. You can’t bring it back later.",
+    "deleteAccountsUnknown": "Your accounts didn’t load, so it isn’t known whether this goal has any. If it does, it won’t be deleted. If it doesn’t, it will be gone for good.",
+    "deleteAccountsUnseen": "The goal wasn’t deleted: it is funded by accounts that didn’t load. Load your accounts and try again.",
     "deleteAccounts": "{n} account will be unlinked. It stays where it is, with the same balance. You can’t bring the goal back later. | {n} accounts will be unlinked. They stay where they are, with the same balances. You can’t bring the goal back later.",
     "deleted": "Goal deleted",
     "cancel": "Cancel",
