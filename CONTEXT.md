@@ -73,12 +73,12 @@ _Avoid_: Поступление as a separate concept from Inflow, transaction
 ### What goes out
 
 **Expense**:
-A fixed recurring obligation with a known amount, a period (monthly or yearly), a category, an essential/discretionary mark and an active period. Yearly expenses are normalised to monthly for totals.
+A fixed recurring obligation with a known amount, a period (monthly or yearly), an Expense category and an active period. Yearly expenses are normalised to monthly for totals.
 _Avoid_: Subscription (a subscription is a kind of Expense), payment, bill
 
-**Essential expenses**:
-The sum of Expenses marked essential: what must be paid no matter what.
-_Avoid_: Minimum
+**Expense category**:
+The one group an Expense belongs to in the Plan. Essentials («Обязательные»), Subscriptions («Подписки») and Other («Прочее») are suggested names. The person chooses what belongs in each. Moving an Expense changes the two category totals and leaves the Planned monthly outgo alone (ADR 0038).
+_Avoid_: Essential flag, minimum
 
 **Budget**:
 A variable spending category (groceries, restaurants, taxi) with a monthly limit chosen by the user. Unlike an Expense, the actual amount is not known in advance, and it is never recorded: what a month actually cost is its Outflows, one figure for the whole month (ADR 0019).
