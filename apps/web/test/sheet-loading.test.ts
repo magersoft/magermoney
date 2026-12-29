@@ -68,7 +68,9 @@ it.each(['expense', 'transfer', 'inflow'] as const)(
       await body.get(`[data-testid="segment-${kind}"]`).trigger('click');
       await vi.advanceTimersByTimeAsync(9999);
       const sheet = body.get('[data-testid="sheet-fallback"]');
-      expect(sheet.get('header').text()).toBe(ru.quick.types[kind]);
+      expect(sheet.attributes('role')).toBe('dialog');
+      const title = document.getElementById(sheet.attributes('aria-labelledby')!);
+      expect(title?.textContent?.trim()).toBe(ru.quick.types[kind]);
       expect(sheet.find('[role="alert"]').exists()).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(sheet.get('[role="alert"]').text()).toContain('Форма загружается дольше обычного');

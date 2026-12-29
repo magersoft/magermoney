@@ -262,12 +262,27 @@ describe('by touch', () => {
       },
       { attachTo: document.body },
     );
+    const scroll = vi.spyOn(find('[data-field-shell]'), 'scrollIntoView');
     focusFirstInvalid(w.element);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
     expect(at()).toBe(find('[data-field-shell]'));
     find('#b').focus();
     focusFirstInvalid(w.element);
     expect(at()).toBe(find('[data-field-shell] input'));
     w.unmount();
+  });
+
+  it('brings the reason above a long list back on every press', () => {
+    document.body.innerHTML = `<div data-field-shell>
+      <span id="reason">Выберите счёт</span>
+      <div role="listbox" aria-invalid="true" aria-describedby="reason" tabindex="0"></div>
+    </div>`;
+    const scroll = vi.spyOn(find('[data-field-shell]'), 'scrollIntoView');
+    for (let press = 1; press <= 2; press++) {
+      focusFirstInvalid(document.body);
+      expect(at()).toBe(find('[role="listbox"]'));
+      expect(scroll).toHaveBeenNthCalledWith(press, { block: 'start' });
+    }
   });
 
   it('what is no field takes the focus as ever', async () => {
@@ -281,9 +296,9 @@ describe('by touch', () => {
 describe('with a mouse', () => {
   beforeEach(() => pointer(false));
 
-  it('the cursor is in the amount at once, after another kind too', async () => {
+  it('the sheet opens on its name and a change of kind puts the cursor in the amount', async () => {
     const w = await sheet(true);
-    expect(at()).toBe(amount());
+    expect(at().getAttribute('data-slot')).toBe('quick-action-title');
     await toKind('income');
     expect(at()).toBe(amount());
     find('[data-slot="quick-action-close"]').click();

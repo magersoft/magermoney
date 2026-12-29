@@ -3,7 +3,7 @@
  * The pattern worth the most in the whole reference (slide 13): the central
  * plus opens a sheet in which the kind of operation is a switch, the amount is
  * the largest thing, everything else is a row, and the button that finishes it
- * stands at the bottom. With a mouse the cursor waits in the amount; by touch it
+ * stands at the bottom. The picker opens on its title. By touch the cursor
  * goes where the person taps, and the keyboard with it (`lib/cursor.ts`).
  *
  * Two things the reference never had to solve are here. A currency sits beside
@@ -69,6 +69,8 @@ const props = withDefaults(
     /** What is being written: «Новая операция». Also the sheet's name. */
     title: string;
     description?: string;
+    /** Ask for an account on its own before showing the fields that depend on it. */
+    awaitingAccount?: boolean;
     /** The exact decimal string being typed. */
     amount: string;
     amountLabel: string;
@@ -246,7 +248,7 @@ function changeType(type: string) {
 
 /*
  * Where the focus goes as the sheet comes. Somebody moving along the kinds with
- * the arrows stays on the kinds. With a mouse the cursor is in the amount. By
+ * the arrows stays on the kinds. The first opening of the picker names the sheet. By
  * touch it is on the sheet's name, and the keyboard comes when a field is
  * tapped; only one that was up when the kind was changed stays up.
  */
@@ -256,8 +258,9 @@ function takeFocus(event: Event) {
   event.preventDefault();
   if (cameBy.value === 'keys')
     panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
-  else if (cameBy.value === 'typing') amountField()?.focus();
-  else if (mayPutCursor()) focusAmount();
+  else if (!props.awaitingAccount && cameBy.value === 'typing') amountField()?.focus();
+  else if (!props.awaitingAccount && (!props.types.length || cameBy.value) && mayPutCursor())
+    focusAmount();
   else focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
   emit('shown');
 }
@@ -292,7 +295,25 @@ function startOver() {
   panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
   resumeAmount();
 }
-defineExpose({ resumeAmount, startOver });
+
+/** Keep the kinds in sight unless they would push the amount below the fold at large text sizes. */
+function showAccount() {
+  const sheet = panel();
+  const room = whole.value ? sheet : sheet?.querySelector('[data-slot="quick-action-body"]');
+  const account = sheet?.querySelector('[data-slot="quick-action-accounts"]');
+  const amount = sheet?.querySelector('[data-slot="quick-action-amount"]');
+  if (!room || !account || !amount) return;
+  const view = room.getBoundingClientRect();
+  const top = account.getBoundingClientRect().top;
+  const bottom = amount.getBoundingClientRect().bottom;
+  /* Share the spare room on a short screen. Even the usual scroll padding can hide the last digit. */
+  const inset = Math.max(0, Math.min(16, (view.height - (bottom - top)) / 2));
+  room.scrollTo(
+    0,
+    bottom + room.scrollTop > view.bottom ? room.scrollTop + top - view.top - inset : 0,
+  );
+}
+defineExpose({ resumeAmount, startOver, showAccount });
 </script>
 
 <template>
@@ -400,13 +421,22 @@ defineExpose({ resumeAmount, startOver });
               >
                 <DialogTitle
                   data-slot="quick-action-title"
+                  :class="props.types.length && props.typeLabel && 'sr-only'"
                   class="min-w-0 outline-none text-base font-medium break-words hyphens-auto group-data-tight/sheet:sr-only"
                 >
                   {{ props.title }}
                 </DialogTitle>
+                <!-- The picker already shows the kind. Keep the specific name on the dialog. -->
+                <span
+                  v-if="props.types.length && props.typeLabel"
+                  aria-hidden="true"
+                  class="min-w-0 text-base font-medium break-words hyphens-auto group-data-tight/sheet:hidden"
+                  >{{ props.typeLabel }}</span
+                >
                 <button
                   type="button"
                   data-slot="quick-action-close"
+                  :class="props.types.length && 'max-w-[52px]'"
                   :aria-label="props.closeLabel"
                   class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
                   @click="emit('update:open', false)"
@@ -437,12 +467,22 @@ defineExpose({ resumeAmount, startOver });
               </DialogDescription>
             </div>
 
+            <!-- In the "+" the choice of accounts determines the currency of the amount. -->
+            <div
+              v-if="props.types.length && $slots.accounts"
+              data-slot="quick-action-accounts"
+              class="flex flex-col gap-2"
+            >
+              <slot name="accounts" />
+            </div>
+
             <!--
               The largest thing in the sheet, and visible while it is empty: the
               same edge as every field, with the currency's sign before the number
               and its code after it where the sign is not enough.
             -->
             <FormField
+              v-if="!props.awaitingAccount"
               data-slot="quick-action-amount"
               :label="props.amountLabel"
               required
@@ -530,6 +570,7 @@ defineExpose({ resumeAmount, startOver });
             </FormField>
 
             <QuickAmountGrid
+              v-if="!props.awaitingAccount"
               :amounts="props.quickAmounts"
               :code="props.code"
               :scale="props.scale"
@@ -538,8 +579,9 @@ defineExpose({ resumeAmount, startOver });
               @pick="emit('update:amount', $event)"
             />
 
-            <div class="flex flex-col gap-2">
-              <slot name="fields" />
+            <div v-if="!props.awaitingAccount || !props.types.length" class="flex flex-col gap-2">
+              <slot v-if="!props.types.length" name="accounts" />
+              <slot v-if="!props.awaitingAccount" name="fields" />
             </div>
 
             <slot />
