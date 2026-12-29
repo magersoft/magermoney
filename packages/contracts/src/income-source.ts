@@ -27,6 +27,7 @@ export const IncomeSourceDtoSchema = z
     commissionRate: DecimalString,
     payDays: z.array(z.number().int()),
     isPrimary: z.boolean(),
+    separate: z.boolean().optional(),
     activeFrom: IsoDateSchema,
     activeTo: IsoDateSchema.nullable(),
     defaultAccountId: z.uuid().nullable(),
@@ -45,6 +46,7 @@ const incomeSourceFields = {
   commissionRate: FractionString,
   payDays: PayDaysSchema,
   isPrimary: z.boolean(),
+  separate: z.boolean().optional(),
   /** Defaults to today in the use case. */
   activeFrom: IsoDateSchema.optional(),
   activeTo: IsoDateSchema.nullable().optional(),

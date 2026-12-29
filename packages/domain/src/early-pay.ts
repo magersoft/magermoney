@@ -1,6 +1,7 @@
 import { addDays } from './calendar.js';
 import { PAYOUT_EARLY_DAYS, SAME_PAY, owedPayouts } from './close-reminder.js';
 import type { IncomeSource, Payout } from './income-source.js';
+import { personalInflows } from './inflow.js';
 import { Money } from './money.js';
 import { heldBy, type OutflowsInput } from './outflows-to-date.js';
 import type { IsoDate } from './rate.js';
@@ -157,8 +158,10 @@ export function earlyPay(
     });
     return [...changes.values()];
   });
+  // A separate receipt never reached these Accounts, so it cannot explain a rise.
+  const receipts = personalInflows(input.sources, input.inflows);
   const came = (rise: Step): Money | null => {
-    const recorded = input.inflows
+    const recorded = receipts
       .filter((f) => f.accountId === null && f.receivedOn >= rise.since && f.receivedOn <= rise.on)
       .map((f) => f.amount.multiply(-1));
     const moved = steps

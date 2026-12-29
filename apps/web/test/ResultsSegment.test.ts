@@ -8,6 +8,8 @@
  * closed after it. In dollars that is +2000, +700 and +500 for 2026, the first
  * two with the rate moves inside.
  */
+import { leaks } from '@magermoney/ui/test/leaks';
+import { amountsSwitch } from './fixtures/hidden-amounts.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, type DOMWrapper } from '@vue/test-utils';
 import { QueryClient, dehydrate, hydrate, onlineManager } from '@tanstack/vue-query';
@@ -25,6 +27,7 @@ import {
   inflow,
   novemberClosed,
   octoberClosed,
+  source,
   septemberLegacy,
   type CloseData,
 } from './fixtures/snapshots.js';
@@ -89,6 +92,41 @@ const bars = (w: { findAll: (s: string) => DOMWrapper<Element>[] }) =>
   w.findAll('[data-testid="results-bar"]');
 
 describe('ResultsSegment', () => {
+  it('reports own and separate receipts by calendar year even before the first close, and masks both', async () => {
+    const hidden = amountsSwitch();
+    const other = {
+      ...source,
+      id: 'b4444444-4444-4444-8444-444444444444',
+      isPrimary: false,
+      separate: true,
+      name: 'Studio',
+    };
+    const { wrapper } = await open({
+      snapshots: [],
+      sources: [source, other],
+      inflows: [
+        {
+          ...inflow('f6666666-6666-4666-8666-666666666666', '2026-12-15', '380000', 'EUR'),
+          incomeSourceId: other.id,
+        },
+        inflow('f7777777-7777-4777-8777-777777777777', '2026-01-01', '712300'),
+        inflow('f8888888-8888-4888-8888-888888888888', '2025-12-31', '1200'),
+      ],
+    });
+    const section = wrapper.get('[data-testid="year-income"]');
+    const read = () => section.text().replace(/\s/g, '');
+    expect(read()).toMatch(/2026.*712300.*Studio.*475000.*Вместе.*1187300/);
+    hidden.value = true;
+    await flushPromises();
+    expect(leaks(document, ['712300', '475000', '1187300'])).toEqual([]);
+    expect(read()).not.toMatch(/712300|475000|1187300/);
+    hidden.value = false;
+    await section.get('select').setValue('2025');
+    await flushPromises();
+    expect(read()).toContain('1200');
+    expect(read()).not.toContain('712300');
+    wrapper.unmount();
+  });
   it('is the third tab of the Goals screen', async () => {
     const { wrapper } = await open();
     const strip = wrapper.get('[data-testid="savings-tabs"]');

@@ -14,6 +14,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import { keepToday } from '../src/shared/dates/today.js';
 import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
+import * as dashboard from '../src/modules/dashboard/application/build-dashboard.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { budget, octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 import { amountsSwitch, giveWidth, page, stillClock, settled } from './fixtures/hidden-amounts.js';
@@ -632,7 +633,13 @@ describe('DashboardPage', () => {
 
     it('does not ask for pay that is written and not saved yet', async () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const due = { ...month, sources: [{ ...sourceDto, payDays: [15] }] };
+      const other = {
+        ...sourceDto,
+        id: 'b4444444-4444-4444-8444-444444444444',
+        separate: true,
+        isPrimary: false,
+      };
+      const due = { ...month, sources: [{ ...sourceDto, payDays: [15] }, other] };
       const w = mountPage(due, undefined, client);
       await flushPromises();
       expect(at(w, 'vessel-action')).toContain('Записать поступление');
@@ -646,6 +653,15 @@ describe('DashboardPage', () => {
         },
       ];
       client.setQueryData([...UNSAVED_KEY], write('somebody-else'));
+      await flushPromises();
+      expect(at(w, 'vessel-action')).toContain('Записать поступление');
+      client.setQueryData(
+        [...UNSAVED_KEY],
+        write(profile.id).map((row) => ({
+          ...row,
+          variables: { ...row.variables, input: { incomeSourceId: other.id } },
+        })),
+      );
       await flushPromises();
       expect(at(w, 'vessel-action')).toContain('Записать поступление');
       client.setQueryData([...UNSAVED_KEY], write(profile.id));
@@ -972,6 +988,38 @@ describe('DashboardPage', () => {
         journal,
       };
       const line = '[data-testid="vessel-pay-today"]';
+
+      it('a separate receipt cannot explain the rise before payday or enter the journal check', async () => {
+        const other = { ...sourceDto, id: euroSourceDto.id, isPrimary: false, payDays: [] };
+        const inflows = [
+          {
+            ...pay,
+            incomeSourceId: other.id,
+            amount: '340',
+            receivedOn: '2026-09-16',
+            createdAt: '2026-09-16T09:00:00.000Z',
+          },
+        ];
+        const read = (separate: boolean) =>
+          open({
+            ...early,
+            sources: [...early.sources, { ...other, separate }],
+            inflows,
+          });
+        const journals = vi.spyOn(dashboard, 'payJournals');
+        try {
+          const own = await read(false);
+          expect(own.find(line).exists()).toBe(false);
+          expect(journals.mock.lastCall?.[0].inflows.map((f) => f.id)).toEqual([pay.id]);
+          own.unmount();
+          const separate = await read(true);
+          expect(at(separate, 'vessel-pay-today')).toMatch(/^Возможно, выплата уже на счёте/);
+          expect(at(separate, 'vessel-headline')).toContain('250,00');
+          expect(journals.mock.lastCall?.[0].inflows).toEqual([]);
+        } finally {
+          journals.mockRestore();
+        }
+      });
 
       it('says that the pay may be in already, and records it on the day of the balance', async () => {
         const w = await open(early);

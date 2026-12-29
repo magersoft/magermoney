@@ -58,6 +58,114 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it.each([true, false])(
+    'the plus records a separate receipt with a personal source present: %s',
+    async (hasOwn) => {
+      const calls: [string, RequestInit | undefined][] = [];
+      const other = { ...sourceDto, id: GBP_ACC, name: 'Studio', isPrimary: false, separate: true };
+      const types = [{ value: 'inflow', label: 'Поступление' }];
+      const { wrapper } = await mountAt(
+        InflowSheet,
+        '/',
+        api(calls, hasOwn ? [other, sourceDto] : [other]),
+        {
+          props: { open: true, types, type: 'inflow' },
+        },
+      );
+      try {
+        await flushPromises();
+        const select = row('inflow-source');
+        expect(select.element).toHaveProperty('value', hasOwn ? SOURCE_ID : other.id);
+        expect(select.get(`option[value="${other.id}"]`).text()).toContain('Отдельно');
+        if (hasOwn) await select.setValue(other.id);
+        expect(body().find('[data-testid="inflow-account"]').exists()).toBe(false);
+        expect(body().find('[data-testid="inflow-payout"]').exists()).toBe(false);
+        await amount().setValue('77');
+        await confirm().trigger('click');
+        await flushPromises();
+        const posted = postBodies(calls, '/inflows');
+        expect(posted).toMatchObject([{ incomeSourceId: other.id, amount: '77' }]);
+        expect(posted[0]).not.toHaveProperty('accountId');
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('offers only personal sources in the pay question sheet', async () => {
+    const props = { held: 'Already in the balance', sourceId: SOURCE_ID };
+    const other = { ...sourceDto, id: GBP_ACC, isPrimary: false, separate: true };
+    const { wrapper } = await mountAt(InflowSheet, '/', api([], [other, sourceDto]), {
+      props: { open: true, ...props },
+    });
+    await flushPromises();
+    try {
+      const select = row('inflow-source');
+      expect(select.find(`option[value="${other.id}"]`).exists()).toBe(false);
+      expect(select.element).toHaveProperty('value', SOURCE_ID);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not silently record a personal payment against a reclassified source', async () => {
+    const client = new QueryClient();
+    const calls: [string, RequestInit | undefined][] = [];
+    const other = { ...sourceDto, id: GBP_ACC, isPrimary: false };
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      api(calls, [sourceDto, other]),
+      {
+        props: { open: true, sourceId: SOURCE_ID, held: 'Already in the balance' },
+      },
+      false,
+      client,
+    );
+    try {
+      await flushPromises();
+      await amount().setValue('77');
+      client.setQueryData(
+        ['income-sources'],
+        [{ ...sourceDto, isPrimary: false, separate: true }, other],
+      );
+      await flushPromises();
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toEqual([]);
+      expect(body().text()).toContain('Выберите другой источник');
+      await row('inflow-source').setValue(other.id);
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { incomeSourceId: other.id, amount: '77' },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('drops the usual account when changing to a separate source', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const other = { ...sourceDto, id: GBP_ACC, isPrimary: false, separate: true };
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      api(calls, [{ ...sourceDto, defaultAccountId: USD_ACC }, other]),
+      { props: { open: true, sourceId: SOURCE_ID } },
+    );
+    await flushPromises();
+    expect(row('inflow-account').element).toHaveProperty('value', USD_ACC);
+    await row('inflow-source').setValue(other.id);
+    expect(body().find('[data-testid="inflow-account"]').exists()).toBe(false);
+    await amount().setValue('77');
+    await confirm().trigger('click');
+    await flushPromises();
+    const [input] = postBodies(calls, '/inflows');
+    expect(input).toMatchObject({ incomeSourceId: other.id });
+    expect(input).not.toHaveProperty('accountId');
+    wrapper.unmount();
+  });
   /**
    * The "+" writes an inflow as one of its kinds of operation, so the form is
    * the same quick-action sheet as its neighbours: the amount first, the

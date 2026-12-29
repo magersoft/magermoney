@@ -14,7 +14,11 @@ const entries = computed<Entry[]>(() =>
     return {
       id: source.id,
       name: source.name,
-      about: days ? t('income.payDays', { days }) : t('income.irregular'),
+      about: source.separate
+        ? t('income.separate')
+        : days
+          ? t('income.payDays', { days })
+          : t('income.irregular'),
       amount: netMonthly(source),
     };
   }),

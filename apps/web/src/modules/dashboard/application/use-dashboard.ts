@@ -5,6 +5,7 @@ import {
   PAY_LOOKBACK_DAYS,
   addDays,
   closeReminder,
+  personalInflows,
   firstOfMonth,
   lastOfMonth,
   type CloseReminder,
@@ -98,6 +99,8 @@ export function useDashboard(): {
     to: lastOfMonth(today.value),
   }));
   const inflows = useInflows(span);
+  // A receipt can also explain a rise before payday. Only personal money can do that.
+  const receipts = computed(() => personalInflows(sources.sources.value, inflows.inflows.value));
   const transfers = useTransfers();
   const rates = useRates();
   const registry = useCurrencyRegistry();
@@ -158,7 +161,7 @@ export function useDashboard(): {
           sources: sources.sources.value,
           expenses: expenses.expenses.value,
           budgets: budgets.budgets.value,
-          inflows: inflows.inflows.value,
+          inflows: receipts.value,
           transfers: moved.value,
           snapshots: snapshots.isLoaded.value ? snapshots.snapshots.value : null,
           table: rates.table.value,
@@ -261,7 +264,7 @@ export function useDashboard(): {
         ? closeReminder({
             closable: closable.value,
             sources: sources.sources.value,
-            inflows: inflows.inflows.value,
+            inflows: receipts.value,
             today: today.value,
           })
         : null,

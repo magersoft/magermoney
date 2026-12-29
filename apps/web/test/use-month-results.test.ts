@@ -37,6 +37,7 @@ import {
   novemberClosed,
   octoberClosed,
   septemberLegacy,
+  source,
   type CloseData,
 } from './fixtures/snapshots.js';
 
@@ -83,6 +84,20 @@ afterEach(() => {
 });
 
 describe('useMonthResults', () => {
+  it('a change of source reclassifies closed receipts and leaves frozen savings alone', async () => {
+    const { state, queryClient } = results({
+      snapshots: [septemberLegacy, octoberClosed],
+      inflows: [inflow('f1111111-1111-4111-8111-111111111111', '2026-10-20', '2000')],
+    });
+    await flushPromises();
+    expect(state().results.value[1]?.inflows?.toString()).toBe('2000');
+    queryClient.setQueryData(['income-sources'], [{ ...source, separate: true }]);
+    await flushPromises();
+    const result = state().results.value[1]!;
+    expect(result.inflows?.toString()).toBe('0');
+    expect(result.saved?.toString()).toBe('700');
+    expect(result.outflows?.toString()).toBe('-700');
+  });
   it('turns the stored months into results and a summary, and follows the display currency', async () => {
     const { state } = results({
       snapshots: [septemberLegacy, octoberClosed],
@@ -272,6 +287,15 @@ describe('useClosePreview', () => {
     return { ...probe(use, api.fetch), api };
   };
 
+  it('leaves separate receipts out of the close preview', async () => {
+    const { state } = previewOf({
+      snapshots: [octoberClosed],
+      sources: [{ ...source, separate: true }],
+      inflows: [inflow('f2222222-2222-4222-8222-222222222222', '2026-12-05', '3000')],
+    });
+    await flushPromises();
+    expect(state().preview.value?.inflows?.toString()).toBe('0');
+  });
   it('has nothing to preview without a month to close', async () => {
     const { state } = previewOf({ snapshots: [octoberClosed, novemberClosed] });
     await flushPromises();

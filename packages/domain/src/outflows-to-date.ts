@@ -7,7 +7,7 @@ import { PAYOUT_EARLY_DAYS, owedPayouts } from './close-reminder.js';
 import type { Currency } from './currency.js';
 import { exact } from './exact.js';
 import type { IncomeSource } from './income-source.js';
-import type { Inflow } from './inflow.js';
+import { personalInflows, type Inflow } from './inflow.js';
 import { Money } from './money.js';
 import type { IsoDate } from './rate.js';
 import type { RateTable } from './rate-table.js';
@@ -218,7 +218,8 @@ export interface OutflowsFound {
  * doubt is settled against the person's «free», and where that would be a guess
  * the answer is a reason instead of a number.
  */
-export function findOutflows(input: OutflowsInput): Result<OutflowsFound, OutflowsUnknown> {
+export function findOutflows(all: OutflowsInput): Result<OutflowsFound, OutflowsUnknown> {
+  const input = { ...all, inflows: personalInflows(all.sources, all.inflows) };
   const { previous, accounts, table, display, today } = input;
   const { takenOn, takenAt } = previous;
   const was = new Map(previous.balances.map((b) => [b.accountId, b.amount]));

@@ -17,11 +17,11 @@ export interface IncomeRowModel {
 }
 
 /**
- * The two kinds of income there are. A source with pay days is money with a
+ * A personal source with pay days is money with a
  * date on it; one without is money that will arrive, some time this month. They
- * plan differently, so they are read apart.
+ * plan differently. Separate income has no subtotal in the plan.
  */
-export type IncomeGroupKind = 'scheduled' | 'irregular';
+export type IncomeGroupKind = 'scheduled' | 'irregular' | 'separate';
 
 export interface IncomeGroup {
   kind: IncomeGroupKind;
@@ -32,7 +32,7 @@ export interface IncomeGroup {
 
 export interface IncomeGroups {
   groups: IncomeGroup[];
-  /** Net monthly income of every current source, in the display currency. */
+  /** Net monthly income of every current personal source, in the display currency. */
   net: Money;
   /** Not started yet, the nearest first. In no total. */
   later: IncomeRowModel[];
@@ -62,9 +62,11 @@ export function groupIncome(
   let net = zero;
 
   const groups: IncomeGroup[] = [];
-  for (const kind of ['scheduled', 'irregular'] as const) {
+  for (const kind of ['scheduled', 'irregular', 'separate'] as const) {
     const sources = current
-      .filter((s) => (kind === 'scheduled' ? s.payDays.length > 0 : s.payDays.length === 0))
+      .filter(
+        (s) => kind === (s.separate ? 'separate' : s.payDays.length ? 'scheduled' : 'irregular'),
+      )
       .sort(byPrimaryThenName);
     /* An empty group is a heading over nothing, so it is not a group at all. */
     if (sources.length === 0) continue;
@@ -73,6 +75,7 @@ export function groupIncome(
     for (const source of sources) {
       const own = netMonthly(source);
       rows.push({ source, net: own });
+      if (source.separate) continue;
       const converted = table.convert(own, display);
       /* Countable or not, it stays a row: what it brings is simply unknown here. */
       if (converted.isErr()) unconvertible.push(source);

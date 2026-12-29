@@ -108,6 +108,7 @@ const LABELS: Readonly<Record<string, string>> = {
   commissionRate: 'income.form.commission',
   payDays: 'income.form.payDays',
   isPrimary: 'income.form.primary',
+  separate: 'income.form.separate',
   defaultAccountId: 'income.form.defaultAccount',
   accountId: 'accounts.balance.account',
   creditedAmount: 'inflows.credited',

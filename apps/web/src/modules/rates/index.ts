@@ -9,7 +9,7 @@ export { useRates } from './application/use-rates';
 export { rateNotes, type RateGroup } from './application/rate-notes';
 export { oldestRate, conversionRates, type RateDay } from './application/oldest-rate';
 export { useRateSuggestion, type RateSuggestion } from './application/use-rate-suggestion';
-export { useRateHistory } from './application/use-rate-history';
+export { useRateHistory, rateHistoryKey } from './application/use-rate-history';
 export { useManualRate } from './application/use-manual-rate';
 export { useRefreshRates } from './application/use-refresh-rates';
 export {

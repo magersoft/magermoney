@@ -41,6 +41,8 @@ const KEY_BY_CODE: Record<string, string> = {
   active_period_invalid: 'errors.activePeriodInvalid',
   pay_days_invalid: 'errors.payDaysInvalid',
   rate_out_of_range: 'errors.rateOutOfRange',
+  separate_income: 'errors.separateIncome',
+  source_has_credits: 'errors.sourceHasCredits',
   source_has_inflows: 'errors.sourceHasInflows',
   default_account_not_found: 'errors.defaultAccountNotFound',
   account_has_inflows: 'errors.accountHasInflows',

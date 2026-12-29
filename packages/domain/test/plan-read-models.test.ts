@@ -5,6 +5,9 @@ import {
   Money,
   RateHistory,
   RateTable,
+  closeReminder,
+  expectedPayout,
+  daysToPayday,
   inflowsVsPlan,
   monthPlan,
   upcomingEvents,
@@ -391,4 +394,29 @@ describe('inflowsVsPlan', () => {
     expect(r.rows[0]?.expected.toString()).toBe('5000');
     expect(r.unconvertible).toEqual([{ kind: 'inflow', id: 'a', name: 'Salary' }]);
   });
+});
+
+it('separate sources add neither income, a start date nor a payment to the plan', () => {
+  const sources = [
+    source({ separate: true }),
+    source({ id: 'later', separate: true, activeFrom: '2026-10-01' }),
+  ];
+  const common = { sources, table, display: c('USD'), today, expenses: [], budgets: [] };
+  expect(monthPlan(common)).toEqual(monthPlan({ ...common, sources: [] }));
+  expect(upcomingEvents(common)).toEqual([]);
+  expect(daysToPayday(sources, today)).toBeNull();
+  const due = { since: '2026-08-01', on: '2026-09-04', inflows: [] };
+  expect(expectedPayout({ ...due, source: source() })).not.toBeNull();
+  expect(expectedPayout({ ...due, source: sources[0]! })).toBeNull();
+  const closing = { closable: { year: 2026, month: 8 }, inflows: [], today };
+  expect(closeReminder({ ...closing, sources: [source()] })?.state).toBe('waiting');
+  expect(closeReminder({ ...closing, sources })?.state).toBe('ready');
+  expect(
+    inflowsVsPlan({
+      ...common,
+      month: { year: 2026, month: 9 },
+      history: sameHistory,
+      inflows: [inflow()],
+    }).rows,
+  ).toEqual([]);
 });

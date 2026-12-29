@@ -14,7 +14,9 @@ export function planCurrencies(
   today: IsoDate,
 ): string[] {
   return [
-    ...sources.filter((s) => isActiveOn(s, today)).map((s) => s.grossAmount.currency.code),
+    ...sources
+      .filter((s) => !s.separate && isActiveOn(s, today))
+      .map((s) => s.grossAmount.currency.code),
     ...expenses.filter((e) => isActiveOn(e, today)).map((e) => e.amount.currency.code),
     ...budgets.filter((b) => isActiveOn(b, today)).map((b) => b.monthlyLimit.currency.code),
   ];
