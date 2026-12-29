@@ -21,9 +21,10 @@
  * with no connection (Q-6), stands at the end of the form and is held at the foot of
  * what can be seen, over the pill or the keyboard, for as long as the end is further
  * down. So it is in sight from any place of the form, and no field moves when it
- * comes. What is typed stays where it is. In a text so large that the words would
- * cover the fields they are not held: a refusal is brought into view instead, and
- * that there is no connection the shell says for every screen.
+ * comes. What is typed stays where it is. Only a field with the cursor in it moves, and
+ * only when they would lie over it. In a text so large that the words would cover the
+ * fields they are not held: a refusal is brought into view instead, and why the button
+ * is held the shell says in two words under the bar (`heldBy`).
  *
  * So it does when the record is deleted from another device: the form cannot be
  * saved any more, but what was written in it is not taken away in mid-word.
@@ -31,12 +32,13 @@
 import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
-import { useElementSize } from '@vueuse/core';
+import { useElementSize, useEventListener } from '@vueuse/core';
 import { askUnfinished, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import type { RecordChangedError } from '@/shared/api/edits';
 import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { keyboardUp } from '@/shared/layout/view-edges';
 import type { ScreenState } from '@/shared/query/screen-state';
 import ChangedElsewhere from './ChangedElsewhere.vue';
 import type { Say } from './changed-fields';
@@ -138,7 +140,9 @@ const errorId = useId();
 /* A save refused for this very reason has just said the same thing. */
 const reason = computed(() => {
   if (orphaned.value) return props.error === t('form.gone') ? '' : t('form.gone');
-  return held.value && props.error !== t('offline.notSaved') ? t('form.offline') : '';
+  if (!held.value || props.error === t('offline.notSaved')) return '';
+  /* Beside a refusal there is no room for more, and the field with the cursor needs it. */
+  return props.error ? t('connection.offline') : t('form.offline');
 });
 
 usePageAction(() =>
@@ -150,6 +154,9 @@ usePageAction(() =>
         disabled: held.value,
         pending: writing.value,
         describedBy: held.value ? (reason.value ? heldId : errorId) : undefined,
+        heldBy: held.value
+          ? t(orphaned.value ? 'form.goneShort' : 'connection.offline')
+          : undefined,
         testid: 'form-submit',
       }
     : null,
@@ -160,13 +167,38 @@ const words = useTemplateRef<HTMLElement>('words');
 const { width, height } = useElementSize(words, undefined, { box: 'border-box' });
 const root = document.documentElement;
 const loose = () => !!words.value && getComputedStyle(words.value).position === 'static';
-watch([width, height], ([, px]) =>
-  root.style.setProperty('--form-word', `${loose() ? 0 : Math.ceil(px)}px`),
-);
+/*
+ * The browser brings a field into view as the cursor goes in. The words that come
+ * after that, or grow, or rise with the keyboard, may lie over it.
+ */
+function uncover() {
+  const field = document.activeElement;
+  if (!height.value || loose() || !form.value?.contains(field)) return;
+  field?.closest('[data-field-shell]')?.scrollIntoView({ block: 'nearest' });
+  field?.scrollIntoView({ block: 'nearest' });
+}
+watch([width, height], ([, px]) => {
+  root.style.setProperty('--form-word', `${loose() ? 0 : Math.ceil(px)}px`);
+  uncover();
+});
+const showWords = () => words.value?.scrollIntoView({ block: 'nearest' });
+/** A refusal is on its way into view, and the keyboard goes to make room for it. */
+let givingRoom = false;
+useEventListener(window.visualViewport, 'resize', () => {
+  if (givingRoom) showWords();
+  else uncover();
+  givingRoom = false;
+});
 watch(
   () => props.error,
   (error) => {
-    if (error && loose()) words.value?.scrollIntoView({ block: 'nearest' });
+    if (!error || !loose()) return;
+    const field = document.activeElement;
+    if (keyboardUp() && field instanceof HTMLElement && form.value?.contains(field)) {
+      givingRoom = true;
+      field.blur();
+    }
+    showWords();
   },
   { flush: 'post' },
 );
@@ -286,7 +318,7 @@ watch(
         class="z-10 flex flex-col gap-2 text-sm transition-none @min-[16rem]/form:sticky @min-[16rem]/form:bottom-[calc(var(--page-foot)+8px)]"
         :class="
           (props.error || reason) &&
-          'bg-surface-raised shadow-card border-line rounded-xl border px-3 py-2.5'
+          'bg-surface-raised shadow-card border-line rounded-xl border px-[12px] py-[10px]'
         "
         data-testid="form-words"
       >

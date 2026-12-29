@@ -469,8 +469,8 @@ describe('with no connection', () => {
     /* It had left the device by then, so nobody here knows whether it was saved. */
     await vi.waitFor(() => expect(alert().text()).toBe(ru.offline.unanswered), { timeout: 3000 });
     expect(button().attributes('aria-busy')).toBeUndefined();
-    /* And why the repeat has to wait stands beside the button. */
-    expect(why().text()).toBe(ru.form.offline);
+    /* And why the repeat has to wait stands beside the refusal, in two words. */
+    expect(why().text()).toBe(ru.connection.offline);
     expect(button().attributes('aria-describedby')).toBe(why().attributes('id'));
     expect(valueOf(form.name)).toBe('Моё');
   });

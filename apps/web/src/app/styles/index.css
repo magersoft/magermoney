@@ -39,7 +39,7 @@
   }
 
   /* The line on the connection stands under the bar too. */
-  html:has([data-mark]) {
+  html:has([data-mark], [data-testid='held-by']) {
     scroll-padding-top: calc(var(--under-bar) + 1.5em);
   }
 

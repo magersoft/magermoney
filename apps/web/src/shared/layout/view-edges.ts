@@ -30,3 +30,7 @@ export function useViewEdges(): void {
     for (const edge of ['--view-top', '--view-bottom']) root.style.removeProperty(edge);
   });
 }
+
+/** Whether a keyboard lies over the page now, as measured above. */
+export const keyboardUp = (): boolean =>
+  parseFloat(document.documentElement.style.getPropertyValue('--view-bottom')) > 0;

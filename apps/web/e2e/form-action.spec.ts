@@ -257,3 +257,159 @@ test('a double tap on «Изменить» opens the form and does not send it',
   await tap();
   await expect.poll(() => sent).toBe(1);
 });
+
+/** What is found at the middle of the field with the cursor. */
+const cursorSeen = (page: Page) =>
+  page.evaluate(() => {
+    const field = document.activeElement!;
+    const { left, top, width, height } = field.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    return (
+      field.matches('input') &&
+      !!hit &&
+      (hit === field || !!hit.closest('label, [data-field-shell]')?.contains(field))
+    );
+  });
+
+test('a refusal never lies over the field that is being typed in', async ({
+  page,
+  person,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await withKeyboard(page, 280, 50);
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  await onSave(page, refuse);
+  const amount = page.locator('[data-testid="source-gross"] input');
+  await amount.focus();
+  await scrollTo(page, 0);
+  await amount.fill('4100');
+  await amount.press('Enter');
+  await expect(words(page).getByRole('alert')).toBeVisible();
+  await expect(amount).toBeFocused();
+  await expect.poll(() => cursorSeen(page)).toBe(true);
+  await expect.poll(() => clear(page)).toBe(true);
+  // One more thing to say makes the words taller.
+  const { height } = (await words(page).boundingBox())!;
+  await context.setOffline(true);
+  await expect.poll(async () => (await words(page).boundingBox())!.height).toBeGreaterThan(height);
+  await expect.poll(() => cursorSeen(page)).toBe(true);
+  await context.setOffline(false);
+  // The keyboard comes back over words that are there already.
+  await amount.blur();
+  await scrollTo(page, 0);
+  await amount.focus();
+  await expect.poll(() => cursorSeen(page)).toBe(true);
+});
+
+test('with large text on a small phone a refusal is seen to its last word', async ({
+  page,
+  person,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await withKeyboard(page, 280, 50);
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  await onSave(page, refuse);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  /** Every line of the refusal is what is found where it stands. */
+  const read = () =>
+    words(page)
+      .getByRole('alert')
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return [...range.getClientRects()].every(({ left, top, bottom }) =>
+          el.contains(document.elementFromPoint(left + 4, (top + bottom) / 2)),
+        );
+      });
+  await nameOf(page).fill('Work 2');
+  await nameOf(page).blur();
+  const { x, y, width, height } = (await save(page).boundingBox())!;
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await expect(words(page).getByRole('alert')).toBeVisible();
+  await expect.poll(read).toBe(true);
+  // From the keyboard too, which leaves less room than the words need.
+  await nameOf(page).focus();
+  await nameOf(page).press('Enter');
+  await expect.poll(read).toBe(true);
+});
+
+test('with large text a lost connection is named beside the button it holds', async ({
+  page,
+  person,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  await expect(nameOf(page)).toHaveValue('Work');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await context.setOffline(true);
+  const named = () =>
+    page.evaluate(() => {
+      const at = document.elementFromPoint(
+        innerWidth / 2,
+        document.querySelector('header')!.getBoundingClientRect().bottom + 16,
+      );
+      document
+        .querySelectorAll('[data-testid="shell-mark"]')
+        .forEach((el) => ((el as HTMLElement).style.pointerEvents = 'auto'));
+      const seen = document.elementFromPoint(
+        innerWidth / 2,
+        document.querySelector('header')!.getBoundingClientRect().bottom + 16,
+      );
+      document
+        .querySelectorAll('[data-testid="shell-mark"]')
+        .forEach((el) => ((el as HTMLElement).style.pointerEvents = ''));
+      return `${seen?.textContent?.trim()} ${at === seen ? 'takes the tap' : 'lets the tap through'}`;
+    });
+  for (const y of [800, 0, 2000, 99_999]) {
+    await scrollTo(page, y);
+    if (y) {
+      await expect.poll(named).toBe('Нет связи. lets the tap through');
+      // Not over the words of the form: it has a ground of its own.
+      expect(
+        await page.getByTestId('held-by').evaluate((el) => getComputedStyle(el).backgroundColor),
+      ).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    await expect(save(page)).toBeDisabled();
+  }
+  // Nor after the shell has said the same at its own time.
+  await expect(page.getByTestId('connection')).toContainText('Нет связи', { timeout: 6000 });
+  await scrollTo(page, 800);
+  await expect.poll(named).toBe('Нет связи. lets the tap through');
+  await context.setOffline(false);
+  await expect(save(page)).toBeEnabled();
+  await expect.poll(named).not.toContain('Нет связи');
+});
+
+test('a quick change between «Изменить» and «Сохранить» is saved', async ({ page, person }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => (window as { stands?: number }).stands ?? now();
+  });
+  const { id } = await person.createAccount('Everyday');
+  await enter(page, person, `/accounts/${id}`);
+  let sent = 0;
+  await page.route(/\/accounts\//, async (route) => {
+    if (route.request().method() === 'PATCH') sent += 1;
+    await route.continue();
+  });
+  const tap = async (at: ReturnType<Page['getByTestId']>) => {
+    const { x, y, width, height } = (await at.boundingBox())!;
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+  };
+  await expect(page.getByTestId('account-edit')).toBeVisible();
+  // However slow the machine is, all three taps are within one moment.
+  await page.evaluate(() => Object.assign(window, { stands: performance.now() }));
+  await tap(page.getByTestId('account-edit'));
+  const spending = page.getByTestId('form-spending').getByRole('switch');
+  await expect(spending).toBeInViewport({ ratio: 1 });
+  const was = await spending.getAttribute('aria-checked');
+  await tap(spending);
+  await expect(spending).not.toHaveAttribute('aria-checked', was!);
+  await tap(save(page));
+  await expect.poll(() => sent).toBe(1);
+  await expect(page).toHaveURL(new RegExp(`/accounts/${id}$`));
+});

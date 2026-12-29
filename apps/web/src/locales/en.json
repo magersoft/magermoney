@@ -1516,7 +1516,7 @@
     "saved": "Saved on this device. We’ll send it as soon as we can.",
     "deleted": "Deleted on this device. We’ll send it as soon as we can.",
     "notSaved": "No connection, so nothing was saved. Try again when you’re back online.",
-    "unanswered": "The server didn’t answer, but your changes may have been saved. Try again: nothing will be saved twice.",
+    "unanswered": "No answer, but your changes may have been saved. Try again: nothing is saved twice.",
     "notDeleted": "No connection. Nothing was deleted, it’s still here.",
     "deleteUnknown": "No answer came back, so we don’t know if it was deleted. Check when you’re back online.",
     "deleteFailed": "Couldn’t delete it. Try again."
@@ -1819,6 +1819,7 @@
     "dateTimeUnfinished": "Finish the date and time",
     "offline": "No connection. Your input will stay here until you can save it online.",
     "gone": "This record has been deleted, so the changes can no longer be saved.",
+    "goneShort": "Record deleted.",
     "leaveTitle": "Leave without saving?",
     "leaveBody": "What you entered won’t be saved.",
     "leaveSendingTitle": "Leave before it is saved?",

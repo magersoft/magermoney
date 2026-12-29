@@ -53,6 +53,11 @@ type PageWord = {
   readonly pending?: boolean;
   /** The id of the words that say why it cannot be pressed. */
   readonly describedBy?: string | undefined;
+  /**
+   * The same in two or three words, for text so large that the words themselves are
+   * not in sight from everywhere. The shell holds them under the bar then.
+   */
+  readonly heldBy?: string | undefined;
   readonly testid?: string;
 };
 /**

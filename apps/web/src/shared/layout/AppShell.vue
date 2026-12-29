@@ -48,6 +48,7 @@ const route = useRoute();
 const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
 
 const bar = providePageBar();
+const heldBy = computed(() => bar.action.value?.heldBy);
 useViewEdges();
 useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
 
@@ -95,13 +96,30 @@ useEventListener(document, 'click', guardTap, { capture: true });
         stands where it stood with the line empty or not. It stays under the bar
         while the page goes by, and what is under it can still be pressed. With
         large text on a phone it takes two lines, too much to hold on to: narrower
-        than 18rem it goes with the page.
+        than 18rem it goes with the page. All but why the button in the bar is held:
+        that is one short line, it is there at once, and it stays.
       -->
       <div
-        class="pointer-events-none sticky top-[calc(var(--view-top,0px)+var(--top-bar,0px)-max(0px,(18rem-100vw)*99))] z-10 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
+        class="@container/mark pointer-events-none sticky z-11 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
+        :class="
+          heldBy
+            ? 'top-[calc(var(--view-top,0px)+var(--top-bar,0px))]'
+            : 'top-[calc(var(--view-top,0px)+var(--top-bar,0px)-max(0px,(18rem-100vw)*99))]'
+        "
         data-testid="shell-mark"
       >
-        <slot name="mark" />
+        <!-- For the eye: the button is described by the whole of it already. -->
+        <p
+          v-if="heldBy"
+          class="hidden min-h-6 bg-background px-2 py-1 text-center text-xs leading-4 text-muted-foreground @max-[18rem]/mark:block"
+          aria-hidden="true"
+          data-testid="held-by"
+        >
+          {{ heldBy }}
+        </p>
+        <div :class="heldBy && '@max-[18rem]/mark:hidden'">
+          <slot name="mark" />
+        </div>
       </div>
       <!--
         Above the list of accounts, whose pane reaches up here. An account's card

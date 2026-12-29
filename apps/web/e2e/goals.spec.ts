@@ -270,7 +270,7 @@ test('makes a goal with its accounts at once, and shows what is on them before a
   });
   await create.click();
   /* It tries again by itself for some seconds before it says so. */
-  await expect(page.getByRole('alert')).toContainText('изменения могли сохраниться', {
+  await expect(page.getByRole('alert')).toContainText('всё могло сохраниться', {
     timeout: 20_000,
   });
   expect(await page.evaluate(() => (window as unknown as { lost: number }).lost)).toBeGreaterThan(

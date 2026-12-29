@@ -20,7 +20,7 @@ const ARRIVES = { timeout: 20_000 };
 
 const WAITING = 'Сервер пока не ответил';
 const HOLD_ON = 'Не закрывайте приложение и не нажимайте второй раз';
-const MAYBE = /изменения могли сохраниться/;
+const MAYBE = /всё могло сохраниться/;
 const KEPT = 'Сохранено на устройстве';
 const LATE_SAVED = 'изменения сохранены';
 const LATE_REFUSED = 'изменения не сохранены';

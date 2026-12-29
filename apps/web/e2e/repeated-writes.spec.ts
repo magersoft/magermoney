@@ -135,7 +135,7 @@ async function loseAnswers(page: Page, api: string, path: string) {
   });
   return { keys, lost: () => lost, hear: () => (deaf = false) };
 }
-const MAYBE = /изменения могли сохраниться|changes may have been saved/;
+const MAYBE = /всё могло сохраниться|changes may have been saved/;
 
 test('a goal whose answer was lost is not called unsaved, and the repeat leaves one', async ({
   page,
