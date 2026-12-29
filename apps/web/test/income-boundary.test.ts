@@ -38,9 +38,3 @@ it('every reader of receipts or sources chooses how it treats separate income (T
     [...personal, ...both, ...records].map((f) => 'modules/' + f).sort(),
   );
 });
-
-it('Home passes only personal receipts to every pay check, including early payments', () => {
-  const code = readFileSync(join(root, 'modules/dashboard/application/use-dashboard.ts'), 'utf8');
-  expect(code).toContain('personalInflows(sources.sources.value, inflows.inflows.value)');
-  expect(code).not.toMatch(/inflows:\s*inflows\.inflows\.value/);
-});

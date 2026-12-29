@@ -37,6 +37,8 @@ describe('IncomeSegment', () => {
     await flushPromises();
     expect(wrapper.get('[data-testid="income-net"]').text()).toContain('€0,00');
     expect(wrapper.find('[data-testid="income-group-scheduled"]').exists()).toBe(false);
+    // USD would need the EUR rate dated 17 September, as the personal control below shows.
+    expect(wrapper.find('[data-testid="income-rate-note"]').exists()).toBe(false);
     expect(
       wrapper
         .get('[data-testid="income-group-separate"]')
