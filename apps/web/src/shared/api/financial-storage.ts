@@ -1,6 +1,10 @@
 import { promisifyRequest } from 'idb-keyval';
 import { withinQueueDeadline, type QueueWatchdog } from './tabs';
 
+class StorageTimeoutError extends Error {
+  override name = 'StorageTimeoutError';
+}
+
 // Keep idb-keyval's original database and store, but never share a pending
 // open. The retry in other-tabs must work even if this request never fires.
 export function financialStorage<T>(
@@ -25,7 +29,7 @@ export function financialStorage<T>(
         }
       }
       expired = true;
-      reject(new Error('Device storage timed out'));
+      reject(new StorageTimeoutError('Device storage timed out'));
     };
     watch.progress();
   });

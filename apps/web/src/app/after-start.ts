@@ -167,7 +167,11 @@ export function startReports(
       if (!lostAgain()) return;
       failure.message = 'A file of the app did not load';
       failure.file = /https?:\/\/\S+/.exec(error.message)?.[0];
-    } else if (isExpected(error)) return;
+    } else if (isExpected(error)) {
+      // A refused or aborted restore blocks startup, even though cancelling a fetch is routine.
+      if (message !== 'Could not restore the device cache' || !(error instanceof DOMException))
+        return;
+    }
     if (error instanceof ApiError)
       failure.code = error.code === 'UNKNOWN' ? `HTTP_${error.status}` : error.code;
     const record = makeRecord(source, failure);

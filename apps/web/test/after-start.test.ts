@@ -423,3 +423,46 @@ it('is quiet when the service is not there', async () => {
   await settle();
   expect(complain).not.toHaveBeenCalled();
 });
+
+it.each(['AbortError', 'NotAllowedError', 'UnknownError', 'InvalidStateError', 'SecurityError'])(
+  'identifies a failed restore and the resulting unavailable cache by %s, without its text',
+  async (name) => {
+    const tell = page();
+    const cause = new DOMException(EVERYTHING, name);
+    tell(one(cause, { closed: true, message: 'Could not restore the device cache' }));
+    tell(
+      one(new Error(EVERYTHING, { cause }), { closed: true, message: 'Device cache unavailable' }),
+    );
+    await settle();
+    expect(leaksIn(bytes())).toEqual([]);
+    expect(events()).toMatchObject([
+      {
+        tags: { cache_error: name },
+        exception: { values: [{ type: name, value: 'Could not restore the device cache' }] },
+      },
+      {
+        tags: { cache_error: name },
+        exception: { values: [{ value: 'Device cache unavailable' }] },
+      },
+    ]);
+    for (const event of events()) expect(event).not.toHaveProperty('transaction');
+  },
+);
+
+it('does not trust an arbitrary storage error name or a nested object', async () => {
+  const tell = page();
+  tell(
+    one(new DOMException(EVERYTHING, EVERYTHING), {
+      message: 'Could not restore the device cache',
+    }),
+  );
+  tell(
+    one(new Error(EVERYTHING, { cause: { name: EVERYTHING } }), {
+      message: 'Device cache unavailable',
+    }),
+  );
+  await settle();
+  expect(events()).toHaveLength(2);
+  expect(leaksIn(bytes())).toEqual([]);
+  for (const event of events()) expect(event.tags).not.toHaveProperty('cache_error');
+});
