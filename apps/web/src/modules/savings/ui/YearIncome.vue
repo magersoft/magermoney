@@ -102,8 +102,8 @@ const lines = computed(() => {
       <div
         v-for="line in lines"
         :key="line.id"
-        class="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"
-        :class="line.id === 'own' ? 'text-lg font-medium' : 'text-muted-foreground'"
+        class="flex flex-wrap items-baseline justify-between gap-x-3"
+        :class="line.id === 'own' ? 'text-lg font-medium' : 'text-sm text-muted-foreground'"
       >
         <dt class="min-w-0 wrap-anywhere">
           {{ line.name }}

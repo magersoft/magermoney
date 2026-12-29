@@ -209,7 +209,7 @@ test('separate income is recorded without an account and counted only beside ann
 }) => {
   const make = async (name: string, grossAmount: string) => {
     const source = (await (
-      await person.api('POST', '/income-sources', { name, grossAmount, currency: 'USD' })
+      await person.api('POST', '/income-sources', { name, grossAmount, currency: 'EUR' })
     ).json()) as { id: string };
     await person.api('POST', '/inflows', { incomeSourceId: source.id, amount: grossAmount });
     return source.id;
@@ -221,6 +221,8 @@ test('separate income is recorded without an account and counted only beside ann
   await page.goto('/plan/income/' + id + '/edit');
   const toggle = page.getByTestId('source-separate').getByRole('switch');
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('source-account')).toBeVisible();
+  await expect(page.getByTestId('source-primary')).toBeVisible();
   await toggle.click();
   await expect(page.getByTestId('source-account')).toHaveCount(0);
   await expect(page.getByTestId('source-primary')).toHaveCount(0);
@@ -236,4 +238,10 @@ test('separate income is recorded without an account and counted only beside ann
   await expect(page.getByTestId('year-income')).toContainText(
     /Мой доход.*610.*Студия.*230.*Вместе.*840/,
   );
+  const sizes = await page
+    .getByTestId('year-income')
+    .locator('dd [data-amount]')
+    .evaluateAll((amounts) => amounts.map((a) => parseFloat(getComputedStyle(a).fontSize)));
+  expect(sizes).toHaveLength(3);
+  expect(sizes[0]).toBeGreaterThan(Math.max(...sizes.slice(1)));
 });
