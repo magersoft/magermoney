@@ -36,6 +36,7 @@ const postBodies = (calls: [string, RequestInit | undefined][], path: string) =>
 type Source = Omit<typeof sourceDto, 'defaultAccountId' | 'activeTo'> & {
   defaultAccountId: string | null;
   activeTo: string | null;
+  version?: string;
 };
 
 function api(
