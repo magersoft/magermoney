@@ -1,8 +1,20 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { PushRegistration, PushDevice } from '@magermoney/contracts/push';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
 
+// The queue can contain HTTP headers. It must never hold the reusable Vault secret.
+function scheduled(deps: AppDeps, header: string | undefined) {
+  const match = /^Bearer (\d{10})\.([a-f0-9]{64})$/.exec(header ?? '');
+  if (!deps.pushCronSecret || !match) return false;
+  if (Math.abs(Math.floor(deps.clock.now().getTime() / 1000) - Number(match[1])) > 300)
+    return false;
+  const expected = createHmac('sha256', deps.pushCronSecret)
+    .update('POST /jobs/push ' + match[1])
+    .digest();
+  return timingSafeEqual(expected, Buffer.from(match[2]!, 'hex'));
+}
 export function pushRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
   // Database errors may include a conflicting endpoint. Never forward the exception.
@@ -14,8 +26,7 @@ export function pushRoutes(deps: AppDeps) {
       await next();
     });
   r.post('/jobs/push', async (c) => {
-    if (!deps.pushCronSecret || c.req.header('authorization') !== 'Bearer ' + deps.pushCronSecret)
-      return c.json({}, 401);
+    if (!scheduled(deps, c.req.header('authorization'))) return c.json({}, 401);
     return c.json(await deps.push!.run(deps));
   });
   // A single-device cancellation capability also works after offline sign-out.

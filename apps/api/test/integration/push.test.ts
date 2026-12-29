@@ -36,8 +36,15 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
   );
   const post = (path: string, data: object, user = a) =>
     authed(app, 'POST', '/push/' + path, data, user);
-  const job = () =>
-    app.request('/jobs/push', { method: 'POST', headers: { authorization: 'Bearer only-push' } });
+  const job = async (delta = 0) => {
+    const stamp = String(Math.floor(at.getTime() / 1000) + delta);
+    const [row] =
+      await sql`select encode(extensions.hmac(${'POST /jobs/push ' + stamp}::text,'only-push'::text,'sha256'),'hex') as signature`;
+    return app.request('/jobs/push', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + stamp + '.' + row!.signature },
+    });
+  };
   const device = (owner: string, tag: string) => ({
     id: randomUUID(),
     owner,
@@ -65,6 +72,8 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
     (await app.request('/jobs/push', { method: 'POST', headers: { authorization: 'Bearer cron' } }))
       .status,
   ).toBe(401);
+  expect((await job(-301)).status).toBe(401);
+  expect((await job(301)).status).toBe(401);
   expect((await post('save', first)).status).toBe(200);
   expect((await post('save', second, b)).status).toBe(200);
   expect((await post('save', first, b)).status).toBe(403);
