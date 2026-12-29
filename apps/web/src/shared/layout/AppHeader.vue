@@ -240,11 +240,11 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
       >
         <span
           v-if="action.pending"
-          class="absolute inset-0 grid place-items-center"
+          class="absolute inset-0 grid place-items-center text-accent-foreground"
           data-testid="page-action-pending"
         >
           <Loader2Icon
-            :size="18"
+            :size="20"
             class="animate-spin motion-reduce:animate-none"
             aria-hidden="true"
           />
