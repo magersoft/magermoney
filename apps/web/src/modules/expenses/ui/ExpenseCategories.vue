@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n';
 import { ChevronUpIcon, ChevronDownIcon } from '@lucide/vue';
 import type { ExpenseCategoryDto } from '@magermoney/contracts';
 import { Button, InputRow, SelectRow, revealFirst } from '@magermoney/ui';
-import { DeleteQuestion, useDeleteQuestion, useWriteHold } from '@/shared/forms';
+import { RecordChangedError } from '@/shared/api/edits';
+import { ChangedElsewhere, DeleteQuestion, useDeleteQuestion, useWriteHold } from '@/shared/forms';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
 import { useCategoryMutations } from '../application/use-category-mutations';
@@ -23,6 +24,16 @@ const editing = shallowRef<ExpenseCategoryDto>();
 const draft = shallowRef<ExpenseCategoryDto[]>();
 const rows = computed(() => draft.value ?? props.categories);
 const issue = ref('');
+const conflict = shallowRef<RecordChangedError>();
+function settle(changed: RecordChangedError, mine: boolean) {
+  const seen = changed.now as ExpenseCategoryDto | null;
+  if (!seen) return;
+  const input = mine ? { ...changed.rest, ...changed.mine } : changed.rest;
+  conflict.value = undefined;
+  if (Object.keys(input).length) void run(() => edit([{ seen, input }]));
+  else fill();
+}
+
 const icons = computed(() =>
   [
     { value: '', label: t('expenses.categories.none') },
@@ -52,6 +63,7 @@ function fill(row?: ExpenseCategoryDto) {
 }
 async function run(action: () => Promise<unknown>, deleting = false) {
   if (!online.value || !revealFirst()) return;
+  conflict.value = undefined;
   const release = hold.take();
   if (!release) return;
   issue.value = '';
@@ -62,6 +74,10 @@ async function run(action: () => Promise<unknown>, deleting = false) {
   } catch (error) {
     if (deleting && question.askAgain(error)) return;
     if (hold.leftWith(error)) return;
+    if (error instanceof RecordChangedError && editing.value && !deleting) {
+      conflict.value = error;
+      return;
+    }
     issue.value = (deleting ? deleteErrorKeyFor : errorKeyFor)(error, 'expenses.categories.failed');
   } finally {
     release();
@@ -96,7 +112,7 @@ function order(auto: boolean) {
 </script>
 <template>
   <section
-    class="grid w-full min-w-0 gap-3 rounded-xl bg-surface p-3 shadow-card"
+    class="grid w-full min-w-0 scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl bg-surface p-3 shadow-card"
     data-testid="category-manager"
   >
     <p class="text-sm text-muted-foreground">
@@ -215,6 +231,12 @@ function order(auto: boolean) {
     <p v-if="issue || !online" role="status" class="text-sm">
       {{ t(!online ? 'expenses.categories.online' : issue) }}
     </p>
+    <ChangedElsewhere
+      v-if="conflict"
+      :failure="conflict"
+      @mine="settle($event, true)"
+      @theirs="settle($event, false)"
+    />
     <DeleteQuestion
       v-if="question.open.value"
       :question="question"

@@ -142,6 +142,10 @@ function fold(id: string) {
   else folded.value.add(id);
 }
 async function pick(id: string, jump = false) {
+  if (!groups.value.some((g) => g.id === id && g.priced) || amountsHidden()) {
+    fold(id);
+    return;
+  }
   categoryId.value = categoryId.value === id && !jump ? null : id;
   folded.value.delete(id);
   if (jump) {
@@ -270,7 +274,7 @@ const STEP =
       class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-2 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
     >
       <!-- The answers. Beside the list they stay where they are while it scrolls. -->
-      <div class="flex min-w-0 flex-col gap-4 lg:sticky lg:gap-5 lg:top-20">
+      <div class="month-summary flex min-w-0 flex-col gap-4 lg:sticky lg:gap-5 lg:top-20">
         <div>
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-sm text-muted-foreground" aria-live="polite">
@@ -298,7 +302,7 @@ const STEP =
               </button>
             </div>
           </div>
-          <div class="relative">
+          <div class="month-drawing relative">
             <AmountFigure
               v-if="groups.some((g) => g.priced)"
               :label="t('expenses.inMonth', { month: monthName })"
@@ -333,7 +337,7 @@ const STEP =
             </p>
           </div>
           <div
-            class="mt-1 flex flex-wrap justify-center items-baseline gap-x-3 text-muted-foreground"
+            class="month-notes mt-1 flex flex-wrap justify-center items-baseline gap-x-3 text-muted-foreground"
           >
             <p
               v-if="
@@ -344,6 +348,7 @@ const STEP =
             >
               {{ t('expenses.essentialTotal') }}
               <AmountLockup
+                wrap
                 data-testid="expenses-essential"
                 :amount="model.essential.toString()"
                 variant="out"
@@ -414,7 +419,8 @@ const STEP =
                 <button
                   type="button"
                   class="flex min-h-12 w-full scroll-mt-24 scroll-mb-28 flex-wrap items-baseline gap-x-2 rounded-lg px-2 py-3 text-start text-sm font-semibold wrap-anywhere focus-visible:outline-2 focus-visible:outline-ring"
-                  :aria-pressed="categoryId === g.id"
+                  :aria-pressed="!amountsHidden() && g.priced ? categoryId === g.id : undefined"
+                  :aria-expanded="amountsHidden() || !g.priced ? !folded.has(g.id) : undefined"
                   :data-testid="'expenses-share-' + g.id"
                   @click="pick(g.id)"
                 >
@@ -562,3 +568,29 @@ const STEP =
     </div>
   </section>
 </template>
+
+<style scoped>
+/* With both browser bars up, share the first row with the remainder. Large
+   type gets the whole width back. */
+@media (min-width: 23rem) and (max-width: 48rem) and (max-height: 710px) {
+  .month-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: 0 12px;
+    align-items: center;
+  }
+  .month-summary > div:first-child {
+    display: contents;
+  }
+  .month-summary > div:first-child > :first-child {
+    grid-column: 1 / -1;
+  }
+  .month-drawing {
+    grid-row: 2 / span 2;
+  }
+  .month-notes {
+    grid-column: 2;
+    justify-content: start;
+  }
+}
+</style>

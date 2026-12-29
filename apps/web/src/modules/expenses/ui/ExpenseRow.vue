@@ -34,7 +34,8 @@ const { t, locale } = useI18n();
     :locale="locale as AmountLocale"
     :show-code="expense.amount.currency.code !== display"
     :data-testid="`expense-row-${expense.id}`"
-    :class="selecting && checked ? 'bg-surface-sunken' : 'min-h-12'"
+    class="min-h-12"
+    :class="selecting && checked ? 'bg-surface-sunken' : ''"
   >
     <template v-if="selecting" #leading>
       <input type="checkbox" class="size-5 shrink-0" :checked="checked" @change="emit('toggle')" />

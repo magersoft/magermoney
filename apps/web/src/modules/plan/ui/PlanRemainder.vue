@@ -44,7 +44,7 @@ const { state, retry, retrying } = useReadRegion({
 });
 const names = computed(() =>
   (plan.value?.unconvertible ?? [])
-    .filter((r) => r.kind !== of)
+    .filter((r) => r.kind !== of && !(of === 'expense' && r.kind === 'budget'))
     .map((r) => r.name)
     .join(', '),
 );

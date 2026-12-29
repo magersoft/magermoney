@@ -34,7 +34,7 @@ watch(
     cancelAnimationFrame(frame);
     const before = arcs.value,
       initial = !old?.length;
-    const from = initial ? props.whole.amount.mul(0) : counted.value;
+    const from = initial ? props.whole.amount.mul(0) : props.whole.amount;
     const end = props.whole.amount;
     const finish = () => {
       arcs.value = next;
