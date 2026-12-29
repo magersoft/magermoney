@@ -85,27 +85,28 @@ test('a pinch and a double tap leave the page as it is, and one finger scrolls i
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
 });
 
-test('a page zoomed before the change is whole again after a reload', async ({
-  page,
-  person,
-  browserName,
-}) => {
-  test.skip(browserName !== 'chromium', 'only Chromium can be given a pinch');
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  await asBefore(page);
-  await page.goto('/accounts/new');
-  await expect(page.getByTestId('form-submit')).toBeVisible();
-  await pinch(page, 2);
-  expect(await scale(page)).toBeGreaterThan(1.3);
-  await page.unroute((url) => !url.pathname.includes('.'));
-  await page.unrouteAll();
-  await page.reload();
-  await expect(page.getByTestId('form-submit')).toBeVisible();
-  expect(await scale(page)).toBe(1);
-  await pinch(page, 2);
-  expect(await scale(page)).toBe(1);
-});
+// The tag keeps it out of WebKit (`playwright.config.ts`): a skipped run is a red one.
+const PINCH = { tag: '@pinch' };
+test(
+  'a page zoomed before the change is whole again after a reload',
+  PINCH,
+  async ({ page, person }) => {
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await asBefore(page);
+    await page.goto('/accounts/new');
+    await expect(page.getByTestId('form-submit')).toBeVisible();
+    await pinch(page, 2);
+    expect(await scale(page)).toBeGreaterThan(1.3);
+    await page.unroute((url) => !url.pathname.includes('.'));
+    await page.unrouteAll();
+    await page.reload();
+    await expect(page.getByTestId('form-submit')).toBeVisible();
+    expect(await scale(page)).toBe(1);
+    await pinch(page, 2);
+    expect(await scale(page)).toBe(1);
+  },
+);
 
 /* An iPhone zooms to a field smaller than this the moment it has the cursor, on its side too. */
 test('no field is small enough for a phone to zoom to it', async ({ page, person }) => {

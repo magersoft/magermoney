@@ -63,8 +63,9 @@ const config = defineConfig({
           {
             name: 'webkit',
             // WebKit's date field takes no keys on Linux, so a date is never half written
-            // there. Chromium runs these scenarios everywhere, WebKit on a Mac.
-            grepInvert: process.platform === 'linux' ? /@half-written-date/ : [],
+            // there. Chromium runs these scenarios everywhere, WebKit on a Mac. A pinch
+            // can be made only in Chromium, so what needs one never starts here.
+            grepInvert: process.platform === 'linux' ? /@half-written-date|@pinch/ : /@pinch/,
             testMatch: [
               '**/no-error-reports.spec.ts',
               '**/form-action.spec.ts',
