@@ -207,6 +207,26 @@ describe('ExpensesSegment', () => {
     },
   );
 
+  it('moves to an existing category by id when its name is typed in another case', async () => {
+    const moved = vi.fn();
+    const w = mountSegment([exp(A, { version: '1' })], 200, [FOOD], [], 'USD', '1.2', moved);
+    try {
+      await flushPromises();
+      await w.get('[data-testid=expenses-select]').trigger('click');
+      await w.get('input[type=checkbox]').setValue(true);
+      const body = new DOMWrapper(document.body);
+      await body.get('[data-testid=move-target] select').setValue('new');
+      await body.get('[data-testid=move-name] input').setValue(' fOoD ');
+      await body.get('[data-testid=move-panel] form').trigger('submit');
+      await flushPromises();
+      expect(moved).toHaveBeenCalledExactlyOnceWith({
+        items: [{ id: A, version: '1', categoryId: FOOD }],
+      });
+    } finally {
+      w.unmount();
+    }
+  });
+
   it('allocates the last cent in the visible headings and centre, leaving percentages exact', async () => {
     const w = mountSegment(
       [

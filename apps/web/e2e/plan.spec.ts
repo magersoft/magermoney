@@ -741,3 +741,31 @@ test.describe('partial category order', () => {
     await expect.poll(fixed).toBe(4);
   });
 });
+
+test('a preset created elsewhere stays selected for the next press', async ({ page, person }) => {
+  await fill(person);
+  await openExpenses(page, person);
+  await page.getByTestId('expenses-select').click();
+  await page.getByRole('checkbox', { name: /Музыка/ }).check();
+  const picker = page.getByTestId('move-target').locator('select');
+  await picker.selectOption({ label: 'Обязательные' });
+  const made = await person.api('POST', '/expense-categories', { name: 'оБЯЗАТЕЛЬНЫЕ' });
+  const { id } = await made.json();
+  const submit = page.getByTestId('move-submit');
+  const response = () =>
+    page.waitForResponse(
+      (r) => r.url().endsWith('/expenses/move') && r.request().method() === 'POST',
+    );
+  const first = response();
+  await submit.click();
+  expect((await first).status()).toBe(409);
+  await expect(picker).toHaveValue(id);
+  await expect(submit).toBeEnabled();
+  const second = response();
+  await submit.click();
+  expect((await second).ok()).toBe(true);
+  await expect(page.getByTestId('move-undo')).toBeVisible();
+  expect(await (await person.api('GET', '/expenses')).json()).toContainEqual(
+    expect.objectContaining({ name: 'Музыка', categoryId: id }),
+  );
+});

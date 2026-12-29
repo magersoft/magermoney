@@ -54,7 +54,12 @@ const byPlan = computed(() => {
     props.order.indexOf(c.id) === -1 ? Infinity : props.order.indexOf(c.id);
   return [...props.categories].sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
 });
-const { ordered, options: choices, suggestions } = useCategoryChoices(() => byPlan.value);
+const { ordered, options: choices, suggestions, presets } = useCategoryChoices(() => byPlan.value);
+// A refresh after a name conflict replaces the selected suggestion with a real option.
+watch(presets, (current) => {
+  const saved = current.find((s) => s.key === target.value)?.id;
+  if (saved) target.value = saved;
+});
 const options = computed(() => [
   ...choices.value,
   { value: 'new', label: t('expenses.categories.new') },
