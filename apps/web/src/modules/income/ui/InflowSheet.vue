@@ -83,6 +83,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     sourceId?: string;
+    markThrough?: string;
     /**
      * A balance written already may hold this money: no account is put in, or it would be there
      * twice. These are the words that say so under the field.
@@ -107,6 +108,7 @@ const props = withDefaults(
   }>(),
   {
     sourceId: undefined,
+    markThrough: undefined,
     held: undefined,
     day: undefined,
     inflow: undefined,
@@ -283,9 +285,13 @@ const options = computed(() => {
     choices.push({ value: 'received', label: t('income.received'), through: choices[0].value });
   return choices;
 });
-watch([source, receivedOn, () => props.open, () => chosenSource.value?.version], () => {
-  advance.value = '';
-});
+watch(
+  [source, receivedOn],
+  () => {
+    advance.value = '';
+  },
+  { flush: 'sync' },
+);
 const through = computed(() => options.value.find((o) => o.value === advance.value)?.through);
 const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
@@ -373,6 +379,12 @@ function reset() {
   paid.fresh();
   arrived.fresh();
   receivedOn.value = i?.receivedOn ?? props.day ?? todayIso();
+  const previous = props.draft?.payday;
+  const throughDate = props.markThrough ?? previous?.date;
+  advance.value =
+    previous && 'next' in previous && previous.next
+      ? previous.next
+      : (options.value.find((o) => throughDate && o.through === throughDate)?.value ?? '');
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
   accountTouched.value = false;
@@ -664,7 +676,14 @@ async function submit() {
       const made = await create({
         incomeSourceId,
         ...(through.value && chosenSource.value?.version
-          ? { payday: { date: through.value, version: chosenSource.value.version } }
+          ? {
+              payday: {
+                date: through.value,
+                payDays: chosenSource.value.payDays,
+                paidThrough: chosenSource.value.paidThrough ?? null,
+                ...(advance.value === 'received' ? {} : { next: advance.value }),
+              },
+            }
           : {}),
         amount: amount.value,
         // Said, not left to the source: a parked write may find it in another currency.

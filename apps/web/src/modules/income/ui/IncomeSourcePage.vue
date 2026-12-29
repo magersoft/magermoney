@@ -9,16 +9,9 @@ import { formatOwnMoney } from '@/shared/money/format';
 import { useRoute, useRouter } from 'vue-router';
 import type { IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
+import PaydayActions from './PaydayActions.vue';
 import { paydayOptions, usePaydayMark } from '../application/payday';
-import {
-  SelectRow,
-  AmountLockup,
-  Badge,
-  Button,
-  Skeleton,
-  revealFirst,
-  useToast,
-} from '@magermoney/ui';
+import { AmountLockup, Badge, Button, Skeleton, revealFirst, useToast } from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, useDisplayCurrency } from '@/modules/rates';
@@ -51,7 +44,7 @@ const { state, retry, retrying } = useReadRegion({ keys: () => [INCOME_SOURCES_K
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
 const inflowParams = () => ({ sourceId: id.value });
-const { dtos: inflows } = useInflows(inflowParams);
+const { dtos: inflows, inflows: payments, isLoaded: loaded } = useInflows(inflowParams);
 const {
   unknown,
   problem: accountProblem,
@@ -220,32 +213,7 @@ async function del(record: IncomeSourceDto) {
       v-if="!dto.separate && (options.length || dto.paidThrough)"
       class="mt-4 border-t border-border pt-2"
     >
-      <SelectRow
-        v-if="options.length > 1"
-        :model-value="options[0]!.value"
-        :options="options"
-        :label="t('income.when')"
-        :disabled="marking"
-        data-testid="next-payday"
-        @update:model-value="(date) => mark(dto!, options.find((o) => o.value === date)?.through)"
-      />
-      <div
-        v-if="options.length"
-        class="flex flex-wrap items-center justify-between gap-x-3 text-sm"
-      >
-        <span v-if="options.length === 1">{{
-          t('income.paymentOn', { date: options[0]!.label })
-        }}</span>
-        <Button
-          variant="ghost"
-          class="min-h-11 text-accent-foreground"
-          :disabled="marking"
-          data-testid="payday-mark"
-          @click="mark(dto, options[0]!.value)"
-        >
-          {{ t('income.received') }}
-        </Button>
-      </div>
+      <PaydayActions :source="source" :row="dto" :inflows="loaded ? payments : undefined" />
       <div
         v-if="dto.paidThrough"
         class="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground"

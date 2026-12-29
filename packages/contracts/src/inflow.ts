@@ -68,6 +68,7 @@ export const CreateInflowInputSchema = z
         z.object({
           date: IsoDateSchema,
           payDays: PayDaysSchema,
+          next: IsoDateSchema.optional(),
           paidThrough: IsoDateSchema.nullable(),
         }),
         // Writes already parked by a client that only kept the version.

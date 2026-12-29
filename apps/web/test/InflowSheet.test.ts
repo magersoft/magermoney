@@ -61,6 +61,28 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it('restores a refused date but never carries it over to another source', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const first = { ...sourceDto, version: 'v2' };
+    const second = { ...first, id: GBP_ACC, name: 'Second' };
+    const draft = {
+      incomeSourceId: SOURCE_ID,
+      amount: '9',
+      receivedOn: '2026-03-28',
+      payday: { date: '2026-04-25', payDays: [10, 25], paidThrough: null, next: '2026-05-10' },
+    };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [first, second]), {
+      props: { open: true, draft },
+    });
+    try {
+      await flushPromises();
+      expect(row('inflow-next-payday').element).toHaveProperty('value', '2026-05-10');
+      await row('inflow-source').setValue(GBP_ACC);
+      expect(row('inflow-next-payday').element).toHaveProperty('value', '2026-04-10');
+    } finally {
+      wrapper.unmount();
+    }
+  });
   it('can assign an early receipt to multiple upcoming days without changing its actual date', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const s = { ...sourceDto, version: 'v1' };
@@ -78,7 +100,10 @@ describe('InflowSheet', () => {
       await confirm().trigger('click');
       await flushPromises();
       expect(postBodies(calls, '/inflows')).toMatchObject([
-        { receivedOn: '2026-03-28', payday: { date: '2026-04-25', version: 'v1' } },
+        {
+          receivedOn: '2026-03-28',
+          payday: { date: '2026-04-25', payDays: [10, 25], paidThrough: null },
+        },
       ]);
     } finally {
       wrapper.unmount();
@@ -100,7 +125,7 @@ describe('InflowSheet', () => {
       await confirm().trigger('click');
       await flushPromises();
       expect(postBodies(calls, '/inflows')).toMatchObject([
-        { payday: { date: '2026-04-10', version: 'v1' } },
+        { payday: { date: '2026-04-10', payDays: [10, 25], paidThrough: null } },
       ]);
     } finally {
       wrapper.unmount();

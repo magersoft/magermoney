@@ -380,6 +380,30 @@ describe('DashboardPage', () => {
     return w;
   };
 
+  it('keeps undo on Home when the marked day has no calendar event', async () => {
+    const w = await open({ ...month, sources: [{ ...sourceDto, paidThrough: '2026-09-25' }] });
+    expect(at(w, 'payday-undo')).toBe('Отменить отметку');
+  });
+  it('offers the next date by the countdown and keeps a missing receipt unresolved until a decision', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+      expenses: [{ ...rent, billingDay: 18 }],
+    });
+    expect(at(w, 'dash-day')).toContain('Rent');
+    expect(at(w, 'payday-mark')).toContain('25 сентября');
+    await w.get('[data-testid="payday-mark"]').trigger('click');
+    await flushPromises();
+    expect(at(w, 'payday-absent')).toBe('Этой выплаты не было');
+    expect(w.find('[data-testid="vessel-gone"]').exists()).toBe(false);
+    expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
+    await w.get('[data-testid="payday-record"]').trigger('click');
+    await flushPromises();
+    expect(document.querySelector('[data-testid="inflow-next-payday"] select')).toHaveProperty(
+      'value',
+      '2026-10-15',
+    );
+  });
   describe('the vessel', () => {
     it('says what is free of the plan, until when and by which balances', async () => {
       const w = await open(kept);

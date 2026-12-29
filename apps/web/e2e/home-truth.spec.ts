@@ -325,6 +325,11 @@ test('without a primary, Home follows the earliest personal schedule and remembe
     (await (await person.api('GET', '/income-sources')).json()).find(
       (s: { id: string }) => s.id === work.id,
     ).paidThrough;
+  await person.api('POST', '/inflows', {
+    incomeSourceId: work.id,
+    amount: '9',
+    receivedOn: today(),
+  });
   await open(page, person);
   const countdown = page.getByTestId('dash-payday');
   await expect(countdown).toContainText('Work');
@@ -342,7 +347,7 @@ test('without a primary, Home follows the earliest personal schedule and remembe
   await page.getByTestId('payday-undo').click();
   await expect.poll(through).toBeNull();
   await expect(countdown).toContainText('Work');
-  expect(await (await person.api('GET', '/inflows')).json()).toEqual([]);
+  expect(await (await person.api('GET', '/inflows')).json()).toHaveLength(1);
 });
 
 test('one early receipt covers two dates of the primary schedule and the source can restore both', async ({
@@ -405,6 +410,11 @@ test.describe('concurrent pay dates', () => {
         payDays: [inDays(1).getDate()],
       })
     ).json();
+    await person.api('POST', '/inflows', {
+      incomeSourceId: work.id,
+      amount: '9',
+      receivedOn: today(),
+    });
     await open(page, person);
     const picker = page.getByTestId('next-payday').locator('select');
     await expect(picker).toBeVisible();
@@ -456,11 +466,10 @@ test('a final early receipt and its mark travel together from the offline sheet'
   const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
   await open(page, person);
   await expect(page.getByTestId('dash-payday')).toContainText('Work');
-  await page.getByTestId('quick-add').click();
-  await page.getByTestId('segment-inflow').click();
+  await page.getByTestId('payday-mark').click();
   await page.locator('[data-slot="quick-action-amount"] input').fill('59');
   const choice = page.getByTestId('inflow-next-payday').locator('select');
-  await expect(choice).toHaveValue(last);
+  await expect(choice).toHaveValue('received');
   await whileOffline(async () => {
     await choice.selectOption({ label: 'Уже получена' });
     await page.locator('[data-slot="quick-action-confirm"]').click();

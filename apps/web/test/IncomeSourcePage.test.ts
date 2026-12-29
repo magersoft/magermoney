@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
+import { todayIso } from '../src/shared/dates/today.js';
 import ru from '../src/locales/ru.json';
 import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
@@ -20,6 +21,7 @@ describe('IncomeSourcePage', () => {
       IncomeSourcePage,
       '/plan/income/' + s.id,
       apiOf((path, init) => {
+        if (path.startsWith('/inflows')) return json([{ ...inflowDto, receivedOn: todayIso() }]);
         if (path === '/income-sources') return json([s]);
         if (init?.method === 'PATCH') {
           const patch = JSON.parse(String(init.body));

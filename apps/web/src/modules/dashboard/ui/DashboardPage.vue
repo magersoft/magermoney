@@ -32,7 +32,7 @@ import VesselEmptyCard from './VesselEmptyCard.vue';
 import { useToday } from '@/shared/dates/today';
 
 const { t } = useI18n();
-const { model, empty, state, rateDate, reminder, retry, retrying } = useDashboard();
+const { model, receipts, empty, state, rateDate, reminder, retry, retrying } = useDashboard();
 const today = useToday();
 
 /** What the reasons under the vessel are told with. */
@@ -200,6 +200,7 @@ async function refreshHome() {
             <PaydayCalendar
               ref="calendar"
               :payday="model.payday"
+              :inflows="receipts"
               :sources="sources"
               :source-rows="sourceRows"
               :days="model.calendar"

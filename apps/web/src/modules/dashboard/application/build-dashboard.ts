@@ -78,6 +78,7 @@ export interface CalendarDay {
 
 /** The primary schedule or the nearest available personal payout. */
 export interface Payday {
+  sourceId: string;
   date: IsoDate;
   days: number;
   name: string;
@@ -150,7 +151,14 @@ function paydayOf(sources: readonly IncomeSource[], today: IsoDate): Payday | nu
     .reduce((sum, part) => sum.add(part)._unsafeUnwrap());
   const before = payoutsBetween(source, addDays(today, -PAYDAY_LOOKAHEAD_DAYS), addDays(date, -1));
   const wait = before.length ? daysBetween(before.at(-1)!.date, date) : 30;
-  return { date, days, name: source.name, amount, waited: Math.max(0, 1 - days / wait) };
+  return {
+    sourceId: source.id,
+    date,
+    days,
+    name: source.name,
+    amount,
+    waited: Math.max(0, 1 - days / wait),
+  };
 }
 
 function calendarOf(input: DashboardInput): CalendarDay[] {

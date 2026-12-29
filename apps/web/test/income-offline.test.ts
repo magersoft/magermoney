@@ -8,8 +8,13 @@ import {
 } from '@tanstack/vue-query';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { ACCOUNTS_KEY } from '../src/modules/accounts/offline.js';
-import { CREATE_INFLOW_KEY, registerIncomeMutations } from '../src/modules/income/offline.js';
-import { inflowDto, SOURCE_ID } from './fixtures/income.js';
+import {
+  INCOME_SOURCES_KEY,
+  PAYDAY_KEY,
+  CREATE_INFLOW_KEY,
+  registerIncomeMutations,
+} from '../src/modules/income/offline.js';
+import { sourceDto, inflowDto, SOURCE_ID } from './fixtures/income.js';
 import { acc, json } from './fixtures/income-mount.js';
 import { typedBody } from './fixtures/typed-body.js';
 
@@ -47,6 +52,36 @@ const run = (client: QueryClient, vars: unknown) =>
 afterEach(() => {
   onlineManager.setOnline(true);
   for (const client of clients.splice(0)) client.unmount();
+});
+
+describe('a payday mark in the queue', () => {
+  it('rolls back a mark the old server did not confirm and reports a refusal', async () => {
+    const qc = newClient();
+    const seen = { ...sourceDto, paidThrough: null };
+    qc.setQueryData(INCOME_SOURCES_KEY, [seen]);
+    registerIncomeMutations(qc, { fetch: async () => json(sourceDto) }, () => OWNER);
+    const change = qc
+      .getMutationCache()
+      .build(qc, { ...qc.getMutationDefaults(PAYDAY_KEY), mutationKey: PAYDAY_KEY });
+    await expect(
+      change.execute({ ownerId: OWNER, id: SOURCE_ID, input: { paidThrough: '2027-01-25' } }),
+    ).rejects.toMatchObject({ code: 'payday_changed' });
+    expect(qc.getQueryData(INCOME_SOURCES_KEY)).toEqual([seen]);
+  });
+  it('asks for fresh sources after writing a receipt with a mark', async () => {
+    const qc = newClient();
+    qc.setQueryData(INCOME_SOURCES_KEY, [sourceDto]);
+    registerIncomeMutations(qc, { fetch: async () => json(inflowDto, 201) }, () => OWNER);
+    await run(qc, {
+      ownerId: OWNER,
+      input: {
+        incomeSourceId: SOURCE_ID,
+        amount: '7',
+        payday: { date: '2027-01-25', payDays: [10, 25], paidThrough: null },
+      },
+    });
+    expect(qc.getQueryState(INCOME_SOURCES_KEY)?.isInvalidated).toBe(true);
+  });
 });
 
 describe('an inflow recorded offline', () => {
