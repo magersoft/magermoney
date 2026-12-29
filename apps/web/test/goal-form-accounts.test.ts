@@ -8,6 +8,7 @@ import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
 import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
+import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
@@ -495,4 +496,23 @@ it('shows the changed split and retries with the new links without losing input'
     sharedWith: { [B]: [OTHER] },
   });
   expect(router.currentRoute.value.path).toBe('/goals/' + GOAL);
+});
+
+it('offers only personal sources in the annual take-home picker', async () => {
+  const personal = { ...sourceDto, activeFrom: '2020-01-01', separate: false };
+  const separate = { ...personal, id: OTHER, name: 'Other', separate: true, isPrimary: false };
+  const { wrapper } = await mountAt(
+    GoalFormPage,
+    '/goals/new',
+    apiOf((path) => (path === '/income-sources' ? json([personal, separate]) : undefined)),
+  );
+  mounted = wrapper;
+  await settle();
+  await get('goal-mode').get('select').setValue('income');
+  await settle();
+  const options = get('goal-source')
+    .findAll('option')
+    .map((o) => o.attributes('value'))
+    .filter(Boolean);
+  expect(options).toEqual([personal.id]);
 });

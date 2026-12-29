@@ -61,3 +61,18 @@ it('needs journals of earlier competitors only, regardless of how new the next a
   expect(connected(first.id, rows, [first, next]).map((a) => a.id)).toEqual(['s', 'p']);
   expect(connected(next.id, rows, [first, next]).map((a) => a.id)).toEqual(['s', 'p', 'young']);
 });
+
+it('keeps the middle goal independent of the last claimant’s young private account', () => {
+  const last = { ...next, id: 'c', sortOrder: 2 };
+  const rows = [
+    { ...accounts[0]!, goalIds: ['a', 'b', 'c'] },
+    accounts[1]!,
+    acc('young', 'USD', { goalId: last.id }) as AccountDto,
+  ];
+  expect(connected(next.id, rows, [last, next, first]).map((a) => a.id)).toEqual(['s', 'p']);
+  expect(connected(last.id, rows, [last, next, first]).map((a) => a.id)).toEqual([
+    's',
+    'p',
+    'young',
+  ]);
+});
