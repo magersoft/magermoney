@@ -336,16 +336,21 @@ try {
         }
       }
       await page.setViewportSize({ width: 390, height: 844 });
-      await id('test').click();
-      await id('sent').waitFor();
+      const sendTest = async (result) => {
+        await id('test').focus();
+        await page.keyboard.press('Enter');
+        await id(result).waitFor();
+        assert.ok(await id('test').evaluate((button) => button === document.activeElement));
+      };
+      await sendTest('sent');
       assert.ok(JSON.parse(payload).notification.body === 'Уведомления работают');
       assert.equal(JSON.parse(payload).notification.navigate, base + '/settings/notifications');
       console.log('decrypted', name);
-      await id('test').click();
-      await id('testFailed').waitFor();
+      await sendTest('testFailed');
       await retry.click();
-      await id('test').waitFor();
-      console.log('test rate limit and recovery', name);
+      await id('testFailed').waitFor({ state: 'detached' });
+      await page.locator('section[aria-busy=false] [data-testid=push-test]').waitFor();
+      console.log('test button retained focus after success and rate limit', name);
       // The scheduled job operates on a whole database. Only run it on this isolated fixture.
       assert.equal((await sql`select id from push_subscriptions where user_id<>${user}`).length, 0);
       await sql`update push_subscriptions set preferences=preferences || jsonb_build_object('hour',extract(hour from now() at time zone 'UTC')::int,'zone','UTC') where user_id=${user}`;

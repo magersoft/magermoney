@@ -21,13 +21,11 @@ import en from '@/locales/notifications.en.json';
 const { t, locale } = useI18n({ useScope: 'local', messages: { ru, en } });
 usePageTitle(() => t('notifications.heading'));
 const client = connection(useApi(), useOwnerId()()!);
-const issue = ref<
-  ReturnType<typeof problem> | 'failed' | 'dismissed' | 'testFailed' | 'unavailable'
->(problem());
+const issue = ref<ReturnType<typeof problem> | 'failed' | 'dismissed' | 'unavailable'>(problem());
 const lost = ref(false);
 const scheduled = ref<boolean>();
 const busy = ref(false);
-const sent = ref(false);
+const testResult = ref<'sent' | 'testFailed'>();
 const current = ref<Preferences | null>(null);
 const language = () => (locale.value === 'ru' ? ('ru' as const) : ('en' as const));
 const rows = computed(() =>
@@ -41,7 +39,7 @@ const hourLabel = (hour: number) => String(hour).padStart(2, '0') + ':00';
 async function act(work: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true;
-  sent.value = false;
+  testResult.value = undefined;
   try {
     await work();
   } catch (error) {
@@ -90,8 +88,7 @@ function changeHour(value: unknown) {
 }
 function test() {
   void act(async () => {
-    sent.value = await client.test();
-    if (!sent.value) issue.value = 'testFailed';
+    testResult.value = (await client.test().catch(() => false)) ? 'sent' : 'testFailed';
   });
 }
 onMounted(() => {
@@ -203,15 +200,23 @@ onUnmounted(() => {
         <Button
           variant="outline"
           class="min-h-11 h-auto whitespace-normal"
-          :disabled="busy"
+          :aria-disabled="busy"
           data-testid="push-test"
           @click="test"
         >
           {{ t('notifications.test') }}
         </Button>
-        <p v-if="sent" role="status" data-testid="push-sent" class="text-sm text-muted-foreground">
-          {{ t('notifications.sent') }}
+        <p
+          v-if="testResult"
+          role="status"
+          :data-testid="'push-' + testResult"
+          class="text-sm text-muted-foreground"
+        >
+          {{ t('notifications.' + testResult) }}
         </p>
+        <Button v-if="testResult === 'testFailed'" variant="outline" @click="check">
+          {{ t('notifications.retry') }}
+        </Button>
       </div>
     </template>
   </section>
